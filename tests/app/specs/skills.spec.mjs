@@ -2,7 +2,7 @@
 // through, kept, and read by the fake agent from openform's real tool server.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { button, createProject } from "../page.mjs";
+import { button, createProject, firstRequest } from "../page.mjs";
 
 const panel = () => $("#panel-session");
 const sendKey = () => $('button[aria-label="Send message"]');
@@ -15,6 +15,18 @@ async function send(text) {
   await sendKey().click();
 }
 
+/** Waits for the agent's words. Where no sandbox holds the agent, it is asked about first. */
+async function answered(text) {
+  await browser.waitUntil(
+    async () => {
+      const allow = button("Allow once");
+      if ((await allow.isExisting()) && (await allow.isEnabled())) await allow.click();
+      return (await panel().getText()).includes(text);
+    },
+    { timeout: 60_000, timeoutMsg: `The agent never said "${text}".` },
+  );
+}
+
 describe("the user's own skills", () => {
   it("reach an agent only after the user looked through them", async () => {
     const folder = await createProject("With a skill");
@@ -23,13 +35,8 @@ describe("the user's own skills", () => {
     const text = "---\nname: short-names\ndescription: How I name parts.\n---\n\nName every part in one word.\n";
     writeFileSync(join(skill, "SKILL.md"), text);
 
-    await button("Start a session").waitForEnabled();
-    await button("Start a session").click();
-    await button("Allow once").waitForEnabled();
-    await button("Allow once").click();
-    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
-    await send("fake:read_skill");
-    await saying("Skills: ");
+    await firstRequest("fake:read_skill");
+    await answered("Skills: ");
     await expect(panel()).not.toHaveText(expect.stringContaining("short-names"));
 
     await labelled("Settings").click();
@@ -50,11 +57,8 @@ describe("the user's own skills", () => {
 
     await $('button[aria-label^="Agent program"]').click();
     await $('//*[@role="menuitem" and contains(., "Start a new session")]').click();
-    await button("Allow once").waitForEnabled();
-    await button("Allow once").click();
-    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
     await send("fake:read_skill");
-    await saying("Name every part in two words.");
+    await answered("Name every part in two words.");
     await saying("short-names");
   });
 });
