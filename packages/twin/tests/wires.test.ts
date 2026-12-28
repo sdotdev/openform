@@ -109,6 +109,19 @@ describe("the check without a run", () => {
     expect(problems.map((p) => p.kind)).toEqual(["missing_ground"]);
     expect(problems[0]?.text).toContain("They need a shared ground");
   });
+
+  it("each of two boards may run on USB, but a wrong supply on either is still found", () => {
+    const vin = b.part("board", "uno-r3", [...b.uno.pins, b.pin("vin", "supply", b.is(9, "V", 7, 10))]);
+    const pieces = { one: vin, two: vin, low: b.battery };
+    const joined = ["one.gnd-1 two.gnd-1"];
+    expect(checkWires(b.plan({ pieces, wires: joined, hex: idle }).project).problems).toEqual([]);
+    for (const board of ["one", "two"]) {
+      const wires = [...joined, `low.plus ${board}.vin`, `low.minus ${board}.gnd-2`];
+      const { problems } = checkWires(b.plan({ pieces, wires, hex: idle }).project);
+      expect(problems.map((p) => p.kind)).toEqual(["wrong_voltage"]);
+      expect(problems[0]?.pins.some((p) => p.instance_id === board)).toBe(true);
+    }
+  });
 });
 
 describe("a wire with too much on it", () => {

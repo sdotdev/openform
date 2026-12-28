@@ -35,6 +35,8 @@ export function checkWires(project: Project): WireCheck {
     for (const { kind, text, pins } of problems.list()) {
       // Of another board it says that it has no firmware, and here none has.
       if (kind === "no_model" && boards.some((b) => text.startsWith(`${b.name} has no firmware`))) continue;
+      // Any of the boards may run on USB, and not only the one that this look counts from.
+      if (kind === "not_powered" && pins.some((p) => boards.some((b) => b.id === p.instance_id))) continue;
       // That the twin does not know a part, or cannot work something out, is no mistake in the wiring.
       if (kind === "not_simulated" || kind === "no_model") {
         limits.add(text);
