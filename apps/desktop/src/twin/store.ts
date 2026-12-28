@@ -66,6 +66,11 @@ export class TwinStore {
   #idle: ReturnType<typeof setTimeout> | undefined;
   /** Where a run taken up again must get back to. Frames before it are not shown. */
   #until = 0;
+  /** The agent played this run, so its end is not saved as the user's result. */
+  #unsaved = false;
+  get unsaved() {
+    return this.#unsaved;
+  }
   /** Where the steps asked for so far will end. */
   #stepped = 0;
   /** Start was pressed, and nothing has run yet. */
@@ -116,7 +121,7 @@ export class TwinStore {
       ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
       (error: unknown) => generation === this.#generation && this.#set({ error: words(error) }),
     );
-    if (asked) void this.start();
+    if (asked) void this.start({ unsaved: this.#unsaved });
   }
 
   choose(id: string) {
@@ -182,7 +187,7 @@ export class TwinStore {
           if (soon) {
             this.#state = { ...this.#state, frame, pace };
             for (const listener of this.#frames) listener();
-          } else if (!pace.running && this.#finished(frame)) {
+          } else if (!pace.running && this.#finished(frame) && !this.#unsaved) {
             this.#set({ frame, pace, ended: { project, simulation, frame, tested } });
           } else this.#set({ frame, pace });
           this.#rest(frame, pace.running);
@@ -209,8 +214,9 @@ export class TwinStore {
     }
   }
 
-  async start() {
+  async start({ unsaved = false } = {}) {
     this.#asked = true;
+    this.#unsaved = unsaved;
     const generation = this.#generation;
     const client = await this.#open();
     if (!client) {
@@ -234,6 +240,7 @@ export class TwinStore {
 
   /** Goes no further than the end of the run. */
   async step(seconds: number) {
+    this.#unsaved = false;
     if (this.#finished(this.#state.frame)) return;
     const client = await this.#open();
     const { simulation, frame } = this.#state;

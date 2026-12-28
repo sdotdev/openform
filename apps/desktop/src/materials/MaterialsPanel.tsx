@@ -2,6 +2,7 @@ import type { CommandError, Material, Project, ProjectRecord } from "@openform/c
 import { figureOf, weigh } from "@openform/materials";
 import { useState } from "react";
 import { useProject } from "../context";
+import { useShown } from "../features/shell/shown";
 import { Problem } from "../Problem";
 import { Datasheet } from "./Datasheet";
 import { Fold } from "./Fold";
@@ -62,6 +63,10 @@ export function Materials() {
     setProblem(error);
     return error === undefined;
   };
+  useShown("materials", true, ({ material }) => {
+    if (!material) return;
+    document.querySelector(`[data-show="material-${CSS.escape(material)}"]`)?.scrollIntoView({ block: "nearest" });
+  });
   const add = (material: Material) => write(() => [{ record: "material", value: material }]);
   const made = project.parts.filter((p) => p.mass.from === "calculated");
 
@@ -114,7 +119,7 @@ export function Materials() {
         ) : (
           <ul aria-label="Materials in this project" className="divide-y">
             {project.materials.map((m) => (
-              <li key={m.id} className="grid gap-1 py-2">
+              <li key={m.id} data-show={`material-${m.id}`} className="grid gap-1 py-2">
                 <p>
                   <span className="font-medium">{m.name}</span>{" "}
                   <span className="text-muted-foreground">{figureText(figureOf(m, "density"))}</span>

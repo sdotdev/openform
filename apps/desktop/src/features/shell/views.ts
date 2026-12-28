@@ -2,6 +2,7 @@
 // views, so that the keyboard can do all of it.
 import { createContext } from "react";
 import { keep, read, TAB } from "../../own";
+import { Shown } from "./shown";
 
 /** A view has its own section, `panel-<id>`. */
 export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "agents";
@@ -21,6 +22,8 @@ export const groupOf = (view: ViewId) => GROUPS.find((g) => (g.views as readonly
 export class Views {
   #current: ViewId = GROUPS.flatMap((g) => g.views as readonly ViewId[]).find((v) => v === read(TAB)) ?? "brief";
   readonly #listeners = new Set<() => void>();
+  /** What the chat's agent asked to bring on screen. */
+  readonly shown: Shown = new Shown(this);
 
   subscribe = (changed: () => void) => {
     this.#listeners.add(changed);

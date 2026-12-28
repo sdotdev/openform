@@ -236,3 +236,31 @@ fn a_project_too_large_is_not_read() {
         &text[..300.min(text.len())]
     );
 }
+
+#[test]
+fn show_takes_only_what_the_project_has_and_writes_nothing() {
+    let folder = project();
+    let before = all_files(folder.path());
+    let (text, is_error) = call(
+        folder.path(),
+        "show",
+        json!({ "view": "model", "turn_degrees": 90, "explode": 60 }),
+    );
+    assert!(!is_error, "{text}");
+    for wrong in [
+        json!({}),
+        json!({ "press": "save" }),
+        json!({ "view": "settings" }),
+        json!({ "piece": "none" }),
+        json!({ "wire": "none" }),
+        json!({ "material": "none" }),
+        json!({ "zoom": 11 }),
+        json!({ "tip_degrees": -91 }),
+        json!({ "explode": 101 }),
+        json!({ "explode": 50, "cut": { "across": "width", "at": 50 } }),
+    ] {
+        let (text, is_error) = call(folder.path(), "show", wrong.clone());
+        assert!(is_error, "{wrong}: {text}");
+    }
+    assert_eq!(all_files(folder.path()), before);
+}

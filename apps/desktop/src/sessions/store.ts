@@ -17,6 +17,7 @@ import {
   type Reply,
   type RunLimits,
   type SessionId,
+  type Show,
   StreamReader,
   type ToolOutcome,
   type TurnEnded,
@@ -28,6 +29,8 @@ import type { Ask } from "../session";
 
 /** How much of a tool's output is kept for the screen. The history holds all of it. */
 export const OUTPUT_KEPT = 4000;
+/** Older than this, a request to show something is history. */
+const SHOW_MS = 15_000;
 
 export type Item =
   | { kind: "reply"; block: string; text: string; lastPiece: number }
@@ -145,6 +148,8 @@ export class SessionStore {
   /** What happened before this screen was there has been read. */
   #loaded = false;
   readonly #stop: () => void;
+  /** Told what the agent on screen asks to show, as it happens. Never of what is read back. */
+  onShow: ((show: Show) => void) | undefined;
 
   constructor(
     readonly projectId: ProjectId,
@@ -534,7 +539,9 @@ export class SessionStore {
           output: (tool.output + e.payload.text).slice(-OUTPUT_KEPT),
         }));
       case "tool.ended": {
-        const { outcome, summary, interrupted, files } = e.payload;
+        const { outcome, summary, interrupted, files, show } = e.payload;
+        const news = this.#loaded && Date.now() - at < SHOW_MS;
+        if (show && outcome === "completed" && news && sid === this.current()?.id) this.onShow?.(show);
         return item(e.payload.call, (tool) => ({
           ...tool,
           outcome,

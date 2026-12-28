@@ -107,6 +107,7 @@ pub fn bodies() -> Vec<Body> {
                 left_out_bytes: None,
             }]),
             interrupted: false,
+            show: None,
         }),
         Body::ApprovalRequested(ApprovalRequested {
             approval_id: id("approval-1"),

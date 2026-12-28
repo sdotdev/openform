@@ -1,9 +1,11 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
+import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { Box, CircuitBoard, CodeXml, FileText, Package, Users } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
+import { AgentCursor } from "./AgentCursor";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
 const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, team: Users };
@@ -15,6 +17,7 @@ const PILL =
 export function ProductViews({ views }: { views: Views }) {
   const view = useSyncExternalStore(views.subscribe, views.current);
   const group = groupOf(view);
+  const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
   const last = useRef<Partial<Record<string, ViewId>>>({});
   last.current[group.id] = view;
@@ -26,15 +29,27 @@ export function ProductViews({ views }: { views: Views }) {
         if (next) views.go(last.current[next.id] ?? next.views[0]);
       }}
       className="h-full min-h-0 gap-0"
+      // While the user is busy here, the agent does not move the screen.
+      onPointerDownCapture={views.shown.touched}
+      onKeyDownCapture={views.shown.touched}
+      onWheelCapture={views.shown.touched}
     >
+      <AgentCursor shown={views.shown} />
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (
             <Trigger key={g.id} id={g.id} title={g.title} />
           ))}
         </TabsList>
+        <span role="status" className="ml-auto">
+          {held && (
+            <Button size="sm" variant="outline" onClick={() => views.shown.now(held)}>
+              Show me
+            </Button>
+          )}
+        </span>
         {/* The agents stand apart, at the far end. */}
-        <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-full bg-muted p-0.5">
+        <TabsList aria-label="The agents" className="h-auto! rounded-full bg-muted p-0.5">
           <Trigger id="team" title="Team" />
         </TabsList>
       </div>
@@ -72,7 +87,7 @@ export function ProductViews({ views }: { views: Views }) {
 function Trigger({ id, title }: { id: keyof typeof ICONS; title: string }) {
   const Icon = ICONS[id];
   return (
-    <TabsTrigger value={id} className={PILL}>
+    <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
       <Icon aria-hidden className="max-sm:hidden" />
       {title}
     </TabsTrigger>

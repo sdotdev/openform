@@ -57,6 +57,14 @@ export function Workspace({
   const views = useRef<Views>(undefined);
   views.current ??= new Views();
   const show = views.current.show;
+  const shown = views.current.shown;
+  useEffect(() => {
+    if (!sessions) return;
+    sessions.onShow = shown.ask;
+    return () => {
+      sessions.onShow = undefined;
+    };
+  }, [sessions, shown]);
   useEffect(() => {
     onReady(views.current);
     return () => onReady(undefined);

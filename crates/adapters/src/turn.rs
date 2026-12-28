@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
     ProviderUnknown, ToolEnded, ToolKind, ToolOutcome, ToolRenamed, ToolStarted, TurnEnded,
     TurnOutcome,
 };
+use openform_contracts::show::Show;
 use openform_contracts::stream::PreviewOf;
 use serde_json::Value as Json;
 
@@ -102,6 +103,8 @@ struct Tool {
     no_retry: bool,
     /// The program says that it works on it.
     working: bool,
+    /// What openform's own `show` was asked for.
+    show: Option<Show>,
 }
 
 pub struct Turn {
@@ -382,6 +385,7 @@ impl Turn {
             uncovered: false,
             no_retry: false,
             working: false,
+            show: None,
         });
     }
 
@@ -523,6 +527,14 @@ impl Turn {
         false
     }
 
+    /// Keeps what `show` was asked for until the tool ends.
+    pub(crate) fn tool_shows(&mut self, call: &str, input: &Json) {
+        // What does not fit the shape is not shown. The tool server says why.
+        if let Some(tool) = self.find(call) {
+            tool.show = serde_json::from_value(input.clone()).ok();
+        }
+    }
+
     pub(crate) fn tool_ended(
         &mut self,
         call: &str,
@@ -563,6 +575,8 @@ impl Turn {
         files: Option<Vec<FileChange>>,
         summary: Option<String>,
     ) {
+        let show = self.find(call).and_then(|t| t.show.take());
+        let show = show.filter(|_| outcome == ToolOutcome::Completed);
         self.tools.retain(|t| t.call != call);
         let key = self.key("tool.ended", call);
         *self.finished.entry(call.into()).or_default() += 1;
@@ -572,6 +586,7 @@ impl Turn {
             summary: summary.map(|s| limits::words(&s)),
             files: files.and_then(limits::files),
             interrupted: false,
+            show,
         });
         self.out.push(Output::Event(body, key));
     }

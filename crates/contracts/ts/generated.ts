@@ -696,6 +696,8 @@ export type CursorLeft = Record<symbol, never>;
 
 export type CursorPointed = { part_id: PartId, };
 
+export type CutAcross = "width" | "height" | "depth";
+
 export type Decision = "allow_once" | "allow_for_session" | "allow_for_run" | "refuse";
 
 export type Direction = "along_grain" | "across_grain" | "along_layers" | "across_layers";
@@ -1854,6 +1856,60 @@ name: string, pins: Array<PinId>,
  */
 max_amps: Quantity, };
 
+/**
+ * One thing, or several at once. What is left out stays as it is.
+ */
+export type Show = { view?: ShowView, 
+/**
+ * Picks and lights one piece in the 3D model.
+ */
+piece?: InstanceId, 
+/**
+ * Frames the whole product again.
+ */
+fit?: boolean, 
+/**
+ * Turns the model, in degrees. Positive goes to the right.
+ */
+turn_degrees?: number, 
+/**
+ * Looks from higher, in degrees. Negative looks from lower.
+ */
+tip_degrees?: number, 
+/**
+ * Steps of zoom. Positive comes closer.
+ */
+zoom?: number, 
+/**
+ * How far the pieces are moved apart, 0 to 100. 0 puts them together.
+ */
+explode?: number, cut?: ShowCut, 
+/**
+ * Lights all that is joined to this wire in the circuit.
+ */
+wire?: WireId, material?: MaterialId, 
+/**
+ * The simulated run under the model.
+ */
+run?: ShowRun, };
+
+/**
+ * Cuts the picture open.
+ */
+export type ShowCut = { across: CutAcross, 
+/**
+ * How far along, 0 to 100.
+ */
+at: number, 
+/**
+ * Keeps the other side.
+ */
+other_side?: boolean, };
+
+export type ShowRun = "play" | "pause" | "reset";
+
+export type ShowView = "brief" | "model" | "materials" | "circuit" | "files" | "parts" | "buy" | "team";
+
 export type Side = { "side": "record", now: CurrentRecord, } | { "side": "text", text: string, } | { "side": "file", file: StoredFile, } | { "side": "gone" };
 
 export type Simulation = { id: SimulationId, name: string, 
@@ -2061,7 +2117,11 @@ export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string,
 /**
  * Files it changed. Absent when the agent did not say.
  */
-files?: Array<FileChange>, interrupted: boolean, };
+files?: Array<FileChange>, interrupted: boolean, 
+/**
+ * What openform's tool `show` was asked to bring on screen, when it went well.
+ */
+show?: Show, };
 
 export type ToolKind = "command" | "edit" | "read" | "search" | "web" | "other";
 

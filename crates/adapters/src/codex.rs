@@ -588,6 +588,9 @@ impl Codex {
             .filter(|code| *code != 0)
             .map(|c| format!("Exit code {c}"))
             .or_else(|| own_answer(item));
+        if item["server"] == crate::TOOLS_SERVER && item["tool"] == "show" {
+            self.turn.tool_shows(call, &item["arguments"]);
+        }
         self.edits.remove(call);
         self.commands.remove(call);
         self.turn.tool_ended(call, said, changed, summary);
