@@ -966,6 +966,11 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   const tabs = await page.getByRole("tab", { name: "Code and files" }).boundingBox();
   await expect.poll(async () => (await cursor.boundingBox())?.y).toBeGreaterThan((tabs?.y ?? 0) + (tabs?.height ?? 0));
 
+  // A step that still runs is told of before a later one, so those above end first.
+  await events(page, [
+    ["tool.ended", { call: "x1", outcome: "completed", interrupted: false }, now()],
+    ["tool.ended", { call: "w1", outcome: "completed", interrupted: false }, now()],
+  ]);
   await step("c1", "other", "openform_app: wiring", {});
   await expect(cursor).toContainText("Checked the wiring");
   await selected("Circuit");
