@@ -1,7 +1,7 @@
 // The piece that was picked in the model: what is known of it, and its sizes.
 import type { Instance } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { useContext } from "react";
+import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
 import { show } from "../dock";
 import { DockContext } from "../NextStep";
@@ -10,7 +10,16 @@ import { Sizes } from "./FromCode";
 import { filesOf, isCode } from "./files";
 import { isOldWeight, OldWeight, Progress, ShapeOf, Weight } from "./PartsPanel";
 
-export function Picked({ piece, close }: { piece: Instance; close: () => void }) {
+export function Picked({
+  piece,
+  close,
+  children,
+}: {
+  piece: Instance;
+  close: () => void;
+  /** What learning mode says of it. */
+  children?: ReactNode;
+}) {
   const { opened } = useProject();
   const { project } = opened;
   const dock = useContext(DockContext);
@@ -43,6 +52,7 @@ export function Picked({ piece, close }: { piece: Instance; close: () => void })
           </Button>
         </div>
       </div>
+      {children}
       {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
       {!busy && isOldWeight(part, shape) && <OldWeight />}

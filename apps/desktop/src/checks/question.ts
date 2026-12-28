@@ -1,0 +1,55 @@
+// What an agent can ask of the checks that run in this window. A question comes from outside, so all of it is read.
+
+/** The code of a part, and the values of its sizes that differ from those in the code. */
+export interface PartCode {
+  code: string;
+  sizes?: Record<string, number>;
+}
+
+export type Question =
+  | { check: "wiring" }
+  | ({ check: "shape" } & PartCode)
+  /** `shapes` puts new code in the place of what a part has, only for this check. */
+  | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] };
+
+/** The question is not one that can be answered. The text says what to do. */
+export class BadQuestion extends Error {}
+
+/** Each needs a run of the CAD engine, and all of them have 3 minutes together. */
+const MOST_SHAPES = 20;
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+
+function partCode({ code, sizes }: Record<string, unknown>): PartCode {
+  if (typeof code !== "string" || !code.trim()) throw new BadQuestion('Give the code of the part as text, in "code".');
+  if (sizes === undefined) return { code };
+  if (!isObject(sizes) || !Object.values(sizes).every(Number.isFinite))
+    throw new BadQuestion('"sizes" has to give a number for each size, such as {"width": 60}.');
+  return { code, sizes: sizes as Record<string, number> };
+}
+
+export function readQuestion(asked: unknown): Question {
+  if (!isObject(asked)) throw new BadQuestion("The question has to be an object.");
+  switch (asked.check) {
+    case "wiring":
+      return { check: "wiring" };
+    case "shape":
+      return { check: "shape", ...partCode(asked) };
+    case "fit": {
+      const { shapes } = asked;
+      if (shapes === undefined) return { check: "fit" };
+      if (!Array.isArray(shapes) || !shapes.every(isObject)) throw new BadQuestion('"shapes" has to be a list.');
+      if (shapes.length > MOST_SHAPES) throw new BadQuestion(`Give at most ${MOST_SHAPES} shapes at once.`);
+      const read = shapes.map((shape) => {
+        if (typeof shape.part_id !== "string")
+          throw new BadQuestion('Each of "shapes" needs the "part_id" of its part.');
+        return { part_id: shape.part_id, ...partCode(shape) };
+      });
+      if (new Set(read.map((s) => s.part_id)).size !== read.length)
+        throw new BadQuestion('A part is in "shapes" twice. Give its code once.');
+      return { check: "fit", shapes: read };
+    }
+    default:
+      throw new BadQuestion("There is no such check. There are: wiring, shape, fit.");
+  }
+}

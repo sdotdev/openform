@@ -6,6 +6,7 @@ export {
   type Fit,
   type Fix,
   type Fixes,
+  problemKey,
   type Resized,
   sizeText,
   standsStill,

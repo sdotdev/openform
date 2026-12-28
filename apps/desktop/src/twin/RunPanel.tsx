@@ -2,6 +2,9 @@ import { Button, Label, Status } from "@openform/ui";
 import { useRef } from "react";
 import { Applied, Clashes } from "../clash/Clashes";
 import { useKept } from "../kept";
+import { useExplain } from "../learn/explain";
+import { PROBLEM } from "../learn/texts";
+import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { Firmware } from "./Firmware";
@@ -18,6 +21,7 @@ export function Run() {
   const { simulation, frame, pace } = state;
   const [step, setStep] = useKept("run.step", 0.1);
   const [chosen, choose] = useChosen(store);
+  const [explain] = useExplain(store);
   const heading = useRef<HTMLHeadingElement>(null);
   if (!simulation) {
     return (
@@ -159,7 +163,8 @@ export function Run() {
           {running ? (pace?.behind ? "Running slower than asked." : "Running.") : pace ? "Paused." : ""}
         </p>
       </div>
-      <Applied twin={store} frame={frame} finished={finished} />
+      <Yourself twin={store} project={project} state={state} />
+      <Applied twin={store} project={project} frame={frame} finished={finished} />
       <SavedRun twin={store} simulation={simulation} />
       <Firmware />
       <section aria-labelledby="problems">
@@ -184,6 +189,7 @@ export function Run() {
                 <span className="text-muted-foreground">
                   {p.now ? "Happening now." : `Last at ${p.last_seconds.toFixed(2)} s.`}
                 </span>
+                {explain && <span className="block text-muted-foreground">In general: {PROBLEM[p.kind].text}</span>}
                 <span className="block">{find(p.pins.map((pin) => pin.instance_id))}</span>
               </li>
             ))}

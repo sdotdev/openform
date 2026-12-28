@@ -57,6 +57,7 @@ fn mine() -> BuyingList {
     let mut motor = line("motor", vec![offer("m1", 20), offer("m2", 30)]);
     motor.chosen = Some("m1".into());
     BuyingList {
+        selling: None,
         format: 1,
         currency: "GBP".into(),
         country: Some("GB".into()),
@@ -184,6 +185,7 @@ fn nothing_in_a_new_line_counts_until_the_user_says_so() {
     for before in [None, Some(mine())] {
         let (dir, mut store) = begun_with(before.as_ref());
         let mut list = before.clone().unwrap_or(BuyingList {
+            selling: None,
             items: vec![],
             ..mine()
         });
@@ -373,6 +375,7 @@ fn a_list_that_gets_too_long_is_kept_as_a_whole() {
     let (dir, mut store) = begun_with(None);
     let lines = (0..900).map(|n| line(&format!("l{n}"), vec![offer(&format!("o{n}"), 1)]));
     let list = BuyingList {
+        selling: None,
         items: lines.collect(),
         ..mine()
     };

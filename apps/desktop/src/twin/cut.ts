@@ -8,11 +8,13 @@
 import {
   AlwaysStencilFunc,
   BackSide,
+  type Color,
   DecrementWrapStencilOp,
   DoubleSide,
   FrontSide,
   Group,
   IncrementWrapStencilOp,
+  type Intersection,
   type Material,
   Mesh,
   MeshBasicMaterial,
@@ -20,9 +22,28 @@ import {
   Plane,
   PlaneGeometry,
   type Ray,
+  type Raycaster,
   ReplaceStencilOp,
   Vector3,
 } from "three";
+
+/** Both sides count when something is pointed at: into a cut, the inside of a piece is what is seen. */
+const ANY_SIDE = new MeshBasicMaterial({ side: DoubleSide });
+
+/** Whether the ray is within a closed piece before it meets these surfaces of it: then it goes out more than in. */
+function within(ray: Ray, hits: readonly Intersection[]) {
+  const seen = new Set<string>();
+  let out = 0;
+  for (const { face, object, distance } of hits) {
+    if (!face) continue;
+    const way = Math.sign(face.normal.clone().transformDirection(object.matrixWorld).dot(ray.direction));
+    // On the line between two triangles, both are met.
+    const met = `${way} ${distance.toFixed(4)}`;
+    if (!seen.has(met)) out += way;
+    seen.add(met);
+  }
+  return out > 0;
+}
 
 interface Cap {
   counts: Group;
@@ -70,6 +91,38 @@ export class Cut {
   /** How far along a ray the cut lies, when the ray comes from the side that was taken away. */
   crossed(ray: Ray): number | undefined {
     return this.takes(ray.origin) ? (ray.distanceToPlane(this.#plane) ?? undefined) : undefined;
+  }
+
+  /**
+   * How far along a ray the first thing is that is seen of a piece, and whether
+   * that is the face of the cut. Nothing when the ray goes past it, or only
+   * through what was taken away.
+   */
+  meets(ray: Raycaster, group: Group): { distance: number; face: boolean } | undefined {
+    group.updateWorldMatrix(true, true);
+    const hits: Intersection[] = [];
+    for (const child of group.children) {
+      if (!(child instanceof Mesh)) continue;
+      const whole = new Mesh(child.geometry, ANY_SIDE);
+      whole.matrixWorld.copy(child.matrixWorld);
+      hits.push(...ray.intersectObject(whole, false).filter((hit) => !this.takes(hit.point)));
+    }
+    const distance = Math.min(...hits.map((hit) => hit.distance));
+    const face = this.crossed(ray.ray);
+    if (face !== undefined && face < distance && within(ray.ray, hits)) return { distance: face, face: true };
+    return hits.length ? { distance, face: false } : undefined;
+  }
+
+  /** Gives the face of each piece another colour, until the function it gives back is called. */
+  mark(colour: (id: string) => Color) {
+    const before = [...this.#caps].map(([id, { sheet }]) => {
+      const own = sheet.material.color.clone();
+      sheet.material.color.copy(colour(id));
+      return () => sheet.material.color.copy(own);
+    });
+    return () => {
+      for (const back of before) back();
+    };
   }
 
   show(on: boolean, pieces: ReadonlyMap<string, Group>) {

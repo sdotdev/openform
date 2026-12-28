@@ -11,6 +11,7 @@ import type {
   Notice,
   OpenedProject,
   Part,
+  Project,
   ReadOnlyReason,
   SourceRef,
   Wire,
@@ -44,6 +45,8 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** Records and files that the example has besides. A part takes the place of the one with its id. */
   extra?: Extra;
+  /** Changes the project before it is opened. */
+  change?: (project: Project) => Project;
   /** The wires of the example, in place of its own: the ids of piece and pin at both ends. */
   wires?: Wire[];
   /** What the core answers about buying. */
@@ -104,6 +107,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       artifacts: [...opened.project.artifacts, ...artifacts],
     };
   }
+  if (core.change) opened.project = core.change(opened.project);
   if (core.wires) opened.project = { ...opened.project, wires: core.wires };
   if (core.empty) {
     opened.project = {
@@ -470,6 +474,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 const saved = contentOf(result, (p) => p.endsWith(".solids.json"));
                 if (!saved || about?.record !== "part") continue;
                 const { why_none, ...solids } = JSON.parse(saved.content);
+                if (given?.rough?.includes(about.id)) delete solids.past_mm;
                 const shape = why_none ? { read: "failed", why: why_none } : { read: "done", result, ...solids };
                 shapes.push({ part_id: about.id, shape });
               }
