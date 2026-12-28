@@ -10,6 +10,7 @@ import { button, esp, plan } from "../../../../packages/twin/tests/build";
 import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
+import { typedOver } from "./run";
 
 const folder = new URL("../../../../tests/fixtures/projects/v2-shapes/", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, folder), "utf8");
@@ -274,6 +275,11 @@ describe("run", () => {
     expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
     expect(said.typed_over_usb.warning).toContain("not compared with a real board");
     expect(reply.not_checked.join(" ")).toContain("model of USB");
+  });
+
+  test("shows what a USB device hides in its name", () => {
+    const usb = { connected: true, name: "Key\u202Eboard", sent: [], dropped: 0 };
+    expect(typedOver(usb)).toMatchObject({ ...usb, name: "Key[U+202E]board" });
   });
 
   test("a firmware that cannot be read is a problem, and a shape that cannot be read is said", async () => {

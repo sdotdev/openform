@@ -21,6 +21,8 @@ export const USB_WARNING =
 
 const MOST_SENT = 100;
 const MOST_LETTERS = 500;
+/** Far more values than any keyboard has. A program can claim billions of them. */
+const MOST_VALUES = 4096;
 
 /** Pages of the USB HID usage tables. */
 const DESKTOP = 0x01;
@@ -44,9 +46,10 @@ interface Field {
 /** What reports look like, by their number. 0 when the device numbers none. */
 type Form = Map<number, Field[]>;
 
-/** Reads a HID report descriptor: Device Class Definition for HID 1.11, section 6.2.2. */
-export function readForm(bytes: Uint8Array): Form {
+/** Reads a HID report descriptor: Device Class Definition for HID 1.11, section 6.2.2. Undefined when it names too many values. */
+export function readForm(bytes: Uint8Array): Form | undefined {
   const form: Form = new Map();
+  let values = 0;
   const ends = new Map<number, number>();
   let global = { page: 0, least: 0, most: 0, size: 0, count: 0, report: 0 };
   const kept: (typeof global)[] = [];
@@ -105,6 +108,8 @@ export function readForm(bytes: Uint8Array): Form {
         ends.set(report, bit + size * count);
         const isPadding = (value & 1) !== 0;
         if (!isPadding && size > 0 && size <= 32) {
+          values += count;
+          if (values > MOST_VALUES) return undefined;
           const mine = usages.map((u) => ({ ...u, page: u.page < 0 ? page : u.page }));
           // A key may have a whole byte for its 0 or 1.
           const isOnOff = size === 1 || (least === 0 && most === 1);
@@ -146,6 +151,7 @@ export function readReport(form: Form, bytes: Uint8Array) {
   for (const field of fields) {
     for (let i = 0; i < field.count; i++) {
       const start = field.bit + i * field.size;
+      if (start + field.size > 8 * body.length) break;
       let value = 0;
       for (let bit = 0; bit < field.size; bit++)
         value += (((body[(start + bit) >> 3] ?? 0) >> ((start + bit) & 7)) & 1) * 2 ** bit;
@@ -254,6 +260,8 @@ export class UsbComputer {
   #connected = false;
   #name = "";
   #trouble = "";
+  /** The interfaces whose reports nobody can read. */
+  readonly #unread = new Set<number>();
   #sent: Sent[] = [];
   #dropped = 0;
   readonly #forms = new Map<number, Form>();
@@ -267,6 +275,7 @@ export class UsbComputer {
     if (kind === GONE) {
       this.#connected = false;
       this.#forms.clear();
+      this.#unread.clear();
       this.#pressed.clear();
       this.#alone.clear();
       return;
@@ -276,20 +285,35 @@ export class UsbComputer {
     else if (kind === READY) {
       this.#connected = true;
       this.#trouble = "";
-    } else if (kind === FORM) this.#forms.set(from, readForm(Uint8Array.from(rest)));
+    } else if (kind === FORM) this.#form(from, Uint8Array.from(rest));
     else if (kind === REPORT) this.#report(from, Uint8Array.from(rest));
     else if (kind === TROUBLE) this.#trouble = new TextDecoder().decode(bytes);
+  }
+
+  #form(from: number, bytes: Uint8Array) {
+    const form = readForm(bytes);
+    if (form) {
+      this.#forms.set(from, form);
+      this.#unread.delete(from);
+    } else {
+      this.#forms.delete(from);
+      this.#unread.add(from);
+    }
   }
 
   /** Undefined until a device has said something. */
   now(): UsbNow | undefined {
     if (!this.#heard) return undefined;
+    const trouble =
+      this.#trouble ||
+      (this.#unread.size > 0 &&
+        `The device says that one report holds more than ${MOST_VALUES} values, so openform does not read what it sends. Correct the report descriptor in the sketch.`);
     return {
       connected: this.#connected,
       ...(this.#name && { name: this.#name }),
       sent: this.#sent.map((one) => ({ ...one })),
       dropped: this.#dropped,
-      ...(this.#trouble && { trouble: this.#trouble }),
+      ...(trouble && { trouble }),
     };
   }
 
