@@ -15,9 +15,13 @@ const LIMIT: Duration = Duration::from_secs(90);
 
 /// openform's commands, asked for from the page this is run in. `pick_folder` is
 /// left out: were it ever allowed, it would open a dialog and wait for a person.
+///
+/// Asked again after some seconds without an answer: on Linux, what a page asks in its
+/// very first moment is now and then lost.
 const ASK: &str = r#"
-if (!window.asked) {
+if (!window.asked || (window.asked === "waiting" && Date.now() - window.askedAt > 3000)) {
   window.asked = "waiting";
+  window.askedAt = Date.now();
   const commands = ["request", "listen", "projects_folder", "open_offer", "page_listens", "close_answer"];
   const ask = (command) => window.__TAURI_INTERNALS__.invoke(command, {}).then(
     () => command + " answered",
