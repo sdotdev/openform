@@ -200,6 +200,10 @@ impl Connection {
     pub fn open(start: Start) -> Result<Self, CommandError> {
         let (calls, input) = sync_channel(LINES_WAITING);
         let (tell, opening) = channel();
+        let mut start = start;
+        if start.open.tools.is_some() {
+            start.program = start.provider.with_tools(start.program);
+        }
         let mut worker = Worker::new(start, calls.clone(), input, tell);
         let (ready, name) = (worker.ready.clone(), worker.name.clone());
         let worker = spawn("agent", move || worker.run())?;
@@ -1401,6 +1405,7 @@ mod tests {
                 model: None,
                 access: Access::AsSetUp,
                 resume: None,
+                tools: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),

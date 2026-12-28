@@ -18,6 +18,7 @@ use crate::own::{Keep, clear, write};
 pub const HABITS: Habits = Habits {
     provider: "grok",
     tool_name: "/_meta/x.ai~1tool/name",
+    own_tools: None,
     harmless: FREE,
     web: &[],
     must_ask: &[],

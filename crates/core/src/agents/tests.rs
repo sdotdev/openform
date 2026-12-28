@@ -131,6 +131,7 @@ impl Bench {
             // Nothing of the computer that runs the test is to be found.
             usual: &[],
             keychain: opened(&self.keychain),
+            tools: None,
         }
     }
 

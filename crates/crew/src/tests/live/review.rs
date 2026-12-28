@@ -145,6 +145,7 @@ fn a_crash_in_a_merge_is_told_once_and_as_the_agents() {
             home: base.join("home"),
             supervisor: supervisor(),
             sandbox: super::apart,
+            tools: None,
             usual: &[],
             keychain: super::no_keychain(),
         };

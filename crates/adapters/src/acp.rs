@@ -38,6 +38,8 @@ struct Known {
     kind: ToolKind,
     /// The agent's word for that.
     called: Option<String>,
+    /// One of openform's own tools, whose answer the user can read.
+    own: bool,
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
@@ -92,6 +94,9 @@ pub struct Habits {
     pub tool_name: &'static str,
     /// Tools of no particular kind that need not ask, by their names.
     pub harmless: &'static [&'static str],
+    /// What it puts before the name of a tool of openform's server. Absent for a
+    /// program that openform does not give the server yet.
+    pub own_tools: Option<&'static str>,
     /// Tools that have to ask, whatever kind the program calls them.
     pub must_ask: &'static [&'static str],
     /// Tools that go to the web though the program does not call their kind `fetch`.
@@ -375,6 +380,7 @@ impl Known {
             must_ask: true,
             certain: false,
             web: false,
+            own: false,
             input: Json::Null,
             edits: vec![],
             places: vec![],
@@ -796,7 +802,17 @@ impl Acp {
     }
 
     fn open_session(&mut self) {
-        let mut params = json!({ "cwd": self.open.folder, "mcpServers": [] });
+        let program = self
+            .open
+            .tools
+            .as_ref()
+            .filter(|_| self.habits.own_tools.is_some());
+        let tools = program.map(|program| {
+            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": [] })
+        });
+        let servers: Vec<_> = tools.into_iter().collect();
+        let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
         if let Some(session) = self.habits.session {
             params["_meta"] = session();
         }
@@ -1140,9 +1156,14 @@ impl Acp {
         let real = update.pointer(self.habits.tool_name).and_then(Json::as_str);
         // A title at the end is a result, not a name.
         let is_name = !ended || self.habits.tool_name != TITLE;
+        let own = self.habits.own_tools.filter(|_| self.open.tools.is_some());
+        let own = real.filter(|_| is_name).zip(own);
+        let own = own.and_then(|(name, before)| name.strip_prefix(before));
+        known.own |= own.is_some_and(|tool| crate::TOOLS.contains(&tool));
+        let is_own = known.own;
         let named = real.filter(|_| is_name).and_then(|name| {
             let is_in = |all: &[&str]| all.contains(&name);
-            let free = is_in(self.habits.harmless);
+            let free = is_own || is_in(self.habits.harmless);
             (free || is_in(self.habits.must_ask)).then_some(free)
         });
         if let Some(called) = owned(&update["kind"]) {
@@ -1239,10 +1260,13 @@ impl Acp {
         match status {
             "in_progress" => self.turn.tool_works(call),
             "completed" => {
-                let edits = self.tools.remove(call).map(|k| k.edits);
-                let files = edits.filter(|e| !e.is_empty());
+                let known = self.tools.remove(call);
+                let answer = known.as_ref().filter(|k| k.own).map(|_| &said);
+                let answer = answer.filter(|s| !s.is_empty());
+                let answer = answer.map(|s| s.chars().take(2000).collect());
+                let files = known.map(|k| k.edits).filter(|e| !e.is_empty());
                 let files = files.map(|e| e.iter().map(Edit::shown).collect());
-                self.turn.tool_ended(call, Said::Completed, files, None);
+                self.turn.tool_ended(call, Said::Completed, files, answer);
             }
             "failed" => {
                 self.tools.remove(call);

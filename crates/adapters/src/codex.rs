@@ -47,6 +47,8 @@ pub struct Codex {
     past: BTreeSet<String>,
     /// Stop was pressed before Codex told us the turn's name.
     stop_when_known: bool,
+    /// Set once the user was told that openform's tools are missing.
+    no_tools: bool,
     /// What each open edit would change. The question itself does not say.
     edits: BTreeMap<String, Json>,
     /// The command of each open tool.
@@ -61,6 +63,8 @@ enum Others {
     New,
 }
 
+const STARTED: &str = "mcpServer/startupStatus/updated";
+
 /// Messages that openform has no use for yet.
 const SKIPPED: &[&str] = &[
     "account/rateLimits/updated",
@@ -71,7 +75,6 @@ const SKIPPED: &[&str] = &[
     "item/fileChange/outputDelta",
     "item/fileChange/patchUpdated",
     "item/reasoning/summaryPartAdded",
-    "mcpServer/startupStatus/updated",
     "remoteControl/status/changed",
     "skills/changed",
     "thread/closed",
@@ -171,6 +174,7 @@ impl Codex {
             current: None,
             past: BTreeSet::new(),
             stop_when_known: false,
+            no_tools: false,
             edits: BTreeMap::new(),
             commands: BTreeMap::new(),
         }
@@ -193,6 +197,13 @@ impl Codex {
         });
         if let Some(model) = &self.open.model {
             params["model"] = json!(model);
+        }
+        // openform's own tools. They only read, and say so, and then Codex runs
+        // them without a question.
+        if let Some(program) = &self.open.tools {
+            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+            let server = json!({ "command": program, "args": args });
+            params["config"] = json!({ "mcp_servers": { (crate::TOOLS_SERVER): server } });
         }
         let method = if let Some(thread) = &self.open.resume {
             params["threadId"] = json!(thread);
@@ -417,6 +428,15 @@ impl Codex {
     }
 
     fn notice(&mut self, method: &str, params: &Json) {
+        if method == STARTED {
+            let ours = self.open.tools.is_some() && params["name"] == crate::TOOLS_SERVER;
+            if ours && params["status"] == "failed" && !std::mem::replace(&mut self.no_tools, true)
+            {
+                let message = "openform's tools did not start, so the agent works without them.";
+                self.turn.problem(ProblemKind::Other, message, false);
+            }
+            return;
+        }
         if SKIPPED.contains(&method) {
             return;
         }
@@ -566,7 +586,8 @@ impl Codex {
             .map(|(_, files)| files);
         let summary = exit
             .filter(|code| *code != 0)
-            .map(|c| format!("Exit code {c}"));
+            .map(|c| format!("Exit code {c}"))
+            .or_else(|| own_answer(item));
         self.edits.remove(call);
         self.commands.remove(call);
         self.turn.tool_ended(call, said, changed, summary);
@@ -781,6 +802,15 @@ fn changes(all: &Json, there: &dyn Fn(&str) -> bool) -> Option<(String, Vec<File
         !first.iter().any(|word| what.starts_with(word))
     });
     (!said.is_empty()).then(|| (said.join(", "), files))
+}
+
+/// What openform's own tool answered, so that the user can read it.
+fn own_answer(item: &Json) -> Option<String> {
+    if item["server"] != crate::TOOLS_SERVER {
+        return None;
+    }
+    let text = item["result"]["content"][0]["text"].as_str()?;
+    Some(text.chars().take(2000).collect())
 }
 
 /// Where Codex's sandbox does not work, it asks for the same command again.

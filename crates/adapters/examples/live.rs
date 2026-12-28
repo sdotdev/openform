@@ -144,6 +144,7 @@ impl Setup {
                 model: self.model.clone(),
                 access: self.access,
                 resume,
+                tools: None,
             },
             sandbox: self.provider.sandbox(),
             context: self.context.clone(),

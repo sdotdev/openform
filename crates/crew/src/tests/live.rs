@@ -126,6 +126,7 @@ impl Desk {
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
             sandbox: apart,
+            tools: None,
             usual: &[],
             keychain: no_keychain(),
         };

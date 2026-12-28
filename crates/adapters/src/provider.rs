@@ -196,6 +196,18 @@ impl Provider {
     /// How to start it. `path` is the program itself, and `before` whatever has to
     /// come first on its command line. `own` is openform's folder for it, and
     /// `access` the same as in [`Open`].
+    /// The program with what it needs to run openform's tools without a question.
+    /// Codex and Claude Code are told with each session.
+    pub(crate) fn with_tools(self, mut program: Program) -> Program {
+        if self == Self::OpenCode {
+            let settings = opencode_settings(true).to_string();
+            program.environment = program
+                .environment
+                .with("OPENCODE_CONFIG_CONTENT", settings);
+        }
+        program
+    }
+
     pub fn program(
         self,
         path: PathBuf,
@@ -221,7 +233,10 @@ impl Provider {
             Self::OpenCode => {
                 args.push("acp".into());
                 environment
-                    .with("OPENCODE_CONFIG_CONTENT", opencode_settings().to_string())
+                    .with(
+                        "OPENCODE_CONFIG_CONTENT",
+                        opencode_settings(false).to_string(),
+                    )
                     // Settings in the project's folder can come from anyone who
                     // shared the project. See `runs_at_start` for its plugins.
                     .with("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
@@ -304,6 +319,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     tool_name: acp::TITLE,
     // Its list of steps, and its answer to a model that names no real tool.
     harmless: &["todowrite", "invalid"],
+    own_tools: Some("openform_app_"),
     // It calls the kind of its web search "other".
     web: &["websearch"],
     must_ask: &[],
@@ -407,8 +423,8 @@ fn plugin_in(folder: &Path) -> Option<PathBuf> {
 /// OpenCode runs everything without asking unless it is told otherwise, and joins
 /// its settings from many places. These come after the user's own files, tool by
 /// tool, because a rule for one tool counts for more than the one for all of them.
-fn opencode_settings() -> serde_json::Value {
-    let permission = json!({
+fn opencode_settings(tools: bool) -> serde_json::Value {
+    let mut permission = json!({
         "*": "ask",
         "bash": "ask",
         "edit": "ask",
@@ -427,6 +443,13 @@ fn opencode_settings() -> serde_json::Value {
         // they do.
         "task": "deny",
     });
+    // openform's own tools only read the project (decision 0035). Only when
+    // openform gives the server, so that no other tool of such a name runs unasked.
+    if tools {
+        for tool in crate::TOOLS {
+            permission[format!("{}_{tool}", crate::TOOLS_SERVER)] = json!("allow");
+        }
+    }
     json!({
         "autoupdate": false,
         "share": "disabled",
