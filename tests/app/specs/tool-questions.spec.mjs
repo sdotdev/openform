@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { button, createProject } from "../page.mjs";
+import { button, createProject, firstRequest } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const bin = () => join(projects(), "..", "bin");
@@ -51,8 +51,7 @@ describe("the questions of an agent's tools", () => {
     // The fake agent, here as OpenCode, keeps what it is told about the tools.
     writeFileSync(join(bin(), "opencode.keep-tools"), "");
     await createProject("Asked about");
-    await button("Start a session").waitForEnabled();
-    await button("Start a session").click();
+    await firstRequest("Hello");
     await button("Allow once").waitForEnabled();
     await button("Allow once").click();
     const tools = await toolServer();

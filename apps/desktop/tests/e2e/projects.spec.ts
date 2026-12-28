@@ -66,9 +66,7 @@ async function tell(page: Page, name: string, list: [string, object][]) {
 
 /** An agent that works in the project on screen. */
 async function work(page: Page, name: string, prompt: string) {
-  const button = page.getByRole("button", { name: "Start a session" });
-  await expect(button).toBeEnabled();
-  await button.press("Enter");
+  await start(page);
   await tell(page, name, [["session.ready", { provider: "opencode", model: "fake", resumed: false }]]);
   await request(page).fill(prompt);
   await page.getByRole("button", { name: "Send" }).press("Enter");

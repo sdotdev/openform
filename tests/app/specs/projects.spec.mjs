@@ -1,12 +1,11 @@
 // Two projects open at once in the real app, with an agent at work in each.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { brief, button, createProject, onDisk } from "../page.mjs";
+import { brief, button, createProject, firstRequest, onDisk } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const other = (name) => $(`//ul[@aria-label="Open projects"]//button[normalize-space()="${name}"]`);
 const home = () => $('button[aria-label="Home"]').click();
-const sendKey = () => $('button[aria-label="Send message"]');
 const chat = () => $("#panel-session");
 
 /** A new question takes a yes only after a moment. */
@@ -16,13 +15,9 @@ async function allow() {
 }
 
 async function work(text) {
-  await button("Start a session").waitForEnabled();
-  await button("Start a session").click();
+  await firstRequest(text);
   await allow();
   await expect(chat()).not.toHaveText(expect.stringContaining("The agent is starting."));
-  await $("#prompt").setValue(text);
-  await sendKey().waitForEnabled();
-  await sendKey().click();
 }
 
 describe("two projects at once", () => {

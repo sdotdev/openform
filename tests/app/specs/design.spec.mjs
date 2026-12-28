@@ -4,7 +4,7 @@
 import { cpSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, closeProject, createProject, onDisk, openProject, tab } from "../page.mjs";
+import { button, closeProject, createProject, firstRequest, onDisk, openProject, tab } from "../page.mjs";
 
 const wait = 60_000;
 const says = (id, text) => expect($(id)).toHaveText(expect.stringContaining(text), { wait });
@@ -14,21 +14,16 @@ describe("a design from the chat", () => {
   it("is added with parts that openform knows, and runs once it has a program", async function () {
     this.timeout(300_000);
     const folder = await createProject("Lamp from the chat");
-    await button("Start a session").waitForEnabled();
-    await button("Start a session").click();
+    await firstRequest("A lamp with a button. fake:design");
     // It is asked where no sandbox holds the agent.
     await browser.waitUntil(
       async () => {
         const allow = button("Allow once");
         if ((await allow.isExisting()) && (await allow.isEnabled())) await allow.click();
-        return (await $("#panel-session").getText()).includes("Ready. Write what you want");
+        return (await $("#panel-session").getText()).includes("Here is a first plan.");
       },
-      { timeout: wait, timeoutMsg: "The agent never said that it is ready." },
+      { timeout: wait, timeoutMsg: "The agent never answered." },
     );
-    await $("#prompt").setValue("A lamp with a button. fake:design");
-    const send = $('button[aria-label="Send message"]');
-    await send.waitForEnabled();
-    await send.click();
     await says("#panel-session", "Here is a first plan. Nothing is added yet.");
     await says("#panel-session", "openform knows it, with its pins, figures and shape: Arduino Uno Rev3");
     await button("Add to my project").waitForEnabled({ timeout: wait });

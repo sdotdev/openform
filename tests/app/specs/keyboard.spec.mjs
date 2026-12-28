@@ -42,14 +42,16 @@ describe("by keyboard alone", () => {
 
   it("answers openform's question and the agent's, with Deny first", async () => {
     folder = await createProject("By keyboard");
-    await press("Start a session");
+    // The box has the keyboard already. Send is on once openform knows which programs there are.
+    await browser.keys("fake:approve".split(""));
+    await $('button[aria-label="Send message"]').waitForEnabled();
+    await browser.keys("Enter");
     await expect(asks("openform asks")).toExist();
     await browser.waitUntil(async () => (await focused()) === "Deny", { timeoutMsg: "Deny did not take the focus." });
     await press("Allow once");
     await expect(asks("openform asks")).not.toExist();
     await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
 
-    await send("fake:approve");
     await expect(asks("The agent asks")).toExist();
     await press("Deny");
     await said("Refused");

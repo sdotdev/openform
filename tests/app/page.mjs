@@ -50,6 +50,14 @@ export async function openProject(folder) {
   await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist();
 }
 
+/** Sends the first request, which starts the agent. Send is off until openform knows which programs there are. */
+export async function firstRequest(text) {
+  await $("#prompt").waitForDisplayed();
+  await $("#prompt").setValue(text);
+  await $('button[aria-label="Send message"]').waitForEnabled();
+  await $('button[aria-label="Send message"]').click();
+}
+
 export const onDisk = (folder, file = "brief.md") => readFileSync(join(folder, file), "utf8");
 export const changeOnDisk = (folder, text, file = "brief.md") => writeFileSync(join(folder, file), text);
 
