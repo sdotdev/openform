@@ -64,7 +64,8 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
   for (const setting of Object.keys(model?.settings ?? {})) expect(Object.keys(part.settings)).toContain(setting);
 });
 
-describe("in a run", () => {
+// A whole run takes as long as the computer needs for it, so the usual 5 seconds are no limit here.
+describe("in a run", { timeout: 60_000 }, () => {
   it("the knob dims the light on the Uno", () => {
     const pieces = {
       uno: take("arduino-uno-r3"),
