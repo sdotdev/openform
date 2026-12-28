@@ -32,6 +32,15 @@ describe("a project with parts", () => {
     await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 60 × 60 mm"));
   });
 
+  it("checks the wiring before any run, and lights a problem in the drawing", async () => {
+    await tab("Wiring");
+    const wiring = $("#panel-wiring");
+    await expect(wiring).toHaveText(expect.stringContaining("Shoulder servo can take 700 mA from Uno 5V"));
+    await button("Show in the drawing").click();
+    await expect($$("#panel-wiring [data-pin][data-lit]")).toBeElementsArrayOfSize(2);
+    await expect($$("#panel-wiring [data-wire]")).toBeElementsArrayOfSize(8);
+  });
+
   it("finds in a run that the arm hits the lid", async function () {
     this.timeout(120_000);
     await tab("Model");
