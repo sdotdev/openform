@@ -106,7 +106,7 @@ fn every_example_in_a_skill_is_a_good_record() {
             rest = after;
         }
     }
-    assert_eq!(examples, 5);
+    assert_eq!(examples, 10);
     let report = answered(folder.path(), "check");
     assert_eq!(report["problems"], json!([]));
     assert_eq!(
