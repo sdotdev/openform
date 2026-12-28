@@ -18,30 +18,38 @@ const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 /// Serves on this process's input and output until the program that started it
 /// closes them.
-pub fn run(folder: &OsStr) -> ExitCode {
+///
+/// `skills` is the file that says which of the user's own skills are on.
+pub fn run(folder: &OsStr, skills: Option<&OsStr>) -> ExitCode {
     let Some(root) = decoded(folder) else {
         return ExitCode::from(2);
     };
     let asks = std::env::var_os(crate::ASKS)
         .zip(std::env::var(crate::ASKS_KEY).ok())
         .map(|(folder, key)| (PathBuf::from(folder), key));
-    match serve(
-        &root,
-        asks.as_ref(),
-        io::stdin().lock(),
-        io::stdout().lock(),
-    ) {
+    let skills = skills.and_then(decoded);
+    let project = Project {
+        root: &root,
+        asks: asks.as_ref(),
+        skills: skills.as_deref(),
+    };
+    match serve(project, io::stdin().lock(), io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
 }
 
-pub fn serve(
-    root: &Path,
-    asks: Option<&(PathBuf, String)>,
-    mut input: impl BufRead,
-    mut output: impl Write,
-) -> io::Result<()> {
+/// What the server may read.
+#[derive(Clone, Copy)]
+pub struct Project<'a> {
+    pub root: &'a Path,
+    /// Where openform's window is asked, and the key for it.
+    pub asks: Option<&'a (PathBuf, String)>,
+    /// See `openform_core::skills::in_use`.
+    pub skills: Option<&'a Path>,
+}
+
+pub fn serve(project: Project, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -57,7 +65,7 @@ pub fn serve(
             continue;
         }
         let reply = match serde_json::from_slice::<Value>(&line) {
-            Ok(message) => answer(root, asks, &message),
+            Ok(message) => answer(project, &message),
             Err(_) => Some(failed(&Value::Null, -32700, "This is not JSON.")),
         };
         if let Some(reply) = reply {
@@ -72,7 +80,7 @@ fn failed(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Nothing for a notification, or for an answer to a question that was never asked.
-fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Option<Value> {
+fn answer(project: Project, message: &Value) -> Option<Value> {
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
     let params = &message["params"];
@@ -88,13 +96,13 @@ fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Opt
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": answers::list() }),
+        "tools/list" => json!({ "tools": answers::list(project) }),
         "tools/call" => {
             let Some(name) = params["name"].as_str() else {
                 return Some(failed(id, -32602, "The call names no tool."));
             };
             let (text, pictures, is_error) =
-                match answers::call(root, asks, name, &params["arguments"]) {
+                match answers::call(project, name, &params["arguments"]) {
                     Ok(said) => (said.text, said.pictures, said.failed),
                     Err(why) => (why, vec![], true),
                 };

@@ -28,6 +28,7 @@ pub mod record;
 pub mod run;
 pub mod show;
 pub mod simulation;
+pub mod skill;
 pub mod stream;
 pub mod typescript;
 pub mod value;

@@ -853,13 +853,11 @@ impl Acp {
     }
 
     fn open_session(&mut self) {
-        let program = self
+        let server = self
             .open
-            .tools
-            .as_ref()
+            .server()
             .filter(|_| self.habits.own_tools.is_some());
-        let tools = program.map(|program| {
-            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+        let tools = server.map(|(program, args)| {
             let env: Vec<_> = self
                 .open
                 .asks

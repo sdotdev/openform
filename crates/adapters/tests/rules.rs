@@ -37,6 +37,7 @@ fn open() -> Open {
         resume: None,
         tools: None,
         asks: None,
+        skills: None,
     }
 }
 
@@ -348,6 +349,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
             resume: resume.clone(),
             tools: None,
             asks: None,
+            skills: None,
             ..open()
         };
         let method = if resume.is_some() {
@@ -2250,6 +2252,7 @@ fn a_plan_is_not_used_with_another_service() {
                 resume,
                 tools: None,
                 asks: None,
+                skills: None,
                 ..open()
             };
             let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
@@ -2263,6 +2266,35 @@ fn a_plan_is_not_used_with_another_service() {
             let outputs = talk.reply(to, &session);
             assert_eq!(talk.is_ready(), good, "{access:?}: {service} {to}");
             assert_eq!(is_unusable(&outputs), !good, "{access:?}: {service} {to}");
+        }
+    }
+}
+
+/// Which of the user's own skills are on is the third argument of the tool server.
+/// Without it the server has only openform's own.
+#[test]
+fn every_program_is_told_which_skills_are_on() {
+    let spelled = openform_adapters::tools_folder;
+    for (provider, method, server) in [
+        (CODEX, "thread/start", "/config/mcp_servers/openform_app"),
+        (OPENCODE, "session/new", "/mcpServers/0"),
+        (Provider::Claude, "session/new", "/mcpServers/0"),
+    ] {
+        for skills in [None, Some("/data/skills/on/${HOME}.json".to_owned())] {
+            let mut args = vec!["--tools".to_owned(), spelled("/w")];
+            args.extend(skills.as_deref().map(spelled));
+            let talk = Talk::begin(
+                provider,
+                Open {
+                    tools: Some("/openform".into()),
+                    skills,
+                    ..open()
+                },
+            );
+            let start = talk.sent().rfind(|m| m["method"] == method).unwrap();
+            let given = start["params"].pointer(server).unwrap();
+            assert_eq!(given["command"], "/openform", "{provider:?}");
+            assert_eq!(given["args"], json!(args), "{provider:?}");
         }
     }
 }

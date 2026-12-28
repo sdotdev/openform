@@ -92,6 +92,12 @@ export const TIME_LIMITS_MS = {
   describe_agent: 30000,
   add_agent: 60000,
   remove_agent: 30000,
+  read_skills: 15000,
+  look_at_skill: 15000,
+  read_skill: 15000,
+  keep_skill: 15000,
+  choose_skill: 15000,
+  remove_skill: 15000,
   read_engines: 15000,
   install_engine: 15000,
   cancel_engine: 15000,
@@ -194,7 +200,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -559,7 +565,7 @@ unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: Stre
 /**
  * The names of the keys that it may have, and never a key.
  */
-keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
+keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "read_skills", "args": { project_id?: ProjectId, } } | { "command": "look_at_skill", "args": { folder: string, } } | { "command": "read_skill", "args": { name: string, } } | { "command": "keep_skill", "args": { folder: string, sha256: string, project_id?: ProjectId, } } | { "command": "choose_skill", "args": { project_id: ProjectId, name: string, on: boolean, } } | { "command": "remove_skill", "args": { name: string, project_id?: ProjectId, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
 /**
  * A session of this project that the new one goes on from, such as one with
  * another program. What was said in it goes with the first request.
@@ -1110,6 +1116,19 @@ entries: Array<FileEntry>,
 left_out: number, };
 
 /**
+ * A folder with a `SKILL.md` that openform came across, and that nobody looked at yet.
+ */
+export type FoundSkill = { 
+/**
+ * The folder's own name. What is in it is not read yet.
+ */
+name: string, folder: string, 
+/**
+ * It came with the project, so somebody else may have made it.
+ */
+in_project: boolean, };
+
+/**
  * What is known about two materials rubbing together.
  */
 export type FrictionId = string;
@@ -1237,6 +1256,19 @@ position: number, };
 export type JointId = string;
 
 export type Kept = "project" | "attempt" | "neither";
+
+/**
+ * One that the user said yes to.
+ */
+export type KeptSkill = { name: string, description: string, sha256: string, 
+/**
+ * Where it came from. It can be gone by now.
+ */
+folder: string, kept_at: string, 
+/**
+ * Whether the agents of the project that was asked about get it.
+ */
+on: boolean, };
 
 /**
  * The right to work on a task until `until`.
@@ -1998,7 +2030,7 @@ unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: Stre
 /**
  * The names of the keys that it may have, and never a key.
  */
-keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
+keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "read_skills", "args": { project_id?: ProjectId, } } | { "command": "look_at_skill", "args": { folder: string, } } | { "command": "read_skill", "args": { name: string, } } | { "command": "keep_skill", "args": { folder: string, sha256: string, project_id?: ProjectId, } } | { "command": "choose_skill", "args": { project_id: ProjectId, name: string, on: boolean, } } | { "command": "remove_skill", "args": { name: string, project_id?: ProjectId, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
 /**
  * A session of this project that the new one goes on from, such as one with
  * another program. What was said in it goes with the first request.
@@ -2302,6 +2334,78 @@ inputs: Array<TimedInput>, seconds: number, };
  * One saved run of the digital twin.
  */
 export type SimulationId = string;
+
+export type SkillFile = { 
+/**
+ * Inside the skill's folder, with "/" on every system.
+ */
+path: string, text: string, };
+
+export type SkillLeftOut = { path: string, why: string, };
+
+/**
+ * Something in a skill that the user should look at. None of these is a verdict.
+ */
+export type SkillNote = { kind: SkillNoteKind, path: string, 
+/**
+ * Counted from 1.
+ */
+line: number, 
+/**
+ * The address or the line itself, or what is unusual.
+ */
+text: string, };
+
+export type SkillNoteKind = "program" | "web_address" | "delicate" | "unusual";
+
+/**
+ * A skill as the user looks at it before the yes.
+ */
+export type SkillReview = { 
+/**
+ * Where it really is, when a link led there.
+ */
+folder: string, 
+/**
+ * Give it back with `keep_skill`, so that the yes is for what was seen.
+ */
+sha256: string, skill: SkillText, notes: Array<SkillNote>, 
+/**
+ * The one with this name that openform keeps now, when it is another.
+ */
+earlier?: SkillText, };
+
+/**
+ * Everything that an agent can get of one skill. The user's yes is for exactly this.
+ */
+export type SkillText = { 
+/**
+ * Small letters, digits and single hyphens.
+ */
+name: string, 
+/**
+ * What it is for and when to use it. Every agent of the project gets this at its start.
+ */
+description: string, licence?: string, 
+/**
+ * What it says it needs, such as a program or the internet.
+ */
+compatibility?: string, 
+/**
+ * The tools that it wants used without a question. openform shows this and never
+ * does it.
+ */
+allowed_tools?: string, 
+/**
+ * `SKILL.md` comes first, and the others by their paths.
+ */
+files: Array<SkillFile>, 
+/**
+ * What is in the folder and no agent gets.
+ */
+left_out: Array<SkillLeftOut>, };
+
+export type Skills = { kept: Array<KeptSkill>, found: Array<FoundSkill>, };
 
 /**
  * A solid without dents, in its part's own space. A part with dents is several.

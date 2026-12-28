@@ -34,6 +34,7 @@ export function Palette({
   projects,
   views,
   onSettings,
+  onSkills,
   onNew,
   onOpenFolder,
   onOpenRecent,
@@ -46,6 +47,7 @@ export function Palette({
   /** Set while a project is on screen. */
   views: Views | undefined;
   onSettings: () => void;
+  onSkills: () => void;
   onNew: () => void;
   onOpenFolder: () => void;
   onOpenRecent: (folder: string) => void;
@@ -175,6 +177,7 @@ export function Palette({
           </CommandGroup>
           <CommandGroup heading="openform">
             <CommandItem onSelect={() => run(onSettings, ELSEWHERE)()}>Settings</CommandItem>
+            <CommandItem onSelect={() => run(onSkills, ELSEWHERE)()}>Your skills for the AI</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("dark"))()}>Use dark theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("light"))()}>Use light theme</CommandItem>
             <CommandItem onSelect={() => run(() => setTheme("system"))()}>Match the system theme</CommandItem>

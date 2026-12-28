@@ -71,6 +71,11 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             }
             session.asks = true;
             keep_tools(&params["mcpServers"]);
+            let server = &params["mcpServers"][0];
+            session.tools = std::iter::once(&server["command"])
+                .chain(server["args"].as_array().into_iter().flatten())
+                .filter_map(|word| word.as_str().map(str::to_owned))
+                .collect();
             host.save(&session_id, session);
             let mut result = json!({ "configOptions": config(MODELS[0]) });
             if !resumed {

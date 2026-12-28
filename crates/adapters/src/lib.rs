@@ -82,6 +82,9 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// The file that says which of the user's own skills are on in this project. The
+    /// tool server reads it each time.
+    pub skills: Option<String>,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.
@@ -97,6 +100,16 @@ impl std::fmt::Debug for AsksAt {
         out.debug_struct("AsksAt")
             .field("folder", &self.folder)
             .finish_non_exhaustive()
+    }
+}
+
+impl Open {
+    /// openform's program and the arguments that make it the tool server.
+    pub(crate) fn server(&self) -> Option<(&str, Vec<String>)> {
+        let program = self.tools.as_deref()?;
+        let mut args = vec![TOOLS_FLAG.to_owned(), tools_folder(&self.folder)];
+        args.extend(self.skills.as_deref().map(tools_folder));
+        Some((program, args))
     }
 }
 

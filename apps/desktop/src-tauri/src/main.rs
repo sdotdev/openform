@@ -56,7 +56,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
     if args.next().is_some_and(|flag| flag == openform_tools::FLAG)
         && let Some(folder) = args.next()
     {
-        return Ok(openform_tools::run(folder.as_ref()));
+        return Ok(openform_tools::run(&folder, args.next().as_deref()));
     }
     // Before the window: the web view reads the switch when it starts.
     #[cfg(target_os = "linux")]

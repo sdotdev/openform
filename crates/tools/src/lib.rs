@@ -14,7 +14,7 @@ mod answers;
 mod rpc;
 
 pub use answers::{SKILLS, TOOLS};
-pub use rpc::{decoded, run, serve};
+pub use rpc::{Project, decoded, run, serve};
 
 /// The argument that makes openform run as the tool server.
 pub const FLAG: &str = "--tools";

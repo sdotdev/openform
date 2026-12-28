@@ -31,6 +31,7 @@ mod recorder;
 mod registry;
 mod rules;
 mod selling;
+pub mod skills;
 mod store;
 pub mod units;
 mod upgrade;

@@ -11,6 +11,7 @@ import {
   InfoIcon,
   PaletteIcon,
   SearchIcon,
+  SparklesIcon,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../../crew";
@@ -18,17 +19,22 @@ import { link as engines } from "../../engines/manager";
 import { Licences } from "../../Licences";
 import { CHAT_WIDTH, forget, IDEA } from "../../own";
 import type { Ask } from "../../session";
+import type { PickFolder } from "../../Welcome";
 import type { Views } from "../shell/views";
 
 const Connections = lazy(() => import("../../connections/Connections"));
 const InGit = lazy(() => import("../../git/InGit"));
 const Storage = lazy(() => import("../../engines/Storage"));
+const YourSkills = lazy(() => import("../../skills/YourSkills"));
 
-export type Part = "ai" | "appearance" | "storage" | "history" | "about";
+export type Part = "ai" | "skills" | "appearance" | "storage" | "history" | "about";
 
 // The parts in their groups. The last words of each are what the search finds it by.
 const PARTS = [
-  [["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"]],
+  [
+    ["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"],
+    ["skills", "Your skills", SparklesIcon, "skill.md folder instructions way of working"],
+  ],
   [
     ["appearance", "Appearance", PaletteIcon, "theme dark light system layout"],
     ["storage", "Engines and storage", HardDriveDownloadIcon, "downloads caches remove disk"],
@@ -52,6 +58,7 @@ export function SettingsPage({
   ask,
   onBatch,
   project,
+  pickFolder,
 }: {
   part: Part;
   onPart: (part: Part) => void;
@@ -62,6 +69,7 @@ export function SettingsPage({
   onBatch: OnBatch;
   /** The open project, and how to put what is typed in it on the disk. */
   project: { id: string; save: () => Promise<boolean> } | undefined;
+  pickFolder: PickFolder;
 }) {
   /** Some parts are there only with an engine manager, or with a project open. */
   const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
@@ -151,6 +159,14 @@ export function SettingsPage({
           <TabsContent value="ai">
             <Suspense fallback={<p>Loading…</p>}>
               <Connections ask={ask} onBatch={onBatch} />
+            </Suspense>
+          </TabsContent>
+          <TabsContent value="skills">
+            <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
+              Your skills
+            </Title>
+            <Suspense fallback={<p>Loading…</p>}>
+              <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} />
             </Suspense>
           </TabsContent>
           <TabsContent value="appearance">

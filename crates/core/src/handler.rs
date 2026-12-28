@@ -43,6 +43,7 @@ use crate::open_in;
 use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
+use crate::skills;
 use crate::store::{Apart, ProjectStore};
 use crate::units;
 use openform_contracts::preview::{PreviewNow, PreviewState};
@@ -63,6 +64,7 @@ pub struct Core {
     /// How often the user has pressed Stop for a build.
     build_stops: AtomicU64,
     previews: Previews,
+    skills: Arc<skills::Store>,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -187,6 +189,7 @@ impl Core {
     pub fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
         let engines = Arc::new(Manager::new(engines::folder(&app_data), engines::catalog()));
+        let skills = Arc::new(skills::Store::new(&app_data, &computer.home));
         let core = Self {
             registry: Registry::new(&app_data),
             agents: Agents::new(
@@ -195,10 +198,12 @@ impl Core {
                 source,
                 computer,
                 engines.clone(),
+                skills.clone(),
             ),
             engines,
             building: Mutex::new(app_data.join("builds")),
             build_stops: AtomicU64::new(0),
+            skills,
             previews: Previews::new(app_data.join("preview")),
             histories,
             apart: Apart::new(&app_data),
@@ -1175,6 +1180,34 @@ impl Core {
                 self.agents.stop(&project_id, &session_id)?;
                 Ok(Answer::Done)
             }
+            Command::ReadSkills { project_id } => self.skills_now(project_id.as_ref()),
+            Command::LookAtSkill { folder } => {
+                Ok(Answer::Skill(Box::new(self.skills.look(&folder)?)))
+            }
+            Command::ReadSkill { name } => Ok(Answer::Skill(Box::new(self.skills.read(&name)?))),
+            Command::KeepSkill {
+                folder,
+                sha256,
+                project_id,
+            } => {
+                self.root_of(project_id.as_ref())?;
+                // Agents do not come this way, so this is the user.
+                self.skills.keep(&folder, &sha256, project_id.as_ref())?;
+                self.skills_now(project_id.as_ref())
+            }
+            Command::ChooseSkill {
+                project_id,
+                name,
+                on,
+            } => {
+                self.is_open(&project_id)?;
+                self.skills.choose(&project_id, &name, on)?;
+                self.skills_now(Some(&project_id))
+            }
+            Command::RemoveSkill { name, project_id } => {
+                self.skills.remove(&name)?;
+                self.skills_now(project_id.as_ref())
+            }
             Command::ReadConnections => self.agents.connections().map(Answer::Connections),
             Command::CheckConnection { provider, ask_ai } => {
                 self.agents.check(&provider, ask_ai)?;
@@ -1306,6 +1339,23 @@ impl Core {
             all.insert(old.store.project().manifest.id.clone(), old);
         }
         opened
+    }
+
+    /// Where the project is. Nothing without one, and an error when it is not open.
+    fn root_of(&self, project: Option<&ProjectId>) -> Result<Option<PathBuf>, CommandError> {
+        let all = hold(&self.open);
+        let root = |id| {
+            all.get(id)
+                .map(|p| p.store.root().to_owned())
+                .ok_or_else(not_open)
+        };
+        project.map(root).transpose()
+    }
+
+    fn skills_now(&self, project: Option<&ProjectId>) -> Result<Answer, CommandError> {
+        let root = self.root_of(project)?;
+        let project = project.zip(root.as_deref());
+        Ok(Answer::Skills(self.skills.all(project)?))
     }
 
     fn read_events(&self, stream: &StreamId, after: u64) -> Result<Answer, CommandError> {

@@ -37,6 +37,9 @@ pub struct Session {
     /// Off when openform did not tell Codex to ask.
     #[serde(skip)]
     pub asks: bool,
+    /// openform's tool server, as openform gave it: the program and its arguments.
+    #[serde(skip)]
+    pub tools: Vec<String>,
 }
 
 pub struct Host {

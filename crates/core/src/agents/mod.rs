@@ -219,6 +219,7 @@ pub struct Agents {
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
     tools: Option<String>,
+    skills: Arc<crate::skills::Store>,
     usual: &'static [&'static str],
     keys: Keys,
     brought: fn(&Path) -> Engines,
@@ -248,6 +249,7 @@ impl Agents {
         source: Source,
         computer: Computer,
         engines: Arc<Manager>,
+        skills: Arc<crate::skills::Store>,
     ) -> Self {
         let books = Arc::new(Books::new(source, histories.clone()));
         let folder = app_data.join("agents");
@@ -263,6 +265,7 @@ impl Agents {
             home: computer.home,
             sandbox: computer.sandbox,
             tools: computer.tools,
+            skills,
             usual: computer.usual,
             keys: Keys {
                 open: computer.keychain,
@@ -644,6 +647,7 @@ impl Agents {
                 resume: kept.name.clone(),
                 tools: self.tools.clone(),
                 asks,
+                skills: self.skills.on(&place.project).to_str().map(str::to_owned),
             },
             sandbox: (self.sandbox)(provider),
             context: context.clone(),
@@ -1099,6 +1103,7 @@ impl Agents {
                 resume: None,
                 tools: None,
                 asks: None,
+                skills: None,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),

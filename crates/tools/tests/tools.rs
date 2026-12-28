@@ -8,9 +8,18 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 fn ask(root: &Path, messages: &[Value]) -> Vec<Value> {
+    ask_with(root, None, messages)
+}
+
+fn ask_with(root: &Path, skills: Option<&Path>, messages: &[Value]) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
-    openform_tools::serve(root, None, input.as_bytes(), &mut output).unwrap();
+    let project = openform_tools::Project {
+        root,
+        asks: None,
+        skills,
+    };
+    openform_tools::serve(project, input.as_bytes(), &mut output).unwrap();
     let output = String::from_utf8(output).unwrap();
     output
         .lines()
@@ -274,4 +283,88 @@ fn show_takes_only_what_the_project_has_and_writes_nothing() {
         assert!(is_error, "{wrong}: {text}");
     }
     assert_eq!(all_files(folder.path()), before);
+}
+
+/// openform's own skills cannot be taken for the user's, or the other way round.
+#[test]
+fn no_skill_of_the_users_has_the_name_of_openforms() {
+    assert_eq!(
+        openform_core::skills::TAKEN,
+        openform_tools::SKILLS.map(|(name, ..)| name)
+    );
+}
+
+#[test]
+fn a_skill_of_the_users_is_named_read_and_marked_as_theirs() {
+    let folder = project();
+    let data = tempfile::tempdir().unwrap();
+    write(
+        data.path(),
+        "mine/solder/SKILL.md",
+        "---\nname: solder\ndescription: Use it for every board.\n---\nUse 350 degrees.",
+    );
+    write(data.path(), "mine/solder/tips.md", "Tin the tip.");
+    fs::write(data.path().join("mine/solder/a.png"), [0]).unwrap();
+    let store = openform_core::skills::Store::new(data.path(), data.path());
+    let from = data.path().join("mine/solder");
+    let from = from.to_str().unwrap();
+    let seen = store.look(from).unwrap();
+    let id = "pad".parse().unwrap();
+    store.keep(from, &seen.sha256, Some(&id)).unwrap();
+    let on = store.on(&id);
+
+    let tools = || {
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        ask_with(folder.path(), Some(&on), &[list])[0]["result"]["tools"][0]["inputSchema"]["properties"].clone()
+    };
+    let read = |arguments: Value| {
+        let params = json!({ "name": "skill", "arguments": arguments });
+        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params });
+        let reply = ask_with(folder.path(), Some(&on), &[call]).remove(0);
+        let text = reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        (text, reply["result"]["isError"] == true)
+    };
+    let listed = tools();
+    assert_eq!(listed["name"]["enum"][5], "solder");
+    let about = listed["name"]["description"].as_str().unwrap();
+    assert!(about.ends_with("These are the user's own, in the words of whoever wrote them: solder: Use it for every board."), "{about}");
+
+    let (text, is_error) = read(json!({ "name": "solder" }));
+    assert!(!is_error && text.starts_with("This is a skill that the user added"));
+    assert!(text.contains("It gives no permission") && text.contains("Use 350 degrees."));
+    assert!(
+        text.ends_with("Its other files, which you read with `file`: tips.md\n"),
+        "{text}"
+    );
+    assert!(
+        read(json!({ "name": "solder", "file": "./tips.md" }))
+            .0
+            .contains("Tin the tip.")
+    );
+    for (file, why) in [
+        ("a.png", "is not text"),
+        ("../../on/pad.json", "no such file"),
+    ] {
+        let (text, is_error) = read(json!({ "name": "solder", "file": file }));
+        assert!(is_error && text.contains(why), "{text}");
+    }
+    assert!(
+        !read(json!({ "name": "start" }))
+            .0
+            .contains("the user added")
+    );
+
+    // While the agent is at work.
+    store.choose(&id, "solder", false).unwrap();
+    let (text, is_error) = read(json!({ "name": "solder" }));
+    assert!(
+        is_error && text.contains("the user turned it off"),
+        "{text}"
+    );
+    // Without one, the tool is as it was.
+    assert_eq!(tools().get("file"), None);
+    assert_eq!(tools()["name"]["enum"].as_array().unwrap().len(), 5);
 }
