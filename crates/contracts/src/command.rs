@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::agent_list::{AgentFrom, AgentList, DescribedAgent};
 use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
@@ -254,6 +255,28 @@ pub enum Command {
     ForgetKey {
         provider: String,
     },
+    /// The public list of agents that openform does not know. With `refresh` it is
+    /// fetched first. Send that only when the user opens the list or asks for it.
+    ReadAgentList {
+        refresh: bool,
+    },
+    /// All that the user has to read before they add one. It downloads and starts
+    /// nothing. Never send this or the next two for an agent.
+    DescribeAgent {
+        agent: AgentFrom,
+    },
+    /// The user's yes to exactly what `describe_agent` gave. It is refused when
+    /// anything in that is no longer so. The agent is then one more connection.
+    AddAgent {
+        agent: AgentFrom,
+        fingerprint: String,
+        /// The names of the keys that it may have, and never a key.
+        keys: Vec<String>,
+    },
+    /// Ends its sessions and forgets the yes. What the agent keeps itself stays.
+    RemoveAgent {
+        provider: String,
+    },
     StartSession {
         project_id: ProjectId,
         provider: String,
@@ -399,6 +422,12 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // The system can ask the user to unlock their keychain first.
     ("keep_key", 120_000),
     ("forget_key", 120_000),
+    // It may be fetched over a slow connection.
+    ("read_agent_list", 40_000),
+    // The checksum of a large program takes a while.
+    ("describe_agent", 30_000),
+    ("add_agent", 60_000),
+    ("remove_agent", 30_000),
     // Programs can be slow to start the first time.
     ("read_engines", 15_000),
     ("install_engine", 15_000),
@@ -467,6 +496,8 @@ pub enum Answer {
     Shapes(Vec<PartShape>),
     Events(Batch),
     Connections(Vec<ConnectionSetup>),
+    AgentList(AgentList),
+    Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),

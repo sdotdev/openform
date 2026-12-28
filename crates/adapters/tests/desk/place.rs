@@ -150,6 +150,7 @@ impl Place {
         };
         let (home, work) = (this.desk.home(), this.desk.work());
         match provider {
+            Provider::Other(_) => unreachable!("only those that openform knows"),
             Provider::Codex => write(
                 &home.join(".codex/config.toml"),
                 &format!(
@@ -319,6 +320,7 @@ impl Place {
             path
         };
         let (path, before, model) = match self.provider {
+            Provider::Other(_) => unreachable!("only those that openform knows"),
             Provider::Codex => {
                 let script = modules.join(self.codex).join("bin/codex.js");
                 (node(), vec![script.into()], None)

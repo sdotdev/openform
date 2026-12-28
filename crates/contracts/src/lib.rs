@@ -5,6 +5,7 @@
 //!
 //! Nothing here reads files, keeps time or knows about a desktop shell.
 
+pub mod agent_list;
 pub mod artifact;
 pub mod assembly;
 pub mod browse;

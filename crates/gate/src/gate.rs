@@ -243,6 +243,12 @@ impl Gate {
         self.by_hand(context, wanted)
     }
 
+    /// For one text from one host that the user just pressed a button to read, such
+    /// as the public list of agents. It is recorded, and fits that host alone.
+    pub fn read_by_hand(&self, title: &str, host: (&str, u16)) -> Result<Permit, Refused> {
+        self.by_hand(&Context::default(), Wanted::network(title, &[host]))
+    }
+
     fn ask_unless(
         &self,
         by_hand: bool,

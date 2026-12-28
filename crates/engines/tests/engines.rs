@@ -778,3 +778,27 @@ fn removal_waits_for_a_file_that_is_held_for_a_moment() {
     scanner.join().unwrap();
     assert!(engines.find(&engine).is_none());
 }
+
+#[test]
+fn a_text_is_read_only_from_the_host_that_was_allowed() {
+    let server = Server::start();
+    let other = Server::start();
+    for server in [&server, &other] {
+        server.part("/list", b"the list".to_vec(), Format::TarGz);
+    }
+    let from = |path: &str, most| {
+        let url = format!("{}{path}", server.address);
+        let (host, port) = openform_engines::host_of(&url).unwrap();
+        let gate = Gate::new(Arc::new(Unwritten));
+        let permit = gate.read_by_hand("Read a list", (&host, port)).unwrap();
+        openform_engines::read(&url, most, &permit)
+    };
+    assert_eq!(from("/list", 8).unwrap(), b"the list");
+    assert!(from("/list", 7).unwrap_err().contains("much larger"));
+    server.fault("/list", Fault::HangUp);
+    assert!(from("/list", 8).is_err(), "half a list counts as whole");
+    let moved = [("/moved".into(), format!("{}/list", other.address))];
+    server.state.lock().unwrap().moved.extend(moved);
+    assert!(from("/moved", 8).unwrap_err().contains("not approved"));
+    assert_eq!(other.asked().len(), 0);
+}

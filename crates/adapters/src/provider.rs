@@ -12,6 +12,7 @@ use openform_gate::{Sandbox, Secret};
 use openform_processes::{Environment, Program};
 use serde_json::json;
 
+use crate::other::Named;
 use crate::{Adapter, Files, Open, acp, claude, codex, gemini, grok};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub enum Provider {
     OpenCode,
     Gemini,
     Grok,
+    /// Any other program that speaks ACP. See [`crate::other`].
+    Other(Named),
 }
 
 /// What openform knows about whether an agent asks before it acts.
@@ -42,8 +45,8 @@ pub enum Access {
     Account,
     /// The key itself is in the program's environment, or in the user's own Codex.
     Key,
-    /// Whatever the user set up in the program. Only for OpenCode, where each model
-    /// has its own way.
+    /// Whatever the user set up in the program. For OpenCode, where each model has its
+    /// own way, and for programs that openform does not know.
     AsSetUp,
 }
 
@@ -56,6 +59,7 @@ pub(crate) struct Refusal {
 }
 
 impl Provider {
+    /// Those that openform knows.
     pub const ALL: [Self; 5] = [
         Self::Codex,
         Self::Claude,
@@ -72,6 +76,7 @@ impl Provider {
             Self::OpenCode => OPENCODE.provider,
             Self::Gemini => gemini::HABITS.provider,
             Self::Grok => grok::HABITS.provider,
+            Self::Other(agent) => agent.name,
         }
     }
 
@@ -88,13 +93,14 @@ impl Provider {
             // People know the one, and what runs is the other.
             Self::Gemini => "Gemini (Antigravity)",
             Self::Grok => "Grok Build",
+            Self::Other(agent) => agent.title,
         }
     }
 
     pub fn asks(self) -> Asks {
         match self {
             Self::Codex => Asks::Confirmed,
-            Self::Claude | Self::OpenCode | Self::Gemini | Self::Grok => Asks::Unproven,
+            _ => Asks::Unproven,
         }
     }
 
@@ -137,7 +143,7 @@ impl Provider {
         match self {
             Self::Codex => &["OPENAI_API_KEY", "CODEX_API_KEY"],
             Self::Claude => &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
-            Self::OpenCode => &[],
+            Self::OpenCode | Self::Other(_) => &[],
             Self::Gemini => &["GEMINI_API_KEY", "GOOGLE_API_KEY"],
             Self::Grok => &[
                 "XAI_API_KEY",
@@ -158,7 +164,12 @@ impl Provider {
         let added = environment.added();
         let has = |name: &&str| added.iter().any(|a| a.eq_ignore_ascii_case(name));
         let (kind, message, next) = match (self, access) {
-            (Self::OpenCode, Access::AsSetUp) => return None,
+            (Self::OpenCode | Self::Other(_), Access::AsSetUp) => return None,
+            (Self::Other(_), _) => (
+                ProblemKind::Other,
+                "openform does not know how this agent is paid for, so it cannot choose between a plan and a key there.",
+                "Choose it as you set it up.",
+            ),
             (Self::OpenCode, _) => (
                 ProblemKind::Other,
                 "OpenCode uses, for each model, whatever you set up in it, so openform cannot choose between a plan and a key there.",
@@ -266,6 +277,8 @@ impl Provider {
                 args.extend(grok::args(own));
                 grok::environment(environment, own)
             }
+            // See `Agreed::program`.
+            Self::Other(_) => environment,
         };
         Program {
             path,
@@ -280,7 +293,7 @@ impl Provider {
     pub(crate) fn prepare(self, own: &Path, access: Access) -> io::Result<()> {
         let own = &self.home(own, access);
         match self {
-            Self::Codex | Self::OpenCode => Ok(()),
+            Self::Codex | Self::OpenCode | Self::Other(_) => Ok(()),
             Self::Claude => claude::prepare(own),
             Self::Gemini => gemini::prepare(own, access),
             Self::Grok => grok::prepare(own, access),
@@ -298,6 +311,8 @@ impl Provider {
     pub fn runs_at_start(self, folder: &Path) -> io::Result<Option<PathBuf>> {
         let runs = match self {
             Self::Codex | Self::Claude | Self::Grok => return Ok(None),
+            // Nobody can tell. The user is told that openform does not know it.
+            Self::Other(_) => return Ok(None),
             Self::OpenCode => plugin_in,
             Self::Gemini => gemini::runs,
         };
@@ -323,6 +338,13 @@ impl Provider {
             Self::OpenCode => Box::new(acp::Acp::new(OPENCODE, open, files)),
             Self::Gemini => Box::new(acp::Acp::new(gemini::HABITS, open, files)),
             Self::Grok => Box::new(acp::Acp::new(grok::HABITS, open, files)),
+            Self::Other(agent) => {
+                let habits = acp::Habits {
+                    provider: agent.name,
+                    ..acp::PLAIN
+                };
+                Box::new(acp::Acp::new(habits, open, files))
+            }
         }
     }
 }
