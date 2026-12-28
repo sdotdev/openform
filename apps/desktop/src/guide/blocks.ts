@@ -1,5 +1,5 @@
-// What an agent may hand openform in a reply: questions for the user, or a first
-// design. The text is untrusted, so everything is checked, and anything that is
+// What an agent may hand openform in a reply: questions for the user, a first
+// design, or a sketch that is ready to build. The text is untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
 import type { PinRole, Priority } from "@openform/contracts";
@@ -81,7 +81,12 @@ export interface Design {
   next?: string;
 }
 
-export type Block = Questions | Design;
+/** The sketch is written, and the user may build it. It says nothing else. */
+export interface BuildAsk {
+  kind: "build";
+}
+
+export type Block = Questions | Design | BuildAsk;
 
 export interface Reply {
   before: string;
@@ -357,7 +362,11 @@ function read(source: string): Block | { wrong: string } {
     if (kind === "design") {
       return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "joints", "next"]));
     }
-    return { wrong: 'the block: "kind" must be "questions" or "design"' };
+    if (kind === "build") {
+      object(raw, "the block", ["kind"]);
+      return { kind: "build" };
+    }
+    return { wrong: 'the block: "kind" must be "questions", "design" or "build"' };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message };
     if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };

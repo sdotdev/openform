@@ -24,14 +24,12 @@ function nextStep(project: Project, simulation: Simulation | undefined) {
     : "The list above says what is still missing before it can run.";
 }
 
-/** Builds the sketch in the project's `firmware` folder, and says what came of it. */
-export function Firmware({ simulation }: { simulation?: Simulation }) {
+/** A build of the sketch in the project's `firmware` folder, at the user's press. */
+export function useBuild() {
   const { opened } = useProject();
   const [state, setState] = useState<State>({});
-  const { built } = state;
 
   const compiler = useEngines().list.find((e) => e.id === "arduino-uno")?.state;
-
   /** `again` is the build that openform starts by itself, which waits no second time. */
   async function build(again = false) {
     setState({ busy: true });
@@ -57,48 +55,61 @@ export function Firmware({ simulation }: { simulation?: Simulation }) {
     if (state.waiting && compiler === "installed") goOn();
   }, [state.waiting, compiler]);
 
+  return { ...state, build, locked: state.busy || opened.access.mode !== "read_write" };
+}
+
+export const sizesInWords = ({ flash_bytes, ram_bytes }: FirmwareBuild) =>
+  `${count(flash_bytes)} of 32,256 bytes of program, ${count(ram_bytes)} of 2,048 bytes of memory.`;
+
+/** Where the sketch is wrong. */
+export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
+  if (!built?.mistakes.length) return null;
+  return (
+    <ul className="grid gap-2">
+      {built.mistakes.map((m) => (
+        <li key={`${m.file}:${m.line}:${m.column}:${m.text}`} className="border-l-2 border-status-clash pl-3">
+          {m.file && (
+            <span className="block text-xs text-muted-foreground">
+              {m.file}
+              {m.line !== undefined && `, line ${m.line}`}
+            </span>
+          )}
+          <span className="break-words whitespace-pre-wrap">{m.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The button under the run, and what came of it. */
+export function Firmware({ simulation }: { simulation?: Simulation }) {
+  const { opened } = useProject();
+  const { built, busy, problem, build, locked } = useBuild();
+
   return (
     <section aria-labelledby="firmware" className="grid justify-items-start gap-2">
       <h2 id="firmware" className="font-medium">
         Firmware
       </h2>
       <p className="text-muted-foreground">Built for an Arduino Uno from the files in the project's firmware folder.</p>
-      <Button
-        variant="outline"
-        onClick={() => void build()}
-        disabled={state.busy || opened.access.mode !== "read_write"}
-      >
-        {state.busy ? "Building…" : "Build firmware"}
+      <Button variant="outline" onClick={() => void build()} disabled={locked}>
+        {busy ? "Building…" : "Build firmware"}
       </Button>
-      {state.problem && (
+      {problem && (
         <p role="alert" className="rounded-md border-2 border-status-clash p-2">
-          {state.problem}
+          {problem}
         </p>
       )}
       <div role="status">
         {built?.saved && (
           <p>
-            Built and saved as version {built.saved.result.version}: {count(built.flash_bytes)} of 32,256 bytes of
-            program, {count(built.ram_bytes)} of 2,048 bytes of memory. {nextStep(opened.project, simulation)}
+            Built and saved as version {built.saved.result.version}: {sizesInWords(built)}{" "}
+            {nextStep(opened.project, simulation)}
           </p>
         )}
         {built && !built.saved && <p>The sketch did not build, so nothing was saved.</p>}
       </div>
-      {built && built.mistakes.length > 0 && (
-        <ul className="grid gap-2">
-          {built.mistakes.map((m) => (
-            <li key={`${m.file}:${m.line}:${m.column}:${m.text}`} className="border-l-2 border-status-clash pl-3">
-              {m.file && (
-                <span className="block text-xs text-muted-foreground">
-                  {m.file}
-                  {m.line !== undefined && `, line ${m.line}`}
-                </span>
-              )}
-              <span className="whitespace-pre-wrap">{m.text}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Mistakes built={built} />
     </section>
   );
 }

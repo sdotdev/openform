@@ -11,6 +11,7 @@ import {
 import { Button } from "@openform/ui";
 import { createContext, memo, type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
+import { BuildCard } from "../../guide/BuildCard";
 import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
@@ -86,6 +87,7 @@ function Words({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>

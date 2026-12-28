@@ -18,7 +18,7 @@
   - The compiler's own files cannot include from the sketch's folder.
   - A mistake is the compiler's words only, never a line of a file.
 - **The word list is not a sandbox.** Running the compiler where it can read only its own folder and the build folder would be stronger, and is not built. `__has_include` can still tell a sketch whether a file exists, though not what it holds.
-- **No agent can start a build yet.** `engine_by_hand` records the user's own press, so an agent's build needs its own way through the gate, and its mistakes marked as the project's text.
+- **An agent asks, and the user builds.** An agent hands over `{"kind":"build"}` in an `openform` block (0034), and the chat shows a card with the button. The press is the user's, so the gate is as above and openform's tool server stays read-only. The agent is told the mistakes only when the user sends them, and they are marked as the project's text. An agent that builds by itself would need its own way through the gate.
 
 ## Limits
 
