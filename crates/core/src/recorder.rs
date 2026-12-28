@@ -1,11 +1,11 @@
 //! Keeps the history of each open project beside it, and passes on what is new.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use openform_contracts::event::{Context, Draft, Source};
+use openform_contracts::event::{Context, Draft, Event, Source, StreamId};
 use openform_contracts::id::{ProjectId, SessionId};
 use openform_contracts::kinds::{Body, ChangedBy, ChangesSetAside, ProjectChanged};
 use openform_contracts::project::Notice;
@@ -14,6 +14,7 @@ use openform_contracts::stream::Batch;
 
 use crate::history::{History, HistoryError, Mode, Stream};
 use crate::hold;
+use crate::keep::Heedful;
 
 /// More changes than this make several events, so that none grows too long.
 const CHANGES_IN_ONE: usize = 500;
@@ -32,6 +33,8 @@ pub struct Histories {
     /// Opened when it is first needed.
     app: Mutex<Option<Arc<Stream>>>,
     listener: Arc<Mutex<Option<Listener>>>,
+    /// Whoever keeps a project in Git, to hear when an agent has done a piece of work.
+    keepers: Arc<Mutex<HashMap<ProjectId, Heedful>>>,
 }
 
 impl Histories {
@@ -40,11 +43,16 @@ impl Histories {
             all,
             app: Mutex::default(),
             listener: Arc::default(),
+            keepers: Arc::default(),
         }
     }
 
     pub fn listen(&self, listener: Listener) {
         *hold(&self.listener) = Some(listener);
+    }
+
+    pub fn keep(&self, project: ProjectId, keeper: Heedful) {
+        hold(&self.keepers).insert(project, keeper);
     }
 
     pub fn app(&self) -> Result<Arc<Stream>, HistoryError> {
@@ -60,11 +68,18 @@ impl Histories {
     /// already, the screen reads itself.
     fn pass_on(&self, stream: Stream) -> Result<Arc<Stream>, HistoryError> {
         let mut feed = stream.follow(stream.head());
-        let listener = self.listener.clone();
+        let (listener, keepers) = (self.listener.clone(), self.keepers.clone());
         thread::Builder::new().name("feed".into()).spawn(move || {
             loop {
                 match feed.next(Duration::from_secs(60 * 60)) {
                     Ok(Some(batch)) => {
+                        let is_end = |e: &Event| matches!(e.known(), Some(Body::TurnEnded(_)));
+                        if let StreamId::Project { project_id } = &batch.stream
+                            && batch.events.iter().any(is_end)
+                            && let Some(keeper) = hold(&keepers).get(project_id)
+                        {
+                            keeper.soon();
+                        }
                         let listener = hold(&listener).clone();
                         if let Some(listener) = listener {
                             listener(batch);

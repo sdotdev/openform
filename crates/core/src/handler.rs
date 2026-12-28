@@ -337,7 +337,7 @@ impl Core {
         let project = all.get_mut(id).ok_or_else(not_open)?;
         if !self.agents.at_work(id) {
             project.settle(&self.histories, true);
-            // What the user did until now and what the agent does are two commits.
+            // An agent can write as soon as its program runs.
             if let Some(keeper) = &project.keeper {
                 keeper.now(keep::PATIENCE);
             }
@@ -776,7 +776,11 @@ impl Core {
                 text,
             } => {
                 self.history_for_work(&project_id)?;
+                let keeper = self.asker(&project_id)?;
                 self.once(id, || {
+                    // What the user did until now and what the agent does are two commits.
+                    // The second is made when the turn ends.
+                    keeper.now(keep::PATIENCE);
                     let turn = self
                         .agents
                         .prompt(&project_id, &session_id, &text, Asker::User)?;
@@ -975,7 +979,7 @@ impl Core {
                 Recorder::new(&self.histories, id.clone(), mode, now, meanwhile)
             }
         };
-        Ok(insert(all, id, store, recorder, notices))
+        Ok(insert(&self.histories, all, id, store, recorder, notices))
     }
 
     fn with(
@@ -1058,7 +1062,14 @@ impl Core {
             store.revisions(),
             Meanwhile::default(),
         );
-        Ok(insert(&mut all, new, store, recorder, notices))
+        Ok(insert(
+            &self.histories,
+            &mut all,
+            new,
+            store,
+            recorder,
+            notices,
+        ))
     }
 }
 
@@ -1093,6 +1104,7 @@ fn content(bytes: Vec<u8>) -> Content {
 }
 
 fn insert(
+    histories: &Histories,
     all: &mut HashMap<ProjectId, OpenProject>,
     id: ProjectId,
     store: ProjectStore,
@@ -1101,7 +1113,11 @@ fn insert(
 ) -> Answer {
     notices.extend(recorder.untold());
     let view = store.view(notices);
-    all.insert(id, OpenProject::new(store, recorder));
+    let project = OpenProject::new(store, recorder);
+    if let Some(keeper) = &project.keeper {
+        histories.keep(id.clone(), keeper.heedful());
+    }
+    all.insert(id, project);
     Answer::Project(Box::new(view))
 }
 

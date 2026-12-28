@@ -2269,15 +2269,20 @@ fn what_an_agent_did_is_a_commit_of_its_own() {
     let before = commits();
     assert!(before.starts_with("File mine.txt\nmine.txt\n"), "{before}");
     allow_start(&core, &project, 1);
-    fs::write(bench.arm().join("agents.txt"), "By the agent").unwrap();
-    stop(&core, &project, &session).unwrap();
-    // It is over when its program is gone, and seen with the next use.
+    // The same with each thing that it is asked to do.
+    fs::write(bench.arm().join("more.txt"), "By the user").unwrap();
+    prompt(&core, &project, &session, "Note it down. fake:edit");
+    let asked = question(&core, &project);
+    let before = commits();
+    assert!(before.starts_with("File more.txt\nmore.txt\n"), "{before}");
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    // The agent's own, as soon as it is done.
+    end(&core, &project, 1);
     let begun = Instant::now();
     while commits() == before {
         assert!(begun.elapsed() < Duration::from_secs(60), "{before}");
-        brief(&core, &project);
         std::thread::sleep(Duration::from_millis(20));
     }
-    let after = commits();
-    assert_eq!(after, format!("File agents.txt\nagents.txt\n{before}"));
+    let after = format!("File notes.txt\nnotes.txt\n{before}");
+    assert_eq!(commits(), after);
 }

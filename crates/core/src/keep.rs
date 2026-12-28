@@ -13,7 +13,7 @@ mod words;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
@@ -65,6 +65,17 @@ pub struct Keeper(Arc<Shared>);
 /// For whoever waits without holding the project.
 #[derive(Clone)]
 pub struct Ask(Arc<Shared>);
+
+/// Does nothing once the project is closed.
+pub struct Heedful(Weak<Shared>);
+
+impl Heedful {
+    pub fn soon(&self) {
+        if let Some(keeper) = self.0.upgrade() {
+            keeper.soon();
+        }
+    }
+}
 
 struct Shared {
     root: PathBuf,
@@ -149,16 +160,17 @@ impl Keeper {
         self.0.heard.notify_all();
     }
 
-    /// Makes a commit if the user wants them by themselves, and waits a moment for it.
-    /// What is not done by then does not count.
-    pub fn now(&self, patience: Duration) {
-        let _ = self.asker().ask(None, patience);
+    pub fn heedful(&self) -> Heedful {
+        Heedful(Arc::downgrade(&self.0))
     }
 
-    /// Makes one without waiting.
+    /// See [`Ask::now`].
+    pub fn now(&self, patience: Duration) {
+        self.asker().now(patience);
+    }
+
     pub fn soon(&self) {
-        hold(&self.0.state).asked += 1;
-        self.0.heard.notify_all();
+        self.0.soon();
     }
 
     pub fn untold(&self) -> Option<Notice> {
@@ -175,6 +187,12 @@ impl Drop for Keeper {
 }
 
 impl Ask {
+    /// Makes a commit if the user wants them by themselves, and waits a moment for it.
+    /// What is not done by then does not count.
+    pub fn now(&self, patience: Duration) {
+        let _ = self.ask(None, patience);
+    }
+
     /// Makes a commit now, with the user's own words.
     pub fn save_state(&self, words: &str) -> Result<GitNow, CommandError> {
         let words = words.trim();
@@ -273,6 +291,12 @@ impl Ask {
 }
 
 impl Shared {
+    /// Makes one without anybody waiting for it.
+    fn soon(&self) {
+        hold(&self.state).asked += 1;
+        self.heard.notify_all();
+    }
+
     fn work(&self) {
         let mut state = hold(&self.state);
         loop {
