@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod close;
+mod icons;
 #[cfg(target_os = "linux")]
 mod no_gpu;
 #[cfg(feature = "smoke")]

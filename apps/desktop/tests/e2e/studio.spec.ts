@@ -669,10 +669,11 @@ test("the printable parts and the sketch open in the programs that are there", a
   const problems = await open(page, { example: true, extra: deskArm(), programs: ["bambu", "arduino"] });
   await tab(page, "Model");
   const other = page.getByRole("group", { name: "Open in another program" });
+  const said = page.locator("#panel-view3d p[role=status]").filter({ hasText: "Sent" });
   await expect(other.getByRole("button", { name: "Open in Fusion" })).toHaveCount(0);
 
   await other.getByRole("button", { name: "Open in Bambu Studio" }).click();
-  await expect(other.getByRole("status")).toHaveText("Sent to the program.", { timeout: 30_000 });
+  await expect(said).toHaveText("Sent to the program.", { timeout: 30_000 });
   await accessible(page);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/open-in.png` });
   const [made] = await written(page);

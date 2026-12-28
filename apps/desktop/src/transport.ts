@@ -55,8 +55,8 @@ export const projectsFolder = () => invoke<string>("projects_folder");
 export const openOffer = (projectId: string, offer: string, shown: string) =>
   invoke<null>("open_offer", { projectId, offer, shown });
 
-/** Programs on this computer that openform can open a file in. */
-export const programsHere = () => invoke<("bambu" | "arduino" | "fusion")[]>("programs_here");
+/** Programs on this computer that openform can open a file in, each with its own icon where the system gives one. */
+export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: string | null][]>("programs_here");
 
 /** Asks the user, then opens a result of the project in that program. */
 export const openIn = (projectId: string, program: string, artifact: string) =>

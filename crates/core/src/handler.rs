@@ -32,6 +32,7 @@ use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
 use crate::offers;
+use crate::open_in;
 use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
@@ -597,28 +598,31 @@ impl Core {
         Ok(link)
     }
 
-    /// A project's folder, and the files of one of its results, for [`Core::open_in`].
-    /// The flag says whether the result is a sketch.
+    /// A project's folder, and one of its results, for [`Core::open_in`].
     pub(crate) fn files_of(
         &self,
         project_id: &ProjectId,
         artifact: &str,
-    ) -> Result<(PathBuf, bool, Vec<String>, Access), CommandError> {
+    ) -> Result<open_in::Found, CommandError> {
         let mut found = None;
         self.with(project_id, |store| {
             let result = store.project().artifacts.iter();
             let result = result.into_iter().find(|a| a.id.as_str() == artifact);
-            found = result.map(|a| {
-                (
-                    store.root().to_owned(),
-                    a.kind == ArtifactKind::Sketch,
-                    a.latest
-                        .files
-                        .iter()
-                        .map(|f| f.path.as_str().to_owned())
-                        .collect(),
-                    store.access().clone(),
-                )
+            found = result.map(|a| open_in::Found {
+                root: store.root().to_owned(),
+                sketch: a.kind == ArtifactKind::Sketch,
+                exported: a
+                    .latest
+                    .tool
+                    .as_ref()
+                    .is_some_and(|t| t.name == "openform export"),
+                files: a
+                    .latest
+                    .files
+                    .iter()
+                    .map(|f| (f.path.as_str().to_owned(), f.sha256.to_string()))
+                    .collect(),
+                access: store.access().clone(),
             });
             Ok(Answer::Done)
         })?;

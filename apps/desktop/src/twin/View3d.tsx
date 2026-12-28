@@ -318,6 +318,7 @@ export function View3d() {
         data-empty={drawn === 0 || undefined}
         className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "h-[max(16rem,calc(100cqh-8rem))] shrink-0"}`}
       >
+        <OpenIn over={drawn > 0} />
         <canvas
           key={up}
           ref={canvas}
@@ -467,7 +468,6 @@ export function View3d() {
           </Button>
         )}
       </div>
-      <OpenIn />
       {explain && !picked && !under && (
         <p className="text-muted-foreground">
           Pick a piece in the picture or the list. openform says what it does here and points at it.

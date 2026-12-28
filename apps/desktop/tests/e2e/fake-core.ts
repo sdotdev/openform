@@ -227,7 +227,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name !== "request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
-          if (name === "programs_here") return programs ?? [];
+          if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);
           if (name === "open_in") return "Sent to the program.";
           return null;
         }

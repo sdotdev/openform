@@ -64,11 +64,14 @@ impl App {
     }
 }
 
-/// The programs that are on this computer, by the names the page uses.
-pub fn found() -> Vec<&'static str> {
+/// The programs that are on this computer, by the names the page uses, and where
+/// each is.
+pub fn found() -> Vec<(&'static str, PathBuf)> {
     let env = |name: &str| env::var_os(name);
-    let here = APPS.into_iter().filter(|&app| find(app, &env).is_some());
-    here.map(App::id).collect()
+    let here = APPS
+        .into_iter()
+        .filter_map(|app| Some((app.id(), find(app, &env)?)));
+    here.collect()
 }
 
 /// Where the program is, where its installer usually puts it.
@@ -192,6 +195,22 @@ fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Whether the file is still the one that the result's record says.
+fn as_written(file: &Path, sha256: &str) -> bool {
+    fs::read(file).is_ok_and(|bytes| hash(&bytes) == sha256)
+}
+
+/// What [`Core::open_in`] needs to know of a result.
+pub(crate) struct Found {
+    pub root: PathBuf,
+    pub sketch: bool,
+    /// openform's own export wrote it. An agent cannot say that of its own.
+    pub exported: bool,
+    /// Each file's path in the project, and its SHA-256.
+    pub files: Vec<(String, String)>,
+    pub access: Access,
+}
+
 /// Goes into a folder of this name, and makes it when there is none. A link is not one.
 fn own_folder(folder: &mut PathBuf, name: &str) -> Result<(), String> {
     folder.push(name);
@@ -219,7 +238,10 @@ fn copy_sketch(root: &Path, files: &[String]) -> Result<(PathBuf, bool), String>
     let main = main.ok_or("This sketch has no .ino file.")?;
     let file_name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
     let name = file_name(main);
-    let stem = name.trim_end_matches(".ino");
+    let stem = name.strip_suffix(".ino").unwrap_or_default();
+    if matches!(stem, "" | "." | "..") {
+        return Err("The sketch has no name of its own.".into());
+    }
     let mut folder = root.to_owned();
     for part in ["exports", "arduino", stem] {
         own_folder(&mut folder, part)?;
@@ -298,7 +320,14 @@ impl Core {
                 "Install it, then try again.",
             )
         })?;
-        let (root, sketch, files, access) = self.files_of(project_id, artifact)?;
+        let Found {
+            root,
+            sketch,
+            exported,
+            files,
+            access,
+        } = self.files_of(project_id, artifact)?;
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.clone()).collect();
         let gone = || {
             refused(
                 ErrorCode::NotFound,
@@ -307,6 +336,7 @@ impl Core {
             )
         };
         let mut left = String::new();
+        let mut because = "You pressed the button.".to_owned();
         let file = if app == App::Arduino {
             if !sketch {
                 return Err(gone());
@@ -318,19 +348,41 @@ impl Core {
                     "Close the other window that has it.",
                 ));
             }
-            let (copy, kept) = copy_sketch(&root, &files)
+            let (copy, kept) = copy_sketch(&root, &paths)
                 .map_err(|why| refused(ErrorCode::Invalid, why, "Look at the folder."))?;
+            because = format!(
+                "You pressed the button. openform has put a copy of the sketch in {}.",
+                copy.parent().unwrap_or(&copy).display()
+            );
             if kept {
                 left = " You changed the copy in exports/arduino, so it was left as it is.".into();
             }
-            copy
+            (copy, None)
         } else {
-            let path = files.iter().find(|f| f.ends_with(app.takes()));
-            path.and_then(|path| inside(&root, path)).ok_or_else(gone)?
+            // Only what openform itself wrote goes to these programs. A 3MF or STEP
+            // file of somebody else's can carry settings and scripts.
+            let found = files.iter().find(|(path, _)| path.ends_with(app.takes()));
+            let (path, sha256) = found.filter(|_| exported).ok_or_else(gone)?;
+            inside(&root, path)
+                .filter(|_| path.starts_with("exports/"))
+                .map(|file| (file, Some(sha256.clone())))
+                .ok_or_else(gone)?
         };
+        let (file, sha256) = file;
         let start = start_of(app, &at, &file).ok_or_else(gone)?;
         let title = format!("Open in {}", app.name());
-        let wanted = Wanted::open_in(&title, &start).because("You pressed the button.");
+        // The question takes the file's print first, so that no change after the
+        // check below goes unseen.
+        let wanted = Wanted::open_in(&title, &start, &file).because(&because);
+        if let Some(sha256) = sha256
+            && !as_written(&file, &sha256)
+        {
+            return Err(refused(
+                ErrorCode::Conflict,
+                "The file was changed after openform wrote it, so it was not opened.",
+                "Write it again.",
+            ));
+        }
         let context = Context {
             project_id: Some(project_id.clone()),
             ..Context::default()
@@ -427,6 +479,23 @@ mod tests {
         std::os::unix::fs::symlink(&theirs, root.join("exports/arduino/arm").join(NOTE)).unwrap();
         assert!(copy_sketch(root, &["arm.ino".to_owned()]).is_err());
         assert_eq!(fs::read_to_string(&theirs).unwrap(), "keep");
+    }
+
+    #[test]
+    fn a_changed_export_and_a_sketch_without_a_name_are_refused() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        let file = root.join("a.3mf");
+        fs::write(&file, "made").unwrap();
+        let sha256 = hash(b"made");
+        assert!(as_written(&file, &sha256));
+        fs::write(&file, "other").unwrap();
+        assert!(!as_written(&file, &sha256));
+        for name in [".ino", "..ino", "...ino"] {
+            fs::write(root.join(name), "x").unwrap();
+            assert!(copy_sketch(root, &[name.to_owned()]).is_err(), "{name}");
+        }
+        assert!(!root.join("exports/arduino.ino").exists());
     }
 
     #[test]

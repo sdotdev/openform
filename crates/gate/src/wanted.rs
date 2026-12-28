@@ -207,15 +207,19 @@ impl Wanted {
         Self::new(title, what)
     }
 
-    /// To serve a project's pages with its own development server. That runs the
-    /// project's code, so the question says what that means.
-    /// Opening a file in a program of the user's own, which goes on without openform.
-    pub fn open_in(title: &str, program: &Program) -> Self {
-        Self::run(title, program).only_once().on_terms(vec![
-            "It is your own program. openform does not watch it, and it stays open when openform closes.".into(),
-        ])
+    /// Opening a file in a program of the user's own, which goes on without
+    /// openform. The yes is for the file as it is when the question is asked.
+    pub fn open_in(title: &str, program: &Program, file: &Path) -> Self {
+        Self::run(title, program)
+            .only_once()
+            .loading(Some(file))
+            .on_terms(vec![
+                "It is your own program. openform does not watch it, and it stays open when openform closes.".into(),
+            ])
     }
 
+    /// To serve a project's pages with its own development server. That runs the
+    /// project's code, so the question says what that means.
     pub fn preview(title: &str, program: &Program) -> Self {
         Self::run(title, program).only_once().with_these_contents().on_terms(vec![
             "It runs the project's own config and plugins, which can do anything that you can do on this computer. openform has no sandbox for them.".into(),
