@@ -62,6 +62,7 @@ export function Drawing({
   chosen = [],
   connect,
   at,
+  zoom,
 }: {
   project: Project;
   picture: Picture;
@@ -75,6 +76,8 @@ export function Drawing({
   connect?: Connect;
   /** Shown beside a pin while no wire is being made. */
   at?: At;
+  /** How large, of the drawing's own size. Without it, it takes the width it is given. */
+  zoom?: number;
 }) {
   const { width, height } = picture;
   const svg = useRef<SVGSVGElement>(null);
@@ -259,7 +262,11 @@ export function Drawing({
         }The list "What is joined" says the same in words.`}
         viewBox={`-8 -8 ${width + 16} ${height + 16}`}
         // Shrinks to what is there, but never so far that the words cannot be read, or a pin be hit.
-        style={{ width: "100%", minWidth: (width + 16) * (connect ? 1 : 0.85), maxWidth: width + 16 }}
+        style={
+          zoom
+            ? { width: (width + 16) * zoom, height: (height + 16) * zoom }
+            : { width: "100%", minWidth: (width + 16) * (connect ? 1 : 0.85), maxWidth: width + 16 }
+        }
         className="block text-[13px] select-none"
       >
         {wires.map(({ id, points, net }) => {

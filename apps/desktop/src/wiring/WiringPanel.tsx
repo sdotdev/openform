@@ -14,6 +14,7 @@ import { useKept } from "../kept";
 import { ToKnownPart } from "../NextStep";
 import { Problem } from "../Problem";
 import { CLOSING } from "../session";
+import { Canvas } from "./Canvas";
 import { AddWire, Colour, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
 import { atOf, colourFor, judged } from "./connect";
@@ -262,173 +263,176 @@ export function Wiring() {
     );
   }
   const found = check.problems.length;
+  // The drawing has the room, and what is said of it stands beside it where there is width for both.
   return (
-    <div className="flex flex-col gap-4">
-      {undo}
-      <section aria-labelledby="wiring-check">
-        <h2 id="wiring-check" className="font-medium">
-          Check
-        </h2>
-        <p role="status" className="mt-1">
-          {project.wires.length === 0 ? (
-            "No wires yet, so there is nothing to check."
-          ) : found > 0 ? (
-            <Status tone="clash">{plural(found, "problem")} found</Status>
-          ) : (
-            <Status tone="info">No mistakes found in what was checked</Status>
-          )}
-        </p>
-        {found > 0 && (
-          <ul aria-label="Problems in the wiring" className="mt-2 grid gap-2">
-            {check.problems.map((p) => {
-              const on = problem === p;
-              return (
-                <li key={p.text} className="border-l-2 border-status-clash pl-3">
-                  {p.text}
-                  {p.pins.some((at) => netOf.has(pinKey(at)) || drawn(picture, at)) && (
-                    <span className="block">
-                      <Button
-                        variant={on ? "default" : "outline"}
-                        size="sm"
-                        className="mt-1"
-                        aria-pressed={on}
-                        aria-label={`Show in the drawing: ${p.text}`}
-                        onClick={() => setPicked(on ? undefined : { problem: p.text })}
-                      >
-                        Show in the drawing
-                      </Button>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <details className="mt-2">
-          <summary className="cursor-pointer">What was not checked</summary>
-          <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-            {[...check.limits, ...NEVER_CHECKED].map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-        </details>
-      </section>
-      <section aria-labelledby="wiring-drawing">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="wiring-drawing" className="font-medium">
-            Drawing
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {useScript}
-            {mayChange && !adding && (
-              <Button
-                id="add-wire"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setOpen(true);
-                  done();
-                  focusWhenDrawn("wire-from");
-                }}
-              >
-                Add from a list
-              </Button>
-            )}
-          </div>
-        </div>
-        {script}
-        {adding && (
-          <AddWire
-            project={project}
-            now={check.problems}
-            draft={draft}
-            setDraft={setDraft}
-            save={save}
-            close={() => {
-              setOpen(false);
-              focusWhenDrawn("add-wire");
-              setDraft(NO_DRAFT);
-            }}
-          />
-        )}
-        {editable && <p className="mt-1 text-muted-foreground">{HOW}</p>}
-        <section
-          ref={drawing}
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
-          tabIndex={0}
-          aria-label="Drawing of the wiring"
-          data-show="drawing"
-          className="paper mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
-        >
-          <Drawing
-            project={project}
-            picture={picture}
-            looks={looks}
-            netOf={netOf}
-            {...(lit && { lit })}
-            pick={(id) => setPicked(net?.id === id ? undefined : { net: id })}
-            {...(adding && { chosen: [draft.from, draft.to] })}
-            {...(connect && { connect })}
-            {...(card && { at: card })}
-          />
-        </section>
-        {[...looks.values()].some((look) => look.dash) && (
-          <p className="mt-2 text-muted-foreground">
-            A broken line means that the records give that wire no colour, or one that cannot be drawn.
-          </p>
-        )}
-        {loose.length > 0 && !editable && (
-          <p className="mt-2 text-muted-foreground">
-            Not drawn, because nothing is wired to {loose.length === 1 ? "it" : "them"}:{" "}
-            {list(loose.map((i) => i.name))}.
-          </p>
-        )}
-      </section>
-      <SinceAsked record="wire" />
-      <section aria-labelledby="wiring-nets" className={nets.length ? "" : "hidden"}>
-        <h2 id="wiring-nets" className="font-medium">
-          What is joined
-        </h2>
-        <ul className="mt-1 max-w-2xl divide-y">
-          {nets.map((n) => {
-            const all = n.wires.map((w) => looks.get(w.id) as Look);
-            const each = all.filter((look, i) => all.findIndex((l) => l.words === look.words) === i);
-            const on = net === n;
-            return (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setPicked(on ? undefined : { net: n.id })}
-                  className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
+    <div className="@container h-full">
+      <div className="flex flex-col gap-4 @3xl:h-full @3xl:flex-row">
+        <section aria-labelledby="wiring-drawing" className="flex min-w-0 flex-col @3xl:flex-1 @3xl:overflow-auto">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="wiring-drawing" className="font-medium">
+              Drawing
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {useScript}
+              {mayChange && !adding && (
+                <Button
+                  id="add-wire"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(true);
+                    done();
+                    focusWhenDrawn("wire-from");
+                  }}
                 >
-                  <span className="grid shrink-0 gap-1.5">
-                    {each.map((look) => (
-                      <Swatch key={look.words} look={look} />
-                    ))}
-                  </span>
-                  <span className="grid min-w-0 gap-1 break-words">
-                    <span>
-                      <span className="font-medium">{n.name}</span>{" "}
-                      <span className="text-xs text-muted-foreground">{each.map((look) => look.words).join(", ")}</span>
-                    </span>
-                    <span className="flex flex-wrap gap-1 text-xs">
-                      {n.pins
-                        .filter((p) => !p.inside)
-                        .map((p) => (
-                          <span key={pinKey(p.at)} className="rounded border px-1.5 py-0.5">
-                            {p.piece.name} {p.pin.label}{" "}
-                          </span>
+                  Add from a list
+                </Button>
+              )}
+            </div>
+          </div>
+          {script}
+          {adding && (
+            <AddWire
+              project={project}
+              now={check.problems}
+              draft={draft}
+              setDraft={setDraft}
+              save={save}
+              close={() => {
+                setOpen(false);
+                focusWhenDrawn("add-wire");
+                setDraft(NO_DRAFT);
+              }}
+            />
+          )}
+          {editable && <p className="mt-1 text-muted-foreground">{HOW}</p>}
+          <Canvas width={picture.width} height={picture.height} holder={drawing}>
+            {(zoom) => (
+              <Drawing
+                project={project}
+                picture={picture}
+                looks={looks}
+                netOf={netOf}
+                {...(lit && { lit })}
+                pick={(id) => setPicked(net?.id === id ? undefined : { net: id })}
+                {...(adding && { chosen: [draft.from, draft.to] })}
+                {...(connect && { connect })}
+                {...(card && { at: card })}
+                {...(zoom && { zoom })}
+              />
+            )}
+          </Canvas>
+        </section>
+        <div className="flex flex-col gap-4 @3xl:w-72 @3xl:shrink-0 @3xl:overflow-auto">
+          {undo}
+          <section aria-labelledby="wiring-check">
+            <h2 id="wiring-check" className="font-medium">
+              Check
+            </h2>
+            <p role="status" className="mt-1">
+              {project.wires.length === 0 ? (
+                "No wires yet, so there is nothing to check."
+              ) : found > 0 ? (
+                <Status tone="clash">{plural(found, "problem")} found</Status>
+              ) : (
+                <Status tone="info">No mistakes found in what was checked</Status>
+              )}
+            </p>
+            {found > 0 && (
+              <ul aria-label="Problems in the wiring" className="mt-2 grid gap-2">
+                {check.problems.map((p) => {
+                  const on = problem === p;
+                  return (
+                    <li key={p.text} className="border-l-2 border-status-clash pl-3">
+                      {p.text}
+                      {p.pins.some((at) => netOf.has(pinKey(at)) || drawn(picture, at)) && (
+                        <span className="block">
+                          <Button
+                            variant={on ? "default" : "outline"}
+                            size="sm"
+                            className="mt-1"
+                            aria-pressed={on}
+                            aria-label={`Show in the drawing: ${p.text}`}
+                            onClick={() => setPicked(on ? undefined : { problem: p.text })}
+                          >
+                            Show in the drawing
+                          </Button>
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <details className="mt-2">
+              <summary className="cursor-pointer">What was not checked</summary>
+              <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                {[...check.limits, ...NEVER_CHECKED].map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </details>
+          </section>
+          {[...looks.values()].some((look) => look.dash) && (
+            <p className="mt-2 text-muted-foreground">
+              A broken line means that the records give that wire no colour, or one that cannot be drawn.
+            </p>
+          )}
+          {loose.length > 0 && !editable && (
+            <p className="mt-2 text-muted-foreground">
+              Not drawn, because nothing is wired to {loose.length === 1 ? "it" : "them"}:{" "}
+              {list(loose.map((i) => i.name))}.
+            </p>
+          )}
+          <SinceAsked record="wire" />
+          <section aria-labelledby="wiring-nets" className={nets.length ? "" : "hidden"}>
+            <h2 id="wiring-nets" className="font-medium">
+              What is joined
+            </h2>
+            <ul className="mt-1 max-w-2xl divide-y">
+              {nets.map((n) => {
+                const all = n.wires.map((w) => looks.get(w.id) as Look);
+                const each = all.filter((look, i) => all.findIndex((l) => l.words === look.words) === i);
+                const on = net === n;
+                return (
+                  <li key={n.id}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setPicked(on ? undefined : { net: n.id })}
+                      className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
+                    >
+                      <span className="grid shrink-0 gap-1.5">
+                        {each.map((look) => (
+                          <Swatch key={look.words} look={look} />
                         ))}
-                    </span>
-                  </span>
-                </button>
-                {on && mayChange && <WiresOf wires={n.wires} nameOf={nameOf} save={save} take={take} />}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                      </span>
+                      <span className="grid min-w-0 gap-1 break-words">
+                        <span>
+                          <span className="font-medium">{n.name}</span>{" "}
+                          <span className="text-xs text-muted-foreground">
+                            {each.map((look) => look.words).join(", ")}
+                          </span>
+                        </span>
+                        <span className="flex flex-wrap gap-1 text-xs">
+                          {n.pins
+                            .filter((p) => !p.inside)
+                            .map((p) => (
+                              <span key={pinKey(p.at)} className="rounded border px-1.5 py-0.5">
+                                {p.piece.name} {p.pin.label}{" "}
+                              </span>
+                            ))}
+                        </span>
+                      </span>
+                    </button>
+                    {on && mayChange && <WiresOf wires={n.wires} nameOf={nameOf} save={save} take={take} />}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
