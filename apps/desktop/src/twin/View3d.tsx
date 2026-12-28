@@ -10,6 +10,8 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { exportsOf } from "../cad/exports";
+import { exactOf } from "../cad/fit";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
@@ -28,6 +30,7 @@ import { useTwin } from "./use-twin";
 // It brings the weights along, so it loads with the first piece that is picked.
 const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
 const FitPanel = lazy(async () => ({ default: (await import("../cad/FitPanel")).FitPanel }));
+const ExportPanel = lazy(async () => ({ default: (await import("../cad/ExportPanel")).ExportPanel }));
 
 // Its texts are read only by who asks for them.
 const Explanation = lazy(async () => ({ default: (await import("../learn/Explanation")).Explanation }));
@@ -56,6 +59,12 @@ const MOVES = [
   ["Zoom in", "+", PlusIcon],
   ["Zoom out", "-", MinusIcon],
 ] as const;
+
+interface Under {
+  name: "Check fit" | "Export";
+  /** Two pieces that were chosen in the list of what fits. */
+  pair?: readonly string[] | undefined;
+}
 
 /** The pieces that a change moves, or gives another shape. */
 const changedPieces = (project: Project, { places, meshes }: NonNullable<FixState["preview"]>) =>
@@ -154,15 +163,15 @@ export function View3d() {
 
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
-  // Only one of the two is under the picture: what is known of a piece, or how all of them fit.
-  const [fit, setFit] = useKept<{ pair?: readonly string[] | undefined } | undefined>("how the pieces fit", undefined);
+  // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
+  const [under, setUnder] = useKept<Under | undefined>("under the model", undefined);
   const pick = (id: string | undefined) => {
     setPicked(id);
-    if (id !== undefined) setFit(undefined);
+    if (id !== undefined) setUnder(undefined);
   };
   // It may have been taken out of the project since.
   const picked = project.instances.find((i) => i.id === pickedId);
-  const pair = fit?.pair;
+  const pair = under?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
   const [looking, look] = useKept("look into the model", WHOLE);
   const [cut, setCut] = useState<CutAt>();
@@ -225,6 +234,9 @@ export function View3d() {
 
   const unsure = new Set(state.frame?.contact_unsure);
   const drawn = project.instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
+
+  // A part can be written to a file before it has a place, and files that were written can be looked up.
+  const filed = exportsOf(project).length > 0 || project.parts.some((p) => exactOf(project, p.id));
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -339,19 +351,25 @@ export function View3d() {
               Show all
             </Button>
             <Ways looking={looking} change={look} />
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={fit !== undefined}
-              onClick={() => {
-                setPicked(undefined);
-                setFit(fit ? undefined : {});
-              }}
-            >
-              Check fit
-            </Button>
           </fieldset>
         )}
+        {/* These work with the shapes themselves, so they need no picture. */}
+        {(["Check fit", "Export"] as const)
+          .filter((name) => drawn > 0 || (name === "Export" && filed))
+          .map((name) => (
+            <Button
+              key={name}
+              variant="outline"
+              size="sm"
+              aria-expanded={under?.name === name}
+              onClick={() => {
+                setPicked(undefined);
+                setUnder(under?.name === name ? undefined : { name });
+              }}
+            >
+              {name}
+            </Button>
+          ))}
         {project.instances.length > 0 && (
           <Button
             variant="outline"
@@ -365,7 +383,7 @@ export function View3d() {
           </Button>
         )}
       </div>
-      {explain && !picked && !fit && (
+      {explain && !picked && !under && (
         <p className="text-muted-foreground">
           Pick a piece in the picture or the list. openform says what it does here and points at it.
         </p>
@@ -396,9 +414,17 @@ export function View3d() {
           </li>
         ))}
       </ul>
-      {fit && (
+      {under && (
         <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-          <FitPanel shown={pair} show={(pair) => setFit({ pair })} close={() => setFit(undefined)} />
+          {under.name === "Export" ? (
+            <ExportPanel close={() => setUnder(undefined)} />
+          ) : (
+            <FitPanel
+              shown={pair}
+              show={(pair) => setUnder({ name: "Check fit", pair })}
+              close={() => setUnder(undefined)}
+            />
+          )}
         </Suspense>
       )}
       {picked && (
