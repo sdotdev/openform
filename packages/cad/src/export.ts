@@ -21,6 +21,7 @@ import {
 import { readStep } from "./open-step.ts";
 import { isPart21 } from "./part21.ts";
 import { Refused } from "./refused.ts";
+import { steady } from "./steady.ts";
 import type { Exported, Format, Jobs, Point, View } from "./wire.ts";
 
 /** Goes up when the same parts would give other files. */
@@ -187,7 +188,8 @@ function stepBytes({ oc, keep }: Engine, shapes: { shape: AnyShape; name: string
   if (!writer.Perform(doc, name, keep.it(new oc.Message_ProgressRange())))
     throw new Refused("The STEP file could not be written.");
   try {
-    return Uint8Array.from(oc.FS.readFile(name) as Uint8Array);
+    const file = new TextDecoder().decode(oc.FS.readFile(name) as Uint8Array);
+    return new TextEncoder().encode(steady(file));
   } finally {
     oc.FS.unlink(name);
   }

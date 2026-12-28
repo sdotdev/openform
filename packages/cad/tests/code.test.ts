@@ -48,6 +48,29 @@ test("a shape has the colour that the code gave it, and none when it gave none",
   ]);
 });
 
+test("bodies with colours of their own give the same file every time", async () => {
+  const boxes = (colours: string[]) => `function main(cad) {
+    return [${colours}].map((colour, i) => ({ shape: cad.makeBaseBox(1, 2, 3).translateX(5 * i), ...(colour && { colour }) }));
+  }`;
+  // With colours that come twice, and with bodies that have none between those that have one.
+  for (const colours of [
+    ['"#ff0000"', '"#00ff00"', '"#ff0000"', '"#ffffff"', '"#0000ff"', '"#00ff00"'],
+    ['"#ff0000"', "null", '"#00ff00"', "null", '"#ff0000"', '"#ffffff"'],
+  ]) {
+    const files = new Set<string>();
+    let bodies: (string | null | undefined)[][] = [];
+    for (let i = 0; i < 4; i++) {
+      const { step, opened } = await build(boxes(colours));
+      files.add(new TextDecoder().decode(step));
+      bodies = opened.bodies.map((b) => b.colours);
+      // Something else in between, so that the engine holds the next shapes somewhere else.
+      await build(`function main(cad) { return cad.makeSphere(${i + 3}); }`);
+    }
+    expect(files.size).toBe(1);
+    expect(bodies).toEqual(colours.map((c) => (c === "null" ? [] : [c.slice(1, -1)])));
+  }
+});
+
 test("a part made by code is built, changed by one size and built again", async () => {
   const first = await build(PLATE);
   expect(first.sizes).toEqual([
