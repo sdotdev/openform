@@ -6,6 +6,7 @@ import { button, createProject, onDisk, openProject } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const panel = () => $("#panel-session");
+const sendKey = () => $('button[aria-label="Send message"]');
 const asks = (who, what) => $(`//h2[starts-with(., "${who}") and contains(., "${what}")]`);
 
 /** A new question takes a yes only after a moment. */
@@ -16,7 +17,7 @@ async function allow() {
 
 async function send(text) {
   await $("#prompt").setValue(text);
-  await button("Send").click();
+  await sendKey().click();
 }
 
 async function said(text) {
@@ -49,12 +50,12 @@ describe("an agent in the app", () => {
     await expect(asks("The agent asks", "Run a command")).toExist();
     await button("Deny").click();
     await said("Refused");
-    await button("Send").waitForEnabled({ reverse: true });
+    await sendKey().waitForEnabled({ reverse: true });
     expect(existsSync(join(folder, "approved.txt"))).toBe(false);
 
     await send("fake:silence");
     await said("One moment.");
-    await button("Stop").click();
+    await $('button[aria-label="Stop"]').click();
     await said("Stopped.");
 
     await closeAndRestart();

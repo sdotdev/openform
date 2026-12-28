@@ -3,7 +3,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, onDisk, openProject } from "../page.mjs";
+import { button, onDisk, openProject, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -17,7 +17,7 @@ describe("the example's clash", () => {
     for (const from of ["v2", "v2-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
   });
 
   it("is found in a run, and the run is saved with the version that it tested", async function () {

@@ -3,10 +3,9 @@
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, openProject } from "../page.mjs";
+import { button, openProject, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
-const tab = (name) => $(`[role="tab"][aria-label="${name}"]`).click();
 const run = () => $("#panel-run");
 const time = () => $("[data-testid=time]");
 const over = () => expect(time()).toHaveText(expect.stringContaining("3.00 of 3 s"), { wait: 60_000 });

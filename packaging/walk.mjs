@@ -184,7 +184,7 @@ try {
   await picture("1-first-screen");
 
   await page.getByRole("textbox").first().fill("A desk arm that lifts a flag when I press a button");
-  await page.getByRole("button", { name: "Start making" }).click();
+  await page.getByRole("button", { name: "Send message" }).click();
   await page.getByRole("button", { name: "Close project" }).waitFor({ timeout: 30_000 });
   await sleep(2000);
   await picture("2-new-project");
@@ -205,7 +205,7 @@ try {
   await page.getByText("Open a folder", { exact: true }).click();
   await page.locator("#folder").fill(example);
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await page.getByRole("tab", { name: "Model" }).click();
+  await page.getByRole("tab", { name: "3D model", exact: true }).click();
   await sleep(2000);
   await picture("4-example-before");
   await page.getByRole("button", { name: "Start", exact: true }).click();
