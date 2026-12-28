@@ -10,8 +10,8 @@ use openform_core::ProjectStore;
 
 use crate::crew::Crew;
 use crate::error::CrewError;
-use crate::leave_out::LeftOut;
 use crate::work::{Fits, Outcome, Prepared, Wanted};
+use openform_core::leave_out::LeftOut;
 
 impl Crew {
     /// The work of one attempt as it stands now.

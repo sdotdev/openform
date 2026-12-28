@@ -17,13 +17,13 @@ use crate::book::{AttemptRow, Page, UseState};
 use crate::budget::{Day, Price, Sums, Used};
 use crate::crew::{Crew, Cut, EndNow, running};
 use crate::error::CrewError;
-use crate::leave_out::hide_keys;
 use crate::models::{
     Account, Approved, Model, NO_WORD, Rate, Refusal, Refused, Since, Usage, Wait, after,
     limit_in_log, price,
 };
 use crate::tree::Tree;
 use crate::{Paid, RunState};
+use openform_core::leave_out::hide_keys;
 
 /// How much of what agents said is handed on.
 const SAID: usize = 40;

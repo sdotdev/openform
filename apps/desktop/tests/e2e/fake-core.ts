@@ -457,6 +457,25 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
             return done({ answer: "done" });
           }
+          case "read_git":
+          case "keep_in_git":
+          case "save_state": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by the test that starts from another state.
+            const w = window as any;
+            if (w.gitRefuses && request.command !== "read_git") return failed(w.gitRefuses);
+            w.git ??= { kept: { how: "no" }, left_out: [] };
+            const commit = (subject: string) => ({ id: `c${++revision}`, subject, at: "2026-12-28T04:00:00Z" });
+            if (request.command === "keep_in_git") {
+              const name = request.args.name ?? w.git.kept.name ?? "openform";
+              w.git = {
+                newest: commit("Begin the history of Desk arm"),
+                ...w.git,
+                kept: { how: "by_openform", on: request.args.on, name },
+              };
+            } else if (request.command === "save_state" && !w.gitIsSame)
+              w.git = { ...w.git, newest: commit(request.args.message), trouble: undefined };
+            return done({ answer: "git", value: w.git });
+          }
           case "list_set_aside":
           case "read_records":
           case "take_set_aside":

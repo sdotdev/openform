@@ -179,7 +179,7 @@ A project can come from anyone. What openform does, and what the permission gate
 - A command that Antigravity started as a daemon can do the same when it ends by itself. That was seen once, and not in a second try.
 - A plugin that is put in the project between the last check and the start is not seen.
 - OpenCode probably does not read a project's `AGENTS.md`, because the switch for project settings covers it.
-- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. The setup screen says so.
+- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. In the project it asks for `.env` files and for openform's copies of results' files, but its search does not. The setup screen says so.
 - A tool that runs unasked is noticed, not prevented. Only the program's sandbox, or that of 0010, prevents it.
 
 ## Licences

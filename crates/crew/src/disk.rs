@@ -52,12 +52,6 @@ fn open_as(path: &Path, follows: bool) -> io::Result<File> {
     }
 }
 
-pub fn read_text(path: &Path) -> io::Result<String> {
-    let mut text = String::new();
-    open(path)?.read_to_string(&mut text)?;
-    Ok(text)
-}
-
 /// Whether to wait until what is written has reached the disk itself. The crate's own
 /// tests do not, as none of them can cut the power, and waiting is most of their time
 /// on Windows. What a program has written outlives its end in any case.

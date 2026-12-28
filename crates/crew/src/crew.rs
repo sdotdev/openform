@@ -28,11 +28,11 @@ use crate::choice::Talk;
 use crate::error::CrewError;
 use crate::fit;
 use crate::graph;
-use crate::leave_out::{LeftOut, Rules};
 use crate::models::{Model, Most, Wait, believed, in_words, more, price};
 use crate::tree::Store;
 use crate::{Paid, RunState};
 pub use openform_contracts::run::TaskChoice as Choice;
+use openform_core::leave_out::{LeftOut, Rules};
 
 /// Where the events go. In openform this is the project's history.
 ///

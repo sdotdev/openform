@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 use super::bench::{Bench, at, put};
 use crate::crew::Begun;
-use crate::leave_out::Why;
 use crate::{CrewError, Outcome};
+use openform_core::leave_out::Why;
 
 const FIRST: &str = "solid lid\nendsolid lid\n";
 

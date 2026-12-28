@@ -22,6 +22,7 @@ use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
+use crate::git::GitNow;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
     TaskId, TurnId,
@@ -110,6 +111,31 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<u32>,
         most: u32,
+    },
+    /// Whether the project is kept in Git as well, and how far that is.
+    ReadGit {
+        project_id: ProjectId,
+    },
+    /// The user's yes to a Git repository in the project's folder, and to commits that
+    /// openform adds by itself. Not `on` ends that, and what is there stays. Refused in a
+    /// repository that openform did not make.
+    KeepInGit {
+        project_id: ProjectId,
+        on: bool,
+        /// Who the commits say made them. Everybody who gets the repository can read it.
+        /// Without it, it stays as it was, which is "openform" at first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Adds one commit now, with the user's own words, also in a repository that openform
+    /// did not make. Send it only when the user pressed for it.
+    SaveState {
+        project_id: ProjectId,
+        message: String,
+        /// The branch that the user was shown. When another one is chosen by now,
+        /// nothing is added.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
     },
     /// What was written while an agent was at work, and not taken over.
     ListSetAside {
@@ -405,6 +431,10 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_file", 15_000),
     ("read_versions", 15_000),
     ("read_shapes", 60_000),
+    ("read_git", 15_000),
+    // A first commit holds everything.
+    ("keep_in_git", 60_000),
+    ("save_state", 60_000),
     ("list_set_aside", 15_000),
     ("take_set_aside", 15_000),
     ("drop_set_aside", 15_000),
@@ -486,6 +516,8 @@ pub enum Answer {
     Comparison(Comparison),
     Links(Links),
     Versions(Vec<ArtifactVersion>),
+    /// To every command about Git.
+    Git(Box<GitNow>),
     OutOfDate(Vec<OutOfDate>),
     Weight(Box<MassReport>),
     Number(f64),

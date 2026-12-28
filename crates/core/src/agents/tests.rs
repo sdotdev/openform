@@ -2146,6 +2146,41 @@ fn another_id_on_disk_does_not_hide_what_an_agent_changed() {
     assert!(notes(&bench).is_empty(), "an agent runs with no project");
 }
 
+/// A state that the user saves while an agent works holds nothing that it may not change.
+#[test]
+fn what_an_agent_may_not_change_is_put_back_before_a_state_is_saved() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let project_id = project.clone();
+    let (on, name) = (true, None);
+    ask(
+        &core,
+        Command::KeepInGit {
+            project_id,
+            on,
+            name,
+        },
+    )
+    .unwrap();
+    busy(&core, &bench, &project);
+    let file = bench.arm().join("openform.json");
+    let text = fs::read_to_string(&file).unwrap();
+    let other = ProjectId::new().to_string();
+    fs::write(&file, text.replace(project.as_str(), &other)).unwrap();
+    let save = Command::SaveState {
+        project_id: project.clone(),
+        message: "Mine".into(),
+        branch: None,
+    };
+    ask(&core, save).unwrap();
+    let show = ["log", "--format=%s", "-p", "--", "openform.json"];
+    let (is_done, all) = crate::git::tests::run(&bench.arm(), &show);
+    assert!(is_done && all.contains(project.as_str()), "{all}");
+    assert!(!all.contains(&other), "{all}");
+    close(&core, &project);
+}
+
 #[test]
 fn an_agent_ends_when_another_window_takes_the_project() {
     let bench = Bench::new();
@@ -2823,6 +2858,77 @@ fn a_crew_that_does_not_start_changes_nothing_for_the_user() {
     write_brief(&bench, "By hand");
     assert_eq!(brief(&core, &project).0, "By hand");
     assert_eq!(aside(&core, &project).len(), 0);
+}
+
+#[test]
+fn what_an_agent_did_is_a_commit_of_its_own() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let keep = Command::KeepInGit {
+        project_id: project.clone(),
+        on: true,
+        name: None,
+    };
+    ask(&core, keep).unwrap();
+    let commits = || {
+        let log = ["log", "--format=%s", "--name-only"];
+        let (is_done, text) = crate::git::tests::run(&bench.arm(), &log);
+        assert!(is_done, "{text}");
+        text.replace("\n\n", "\n")
+    };
+    fs::write(bench.arm().join("mine.txt"), "By the user").unwrap();
+    let session = start(&core, &project, "opencode").unwrap();
+    // The user's is in before the agent can begin.
+    let before = commits();
+    assert!(before.starts_with("File mine.txt\nmine.txt\n"), "{before}");
+    allow_start(&core, &project, 1);
+    // The same with each thing that it is asked to do.
+    fs::write(bench.arm().join("more.txt"), "By the user").unwrap();
+    prompt(&core, &project, &session, "Note it down. fake:edit");
+    let asked = question(&core, &project);
+    let before = commits();
+    assert!(before.starts_with("File more.txt\nmore.txt\n"), "{before}");
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    // The agent's own, as soon as it is done.
+    end(&core, &project, 1);
+    let begun = Instant::now();
+    while commits() == before {
+        assert!(begun.elapsed() < Duration::from_secs(60), "{before}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let after = format!("File notes.txt\nnotes.txt\n{before}");
+    assert_eq!(commits(), after);
+}
+
+/// An agent may not change the brief by itself, and a press does not make it so.
+#[test]
+fn a_saved_state_holds_no_change_that_an_agent_may_not_make() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let keep = Command::KeepInGit {
+        project_id: project.clone(),
+        on: true,
+        name: None,
+    };
+    ask(&core, keep).unwrap();
+    start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+    write_brief(&bench, "By the agent");
+    fs::write(bench.arm().join("mine.txt"), "By the user").unwrap();
+    let save = Command::SaveState {
+        project_id: project.clone(),
+        message: "Mine".into(),
+        branch: None,
+    };
+    ask(&core, save).unwrap();
+    let log = ["log", "-1", "--format=%s", "--name-only"];
+    let (is_done, text) = crate::git::tests::run(&bench.arm(), &log);
+    assert!(
+        is_done && text.contains("mine.txt") && !text.contains("brief.md"),
+        "{text}"
+    );
 }
 
 /// OpenCode needs ripgrep. With none on the computer, openform asks about its own.

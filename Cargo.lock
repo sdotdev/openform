@@ -3269,8 +3269,11 @@ dependencies = [
  "base64 0.23.1",
  "cap-fs-ext",
  "cap-std",
+ "crc32fast",
  "flate2",
+ "ignore",
  "jiff 1.1.1",
+ "libc",
  "openform-adapters",
  "openform-contracts",
  "openform-engines",
@@ -3282,10 +3285,12 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "tar",
  "tempfile",
  "thiserror 2.0.24",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

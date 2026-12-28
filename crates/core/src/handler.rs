@@ -32,6 +32,7 @@ use crate::engines::{self, Manager};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
+use crate::keep::{self, Ask, Keeper};
 use crate::offers;
 use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
@@ -67,9 +68,45 @@ pub struct Core {
 struct OpenProject {
     store: ProjectStore,
     recorder: Recorder,
+    /// Absent when the project is open for reading only.
+    keeper: Option<Keeper>,
+    /// What the keeper knows of.
+    kept: (u64, Vec<RecordChange>),
 }
 
 impl OpenProject {
+    fn new(store: ProjectStore, recorder: Recorder, registry: &Registry) -> Self {
+        let writes = *store.access() == Access::ReadWrite;
+        let name = &store.project().manifest.name;
+        Self {
+            keeper: writes
+                .then(|| Keeper::new(store.root(), registry.clone(), name, store.saves())),
+            kept: (store.saves().count(), store.revisions()),
+            store,
+            recorder,
+        }
+    }
+
+    /// Before the project is closed. Another window may open it right after.
+    fn last_commit(&mut self, patience: Duration) {
+        if let Some(keeper) = self.keeper.take()
+            && *self.store.access() == Access::ReadWrite
+        {
+            keeper.now(patience);
+        }
+    }
+
+    /// Tells the keeper when the project is not as it was.
+    fn keep(&mut self, now: &[RecordChange]) {
+        let saves = self.store.saves().count();
+        if let Some(keeper) = &self.keeper
+            && (self.kept.0 != saves || self.kept.1 != now)
+        {
+            self.kept = (saves, now.to_vec());
+            keeper.changed(&self.store.project().manifest.name);
+        }
+    }
+
     /// Writes down what is different now, and what the user changed of it.
     fn record(&mut self, histories: &Histories, mut by_user: Vec<RecordChange>) {
         by_user.extend(self.store.saved_late());
@@ -78,6 +115,7 @@ impl OpenProject {
             set_aside: self.store.set_aside_now(),
         };
         let now = self.store.revisions();
+        self.keep(&now);
         self.recorder.changed(histories, now, by_user, meanwhile);
         self.store.compared();
     }
@@ -102,8 +140,12 @@ impl OpenProject {
             set_aside: self.store.set_aside_now(),
         };
         let now = self.store.revisions();
+        self.keep(&now);
         self.recorder.changed(histories, now, vec![], meanwhile);
         self.store.compared();
+        if let Some(keeper) = self.keeper.as_ref().filter(|_| is_over) {
+            keeper.soon();
+        }
         // The next use of the project meets the same trouble, and tells the user.
         drop(looked);
     }
@@ -227,9 +269,12 @@ impl Core {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
             }
         };
+        // All of them together take no longer than one.
+        let begun = Instant::now();
         for (_, mut project) in all.drain() {
             let id = project.store.project().manifest.id.clone();
             project.settle(&self.histories, !self.agents.at_work(&id));
+            project.last_commit(keep::PATIENCE.saturating_sub(begun.elapsed()));
             project.recorder.close();
         }
     }
@@ -274,9 +319,13 @@ impl Core {
         seat: Seat,
         heard: Heard,
     ) -> Result<SessionId, CommandError> {
+        let is_apart = self.agents.is_seat_apart(&seat)?;
+        if !is_apart {
+            self.commit_first(project);
+        }
         // Held until the agent is known, so that closing cannot miss it.
         let mut all = hold(&self.open);
-        if self.agents.is_seat_apart(&seat)? {
+        if is_apart {
             let place = self.place(&mut all, project)?;
             return self.agents.seat(place, seat, heard);
         }
@@ -411,7 +460,10 @@ impl Core {
         let _telling = hold(&self.telling);
         self.taken_over.store(false, Ordering::Release);
         let mut open = vec![];
-        for (id, OpenProject { store, recorder }) in hold(&self.open).iter_mut() {
+        for (id, project) in hold(&self.open).iter_mut() {
+            let OpenProject {
+                store, recorder, ..
+            } = project;
             // Without its history no agent may work, and the user is told of that.
             if *store.access() == Access::ReadWrite
                 && let Ok(history) = recorder.for_work(&self.histories)
@@ -438,7 +490,9 @@ impl Core {
         all: &mut HashMap<ProjectId, OpenProject>,
         id: &ProjectId,
     ) -> Result<Place, CommandError> {
-        let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
+        let OpenProject {
+            store, recorder, ..
+        } = all.get_mut(id).ok_or_else(not_open)?;
         // Another window may have taken over since it was last used.
         store.keep_the_lock()?;
         if let Access::ReadOnly { why } = store.access().clone() {
@@ -454,7 +508,15 @@ impl Core {
         })
     }
 
-    /// The same for a program that is about to start in the folder. From here on, what
+    /// Makes a commit of what is there before somebody else changes it. Call it without
+    /// holding the open projects, because it can take a moment, and the others go on.
+    fn commit_first(&self, id: &ProjectId) {
+        if let Ok(keeper) = self.asker(id) {
+            keeper.now(keep::PATIENCE);
+        }
+    }
+
+    /// The same as [`Self::place`] for a program that is about to start in the folder. From here on, what
     /// changes in it is judged. No program starts when that cannot be done.
     fn place_to_work(
         &self,
@@ -730,11 +792,13 @@ impl Core {
                 if let Some(crews) = self.crews.get() {
                     crews.close(&project_id);
                 }
+                self.commit_first(&project_id);
                 // Under the lock, so that no preview begins while it closes.
                 let mut all = hold(&self.open);
                 let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
                 self.end_work(&project_id);
                 closed.settle(&self.histories, !self.agents.at_work(&project_id));
+                closed.last_commit(keep::PATIENCE);
                 closed.recorder.close();
                 Ok(Answer::Done)
             }
@@ -800,6 +864,33 @@ impl Core {
             Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
                 .map(Answer::Number)
                 .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
+            Command::ReadGit { project_id } => {
+                let now = self.asker(&project_id)?.read()?;
+                Ok(Answer::Git(Box::new(now)))
+            }
+            Command::KeepInGit {
+                project_id,
+                on,
+                name,
+            } => {
+                let now = self.asker(&project_id)?.keep(on, name.as_deref())?;
+                Ok(Answer::Git(Box::new(now)))
+            }
+            Command::SaveState {
+                project_id,
+                message,
+                branch,
+            } => {
+                // What an agent may not change is put back first.
+                self.with(&project_id, |store| {
+                    store.look()?;
+                    Ok(Answer::Done)
+                })?;
+                let now = self
+                    .asker(&project_id)?
+                    .save_state(&message, branch.as_deref())?;
+                Ok(Answer::Git(Box::new(now)))
+            }
             Command::ListSetAside { project_id } => self.with(&project_id, |store| {
                 store.look()?;
                 store.list_set_aside().map(Answer::SetAside)
@@ -915,6 +1006,8 @@ impl Core {
                 agent_id,
             } => {
                 self.once(id, || {
+                    // An agent can write as soon as its program runs.
+                    self.commit_first(&project_id);
                     // Held until the agent is known, so that closing cannot miss it.
                     let mut all = hold(&self.open);
                     let place = self.place_to_work(&mut all, &project_id)?;
@@ -930,6 +1023,7 @@ impl Core {
                 project_id,
                 session_id,
             } => {
+                self.commit_first(&project_id);
                 let mut all = hold(&self.open);
                 let place = self.place_to_work(&mut all, &project_id)?;
                 self.agents
@@ -962,7 +1056,11 @@ impl Core {
                 text,
             } => {
                 self.history_for_work(&project_id)?;
+                let keeper = self.asker(&project_id)?;
                 self.once(id, || {
+                    // What the user did until now and what the agent does are two commits.
+                    // The second is made when the turn ends.
+                    keeper.now(keep::PATIENCE);
                     let turn = self
                         .agents
                         .prompt(&project_id, &session_id, &text, Asker::User)?;
@@ -1232,7 +1330,15 @@ impl Core {
                 )
             }
         };
-        Ok(insert(all, id, store, recorder, notices))
+        Ok(insert(
+            &self.histories,
+            &self.registry,
+            all,
+            id,
+            store,
+            recorder,
+            notices,
+        ))
     }
 
     /// Ends the preview when the folder is no longer this window's to work in.
@@ -1304,6 +1410,7 @@ impl Core {
         if *project.store.access() == Access::ReadWrite {
             project.record(&self.histories, by_user);
         } else {
+            project.keeper = None;
             // An agent writes in the folder that is the other window's now.
             self.end_work(id);
             project.store.no_agents_left();
@@ -1319,8 +1426,21 @@ impl Core {
         ) = &mut result
         {
             notices.extend(project.recorder.untold());
+            notices.extend(project.keeper.as_ref().and_then(Keeper::untold));
         }
         Ok(result?)
+    }
+
+    /// Asked for apart, so that nobody else waits while a commit is written.
+    fn asker(&self, id: &ProjectId) -> Result<Ask, CommandError> {
+        let mut all = hold(&self.open);
+        let project = all.get_mut(id).ok_or_else(not_open)?;
+        project.store.keep_the_lock()?;
+        if let Access::ReadOnly { why } = project.store.access().clone() {
+            return Err(ProjectError::ReadOnly(why).into());
+        }
+        let keeper = project.keeper.as_ref().ok_or_else(not_open)?;
+        Ok(keeper.asker())
     }
 
     fn make_independent(&self, old: &ProjectId) -> Result<Answer, CommandError> {
@@ -1337,7 +1457,9 @@ impl Core {
                 why: error.to_string(),
             }],
         };
-        let OpenProject { store, recorder } = all.remove(old).ok_or_else(not_open)?;
+        let OpenProject {
+            store, recorder, ..
+        } = all.remove(old).ok_or_else(not_open)?;
         recorder.close();
         let recorder = Recorder::new(
             &self.histories,
@@ -1347,7 +1469,15 @@ impl Core {
             Meanwhile::default(),
             vec![],
         );
-        Ok(insert(&mut all, new, store, recorder, notices))
+        Ok(insert(
+            &self.histories,
+            &self.registry,
+            &mut all,
+            new,
+            store,
+            recorder,
+            notices,
+        ))
     }
 }
 
@@ -1386,6 +1516,8 @@ fn content(bytes: Vec<u8>) -> Content {
 }
 
 fn insert(
+    histories: &Histories,
+    registry: &Registry,
     all: &mut HashMap<ProjectId, OpenProject>,
     id: ProjectId,
     store: ProjectStore,
@@ -1394,7 +1526,11 @@ fn insert(
 ) -> Answer {
     notices.extend(recorder.untold());
     let view = store.view(notices);
-    all.insert(id, OpenProject { store, recorder });
+    let project = OpenProject::new(store, recorder, registry);
+    if let Some(keeper) = &project.keeper {
+        histories.keep(id.clone(), keeper.heedful());
+    }
+    all.insert(id, project);
     Answer::Project(Box::new(view))
 }
 
@@ -1459,6 +1595,77 @@ mod tests {
     fn open(folder: &Path) -> Command {
         Command::OpenProject {
             folder: folder.to_str().unwrap().into(),
+        }
+    }
+
+    #[test]
+    fn a_change_is_followed_by_a_commit_when_nothing_more_changes() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let is_due = || {
+            let open = hold(&core.open);
+            open[&id].keeper.as_ref().unwrap().is_due()
+        };
+        assert!(!is_due());
+        let revisions = opened(&core, open(&folder)).revisions;
+        // What opening asks for would be done with the change, and nothing be due.
+        core.asker(&id).unwrap().now(keep::LONG);
+        let brief = revisions.into_iter().find(|r| r.target == RecordRef::Brief);
+        let edits = vec![Edit::Write {
+            record: Box::new(ProjectRecord::Brief("It turns".into())),
+            based_on: brief.unwrap().revision,
+        }];
+        let project_id = id.clone();
+        ask(&core, Command::ChangeProject { project_id, edits }).unwrap();
+        assert!(is_due());
+    }
+
+    /// A commit of one project can take a moment. The others are not held up by it.
+    #[test]
+    fn whoever_waits_for_a_commit_holds_up_no_other_project() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let make = |name: &str| {
+            let opened = opened(&core, create(&dir.path().join(name)));
+            opened.project.manifest.id
+        };
+        let (slow, other) = (make("slow"), make("other"));
+        let keeper = core.asker(&slow).unwrap();
+        for command in [
+            Command::StartSession {
+                project_id: slow.clone(),
+                provider: "nobody".into(),
+                model: None,
+                run_id: None,
+                agent_id: None,
+            },
+            Command::ResumeSession {
+                project_id: slow.clone(),
+                session_id: SessionId::new(),
+            },
+            Command::CloseProject {
+                project_id: slow.clone(),
+            },
+        ] {
+            std::thread::scope(|threads| {
+                let still = keeper.stand_still();
+                let waits = threads.spawn(|| ask(&core, command));
+                let (say, heard) = std::sync::mpsc::channel();
+                let (core, other) = (&core, &other);
+                threads.spawn(move || {
+                    let begun = Instant::now();
+                    while begun.elapsed() < Duration::from_millis(300) {
+                        core.is_open(other).unwrap();
+                    }
+                    say.send(()).unwrap();
+                });
+                let is_free = heard.recv_timeout(Duration::from_secs(20)).is_ok();
+                assert!(!waits.is_finished());
+                drop(still);
+                assert!(is_free);
+            });
         }
     }
 

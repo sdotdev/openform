@@ -9,6 +9,7 @@ use openform_contracts::assembly::*;
 use openform_contracts::command::*;
 use openform_contracts::connection::*;
 use openform_contracts::event::*;
+use openform_contracts::git::*;
 use openform_contracts::kinds::*;
 use openform_contracts::material::*;
 use openform_contracts::project::*;
@@ -1283,6 +1284,19 @@ pub fn requests() -> Vec<Request> {
         Command::ReadRun {
             project_id: project_id(),
         },
+        Command::ReadGit {
+            project_id: project_id(),
+        },
+        Command::KeepInGit {
+            project_id: project_id(),
+            on: true,
+            name: Some("Arm works".into()),
+        },
+        Command::SaveState {
+            project_id: project_id(),
+            message: "The first one that holds a cup".into(),
+            branch: Some("main".into()),
+        },
         Command::ReadWork {
             project_id: project_id(),
             attempt_id: id("try-2"),
@@ -1358,6 +1372,10 @@ pub fn replies() -> Vec<Reply> {
                 },
                 Notice::WorkInterrupted,
                 Notice::SetAside { count: 2, not_kept: 1 },
+                Notice::NotInGit {
+                    why: "A merge has begun in this Git repository and is not finished.".into(),
+                    next_step: "Finish it with the program that you use for Git, then try again.".into(),
+                },
                 Notice::HistoryFailed {
                     why: "The disk is full, so the history could not be saved. Free some space on the disk, then try again.".into(),
                 },
@@ -1442,6 +1460,36 @@ pub fn replies() -> Vec<Reply> {
             warnings: vec!["openform has not tried it.".into()],
             changes: vec!["The version was 1.2.2, and is now 1.2.3.".into()],
             cannot_add: Some("It comes as an archive.".into()),
+        })),
+        Answer::Git(Box::new(GitNow {
+            kept: GitKept::ByOpenform {
+                on: true,
+                name: "openform".into(),
+            },
+            newest: Some(GitCommit {
+                id: "9a1f0c5d2be7a6c4d1e3f5a7b9c0d2e4f6a8b0c2".into(),
+                subject: "Lid: height 60 to 80 mm".into(),
+                at: jiff::Timestamp::UNIX_EPOCH,
+            }),
+            left_out: vec![GitLeftOut {
+                path: "notes/.env".into(),
+                why: "It looks like a password or a key.".into(),
+            }],
+            trouble: None,
+        })),
+        Answer::Git(Box::new(GitNow {
+            kept: GitKept::Cannot {
+                trouble: GitTrouble {
+                    message: "The history is somewhere else.".into(),
+                    next_step: "Commit with the program that you use for Git.".into(),
+                },
+            },
+            newest: None,
+            left_out: vec![],
+            trouble: Some(GitTrouble {
+                message: "Another program is working on this Git repository.".into(),
+                next_step: "Wait until it is done, then try again.".into(),
+            }),
         })),
         Answer::Run(None),
         Answer::Removed(None),

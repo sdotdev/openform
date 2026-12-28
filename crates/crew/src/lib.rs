@@ -19,7 +19,6 @@ mod error;
 mod fit;
 mod git;
 mod graph;
-mod leave_out;
 mod live;
 mod merge;
 mod models;
@@ -44,12 +43,12 @@ pub use crew::{
 };
 pub use drive::{Do, Drive, News, Step, Turn};
 pub use error::CrewError;
-pub use leave_out::{LeftOut, Why};
 pub use live::join;
 pub use merge::Answer;
 pub use models::{
     Account, Approved, Model, Most, Rate, Refusal, Refused, Rule, Usage, Wait, Window, limit_in_log,
 };
+pub use openform_core::leave_out::{LeftOut, Why};
 // The same words on the screen and here.
 pub use openform_contracts::run::{Paid, RunState};
 pub use room::memory_free;
