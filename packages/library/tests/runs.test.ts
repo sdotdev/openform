@@ -32,15 +32,13 @@ const design = (of: b.Plan, file: string): Project => ({
       id: "firmware",
       name: "The program",
       kind: "firmware",
-      versions: [
-        {
-          version: 1,
-          made_at: "2026-12-28T10:00:00Z",
-          made_by: { who: "openform" },
-          sources: [],
-          files: [{ path: file, bytes: 1, sha256: "0".repeat(64) }],
-        },
-      ],
+      latest: {
+        version: 1,
+        made_at: "2026-12-28T10:00:00Z",
+        made_by: { who: "openform" },
+        sources: [],
+        files: [{ path: file, bytes: 1, sha256: "0".repeat(64) }],
+      },
     },
   ],
 });

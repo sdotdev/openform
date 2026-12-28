@@ -207,7 +207,7 @@ describe("a part that openform knows", () => {
     expect(plan.ready ? [] : plan.missing.map((m) => m.text)).toEqual([expect.stringContaining("Arduino Uno")]);
     const files = [{ path: "firmware/light.hex", bytes: 1, sha256: "0".repeat(64) }];
     const made = { version: 1, made_at: "2026-12-28T10:00:00Z", made_by: { who: "openform" as const }, sources: [] };
-    const program = { id: "program", name: "Light", kind: "firmware" as const, versions: [{ ...made, files }] };
+    const program = { id: "program", name: "Light", kind: "firmware" as const, latest: { ...made, files } };
     expect(firstRun({ ...project, artifacts: [program] })).toMatchObject({ ready: true });
   });
 
