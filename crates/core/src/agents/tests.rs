@@ -1012,6 +1012,19 @@ fn openforms_own_codex_is_offered_used_and_kept_while_it_runs() {
     assert!(error.message.contains("Codex is open"), "{error:?}");
     remove("opencode").unwrap();
     close(&core, &project);
+    // Signing in and a check run it without a session.
+    sign_in(&core, Provider::Codex).unwrap();
+    let begun = Instant::now();
+    while open_question(&core).is_none() {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let everything = ask(&core, Command::RemoveEverything);
+    for refused in [remove("codex"), everything] {
+        let error = refused.unwrap_err();
+        assert!(error.message.contains("Codex is open"), "{error:?}");
+    }
+    done(&core, Provider::Codex, Decision::Refuse);
     remove("codex").unwrap();
 }
 

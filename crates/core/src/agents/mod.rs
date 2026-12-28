@@ -653,7 +653,8 @@ impl Agents {
         let running = live
             .values()
             .filter(|live| live.engines.contains(&engine) && !live.connection.is_closed());
-        running.map(|live| live.provider).next()
+        let running = running.map(|live| live.provider).next();
+        running.or_else(|| self.setups.need(engine))
     }
 
     /// The key goes only to the program that it is for, and only when the user chose it.
@@ -774,9 +775,9 @@ impl Agents {
         let provider = known(provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
-        let start = self.trial(provider, access)?;
+        let (start, engines) = self.trial(provider, access)?;
         let work = move |work: &setups::Work| looked(start, ask_ai, work);
-        self.begin(provider, ConnectionWork::Checking, work)
+        self.begin(provider, ConnectionWork::Checking, engines, work)
     }
 
     /// Begins to sign in, and returns at once. An earlier try ends.
@@ -801,7 +802,7 @@ impl Agents {
                 provider.facts().sign_in,
             ));
         }
-        let start = self.trial(provider, access)?;
+        let (start, engines) = self.trial(provider, access)?;
         let found = self.installed(provider)?;
         let plain = Program {
             path: found.path,
@@ -814,6 +815,7 @@ impl Agents {
         self.begin(
             provider,
             ConnectionWork::SigningIn,
+            engines,
             move |work| match setups::sign_in(
                 provider,
                 &program,
@@ -870,12 +872,16 @@ impl Agents {
         Ok(())
     }
 
-    /// A start that is only checked, in an empty folder.
-    fn trial(&self, provider: Provider, access: Access) -> Result<Start, CommandError> {
+    /// A start that is only checked, in an empty folder, and the engines that it needs.
+    fn trial(
+        &self,
+        provider: Provider,
+        access: Access,
+    ) -> Result<(Start, Vec<&'static str>), CommandError> {
         let folder = self.folder.join("check");
         files::make_folder(&folder).at(&folder)?;
         let found = self.program(provider, access, &folder)?;
-        Ok(Start {
+        let start = Start {
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
@@ -894,20 +900,22 @@ impl Agents {
             record: setup::no_record(),
             files: Arc::new(Disk),
             limits: Limits::default(),
-        })
+        };
+        Ok((start, found.engines))
     }
 
     fn begin(
         &self,
         provider: Provider,
         doing: ConnectionWork,
+        engines: Vec<&'static str>,
         work: impl FnOnce(&setups::Work) -> Checked + Send + 'static,
     ) -> Result<(), CommandError> {
         // Its questions and its end are told there.
         self.histories.app()?;
         let (histories, source) = (self.histories.clone(), self.source);
         let then = move || changed(&histories, source, provider);
-        self.setups.begin(provider, doing, work, then)?;
+        self.setups.begin(provider, doing, engines, work, then)?;
         self.changed(provider);
         Ok(())
     }
