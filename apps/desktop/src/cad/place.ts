@@ -21,7 +21,7 @@ export function upOf([x, y, z]: Vector): Up {
 /** What each of the three figures is called. */
 export function label(axis: Axis, up: Up): string {
   const name = AXES[axis];
-  if (axis === up.axis) return `Height of its underside (${name})`;
+  if (axis === up.axis) return `Its underside, upwards (${name})`;
   if (axis === 0) return `Its middle, left to right (${name})`;
   // The view starts in front of the product. With z up, y goes away from there.
   return up.axis === 1 ? `Its middle, back to front (${name})` : `Its middle, front to back (${name})`;

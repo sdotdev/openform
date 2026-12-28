@@ -1,5 +1,5 @@
 // Every part that openform knows is added by hand, and the real core takes and keeps its records.
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { button, createProject, onDisk } from "../page.mjs";
 
@@ -45,5 +45,55 @@ describe("the known parts", () => {
     expect(all("instances").every((piece) => piece.place.state === "known")).toBe(true);
     // The code of each and what was made from it.
     expect(all("artifacts")).toHaveLength(2 * NAMES.length);
+  });
+
+  it("can be put on each other and moved by a motor, with one undo", async function () {
+    this.timeout(180_000);
+    const folder = await createProject("Knob on a servo");
+    await $('[role="tab"][aria-label="Parts"]').click();
+    await button("Add a known part").click();
+    for (const name of ["Small servo", "Knob"]) {
+      const add = $(`button=Add ${name}`);
+      await add.waitForEnabled({ timeout: 60_000 });
+      await add.click();
+      await expect($("#panel-parts")).toHaveText(expect.stringMatching(new RegExp(`${name} was added\\.`)), {
+        wait: 60_000,
+      });
+    }
+    const all = (kind) =>
+      existsSync(join(folder, kind))
+        ? readdirSync(join(folder, kind))
+            .filter((file) => file.endsWith(".json"))
+            .map((file) => JSON.parse(onDisk(folder, `${kind}/${file}`)))
+        : [];
+    const knob = () => all("instances").find((piece) => piece.name === "Knob");
+    await $('[role="tab"][aria-label="Model"]').click();
+    await button("Knob").click();
+    const picked = $('section[aria-label="Picked: Knob"]');
+    await picked.$("summary=Place and turn it").click();
+    const before = knob().place.at_mm;
+    await button("Put it there").click();
+    await expect(picked).toHaveText(expect.stringContaining("Knob was put on top of Small servo."));
+    const [x, y] = knob().place.at_mm;
+    expect(x).toBeLessThan(before[0]);
+    expect(y).toBeGreaterThan(25);
+
+    await picked.$("summary=What holds it, and how it moves").click();
+    await picked.$("select[id$='-by']").selectByVisibleText("Something outside, such as the desk");
+    await button("Save how it is held").click();
+    await expect(picked).toHaveText(expect.stringContaining("It is held still from outside"));
+    expect(knob().held).toBe(true);
+    await picked.$("select[id$='-by']").selectByVisibleText("Small servo");
+    await button("Save how it is held").click();
+    await expect(picked).toHaveText(expect.stringContaining("It turns on Small servo, driven by Small servo."));
+    expect(knob().held).toBe(false);
+    expect(all("joints")).toMatchObject([
+      { name: "Knob on Small servo", moves: { motion: "turns" }, driven_by: { ratio: 1, offset: -90 } },
+    ]);
+    // The core takes the joint away and writes the piece in one change.
+    await button("Undo").click();
+    await expect(picked).toHaveText(expect.stringContaining("It is held still from outside"));
+    expect(all("joints")).toEqual([]);
+    expect(knob().held).toBe(true);
   });
 });

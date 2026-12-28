@@ -79,11 +79,11 @@ describe("where a piece stands", () => {
     expect(poseOf(now, "plate")?.at).toEqual([-40, -20, 12]);
     expect([0, 1, 2].map((n) => label(n as 0 | 1 | 2, upOf(Y)))).toEqual([
       "Its middle, left to right (x)",
-      "Height of its underside (y)",
+      "Its underside, upwards (y)",
       "Its middle, back to front (z)",
     ]);
     expect(label(1, upOf(Z))).toBe("Its middle, front to back (y)");
-    expect(label(2, upOf(Z))).toBe("Height of its underside (z)");
+    expect(label(2, upOf(Z))).toBe("Its underside, upwards (z)");
   });
 
   it("stays the same spot on the same height when it is turned", () => {

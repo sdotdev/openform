@@ -156,7 +156,7 @@ test("a piece is moved, turned and put on top of another by hand, and each chang
   await pieces.getByRole("button", { name: "Small servo", exact: true }).click();
   const picked = page.getByRole("region", { name: "Picked: Small servo" });
   await picked.getByText("Place and turn it").click();
-  const height = picked.getByLabel("Height of its underside (y)");
+  const height = picked.getByLabel("Its underside, upwards (y)");
   const across = picked.getByLabel("Its middle, left to right (x)");
   await expect(height).toHaveValue("0");
   const beside = await across.inputValue();
@@ -264,4 +264,35 @@ test("one choice says that a piece turns on a servo, and a slider shows how befo
   await expect(picked.getByText("Nothing says what holds it.")).toBeVisible();
   expect(await last()).toMatchObject([{ edit: "remove", target: { record: "joint" } }]);
   expect(problems).toEqual([]);
+});
+
+test("Undo never goes over what was changed since", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Add a known part" }).click();
+  for (const name of ["Small servo", "Knob"]) {
+    await entry(page, name).getByRole("button", { name: /^Add/ }).click();
+    await expect(parts(page)).toContainText(`${name} × 1`, { timeout: 20_000 });
+  }
+  await tab(page, "Model");
+  const pieces = page.getByRole("list", { name: "Pieces" });
+  await pieces.getByRole("button", { name: "Knob", exact: true }).click();
+  const knob = page.getByRole("region", { name: "Picked: Knob" });
+  await knob.getByText("What holds it, and how it moves").click();
+  await knob.getByLabel("Held by").selectOption({ label: "Small servo" });
+  await knob.getByRole("button", { name: "Save how it is held" }).click();
+  await expect(knob.getByText("It turns on Small servo, driven by Small servo.")).toBeVisible();
+
+  // The servo takes the knob along, and the line that it turns about.
+  await pieces.getByRole("button", { name: "Small servo", exact: true }).click();
+  const servo = page.getByRole("region", { name: "Picked: Small servo" });
+  await servo.getByText("Place and turn it").click();
+  await servo.getByLabel("Its underside, upwards (y)").fill("40");
+  await servo.getByRole("button", { name: "Move it there" }).click();
+  await expect(servo.getByText("Small servo was moved. 1 piece on it came along.")).toBeVisible();
+
+  await pieces.getByRole("button", { name: "Knob", exact: true }).click();
+  const before = (await sent(page, "change_project")).length;
+  await knob.getByRole("button", { name: "Undo" }).click();
+  await expect(knob.getByRole("alert")).toContainText("This was changed again since, so openform did not undo it.");
+  expect((await sent(page, "change_project")).length).toBe(before);
 });
