@@ -149,6 +149,17 @@ try {
           what,
         );
       }
+      for (const text of [
+        'postMessage({ say: "done", id: undefined, answer: "x" })',
+        "postMessage({ say: 'done', id: data.id, answer: 'x' })",
+        'postMessage({ say: "ready" })',
+        'postMessage({ say: "ended", why: "x" })',
+      ]) {
+        const { still, ...left } = await tab.evaluate((given) => window.flood(given), text);
+        assert.deepEqual(left, { shapes: 0, running: false, frames: 0 }, text);
+        assert.ok(still < 1000, `${text}: the page stood still for ${still} ms.`);
+      }
+      assert.deepEqual(await tab.evaluate(() => window.waiting()), ["The script was stopped.", false, 0]);
       await wait(1);
       assert.deepEqual(
         asked.filter((address) => address.startsWith("/out")),

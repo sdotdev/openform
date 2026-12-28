@@ -468,6 +468,21 @@ describe("what a script left is taken over", () => {
     expect(sizes).toEqual([size]);
   });
 
+  test("but not a body whose faces do not meet, or with one missing", async () => {
+    const moved = brep.replace("\n1 40 0 0 1 0 -0 0 0 1 0 -1 0 \n", "\n1 30 0 0 1 0 -0 0 0 1 0 -1 0 \n");
+    // The first face of the shell, taken out of the list of its faces.
+    const open = brep.replace(/(\nSh\n[\s\S]*?\n[01]{7}\n)[+-]\d+ \d+ /, "$1");
+    for (const [damaged, why] of [
+      [moved, "do not meet"],
+      [open, "has gaps"],
+    ] as const) {
+      expect(damaged).not.toBe(brep);
+      const problem = await refused({ shapes: [{ brep: damaged, name: "Lid" }] });
+      expect(problem).toContain('The body "Lid" that this script leaves is not sound.');
+      expect(problem).toContain(why);
+    }
+  });
+
   test("and nothing in it is believed", async () => {
     expect(await refused({ shapes: [] })).toContain("between 1 and 1000 bodies");
     expect(await refused({ shapes: [{ brep, name: "a", colour: "red" }] })).toContain("#ff8800");

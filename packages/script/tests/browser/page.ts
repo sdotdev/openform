@@ -34,6 +34,34 @@ Object.assign(window, {
     taken(hostile)
       .run({ code: `${location.origin}/` })
       .then(({ shapes }) => shapes[0]?.name, said("")),
+  /** An honest answer, and then a flood of others. Gives the longest time that the page stood still, in ms. */
+  async flood(text: string) {
+    const box = taken(`onmessage = ({ data }) => {
+      if (data.files) return postMessage({ say: "ready" });
+      postMessage({ say: "done", id: data.id, answer: '{"sizes":[],"bodies":[]}\\n' });
+      for (let i = 0; i < 100000; i++) { ${text} }
+    }`);
+    let last = performance.now();
+    let still = 0;
+    const clock = setInterval(() => {
+      still = Math.max(still, performance.now() - last);
+      last = performance.now();
+    }, 10);
+    const { shapes } = await box.run({ code: "" });
+    await new Promise((done) => setTimeout(done, 3000));
+    clearInterval(clock);
+    return { shapes: shapes.length, still, running: box.running, frames: document.querySelectorAll("iframe").length };
+  },
+  /** What becomes of a script that waits behind another one when the box is taken away. */
+  async waiting() {
+    const box = taken(`onmessage = ({ data }) => data.files && postMessage({ say: "ready" })`);
+    const all = [1, 2, 3].map(() => box.run({ code: "" }).then(() => "It ran.", said("")));
+    await new Promise((done) => setTimeout(done, 300));
+    box.end();
+    const each = await Promise.all(all);
+    await new Promise((done) => setTimeout(done, 300));
+    return [...new Set(each), box.running, document.querySelectorAll("iframe").length];
+  },
   /** What becomes of an answer that some code gives in Python's place. */
   answers: (text: string) =>
     taken(`onmessage = ({ data }) => { if (data.files) postMessage({ say: "ready" }); else { ${text} } }`)

@@ -7,7 +7,7 @@ import {
 import type { Shape3D } from "replicad";
 import { INSIDE } from "./code-inside.ts";
 import type { Engine } from "./engine.ts";
-import { openStep } from "./open-step.ts";
+import { inspect, openStep } from "./open-step.ts";
 import { Refused } from "./refused.ts";
 import type { Built, Jobs, Size } from "./wire.ts";
 
@@ -288,7 +288,21 @@ export async function take(engine: Engine, { shapes, sizes, changed = {}, date }
     }
     return { shape, ...described(name, colour, at) };
   });
-  return finish(engine, read, taken, date);
+  // Its figures would be off, or missing, and nothing would say so. Writing it to a file can hide a fault or bring one
+  // out, so it is looked at before and after.
+  const unsound = (name: string, why: string) =>
+    new Refused(
+      `The body "${name}" that this script leaves is not sound. ${why} Build it from simpler steps, or change the sizes where faces meet.`,
+    );
+  const apart = "Some of its faces do not meet, so its figures would be wrong.";
+  for (const { shape, name } of taken) {
+    const { closed, faults } = inspect(engine, shape);
+    if (!closed) throw unsound(name, "Its surface has gaps, so it has no volume.");
+    if (faults.length) throw unsound(name, apart);
+  }
+  const built = await finish(engine, read, taken, date);
+  for (const { part, faults } of built.opened.bodies) if (faults.length) throw unsound(part ?? "", apart);
+  return built;
 }
 
 const DATE = /^\d{4}-\d\d-\d\d$/;

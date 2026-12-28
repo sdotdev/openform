@@ -66,6 +66,8 @@ export class ScriptBox {
   #queue: Promise<unknown> = Promise.resolve();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #count = 0;
+  /** Goes up when all that waits is given up. */
+  #round = 0;
 
   constructor(load: () => Promise<Loaded>, options: ScriptOptions = {}) {
     this.#load = load;
@@ -83,8 +85,9 @@ export class ScriptBox {
     stop?: AbortSignal,
     slow = `The script took longer than ${seconds} seconds and was stopped. It may never end.`,
   ): Promise<Scripted> {
+    const round = this.#round;
     const turn = this.#queue.then(async () => {
-      if (stop?.aborted) throw new ScriptProblem("stopped", STOPPED);
+      if (stop?.aborted || round !== this.#round) throw new ScriptProblem("stopped", STOPPED);
       if (code.length > MOST_CODE) throw new ScriptProblem("refused", "The script of this part is too long.");
       clearTimeout(this.#timer);
       const cancel = () => this.#end(new ScriptProblem("stopped", STOPPED));
@@ -105,8 +108,9 @@ export class ScriptBox {
     return Promise.race([turn, stopped]);
   }
 
-  /** Takes the box away with the script that it is on. The next one gets a new box, which no script has touched. */
+  /** Takes the box away with the script that it is on, and gives up all that wait. The next one gets a new box, which no script has touched. */
   end() {
+    this.#round++;
     this.#end(new ScriptProblem("stopped", STOPPED));
   }
 
@@ -143,22 +147,23 @@ export class ScriptBox {
     // Without `allow-same-origin` it has no origin: not the app's storage, not its pages, not its messages.
     frame.setAttribute("sandbox", "allow-scripts");
     const { port1: port, port2 } = new MessageChannel();
+    let deafen = () => {};
     const ready = (async () => {
       const { frame: address, worker, files } = await this.#load();
       // It may have been stopped meanwhile. A frame that nobody knows would hold its memory for good.
       if (this.#open?.frame !== frame) throw new Error("it was stopped");
       const loaded = new Promise<void>((done) => {
         const hear = ({ source, data }: MessageEvent) => {
-          if (source !== frame.contentWindow || data !== "ready") return;
-          removeEventListener("message", hear);
-          done();
+          if (source === frame.contentWindow && data === "ready") done();
         };
+        deafen = () => removeEventListener("message", hear);
         addEventListener("message", hear);
       });
       // Its own policy comes with it, and the app's policy stays as strict as it is.
       frame.src = address;
       document.body.append(frame);
       await loaded;
+      deafen();
       await new Promise<void>((done, failed) => {
         port.onmessage = ({ data }: MessageEvent<FromBox>) => {
           if (data?.say === "ready") done();
@@ -174,7 +179,9 @@ export class ScriptBox {
       ready,
       send: (message) => port.postMessage(message),
       close: () => {
+        // What the box still says is not heard. The next one has a port of its own.
         port.onmessage = null;
+        deafen();
         port.postMessage({ end: true } satisfies ToBox);
         // The frame needs a moment to hear it.
         setTimeout(() => {
@@ -187,8 +194,8 @@ export class ScriptBox {
 
   #hear(data: FromBox) {
     const turn = this.#turn;
-    if (data?.say === "done" && typeof data.answer === "string") {
-      if (data.id !== turn?.id) return;
+    // Whatever was not asked for ends the box, so that a script cannot keep the page busy.
+    if (turn && data?.say === "done" && data.id === turn.id && typeof data.answer === "string") {
       this.#turn = undefined;
       turn.done(data.answer);
     } else {
