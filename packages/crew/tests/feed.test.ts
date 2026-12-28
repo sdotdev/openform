@@ -254,6 +254,45 @@ it("reads every kind that the Rust side writes", () => {
   expect(replay(all, "r").source).toBe("test");
 });
 
+describe("the last try at each task", () => {
+  const tries = async (r: Run) => {
+    const c = core();
+    await c.give(r.events);
+    return c;
+  };
+  it("is kept from an earlier run, with what became of it", async () => {
+    const r = run()
+      .task()
+      .tried("submitted")
+      .join("bob", "Bob", { run_id: "r2" })
+      .task("Paint it", { task_id: "t2", run_id: "r2", agent_id: "bob" });
+    const { state, feed } = await tries(r);
+    const two = [...state().tries.values()].map((t) => [t.taskId, t.attemptId, t.title, t.state]);
+    expect(two).toEqual([
+      ["t", "try-t", "Cut the lid", "submitted"],
+      ["t2", "try-t2", "Paint it", "running"],
+    ]);
+    const n = r.events.length;
+    r.add("merge.finished", { files: [], changes: [] });
+    feed.take(batch(r.events.slice(n)));
+    expect(state().tries.get("t")).toMatchObject({ state: "merged", sequence: n + 1 });
+  });
+  it("is the newest one, says why it ended, and is not a helper's", async () => {
+    const r = run().task().tried("interrupted", "openform was closed.");
+    const other = { attempt_id: "try-2" };
+    r.task("Cut the lid", other)
+      .tried("failed", "Late news of the first.")
+      .add("attempt.started", { title: "Help", from: { who: "user" }, helps: "try-2" }, { attempt_id: "try-3" })
+      .tried("interrupted", "It ran out of memory.", other);
+    const { state } = await tries(r);
+    expect(state().tries.get("t")).toMatchObject({
+      attemptId: "try-2",
+      state: "interrupted",
+      reason: "It ran out of memory.",
+    });
+  });
+});
+
 describe("the user’s own chats", () => {
   const said = (sequence: number, kind: string, payload: object) =>
     ({

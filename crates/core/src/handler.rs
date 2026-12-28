@@ -771,6 +771,16 @@ impl Core {
                     .compare_results(&artifact_id, one, two)
                     .map(Answer::Comparison)
             }),
+            Command::ReadVersions {
+                project_id,
+                artifact_id,
+                before,
+                most,
+            } => self.with(&project_id, |store| {
+                store
+                    .read_versions(&artifact_id, before, most)
+                    .map(Answer::Versions)
+            }),
             Command::ReadLinks { project_id, result } => self.with(&project_id, |store| {
                 store.links_of_result(&result).map(Answer::Links)
             }),
@@ -1723,7 +1733,7 @@ mod tests {
     fn firmware_and_shapes_can_be_asked_for() {
         let dir = TempDir::new().unwrap();
         let arm = dir.path().join("arm");
-        copy(&fixture("v2"), &arm);
+        copy(&fixture("v3"), &arm);
         let core = Core::new(dir.path().join("data"));
         let project = opened(&core, open(&arm)).project;
         let project_id = project.manifest.id;
@@ -1733,9 +1743,7 @@ mod tests {
             let firmware = all.find(|a| a.id == result.artifact_id).unwrap();
             let read = Command::ReadResult {
                 project_id: project_id.clone(),
-                path: firmware.versions[result.version as usize - 1].files[0]
-                    .path
-                    .clone(),
+                path: firmware.latest.files[0].path.clone(),
                 result,
             };
             let Ok(Answer::File(Content::Text(hex))) = ask(&core, read) else {

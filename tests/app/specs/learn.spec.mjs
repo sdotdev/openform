@@ -44,7 +44,7 @@ describe("learning mode", () => {
   let folder;
   before(async () => {
     folder = join(projects(), "learn");
-    for (const from of ["v2", "v2-shapes"])
+    for (const from of ["v3", "v3-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
     await $('[role="tab"][aria-label="Model"]').click();

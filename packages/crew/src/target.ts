@@ -7,11 +7,11 @@ import type { PartOfFile } from "./crew";
  * that part. The name of a file or a folder is never a reason to guess. A path
  * that the project does not hold, or that two parts share, belongs to no part.
  */
-export function partOfFileIn(artifacts: readonly Pick<Artifact, "about" | "versions">[]): PartOfFile {
+export function partOfFileIn(artifacts: readonly Pick<Artifact, "about" | "latest">[]): PartOfFile {
   const parts = new Map<string, PartId | undefined>();
-  for (const { about, versions } of artifacts)
+  for (const { about, latest } of artifacts)
     if (about?.record === "part")
-      for (const { path } of versions.at(-1)?.files ?? [])
+      for (const { path } of latest.files)
         parts.set(path, parts.has(path) && parts.get(path) !== about.id ? undefined : about.id);
   return (path) => parts.get(path.replaceAll("\\", "/").replace(/^(\.\/)+/, ""));
 }

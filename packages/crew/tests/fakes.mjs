@@ -304,12 +304,6 @@ const fakes = [
     'return (path) => parts.get([...parts.keys()].find((p) => p.endsWith(path)) ?? "") ?? parts.get(',
   ],
   [
-    "cursor: an old version still counts",
-    "src/target.ts",
-    "versions.at(-1)?.files ?? []",
-    "versions.flatMap((v) => v.files)",
-  ],
-  [
     "cursor: a file of two parts goes to the last",
     "src/target.ts",
     "parts.has(path) && parts.get(path) !== about.id ? undefined : about.id",

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "made_at": "2026-12-24T10:00:00Z",
+  "made_by": {
+    "who": "agent",
+    "agent_id": "mara"
+  },
+  "sources": [],
+  "files": [
+    {
+      "path": "firmware/arm.ino",
+      "bytes": 215,
+      "sha256": "7f2efcd41e43bc9c50d6b70ce7c72724d02b627dd0bc78362171e8c26147bfa5"
+    }
+  ]
+}

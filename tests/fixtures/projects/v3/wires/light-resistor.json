@@ -1,0 +1,12 @@
+{
+  "id": "light-resistor",
+  "from": {
+    "instance_id": "resistor",
+    "pin_id": "b"
+  },
+  "to": {
+    "instance_id": "light",
+    "pin_id": "plus"
+  },
+  "colour": "green"
+}

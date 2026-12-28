@@ -529,6 +529,7 @@ fn version(version: u32, restored_from: Option<u32>) -> ArtifactVersion {
         sources: sources(),
         files: vec![file("firmware/arm.ino")],
         restored_from,
+        follows: (version > 1).then(|| Revision("5f".repeat(32))),
     }
 }
 
@@ -991,17 +992,17 @@ pub fn project() -> Project {
                 name: "Arm sketch".into(),
                 kind: ArtifactKind::Sketch,
                 about: Some(RecordRef::Part(id("servo"))),
-                versions: vec![version(1, None), version(2, Some(1))],
+                latest: version(2, Some(1)),
             },
             Artifact {
                 id: id("build"),
                 name: "Arm firmware".into(),
                 kind: ArtifactKind::Firmware,
                 about: None,
-                versions: vec![ArtifactVersion {
+                latest: ArtifactVersion {
                     files: vec![file("firmware/arm.hex")],
                     ..version(1, None)
-                }],
+                },
             },
         ],
     }

@@ -96,12 +96,12 @@ pub fn changed_meanwhile() -> TempDir {
     dir
 }
 
-fn aside(store: &ProjectStore) -> Vec<(RecordRef, NotTaken)> {
+pub fn aside(store: &ProjectStore) -> Vec<(RecordRef, NotTaken)> {
     let all = store.list_set_aside().unwrap();
     all.into_iter().map(|a| (a.target, a.why)).collect()
 }
 
-fn one(store: &ProjectStore) -> SetAside {
+pub fn one(store: &ProjectStore) -> SetAside {
     let mut all = store.list_set_aside().unwrap();
     assert_eq!(all.len(), 1, "{all:?}");
     all.remove(0)
@@ -239,19 +239,20 @@ fn results_cannot_be_removed_changed_or_signed_as_openforms() {
         |root, file| fs::remove_file(root.join(file)).unwrap(),
         |root, file| {
             edit(root, file, |a| {
-                a["versions"][0]["made_at"] = json!("2020-01-01T00:00:00Z")
+                a["latest"]["made_at"] = json!("2020-01-01T00:00:00Z")
             })
         },
         |root, file| {
             let mut made: Json =
                 serde_json::from_slice(&fs::read(root.join(file)).unwrap()).unwrap();
             made["id"] = json!("made");
-            made["versions"][0]["tool"] = json!({ "name": "openform CAD", "version": "1" });
-            made["versions"].as_array_mut().unwrap().truncate(1);
-            made["versions"][0]["files"] = json!([{
+            made["latest"]["tool"] = json!({ "name": "openform CAD", "version": "1" });
+            made["latest"]["version"] = json!(1);
+            made["latest"].as_object_mut().unwrap().remove("follows");
+            made["latest"]["files"] = json!([{
                 "path": "elsewhere/shape.json",
-                "sha256": made["versions"][0]["files"][0]["sha256"],
-                "bytes": made["versions"][0]["files"][0]["bytes"],
+                "sha256": made["latest"]["files"][0]["sha256"],
+                "bytes": made["latest"]["files"][0]["bytes"],
             }]);
             fs::write(root.join("artifacts/made.json"), made.to_string()).unwrap();
         },
@@ -279,17 +280,17 @@ fn a_new_result_says_that_it_came_from_outside() {
     let old = store.project().artifacts[0].clone();
     let mut new = serde_json::to_value(&old).unwrap();
     new["id"] = json!("own");
-    let version = &mut new["versions"][0];
+    let version = &mut new["latest"];
     version["made_by"] = json!({ "who": "user" });
     version["tool"] = json!({ "name": "cc", "version": "1" });
     version["files"][0]["path"] = json!("elsewhere/a");
-    let version = version.clone();
-    new["versions"] = json!([version]);
+    version["version"] = json!(1);
+    version.as_object_mut().unwrap().remove("follows");
     fs::write(dir.path().join("artifacts/own.json"), new.to_string()).unwrap();
     store.read(&[]).unwrap();
     let own: ArtifactId = id("own");
     let found = store.project().artifacts.iter().find(|a| a.id == own);
-    assert_eq!(found.unwrap().versions[0].made_by, ChangedBy::Outside);
+    assert_eq!(found.unwrap().latest.made_by, ChangedBy::Outside);
     assert_eq!(aside(&store), []);
 }
 
@@ -302,9 +303,9 @@ fn what_does_not_fit_without_the_rest_is_kept_whole() {
     let list = dir.path().join("artifacts/parts-list.json");
     let mut own: Json = serde_json::from_slice(&fs::read(&list).unwrap()).unwrap();
     own["id"] = json!("own");
-    own["versions"][0]["tool"] = json!({ "name": "cc", "version": "1" });
+    own["latest"]["tool"] = json!({ "name": "cc", "version": "1" });
     edit(dir.path(), "artifacts/parts-list.json", |a| {
-        a["versions"][0]["files"][0]["path"] = json!("elsewhere/a");
+        a["latest"]["files"][0]["path"] = json!("elsewhere/a");
     });
     fs::write(dir.path().join("artifacts/own.json"), own.to_string()).unwrap();
     edit(dir.path(), "parts/arm.json", |arm| {
@@ -1014,7 +1015,7 @@ fn five_thousand_results_are_watched_in_a_moment() {
     // Written straight to the folder, because saving each one waits for the disk.
     for n in 0..5000 {
         own["id"] = json!(format!("r{n}"));
-        own["versions"][0]["files"][0]["path"] = json!(format!("out/r{n}"));
+        own["latest"]["files"][0]["path"] = json!(format!("out/r{n}"));
         fs::write(
             dir.path().join(format!("artifacts/r{n}.json")),
             own.to_string(),
