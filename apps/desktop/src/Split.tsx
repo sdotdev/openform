@@ -35,7 +35,7 @@ export function Split({ chat, children }: { chat: ReactNode; children: ReactNode
   const talk = (
     <div
       key="chat"
-      className="h-2/5 shrink-0 border-t sm:h-auto sm:w-(--chat) sm:min-w-64 sm:border-t-0"
+      className="h-2/5 shrink-0 border-t bg-chat sm:h-auto sm:w-(--chat) sm:min-w-64 sm:border-t-0"
       style={{ "--chat": `${share}%` } as CSSProperties}
     >
       {chat}

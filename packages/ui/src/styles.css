@@ -35,6 +35,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chat: var(--chat);
   --color-status-ok: var(--status-ok);
   --color-status-warn: var(--status-warn);
   --color-status-clash: var(--status-clash);

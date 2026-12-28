@@ -20,7 +20,7 @@ function NoAgents() {
       className="flex h-full flex-col gap-3 overflow-auto p-4 focus-visible:-outline-offset-2"
     >
       {idea && (
-        <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-secondary px-3.5 py-2 whitespace-pre-wrap">
+        <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-card px-3.5 dark:bg-secondary py-2 whitespace-pre-wrap">
           {idea}
         </p>
       )}

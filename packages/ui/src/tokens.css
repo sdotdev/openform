@@ -18,6 +18,8 @@
   --background: #fafafa;
   --surface: #fafafa;
   --card: #ffffff;
+  /* The chat side, set apart from the workspace. */
+  --chat: #ececee;
   --popover: #ffffff;
   --foreground: #18181b;
   --card-foreground: #18181b;
@@ -59,6 +61,7 @@
   --background: #0b0b0c;
   --surface: #0b0b0c;
   --card: #161618;
+  --chat: #161618;
   --popover: #1c1c1f;
   --foreground: #f4f4f5;
   --card-foreground: #f4f4f5;
