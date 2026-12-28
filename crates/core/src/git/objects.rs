@@ -1,10 +1,11 @@
 //! What a Git repository holds: contents, folders and commits, each named by its SHA-1.
 
-use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
@@ -30,10 +31,12 @@ const FULL: u64 = 1 << 30;
 
 pub struct Objects<'a> {
     git: &'a Place,
-    packs: OnceCell<Vec<Index>>,
+    packs: RefCell<Option<Rc<Vec<Index>>>>,
 }
 
 const PACKS: &str = "objects/pack";
+/// How often the packs are listed again when one went away meanwhile.
+const LISTINGS: usize = 5;
 
 fn loose(id: &Id) -> String {
     let name = hex(id);
@@ -53,8 +56,11 @@ struct Index {
 }
 
 impl Index {
-    fn read(git: &Place, name: &str, most: u64) -> Result<Self, GitError> {
-        let bytes = git.read(name, most)?.unwrap_or_default();
+    /// Nothing when it is not there any more.
+    fn read(git: &Place, name: &str, most: u64) -> Result<Option<Self>, GitError> {
+        let Some(bytes) = git.read(name, most)? else {
+            return Ok(None);
+        };
         let count = number(&bytes, 8 + 255 * 4).unwrap_or(0) as usize;
         // Git has written this form since 2008.
         let is_known = bytes.starts_with(b"\xfftOc\0\0\0\x02");
@@ -64,7 +70,7 @@ impl Index {
             return Err(GitError::Damaged(format!(".git/{name}")));
         }
         let pack = name.replace(".idx", ".pack");
-        Ok(Self { pack, bytes, count })
+        Ok(Some(Self { pack, bytes, count }))
     }
 
     fn id(&self, n: usize) -> &[u8] {
@@ -107,33 +113,60 @@ impl<'a> Objects<'a> {
     pub fn new(git: &'a Place) -> Self {
         Self {
             git,
-            packs: OnceCell::new(),
+            packs: RefCell::default(),
         }
     }
 
-    fn packs(&self) -> Result<&[Index], GitError> {
-        if let Some(packs) = self.packs.get() {
-            return Ok(packs);
+    /// Git joins packs into new ones by itself, behind everybody's back and at any moment.
+    /// The new one is there before an old one goes.
+    fn packs(&self) -> Result<Rc<Vec<Index>>, GitError> {
+        if let Some(packs) = &*self.packs.borrow() {
+            return Ok(packs.clone());
         }
+        for _ in 0..LISTINGS {
+            if let Some(packs) = self.list()? {
+                let packs = Rc::new(packs);
+                self.packs.replace(Some(packs.clone()));
+                return Ok(packs);
+            }
+        }
+        Err(GitError::Damaged(format!(".git/{PACKS}")))
+    }
+
+    /// Nothing when one of them went away meanwhile.
+    fn list(&self) -> Result<Option<Vec<Index>>, GitError> {
         let mut packs = Vec::new();
         let mut left = MOST_LISTED;
         for name in self.git.names(PACKS)? {
             if name.ends_with(".idx") {
                 let index = Index::read(self.git, &format!("{PACKS}/{name}"), left)?;
+                let Some(index) = index else {
+                    return Ok(None);
+                };
                 left -= index.bytes.len() as u64;
                 packs.push(index);
             }
         }
-        Ok(self.packs.get_or_init(|| packs))
+        Ok(Some(packs))
     }
 
     /// Whether these contents are there, whole. Anyone can have put something else
     /// under their name, and the commit would point to that.
     pub fn has(&self, id: &Id, size: u64) -> Result<bool, GitError> {
-        for index in self.packs()? {
-            if let Some(start) = index.find(id) {
-                return Ok(self.is_whole(index, start, id, size));
-            }
+        let in_a_pack = || -> Result<Option<bool>, GitError> {
+            let packs = self.packs()?;
+            let mut found = packs.iter().filter_map(|p| Some((p, p.find(id)?)));
+            let first = found.next();
+            Ok(first.map(|(index, start)| self.is_whole(index, start, id, size)))
+        };
+        let mut found = in_a_pack()?;
+        if found == Some(false) {
+            // That pack can have gone since they were listed.
+            self.packs.take();
+            found = in_a_pack()?;
+        }
+        if let Some(is_whole) = found {
+            return Ok(is_whole);
         }
         let Ok(Some((file, _))) = self.git.open(&loose(id)) else {
             return Ok(false);
@@ -172,6 +205,17 @@ impl<'a> Objects<'a> {
     /// Whatever has this name. It must be what it says, because anyone can have
     /// written it.
     pub fn read(&self, id: &Id) -> Result<(Kind, Vec<u8>), GitError> {
+        match self.read_once(id) {
+            // It can have moved into another pack since they were listed.
+            Err(GitError::Damaged(_)) => {
+                self.packs.take();
+                self.read_once(id)
+            }
+            read => read,
+        }
+    }
+
+    fn read_once(&self, id: &Id) -> Result<(Kind, Vec<u8>), GitError> {
         let (kind, bytes) = match self.packed(id)? {
             Some(found) => found,
             None => self.read_loose(id)?,
@@ -194,7 +238,7 @@ impl<'a> Objects<'a> {
     }
 
     fn packed(&self, id: &Id) -> Result<Option<(Kind, Vec<u8>)>, GitError> {
-        for index in self.packs()? {
+        for index in self.packs()?.iter() {
             if let Some(start) = index.find(id) {
                 return self.unpack(index, start).map(Some);
             }
