@@ -6,6 +6,7 @@ export type ProblemKind =
   | "wrong_voltage"
   | "wrong_pin"
   | "outputs_fight"
+  | "used_twice"
   | "short"
   | "too_much_current"
   | "floating"

@@ -18,6 +18,23 @@ Every line says something true. A dimension is a measured size, a trail is a pat
 
 Orange belongs to the main action; other colour belongs to agents and to status. Material colours in the 3D view are mixed towards grey. Sizes are monospace (IBM Plex Mono); all else is Instrument Sans. Space separates things before a box does.
 
+## Type and spacing
+
+Tailwind's scales are the tokens. Screens keep to these steps.
+
+| Size | Class | Use |
+| --- | --- | --- |
+| 12 px | `text-xs` | Notes under a field, small print |
+| 13 px | (in CSS) | Tabs, and the dense map and lists of the crew |
+| 14 px | `text-sm`, the body | Everything else |
+| 16 px | `text-base` | A heading inside a screen, and what is typed into a field |
+| 18 and 20 px | `text-lg`, `text-xl` | A dialog's or a screen's title |
+| 30 px | `text-3xl` | The question on the first screen |
+
+Weights are regular, `font-medium` for names and headings, and `font-semibold` for titles.
+
+Space goes in steps of 4 px: `1`, `2`, `3`, `4`, `6` and `8`. The half steps `0.5`, `1.5` and `3.5` are for the inside of small controls, and any other value only to line one thing up with another.
+
 ## Surfaces and controls
 
 Flat sheets with hairlines and rounded corners (`--radius`). No pattern behind them and no blur.

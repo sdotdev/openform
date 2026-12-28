@@ -1,6 +1,7 @@
 //! With the fake agent in the place of OpenCode, as a real program.
 #![allow(clippy::disallowed_methods)]
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request, SetAside,
 };
 use openform_contracts::connection::{
-    ConnectionChoice, ConnectionSetup, ConnectionState, ConnectionWork, Pays,
+    ConnectionChoice, ConnectionSetup, ConnectionState, ConnectionWork, Pays, TypedKey,
 };
 use openform_contracts::event::{Context, Source, StreamId};
 use openform_contracts::id::{
@@ -26,11 +27,11 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::project::Notice;
 use openform_contracts::record::{ProjectRecord, RecordRef, Revision};
-use openform_gate::{Sandbox, Wanted};
+use openform_gate::{Keychain, KeychainError, Memory, Sandbox, Secret, Wanted};
 use tempfile::TempDir;
 
-use super::Computer;
 use super::choices::access;
+use super::{Computer, keys};
 use crate::{Core, Heard, Seat};
 
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -67,6 +68,7 @@ struct Bench {
     /// What openform finds out about the sandboxes. It differs from computer to
     /// computer, so a test that depends on it says it.
     sandbox: fn(Provider) -> Sandbox,
+    keychain: Arc<dyn Keychain>,
 }
 
 /// Where Codex's sandbox works, and where it does not.
@@ -85,6 +87,7 @@ impl Bench {
         let this = Self {
             dir: TempDir::new().unwrap(),
             sandbox,
+            keychain: Arc::new(Memory::default()),
         };
         let fake = openform_fake_agent::build().unwrap();
         let bin = this.dir.path().join("bin");
@@ -119,14 +122,20 @@ impl Bench {
         fs::canonicalize(self.dir.path()).unwrap().join("arm")
     }
 
-    fn core(&self) -> Core {
-        let computer = Computer {
+    fn computer(&self) -> Computer {
+        Computer {
             path: self.dir.path().join("bin").into(),
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
             sandbox: self.sandbox,
-        };
-        Core::on(self.data(), Source::Test, computer)
+            // Nothing of the computer that runs the test is to be found.
+            usual: &[],
+            keychain: opened(&self.keychain),
+        }
+    }
+
+    fn core(&self) -> Core {
+        Core::on(self.data(), Source::Test, self.computer())
     }
 
     fn project(&self, core: &Core) -> ProjectId {
@@ -397,6 +406,52 @@ fn a_conversation_from_start_to_finish_and_after_a_restart() {
     assert!(said, "it forgot what was said before");
 }
 
+/// Codex keeps nothing of a session before its first turn, so there is nothing to go on
+/// with when the project was closed first.
+#[test]
+fn a_session_that_nobody_used_begins_anew_and_is_kept_from_then_on() {
+    for sandbox in [SANDBOXED, OPEN] {
+        let bench = Bench::with(sandbox);
+        let core = bench.core();
+        let opened = |core: &Core, project: &ProjectId, times| {
+            if sandbox(Provider::Codex) == Sandbox::None {
+                allow_start(core, project, times);
+            }
+            ready(core, project, times);
+        };
+        let project = bench.project(&core);
+        account(&bench, "plan");
+        choose(&core, Provider::Codex, PLAN).unwrap();
+        let session = start(&core, &project, "codex").unwrap();
+        opened(&core, &project, 1);
+        close(&core, &project);
+        let project = bench.project(&core);
+        resume(&core, &project, &session).unwrap();
+        opened(&core, &project, 2);
+        prompt(&core, &project, &session, "Make a macropad. fake:reply");
+        assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+        close(&core, &project);
+
+        let project = bench.project(&core);
+        resume(&core, &project, &session).unwrap();
+        opened(&core, &project, 3);
+        prompt(&core, &project, &session, "fake:recall");
+        end(&core, &project, 2);
+        let all = of(&core, &project);
+        let said =
+            |b: &Body| matches!(b, Body::ReplyText(r) if r.text.contains("Make a macropad."));
+        assert!(all.iter().any(said), "it forgot what was said before");
+        let resumed: Vec<_> = all
+            .iter()
+            .filter_map(|b| match b {
+                Body::SessionReady(ready) => Some(ready.resumed),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(resumed, [false, false, true]);
+    }
+}
+
 #[test]
 fn after_a_no_nothing_runs_and_the_user_can_change_their_mind() {
     let bench = Bench::new();
@@ -504,6 +559,37 @@ fn the_same_prompt_is_never_sent_twice() {
     assert_eq!(core.handle(request), first);
     let turns = count(&of(&core, &project), |b| matches!(b, Body::TurnStarted(_)));
     assert_eq!(turns, 1);
+}
+
+#[test]
+fn a_session_starts_once_for_one_command_also_after_a_restart() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let request = Request {
+        command_id: CommandId::new(),
+        command: Command::StartSession {
+            project_id: project.clone(),
+            provider: "opencode".into(),
+            model: None,
+            run_id: None,
+            agent_id: None,
+        },
+    };
+    let first = core.handle(request.clone());
+    assert!(
+        matches!(first.result, CommandResult::Done { .. }),
+        "{first:?}"
+    );
+    allow_start(&core, &project, 1);
+    assert_eq!(core.handle(request.clone()), first);
+    core.close();
+    let core = bench.core();
+    bench.project(&core);
+    assert_eq!(core.handle(request), first);
+    let asks = |b: &Body| matches!(b, Body::ApprovalRequested(_));
+    assert_eq!(count(&of(&core, &project), asks), 1);
+    assert!(notes(&bench).is_empty(), "a program was started");
 }
 
 #[test]
@@ -965,8 +1051,12 @@ fn a_choice_that_cannot_be_kept_changes_nothing() {
     let bench = Bench::new();
     let core = bench.core();
     let key = (true, Some(Pays::Key), false);
-    let error = choose(&core, Provider::Claude, key).unwrap_err();
+    let error = choose(&core, Provider::Gemini, key).unwrap_err();
     assert_eq!(error.code, ErrorCode::NotSupported);
+    // Its maker's terms do not clearly allow a plan.
+    let error = choose(&core, Provider::Claude, PLAN).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotSupported);
+    assert!(!connection(&core, Provider::Claude).facts.takes_plan);
     let error = choose(&core, Provider::OpenCode, PLAN).unwrap_err();
     assert_eq!(error.code, ErrorCode::Invalid);
     let file = bench.data().join("agents/choices.json");
@@ -1402,7 +1492,8 @@ fn a_link_in_place_of_a_copy_starts_nobody() {
             allow_start(&core, &project, 1);
         }
         ready(&core, &project, 1);
-        prompt(&core, &project, &session, "fake:stop_ignored");
+        core.prompt_seat(&project, &session, "fake:stop_ignored", AgentId::new())
+            .unwrap();
         swap(&bench, &copy);
         stop(&core, &project, &session).unwrap();
         refused(&core, &project, 1);
@@ -1693,9 +1784,7 @@ fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
     let path = std::env::join_paths([inside, bench.dir.path().join("bin")]);
     let computer = Computer {
         path: path.unwrap(),
-        home: bench.dir.path().join("home"),
-        supervisor: supervisor(),
-        sandbox: bench.sandbox,
+        ..bench.computer()
     };
     let core = Core::on(bench.data(), Source::Test, computer);
     let project = bench.project(&core);
@@ -2244,4 +2333,344 @@ fn a_crew_that_does_not_start_changes_nothing_for_the_user() {
     write_brief(&bench, "By hand");
     assert_eq!(brief(&core, &project).0, "By hand");
     assert_eq!(aside(&core, &project).len(), 0);
+}
+
+/// OpenCode needs ripgrep. With none on the computer, openform asks about its own.
+#[test]
+fn a_missing_ripgrep_is_asked_about() {
+    use openform_contracts::engine::EngineState;
+
+    let bench = Bench::new();
+    let rg = if cfg!(windows) { "rg.exe" } else { "rg" };
+    fs::remove_file(bench.dir.path().join("bin").join(rg)).unwrap();
+    let core = bench.core();
+    let project = bench.project(&core);
+    // The screen must still offer to start it, or nothing ever asks.
+    let Ok(Answer::Connections(all)) = ask(&core, Command::ReadConnections) else {
+        panic!("no connections");
+    };
+    let opencode = all.iter().find(|c| c.provider == "opencode").unwrap();
+    assert_ne!(opencode.state, ConnectionState::NotInstalled);
+    assert!(opencode.says.as_deref().unwrap().contains("ripgrep"));
+    let why = start(&core, &project, "opencode").unwrap_err();
+    assert!(why.message.contains("ripgrep"), "{why:?}");
+    let Ok(Answer::Engines(engines)) = ask(&core, Command::ReadEngines) else {
+        panic!("no list");
+    };
+    let ripgrep = engines.list.iter().find(|e| e.id == "ripgrep").unwrap();
+    assert_eq!(ripgrep.state, EngineState::Wanted);
+}
+
+// Keys -------------------------------------------------------------------------
+
+const KEY: &str = "made-up-key-0123456789";
+
+fn keep(core: &Core, provider: Provider, key: &str) -> Result<Answer, CommandError> {
+    let (provider, key) = (provider.name().into(), TypedKey(key.into()));
+    ask(core, Command::KeepKey { provider, key })
+}
+
+fn forget(core: &Core, provider: Provider) -> Result<Answer, CommandError> {
+    let provider = provider.name().into();
+    ask(core, Command::ForgetKey { provider })
+}
+
+/// Every byte that openform wrote, with the names of its files.
+fn written(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut all = vec![];
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            all.extend(written(&path));
+        } else {
+            match fs::read(&path) {
+                Ok(bytes) => all.push((path, bytes)),
+                // On Windows nobody can read a file that openform holds locked. The other
+                // systems read it here too.
+                Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {}
+                Err(why) => panic!("{}: {why}", path.display()),
+            }
+        }
+    }
+    all
+}
+
+/// Nobody is told it, and no file holds it.
+fn is_nowhere(bench: &Bench, core: &Core, key: &str) {
+    let all = written(&bench.data());
+    assert!(!all.is_empty());
+    for (path, bytes) in all {
+        let found = bytes.windows(key.len()).any(|part| part == key.as_bytes());
+        assert!(!found, "{}", path.display());
+    }
+    let told = format!("{:?}", connections(core));
+    assert!(!told.contains(key), "{told}");
+    let told = format!("{:?}", read(core, StreamId::App));
+    assert!(!told.contains(key), "{told}");
+}
+
+#[test]
+fn a_key_is_only_in_the_keychain() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let since = |core: &Core| connection(core, Provider::Claude).key_since;
+    assert_eq!(since(&core), None);
+    assert!(connection(&core, Provider::Claude).facts.keeps_key);
+    // With what a copied line has around it.
+    keep(&core, Provider::Claude, &format!(" {KEY}\n")).unwrap();
+    assert!(since(&core).is_some());
+    let kept = || bench.keychain.read("claude-key").unwrap();
+    assert_eq!(kept().unwrap().reveal(), KEY);
+    is_nowhere(&bench, &core, KEY);
+    let typed = Command::KeepKey {
+        provider: "claude".into(),
+        key: TypedKey(KEY.into()),
+    };
+    assert!(!format!("{typed:?}").contains(KEY));
+
+    // Another in its place, also after a restart.
+    core.close();
+    let core = bench.core();
+    keep(&core, Provider::Claude, "another-made-up-key").unwrap();
+    assert_eq!(kept().unwrap().reveal(), "another-made-up-key");
+    forget(&core, Provider::Claude).unwrap();
+    assert!(kept().is_none() && since(&core).is_none());
+    forget(&core, Provider::Claude).unwrap();
+
+    keep(&core, Provider::Claude, KEY).unwrap();
+    ask(&core, Command::RemoveEverything).unwrap();
+    assert!(kept().is_none() && since(&core).is_none());
+}
+
+#[test]
+fn what_is_no_key_is_refused_without_repeating_it() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let long = "k".repeat(1001);
+    for typed in [
+        "",
+        "  ",
+        "short",
+        "two words here",
+        "with\nanother-line",
+        "schl\u{fc}ssel-schl\u{fc}ssel",
+        &long,
+        // A sign-in to a plan.
+        "sk-ant-oat01-made-up",
+    ] {
+        let error = keep(&core, Provider::Claude, typed).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Invalid, "{typed:?}");
+        let said = format!("{} {}", error.message, error.next_step);
+        assert!(typed.trim().is_empty() || !said.contains(typed), "{said}");
+        assert_eq!(connection(&core, Provider::Claude).key_since, None);
+    }
+    // These have a place of their own, or cannot be started yet.
+    for provider in [
+        Provider::Codex,
+        Provider::OpenCode,
+        Provider::Gemini,
+        Provider::Grok,
+    ] {
+        let error = keep(&core, provider, KEY).unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotSupported, "{error:?}");
+        assert!(!format!("{error:?}").contains(KEY));
+    }
+    assert!(bench.keychain.read("claude-key").unwrap().is_none());
+}
+
+fn opened(keychain: &Arc<dyn Keychain>) -> keys::Opening {
+    let keychain = keychain.clone();
+    Arc::new(move || Ok(keychain.clone()))
+}
+
+/// It does what it is asked, or not, and says that it did not.
+#[derive(Default)]
+struct Odd {
+    holds: Memory,
+    /// Nothing can be done, as where the user locked it.
+    locked: AtomicBool,
+    /// It keeps a key, and answers with an error.
+    keeps_and_fails: AtomicBool,
+}
+
+impl Odd {
+    fn ask<T>(&self, what: impl FnOnce(&Memory) -> T) -> Result<T, KeychainError> {
+        if self.locked.load(Ordering::Relaxed) {
+            return Err(KeychainError::NotAvailable("it is locked".into()));
+        }
+        Ok(what(&self.holds))
+    }
+}
+
+impl Keychain for Odd {
+    fn save(&self, name: &str, secret: &Secret) -> Result<(), KeychainError> {
+        self.ask(|holds| holds.save(name, secret))??;
+        if self.keeps_and_fails.load(Ordering::Relaxed) {
+            self.locked.store(true, Ordering::Relaxed);
+            return Err(KeychainError::NotAvailable("it went away".into()));
+        }
+        Ok(())
+    }
+    fn read(&self, name: &str) -> Result<Option<Secret>, KeychainError> {
+        self.ask(|holds| holds.read(name))?
+    }
+    fn forget(&self, name: &str) -> Result<(), KeychainError> {
+        self.ask(|holds| holds.forget(name))?
+    }
+}
+
+/// As on many Linux servers.
+#[test]
+fn without_a_keychain_nothing_is_kept() {
+    let bench = Bench::new();
+    let mut computer = bench.computer();
+    computer.keychain = Arc::new(|| Err(KeychainError::NotAvailable("there is none".into())));
+    let core = Core::on(bench.data(), Source::Test, computer);
+    let error = keep(&core, Provider::Claude, KEY).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotSupported);
+    assert!(error.message.contains("there is none"), "{error:?}");
+    assert_eq!(connection(&core, Provider::Claude).key_since, None);
+    is_nowhere(&bench, &core, KEY);
+    // There is nothing to remove, so that works.
+    forget(&core, Provider::Claude).unwrap();
+    ask(&core, Command::RemoveEverything).unwrap();
+
+    // The list says that there was one. Then it is not called removed.
+    let list = bench.data().join("agents/keys.json");
+    fs::create_dir_all(list.parent().unwrap()).unwrap();
+    fs::write(&list, r#"{"claude":"2026-12-28T00:00:00Z"}"#).unwrap();
+    forget(&core, Provider::Claude).unwrap_err();
+    ask(&core, Command::RemoveEverything).unwrap_err();
+    assert!(connection(&core, Provider::Claude).key_since.is_some());
+}
+
+/// Nothing is called removed while it is in the keychain.
+#[test]
+fn a_key_is_removed_whatever_the_keychain_and_the_list_say() {
+    let mut bench = Bench::new();
+    let odd = Arc::new(Odd::default());
+    bench.keychain = odd.clone();
+    let core = bench.core();
+    let there = || odd.holds.read("claude-key").unwrap().is_some();
+    let since = || connection(&core, Provider::Claude).key_since;
+    let locked = |is| odd.locked.store(is, Ordering::Relaxed);
+    let list = bench.data().join("agents/keys.json");
+
+    // Locked: it stays, and the user is told so.
+    keep(&core, Provider::Claude, KEY).unwrap();
+    locked(true);
+    let error = forget(&core, Provider::Claude).unwrap_err();
+    assert!(error.message.contains("it is there still"), "{error:?}");
+    let engines = bench.data().join("engines");
+    fs::create_dir_all(engines.join("cache")).unwrap();
+    let error = ask(&core, Command::RemoveEverything).unwrap_err();
+    assert!(error.message.contains("caches are removed"), "{error:?}");
+    assert!(!engines.join("cache").exists());
+    assert!(there() && since().is_some());
+    locked(false);
+    forget(&core, Provider::Claude).unwrap();
+    assert!(!there() && since().is_none());
+
+    // It kept the key and said that it did not.
+    odd.keeps_and_fails.store(true, Ordering::Relaxed);
+    let error = keep(&core, Provider::Claude, KEY).unwrap_err();
+    assert!(!format!("{error:?}").contains(KEY));
+    odd.keeps_and_fails.store(false, Ordering::Relaxed);
+    assert!(there() && since().is_some());
+    locked(false);
+    forget(&core, Provider::Claude).unwrap();
+    assert!(!there() && since().is_none());
+
+    // The list is lost, or cannot be read.
+    for harm in ["", "{ half"] {
+        for everything in [false, true] {
+            keep(&core, Provider::Claude, KEY).unwrap();
+            if harm.is_empty() {
+                fs::remove_file(&list).unwrap();
+            } else {
+                fs::write(&list, harm).unwrap();
+                // Only what is on the screen can be removed there.
+                assert!(since().is_some());
+                keep(&core, Provider::Claude, KEY).unwrap_err();
+            }
+            if everything {
+                ask(&core, Command::RemoveEverything).unwrap();
+            } else {
+                forget(&core, Provider::Claude).unwrap();
+            }
+            assert!(!there() && since().is_none(), "{harm:?}");
+        }
+    }
+}
+
+/// Not even when openform cannot write its own list.
+#[test]
+fn a_session_does_not_go_on_with_a_key_that_is_gone() {
+    let bench = Bench::new();
+    let core = bench.core();
+    keep(&core, Provider::Claude, KEY).unwrap();
+    // A folder in its way lets every later writing of the list fail.
+    let list = bench.data().join("agents/keys.json");
+    fs::create_dir(list.with_extension("new")).unwrap();
+    let ended = Cell::new(false);
+    let changed = || ended.set(true);
+    let keys = &core.agents.keys;
+    keys.forget(&list, Provider::Claude, changed).unwrap_err();
+    assert!(ended.get() && bench.keychain.read("claude-key").unwrap().is_none());
+}
+
+/// Only the program that it is for gets it, and only when the user chose it.
+#[test]
+fn a_key_goes_to_its_own_program_alone() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let clean = openform_processes::Environment::clean;
+    let given = |provider, access| core.agents.with_key(provider, access, clean());
+    let error = given(Provider::Claude, Access::Key).unwrap_err();
+    assert!(error.message.contains("openform has none"), "{error:?}");
+    keep(&core, Provider::Claude, KEY).unwrap();
+    let expected = clean().with("ANTHROPIC_API_KEY", KEY);
+    assert_eq!(given(Provider::Claude, Access::Key).unwrap(), expected);
+    assert_eq!(given(Provider::Claude, Access::Account).unwrap(), clean());
+    for provider in [
+        Provider::Codex,
+        Provider::OpenCode,
+        Provider::Gemini,
+        Provider::Grok,
+    ] {
+        assert_eq!(given(provider, Access::Key).unwrap(), clean());
+    }
+    // Somebody removed it in the system's own window.
+    bench.keychain.forget("claude-key").unwrap();
+    given(Provider::Claude, Access::Key).unwrap_err();
+}
+
+/// With Codex, which takes a key as well and can be started in this version.
+#[test]
+fn another_key_ends_what_used_the_old_one() {
+    let bench = Bench::with(|_| Sandbox::None);
+    let core = bench.core();
+    let project = bench.project(&core);
+    account(&bench, "key");
+    choose(&core, Provider::Codex, (true, Some(Pays::Key), false)).unwrap();
+    let run = RunId::new();
+    let begin = |name: &str| {
+        let mut seat = seat_of(Provider::Codex, &run, bench.copy(&project, name));
+        seat.access = Access::Key;
+        core.start_seat(&project, seat, nobody()).unwrap()
+    };
+    begin("a");
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::AllowForRun).unwrap();
+    ready(&core, &project, 1);
+    begin("b");
+    ready(&core, &project, 2);
+    // A key for another program is none of its business.
+    keep(&core, Provider::Claude, KEY).unwrap();
+    let running = || core.agents.is_live(&project);
+    assert!(running());
+    core.agents.other_key(Provider::Codex);
+    assert!(!running() && notes(&bench).is_empty());
+    begin("c");
+    question(&core, &project);
 }

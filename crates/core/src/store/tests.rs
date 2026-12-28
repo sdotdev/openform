@@ -2548,3 +2548,47 @@ fn the_sum_follows_a_part_that_another_program_changed() {
     let found = store.read_buying(today).unwrap().tally;
     assert!(found.lines.iter().any(|l| l.name == "Lid" && l.needed == 7));
 }
+
+/// Whoever compares only what is there would never hear of it.
+#[test]
+fn what_others_changed_is_known_also_when_openform_changed_it_after() {
+    let dir = TempDir::new().unwrap();
+    let (mut store, _) = ProjectStore::create(dir.path(), "Arm", jiff::Timestamp::now()).unwrap();
+    assert_eq!(store.covered(), []);
+    let brief = dir.path().join("brief.md");
+    fs::write(&brief, "By another program").unwrap();
+    let read = store.read(&[RecordRef::Brief]).unwrap();
+    let theirs = read.records[0].revision.clone();
+    // Whoever compares now finds it.
+    assert_eq!(store.covered(), []);
+    let edit = |text: &str, based_on| Edit::Write {
+        record: Box::new(ProjectRecord::Brief(text.into())),
+        based_on: Some(based_on),
+    };
+    let ours = edit("By openform", theirs.clone());
+    let done = store.change(&[ours], &ChangedBy::Openform).unwrap();
+    assert_eq!(done.outside, []);
+    let covered = store.covered();
+    assert_eq!(covered.len(), 1);
+    assert_eq!(covered[0].revision, Some(theirs.clone()));
+
+    // A change that is refused has read the folder too.
+    fs::write(&brief, "Once more by another program").unwrap();
+    let late = store.change(&[edit("Too late", theirs)], &ChangedBy::Openform);
+    let Err(ProjectError::Conflict(conflicts)) = late else {
+        panic!("{late:?}");
+    };
+    let now = conflicts[0].now.as_ref().unwrap().revision.clone();
+    let done = store
+        .change(&[edit("Now", now)], &ChangedBy::Openform)
+        .unwrap();
+    assert_eq!((done.outside.len(), store.covered().len()), (0, 2));
+
+    store.covered_is_told();
+    assert_eq!(store.covered(), []);
+    // The answer to a change names what it found itself.
+    fs::write(&brief, "A third time").unwrap();
+    let done = store.change(&[], &ChangedBy::Openform).unwrap();
+    assert_eq!(done.outside.len(), 1);
+    assert_eq!(store.covered(), []);
+}

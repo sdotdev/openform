@@ -2,7 +2,7 @@
 // whether each one works, and how it is paid for. Every choice is a press.
 
 import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@openform/contracts";
-import { Button, Status } from "@openform/ui";
+import { Button, Input, Status } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
@@ -10,7 +10,7 @@ import type { Ask } from "../session";
 import { ApprovalCard } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
 import { type ConnectionsStore, useConnections } from "./store";
-import { accounts, states, testCost, unpaid, when, works } from "./words";
+import { accounts, keyless, states, testCost, unpaid, when, works } from "./words";
 
 function Facts({ of }: { of: ConnectionSetup }) {
   const { facts } = of;
@@ -34,6 +34,46 @@ function Facts({ of }: { of: ConnectionSetup }) {
         ))}
       </dl>
     </details>
+  );
+}
+
+/** The user's key goes from this field to the core, and is kept nowhere here: not in
+ * the page's own state, and not in its store. It is never shown again. */
+function Key({ of, busy, run }: { of: ConnectionSetup; busy: boolean; run: (command: Command) => Promise<void> }) {
+  const { provider, title } = of;
+  const field = useRef<HTMLInputElement>(null);
+  const keep = async () => {
+    const key = field.current?.value ?? "";
+    if (field.current) field.current.value = "";
+    await run({ command: "keep_key", args: { provider, key } });
+  };
+  return (
+    <form
+      className="grid gap-1.5"
+      autoComplete="off"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // A key typed while the choice before it is still being saved counts too.
+        if (!busy || field.current?.value) void keep();
+      }}
+    >
+      <label htmlFor={`typed-key-${provider}`}>{of.key_since ? "Another key" : "Your API key"}</label>
+      <Input
+        id={`typed-key-${provider}`}
+        ref={field}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        aria-describedby={`key-${provider}`}
+      />
+      <p id={`key-${provider}`} className="text-muted-foreground">
+        It is kept in your system's own keychain and given only to {title}. It is not shown again, and not tried until
+        you press Check.
+      </p>
+      <Button type="submit" variant="outline" size="sm" className="justify-self-start">
+        {of.key_since ? "Replace the key" : "Keep the key"}
+      </Button>
+    </form>
   );
 }
 
@@ -98,18 +138,20 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                     ["plan", "My plan", true],
                     ["key", "An API key", facts.takes_key],
                   ] as const
-                ).map(([pays, words, can]) => (
-                  <label key={pays} className={`flex items-center gap-1.5 ${can ? "" : "text-muted-foreground"}`}>
-                    <input
-                      type="radio"
-                      name={`pays-${provider}`}
-                      checked={shown.pays === pays}
-                      disabled={sending || !can}
-                      onChange={() => choose({ pays })}
-                    />
-                    {words}
-                  </label>
-                ))}
+                )
+                  .filter(([pays]) => pays === "key" || facts.takes_plan)
+                  .map(([pays, words, can]) => (
+                    <label key={pays} className={`flex items-center gap-1.5 ${can ? "" : "text-muted-foreground"}`}>
+                      <input
+                        type="radio"
+                        name={`pays-${provider}`}
+                        checked={shown.pays === pays}
+                        disabled={sending || !can}
+                        onChange={() => choose({ pays })}
+                      />
+                      {words}
+                    </label>
+                  ))}
               </div>
               {!shown.pays && <p className="text-status-warn">Choose how it is paid for.</p>}
               {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
@@ -119,6 +161,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
               Each of its models has its own way of being paid for, which you set up in {of.title}.
             </p>
           )}
+          {facts.keeps_key && shown.pays === "key" && <Key of={of} busy={sending} run={run} />}
           {facts.crew_warning && (
             <label className="flex items-start gap-1.5">
               <input
@@ -138,6 +181,11 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
           {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
         </>
       )}
+      {/* A kept key can always be removed, also when the program is off or gone. */}
+      {of.key_since && <p>openform keeps a key for it, since {when(of.key_since)}.</p>}
+      {of.key_since && (
+        <div>{button("Remove the key", () => void run({ command: "forget_key", args: { provider } }), sending)}</div>
+      )}
       <div className="flex flex-wrap gap-2">
         {!installed && supported && button("Look again", () => void store.read())}
         {installed && choice.on && (
@@ -145,12 +193,12 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
             {button(
               "Check",
               () => void run({ command: "check_connection", args: { provider, ask_ai: false } }),
-              busy || unpaid(of),
+              busy || unpaid(of) || keyless(of),
             )}
             {button(
               "Test with a short request",
               () => void run({ command: "check_connection", args: { provider, ask_ai: true } }),
-              busy || unpaid(of),
+              busy || unpaid(of) || keyless(of),
             )}
             {facts.can_sign_in &&
               choice.pays === "plan" &&
@@ -191,7 +239,8 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
         AI connections
       </h3>
       <p className="mb-2 text-muted-foreground">
-        openform drives AI programs that you already use. It never sees your password.
+        openform drives AI programs that you already use. It never sees your password, and keeps a key only where you
+        type one here.
       </p>
       {questions.length > 0 && (
         <div className="mb-2 grid gap-2">

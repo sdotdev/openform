@@ -5,12 +5,16 @@
 
 mod desk;
 
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use openform_adapters::{Access, Provider};
+use openform_adapters::{Access, Connection, Provider, Record};
+use openform_contracts::command::CommandError;
+use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::kinds::{
     ApprovalOutcome, Body, CloseReason, Decision, ProblemKind, TurnOutcome,
 };
+use openform_contracts::stream::PreviewOf;
 use openform_fake_agent::script::{self, Script, ToolKindName, UserAction};
 
 use desk::{Desk, Wanted, protocol};
@@ -293,11 +297,18 @@ fn a_session_goes_on_in_a_new_program() {
         desk.wait_for(&turn, |t| t.end.clone());
         assert_eq!(desk.turn(&turn).text, "Remember this. fake:reply");
 
-        let lost = desk.try_open(Wanted {
+        // Where nothing is kept of it there is nothing to lose, so it begins anew.
+        let anew = desk.open(Wanted {
             resume: Some("not-there".into()),
             ..Wanted::new(provider)
         });
-        assert!(lost.is_err());
+        assert_ne!(anew.session(), "not-there");
+        assert_eq!(anew.name().as_deref(), Some(anew.session()));
+        let last = desk.bodies().into_iter().rev().find_map(|body| match body {
+            Body::SessionReady(ready) => Some(ready.resumed),
+            _ => None,
+        });
+        assert_eq!(last, Some(false));
     }
 }
 
@@ -316,6 +327,8 @@ fn a_program_that_does_not_start_properly_says_so_in_time() {
                 .err()
                 .unwrap();
             assert!(why.message.contains(said), "{provider:?} {how}: {why:?}");
+            let reason = why.message.contains("told to fail at the start");
+            assert_eq!(reason, how == "exit", "{why:?}");
             assert!(!why.next_step.is_empty());
             assert!(begun.elapsed() < Duration::from_secs(12), "{how}");
         }
@@ -849,4 +862,50 @@ fn a_start_after_a_stop_passes_the_gate_again() {
             assert_eq!((desk.greetings(), opened(&desk)), (2, 2));
         }
     }
+}
+
+/// The screen sends what waits as soon as it reads that the agent is ready.
+#[test]
+fn whoever_reads_that_it_is_ready_can_send_at_once() {
+    #[derive(Default)]
+    struct Reader {
+        agent: OnceLock<Arc<Connection>>,
+        could_send: Mutex<Vec<bool>>,
+    }
+    impl Record for Reader {
+        fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
+            if events
+                .iter()
+                .any(|e| matches!(e.body, Body::SessionReady(_)))
+            {
+                let is_ready = self.agent.get().unwrap().is_ready();
+                self.could_send.lock().unwrap().push(is_ready);
+            }
+            Ok(())
+        }
+        fn text(
+            &self,
+            _: Source,
+            _: &Context,
+            _: PreviewOf,
+            _: &str,
+            _: &str,
+        ) -> Result<(), CommandError> {
+            Ok(())
+        }
+    }
+    desk::build();
+    let desk = Desk::new();
+    desk.starts.answer(None);
+    let reader = Arc::new(Reader::default());
+    let mut start = desk.start(Wanted::new(Provider::OpenCode));
+    start.record = reader.clone();
+    let agent = Arc::new(Connection::open(start).unwrap());
+    assert!(reader.agent.set(agent.clone()).is_ok());
+    let asked = desk.wait(|| desk.starts.questions().pop());
+    let gate = desk.starts.gate();
+    gate.answer(&asked.approval_id, Decision::AllowOnce)
+        .unwrap();
+    agent.session().unwrap();
+    assert_eq!(*reader.could_send.lock().unwrap(), [true]);
 }

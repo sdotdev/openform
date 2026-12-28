@@ -78,10 +78,7 @@ describe("by keyboard alone", () => {
     await said("Cut off: openform ended while the agent was working.");
 
     await send("Note it down. fake:edit");
-    await press("Resume this session");
     await press("Allow once");
-    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
-    await send("");
     await expect(asks("The agent asks")).toExist();
     await press("Allow once");
     await said("Done.");
@@ -97,7 +94,7 @@ describe("by keyboard alone", () => {
     await press("Download File search (ripgrep)");
     await expect($("body")).toHaveText(expect.stringContaining("File search (ripgrep) was not downloaded."));
 
-    await press("Remove engines, caches and screen settings…");
+    await press("Remove engines, keys, caches and screen settings…");
     await browser.waitUntil(async () => (await focused()) === "Keep everything", {
       timeoutMsg: "The safe answer did not take the focus.",
     });

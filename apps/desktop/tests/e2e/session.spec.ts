@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { briefed } from "../../src/guide/briefing";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -80,8 +81,15 @@ async function start(page: Page) {
   await button.press("Enter");
 }
 
+/** The agent program says that its session is open. */
+const ready = (page: Page, session = "ses-1", resumed = false) =>
+  events(page, [
+    ["session.ready", { provider: "opencode", model: "fake", resumed }, { session_id: session, turn_id: undefined }],
+  ]);
+
 async function begin(page: Page) {
   await start(page);
+  await ready(page);
   await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
   await page.getByRole("button", { name: "Send" }).press("Enter");
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
@@ -89,6 +97,15 @@ async function begin(page: Page) {
 }
 
 async function accessible(page: Page) {
+  // A button that has just been switched on is still pale.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -123,6 +140,22 @@ test("with no session it says what is needed, and offers only what can be starte
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
 });
 
+test("the program that the user has set up is offered first", async ({ page }) => {
+  const set = (state: string, pays?: string) =>
+    usual.map((c) =>
+      c.provider === "codex" ? { ...c, state, choice: { ...c.choice, on: true, ...(pays && { pays }) } } : c,
+    );
+  for (const [list, first] of [
+    [set("not_checked", "plan"), "codex"],
+    [set("ready", "plan"), "codex"],
+    [set("not_checked"), "opencode"],
+  ] as const) {
+    await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
+    await open(page);
+    await expect(page.getByLabel("Agent program")).toHaveValue(first);
+  }
+});
+
 test("with no program set up, nothing is started and the chat opens the connections", async ({ page }) => {
   await page.addInitScript(
     (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
@@ -140,6 +173,36 @@ test("with no program set up, nothing is started and the chat opens the connecti
   await expect(start).toBeEnabled();
   await start.press("Enter");
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "codex" });
+});
+
+test("the way to a first answer is said at each step, and the text waits for the agent", async ({ page }) => {
+  await open(page);
+  const panel = page.locator("#panel-session");
+  const box = page.getByRole("textbox", { name: "Request" });
+  await start(page);
+  await expect(panel).toContainText("The agent is starting. You can write your request now.");
+  await box.fill("A macropad");
+  await box.press("Enter");
+  await expect(panel).toContainText("Your request is sent as soon as the agent is ready.");
+  await expect(box).toHaveValue("A macropad");
+  expect(await sent(page, "prompt")).toEqual([]);
+  await ready(page);
+  await expect(box).toHaveValue("");
+  expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
+    { session_id: "ses-1", text: briefed("A macropad") },
+  ]);
+});
+
+test("an agent that is ready says so, and the box has the focus after the yes", async ({ page }) => {
+  await open(page);
+  const panel = page.locator("#panel-session");
+  await start(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await ready(page);
+  await expect(panel).toContainText("OpenCode is ready and waits for you.");
+  await expect(panel).toContainText("Ready. Write what you want, then press Send.");
+  await expect(page.getByRole("textbox", { name: "Request" })).toBeFocused();
+  await accessible(page);
 });
 
 for (const saved of ["constructor", "codex"])
@@ -174,8 +237,12 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await box.press("Shift+Enter");
   await box.pressSequentially("with a servo");
   expect(await sent(page, "prompt")).toHaveLength(0);
+  await ready(page);
   await box.press("Enter");
-  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ text: "A desk arm that lifts a lid\nwith a servo" });
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
+    text: briefed("A desk arm that lifts a lid\nwith a servo"),
+  });
+  await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
   await start(page);
   await expect(box).toHaveValue("");
@@ -217,7 +284,10 @@ test("beside Start is the core's own note on what an agent can do", async ({ pag
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);
-  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ session_id: "ses-1", text: "Make the arm longer" });
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
+    session_id: "ses-1",
+    text: briefed("Make the arm longer"),
+  });
   const piece = (n: number, text: string) => ({
     session_id: "ses-1",
     turn_id: "turn-1",
@@ -392,11 +462,89 @@ test("hidden characters are shown, and long text says it is long", async ({ page
   const card = page.getByRole("region", { name: /^The agent asks/ });
   await expect(card.getByRole("heading")).toContainText("Run [U+202E]txt.exe");
   await expect(card.getByRole("heading")).not.toContainText("END");
-  await expect(card).toContainText("END");
+  await expect(card).toContainText("Only the beginning is shown.");
   await expect(card).toContainText("exa[U+200B]mple.org");
+  await expect(card).not.toContainText("END");
+  await card.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(card).toContainText("END");
   await expect(card).toContainText("48 lines, scroll to read all of it.");
   await expect(page.getByText(/^Waiting for your answer/)).toContainText("[U+202E]");
   await accessible(page);
+});
+
+test("a question is small, says the danger, and keeps the rest behind Details", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [
+    [
+      "approval.requested",
+      {
+        approval_id: "ap-1",
+        asked_by: "openform",
+        title: "Start Codex",
+        details: {
+          command: "/opt/codex app-server",
+          folder: "/work/desk-arm",
+          reason: "You asked for a session.",
+          extra_access: [
+            "It is given its own PATH",
+            "Codex has no sandbox on this computer. It can change any file that you can, run any program and use the network",
+          ],
+          raw: null,
+        },
+        choices: ["allow_once", "refuse"],
+      },
+    ],
+    approval("ap-2", "rm -r build"),
+  ]);
+  const [first, second] = [
+    page.getByRole("region", { name: "openform asks: Start Codex" }),
+    page.getByRole("region", { name: "The agent asks: Run a command" }),
+  ];
+  await expect(first.getByText("Codex has no sandbox on this computer.")).toBeVisible();
+  await expect(first.getByText("/opt/codex app-server")).toBeHidden();
+  await expect(first.getByText("It is given its own PATH")).toBeHidden();
+  expect((await first.boundingBox())?.height).toBeLessThan(200);
+  await expect(second.getByText("rm -r build").first()).toBeVisible();
+  await expect(second.getByText("A command can change or delete your files")).toBeVisible();
+  // The wider yes is not beside the narrow one.
+  await expect(second.getByRole("button", { name: "Allow for this session" })).toBeHidden();
+  await accessible(page);
+
+  const allow = first.getByRole("button", { name: "Allow once" });
+  const before = await allow.boundingBox();
+  await first.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(first.getByText("/opt/codex app-server")).toBeVisible();
+  await expect(first.getByText("It is given its own PATH")).toBeVisible();
+  expect(await allow.boundingBox()).toEqual(before);
+  await second.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(second.getByText("To start again")).toBeVisible();
+  await expect(second.getByRole("button", { name: "Allow for this session" })).toBeVisible();
+  await accessible(page);
+});
+
+test("an answer is drawn with its form, and says what to do next", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("request", (r) => r.url().includes("evil") && problems.push(r.url()));
+  await open(page);
+  await begin(page);
+  const text =
+    "## Plan\n\n1. **Clarify** the reach\n2. Pick a `servo`\n\n| Part | Cost |\n|---|---|\n| Servo | 4 |\n\n![x](https://evil.example/p.png) [here](https://evil.example/)\n\nHow far should it reach?";
+  await events(page, [
+    ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text }],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  await expect(list.getByRole("heading", { name: "Plan" })).toBeVisible();
+  await expect(list.getByRole("cell", { name: "Servo" })).toBeVisible();
+  await expect(list.locator("strong")).toHaveText("Clarify");
+  await expect(list).not.toContainText("##");
+  await expect(list.locator("a, img")).toHaveCount(0);
+  await expect(list).toContainText("here (https://evil.example/)");
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat.getByText("The agent asked you something. Write your answer, then press Send.")).toBeVisible();
+  await accessible(page);
+  expect(problems).toEqual([]);
 });
 
 test("each session keeps its own typed text", async ({ page }) => {

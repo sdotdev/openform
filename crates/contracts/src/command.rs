@@ -17,7 +17,7 @@ use crate::artifact::{
     SourceAt, SourceRef,
 };
 use crate::buying::{Buying, BuyingList, OffersTaken};
-use crate::connection::{ConnectionChoice, ConnectionSetup};
+use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
 use crate::id::{
@@ -188,11 +188,16 @@ pub enum Command {
     InstallEngine {
         engine_id: String,
     },
-    /// Stops a download and keeps what has arrived.
+    /// Stops a download and keeps what has arrived. For an engine that is only
+    /// wanted, it is the user's "not now".
     CancelEngine {
         engine_id: String,
     },
     RemoveEngine {
+        engine_id: String,
+    },
+    /// Older versions, and what a removal that was cut off left behind.
+    RemoveLeftovers {
         engine_id: String,
     },
     /// Every engine and unfinished download. Projects stay.
@@ -222,6 +227,17 @@ pub enum Command {
     ChooseConnection {
         provider: String,
         choice: ConnectionChoice,
+    },
+    /// Keeps the user's key in the system's keychain, in the place of an earlier one.
+    /// It is not tried: that is `check_connection`. Sessions that use the earlier one
+    /// are ended. Fails where the system has no keychain, and then nothing is kept.
+    KeepKey {
+        provider: String,
+        key: TypedKey,
+    },
+    /// Removes it, and ends the sessions that use it.
+    ForgetKey {
+        provider: String,
     },
     StartSession {
         project_id: ProjectId,
@@ -332,13 +348,17 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("sign_in", 30_000),
     ("sign_out", 30_000),
     ("choose_connection", 30_000),
+    // The system can ask the user to unlock their keychain first.
+    ("keep_key", 120_000),
+    ("forget_key", 120_000),
     // Programs can be slow to start the first time.
     ("read_engines", 15_000),
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
     // Many files.
     ("remove_engine", 60_000),
-    ("remove_everything", 60_000),
+    ("remove_leftovers", 60_000),
+    ("remove_everything", 180_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
     ("start_run", 15_000),

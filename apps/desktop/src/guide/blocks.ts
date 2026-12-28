@@ -1,0 +1,269 @@
+// What an agent may hand openform in a reply: questions for the user, or a first
+// design. The text is untrusted, so everything is checked, and anything that is
+// not exactly right is shown as the plain text that it is (record 0034).
+
+import type { PinRole, Priority } from "@openform/contracts";
+
+export interface Question {
+  id: string;
+  ask: string;
+  why?: string;
+  options: string[];
+  /** The one the agent would pick, as a place in `options`. */
+  suggest?: number;
+}
+
+export interface Questions {
+  kind: "questions";
+  intro?: string;
+  questions: Question[];
+}
+
+export interface DesignPin {
+  id: string;
+  label: string;
+  role: PinRole;
+}
+
+export interface DesignPart {
+  id: string;
+  name: string;
+  count: number;
+  pins: DesignPin[];
+  /** The code of its shape, in openform's form. */
+  shape?: string;
+  /** Where each piece stands, in mm. Only as many as are given. */
+  at: [number, number, number][];
+}
+
+/** `piece` counts from 1. */
+export interface End {
+  part: string;
+  piece: number;
+  pin: string;
+}
+
+export interface Design {
+  kind: "design";
+  summary: string;
+  requirements: { text: string; priority: Priority }[];
+  parts: DesignPart[];
+  wires: { from: End; to: End }[];
+  /** What the user should look at or decide next. */
+  next?: string;
+}
+
+export type Block = Questions | Design;
+
+export interface Reply {
+  before: string;
+  block?: Block;
+  after: string;
+  /** A block that could not be read: why, and what it said. */
+  broken?: { why: string; text: string };
+  /** A block has begun and has not ended yet. */
+  unfinished?: true;
+}
+
+export const FENCE = "openform";
+
+const ROLES: readonly string[] = ["ground", "source", "supply", "output", "input", "input_or_output", "passive"];
+const PRIORITIES: readonly string[] = ["must", "should", "could"];
+/** An id of a part or a pin, as it is written in the block. */
+const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
+
+type Json = Record<string, unknown>;
+
+/** What is wrong and where, in words that the agent can act on. */
+class Wrong extends Error {}
+const must = (ok: unknown, at: string, what: string): void => {
+  if (!ok) throw new Wrong(`${at}: ${what}`);
+};
+const object = (value: unknown, at: string, known: string[]): Json => {
+  must(value !== null && typeof value === "object" && !Array.isArray(value), at, "must be an object");
+  const extra = Object.keys(value as Json).find((key) => !known.includes(key));
+  must(extra === undefined, at, `has a field that openform does not know, "${extra}"`);
+  return value as Json;
+};
+const text = (value: unknown, at: string, most: number): string => {
+  must(typeof value === "string" && value.trim(), at, "must be text");
+  must((value as string).length <= most, at, `at most ${most} letters`);
+  return (value as string).trim();
+};
+const list = (value: unknown, at: string, least: number, most: number): unknown[] => {
+  must(Array.isArray(value), at, "must be a list");
+  const all = value as unknown[];
+  must(all.length >= least && all.length <= most, at, `between ${least} and ${most} entries`);
+  return all;
+};
+const whole = (value: unknown, at: string, least: number, most: number): number => {
+  must(
+    Number.isInteger(value) && (value as number) >= least && (value as number) <= most,
+    at,
+    `a whole number from ${least} to ${most}`,
+  );
+  return value as number;
+};
+const id = (value: unknown, at: string): string => {
+  must(typeof value === "string" && ID.test(value), at, "1 to 40 letters, digits, - or _");
+  return value as string;
+};
+const once = (all: string[], at: string, what: string) =>
+  must(new Set(all).size === all.length, at, `each ${what} only once`);
+
+function questions(raw: Json): Questions {
+  const all = list(raw.questions, "questions", 1, 7).map((entry, n): Question => {
+    const at = `questions[${n}]`;
+    const q = object(entry, at, ["id", "ask", "why", "options", "suggest"]);
+    const options = list(q.options, `${at}.options`, 2, 6).map((o, i) => text(o, `${at}.options[${i}]`, 80));
+    once(options, `${at}.options`, "choice");
+    return {
+      id: id(q.id, `${at}.id`),
+      ask: text(q.ask, `${at}.ask`, 160),
+      options,
+      ...(q.why !== undefined && { why: text(q.why, `${at}.why`, 200) }),
+      ...(q.suggest !== undefined && { suggest: whole(q.suggest, `${at}.suggest`, 0, options.length - 1) }),
+    };
+  });
+  once(
+    all.map((q) => q.id),
+    "questions",
+    "id",
+  );
+  return {
+    kind: "questions",
+    questions: all,
+    ...(raw.intro !== undefined && { intro: text(raw.intro, "intro", 300) }),
+  };
+}
+
+function design(raw: Json): Design {
+  const parts = list(raw.parts, "parts", 1, 40).map((entry, n): DesignPart => {
+    const here = `parts[${n}]`;
+    const p = object(entry, here, ["id", "name", "count", "pins", "shape", "at"]);
+    const count = p.count === undefined ? 1 : whole(p.count, `${here}.count`, 1, 64);
+    const pins = list(p.pins ?? [], `${here}.pins`, 0, 64).map((each, i): DesignPin => {
+      const at = `${here}.pins[${i}]`;
+      const pin = object(each, at, ["id", "label", "role"]);
+      must(ROLES.includes(pin.role as string), `${at}.role`, `one of ${ROLES.join(", ")}`);
+      return { id: id(pin.id, `${at}.id`), label: text(pin.label, `${at}.label`, 20), role: pin.role as PinRole };
+    });
+    once(
+      pins.map((pin) => pin.id),
+      `${here}.pins`,
+      "id",
+    );
+    const places = list(p.at ?? [], `${here}.at`, 0, count).map((each, i) => {
+      const at = `${here}.at[${i}]`;
+      const point = list(each, at, 3, 3);
+      must(
+        point.every((v) => typeof v === "number" && Math.abs(v) <= 100_000),
+        at,
+        "three numbers in mm",
+      );
+      return point as [number, number, number];
+    });
+    return {
+      id: id(p.id, `${here}.id`),
+      name: text(p.name, `${here}.name`, 60),
+      count,
+      pins,
+      at: places,
+      ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
+    };
+  });
+  once(
+    parts.map((p) => p.id),
+    "parts",
+    "id",
+  );
+  once(
+    parts.map((p) => p.name.toLowerCase()),
+    "parts",
+    "name",
+  );
+  const end = (value: unknown, at: string): End => {
+    const e = object(value, at, ["part", "piece", "pin"]);
+    const part = parts.find((p) => p.id === e.part);
+    must(part, `${at}.part`, `there is no part "${e.part}"`);
+    must(
+      part?.pins.some((pin) => pin.id === e.pin),
+      `${at}.pin`,
+      `the part "${e.part}" has no pin "${e.pin}"`,
+    );
+    const piece = whole(e.piece ?? 1, `${at}.piece`, 1, part?.count ?? 1);
+    return { part: e.part as string, pin: e.pin as string, piece };
+  };
+  const wires = list(raw.wires ?? [], "wires", 0, 200).map((entry, n) => {
+    const w = object(entry, `wires[${n}]`, ["from", "to"]);
+    const from = end(w.from, `wires[${n}].from`);
+    const to = end(w.to, `wires[${n}].to`);
+    must(
+      from.part !== to.part || from.piece !== to.piece || from.pin !== to.pin,
+      `wires[${n}]`,
+      "a wire joins two different pins",
+    );
+    return { from, to };
+  });
+  const requirements = list(raw.requirements, "requirements", 1, 20).map((entry, n) => {
+    const at = `requirements[${n}]`;
+    const r = object(entry, at, ["text", "priority"]);
+    must(PRIORITIES.includes(r.priority as string), `${at}.priority`, `one of ${PRIORITIES.join(", ")}`);
+    return { text: text(r.text, `${at}.text`, 200), priority: r.priority as Priority };
+  });
+  return {
+    kind: "design",
+    summary: text(raw.summary, "summary", 800),
+    requirements,
+    parts,
+    wires,
+    ...(raw.next !== undefined && { next: text(raw.next, "next", 200) }),
+  };
+}
+
+function read(source: string): Block | { wrong: string } {
+  try {
+    const raw: unknown = JSON.parse(source);
+    const kind = (raw as Json | null)?.kind;
+    if (kind === "questions") return questions(object(raw, "the block", ["kind", "intro", "questions"]));
+    if (kind === "design") {
+      return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "next"]));
+    }
+    return { wrong: 'the block: "kind" must be "questions" or "design"' };
+  } catch (error) {
+    if (error instanceof Wrong) return { wrong: error.message };
+    if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };
+    throw error;
+  }
+}
+
+const OPENS = new RegExp(`(^|\\n)\`\`\`${FENCE}[ \\t]*\\r?\\n`);
+const CLOSES = /\n```[ \t]*(?=\r?\n|$)/;
+
+/** The first block of a reply, with the words around it. */
+export function readReply(reply: string): Reply {
+  const open = OPENS.exec(reply);
+  if (!open) return { before: reply, after: "" };
+  const before = reply.slice(0, open.index).trim();
+  const rest = reply.slice(open.index + open[0].length);
+  const close = CLOSES.exec(rest);
+  if (!close) return { before, after: "", unfinished: true };
+  const block = read(rest.slice(0, close.index));
+  const after = rest.slice(close.index + close[0].length).trim();
+  if ("wrong" in block) return { before, after, broken: { why: block.wrong, text: rest.slice(0, close.index) } };
+  return { before, block, after };
+}
+
+/**
+ * The same reply with every text that goes on screen, or into a record, passed
+ * through `safe`. Code is left as it is: it is only run, in a box of its own.
+ */
+export function shownReply(reply: Reply, safe: (text: string) => string): Reply {
+  const walk = (value: unknown, key: string): unknown => {
+    if (typeof value === "string") return key === "shape" ? value : safe(value);
+    if (Array.isArray(value)) return value.map((each) => walk(each, key));
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([name, each]) => [name, walk(each, name)]));
+  };
+  return walk(reply, "") as Reply;
+}
