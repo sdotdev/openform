@@ -897,6 +897,10 @@ fn a_list_that_names_what_is_outside_is_refused() {
     let list: Entries = (0..2_200).map(deep).collect();
     assert!(index::read(&index::write(&list)).is_err());
     for name in ["a..b", "...", "x.git", ".github/x", ".gitignore"] {
+        // Windows forgets points at the end, so no file there has only those.
+        if cfg!(windows) && name == "..." {
+            continue;
+        }
         assert_eq!(read(name).unwrap().len(), 1, "{name}");
     }
     let bench = Bench::theirs();
@@ -1092,7 +1096,9 @@ fn a_file_that_grows_without_end_is_not_read_without_end() {
     let at = bench.at("new");
     fault::meanwhile("read again", "new", move || {
         let file = File::options().write(true).open(at).unwrap();
-        file.set_len(1 << 40).unwrap();
+        // Windows takes the room for it from the disk.
+        let far = if cfg!(windows) { 1 << 28 } else { 1 << 40 };
+        file.set_len(far).unwrap();
     });
     assert!(matches!(bench.commit(&["new"]), Err(GitError::Changed(_))));
     // One that is that long from the start is given up when nobody waits any more.

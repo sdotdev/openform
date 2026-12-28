@@ -8,7 +8,7 @@ use openform_contracts::path::ProjectPath;
 
 use crate::error::{At as _, ProjectError};
 use crate::folder::{PRIVATE, is_ours, locate};
-use crate::leave_out::{IgnoreFile, LeftOut, Rules, Why, holds_secret};
+use crate::leave_out::{IgnoreFile, LeftOut, Rules, Step, Why, holds_secret};
 
 /// Every file that may go in, and what may not. Whether one looks like a secret is
 /// asked later, and only of those that changed.
@@ -29,10 +29,16 @@ pub fn list<'a>(
             agreed,
         },
         inner: vec![],
+        next: vec![Step::Into(String::new())],
         files: vec![],
         left_out: vec![],
     };
-    walk.folder("")?;
+    while let Some(step) = walk.next.pop() {
+        match step {
+            Step::Into(path) => walk.folder(&path)?,
+            Step::Out => drop(walk.inner.pop()),
+        }
+    }
     Ok(List {
         files: walk.files,
         left_out: walk.left_out,
@@ -111,13 +117,14 @@ pub fn is_secret(path: &str, start: &[u8]) -> bool {
     !is_ours(path) && holds_secret(path, start)
 }
 
-/// No system lets folders go much deeper, and each level takes some of the stack.
+/// No system lets folders go much deeper, and Git writes one after another for each.
 const DEEPEST: usize = 200;
 
 struct Walk<'a> {
     by: By<'a>,
     /// The rules of the folders on the way, the outermost first.
     inner: Vec<Gitignore>,
+    next: Vec<Step>,
     files: Vec<String>,
     left_out: Vec<LeftOut>,
 }
@@ -128,9 +135,10 @@ impl Walk<'_> {
             "" => self.by.root.to_owned(),
             _ => locate(self.by.root, path),
         };
-        let rules = Rules::inside(self.by.root, path);
-        let has_rules = rules.is_some();
-        self.inner.extend(rules);
+        if let Some(rules) = Rules::inside(self.by.root, path) {
+            self.inner.push(rules);
+            self.next.push(Step::Out);
+        }
         for entry in fs::read_dir(&here).at(&here)? {
             let entry = entry.at(&here)?;
             let name = entry.file_name();
@@ -145,16 +153,13 @@ impl Walk<'_> {
             };
             // What went away since then is not there.
             if let Ok(kind) = entry.file_type() {
-                self.one(path, kind)?;
+                self.one(path, kind);
             }
-        }
-        if has_rules {
-            self.inner.pop();
         }
         Ok(())
     }
 
-    fn one(&mut self, path: String, kind: fs::FileType) -> Result<(), ProjectError> {
+    fn one(&mut self, path: String, kind: fs::FileType) {
         let is_folder = kind.is_dir();
         let why = if let Some(why) = self.by.ignores(&self.inner, &path, is_folder) {
             why
@@ -164,17 +169,17 @@ impl Walk<'_> {
             Why::BadName
         } else if is_folder {
             if fs::symlink_metadata(locate(self.by.root, &path).join(".git")).is_err() {
-                return self.folder(&path);
+                self.next.push(Step::Into(path));
+                return;
             }
             Why::OwnHistory
         } else if kind.is_file() {
             self.files.push(path);
-            return Ok(());
+            return;
         } else {
             Why::NotAFile
         };
         let path = if is_folder { path + "/" } else { path };
         self.left_out.push(LeftOut { path, why });
-        Ok(())
     }
 }

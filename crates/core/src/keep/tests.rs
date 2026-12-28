@@ -843,6 +843,69 @@ fn rules_cannot_be_drowned() {
     }
 }
 
+/// The rules of one folder say nothing of the one beside it.
+#[test]
+fn rules_hold_in_their_own_folder_and_below() {
+    let dir = TempDir::new().unwrap();
+    let write = |path: &str, text: &str| {
+        let at = crate::folder::locate(dir.path(), path);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, text).unwrap();
+    };
+    write(".gitignore", "a.txt\n");
+    for folder in ["one", "two", "three"] {
+        write(&format!("{folder}/deep/x.txt"), folder);
+        write(&format!("{folder}/y.txt"), folder);
+        write(&format!("{folder}/a.txt"), folder);
+    }
+    write("two/.gitignore", "x.txt\n!a.txt\n");
+    let list = list::list(dir.path(), None, &[]).unwrap();
+    let mut files = list.files;
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            ".gitignore",
+            "one/deep/x.txt",
+            "one/y.txt",
+            "three/deep/x.txt",
+            "three/y.txt",
+            "two/.gitignore",
+            "two/a.txt",
+            "two/y.txt"
+        ]
+    );
+    // The same for those that a run begins with: a rule can hide a folder of rules.
+    write(".gitignore", "a.txt\nthree/\n");
+    write("one/.gitignore", "deep/\n");
+    write("one/deep/.gitignore", "z\n");
+    write("two/deep/.gitignore", "z\n");
+    write("three/.gitignore", "z\n");
+    let rules = crate::leave_out::Rules::of(dir.path()).now().unwrap();
+    let mut folders: Vec<_> = rules.into_iter().map(|file| file.folder).collect();
+    folders.sort();
+    assert_eq!(folders, ["", "one", "two", "two/deep"]);
+}
+
+/// A folder can be deeper than the stack of a thread.
+#[test]
+fn folders_without_end_do_not_end_openform() {
+    let dir = TempDir::new().unwrap();
+    let mut deep = dir.path().to_owned();
+    (0..900).for_each(|_| deep.push("d"));
+    if fs::create_dir_all(&deep).is_err() {
+        // Windows can be set to refuse such a path.
+        return;
+    }
+    let small = std::thread::Builder::new().stack_size(256 << 10);
+    let root = dir.path().to_owned();
+    let works = small.spawn(move || {
+        list::list(&root, None, &[]).unwrap();
+        assert_eq!(crate::leave_out::Rules::of(&root).now().unwrap().len(), 0);
+    });
+    works.unwrap().join().unwrap();
+}
+
 /// Opening a pipe would wait for ever, and hold up every project.
 #[cfg(unix)]
 #[test]

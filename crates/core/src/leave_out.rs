@@ -107,6 +107,14 @@ pub struct Rules {
     began: Vec<(String, Gitignore)>,
 }
 
+/// Where a walk through the folders goes next, the last one first. It keeps a list of its
+/// own, because folders can be deeper than the stack of a thread.
+pub enum Step {
+    Into(String),
+    /// Out of a folder that has rules.
+    Out,
+}
+
 /// The text of a `.gitignore`, and the folder that it is in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IgnoreFile {
@@ -163,7 +171,14 @@ impl Rules {
     /// Every `.gitignore` of the project as it is now.
     pub fn now(&self) -> Result<Vec<IgnoreFile>, ProjectError> {
         let mut found = Vec::new();
-        self.collect("", &mut vec![], &mut found)?;
+        let mut inner = vec![];
+        let mut next = vec![Step::Into(String::new())];
+        while let Some(step) = next.pop() {
+            match step {
+                Step::Into(path) => self.collect(&path, &mut inner, &mut found, &mut next)?,
+                Step::Out => drop(inner.pop()),
+            }
+        }
         Ok(found)
     }
 
@@ -172,18 +187,18 @@ impl Rules {
         path: &str,
         inner: &mut Vec<Gitignore>,
         found: &mut Vec<IgnoreFile>,
+        next: &mut Vec<Step>,
     ) -> Result<(), ProjectError> {
         let here = locate(&self.root, path);
-        let rules = Self::inside(&self.root, path);
-        let deeper = rules.is_some();
-        if deeper {
+        if let Some(rules) = Self::inside(&self.root, path) {
             let file = here.join(".gitignore");
             found.push(IgnoreFile {
                 folder: path.into(),
                 text: read_text(&file).unwrap_or_else(|_| ALL.into()),
             });
+            inner.push(rules);
+            next.push(Step::Out);
         }
-        inner.extend(rules);
         for entry in fs::read_dir(&here).at(&here)? {
             let entry = entry.at(&here)?;
             let name = entry.file_name();
@@ -199,11 +214,8 @@ impl Rules {
                 format!("{path}/{name}")
             };
             if !self.ignores(&self.root, inner, &path, true) {
-                self.collect(&path, inner, found)?;
+                next.push(Step::Into(path));
             }
-        }
-        if deeper {
-            inner.pop();
         }
         Ok(())
     }
