@@ -8,6 +8,7 @@ import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { Firmware } from "./Firmware";
+import { FirstRun, NewerFirmware } from "./FirstRun";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -26,7 +27,7 @@ export function Run() {
   if (!simulation) {
     return (
       <div className="grid content-start gap-3">
-        <p className="text-muted-foreground">No saved run in this project yet, so there is nothing to run.</p>
+        <FirstRun twin={store} />
         <Firmware />
       </div>
     );
@@ -105,6 +106,7 @@ export function Run() {
         )}
       </div>
       <p className="font-medium">{simulation.name}</p>
+      <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
       <div className="flex flex-wrap items-end gap-2">
         <Button onClick={() => (running ? store.pause() : void store.start())} disabled={state.opening}>
           {running ? "Pause" : "Start"}
