@@ -17,6 +17,7 @@ import { useTwin } from "./use-twin";
 // It brings the weights along, so it loads with the first piece that is picked.
 const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
 const FitPanel = lazy(async () => ({ default: (await import("../cad/FitPanel")).FitPanel }));
+const ExportPanel = lazy(async () => ({ default: (await import("../cad/ExportPanel")).ExportPanel }));
 
 /** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
 const STILL = 4;
@@ -41,6 +42,12 @@ const MOVES = [
   ["Zoom in", "+", PlusIcon],
   ["Zoom out", "-", MinusIcon],
 ] as const;
+
+interface Under {
+  name: "Check fit" | "Export";
+  /** Two pieces that were chosen in the list of what fits. */
+  pair?: readonly string[] | undefined;
+}
 
 /** The pieces that a change moves, or gives another shape. */
 const changedPieces = (project: Project, { places, meshes }: NonNullable<FixState["preview"]>) =>
@@ -139,15 +146,15 @@ export function View3d() {
 
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
-  // Only one of the two is under the picture: what is known of a piece, or how all of them fit.
-  const [fit, setFit] = useKept<{ pair?: readonly string[] | undefined } | undefined>("how the pieces fit", undefined);
+  // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
+  const [under, setUnder] = useKept<Under | undefined>("under the model", undefined);
   const pick = (id: string | undefined) => {
     setPicked(id);
-    if (id !== undefined) setFit(undefined);
+    if (id !== undefined) setUnder(undefined);
   };
   // It may have been taken out of the project since.
   const picked = project.instances.find((i) => i.id === pickedId);
-  const pair = fit?.pair;
+  const pair = under?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
   const [looking, look] = useKept("look into the model", WHOLE);
   const [cut, setCut] = useState<{ at_mm: number; of_mm: number }>();
@@ -294,17 +301,20 @@ export function View3d() {
             Show all
           </Button>
           <Ways looking={looking} change={look} />
-          <Button
-            variant="outline"
-            size="sm"
-            aria-expanded={fit !== undefined}
-            onClick={() => {
-              setPicked(undefined);
-              setFit(fit ? undefined : {});
-            }}
-          >
-            Check fit
-          </Button>
+          {(["Check fit", "Export"] as const).map((name) => (
+            <Button
+              key={name}
+              variant="outline"
+              size="sm"
+              aria-expanded={under?.name === name}
+              onClick={() => {
+                setPicked(undefined);
+                setUnder(under?.name === name ? undefined : { name });
+              }}
+            >
+              {name}
+            </Button>
+          ))}
         </fieldset>
       )}
       {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
@@ -333,9 +343,17 @@ export function View3d() {
           </li>
         ))}
       </ul>
-      {fit && (
+      {under && (
         <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-          <FitPanel shown={pair} show={(pair) => setFit({ pair })} close={() => setFit(undefined)} />
+          {under.name === "Export" ? (
+            <ExportPanel close={() => setUnder(undefined)} />
+          ) : (
+            <FitPanel
+              shown={pair}
+              show={(pair) => setUnder({ name: "Check fit", pair })}
+              close={() => setUnder(undefined)}
+            />
+          )}
         </Suspense>
       )}
       {picked && (

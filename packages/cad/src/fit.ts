@@ -2,6 +2,7 @@ import type { Manifold, ManifoldToplevel } from "manifold-3d";
 import type { Solid } from "replicad";
 import type { Engine } from "./engine.ts";
 import { meshOf, pick } from "./make.ts";
+import { turned } from "./mesh-files.ts";
 import { isPart21 } from "./part21.ts";
 import { Refused } from "./refused.ts";
 import type { Fit, FitPair, Jobs, Point } from "./wire.ts";
@@ -82,34 +83,19 @@ export function fit(
 }
 
 /** The same solid somewhere else, turned by a unit quaternion (x, y, z, w) and then moved. */
-function moved(
+export function moved(
   { oc, cad, keep }: Engine,
   solid: Solid,
   { scale = 1, turn = [0, 0, 0, 1], at_mm = [0, 0, 0] }: { scale?: number; turn?: number[]; at_mm?: Point },
 ): Solid {
-  const size = Math.hypot(...turn);
-  const [x, y, z, w] = turn.map((v) => v / size) as [number, number, number, number];
-  const s = scale;
+  const [x, y, z] = turned(turn).map((row) => row.map((v) => v * scale)) as [Point, Point, Point];
   const how = keep.it(new oc.gp_Trsf());
-  how.SetValues(
-    s * (1 - 2 * (y * y + z * z)),
-    s * 2 * (x * y - z * w),
-    s * 2 * (x * z + y * w),
-    at_mm[0],
-    s * 2 * (x * y + z * w),
-    s * (1 - 2 * (x * x + z * z)),
-    s * 2 * (y * z - x * w),
-    at_mm[1],
-    s * 2 * (x * z - y * w),
-    s * 2 * (y * z + x * w),
-    s * (1 - 2 * (x * x + y * y)),
-    at_mm[2],
-  );
+  how.SetValues(...x, at_mm[0], ...y, at_mm[1], ...z, at_mm[2]);
   const made = keep.it(new oc.BRepBuilderAPI_Transform(solid.wrapped, how, true));
   return cad.cast(keep.it(made.Shape())) as Solid;
 }
 
-function around(solids: Solid[]): Placed["box"] {
+export function around(solids: Solid[]): Placed["box"] {
   const box = { min: [Infinity, Infinity, Infinity] as Point, max: [-Infinity, -Infinity, -Infinity] as Point };
   for (const solid of solids) {
     const [min, max] = solid.boundingBox.bounds;

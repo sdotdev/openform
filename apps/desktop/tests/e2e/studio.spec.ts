@@ -479,3 +479,124 @@ test("a cut stays where it is when the view is opened again in the middle of a r
   await expect(sizes).not.toHaveText(designed ?? "");
   expect(await words()).toBe(before);
 });
+
+const files = (page: Page) => page.getByRole("region", { name: "Export" });
+
+interface Written {
+  name: string;
+  tool?: { name: string };
+  about?: { id: string };
+  files: { path: string; content: { content: string } }[];
+}
+const written = async (page: Page) =>
+  (await sent(page, "save_result"))
+    .map((s) => (s.args as { result: Written }).result)
+    .filter((r) => r.tool?.name === "openform export");
+
+test("a part and the product are written as each kind of file, and an old file says so", async ({ page }) => {
+  const problems = await plates(page, { up: [0, 0, 1] });
+  await tab(page, "Model");
+  const button = page.getByRole("button", { name: "Export" });
+  await button.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(files(page)).toContainText("openform does not check whether a part can be printed or cut.");
+  const write = files(page).getByRole("button", { name: "Write the file" });
+  // The second plate stands 20 mm beside the first: 60 + 20 + 60.
+  for (const [kind, size] of [
+    ["STEP", "140 × 40 × 5 mm"],
+    ["3MF", "140 × 40 × 5 mm"],
+    ["STL", "140 × 40 × 5 mm"],
+    // This one has y up, whatever the project has.
+    ["GLB", "140 × 5 × 40 mm"],
+  ] as const) {
+    await files(page)
+      .getByRole("radio", { name: new RegExp(`^${kind} `) })
+      .check();
+    await write.press("Enter");
+    await expect(files(page).getByRole("status")).toHaveText(
+      `exports/Desk arm.${kind.toLowerCase()} was written. Read back, it measures ${size}.`,
+      { timeout: 30_000 },
+    );
+  }
+  await files(page).getByLabel("What").selectOption({ label: "Plate 2" });
+  await files(page).getByRole("radio", { name: /^STL / }).check();
+  await write.click();
+  await expect(files(page)).toContainText("exports/Plate 2.stl was written. Read back, it measures 60 × 40 × 5 mm.", {
+    timeout: 30_000,
+  });
+  const list = files(page).getByRole("list", { name: "Files in the project" }).getByRole("listitem");
+  await expect(list).toHaveCount(5);
+  await expect(files(page)).not.toContainText("Out of date");
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/export.png` });
+
+  const made = await written(page);
+  expect(made.map((m) => m.files.map((f) => f.path))).toEqual([
+    ["exports/Desk arm.step"],
+    ["exports/Desk arm.3mf"],
+    ["exports/Desk arm.stl"],
+    ["exports/Desk arm.glb"],
+    ["exports/Plate 2.stl"],
+  ]);
+  const start = (at: number) =>
+    Buffer.from(made[at]?.files[0]?.content.content ?? "", "base64")
+      .subarray(0, 12)
+      .toString("latin1");
+  expect(start(0)).toMatch(/^ISO-10303-21/);
+  expect(start(1)).toMatch(/^PK/);
+  expect(start(2)).toMatch(/^Made by open/);
+  expect(start(3)).toMatch(/^glTF/);
+  expect(made[4]?.about?.id).toBeTruthy();
+
+  // Another height of the first plate: the product is out of date, and the file of the second plate is not.
+  await height(page, "Plate", 8);
+  await expect(files(page)).toHaveCount(0);
+  await button.click();
+  await expect(list.filter({ hasText: "Out of date. Changed since: Plate, the shape." })).toHaveCount(4);
+  await expect(list.filter({ hasText: "exports/Plate 2.stl" })).not.toContainText("Out of date");
+  // Written again, it is the same file in a new version.
+  await files(page).getByLabel("What").selectOption({ label: "The whole product, as designed" });
+  await write.click();
+  await expect(files(page)).toContainText("exports/Desk arm.stl was written. Read back, it measures 140 × 40 × 8 mm.", {
+    timeout: 30_000,
+  });
+  await expect(list).toHaveCount(5);
+  await expect(list.filter({ hasText: "Out of date" })).toHaveCount(3);
+  expect(problems).toEqual([]);
+});
+
+test("pieces that are not in the file are named, and a file that cannot be kept is no file", async ({ page }) => {
+  await plates(page, { empty: false });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Export" }).click();
+  await page.evaluate(() => Object.assign(window, { refuseResult: "as STEP" }));
+  const write = files(page).getByRole("button", { name: "Write the file" });
+  await write.click();
+  await expect(files(page).getByRole("alert")).toHaveText(
+    /^.* as STEP could not be saved\. The disk is full\. Free some space\.$/,
+    { timeout: 30_000 },
+  );
+  await expect(files(page).getByRole("list", { name: "Files in the project" })).toHaveCount(0);
+  await page.evaluate(() => Object.assign(window, { refuseResult: undefined }));
+  await write.click();
+  await expect(files(page).getByRole("status")).toContainText(
+    "Not in it: Lid (No 3D shape yet), Shoulder (No 3D shape yet), Wrist (No 3D shape yet).",
+    { timeout: 30_000 },
+  );
+  // So that it is still said after a restart.
+  await expect(files(page).getByRole("list", { name: "Files in the project" })).toContainText(/, without 3 pieces/);
+});
+
+test("without an exact shape, or in a project that is only read, no file is offered", async ({ page }) => {
+  await open(page, { example: true }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Export" }).click();
+  await expect(files(page)).toContainText("No part has an exact shape yet.");
+  await expect(files(page).getByRole("button", { name: "Write the file" })).toHaveCount(0);
+
+  await open(page, { example: true, readOnly: { reason: "open_elsewhere" } }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Export" }).click();
+  await expect(files(page)).toContainText("This project is open for reading only, so no file can be written.");
+  await expect(files(page).getByRole("button", { name: "Write the file" })).toHaveCount(0);
+});

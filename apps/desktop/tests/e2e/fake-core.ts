@@ -48,6 +48,8 @@ export interface Core {
   notOpened?: string;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  /** Which way is up in the project. */
+  up?: [number, number, number];
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -103,6 +105,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
       friction: [],
     };
     opened.project = { ...opened.project, tasks: [], simulations: [], artifacts: [] };
+  }
+  if (core.up) {
+    opened.project = { ...opened.project, manifest: { ...opened.project.manifest, up: core.up } };
   }
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));

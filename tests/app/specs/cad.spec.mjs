@@ -103,6 +103,30 @@ describe("the user's own CAD files", () => {
     await tab("Parts");
   });
 
+  it("are written to files for other programs, in the folder of the project", async () => {
+    await tab("Model");
+    await button("Export").click();
+    const files = $('section[aria-label="Export"]');
+    for (const [kind, start] of [
+      ["STEP", "ISO-10303-21"],
+      ["3MF", "PK"],
+      ["STL", "Made by openform"],
+      ["GLB", "glTF"],
+    ]) {
+      await files.$(`.//label[starts-with(normalize-space(.),"${kind} ")]//input`).click();
+      await button("Write the file").click();
+      const written = new RegExp(`(exports/[^/]*\\.${kind.toLowerCase()}) was written\\.`);
+      const path = await browser
+        .waitUntil(async () => written.exec(await files.getText())?.[1], { timeout: 30_000 })
+        .catch(async (error) => {
+          throw new Error(`No ${kind} file was written. The panel showed:\n${await files.getText()}`, { cause: error });
+        });
+      expect(onDisk(folder, path).startsWith(start)).toBe(true);
+    }
+    await button("Close").click();
+    await tab("Parts");
+  });
+
   it("can have many faces", async function () {
     this.timeout(150_000);
     const started = Date.now();
