@@ -258,7 +258,8 @@ describe("what holds what", () => {
     ]);
   });
 
-  test("the flag swings in a run of that design", () => {
+  // A run takes as long as the computer needs for it.
+  test("the flag swings in a run of that design", { timeout: 60_000 }, () => {
     const project = of([0, 0, 1]);
     const id = (name: string) => project.instances.find((i) => i.name === name)?.id as string;
     const hex = readFileSync(

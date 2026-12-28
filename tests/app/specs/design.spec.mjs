@@ -56,7 +56,7 @@ describe("a design from the chat", () => {
     await says("#panel-run", "There is no program for Arduino Uno");
     // The program as a build leaves it: its record, and its bytes under their own hash.
     await closeProject();
-    const from = join(root, "tests/fixtures/projects/v2");
+    const from = join(root, "tests/fixtures/projects/v3");
     const add = (file) => {
       mkdirSync(join(folder, file, ".."), { recursive: true });
       cpSync(join(from, file), join(folder, file));
@@ -64,8 +64,8 @@ describe("a design from the chat", () => {
     for (const file of ["firmware/arm.ino", "firmware/arm.hex", "artifacts/sketch.json", "artifacts/firmware.json"]) {
       add(file);
     }
-    const { versions } = JSON.parse(onDisk(folder, "artifacts/firmware.json"));
-    for (const { sha256 } of versions[0].files) add(`artifacts/files/${sha256}`);
+    const { latest } = JSON.parse(onDisk(folder, "artifacts/firmware.json"));
+    for (const { sha256 } of latest.files) add(`artifacts/files/${sha256}`);
     await openProject(folder);
     await model();
     await says("#panel-run", "This design can run");

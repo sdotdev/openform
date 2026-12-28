@@ -8,7 +8,7 @@
   },
   "latest": {
     "version": 1,
-    "made_at": "2026-12-27T12:00:00Z",
+    "made_at": "2026-12-28T00:00:00Z",
     "made_by": {
       "who": "openform"
     },
@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Base/Base.js",
-        "bytes": 475,
-        "sha256": "88f9f57b4b6370b108b114018710a3350bc307d1013fdf8013983f22ce5d10ad"
+        "bytes": 536,
+        "sha256": "bd1a7d760e09102d37945aa781b23253a3792bbf9b26e8b6d7d59e1a1bc5c81f"
       },
       {
         "path": "cad/Base/source.json",

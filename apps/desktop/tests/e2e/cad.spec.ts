@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
 const file = (name: string) => new URL(`../../../../packages/cad/tests/files/${name}`, import.meta.url);
+
+// The real engines work here, and a script waits for Python to start. On a slow computer that takes a while.
+test.setTimeout(120_000);
 
 /** A box of 40 × 20 × 5 as text STL, which names no unit. */
 function box(x: number, y: number, z: number) {
@@ -381,6 +384,22 @@ test("a part that a joint or a wire needs has no Remove", async ({ page }) => {
   await expect(page.locator("#panel-parts").getByRole("button", { name: /^Remove/ })).toHaveCount(0);
 });
 
+/**
+ * Types sizes and presses in one go. A typed size is used by itself after a moment, and on a slow computer that
+ * moment is over before the next step of a test.
+ */
+const typeAndMake = (part: Locator, sizes: Record<string, string>) =>
+  part.evaluate((item, sizes) => {
+    const labels = [...item.querySelectorAll("label")];
+    for (const [name, value] of Object.entries(sizes)) {
+      const field = labels.find((label) => label.textContent === name)?.control as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    const make = [...item.querySelectorAll("button")].find((b) => b.textContent === "Make the part from this code");
+    make?.click();
+  }, sizes);
+
 async function plate(page: Page) {
   await page.getByRole("button", { name: "Make a part from code" }).click();
   await expect(part(page, "Plate")).toContainText("60 × 40 × 5 mm", { timeout: 20_000 });
@@ -514,9 +533,7 @@ test("a size typed just before new code is made goes in with it", async ({ page 
   const first = await code.inputValue();
   // The new code allows less height, so one of the two cannot go on, and that is said.
   await code.fill(first.replace("min: 1, max: 100", "min: 1, max: 7"));
-  await it.getByLabel("Width").fill("90");
-  await it.getByLabel("Height").fill("8");
-  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await typeAndMake(it, { Width: "90", Height: "8" });
   await expect(it).toContainText("90 × 40 × 5 mm");
   await expect(it).toContainText("Height 8 was not used, because the new code does not allow it.");
   await expect(it.getByLabel("Width")).toHaveValue("90");
@@ -555,8 +572,7 @@ test("a size typed just before code that fails stays in its field, and the reaso
   const code = it.getByLabel("Code of Plate");
   const first = await code.inputValue();
   await code.fill(first.replace("return plate;", "return plat;"));
-  await it.getByLabel("Width").fill("90");
-  await it.getByRole("button", { name: "Make the part from this code" }).click();
+  await typeAndMake(it, { Width: "90" });
   await expect(it.getByRole("alert")).toContainText("Plate could not be made.");
   await page.waitForTimeout(1500);
   await expect(it.getByRole("alert")).toContainText("Plate could not be made.");

@@ -1,0 +1,29 @@
+{
+  "id": "servo-code",
+  "name": "Servo, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "servo"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Servo/Servo.js",
+        "bytes": 891,
+        "sha256": "019a69742a8e59168ec3815882c8f58f0cc6c6ae71d7a11b65144f068c6e4d85"
+      },
+      {
+        "path": "cad/Servo/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

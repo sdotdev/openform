@@ -80,6 +80,8 @@ export type Reading =
   | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: "yes" | "no" | "unknown" }
   | { kind: "resistor"; amps?: number }
   | { kind: "dial"; share: number; volts?: number }
+  /** `turns` is how far it is from where it started, clockwise, from 0 to 1. */
+  | { kind: "endless_knob"; turns: number; pressed: boolean }
   | {
       kind: "servo";
       position: number;
