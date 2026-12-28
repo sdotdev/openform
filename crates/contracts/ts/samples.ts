@@ -1720,6 +1720,17 @@ export const requests: Request[] = [
               "questions": [
                 "How far must it turn?"
               ],
+              "links": [
+                {
+                  "of": "Lifts 200 g",
+                  "parts": [
+                    "Arm"
+                  ],
+                  "also": [
+                    "buy"
+                  ]
+                }
+              ],
               "by": "the user"
             }
           }
@@ -2731,6 +2742,17 @@ export const replies: Reply[] = [
             "assumptions": [],
             "questions": [
               "How far must it turn?"
+            ],
+            "links": [
+              {
+                "of": "Lifts 200 g",
+                "parts": [
+                  "Arm"
+                ],
+                "also": [
+                  "buy"
+                ]
+              }
             ],
             "by": "the user"
           },
@@ -3802,6 +3824,17 @@ export const replies: Reply[] = [
             "questions": [
               "How far must it turn?"
             ],
+            "links": [
+              {
+                "of": "Lifts 200 g",
+                "parts": [
+                  "Arm"
+                ],
+                "also": [
+                  "buy"
+                ]
+              }
+            ],
             "by": "the user"
           },
           "parts": [
@@ -4831,6 +4864,17 @@ export const replies: Reply[] = [
             "questions": [
               "How far must it turn?"
             ],
+            "links": [
+              {
+                "of": "Lifts 200 g",
+                "parts": [
+                  "Arm"
+                ],
+                "also": [
+                  "buy"
+                ]
+              }
+            ],
             "by": "the user"
           },
           "parts": [
@@ -5856,6 +5900,17 @@ export const replies: Reply[] = [
             "questions": [
               "How far must it turn?"
             ],
+            "links": [
+              {
+                "of": "Lifts 200 g",
+                "parts": [
+                  "Arm"
+                ],
+                "also": [
+                  "buy"
+                ]
+              }
+            ],
             "by": "the user"
           },
           "parts": [
@@ -6878,6 +6933,17 @@ export const replies: Reply[] = [
             "assumptions": [],
             "questions": [
               "How far must it turn?"
+            ],
+            "links": [
+              {
+                "of": "Lifts 200 g",
+                "parts": [
+                  "Arm"
+                ],
+                "also": [
+                  "buy"
+                ]
+              }
             ],
             "by": "the user"
           },
@@ -7903,6 +7969,17 @@ export const replies: Reply[] = [
             "assumptions": [],
             "questions": [
               "How far must it turn?"
+            ],
+            "links": [
+              {
+                "of": "Lifts 200 g",
+                "parts": [
+                  "Arm"
+                ],
+                "also": [
+                  "buy"
+                ]
+              }
             ],
             "by": "the user"
           },

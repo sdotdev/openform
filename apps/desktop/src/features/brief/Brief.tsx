@@ -12,6 +12,7 @@ import { CLOSING } from "../../session";
 import { AddToChat, useToChat } from "./AddToChat";
 import { Breakdown } from "./Breakdown";
 import { Concepts } from "./Concepts";
+import { LineLinks } from "./Links";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -86,7 +87,10 @@ export function BriefPanel() {
         {requirements.map((r) => (
           <li key={r.id} className="flex gap-4 py-1.5">
             <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-            <span className="min-w-0 flex-1 break-words">{r.text}</span>
+            <div className="min-w-0 flex-1 space-y-1 break-words">
+              <p>{r.text}</p>
+              <LineLinks line={r.text} />
+            </div>
             <AskAbout subject={{ record: "requirement", id: r.id }} />
           </li>
         ))}
@@ -248,7 +252,10 @@ function Lines({ title, lines, count }: { title: string; lines: string[]; count?
       <Heading count={count ? lines.length : undefined}>{title}</Heading>
       <ul className="ml-5 list-disc space-y-1 break-words">
         {lines.map((line) => (
-          <li key={line}>{line}</li>
+          <li key={line}>
+            {line}
+            <LineLinks line={line} />
+          </li>
         ))}
       </ul>
     </section>

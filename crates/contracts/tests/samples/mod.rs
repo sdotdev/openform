@@ -739,6 +739,11 @@ pub fn project() -> Project {
             constraints: vec!["Under 30 €".into()],
             assumptions: vec![],
             questions: vec!["How far must it turn?".into()],
+            links: vec![DossierLink {
+                of: "Lifts 200 g".into(),
+                parts: vec!["Arm".into()],
+                also: vec![DossierPlace::Buy],
+            }],
             by: "the user".into(),
         }),
         parts: vec![

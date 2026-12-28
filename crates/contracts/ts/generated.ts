@@ -747,9 +747,33 @@ areas: Array<Area>, constraints: Array<string>,
  */
 assumptions: Array<string>, questions: Array<string>, 
 /**
+ * Where a requirement or a limit shows elsewhere in the project.
+ */
+links?: Array<DossierLink>, 
+/**
  * Who wrote it, in words to show.
  */
 by: string, };
+
+/**
+ * What one requirement or limit is about. Without one, openform links nothing:
+ * it never guesses from the words.
+ */
+export type DossierLink = { 
+/**
+ * The words of the requirement or limit. Changed words lose the link.
+ */
+of: string, 
+/**
+ * The names of the parts it is about.
+ */
+parts?: Array<string>, 
+/**
+ * The other places where it shows.
+ */
+also?: Array<DossierPlace>, };
+
+export type DossierPlace = "buy" | "circuit" | "code";
 
 export type Drawing = { part_id: PartId, shape: DrawingShape, text?: string, tone: Tone, };
 

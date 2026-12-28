@@ -26,3 +26,16 @@ test("a brief that was written up shows its sketches as ideas, and how far each 
   await expect(brief.locator("summary", { hasText: "Software" })).toContainText("Not designed");
   await expect((await new AxeBuilder({ page }).include("#panel-brief").analyze()).violations).toEqual([]);
 });
+
+test("a requirement opens what it is about", async ({ page }) => {
+  await fakeCore(page, { example: true, extra: { ...deskArm(), dossier } });
+  await page.goto("/");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await page.getByRole("tab", { name: "Brief" }).click();
+  const limits = page.getByRole("region", { name: "Limits" });
+  await limits.getByRole("button", { name: "Circuit" }).click();
+  await expect(page.getByRole("tab", { name: "Circuit" })).toHaveAttribute("aria-selected", "true");
+});

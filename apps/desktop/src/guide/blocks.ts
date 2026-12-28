@@ -3,7 +3,7 @@
 // untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
-import type { Dossier, PinRole, Priority } from "@openform/contracts";
+import type { Dossier, DossierPlace, PinRole, Priority } from "@openform/contracts";
 import { known, LIBRARY, nameFor, wrongChoice } from "@openform/library";
 import { reachOfMotor } from "../cad/holding";
 
@@ -382,6 +382,7 @@ const drawing = (value: unknown, at: string): string => {
   return svg && !/\sxmlns\s*=/.test(svg) ? svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"') : svg;
 };
 const MOST_SKETCH = 12_000;
+const PLACES: DossierPlace[] = ["buy", "circuit", "code"];
 
 function writeup(raw: Json): Writeup {
   const concepts = list(raw.concepts ?? [], "concepts", 0, 3).map((entry, n) => {
@@ -403,7 +404,19 @@ function writeup(raw: Json): Writeup {
       open: optional(a.open, `${at}.open`, 140),
     };
   });
+  const links = list(raw.links ?? [], "links", 0, 28).map((entry, n) => {
+    const at = `links[${n}]`;
+    const l = object(entry, at, ["of", "parts", "also"]);
+    const parts = lines(l.parts, `${at}.parts`, 8, 60);
+    const also = list(l.also ?? [], `${at}.also`, 0, PLACES.length).map((place, i) => {
+      must(PLACES.includes(place as DossierPlace), `${at}.also[${i}]`, `one of ${PLACES.join(", ")}`);
+      return place as DossierPlace;
+    });
+    // An empty list is left out, as it is in the saved file.
+    return { of: text(l.of, `${at}.of`, 200), ...(parts.length && { parts }), ...(also.length && { also }) };
+  });
   return {
+    ...(links.length && { links }),
     kind: "brief",
     tagline: text(raw.tagline, "tagline", 80),
     summary: text(raw.summary, "summary", 400),
@@ -489,7 +502,9 @@ function read(source: string): Block | { wrong: string } {
     }
     if (kind === "brief") {
       const fields = ["kind", "tagline", "summary", "concepts", "areas"];
-      return writeup(object(raw, "the block", [...fields, "constraints", "assumptions", "questions", "requirements"]));
+      return writeup(
+        object(raw, "the block", [...fields, "constraints", "assumptions", "questions", "requirements", "links"]),
+      );
     }
     if (kind === "fix")
       return remedy(object(raw, "the block", ["kind", "pieces", "summary", "sizes", "moves", "stops"]));

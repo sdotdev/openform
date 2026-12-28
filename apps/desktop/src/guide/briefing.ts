@@ -33,6 +33,10 @@ ${JSON.stringify(
     assumptions: ["The computer runs Windows"],
     questions: ["Which shortcut should it type?"],
     requirements: [{ text: "Pressing the key sends the chosen shortcut.", priority: "must" }],
+    links: [
+      { of: "Pressing the key sends the chosen shortcut.", parts: ["Key switch"], also: ["code"] },
+      { of: "Plugs into USB, no battery", parts: ["ESP32-S3 board"], also: ["circuit"] },
+    ],
   },
   undefined,
   1,
@@ -116,6 +120,7 @@ Rules for a brief:
 - concepts: up to 3 different directions, each with its own sketch. A sketch is one <svg> with viewBox="0 0 400 260", at most 12000 letters: a loose designer's line drawing in three quarter view, dark strokes (#222) and light grey fills only on a clear background, showing the whole product on its desk or in the hand. Draw real forms, with depth and the moving parts, not boxes with labels. No text, no scripts, no links, no outside pictures.
 - areas: at most 8, such as base, mechanism, electronics, software. "parts" names the parts that make one up, in the same words as in your design. "open" is what still has to be decided, or nothing. openform works out how far each area is, so do not say it yourself.
 - constraints are limits the user gave, assumptions what you took for granted, questions what is still to decide. Never give a price, weight or test result as fact.
+- links: what a requirement or a limit is about, so the user can open it from the Brief. "of" repeats its words exactly, "parts" names parts as in "areas", and "also" lists "buy" for one about cost, "circuit" for an electrical one, "code" for one the software meets. Leave a line out rather than guess.
 
 4. A change that keeps two pieces apart. Only when a request about a clash asks for it. That request has the ids and shows the form.
 

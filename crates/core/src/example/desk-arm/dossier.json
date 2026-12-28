@@ -66,5 +66,29 @@
     "How far up should the arm go?",
     "Should the base be weighted or clamped?"
   ],
+  "links": [
+    {
+      "of": "The arm turns all the way up without touching the lid",
+      "parts": [
+        "Arm",
+        "Lid"
+      ]
+    },
+    {
+      "of": "Stands on a desk",
+      "parts": [
+        "Base"
+      ]
+    },
+    {
+      "of": "Powered over USB",
+      "parts": [
+        "Uno"
+      ],
+      "also": [
+        "circuit"
+      ]
+    }
+  ],
   "by": "openform, for this example"
 }

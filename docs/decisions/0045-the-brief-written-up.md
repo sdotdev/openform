@@ -14,7 +14,11 @@ The owner wants the Brief to read like the design dossier of a real product: wha
 - **Concept sketches are SVG that the chat's AI draws.** It costs nothing beyond the chat and works with every AI. A sketch is only ever shown as an image, so it runs no code and fetches nothing, and it is always labelled as an idea that is not to scale. The engineering drawing under it is still made from the parts' shapes.
 - **No new project format.** An older openform does not read `dossier.json` and leaves it where it is.
 
+## Links
+
+A requirement or a limit can open the parts it is about, Buy, the circuit or the code. The link is written in `dossier.json` by whoever writes the brief, with the line's exact words. openform never reads a link out of the words, and shows one only when the project has what it names. It is in the dossier and not in the requirement's record, because an older openform passes over a record with a field it does not know.
+
 ## Not decided here
 
 - Sketches from an image model. It needs a way to get pictures out of the connected AI, or a paid key.
-- Links from requirements to the model, the circuit, the code and Buy, and versions of the brief.
+- Versions of the brief.
