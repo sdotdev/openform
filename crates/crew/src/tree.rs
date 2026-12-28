@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::disk;
 use crate::error::{At as _, CrewError};
+use openform_core::copies;
 use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret};
 
 /// How often to read a file again when it changed while it was read.
@@ -200,6 +201,9 @@ pub struct Look<'a> {
     /// Files that are read whatever the rules say, because they were in the copy
     /// from the start.
     pub known: Option<&'a Tree>,
+    /// What openform's copies of results' files are called, when an agent may get what
+    /// is read here. Absent in a folder where the agent itself made them.
+    pub names: Option<&'a copies::Names>,
     /// Which contents to keep.
     pub keep: Option<(&'a Store, Keep<'a>)>,
 }
@@ -379,7 +383,15 @@ impl Walk<'_> {
                     self.wanted.insert(name);
                 }
                 Ok(name) => {
-                    if let Some(mut why) = ignored.filter(|_| !allowed) {
+                    let copy = match (self.how.names, copies::is_copy(path)) {
+                        (Some(names), Some(sha256)) if !known && !allowed => {
+                            self.why_no_copy(names, sha256, &at)?
+                        }
+                        _ => None,
+                    };
+                    if let Some(why) = copy {
+                        self.leave(path.into(), why);
+                    } else if let Some(mut why) = ignored.filter(|_| !allowed) {
                         if why == Why::IgnoredByAgent && looks_secret(path, &at)? {
                             why = Why::LooksSecret;
                         }
@@ -393,6 +405,35 @@ impl Walk<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Why an agent may not have openform's copy of a file. By its names, because its
+    /// path says nothing.
+    fn why_no_copy(
+        &self,
+        names: &copies::Names,
+        sha256: &str,
+        at: &Path,
+    ) -> Result<Option<Why>, CrewError> {
+        let rules = self.how.rules;
+        let ignored = |name: &str| {
+            Rules::on_the_way(self.root, name, |inner, path, is_folder| {
+                if rules.ignores(self.root, inner, path, is_folder) {
+                    Some(Why::Ignored)
+                } else {
+                    let was = rules.ignored_before(path, is_folder);
+                    was.then_some(Why::WasIgnored)
+                }
+            })
+        };
+        for name in names.get(sha256).into_iter().flatten() {
+            if !self.how.allowed.iter().any(|a| a.as_str() == name)
+                && let Some(why) = ignored(name)
+            {
+                return Ok(Some(why));
+            }
+        }
+        why_secret_copy(names, sha256, self.how.allowed, at)
     }
 
     fn knows(&self, path: &str) -> bool {
@@ -455,6 +496,25 @@ impl Walk<'_> {
             l.path == path && !matches!(l.why, Why::Ignored | Why::IgnoredByAgent | Why::WasIgnored)
         })
     }
+}
+
+/// Whether openform's copy of a file, which is `at` here, holds a secret, by each name of
+/// the file that the user has not allowed.
+pub fn why_secret_copy(
+    names: &copies::Names,
+    sha256: &str,
+    allowed: &[ProjectPath],
+    at: &Path,
+) -> Result<Option<Why>, CrewError> {
+    let Some(all) = names.get(sha256) else {
+        return Ok(Some(Why::Unnamed));
+    };
+    for name in all {
+        if !allowed.iter().any(|a| a.as_str() == name) && looks_secret(name, at)? {
+            return Ok(Some(Why::LooksSecret));
+        }
+    }
+    Ok(None)
 }
 
 fn join(folder: &str, name: &str) -> String {

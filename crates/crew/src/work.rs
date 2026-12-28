@@ -31,7 +31,10 @@ use crate::error::{At as _, CrewError};
 use crate::git;
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
 use crate::records::{Batch, Records, Rehearsal, agent, edits, wishes};
-use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
+use crate::tree::{
+    Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in, why_secret_copy,
+};
+use openform_core::copies;
 use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 
 /// A diff in an event is a help for the reader. The whole is in the files.
@@ -334,6 +337,7 @@ impl Crew {
                         rules: &self.rules(row)?,
                         allowed: &allowed,
                         known: None,
+                        names: Some(&copies::Names::of(&self.root)),
                         keep: Some((&self.store, Keep::All)),
                     },
                 )?;
@@ -386,7 +390,8 @@ impl Crew {
             .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(p))
             .map(|(p, e)| (p.clone(), e.clone()))
             .collect();
-        let secret = self.secrets_in(&all)?;
+        let copies = self.names_in(&[&*files, &*base])?;
+        let secret = self.secrets_in(&all, &copies, &allowed)?;
         let is_secret = |path: &ProjectPath, entry: Option<&Entry>| {
             entry.is_some_and(|e| secret.contains(&(path.clone(), e.clone())))
         };
@@ -403,7 +408,11 @@ impl Crew {
                 base.remove(path);
             }
             if is_secret(path, is.as_ref()) || (was_secret && is.is_none()) {
-                row.left_out.push(told(Why::LooksSecret));
+                let sha256 = copies::is_copy(path.as_str());
+                let is_unnamed = sha256.is_some_and(|sum| copies.get(sum).is_none());
+                let secret = Why::LooksSecret;
+                row.left_out
+                    .push(told(if is_unnamed { Why::Unnamed } else { secret }));
                 files.remove(path);
                 base.remove(path);
                 row.withheld.push((path.clone(), is));
@@ -427,15 +436,29 @@ impl Crew {
         Ok(())
     }
 
+    /// What openform's copies of files are called, in the project and in these.
+    fn names_in(&self, trees: &[&Tree]) -> Result<copies::Names, CrewError> {
+        let mut names = copies::Names::of(&self.root);
+        for (path, entry) in trees.iter().flat_map(|tree| tree.iter()) {
+            if copies::is_record(path.as_str()) {
+                names.add(&self.store.read(entry)?);
+            }
+        }
+        Ok(names)
+    }
+
     fn secrets_in<'a>(
         &self,
         all: &'a [(ProjectPath, Entry)],
+        names: &copies::Names,
+        allowed: &[ProjectPath],
     ) -> Result<BTreeSet<&'a (ProjectPath, Entry)>, CrewError> {
         let found = disk::each(all, |(path, entry)| {
-            Ok(looks_secret(
-                path.as_str(),
-                &self.store.path(&entry.sha256),
-            )?)
+            let at = self.store.path(&entry.sha256);
+            match copies::is_copy(path.as_str()) {
+                Some(sha256) => Ok(why_secret_copy(names, sha256, allowed, &at)?.is_some()),
+                None => Ok(looks_secret(path.as_str(), &at)?),
+            }
         })?;
         let secret = all.iter().zip(found);
         Ok(secret.filter_map(|(one, is)| is.then_some(one)).collect())
@@ -487,6 +510,7 @@ impl Crew {
                 rules: &self.rules(row)?,
                 allowed: &allowed,
                 known: Some(&shown),
+                names: None,
                 keep: Some((&self.store, Keep::ChangedFrom(&base))),
             },
         )?;
@@ -744,6 +768,7 @@ impl Crew {
                 rules: &self.rules(&row)?,
                 allowed: &self.allowed(&row)?,
                 known: Some(&base),
+                names: Some(&copies::Names::of(&self.root)),
                 keep: Some((&self.store, Keep::ChangedFrom(&base))),
             },
         )?;
@@ -1090,7 +1115,7 @@ impl Crew {
                 .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(*p))
                 .map(|(p, e)| (p.clone(), e.clone()))
                 .collect();
-            for (path, _) in self.secrets_in(&all)? {
+            for (path, _) in self.secrets_in(&all, &self.names_in(&[&tree])?, &allowed)? {
                 tree.remove(path);
                 left_out.push(path.clone());
             }
@@ -1285,6 +1310,7 @@ impl Crew {
                         rules: &self.rules(&row)?,
                         allowed: &self.allowed(&row)?,
                         known: None,
+                        names: None,
                         keep: Some((&self.store, Keep::All)),
                     };
                     let (taken, left) = look_in(&copy, place, &how)?;

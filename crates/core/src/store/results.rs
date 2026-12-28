@@ -33,7 +33,7 @@ use crate::files;
 use crate::folder::{self, locate};
 use crate::rules::{self, Added};
 
-const FILES: &str = crate::older::COPIES;
+const FILES: &str = crate::copies::COPIES;
 /// The file of a shape that holds its volume, centre and inertia, among other
 /// things. See `docs/part-files.md`.
 const MEASURED: &str = "shape.json";

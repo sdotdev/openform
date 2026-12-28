@@ -4,6 +4,7 @@
 mod agents;
 mod aside;
 mod buying;
+pub mod copies;
 mod crews;
 mod engines;
 mod error;

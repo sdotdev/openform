@@ -21,11 +21,11 @@ use openform_contracts::git::{GitCommit, GitKept, GitLeftOut, GitNow, GitTrouble
 use openform_contracts::id::CommandId;
 use openform_contracts::project::Notice;
 
+use crate::copies::{self, Names};
 use crate::error::ProjectError;
 use crate::git::{GitError, How, Repository};
 use crate::hold;
 use crate::leave_out::{LeftOut, Why};
-use crate::older;
 use crate::registry::Registry;
 
 /// How long nothing changes before a commit is made.
@@ -520,8 +520,8 @@ impl Shared {
                 may_go_in: &|path, start| {
                     // openform's own copy of a file goes by a number. What counts is
                     // what the file is called.
-                    if let Some(sha256) = older::is_copy(path) {
-                        let names = names.get_or_init(|| older::names(&self.root));
+                    if let Some(sha256) = copies::is_copy(path) {
+                        let names = names.get_or_init(|| Names::of(&self.root));
                         let Some(names) = names.get(sha256) else {
                             leave(path, Why::Unnamed);
                             return false;

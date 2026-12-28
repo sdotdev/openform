@@ -3,14 +3,17 @@
 use std::fs;
 use std::path::Path;
 
+use openform_contracts::artifact::{ArtifactKind, Content, NewFile, NewResult};
 use openform_contracts::kinds::{Body, ChangedBy, TaskState};
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::record::{ProjectRecord, RecordRef};
 use openform_contracts::run::AttemptState;
 
+use openform_core::ProjectStore;
+
 use super::bench::{Bench, SKETCH, at, edit, everything, id, put};
 use crate::crew::Cut;
-use crate::disk::fault;
+use crate::disk::{self, fault};
 use crate::{Begun, Choice, CrewError, LeftOut, Outcome, Prepared, Wanted, Why};
 
 fn build() -> PassCondition {
@@ -1263,6 +1266,182 @@ fn a_reviewer_gets_no_secret_and_is_told() {
     let given = bench.crew.to_check(attempt, &build(), &seen).unwrap();
     assert!(given.folder.join("config.yaml").is_file());
     assert!(given.left_out.is_empty());
+}
+
+/// Saves files as versions of one result, as the app does. The first is given back as it
+/// is kept, by its path in the project.
+fn save(store: &mut ProjectStore, result: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let mut kept = vec![];
+    for (path, text) in files {
+        let new = NewResult {
+            id: result.parse().unwrap(),
+            name: result.into(),
+            kind: ArtifactKind::Sketch,
+            about: None,
+            tool: None,
+            sources: vec![],
+            files: vec![NewFile {
+                path: path.parse().unwrap(),
+                content: Content::Text((*text).into()),
+            }],
+        };
+        store.save_result(new, &ChangedBy::User, at(0)).unwrap();
+        kept.push(format!("artifacts/files/{}", disk::hash(text.as_bytes())));
+    }
+    kept
+}
+
+const PASSWORD: &str = "#define SECRET_PASS \"correct-horse-battery\"\n";
+
+/// openform keeps each file of a result a second time, under a number.
+#[test]
+fn a_copy_of_what_is_private_is_no_agents_either() {
+    let unnamed = format!("artifacts/files/{}", "ab".repeat(32));
+    let mut kept = vec![];
+    let mut bench = Bench::with(|root| {
+        put(root, ".gitignore", "/mine/\n");
+        put(root, &unnamed, "whose?");
+        put(root, "firmware/arduino_secrets.h", PASSWORD);
+        let (mut store, _) = ProjectStore::open(root).unwrap();
+        // Only an older version has the name that tells.
+        let wifi = [
+            ("firmware/arduino_secrets.h", PASSWORD),
+            ("plain.txt", "open"),
+        ];
+        kept = save(&mut store, "wifi", &wifi);
+        kept.extend(save(
+            &mut store,
+            "mine",
+            &[("mine/deep/x.txt", "between us")],
+        ));
+    });
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    let [secret, open, mine] = &kept[..] else {
+        panic!("{kept:?}")
+    };
+    for path in [secret, mine, &unnamed] {
+        assert!(bench.root().join(path).is_file(), "{path}");
+        assert!(!begun.folder.join(path).exists(), "{path}");
+    }
+    assert!(begun.folder.join(open).is_file());
+    for (path, why) in [
+        (secret, Why::LooksSecret),
+        (mine, Why::Ignored),
+        (&unnamed, Why::Unnamed),
+    ] {
+        let path = path.clone();
+        assert!(begun.left_out.contains(&LeftOut { path, why }));
+    }
+    // The agent did not remove them, and nobody is asked about them.
+    edit(&begun.folder, "code/arm.ino", "speed = 10", "speed = 20");
+    let handed_in = bench.hand_in(&begun);
+    assert_eq!(handed_in.files.len(), 1, "{:?}", handed_in.files);
+    assert_eq!(bench.fits(attempt).left_out, []);
+    assert_eq!(bench.merge(attempt), Outcome::Merged);
+    for path in [secret, mine, &unnamed] {
+        assert!(bench.root().join(path).is_file(), "{path}");
+    }
+}
+
+/// It was saved while the work went on.
+#[test]
+fn a_reviewer_gets_no_copy_of_what_is_private() {
+    let mut bench = Bench::new();
+    let review = PassCondition {
+        text: "It reads well.".into(),
+        checked_by: Checker::Reviewer,
+    };
+    bench.conditions("a", vec![review.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let attempt = &begun.attempt.id;
+    // The agent can add one, and no record says of what.
+    let made = format!("artifacts/files/{}", disk::hash(PASSWORD.as_bytes()));
+    put(&begun.folder, &made, PASSWORD);
+    bench.hand_in(&begun);
+    // The user saves these while it works, with a rule that is new as well.
+    let later = [("later/.env", "PASSWORD=marlin"), ("later/a.txt", "plain")];
+    let kept = save(&mut bench.project, "later", &later);
+    put(bench.root(), ".gitignore", "/mine/\n");
+    let ignored = save(&mut bench.project, "mine", &[("mine/x.txt", "between us")]);
+    let seen = bench.fits(attempt).seen;
+    let given = bench.crew.to_check(attempt, &review, &seen).unwrap();
+    for path in [&made, &kept[0], &ignored[0]] {
+        assert!(!given.folder.join(path).exists(), "{path}");
+    }
+    assert!(given.folder.join(&kept[1]).is_file());
+    assert!(given.folder.join("code/arm.ino").is_file());
+}
+
+/// Work that goes on from an earlier attempt's, with a new name for what was in it.
+#[test]
+fn a_copy_that_turned_out_to_be_private_is_not_passed_on() {
+    let mut bench = Bench::with(|root| {
+        let (mut store, _) = ProjectStore::open(root).unwrap();
+        save(&mut store, "notes", &[("notes.txt", PASSWORD)]);
+        save(&mut store, "plain", &[("plain.txt", "plain")]);
+    });
+    let run = bench.start();
+    let first = bench.begin(&run, "a");
+    let copy = format!("artifacts/files/{}", disk::hash(PASSWORD.as_bytes()));
+    assert!(first.folder.join(&copy).is_file());
+    let unnamed = format!("artifacts/files/{}", disk::hash(b"whose?"));
+    put(&first.folder, &unnamed, "whose?");
+    bench.hand_in(&first);
+    save(
+        &mut bench.project,
+        "wifi",
+        &[("arduino_secrets.h", PASSWORD)],
+    );
+    let (crew, store) = (&bench.crew, &mut bench.project);
+    fs::remove_file(store.root().join("artifacts/plain.json")).unwrap();
+    crew.send_back(store, &first.attempt.id, "More.", false, at(2))
+        .unwrap();
+    crew.choose(store, &id("a"), Choice::Continue, at(3))
+        .unwrap();
+    let again = bench.begin(&run, "a");
+    assert_eq!(again.attempt.continues.as_ref(), Some(&first.attempt.id));
+    assert!(!again.folder.join(&copy).exists());
+    let why = Why::LooksSecret;
+    assert!(again.left_out.contains(&LeftOut { path: copy, why }));
+    assert!(!again.folder.join(&unnamed).exists());
+    // Only the work itself still says what this one is.
+    let plain = format!("artifacts/files/{}", disk::hash(b"plain"));
+    assert!(again.folder.join(plain).is_file());
+    let (path, why) = (unnamed, Why::Unnamed);
+    assert!(again.left_out.contains(&LeftOut { path, why }));
+}
+
+/// What the user let the run have, it has in both places. What was ignored when the run
+/// began stays out when the rule goes.
+#[test]
+fn a_copy_follows_what_the_user_allowed_and_what_the_run_began_with() {
+    let mut kept = vec![];
+    let mut bench = Bench::with(|root| {
+        put(root, ".gitignore", "/mine/\n/notes/\n");
+        let (mut store, _) = ProjectStore::open(root).unwrap();
+        for (result, path, text) in [
+            ("wifi", "arduino_secrets.h", PASSWORD),
+            ("mine", "mine/x.txt", "between us"),
+            ("notes", "notes/x.txt", "a note"),
+        ] {
+            kept.extend(save(&mut store, result, &[(path, text)]));
+        }
+    });
+    let run = bench.start();
+    for path in ["arduino_secrets.h", "notes/x.txt"] {
+        let path = path.parse().unwrap();
+        bench.crew.allow(&run, path, &ChangedBy::User).unwrap();
+    }
+    put(bench.root(), ".gitignore", "/notes/\n");
+    let begun = bench.begin(&run, "a");
+    let is_there = |path: &String| begun.folder.join(path).is_file();
+    let there: Vec<_> = kept.iter().map(is_there).collect();
+    assert_eq!(there, [true, false, true]);
+    let (path, why) = (kept[1].clone(), Why::WasIgnored);
+    assert!(begun.left_out.contains(&LeftOut { path, why }));
 }
 
 fn shopping(units: u32, chosen: Option<&str>, offers: &[&str]) -> String {

@@ -97,17 +97,9 @@ impl By<'_> {
 
     /// Why a file may not go in under this name, whether it is there or not.
     pub fn why_not(&self, path: &str, start: &[u8]) -> Option<Why> {
-        let mut inner = vec![];
-        for (end, _) in path.match_indices('/') {
-            let above = path[..end].rsplit_once('/').map_or("", |(above, _)| above);
-            inner.extend(Rules::inside(self.root, above));
-            if let Some(why) = self.ignores(&inner, &path[..end], true) {
-                return Some(why);
-            }
-        }
-        let above = path.rsplit_once('/').map_or("", |(above, _)| above);
-        inner.extend(Rules::inside(self.root, above));
-        let why = self.ignores(&inner, path, false);
+        let says =
+            |inner: &[Gitignore], path: &str, is_folder: bool| self.ignores(inner, path, is_folder);
+        let why = Rules::on_the_way(self.root, path, says);
         why.or_else(|| holds_secret(path, start).then_some(Why::LooksSecret))
     }
 }

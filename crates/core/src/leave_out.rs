@@ -259,6 +259,28 @@ impl Rules {
         })
     }
 
+    /// Asks about each folder on the way to a file, and then about the file, until there
+    /// is an answer. None of them has to be there. `says` gets the rules so far, the
+    /// outermost first, and whether it is a folder.
+    pub fn on_the_way<T>(
+        root: &Path,
+        path: &str,
+        says: impl Fn(&[Gitignore], &str, bool) -> Option<T>,
+    ) -> Option<T> {
+        let mut inner = vec![];
+        let ends = path.match_indices('/').map(|(end, _)| end);
+        for end in ends.chain([path.len()]) {
+            let here = &path[..end];
+            let above = here.rsplit_once('/').map_or("", |(above, _)| above);
+            inner.extend(Self::inside(root, above));
+            let said = says(&inner, here, end < path.len());
+            if said.is_some() {
+                return said;
+            }
+        }
+        None
+    }
+
     /// `inner` holds the rules of the folders on the way, the outermost first.
     pub fn ignores(&self, root: &Path, inner: &[Gitignore], path: &str, folder: bool) -> bool {
         let here = locate(root, path);
