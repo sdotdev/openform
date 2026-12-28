@@ -1204,6 +1204,18 @@ fn what_is_written_in_a_file_after_it_was_looked_at_does_not_go_in() {
         bench.commit(&["new"]).unwrap().unwrap();
         assert_eq!(bench.git(&["show", "HEAD:new"]), harmless);
     }
+    // The same where the ends of the lines are changed on the way.
+    bench.write("lines", "one\n");
+    bench.git(&["add", "lines"]);
+    bench.git(&["commit", "-qm", "Second"]);
+    bench.write("lines", "two\r\n");
+    let inside = bench.at("lines");
+    fault::meanwhile("looked at", "lines", move || {
+        write_unseen(&inside, "KEY\r\n")
+    });
+    bench.commit(&["lines"]).unwrap().unwrap();
+    assert_eq!(bench.git(&["show", "HEAD:lines"]), "two");
+    bench.write("lines", "one\n");
     // The next commit looks at it again.
     bench.commit(&["new"]).unwrap().unwrap();
     assert_eq!(bench.git(&["show", "HEAD:new"]), "TOKEN 123");
@@ -1234,4 +1246,36 @@ fn a_file_that_gets_another_length_before_it_is_read_is_not_kept() {
     assert_eq!(bench.count(), "1");
     bench.commit(&["new"]).unwrap().unwrap();
     bench.is_sound();
+}
+
+#[test]
+fn contents_go_in_only_with_the_length_that_was_said() {
+    let bench = Bench::theirs();
+    let at = bench.at("new");
+    bench.write("new", "12345");
+    let repository = bench.find();
+    let objects = Objects::new(&repository.git);
+    let mut pack = Pack::new(&objects, &|| true);
+    let mut add = |start: &str, size| {
+        let mut file = File::open(&at).unwrap();
+        pack.add_file(&mut file, start.as_bytes(), size, &at)
+    };
+    for start in ["", "123", "12345"] {
+        for size in [0, 2, 4, 6] {
+            let said = add(start, size);
+            assert!(matches!(said, Err(GitError::Changed(_))), "{start} {size}");
+        }
+        assert_eq!(add(start, 5).unwrap(), objects::id_of(Kind::Blob, b"12345"));
+    }
+}
+
+#[test]
+fn the_end_of_a_long_file_is_read_the_same_twice() {
+    let bench = Bench::theirs();
+    let long = |end| format!("{}{end}", "a".repeat(3 << 20));
+    bench.write("new", long("before"));
+    let (at, after) = (bench.at("new"), long("after!"));
+    fault::meanwhile("read again", "new", move || write_unseen(&at, &after));
+    assert!(matches!(bench.commit(&["new"]), Err(GitError::Changed(_))));
+    assert_eq!(bench.count(), "1");
 }

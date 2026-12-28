@@ -922,6 +922,11 @@ mod tests {
             fs::write(&file, text).unwrap();
             assert_eq!(looks_secret("arduino_secrets.h", &file).unwrap(), secret);
         }
+        // Clear as far as it is looked at, and nobody knows what comes after.
+        for (more, secret) in [(0, false), (1, true)] {
+            fs::write(&file, "\n".repeat(LOOK as usize + more)).unwrap();
+            assert_eq!(looks_secret("arduino_secrets.h", &file).unwrap(), secret);
+        }
         fs::write(&file, [0, 1, 2, 3, 0, 0]).unwrap();
         assert!(!looks_secret("notes.txt", &file).unwrap());
     }

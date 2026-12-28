@@ -717,6 +717,13 @@ fn what_git_ignored_stays_out_until_the_user_says_so() {
     write("notes/deep/x.txt", "for me too");
     write(".gitignore", "/mine.txt\nnotes/\n");
     bench.on();
+    // One that hides more goes in by itself.
+    write(".gitignore", "/mine.txt\nnotes/\n/more.txt\n");
+    bench.close();
+    bench.open();
+    bench.on();
+    let rules = || bench.git(&["show", "HEAD:.gitignore"]);
+    assert_eq!(rules(), "/mine.txt\nnotes/\n/more.txt");
     // Gone, or with other rules: what it said before still holds.
     for text in [None, Some("/new.txt\n!/mine.txt\n")] {
         match text {
@@ -733,7 +740,7 @@ fn what_git_ignored_stays_out_until_the_user_says_so() {
             !files.contains("mine.txt") && !files.contains("notes/"),
             "{files}"
         );
-        assert_eq!(bench.git(&["show", "HEAD:.gitignore"]), "/mine.txt\nnotes/");
+        assert_eq!(rules(), "/mine.txt\nnotes/\n/more.txt");
     }
     let left_out = bench.read().left_out;
     let why = |path: &str| {
@@ -748,8 +755,7 @@ fn what_git_ignored_stays_out_until_the_user_says_so() {
     bench.save("Everything").unwrap();
     let files = bench.git(&["ls-tree", "-r", "--name-only", "HEAD"]);
     assert!(files.contains("mine.txt") && files.contains("notes/deep/x.txt"));
-    let rules = bench.git(&["show", "HEAD:.gitignore"]);
-    assert_eq!(rules, "/new.txt\n!/mine.txt");
+    assert_eq!(rules(), "/new.txt\n!/mine.txt");
 }
 
 #[test]
