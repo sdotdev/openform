@@ -101,15 +101,22 @@ async function memory() {
     `$all = Get-CimInstance Win32_Process; $ids = @(${app.pid}); ` +
     "do { $n = $ids.Count; $ids += @($all | Where-Object { $ids -contains $_.ParentProcessId -and " +
     "$ids -notcontains $_.ProcessId } | ForEach-Object ProcessId) } while ($ids.Count -gt $n); " +
-    "(Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $ids -contains $_.IDProcess } | " +
-    "Measure-Object WorkingSetPrivate -Sum).Sum";
+    "$private = @{}; Get-CimInstance Win32_PerfRawData_PerfProc_Process | " +
+    "ForEach-Object { $private[[int]$_.IDProcess] = $_.WorkingSetPrivate }; " +
+    "ConvertTo-Json -Compress @($all | Where-Object { $ids -contains $_.ProcessId } | ForEach-Object { " +
+    "@{ name = $_.Name; kind = [regex]::Match([string]$_.CommandLine, '--type=([a-z-]+)').Groups[1].Value; " +
+    "bytes = $private[[int]$_.ProcessId] } })";
   await sleep(30_000);
   const readings = [];
   for (let i = 0; i < 3; i++) {
-    readings.push(Math.round(Number(powershell(script)) / 1e6));
+    const processes = JSON.parse(powershell(script)).map(({ name, kind, bytes }) => ({
+      name: kind ? `${name} (${kind})` : name,
+      mb: Math.round(bytes / 1e6),
+    }));
+    readings.push({ mb: processes.reduce((sum, p) => sum + p.mb, 0), processes });
     await sleep(5000);
   }
-  return readings.sort((a, b) => a - b)[1];
+  return readings.sort((a, b) => a.mb - b.mb)[1];
 }
 
 let app;
@@ -210,14 +217,14 @@ try {
 
   note("First start", { seconds: await startInstalled(program) });
   await picture("1-first-screen");
-  note("Memory, first screen", { mb: await memory() });
+  note("Memory, first screen", await memory());
 
   // Measured early, so that a later step that fails still leaves the figure.
   await page.getByRole("button", { name: "Open an example" }).click();
   await page.getByRole("tab", { name: "3D model", exact: true }).click();
   const model = await memory();
   await picture("1b-the-example-with-its-model");
-  note("Memory, one project with the 3D model on screen", { mb: model, limit: 350 });
+  note("Memory, one project with the 3D model on screen", { ...model, limit: 350 });
   await page.getByRole("button", { name: CLOSE }).click();
 
   await page.getByRole("textbox").first().fill("A desk arm that lifts a flag when I press a button");
