@@ -1,4 +1,4 @@
-# 0045: Several projects at once
+# 0048: Several projects at once
 
 28 December 2026. Asked for by the owner. The core could already hold several projects, but the window showed one.
 
