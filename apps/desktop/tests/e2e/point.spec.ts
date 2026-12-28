@@ -89,6 +89,17 @@ test("a wire is handed over, and what the agent made of it is said beside the wi
   expect(problems).toEqual([]);
 });
 
+test("a problem in the wiring can be handed over to be fixed", async ({ page }) => {
+  await open(page);
+  await tab(page, "Wiring");
+  await page
+    .getByRole("list", { name: "Problems in the wiring" })
+    .getByRole("button", { name: /^Ask OpenCode to fix it/ })
+    .click();
+  await expect(request(page)).toHaveValue(/found this problem: Shoulder servo can take 700 mA/);
+  expect(await sent(page, "prompt")).toEqual([]);
+});
+
 test("a requirement and a part can be handed over too, and say what changed where they are", async ({ page }) => {
   await open(page);
   const [wanted] = example.requirements;

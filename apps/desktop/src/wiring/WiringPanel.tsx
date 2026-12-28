@@ -14,6 +14,7 @@ import { useKept } from "../kept";
 import { ToKnownPart } from "../NextStep";
 import { Problem } from "../Problem";
 import { CLOSING } from "../session";
+import { PutInChat } from "../sessions/PutInChat";
 import { AddWire, Colour, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
 import { atOf, colourFor, judged } from "./connect";
@@ -297,6 +298,17 @@ export function Wiring() {
                       >
                         Show in the drawing
                       </Button>
+                    </span>
+                  )}
+                  {mayChange && (
+                    <span className="mt-1 block">
+                      <PutInChat
+                        quiet
+                        look={{ size: "sm" }}
+                        label={(agent) => `Ask ${agent} to fix it`}
+                        about={p.text}
+                        text={() => `The check of the wiring found this problem: ${p.text}\nFix it in the project.`}
+                      />
                     </span>
                   )}
                 </li>
