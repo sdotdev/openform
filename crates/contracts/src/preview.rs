@@ -20,10 +20,17 @@ pub enum PreviewState {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         why: Option<String>,
+        /// What the project's own code said of it. These are not openform's words,
+        /// so show them apart and say whose they are.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        project_said: Option<String>,
     },
     /// The question to the user is open.
     Asking,
     Starting,
+    /// It is being ended.
+    Stopping,
     On {
         /// On this computer only. What it serves is the project's, not openform's.
         url: String,

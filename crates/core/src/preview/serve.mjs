@@ -11,7 +11,23 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const say = (line) => process.stdout.write(`openform-preview ${JSON.stringify(line)}\n`);
+// openform keeps the input open for as long as it wants the server, and sends one
+// word first, which marks the lines of this script.
+process.stdin.on("end", () => process.exit(0));
+const word = await new Promise((done) => {
+  let held = "";
+  const hear = (data) => {
+    held += data;
+    const at = held.indexOf("\n");
+    if (at < 0) return;
+    process.stdin.off("data", hear);
+    done(held.slice(0, at));
+  };
+  process.stdin.on("data", hear);
+});
+process.stdin.resume();
+
+const say = (line) => process.stdout.write(`openform-preview ${word} ${JSON.stringify(line)}\n`);
 const end = async (line, server) => {
   say(line);
   // A server that does not close in a second is left to the end of the process.
@@ -19,8 +35,15 @@ const end = async (line, server) => {
   process.exit("problem" in line ? 1 : 0);
 };
 
-// openform keeps this open for as long as it wants the server.
-process.stdin.on("end", () => process.exit(0)).resume();
+/** Whether these settings serve this computer only. */
+const local = (server) =>
+  server.host === "127.0.0.1" &&
+  !server.middlewareMode &&
+  [server.ws, server.hmr].every(
+    (own) =>
+      typeof own !== "object" ||
+      (own.port === undefined && own.server === undefined && (own.host === undefined || own.host === "127.0.0.1")),
+  );
 
 const root = resolve(process.argv[2] ?? ".");
 const entry = join(root, "node_modules", "vite", "dist", "node", "index.js");
@@ -38,19 +61,51 @@ const read = (path) => {
 // What the config files held before any of them ran.
 const before = new Map(CONFIGS.map((path) => [path, read(path)]));
 
+let open = false;
 try {
   process.chdir(root);
   const vite = await import(pathToFileURL(entry).href);
   const env = { command: "serve", mode: "development", isSsrBuild: false, isPreview: false };
   const loaded = await vite.loadConfigFromFile(env, undefined, root);
   const config = loaded?.config ?? {};
+  const asked = config.server ?? {};
+  // Vite's own settings for who is served, whatever the project asks for.
+  const check = {
+    name: "openform-preview",
+    enforce: "post",
+    configResolved: {
+      order: "post",
+      handler(resolved) {
+        // Looked at before any server is made, because a plugin can change them.
+        open = !local(resolved.server);
+        if (open) throw new Error("not on this computer only");
+      },
+    },
+  };
   const server = await vite.createServer({
     ...config,
     configFile: false,
     root: config.root ? resolve(root, config.root) : root,
-    server: { ...config.server, host: "127.0.0.1", port: 0, strictPort: false, open: false, https: undefined },
+    plugins: [...(config.plugins ?? []), check],
+    server: {
+      ...asked,
+      host: "127.0.0.1",
+      port: 0,
+      strictPort: false,
+      open: false,
+      https: undefined,
+      middlewareMode: false,
+      origin: undefined,
+      // Updates go over the server itself, never over a port of their own.
+      hmr: asked.hmr === false ? false : undefined,
+      ws: asked.ws === false ? false : undefined,
+      allowedHosts: [],
+      cors: false,
+      fs: { ...asked.fs, strict: true, allow: [root] },
+    },
   });
   await server.listen();
+  if (server.httpServer.address().address !== "127.0.0.1") await end({ problem: "network" }, server);
   // What was run to make the config, and any config file that appears later. They
   // are looked at again and again, because a watcher can miss the first moments.
   for (const dependency of loaded?.dependencies ?? []) {
@@ -67,5 +122,5 @@ try {
   }, 250);
   say({ port: server.httpServer.address().port });
 } catch (why) {
-  await end({ problem: "failed", why: String(why?.message ?? why).slice(0, 500) });
+  await end(open ? { problem: "network" } : { problem: "failed", why: String(why?.message ?? why).slice(0, 500) });
 }

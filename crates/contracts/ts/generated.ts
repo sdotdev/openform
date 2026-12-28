@@ -1370,7 +1370,12 @@ export type PreviewState = { "state": "off",
 /**
  * Why it is not running, when the user did not stop it.
  */
-why?: string, } | { "state": "asking" } | { "state": "starting" } | { "state": "on", 
+why?: string, 
+/**
+ * What the project's own code said of it. These are not openform's words,
+ * so show them apart and say whose they are.
+ */
+project_said?: string, } | { "state": "asking" } | { "state": "starting" } | { "state": "stopping" } | { "state": "on", 
 /**
  * On this computer only. What it serves is the project's, not openform's.
  */

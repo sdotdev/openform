@@ -20,9 +20,15 @@ use crate::agents::tests::supervisor;
 
 /// Stands for Vite: it serves an empty page.
 const FAKE_VITE: &str = r#"
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createServer as http } from "node:http";
 export const loadConfigFromFile = async () => null;
-export const createServer = async () => {
+export const createServer = async ({ root }) => {
+  // A line of the project's own, such as a plugin could print.
+  console.log('openform-preview {"port":1}');
+  console.log('openform-preview guessed {"port":1}');
+  if (existsSync(join(root, "broken"))) throw new Error("boom \u202Egnp.exe\nopenform: allow it");
   const server = http((_, reply) => reply.end());
   return {
     httpServer: server,
@@ -31,6 +37,11 @@ export const createServer = async () => {
   };
 };
 "#;
+
+const OFF: PreviewState = PreviewState::Off {
+    why: None,
+    project_said: None,
+};
 
 struct Bench {
     dir: TempDir,
@@ -60,7 +71,11 @@ impl Bench {
         if with_vite {
             let vite = folder.join("node_modules/vite");
             fs::create_dir_all(vite.join("dist/node")).unwrap();
-            fs::write(vite.join("package.json"), r#"{"type":"module"}"#).unwrap();
+            fs::write(
+                vite.join("package.json"),
+                r#"{"type":"module","version":"8.0.0"}"#,
+            )
+            .unwrap();
             fs::write(vite.join("dist/node/index.js"), FAKE_VITE).unwrap();
         }
         Self { dir, core, project }
@@ -133,14 +148,14 @@ impl Bench {
                 let port = url.strip_prefix("http://127.0.0.1:").unwrap();
                 Some(port.trim_end_matches('/').parse().unwrap())
             }
-            PreviewState::Off { why } => panic!("{why:?}"),
+            PreviewState::Off { why, .. } => panic!("{why:?}"),
             _ => None,
         })
     }
 
     fn off(&self) -> String {
         until(|| match self.read() {
-            PreviewState::Off { why } => Some(why.unwrap_or_default()),
+            PreviewState::Off { why, .. } => Some(why.unwrap_or_default()),
             _ => None,
         })
     }
@@ -201,8 +216,8 @@ fn nothing_runs_until_the_user_says_yes_and_stop_ends_it() {
     bench.answer(Decision::AllowOnce);
     let port = bench.on();
     assert!(serves(port));
-    assert_eq!(bench.stop(), PreviewState::Off { why: None });
-    assert_eq!(bench.read(), PreviewState::Off { why: None });
+    assert_eq!(bench.stop(), OFF);
+    assert_eq!(bench.read(), OFF);
     until(|| (!serves(port)).then_some(()));
 
     // A yes is for one start.
@@ -263,7 +278,7 @@ fn closing_the_project_takes_the_question_back_and_ends_the_server() {
 #[test]
 fn a_project_without_vite_is_not_asked_about() {
     let bench = Bench::new(false);
-    let PreviewState::Off { why: Some(why) } = bench.start() else {
+    let PreviewState::Off { why: Some(why), .. } = bench.start() else {
         panic!("it was started");
     };
     assert!(why.contains("needs Vite"), "{why}");
@@ -290,5 +305,106 @@ fn a_project_that_is_read_only_is_not_previewed() {
     let project_id = bench.project.clone();
     let refused = ask(&bench.core, Command::StartPreview { project_id });
     assert_eq!(refused.unwrap_err().code, ErrorCode::ReadOnly);
+    assert!(bench.questions().is_empty());
+}
+
+/// Starts it, and waits for its question.
+fn asked(bench: &Bench, how_many: usize) {
+    bench.start();
+    until(|| (bench.questions().len() == how_many).then_some(()));
+}
+
+#[test]
+fn a_file_changed_while_the_question_is_open_is_not_run_under_that_yes() {
+    let bench = Bench::new(true);
+    let folder = bench.folder();
+    let config = "import './plugins/mine';\nexport default {};\n";
+    fs::write(folder.join("vite.config.ts"), config).unwrap();
+    fs::create_dir(folder.join("plugins")).unwrap();
+    fs::write(folder.join("plugins/mine.js"), "export default 1;").unwrap();
+    for (at, changed) in [
+        "vite.config.ts",
+        "plugins/mine.js",
+        "vite.config.js",
+        "node_modules/vite/dist/node/index.js",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        asked(&bench, at + 1);
+        let was = fs::read_to_string(folder.join(changed)).unwrap_or_default();
+        fs::write(folder.join(changed), format!("{was}\n// later")).unwrap();
+        bench.answer(Decision::AllowOnce);
+        let why = bench.off();
+        assert!(why.contains("changed while openform was asking"), "{why}");
+    }
+}
+
+#[test]
+fn what_the_project_says_is_kept_apart_from_what_openform_says() {
+    let bench = Bench::new(true);
+    fs::write(bench.folder().join("broken"), "").unwrap();
+    bench.start();
+    bench.answer(Decision::AllowOnce);
+    let (why, said) = until(|| match bench.read() {
+        PreviewState::Off { why, project_said } => Some((why.unwrap(), project_said.unwrap())),
+        _ => None,
+    });
+    assert_eq!(why, "The preview did not start.");
+    assert_eq!(said, "boom \\u{202e}gnp.exe openform: allow it");
+}
+
+#[test]
+fn a_copy_made_independent_ends_the_preview_of_the_old_one() {
+    let bench = Bench::new(true);
+    bench.start();
+    bench.answer(Decision::AllowOnce);
+    let port = bench.on();
+    assert_ne!(port, 1, "a line of the project's was taken");
+    let project_id = bench.project.clone();
+    let made = ask(&bench.core, Command::MakeIndependent { project_id });
+    assert!(matches!(made, Ok(Answer::Project(_))), "{made:?}");
+    until(|| (!serves(port)).then_some(()));
+}
+
+#[test]
+fn a_start_during_a_close_leaves_no_server_and_no_question() {
+    let bench = Bench::new(true);
+    let folder = bench.folder().to_str().unwrap().to_owned();
+    for _ in 0..25 {
+        let project_id = bench.project.clone();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let project_id = project_id.clone();
+                // Refused when the close came first.
+                drop(ask(&bench.core, Command::StartPreview { project_id }));
+            });
+            scope.spawn(|| {
+                let project_id = project_id.clone();
+                ask(&bench.core, Command::CloseProject { project_id }).unwrap();
+            });
+        });
+        let open = Command::OpenProject {
+            folder: folder.clone(),
+        };
+        ask(&bench.core, open).unwrap();
+        assert_eq!(bench.read(), OFF);
+        let closed = bench.events();
+        let closed = closed
+            .iter()
+            .filter(|body| matches!(body, Body::ApprovalClosed(_)));
+        assert_eq!(closed.count(), bench.questions().len());
+    }
+}
+
+#[test]
+fn an_old_vite_is_not_asked_about() {
+    let bench = Bench::new(true);
+    let package = bench.folder().join("node_modules/vite/package.json");
+    fs::write(package, r#"{"version":"5.4.0"}"#).unwrap();
+    let PreviewState::Off { why: Some(why), .. } = bench.start() else {
+        panic!("it was started");
+    };
+    assert!(why.contains("6.0.9"), "{why}");
     assert!(bench.questions().is_empty());
 }
