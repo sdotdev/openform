@@ -31,8 +31,9 @@ export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: str
   return (
     <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-3">
       <p className="font-medium">The sketch is ready to build for {board.a}.</p>
-      <Button onClick={() => void press()} disabled={locked}>
-        {label}
+      {/* Once built, running it is the next step and building is not asked for again. */}
+      <Button variant={built?.saved && !busy ? "outline" : undefined} onClick={() => void press()} disabled={locked}>
+        {built?.saved && !busy && !needs ? "Build again" : label}
       </Button>
       {needs && <Details engine={needs} />}
       {busy && (
@@ -56,7 +57,6 @@ export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: str
       <Mistakes built={built} />
       {built?.saved && show && (
         <Button
-          variant="outline"
           onClick={() => {
             if (canRun) askToRun(true);
             show("view3d");
