@@ -64,35 +64,55 @@ export default function Sketch() {
   if (!drawn) return null;
   const without = project.instances.length - drawn.pieces;
   return (
-    <figure className="dots rounded-2xl bg-card p-4">
-      <p className="pb-3 text-xs text-muted-foreground">Engineering drawing, from the shapes of the parts</p>
-      <div className="grid grid-cols-2 items-end gap-6 max-sm:grid-cols-1">
-        {(
-          [
-            ["From the front", drawn.front],
-            ["From above", drawn.above],
-          ] as const
-        ).map(([name, { path, width, height }]) => (
-          <div key={name} className="grid justify-items-center gap-2">
-            <svg
-              role="img"
-              aria-label={`${name}: ${Math.round(width)} by ${Math.round(height)} mm`}
-              viewBox={`-2 -2 ${width + 4} ${height + 4}`}
-              className="max-h-48 w-full"
-            >
-              <path d={path} fill="none" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-            </svg>
-            <span className="text-xs text-muted-foreground">
-              {name} · {Math.round(width)} × {Math.round(height)} mm
-            </span>
-          </div>
-        ))}
+    <figure className="blueprint rounded-2xl p-3">
+      {/* The frame that a drawing sheet has inside its edge. */}
+      <div className="rounded-lg border border-current/35">
+        <p className="border-current/35 border-b px-3 py-1.5 text-xs">
+          Engineering drawing, from the shapes of the parts
+        </p>
+        <div className="grid grid-cols-2 items-end gap-6 p-4 max-sm:grid-cols-1">
+          {(
+            [
+              ["From the front", drawn.front],
+              ["From above", drawn.above],
+            ] as const
+          ).map(([name, { path, width, height }]) => {
+            // Room for the lines that measure it, to the left and below.
+            const gap = Math.max(width, height) * 0.09;
+            const tick = gap * 0.35;
+            const x = -gap;
+            const y = height + gap;
+            return (
+              <div key={name} className="grid justify-items-center gap-2">
+                <svg
+                  role="img"
+                  aria-label={`${name}: ${Math.round(width)} by ${Math.round(height)} mm`}
+                  viewBox={`${x - tick} -2 ${width + gap + tick + 2} ${height + gap + tick + 2}`}
+                  className="max-h-52 w-full"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1"
+                >
+                  <path d={path} vectorEffect="non-scaling-stroke" />
+                  <path
+                    d={`M0 ${y}H${width}M0 ${y - tick}v${tick * 2}M${width} ${y - tick}v${tick * 2}M${x} 0V${height}M${x - tick} 0h${tick * 2}M${x - tick} ${height}h${tick * 2}`}
+                    vectorEffect="non-scaling-stroke"
+                    opacity="0.55"
+                  />
+                </svg>
+                <span className="text-xs">
+                  {name} · {Math.round(width)} × {Math.round(height)} mm
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {without > 0 && (
+          <figcaption className="border-current/35 border-t px-3 py-1.5 text-right text-xs">
+            {without} of {project.instances.length} pieces have no shape or place yet.
+          </figcaption>
+        )}
       </div>
-      {without > 0 && (
-        <figcaption className="mt-2 text-center text-xs text-muted-foreground">
-          {without} of {project.instances.length} pieces have no shape or place yet.
-        </figcaption>
-      )}
     </figure>
   );
 }

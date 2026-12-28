@@ -130,10 +130,25 @@ progress::-moz-progress-bar {
   background: repeating-conic-gradient(var(--primary-ink) 0 25%, var(--primary) 0 50%) 0 0 / 4px 4px;
 }
 
-/* A faint grid of dots, for the ground of a map or a drawing. */
-.dots {
-  background-image: radial-gradient(color-mix(in oklab, var(--line) 45%, transparent) 1px, transparent 1.2px);
-  background-size: 8px 8px;
+/* A drawing sheet: blue ground, a fine grid with a stronger line every fifth, and pale ink. */
+.blueprint {
+  --blueprint-ink: color-mix(in oklab, var(--primary-ink) 30%, var(--foreground));
+  --fine: color-mix(in oklab, var(--primary-ink) 9%, transparent);
+  --bold: color-mix(in oklab, var(--primary-ink) 20%, transparent);
+  color: var(--blueprint-ink);
+  background-color: color-mix(in oklab, var(--primary) 9%, var(--card));
+  background-image:
+    linear-gradient(var(--bold) 1px, transparent 1px), linear-gradient(90deg, var(--bold) 1px, transparent 1px),
+    linear-gradient(var(--fine) 1px, transparent 1px), linear-gradient(90deg, var(--fine) 1px, transparent 1px);
+  background-size:
+    60px 60px,
+    60px 60px,
+    12px 12px,
+    12px 12px;
+  background-position: center;
+}
+.dark .blueprint {
+  background-color: color-mix(in oklab, var(--primary) 32%, var(--background));
 }
 
 /* One visible focus ring everywhere. Unlayered so component classes cannot remove it. */
