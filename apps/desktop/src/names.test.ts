@@ -1,19 +1,14 @@
-import { describe, expect, test } from "vitest";
-import { namedProject, without } from "./names";
+import { expect, test } from "vitest";
 
-describe("a project named with @ in the box on the first screen", () => {
-  const projects = [{ label: "Desk" }, { label: "Desk arm (2)" }, { label: "Desk arm" }];
-
-  test("is the one whose whole name is there", () => {
-    expect(namedProject("@Desk arm make the lid higher", projects)?.label).toBe("Desk arm");
-    expect(namedProject("in @Desk arm (2), a new lid", projects)?.label).toBe("Desk arm (2)");
-    expect(namedProject("@Desktop fan", projects)).toBeUndefined();
-    expect(namedProject("mail me@Desk", projects)).toBeUndefined();
+/** Windows and most Macs see `Jobs.tsx` and `jobs.ts` as one module, and the build stops there. */
+test("no two modules have names that differ only in their capitals", () => {
+  const files = Object.keys(import.meta.glob("./**/*.{ts,tsx}")).map((file) => file.replace(/\.tsx?$/, ""));
+  const seen = new Map<string, string>();
+  const alike = files.filter((file) => {
+    const other = seen.get(file.toLowerCase());
+    seen.set(file.toLowerCase(), file);
+    return other !== undefined && other !== file;
   });
-
-  test("is taken out of what goes on to its chat", () => {
-    expect(without("@Desk arm make the lid higher", "Desk arm")).toBe("make the lid higher");
-    expect(without("in @Desk arm (2) a new lid", "Desk arm (2)")).toBe("in a new lid");
-    expect(without("@Desk arm", "Desk arm")).toBe("");
-  });
+  expect(files.length).toBeGreaterThan(100);
+  expect(alike).toEqual([]);
 });

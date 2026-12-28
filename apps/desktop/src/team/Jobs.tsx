@@ -7,7 +7,7 @@ import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
 import { changeAt, changeKey, changeText, listenChanges } from "../guide/kept-changes";
 import { visible } from "../sessions/visible";
-import { JOBS, type Job, jobsOf } from "./jobs";
+import { JOBS, type Job, jobsOf } from "./jobsOf";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
