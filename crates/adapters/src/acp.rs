@@ -1616,7 +1616,7 @@ impl Acp {
             folder: folder_in(&known.input, &self.open.folder),
             request: asked.clone(),
         });
-        // Three of openform's tools take nothing, so there is no more to say of them.
+        // Some of openform's tools take nothing, so there is no more to say of them.
         // Then the server has to have seen the call in the end.
         known.by_name = known.kind == ToolKind::Other
             && !known.names.is_empty()

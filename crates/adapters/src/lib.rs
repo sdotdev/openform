@@ -120,8 +120,18 @@ pub fn tools_folder(folder: &str) -> String {
 }
 
 /// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 10] = [
-    "skill", "overview", "check", "weight", "costs", "wiring", "fit", "shape", "run", "show",
+pub const TOOLS: [&str; 11] = [
+    "skill",
+    "known_parts",
+    "overview",
+    "check",
+    "weight",
+    "costs",
+    "wiring",
+    "fit",
+    "shape",
+    "run",
+    "show",
 ];
 
 /// Translates between one kind of program and openform. It never touches a

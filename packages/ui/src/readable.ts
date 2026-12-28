@@ -5,6 +5,7 @@
 const OWN: Record<string, string> = {
   skill: "Read openform's guide",
   overview: "Read the project",
+  known_parts: "Looked up known parts",
   check: "Checked the project's files",
   weight: "Worked out the weight",
   costs: "Added up the costs",
