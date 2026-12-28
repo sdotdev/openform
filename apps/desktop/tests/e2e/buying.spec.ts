@@ -190,6 +190,6 @@ test("what an agent may have written is a proposal, and what was put back is sai
   await expect(page.getByText(/buying\.json held changes that openform did not make/)).toBeVisible();
   // Its link opens like any other: only by a click, on a button that names the shop.
   await expect(page.getByRole("button", { name: "Open shop.example" })).toBeVisible();
-  await page.getByRole("button", { name: "Take this one" }).click();
+  await page.getByRole("button", { name: "Always count this one" }).click();
   await expect.poll(async () => (await saved(page))?.list?.items[0]?.chosen).toBe("o");
 });
