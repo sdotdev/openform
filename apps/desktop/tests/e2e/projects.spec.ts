@@ -287,3 +287,15 @@ test("when a screen cannot be drawn, text of a project behind it can still be sa
   await page.getByRole("button", { name: "Try saving" }).press("Enter");
   await expect(page.getByRole("button", { name: "Reload the window" })).toBeEnabled();
 });
+
+test("a 3D model that goes off screen lets go of its picture", async ({ page }) => {
+  await start(page);
+  await make(page, "Arm");
+  await another(page, "Lamp");
+  await tab(page, "3D model");
+  const canvas = await page.locator("#panel-view3d canvas").elementHandle();
+  const size = () => canvas?.evaluate((c) => [(c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height]);
+  expect((await size())?.every((n) => n > 1)).toBe(true);
+  await show(page, "Arm");
+  await expect.poll(size).toEqual([0, 0]);
+});
