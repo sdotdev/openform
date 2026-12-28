@@ -39,3 +39,18 @@ test("the window shows the view alone, and asks only what reads", async ({ page 
     .analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
 });
+
+test("the window of the build guide shows the steps, with nothing to press that would be refused", async ({ page }) => {
+  await fakeCore(page, { example: true });
+  await asViewWindow(page, "guide");
+  await page.addInitScript(() => {
+    const step = { title: "Set down the base", instruction: "Put the base flat on the table." };
+    const shown = { id: "a", step, revision: "a", cautions: [], done: true, changed: false, note: "Mind the lid." };
+    Object.assign(window, { openformSteps: { steps: [shown], gaps: [] } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Set down the base" })).toBeVisible();
+  await expect(page.getByText("Mind the lid.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Done|Mark as done|photo/ })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+});

@@ -845,7 +845,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         return failed({ code: "not_supported", message: "openform cannot do that yet.", next_step: "Wait." });
       };
-      Object.assign(window, { __TAURI_INTERNALS__: { invoke, transformCallback }, sent, fake });
+      // As the shell does it: a view's window gets its project to look at only.
+      // biome-ignore lint/suspicious/noExplicitAny: as `invoke` above.
+      const asShell = async (name: string, args: any) => {
+        const reply = await invoke(name, args);
+        if (name !== "view_request" || args.request.command !== "open_project") return reply;
+        const got = structuredClone(reply) as { answer?: { value: { access: object } } };
+        if (got.answer) got.answer.value.access = { mode: "read_only", why: { reason: "open_elsewhere" } };
+        return got;
+      };
+      Object.assign(window, { __TAURI_INTERNALS__: { invoke: asShell, transformCallback }, sent, fake });
     },
     {
       opened,

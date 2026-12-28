@@ -27,6 +27,7 @@ const VIEWS: &[(&str, &str)] = &[
     ("files", "Code and files"),
     ("parts", "Parts"),
     ("buy", "Buy"),
+    ("guide", "Guide"),
     ("brand", "Brand"),
     ("agents", "Team"),
 ];
@@ -74,7 +75,9 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::ReadLinks { project_id, .. }
         | Command::ListOutOfDate { project_id }
         | Command::WeighProject { project_id }
-        | Command::ReadRun { project_id } => project_id == project,
+        | Command::ReadRun { project_id }
+        | Command::ReadGuide { project_id }
+        | Command::ReadStepPhoto { project_id, .. } => project_id == project,
         Command::ReadEvents { stream, .. } => {
             matches!(stream, StreamId::Project { project_id } if project_id == project)
         }
@@ -127,6 +130,8 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
         | Command::PickInPreview { .. }
+        | Command::WriteFile { .. }
+        | Command::MarkStep { .. }
         | Command::ReadPreview { .. }
         | Command::Answer { .. }
         | Command::Stop { .. } => false,
@@ -299,6 +304,11 @@ mod tests {
             let args = id(&mine);
             assert!(!may_look(&of(name, args), &mine), "{name}");
         }
+        let write = serde_json::json!({ "project_id": mine, "path": "a.txt", "text": "x" });
+        assert!(!may_look(&of("write_file", write), &mine));
+        let mark = serde_json::json!({ "project_id": mine, "step_id": "a", "revision": "r" });
+        assert!(!may_look(&of("mark_step", mark), &mine));
+        assert!(may_look(&of("read_guide", id(&mine)), &mine));
         let pick = serde_json::json!({ "project_id": mine, "on": true });
         assert!(!may_look(&of("pick_in_preview", pick), &mine));
         let change = serde_json::json!({ "project_id": mine, "edits": [] });
