@@ -275,6 +275,8 @@ A full audit of the interface, the experience and the animation, asked for by th
 
 Each row is one brief for one agent. Together they cover every workspace in the vision document.
 
+**One product, not a set of studios.** Packages 2.9 to 2.12 come before any further studio. A package is done only when an agent in the chat can see and use what it adds, and when it leads the user to the next step.
+
 | ID | Package | Agent | Done when |
 | --- | --- | --- | --- |
 | 0.1 | Tauri trial on three systems | Foundation | A 3D scene and a fast event stream are measured on Windows, macOS and Linux |
@@ -302,6 +304,10 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.6 | Uno twin | Living twin | Servo, button, light, dial, screen and motor models pass known answers, and a servo with too much weight stalls at the calculated load |
 | 2.7 | Artifacts and versions | Foundation, App shell | Changing a source marks everything that depends on it as out of date |
 | 2.8 | Materials and real weight | CAD, Living twin | Known shapes in at least 40 sourced materials give the calculated mass, centre of gravity and inertia, and a printed part's estimate is checked against a slicer |
+| 2.9 | openform's tools and skills for every AI | AI tools | An AI in the chat reads the project, its parts, wiring, clashes and runs through openform's own tools, knows how to write each kind of record, and sees what its change did. It works with every connected AI, and the user can see which tools were used |
+| 2.10 | From an idea to a design | Guide | From one sentence in an empty project to a run of that design, or a plain statement of why it cannot run, with no file written by hand. openform asks a few questions first, and there is one clear next step at every moment |
+| 2.11 | Firmware from source | Release and docs, Living twin | An Uno sketch in the project is built inside the app by a press or by an agent, a mistake leads to its line, and the result runs in the twin |
+| 2.12 | ESP32-S3 twin | Living twin | A sketch for an ESP32-S3 with keys and a screen is built and runs in the app, and what is not simulated is said on the screen |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
 | 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |
