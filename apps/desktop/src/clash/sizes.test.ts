@@ -2,7 +2,7 @@ import type { Made, Size } from "@openform/cad";
 import { example } from "@openform/contracts/example";
 import type { Fix, Resized } from "@openform/twin";
 import { expect, it } from "vitest";
-import { type Changed, findSizes, type Shaper } from "./sizes";
+import { askedSizes, type Changed, findSizes, type Shaper } from "./sizes";
 
 const size = (id: string, value: number, min: number, max: number, unit: Size["unit"] = "mm"): Size => ({
   id,
@@ -59,7 +59,7 @@ function make(
   };
   const stop = new AbortController();
   const find = () => findSizes(example, ["arm", "lid"], shaper, client, () => {}, stop.signal);
-  return { find, built, runs, stop };
+  return { find, built, shaper, runs, stop };
 }
 
 it("finds the smallest step that is enough, up and down, and keeps the sizes that were changed before", async () => {
@@ -130,4 +130,56 @@ it("tells of an engine that breaks, tries no part that is not code, and ends whe
   const stopped = make({ lid: { sizes: [size("a", 10, 10, 20)] } }, () => true, { build: () => stopped.stop.abort() });
   await expect(stopped.find()).rejects.toThrow();
   expect(stopped.built).toHaveLength(1);
+});
+
+const never = new AbortController().signal;
+const ofLid = { sizes: [size("height", 60, 40, 150), size("holes", 4, 1, 9, "count")], changed: { width: 7 } };
+const ask = (sizes: { part: string; size: string; to: number }[], build?: (s: Changed) => void) =>
+  askedSizes(
+    example,
+    { pieces: ["arm", "lid"], sizes },
+    make({ lid: ofLid }, () => true, build && { build }).shaper,
+    never,
+  );
+
+it("makes a part with all the sizes that an AI asks for, and keeps those that were changed before", async () => {
+  const both = [
+    { part: "lid", size: "height", to: 100 },
+    { part: "lid", size: "holes", to: 5 },
+  ];
+  expect(await ask(both)).toMatchObject({
+    size: { part_id: "lid", before: { width: 7 }, after: { width: 7, height: 100, holes: 5 } },
+    change: {
+      text: 'Change "height" of Lid from 60 mm to 100 mm. Change "holes" of Lid from 4 to 5.',
+      changes: [
+        { what: "height of Lid", before: "60 mm", after: "100 mm" },
+        { what: "holes of Lid", before: "4", after: "5" },
+      ],
+    },
+  });
+});
+
+it.each([
+  ["another part", "base", "height", 50, "is not one of the two that touch"],
+  ["no part at all", "roof", "height", 50, 'There is no part "roof".'],
+  ["a part without code", "arm", "height", 50, "is not made by code"],
+  ["a size that is not there", "lid", "depth", 50, 'has no size "depth". It has "height" and "holes".'],
+  ["more than it may be", "lid", "height", 151, "goes from 40 to 150 mm, not to 151"],
+  ["half a hole", "lid", "holes", 4.5, "is a whole number"],
+  ["what it is already", "lid", "height", 60, "is 60 mm already"],
+])("refuses %s in words that an AI can act on", async (_, part, size, to, why) => {
+  const got = await ask([{ part, size, to }]);
+  expect("wrong" in got && got.wrong).toContain(why);
+});
+
+it("says when the code cannot make the part, and does not hide an engine that broke", async () => {
+  const one = [{ part: "lid", size: "height", to: 100 }];
+  const got = await ask(one, () => {
+    throw refused();
+  });
+  expect(got).toEqual({ wrong: "Lid cannot be made with that. No such part." });
+  const broken = ask(one, () => {
+    throw new Error("The engine broke.");
+  });
+  await expect(broken).rejects.toThrow("The engine broke.");
 });
