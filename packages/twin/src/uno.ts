@@ -28,6 +28,7 @@ import {
   usart0Config,
   watchdogConfig,
 } from "avr8js";
+import { UNO_LEVELS, UNO_PLACES } from "./board.ts";
 import type { Chip, Drive, I2cBus } from "./chip.ts";
 
 const HZ = 16_000_000;
@@ -68,16 +69,9 @@ const DRIVES: Record<PinState, Drive> = {
   [PinState.InputPullUp]: "pulled_up",
 };
 
-/** d0 to d7 are port D, d8 to d13 port B, and a0 to a5 port C. */
-const PLACES = new Map<string, { port: 0 | 1 | 2; bit: number }>([
-  ...Array.from({ length: 14 }, (_, n) => [`d${n}`, { port: n < 8 ? 0 : 1, bit: n % 8 }] as const),
-  ...Array.from({ length: 6 }, (_, n) => [`a${n}`, { port: 2, bit: n }] as const),
-]);
-
 export class Uno implements Chip {
-  readonly pins = [...PLACES.keys()];
-  /** ATmega328P datasheet, "DC characteristics" at 5 V. The pull-up is 20 to 50 kΩ, and this is the middle. */
-  readonly levels = { lowBelow: 1.5, highAbove: 3, mostVolts: 5.5, pullUpOhms: 35_000, supply: 5 };
+  readonly pins = [...UNO_PLACES.keys()];
+  readonly levels = UNO_LEVELS;
   readonly i2c = { data: "a4", clock: "a5" };
   bus: I2cBus | undefined;
   onDrive: (pin: string) => void = () => {};
@@ -103,7 +97,7 @@ export class Uno implements Chip {
     const convert = this.#adc.onADCRead;
     this.#adc.onADCRead = (input) => {
       const pin = input.type === ADCMuxInputType.SingleEnded ? `a${input.channel}` : "";
-      if (PLACES.has(pin)) this.onAnalogRead(pin);
+      if (UNO_PLACES.has(pin)) this.onAnalogRead(pin);
       convert(input);
     };
     this.#usart = new AVRUSART(cpu, usart0Config, HZ);
@@ -112,7 +106,7 @@ export class Uno implements Chip {
     this.#connectI2c(new AVRTWI(cpu, twiConfig, HZ));
 
     for (const [index, port] of this.#ports.entries()) {
-      const mine = this.pins.filter((pin) => PLACES.get(pin)?.port === index);
+      const mine = this.pins.filter((pin) => UNO_PLACES.get(pin)?.port === index);
       port.addListener(() => this.#tellChanges(mine));
     }
   }
@@ -157,13 +151,13 @@ export class Uno implements Chip {
   }
 
   drive(pin: string): Drive {
-    const place = PLACES.get(pin);
+    const place = UNO_PLACES.get(pin);
     if (!place) throw new Error(`The Uno has no pin "${pin}".`);
     return DRIVES[this.#ports[place.port].pinState(place.bit)];
   }
 
   setVolts(pin: string, volts: number | undefined) {
-    const place = PLACES.get(pin);
+    const place = UNO_PLACES.get(pin);
     if (!place || volts === undefined) return;
     if (place.port === 2) this.#adc.channelValues[place.bit] = volts;
     // Between the two levels the datasheet promises nothing, so the pin keeps what it read last.

@@ -33,6 +33,10 @@ twin.run(1); // real time. Then pause, step, setSpeed, give, reset and save
 
 A package that imports this one needs `allowImportingTsExtensions` in its `tsconfig.json`, because it gets the TypeScript source.
 
+## The wiring without a run
+
+`checkWires(project)` finds the mistakes in the wiring that a run would name at its start, by the same rules. It needs no worker and no firmware. `problems` holds the mistakes, each with its pins, and `limits` says what could not be checked. No mistake found does not mean that the wiring is right, so never say that it is. With several boards it looks from each of them. `used_twice` is about a pin of the board that two parts use, or two pins of the board that are joined. The first can be meant, as with two servos that move together, and the text says so.
+
 ## Clashes and fixes
 
 `clashes(project, frame)` says in words what hit what, when, at which angle, where, and how far. `client.findFixes(pieces, today)` then looks for changes that keep the two apart:

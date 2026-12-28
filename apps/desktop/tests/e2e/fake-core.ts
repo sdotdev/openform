@@ -12,6 +12,7 @@ import type {
   Part,
   ReadOnlyReason,
   SourceRef,
+  Wire,
 } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
@@ -42,6 +43,8 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** Records and files that the example has besides. A part takes the place of the one with its id. */
   extra?: Extra;
+  /** The wires of the example, in place of its own: the ids of piece and pin at both ends. */
+  wires?: Wire[];
   /** What the core answers about buying. */
   buying?: Buying;
   /** Why the shell would not open a link. */
@@ -98,6 +101,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       artifacts: [...opened.project.artifacts, ...artifacts],
     };
   }
+  if (core.wires) opened.project = { ...opened.project, wires: core.wires };
   if (core.empty) {
     opened.project = {
       ...opened.project,
