@@ -8,6 +8,7 @@
 pub mod agent_list;
 pub mod artifact;
 pub mod assembly;
+pub mod board;
 pub mod brand;
 pub mod browse;
 pub mod buying;

@@ -18,9 +18,10 @@ import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
-import { Firmware } from "./Firmware";
+import { boardOf, Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
 import { Issue } from "./Issue";
+import { RealBoard } from "./RealBoard";
 import { Shown, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
@@ -125,6 +126,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <div className="float-right ml-2">{close}</div>
           <FirstRun twin={store} />
           <Firmware />
+          {boardOf(project).engine === "arduino-uno" && <RealBoard />}
         </div>
       </>
     );
@@ -333,6 +335,14 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               <Firmware simulation={simulation} />
             </div>
           </details>
+          {boardOf(project).engine === "arduino-uno" && (
+            <details>
+              <summary className="cursor-pointer font-medium">On a real board</summary>
+              <div className="pt-2">
+                <RealBoard simulated={frame?.serial.text} />
+              </div>
+            </details>
+          )}
           {frame && Object.keys(frame.readings).length > 0 && (
             // A screen or lights in the run are something to watch, so they are not folded away.
             <details open={Object.values(frame.readings).some((r) => "on" in r && r.on) || undefined}>

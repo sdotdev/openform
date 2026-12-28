@@ -483,6 +483,19 @@ impl Agents {
         self.gate.ask(context, wanted)
     }
 
+    /// As [`Gate::device_by_hand`], for a board that an open project's screen uses.
+    pub fn device_by_hand(
+        &self,
+        place: &Place,
+        context: &Context,
+        title: &str,
+        device: &str,
+    ) -> Result<Permit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate.device_by_hand(context, title, device)
+    }
+
     /// As [`Gate::engine_by_hand`], for a build in an open project.
     pub fn engine_by_hand(
         &self,

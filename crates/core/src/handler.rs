@@ -29,6 +29,7 @@ use openform_processes::Launcher;
 
 use crate::agents::{self, Agents, Computer, Heard, Place, Seat};
 use crate::asks::Next;
+use crate::board;
 use crate::browse;
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
@@ -45,6 +46,8 @@ use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
 use crate::store::{Apart, ProjectStore};
 use crate::units;
+use openform_contracts::artifact::ArtifactRef;
+use openform_contracts::board::{BoardPort, BoardWritten};
 use openform_contracts::preview::{PreviewNow, PreviewState};
 
 /// How many replies are kept for a retry. A retry follows within seconds.
@@ -63,6 +66,10 @@ pub struct Core {
     /// How often the user has pressed Stop for a build.
     build_stops: AtomicU64,
     previews: Previews,
+    pub(crate) ports: Arc<dyn board::Ports>,
+    /// What listens to a real board. Whoever opens or writes a port holds it, so
+    /// only one thing has the port at a time.
+    board: Mutex<board::Monitor>,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -216,6 +223,8 @@ impl Core {
             building: Mutex::new(app_data.join("builds")),
             build_stops: AtomicU64::new(0),
             previews: Previews::new(app_data.join("preview")),
+            ports: Arc::new(board::System),
+            board: Mutex::default(),
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -284,6 +293,7 @@ impl Core {
             crews.close_all();
         }
         self.previews.close(self.gate());
+        hold(&self.board).leave();
         self.agents.close();
         self.engines.stop();
         // Opening a big project can take long. What is cut off there is safe, as it is
@@ -1024,6 +1034,22 @@ impl Core {
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
             Command::BuildFirmware { project_id } => self.build_firmware(&project_id),
+            Command::ListBoardPorts => self.board_ports().map(Answer::BoardPorts),
+            Command::WriteBoard {
+                project_id,
+                port,
+                version,
+            } => self.write_board(&project_id, &port, version),
+            Command::ListenBoard {
+                project_id,
+                port,
+                baud,
+            } => self.listen_board(&project_id, &port, baud),
+            Command::ReadBoard { after } => Ok(Answer::Said(hold(&self.board).said(after))),
+            Command::LeaveBoard => {
+                hold(&self.board).leave();
+                Ok(Answer::Done)
+            }
             Command::StartPreview { project_id } => {
                 // Held until the preview is known, so that closing cannot miss it.
                 let mut all = hold(&self.open);
@@ -1577,6 +1603,140 @@ impl Core {
         })))
     }
 
+    fn board_ports(&self) -> Result<Vec<BoardPort>, CommandError> {
+        self.ports.list().map_err(|error| {
+            board_broke(
+                format!("openform could not look for USB ports: {error}"),
+                "Try again.",
+            )
+        })
+    }
+
+    /// The port that the user's button named, if it is still there, and the gate's
+    /// record of the press. Only a port from the list can be opened, so that no
+    /// other file of the computer can be.
+    fn open_board(
+        &self,
+        project_id: &ProjectId,
+        title: &str,
+        port: &str,
+        baud: u32,
+    ) -> Result<Box<dyn board::Line>, CommandError> {
+        if !self.board_ports()?.iter().any(|found| found.name == port) {
+            return Err(board_broke(
+                format!("There is no board at {port} now."),
+                "Plug it in, then look for boards again.",
+            ));
+        }
+        let place = self.place(&mut hold(&self.open), project_id)?;
+        let context = Context {
+            project_id: Some(project_id.clone()),
+            ..Default::default()
+        };
+        let refused = |why: &dyn std::fmt::Display| {
+            board_broke(format!("openform did not use {port}: {why}"), "Try again.")
+        };
+        let permit = self
+            .agents
+            .device_by_hand(&place, &context, title, port)
+            .map_err(|why| refused(&why))?;
+        permit.device(port).map_err(|why| refused(&why))?;
+        self.ports.open(port, baud).map_err(|error| {
+            let next = match error.kind() {
+                std::io::ErrorKind::PermissionDenied if cfg!(target_os = "linux") => {
+                    "Add yourself to the \"dialout\" group, sign in to the computer again, \
+                     then try again."
+                }
+                _ => {
+                    "Close other programs that use the board, such as the Arduino IDE, \
+                      then try again."
+                }
+            };
+            board_broke(format!("openform could not open {port}: {error}"), next)
+        })
+    }
+
+    /// Puts one version of the firmware on the Uno at `port`. The project is not
+    /// held meanwhile.
+    fn write_board(
+        &self,
+        project_id: &ProjectId,
+        port: &str,
+        version: u32,
+    ) -> Result<Answer, CommandError> {
+        let mut uno = true;
+        let result = ArtifactRef {
+            artifact_id: "firmware".parse().map_err(build_broke)?,
+            version,
+        };
+        let path = "firmware.hex".parse().map_err(build_broke)?;
+        let answer = self.with(project_id, |store| {
+            uno = matches!(board_of(store.project()), firmware::Board::Uno);
+            if !uno {
+                return Ok(Answer::Done);
+            }
+            let bytes = store.read_result(&result, &path)?;
+            Ok(Answer::File(content(bytes)))
+        })?;
+        let text = match answer {
+            Answer::File(Content::Text(text)) if uno => text,
+            _ if !uno => {
+                return Err(board_broke(
+                    "openform can put a program only on an Arduino Uno so far.".into(),
+                    "Use the Arduino IDE for this board.",
+                ));
+            }
+            _ => String::new(),
+        };
+        let image = board::image(&text, firmware::Board::Uno.room().0 as usize)
+            .map_err(|why| board_broke(why, "Build the firmware again."))?;
+        // Held to the end, so that nothing else opens a port meanwhile.
+        let mut monitor = hold(&self.board);
+        monitor.leave();
+        let mut line = self.open_board(
+            project_id,
+            "Put the firmware on the board",
+            port,
+            board::BOOTLOADER,
+        )?;
+        board::write(line.as_mut(), &image).map_err(|fault| {
+            let next = match fault {
+                board::Fault::Silent => {
+                    "Check that it is an Arduino Uno R3 and that this is its port. Then try again."
+                }
+                board::Fault::OtherChip => "Choose the port of an Arduino Uno.",
+                board::Fault::Broke | board::Fault::Differs => {
+                    "Its program may be incomplete now. Leave the cable in and try again."
+                }
+            };
+            board_broke(fault.to_string(), next)
+        })?;
+        Ok(Answer::Written(BoardWritten {
+            port: port.to_owned(),
+            version,
+            bytes: u32::try_from(image.len()).unwrap_or(u32::MAX),
+        }))
+    }
+
+    fn listen_board(
+        &self,
+        project_id: &ProjectId,
+        port: &str,
+        baud: u32,
+    ) -> Result<Answer, CommandError> {
+        if !board::SPEEDS.contains(&baud) {
+            return Err(board_broke(
+                format!("{baud} is not a speed that openform listens at."),
+                "Choose the speed that the sketch gives Serial.begin.",
+            ));
+        }
+        let mut monitor = hold(&self.board);
+        monitor.leave();
+        let line = self.open_board(project_id, "Listen to the board", port, baud)?;
+        monitor.listen(port, project_id.as_str(), line);
+        Ok(Answer::Said(monitor.said(u64::MAX)))
+    }
+
     /// Ends the preview when the folder is no longer this window's to work in.
     fn look_for_preview(&self, id: &ProjectId) -> Result<(), CommandError> {
         let mut all = hold(&self.open);
@@ -1620,6 +1780,7 @@ impl Core {
     /// Ends everything that works in the project's folder or runs its code.
     fn end_work(&self, id: &ProjectId) {
         self.previews.stop(self.gate(), id);
+        hold(&self.board).leave_of(id.as_str());
         self.agents.close_project(id);
     }
 
@@ -1787,6 +1948,15 @@ fn not_open() -> CommandError {
         code: ErrorCode::NotFound,
         message: "That project is not open.".into(),
         next_step: "Open it, then try again.".into(),
+        conflicts: vec![],
+    }
+}
+
+fn board_broke(message: String, next_step: &str) -> CommandError {
+    CommandError {
+        code: ErrorCode::NotAllowed,
+        message,
+        next_step: next_step.into(),
         conflicts: vec![],
     }
 }
