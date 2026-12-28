@@ -1,0 +1,78 @@
+//! The steps to put a product together.
+//!
+//! Each step is `steps/<id>.json` in the project folder, which an agent or the
+//! user writes and openform only reads. What the user ticked, noted and took a
+//! picture of is theirs: openform keeps it outside the project, where no agent
+//! works. `docs/decisions/0050-the-build-guide.md` says why.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::id::{InstanceId, PartId, WireId};
+
+/// Parts that are no piece of their own, such as screws, and how many.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct StepPart {
+    pub part_id: PartId,
+    pub count: u32,
+}
+
+/// What `steps/<id>.json` holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct Step {
+    /// At most 80 characters.
+    pub title: String,
+    /// What to do, in one sentence. At most 240 characters.
+    pub instruction: String,
+    /// More words, as Markdown, shown folded. At most 4000 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<String>,
+    /// The ids of the steps that must be done first.
+    #[serde(default)]
+    pub after: Vec<String>,
+    /// The pieces that this step puts in.
+    #[serde(default)]
+    pub pieces: Vec<InstanceId>,
+    /// The wires that this step connects.
+    #[serde(default)]
+    pub wires: Vec<WireId>,
+    #[serde(default)]
+    pub parts: Vec<StepPart>,
+    #[serde(default)]
+    pub tools: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caution: Option<String>,
+    /// What you should see before going on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
+}
+
+/// One step, with what openform adds and what the user keeps for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct GuideStep {
+    pub id: String,
+    pub step: Step,
+    /// openform's own warnings, whatever the step's writer said.
+    pub cautions: Vec<String>,
+    pub done: bool,
+    /// The step is not the one that was ticked.
+    pub changed: bool,
+    pub note: String,
+    /// A JPEG file in base64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<String>,
+}
+
+/// What `read_guide` and `mark_step` answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Guide {
+    /// In the order to do them.
+    pub steps: Vec<GuideStep>,
+    /// Where the steps and the product do not fit, in sentences. Not a finding
+    /// that the steps are otherwise right or safe.
+    pub gaps: Vec<String>,
+}

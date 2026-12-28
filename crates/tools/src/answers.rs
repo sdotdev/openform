@@ -10,7 +10,7 @@ use openform_core::{look, mass};
 use serde_json::{Value, json};
 
 /// The names and texts of the skills.
-pub const SKILLS: [(&str, &str, &str); 5] = [
+pub const SKILLS: [(&str, &str, &str); 6] = [
     (
         "start",
         "How to work in openform. Read it first.",
@@ -35,6 +35,11 @@ pub const SKILLS: [(&str, &str, &str); 5] = [
         "review",
         "How to check a design, and what cannot be checked.",
         include_str!("../skills/review.md"),
+    ),
+    (
+        "guide",
+        "How to write the steps to put the product together. Read it before you write one.",
+        include_str!("../skills/guide.md"),
     ),
 ];
 
@@ -158,7 +163,7 @@ fn shown() -> Value {
     let one_of =
         |all: &[&str], about: &str| json!({ "type": "string", "enum": all, "description": about });
     json!({
-        "view": one_of(&["brief", "model", "materials", "circuit", "files", "parts", "buy", "team"], "The tab to open. Not needed beside the fields below, which open their own."),
+        "view": one_of(&["brief", "model", "materials", "circuit", "files", "parts", "buy", "guide", "team"], "The tab to open. Not needed beside the fields below, which open their own."),
         "piece": id("The id of a piece, from overview. It is picked and lit in the 3D model."),
         "fit": { "type": "boolean", "description": "true frames the whole product again." },
         "turn_degrees": whole(-360, 360, "Turns the model. Positive goes right."),
@@ -378,8 +383,11 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
             if let Err(why) = look::costs(root, project) {
                 problems.push(json!({ "why": why.to_string() }));
             }
+            let guide_gaps =
+                look::guide_gaps(root, project).unwrap_or_else(|why| vec![why.to_string()]);
             return Ok(data(&json!({
                 "problems": problems,
+                "guide_gaps": guide_gaps,
                 "checked": "That openform can read each record, and that the records fit together.",
                 "not_checked": [
                     "The electrical rules of the wiring, which the tool \"wiring\" checks",

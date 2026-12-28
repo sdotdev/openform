@@ -1,0 +1,192 @@
+//! The build guide as the screen gets it, and what the user keeps of each step.
+//! That is kept outside the project, where no agent works, so that no agent can
+//! tick a step.
+
+use std::path::PathBuf;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use openform_contracts::guide::{Guide, GuideStep};
+use serde::{Deserialize, Serialize};
+
+use super::ProjectStore;
+use crate::error::ProjectError;
+use crate::files::{self, fingerprint};
+use crate::guide;
+
+const MOST_NOTE: usize = 2000;
+/// In base64, so about 300 KB of picture.
+const MOST_PHOTO: usize = 400_000;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Mark {
+    /// The step as it was when it was ticked. Absent while it is not ticked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    done: Option<String>,
+    #[serde(default)]
+    note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    photo: Option<String>,
+}
+
+/// Why a picture is not kept. A JPEG may say where and with what it was taken, in
+/// its application segments. The screen draws a new one without them.
+fn picture_problem(photo: &str) -> Option<&'static str> {
+    if photo.len() > MOST_PHOTO {
+        return Some("the photo is too large");
+    }
+    let Ok(bytes) = STANDARD.decode(photo) else {
+        return Some("the photo is damaged");
+    };
+    if !bytes.starts_with(&[0xff, 0xd8]) {
+        return Some("the photo is not a JPEG file");
+    }
+    let mut at = 2;
+    while let Some(&[0xff, marker, high, low]) = bytes.get(at..at + 4) {
+        // EXIF and XMP, and what Photoshop keeps.
+        if marker == 0xe1 || marker == 0xed {
+            return Some("the photo still says where or how it was taken");
+        }
+        // The picture itself begins.
+        if marker == 0xda {
+            return None;
+        }
+        at += 2 + usize::from(u16::from_be_bytes([high, low]));
+    }
+    Some("the photo is damaged")
+}
+
+impl ProjectStore {
+    fn mark_file(&self, step: &str) -> Option<PathBuf> {
+        let apart = self.guard.apart.as_ref()?;
+        let id = self.project.manifest.id.to_string();
+        Some(apart.guide().join(id).join(format!("{step}.json")))
+    }
+
+    fn mark(&self, step: &str) -> Mark {
+        let bytes = self
+            .mark_file(step)
+            .and_then(|file| std::fs::read(file).ok());
+        bytes
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn read_guide(&mut self) -> Result<Guide, ProjectError> {
+        self.catch_up(false)?;
+        let found = guide::read(self.root(), self.project())?;
+        let steps = found
+            .steps
+            .into_iter()
+            .map(|(id, step, bytes)| {
+                let mark = self.mark(&id);
+                let cautions = guide::cautions(self.project(), &step);
+                GuideStep {
+                    changed: mark
+                        .done
+                        .as_ref()
+                        .is_some_and(|was| *was != fingerprint(&bytes)),
+                    done: mark.done.is_some(),
+                    note: mark.note,
+                    photo: mark.photo,
+                    id,
+                    step,
+                    cautions,
+                }
+            })
+            .collect();
+        Ok(Guide {
+            steps,
+            gaps: found.gaps,
+        })
+    }
+
+    pub fn mark_step(
+        &mut self,
+        step: &str,
+        done: bool,
+        note: &str,
+        photo: Option<&str>,
+    ) -> Result<Guide, ProjectError> {
+        let refuse = |why: &str| Err(ProjectError::Invalid(why.into()));
+        if !guide::valid_id(step) {
+            return refuse("there is no such step");
+        }
+        if note.chars().count() > MOST_NOTE {
+            return refuse("the note is over 2000 characters");
+        }
+        if let Some(why) = photo.filter(|p| !p.is_empty()).and_then(picture_problem) {
+            return refuse(why);
+        }
+        let found = guide::read(self.root(), self.project())?;
+        let Some((.., bytes)) = found.steps.iter().find(|(id, ..)| id == step) else {
+            return refuse("there is no such step");
+        };
+        let Some(file) = self.mark_file(step) else {
+            return refuse("openform has no folder of its own for this project");
+        };
+        let before = self.mark(step);
+        let mark = Mark {
+            // A tick stays with the step it was made for, until it is taken off.
+            done: done.then(|| before.done.unwrap_or_else(|| fingerprint(bytes))),
+            note: note.to_owned(),
+            photo: match photo {
+                Some("") => None,
+                Some(new) => Some(new.to_owned()),
+                None => before.photo,
+            },
+        };
+        let disk = |why| ProjectError::Disk {
+            file: "the build guide's notes".into(),
+            why,
+        };
+        let bytes =
+            serde_json::to_vec(&mark).map_err(|why| ProjectError::Invalid(why.to_string()))?;
+        if let Some(folder) = file.parent() {
+            files::make_folder(folder).map_err(disk)?;
+        }
+        let draft = file.with_extension("new");
+        files::write(&draft, &bytes).map_err(disk)?;
+        files::replace(&draft, &file).map_err(disk)?;
+        self.read_guide()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::store::Apart;
+
+    #[test]
+    fn a_tick_is_kept_outside_the_project_and_says_when_the_step_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::create(folder.path(), "Arm", jiff::Timestamp::now())
+            .unwrap()
+            .0;
+        store.keep_apart(&Apart::new(data.path()));
+        let step = folder.path().join("steps/a.json");
+        fs::create_dir_all(folder.path().join("steps")).unwrap();
+        fs::write(&step, r#"{ "title": "A", "instruction": "Do it." }"#).unwrap();
+
+        let marked = store.mark_step("a", true, "Tight.", None).unwrap();
+        assert!(marked.steps[0].done && !marked.steps[0].changed);
+        assert_eq!(marked.steps[0].note, "Tight.");
+        fs::write(&step, r#"{ "title": "A", "instruction": "Do it twice." }"#).unwrap();
+        assert!(store.read_guide().unwrap().steps[0].changed);
+        // A note saved later does not move the tick to the new words.
+        assert!(store.mark_step("a", true, "Still.", None).unwrap().steps[0].changed);
+        assert!(!store.mark_step("a", false, "", None).unwrap().steps[0].done);
+        assert!(store.mark_step("nothing", true, "", None).is_err());
+    }
+
+    #[test]
+    fn a_photo_that_says_where_it_was_taken_is_refused() {
+        let jpeg = |marker: u8| STANDARD.encode([0xff, 0xd8, 0xff, marker, 0, 2, 0xff, 0xda, 0, 2]);
+        assert_eq!(picture_problem(&jpeg(0xe0)), None);
+        assert!(picture_problem(&jpeg(0xe1)).is_some());
+        assert!(picture_problem("aGVsbG8=").is_some());
+    }
+}

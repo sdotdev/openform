@@ -1003,6 +1003,20 @@ impl Core {
                     .save_brand(&file, based_on.as_ref())
                     .map(Answer::Brand)
             }),
+            Command::ReadGuide { project_id } => self.with(&project_id, |store| {
+                store.read_guide().map(|g| Answer::Guide(Box::new(g)))
+            }),
+            Command::MarkStep {
+                project_id,
+                step_id,
+                done,
+                note,
+                photo,
+            } => self.with(&project_id, |store| {
+                store
+                    .mark_step(&step_id, done, &note, photo.as_deref())
+                    .map(|g| Answer::Guide(Box::new(g)))
+            }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
