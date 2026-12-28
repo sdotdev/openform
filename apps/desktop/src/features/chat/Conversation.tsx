@@ -30,6 +30,7 @@ import { Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { toolState, turnEndText } from "../../sessions/words";
+import { Handed } from "../../wiring/FromScript";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
@@ -100,6 +101,7 @@ function Words({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
       {block?.kind === "fix" && (
         <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
           <Proposal block={block} />

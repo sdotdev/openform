@@ -15,6 +15,7 @@ import { Problem } from "../Problem";
 import { CLOSING } from "../session";
 import { AddWire, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
+import { FromScript } from "./FromScript";
 import { drawWiring, type Picture, short } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
@@ -50,6 +51,7 @@ export function Wiring() {
   const mayChange = opened.access.mode === "read_write" && state.busy !== CLOSING;
   const [open, setOpen] = useKept("wiring:adding", false);
   const [draft, setDraft] = useKept("wiring:draft", NO_DRAFT);
+  const [scripting, setScripting] = useKept("wiring:scripting", false);
   const [taken, setTaken] = useState<Wire>();
   const back = useRef<HTMLDivElement>(null);
   const pinned = useMemo(() => {
@@ -124,6 +126,19 @@ export function Wiring() {
       />
     </div>
   );
+  const script = mayChange && scripting && (
+    <FromScript
+      close={() => {
+        setScripting(false);
+        focusWhenDrawn("wire-script");
+      }}
+    />
+  );
+  const useScript = mayChange && !scripting && (
+    <Button id="wire-script" variant="outline" size="sm" onClick={() => setScripting(true)}>
+      Use a script
+    </Button>
+  );
   if (project.wires.length === 0 && !adding) {
     return (
       <div data-empty>
@@ -134,6 +149,8 @@ export function Wiring() {
             : "When the product has parts with pins and wires between them, they are drawn and checked here."}
         </p>
         <ToBrief />
+        {useScript && <div className="mt-2">{useScript}</div>}
+        {script}
       </div>
     );
   }
@@ -194,20 +211,24 @@ export function Wiring() {
           <h2 id="wiring-drawing" className="font-medium">
             Drawing
           </h2>
-          {mayChange && !adding && (
-            <Button
-              id="add-wire"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setOpen(true);
-                focusWhenDrawn("wire-from");
-              }}
-            >
-              Add a wire
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {useScript}
+            {mayChange && !adding && (
+              <Button
+                id="add-wire"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOpen(true);
+                  focusWhenDrawn("wire-from");
+                }}
+              >
+                Add a wire
+              </Button>
+            )}
+          </div>
         </div>
+        {script}
         {adding && (
           <AddWire
             project={project}

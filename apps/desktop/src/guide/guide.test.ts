@@ -37,6 +37,7 @@ describe("a block that is not exactly right says where and why", () => {
   const good = JSON.parse(DESIGN_EXAMPLE.split("\n").slice(1, -1).join("\n"));
   const wire = (from: object) => block({ ...good, wires: [{ from, to: { part: "switch", pin: "a" } }] });
   test.each([
+    ["a script without its code", block({ kind: "circuit", summary: "Lights." }), "code: must be"],
     ["not JSON", "```openform\n{oops\n```", "not valid JSON"],
     ["another kind", block({ kind: "other" }), '"kind" must be'],
     [
@@ -409,6 +410,11 @@ test("hidden characters that the JSON spells out are made safe too, but not the 
   const shown = shownReply(readReply(hidden), (t) => t.replaceAll("\u202E", "?")).block as Design;
   expect([shown.summary, shown.requirements[0]?.text, shown.parts[0]?.name]).toEqual(["a?b", "c?d", "e?f"]);
   expect(shown.parts[0]?.shape).toBe("// \u202E");
+  const script = block({ kind: "circuit", summary: "a\u202Eb", code: "# \u202E" });
+  expect(shownReply(readReply(script), (t) => t.replaceAll("\u202E", "?")).block).toMatchObject({
+    summary: "a?b",
+    code: "# \u202E",
+  });
 });
 
 describe("a design that is applied again", () => {

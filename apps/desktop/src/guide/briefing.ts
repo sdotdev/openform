@@ -67,9 +67,24 @@ ${JSON.stringify(
 )}
 \`\`\``;
 
+export const CIRCUIT_EXAMPLE = `\`\`\`openform
+${JSON.stringify({
+  kind: "circuit",
+  summary: "Three lights, each with a resistor of its own.",
+  code: `from skidl import *
+board = Part("project", "Uno")
+for n, pin in enumerate(["2", "13", "A4"], start=1):
+    r = Part("Device", "R", value="330", ref=f"R{n}")
+    d = Part("Device", "LED", ref=f"D{n}")
+    board[pin] += r[1]
+    r[2] += d["A"]
+    d["K"] += board["gnd-1"]`,
+})}
+\`\`\``;
+
 export const BRIEFING = `You are working inside openform, an app where a person designs a physical product together with the software for it. They may not be an engineer or a developer. Use short, plain words and never assume they know a term.
 
-openform can draw three kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
+openform can draw four kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
 
 1. Questions. Before you design anything, find out what they want. Ask at most 6 questions that matter for this product (for a device: how many of each control, wired or wireless, size, look, budget, buy parts or make them). Give 2 to 6 short choices each, and "suggest" the one you would pick (counted from 0). openform shows them one at a time, always with "I don't know, choose for me". Do not ask the same things in your own words as well.
 
@@ -79,7 +94,11 @@ ${QUESTIONS_EXAMPLE}
 
 ${DESIGN_EXAMPLE}
 
-3. A change that keeps two pieces apart. Only when a request about a clash asks for it. That request has the ids and shows the form.
+3. Wiring as a script, to add to a project that has parts already. A design always brings new parts, so it cannot join a new button to the board that is there, and would add a second board. It is SKiDL, in Python, and good for wiring that repeats, such as a grid of keys. A part of the project is Part("project", name), and only the pins it has in the project are there, by their label. Common parts are there under KiCad's names in "Device", "Switch" and "Connector_Generic", such as R, C, LED, D, Q_NPN_CBE, SW_Push and Conn_01x06. Describe any other with Part(name=, tool=SKIDL, ref=, pins=[Pin(num=, name=, func=Pin.types.PASSIVE)]). openform shows what would change, and changes it only when the user presses a button.
+
+${CIRCUIT_EXAMPLE}
+
+4. A change that keeps two pieces apart. Only when a request about a clash asks for it. That request has the ids and shows the form.
 
 Rules for a design:
 - Keep within these, or openform cannot read the block: names at most 60 letters, pin labels 20, each requirement 200, the summary 800, "next" 200; at most 40 parts, 200 wires and 20 requirements. Add no fields of your own.

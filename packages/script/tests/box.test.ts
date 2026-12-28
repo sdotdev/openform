@@ -1,22 +1,16 @@
 // What a script gives and what it is told, in the same Python and with the same files as in the app.
-import { readFileSync } from "node:fs";
-import { loadPyodide } from "pyodide";
 import { beforeAll, describe, expect, test } from "vitest";
-import { read } from "../src/box.ts";
-import { ensurePack, wheels } from "../tools/pack.mjs";
+import { read } from "../src/shapes.ts";
+import { wheels } from "../tools/pack.mjs";
+import { python } from "./python.ts";
 
-let run: (asked: string) => string;
+let run: Awaited<ReturnType<typeof python>>;
 beforeAll(async () => {
-  await ensurePack();
-  const python = await loadPyodide({ env: { HOME: "/home/pyodide", PYTHONHASHSEED: "0" } });
-  python.unpackArchive(new Uint8Array(readFileSync(new URL("../pack/site.zip", import.meta.url))), "zip");
-  python.runPython(readFileSync(new URL("../python/box.py", import.meta.url), "utf8"));
-  run = python.globals.get("run") as typeof run;
+  run = await python("shapes");
 }, 300_000);
 
 const all = "from build123d import *\n";
-const script = (code: string, sizes: Record<string, number> = {}) =>
-  read(run(JSON.stringify({ code: all + code, sizes })));
+const script = (code: string, sizes: Record<string, number> = {}) => read(run(all + code, sizes));
 const why = (code: string) => {
   try {
     script(code);

@@ -77,8 +77,9 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
   const { id, project, project_id, question } = asked;
   // From now, so that the wait for the user counts too.
   const late = AbortSignal.timeout(LONGEST_MS);
-  // Only the wiring is quick enough to do beside the user's own run.
-  if ((question as { check?: unknown } | null)?.check !== "wiring") await userIsDone(stop);
+  // Only the wiring as it stands is quick enough to do beside the user's own run.
+  const { check, code } = (question ?? {}) as { check?: unknown; code?: unknown };
+  if (check !== "wiring" || code !== undefined) await userIsDone(stop);
   if (stop.aborted) return;
   const context: Context = {
     project,

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { BRIEFING, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import { BRIEFING, CIRCUIT_EXAMPLE, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
 import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -168,6 +168,47 @@ test("questions one at a time, then a first design that one press adds and one t
   await tab(page, "Parts");
   await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
   expect(problems).toEqual([]);
+});
+
+test("wiring as a script: what would change is shown, added by one press, and taken back", async ({ page }) => {
+  const problems = await open(page, { example: true });
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Three lights"), ...reply("t1", `Here it is.\n${CIRCUIT_EXAMPLE}`)]);
+  const card = page.getByRole("region", { name: "Wiring from the agent" });
+  await expect(card).toContainText("Three lights, each with a resistor of its own.");
+  await card.getByText("The script for it").press("Enter");
+  await expect(card.getByText("from skidl import")).toBeVisible();
+  await accessible(page);
+  await card.getByText("The script for it").press("Enter");
+  await card.getByRole("button", { name: "See what it would change" }).press("Enter");
+  await expect(card).toContainText("6 new pieces", { timeout: 40_000 });
+  await expect(card).toContainText("9 new wires");
+  expect(await sent(page, "change_project")).toEqual([]);
+  await accessible(page);
+  await page.screenshot({ path: "test-results/guide-circuit.png" });
+  await card.getByRole("button", { name: "Add to my project" }).press("Enter");
+  await expect(card).toContainText("The wiring was changed.");
+  await expect(card.getByRole("button", { name: "See what it would change" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Look at the wiring" }).press("Enter");
+  await expect(page.locator("#panel-wiring")).toContainText("R3");
+  await card.getByRole("button", { name: "Undo" }).press("Enter");
+  await expect(page.locator("#panel-wiring")).not.toContainText("R3");
+  expect(problems).toEqual([]);
+});
+
+test("a script that does not work goes back to the agent with one press", async ({ page }) => {
+  await open(page, { example: true });
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  const code = 'from skidl import *\nuno = Part("project", "Mega")';
+  const block = `\`\`\`openform\n${JSON.stringify({ kind: "circuit", summary: "A light.", code })}\n\`\`\``;
+  await events(page, [turn("t1", "A light"), ...reply("t1", block)]);
+  const card = page.getByRole("region", { name: "Wiring from the agent" });
+  await card.getByRole("button", { name: "See what it would change" }).press("Enter");
+  await expect(card.getByRole("alert")).toContainText("error in line 2", { timeout: 40_000 });
+  await card.getByRole("button", { name: "Ask it to repair the script" }).press("Enter");
+  await expect.poll(async () => (await prompts(page)).at(-1)).toContain("error in line 2");
 });
 
 test("a plan stays on screen while its turn ends, so that a press on it is not lost", async ({ page }) => {

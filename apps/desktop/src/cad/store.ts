@@ -23,6 +23,7 @@ import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
 import { colourOf } from "../twin/colours";
+import { circuits } from "../wiring/script";
 import { build, type Language, scripts } from "./build";
 import { EXPORT, exportOf, exportPath, exportSources, exportsOf, FORMATS, sourcesNow } from "./exports";
 import {
@@ -258,6 +259,7 @@ export class Cad {
     this.#client.close();
     // The next project gets a Python that no script of this one has touched.
     scripts.end();
+    circuits.end();
     this.#read.clear();
   }
 
