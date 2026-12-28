@@ -1292,6 +1292,7 @@ pub fn requests() -> Vec<Request> {
                 name: "Build the desk arm".into(),
                 models: vec![
                     ModelsFor {
+                        auto: false,
                         discipline: None,
                         models: vec![
                             WorkModel {
@@ -1309,6 +1310,7 @@ pub fn requests() -> Vec<Request> {
                         ],
                     },
                     ModelsFor {
+                        auto: false,
                         discipline: Some(Discipline::Tester),
                         models: vec![],
                     },

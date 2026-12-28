@@ -1438,7 +1438,12 @@ export type ModelsFor = { discipline?: Discipline,
 /**
  * The first choice first. The next one takes over when a limit is reached.
  */
-models: Array<WorkModel>, };
+models: Array<WorkModel>, 
+/**
+ * openform's "Auto" (0047): the order of `models` is not the user's, so openform
+ * orders them for each task. Each of them was still shown to the user.
+ */
+auto?: boolean, };
 
 export type ModelsListed = { provider: string, models: Array<OfferedModel>, };
 
