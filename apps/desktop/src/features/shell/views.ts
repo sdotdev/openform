@@ -3,13 +3,14 @@
 import { createContext } from "react";
 
 /** A view has its own section, `panel-<id>`. */
-export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "parts" | "buy" | "agents";
+export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "agents";
 
 /** The tabs over the views, and the views under each. A project starts with words. */
 export const GROUPS = [
   { id: "brief", title: "Brief", views: ["brief"] },
   { id: "model", title: "3D model", views: ["view3d", "materials"] },
   { id: "circuit", title: "Circuit", views: ["wiring"] },
+  { id: "code", title: "Code and files", views: ["files"] },
   { id: "build", title: "Build", views: ["parts", "buy"] },
   { id: "team", title: "Team", views: ["agents"] },
 ] as const satisfies readonly { id: string; title: string; views: readonly ViewId[] }[];

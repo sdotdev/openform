@@ -1,12 +1,13 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, FileText, Package, Users } from "lucide-react";
+import { Box, CircuitBoard, CodeXml, FileText, Package, Users } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
-const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, build: Package, team: Users };
+const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, team: Users };
+const DRAWN = new Set<string>(["brief", "model", "circuit"]);
 const PILL =
   "h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
 
@@ -37,7 +38,11 @@ export function ProductViews({ views }: { views: Views }) {
         </TabsList>
       </div>
       {GROUPS.map((g) => (
-        <TabsContent key={g.id} value={g.id} className="paper flex min-h-0 flex-col">
+        <TabsContent
+          key={g.id}
+          value={g.id} // The grid stands behind what is drawn, not behind lists to read.
+          className={`flex min-h-0 flex-col ${DRAWN.has(g.id) ? "paper" : ""}`}
+        >
           {g.views.length === 1 ? (
             <View id={g.views[0]} />
           ) : (

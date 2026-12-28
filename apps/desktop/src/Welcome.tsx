@@ -305,6 +305,7 @@ export function Welcome({
         <div className="mx-auto grid w-full max-w-[720px] gap-2">
           <EmptyState
             label="Projects"
+            count={0}
             title="No projects yet"
             description="Describe something above, or start from one of these."
             className="max-w-none"

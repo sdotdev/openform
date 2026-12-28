@@ -12,6 +12,7 @@
  */
 
 // Edited for openform:
+// - the count in the header is shown only where one is given: openform must not show a made-up one
 // - the made-up projects, GitHub import and renaming removed: the buttons are passed in
 // - palette classes and hex colours replaced by theme tokens
 
@@ -25,6 +26,7 @@ export interface EmptyStateProps extends Omit<ComponentProps<"div">, "title"> {
   description: string;
   /** What the header counts, such as "Projects". */
   label: string;
+  count?: number;
   /** The buttons under the words. */
   actions?: ReactNode;
   /** Lifts the card in the drawing, such as while the main button is pointed at. */
@@ -39,6 +41,7 @@ export default function EmptyState({
   title,
   description,
   label,
+  count,
   actions,
   primed = false,
   className,
@@ -56,7 +59,7 @@ export default function EmptyState({
       >
         <div className="flex h-14 items-center gap-1.5 border-border border-b px-4 font-medium text-[14px]">
           {label}
-          <span className="text-muted-foreground tabular-nums">0</span>
+          {count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
         </div>
         <div className="flex flex-col items-center justify-center px-8 py-8 text-center">
           <Drawing morphId={uid} primed={primed} />
