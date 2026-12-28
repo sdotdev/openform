@@ -20,7 +20,7 @@ The plan says: "With one press a project is kept in Git, and its versions are co
 
 - The files, then the list of files, then the branch: a commit counts when the branch points to it. Before that a crash leaves the old state, and what is left over is tidied up by the next commit. Tested by ending the program at each step.
 - A save that is being written while a commit is made is never in it by half. The commit begins again.
-- An agent can write in `.git`, at any moment. So everything read there is checked and limited, and nothing outside is reached: the project and `.git` are held open, and each name is looked up from there without following a link (`cap-std`, in the app already). The open file that is searched for secrets is the one that goes in.
+- An agent can write in `.git`, at any moment. So everything read there is checked and limited, and nothing outside is reached: the project and `.git` are held open, and each name is looked up from there without following a link (`cap-std`, in the app already). What is searched for secrets is read once, and exactly those bytes go in.
 - Closing, and the start of an agent's work, wait two seconds at most. What is given up then goes into the next commit.
 - A commit that fails by itself is told once, with what to do. One that only came at a bad moment is tried again after a minute.
 
