@@ -37,11 +37,7 @@ export function FitPanel({
     new Date(fit.made_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
   const since = fit?.read === "done" ? fit.since : undefined;
   return (
-    <section
-      data-under
-      aria-label="How the pieces fit"
-      className="-mx-1 grid max-h-72 shrink-0 content-start gap-2 overflow-auto border-t px-1 pt-2"
-    >
+    <section data-under aria-label="How the pieces fit" className="grid content-start gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">How the pieces fit</h2>
         <div className="ml-auto flex gap-2">

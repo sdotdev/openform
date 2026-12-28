@@ -22,6 +22,8 @@ thiserror.workspace = true
 # The official ACP types, so that what is sent cannot drift from the protocol.
 agent-client-protocol-schema = "=1.26.1"
 jsonschema = { version = "0.67", default-features = false }
+# openform's end of the channel to the tools, to stand in for its window.
+openform-core = { path = "../core" }
 openform-fake-agent = { path = "../../tests/fake-agent" }
 tempfile.workspace = true
 

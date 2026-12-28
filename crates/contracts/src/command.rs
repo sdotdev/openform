@@ -17,6 +17,7 @@ use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
 };
+use crate::brand::{Brand, BrandFile};
 use crate::browse::{FolderList, ProjectFile};
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
@@ -165,6 +166,17 @@ pub enum Command {
         project_id: ProjectId,
         list: Box<BuyingList>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        based_on: Option<Revision>,
+    },
+    /// `brand.json`.
+    ReadBrand {
+        project_id: ProjectId,
+    },
+    /// Writes `brand.json`. Refused with `conflict` when it is no longer what
+    /// `based_on` says. Leave that out only when there was none.
+    SaveBrand {
+        project_id: ProjectId,
+        file: Box<BrandFile>,
         based_on: Option<Revision>,
     },
     /// The shape of every part that has one.
@@ -325,6 +337,10 @@ pub enum Command {
         run_id: Option<RunId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent_id: Option<AgentId>,
+        /// A session of this project that the new one goes on from, such as one with
+        /// another program. What was said in it goes with the first request.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        continues: Option<SessionId>,
     },
     ResumeSession {
         project_id: ProjectId,
@@ -452,6 +468,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("take_set_aside", 15_000),
     ("drop_set_aside", 15_000),
     ("read_buying", 15_000),
+    ("read_brand", 15_000),
+    ("save_brand", 15_000),
     ("save_buying", 15_000),
     ("find_offers", 15_000),
     ("take_offers", 15_000),
@@ -547,6 +565,7 @@ pub enum Answer {
     AgentList(AgentList),
     Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
+    Brand(Brand),
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),

@@ -63,6 +63,8 @@ test("arrow keys walk the map and the details follow", async ({ page }) => {
   await open(page, "/?at=clash#map");
   await page.locator('[data-agent="lead"]').focus();
   await page.keyboard.press("ArrowLeft");
+  await expect(page.locator('[data-agent="fw"]')).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(page.locator('[data-agent="mech"]')).toBeFocused();
   await expect(page.getByRole("region", { name: "Mechanical details" })).toBeVisible();
   await page.keyboard.press("Home");

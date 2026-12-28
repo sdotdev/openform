@@ -4,6 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::prelude::*;
@@ -27,6 +28,7 @@ use openform_gate::{Gate, Permit, Refused, Wanted};
 use openform_processes::Launcher;
 
 use crate::agents::{self, Agents, Computer, Heard, Place, Seat};
+use crate::asks::Next;
 use crate::browse;
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
@@ -37,6 +39,7 @@ use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
 use crate::keep::{self, Ask, Keeper};
 use crate::offers;
+use crate::open_in;
 use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
@@ -461,6 +464,24 @@ impl Core {
         true
     }
 
+    /// The next question that an agent's tools have for openform's window, waited
+    /// for no longer than `wait`.
+    pub fn next_question(&self, wait: Duration) -> Option<Next> {
+        let start = Instant::now();
+        loop {
+            let asked = self.agents.asks.next();
+            if asked.is_some() || start.elapsed() >= wait || self.closed.load(Ordering::Acquire) {
+                return asked;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// The window's answer to one of them.
+    pub fn answer_question(&self, id: &str, reply: serde_json::Value) {
+        self.agents.asks.answer(id, reply);
+    }
+
     /// Tells the user something about an open project with the next answer about it.
     pub fn tell(&self, id: &ProjectId, notices: Vec<Notice>) {
         if let Some(open) = hold(&self.open).get_mut(id) {
@@ -683,6 +704,42 @@ impl Core {
             });
         }
         Ok(link)
+    }
+
+    /// A project's folder, and one of its results, for [`Core::open_in`].
+    pub(crate) fn files_of(
+        &self,
+        project_id: &ProjectId,
+        artifact: &str,
+    ) -> Result<open_in::Found, CommandError> {
+        let mut found = None;
+        self.with(project_id, |store| {
+            let result = store.project().artifacts.iter();
+            let result = result.into_iter().find(|a| a.id.as_str() == artifact);
+            found = result.map(|a| open_in::Found {
+                root: store.root().to_owned(),
+                sketch: a.kind == ArtifactKind::Sketch,
+                exported: a
+                    .latest
+                    .tool
+                    .as_ref()
+                    .is_some_and(|t| t.name == "openform export"),
+                files: a
+                    .latest
+                    .files
+                    .iter()
+                    .map(|f| (f.path.as_str().to_owned(), f.sha256.to_string()))
+                    .collect(),
+                access: store.access().clone(),
+            });
+            Ok(Answer::Done)
+        })?;
+        found.ok_or_else(|| CommandError {
+            code: ErrorCode::NotFound,
+            message: "That result is not in the project.".into(),
+            next_step: "Make it again.".into(),
+            conflicts: vec![],
+        })
     }
 
     fn buying(&self, project_id: &ProjectId) -> Result<Buying, CommandError> {
@@ -950,6 +1007,18 @@ impl Core {
                     .save_buying(&list, based_on.as_ref(), today())
                     .map(|buying| Answer::Buying(Box::new(buying)))
             }),
+            Command::ReadBrand { project_id } => {
+                self.with(&project_id, |store| store.read_brand().map(Answer::Brand))
+            }
+            Command::SaveBrand {
+                project_id,
+                file,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .save_brand(&file, based_on.as_ref())
+                    .map(Answer::Brand)
+            }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
@@ -1034,6 +1103,7 @@ impl Core {
                 model,
                 run_id,
                 agent_id,
+                continues,
             } => {
                 self.once(id, || {
                     // An agent can write as soon as its program runs.
@@ -1043,7 +1113,7 @@ impl Core {
                     let place = self.place_to_work(&mut all, &project_id)?;
                     let session = self
                         .agents
-                        .start(place, &provider, model, run_id, agent_id)
+                        .start(place, &provider, model, run_id, agent_id, continues)
                         .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
                     self.work_begins(&mut all, &project_id, &session);
                     Ok(Answer::Session(session))
@@ -1810,6 +1880,7 @@ mod tests {
         let keeper = core.asker(&slow).unwrap();
         for command in [
             Command::StartSession {
+                continues: None,
                 project_id: slow.clone(),
                 provider: "nobody".into(),
                 model: None,

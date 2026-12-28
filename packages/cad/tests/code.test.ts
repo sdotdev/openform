@@ -532,5 +532,6 @@ describe("what a script left is taken over", () => {
       );
     }
     expect((await take()).opened.bodies).toHaveLength(1);
-  });
+    // One of them is read without end, until the 3 seconds are over, and then the engine starts again.
+  }, 30_000);
 });

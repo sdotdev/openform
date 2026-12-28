@@ -1,5 +1,7 @@
 import type { AgentId, ArtifactRef, Asker } from "@openform/contracts";
 import {
+  Background,
+  BackgroundVariant,
   BaseEdge,
   type Edge,
   EdgeLabelRenderer,
@@ -11,7 +13,7 @@ import {
   ReactFlow,
   useReactFlow,
 } from "@xyflow/react";
-import { Maximize, Minus, Package, Plus } from "lucide-react";
+import { Maximize, Minus, Package, Plus, User } from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -25,8 +27,8 @@ import {
   useState,
 } from "react";
 import { AgentCharacter } from "./AgentCharacter";
-import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf, waitsFor } from "./crew";
-import { layoutCrew, NODE, neighbour, type Place } from "./map-layout";
+import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf, oneLine, waitsFor } from "./crew";
+import { INDENT, layoutCrew, NODE, neighbour, type Place } from "./map-layout";
 import { useReducedMotion, useShownBefore } from "./motion";
 import { StatusMark } from "./StatusMark";
 
@@ -52,13 +54,13 @@ const agentOf = (asker: Asker | undefined) => (asker?.who === "agent" ? asker.ag
 const useShared = () => useContext(MapContext)!;
 
 type AgentNode = Node<{ agentId: string }, "agent">;
+/** The user, at the head of their own chats. */
+type YouNode = Node<Record<string, never>, "you">;
 type LinkEdge = Edge<
   {
-    from: Place;
-    to: Place;
-    via: Place;
+    /** The drawn line, its arrow head and where a parcel rests on it. */
+    line: Line;
     kind: "report" | "task" | "handoff" | "wait";
-    path?: string;
     fresh: boolean;
     quiet: boolean;
     artifact?: ArtifactRef;
@@ -73,12 +75,12 @@ type LinkEdge = Edge<
   "link"
 >;
 
+/** The id of the card for the user. No agent has it, because it holds a space. */
+const YOU = "the user";
+
 const handedIn = (a: Agent) => a.status === "done" || a.status === "review";
 
-/** How far the drawn body reaches from its centre, so lines stop at its edge. */
-const BODY_Y = -34;
-const reach = (tier: Agent["tier"]) => (tier === "lead" ? 54 : tier === "helper" ? 34 : 44);
-const sizeOf = (tier: Agent["tier"]) => (tier === "lead" ? 92 : tier === "helper" ? 52 : 72);
+const sizeOf = (tier: Agent["tier"]) => (tier === "lead" ? 48 : tier === "helper" ? 32 : 40);
 
 export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapProps) {
   const agents = useMemo(() => [...crew.agents.values()], [crew.agents]);
@@ -116,44 +118,38 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
   };
 
   const speaker = crew.message?.agentId;
-  // The same list as long as nobody joins or speaks, so React Flow leaves the nodes alone.
-  const nodes = useMemo(
-    (): AgentNode[] =>
-      [...places].map(([id, position]) => ({
-        id,
-        type: "agent",
-        position,
-        data: { agentId: id },
-        width: NODE.width,
-        height: NODE.height,
-        zIndex: speaker === id ? 10 : 1,
-      })),
-    [places, speaker],
+  // Chats report to nobody, so the user stands over them.
+  const you = useMemo(
+    () => (agents.length && agents.every((a) => a.discipline === "chat") ? { x: 0, y: -NODE.height - 44 } : undefined),
+    [agents],
   );
+  // The same list as long as nobody joins or speaks, so React Flow leaves the nodes alone.
+  const nodes = useMemo((): (AgentNode | YouNode)[] => {
+    const all: (AgentNode | YouNode)[] = [...places].map(([id, position]) => ({
+      id,
+      type: "agent",
+      position,
+      data: { agentId: id },
+      width: NODE.width,
+      height: NODE.height,
+      zIndex: speaker === id ? 10 : 1,
+    }));
+    if (you) all.push({ id: YOU, type: "you", position: you, data: {}, width: 96, height: 40 });
+    return all;
+  }, [places, speaker, you]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: everything else it reads comes from these.
   const drawn = useMemo(() => {
     const out: LinkEdge[] = [];
-    // The clear space under the lead, inside the ring.
-    const open = {
-      x: lead ? places.get(lead.id)!.x : 0,
-      y: Math.max(0, ...[...places.values()].map((p) => p.y)) * 0.5,
-    };
     const add = (
       id: string,
       source: string,
       target: string,
-      d: Omit<NonNullable<LinkEdge["data"]>, "from" | "to" | "via" | "label" | "travels" | "discipline">,
+      d: Omit<NonNullable<LinkEdge["data"]>, "line" | "label" | "travels" | "discipline">,
     ) => {
       const [p, q] = [places.get(source), places.get(target)];
-      const [s, t] = [crew.agents.get(source), crew.agents.get(target)];
-      if (!p || !q || !s || !t || source === target) return;
-      const [a, b] = [
-        { x: p.x, y: p.y + BODY_Y },
-        { x: q.x, y: q.y + BODY_Y },
-      ];
-      const via =
-        d.kind === "task" || d.kind === "report" ? middle(a, b) : control(a, b, open, d.kind === "wait" ? 0.5 : 0.28);
+      if (!p || !q || source === target) return;
+      const tree = d.kind === "report" || (d.kind === "task" && crew.agents.get(target)?.reportsTo === source);
       out.push({
         id,
         source,
@@ -162,12 +158,10 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
         focusable: false,
         data: {
           ...d,
-          via,
+          line: tree ? branch(p, q) : across(p, q),
           travels: (d.sequence ?? 0) > shownBefore,
           discipline: crew.agents.get(d.agent)?.discipline,
           ...(d.artifact && { label: artifactWords(d.artifact, artifactName) }),
-          from: towards(a, via, reach(s.tier) + 4),
-          to: towards(b, via, reach(t.tier) + 8),
         },
       });
     };
@@ -175,27 +169,36 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
       // Who reports to whom is always shown. The line is stronger while there is work on it.
       const boss = a.reportsTo ? crew.agents.get(a.reportsTo) : undefined;
       const given = !!boss && agentOf(a.task?.from) === boss.id;
-      if (boss) {
-        const path = reportPath(
-          places.get(boss.id)!,
-          places.get(a.id)!,
-          reach(boss.tier),
-          reach(a.tier),
-          a.tier === "helper",
-        );
+      if (boss)
         add(`report-${a.id}`, boss.id, a.id, {
           kind: given ? "task" : "report",
-          path,
           fresh: false,
           quiet: handedIn(a),
           agent: boss.id,
         });
-      }
       const giver = agentOf(a.task?.from);
       if (giver && !given)
         add(`task-${a.id}`, giver, a.id, { kind: "task", fresh: false, quiet: handedIn(a), agent: giver });
       for (const w of new Set(waitsFor(crew, a).map((t) => t?.agentId)))
         if (w) add(`wait-${a.id}-${w}`, w, a.id, { kind: "wait", fresh: false, quiet: false, agent: w });
+      const at = places.get(a.id);
+      if (you && at)
+        out.push({
+          id: `chat-${a.id}`,
+          source: YOU,
+          target: a.id,
+          type: "link",
+          focusable: false,
+          data: {
+            line: branch(you, at, 40),
+            kind: a.status === "working" || a.status === "waiting" ? "task" : "report",
+            fresh: false,
+            quiet: false,
+            travels: false,
+            agent: a.id,
+            discipline: a.discipline,
+          },
+        });
     }
     // One line per pair, showing the newest thing that was handed over.
     for (const h of crew.handoffs) {
@@ -210,7 +213,7 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
       });
     }
     return out;
-  }, [crew.agents, crew.tasks, crew.handoffs, places, artifactName]);
+  }, [crew.agents, crew.tasks, crew.handoffs, places, you, artifactName]);
   const edges = useSame(drawn);
 
   const onKey = (e: KeyboardEvent, id: string) => {
@@ -259,6 +262,7 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
           attributionPosition="bottom-left"
           zoomOnDoubleClick={false}
         >
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} />
           <Camera roster={roster} />
         </ReactFlow>
       </div>
@@ -266,7 +270,7 @@ export function CrewMap({ crew, selectedId, onSelect, artifactName }: CrewMapPro
   );
 }
 
-const fit = { padding: 0.06, maxZoom: 1.15 };
+const fit = { padding: "16px", maxZoom: 1.15 } as const;
 /** The smallest words on the map are 12 px, so below this they are too small to read. */
 const readable = { ...fit, minZoom: 1 };
 
@@ -382,7 +386,6 @@ function AgentNodeView({ data }: NodeProps<AgentNode>) {
     <Face
       id={a.id}
       name={a.name}
-      badge={a.model ?? a.provider}
       discipline={a.discipline}
       tier={a.tier}
       status={a.status}
@@ -391,7 +394,7 @@ function AgentNodeView({ data }: NodeProps<AgentNode>) {
       lookY={look.y}
       selected={s.selectedId === a.id}
       tabStop={s.tabStop === a.id}
-      said={said?.text}
+      said={(said && oneLine(said.text)) || undefined}
       saidTo={said?.to && (said.to.who === "user" ? "you" : nameOf(s.crew, said.to.agent_id))}
       saidAt={said?.sequence}
       onLeft={s.placeOf(a.id).x > 1}
@@ -403,7 +406,6 @@ function AgentNodeView({ data }: NodeProps<AgentNode>) {
 const Face = memo(function Face(p: {
   id: string;
   name: string;
-  badge: string;
   discipline: Agent["discipline"];
   tier: Agent["tier"];
   status: Agent["status"];
@@ -421,7 +423,7 @@ const Face = memo(function Face(p: {
   return (
     <div className="crew-node" data-tier={p.tier} data-status={p.status}>
       <Handle type="target" position={Position.Top} isConnectable={false} aria-hidden />
-      <Handle type="source" position={Position.Top} isConnectable={false} aria-hidden />
+      <Handle type="source" position={Position.Bottom} isConnectable={false} aria-hidden />
       <button
         type="button"
         className="crew-node-button nopan nodrag"
@@ -440,13 +442,14 @@ const Face = memo(function Face(p: {
             size={sizeOf(p.tier)}
           />
         </span>
-        <span className="crew-node-name">
-          <b>{p.name}</b>
-          <span className="crew-badge">{p.badge}</span>
-        </span>
-        <span className="crew-node-doing">
-          <StatusMark status={p.status} wordless />
-          <span>{p.doing}</span>
+        <span className="crew-node-words">
+          <span className="crew-node-name">
+            <b>{p.name}</b>
+          </span>
+          <span className="crew-node-doing">
+            <StatusMark status={p.status} wordless />
+            <span>{p.doing}</span>
+          </span>
         </span>
       </button>
       {p.said !== undefined && (
@@ -461,39 +464,75 @@ const Face = memo(function Face(p: {
   );
 });
 
-const middle = (a: Place, b: Place) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-const towards = (p: Place, q: Place, r: number) => {
-  const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-  return { x: p.x + ((q.x - p.x) / d) * r, y: p.y + ((q.y - p.y) / d) * r };
-};
-/** One unbroken line from an agent to someone who reports to it, clear of the words under each. */
-function reportPath(p: Place, h: Place, rp: number, rh: number, helper: boolean): string {
-  const [dx, dy] = [h.x - p.x, h.y - p.y];
-  const [py, hy] = [p.y + BODY_Y, h.y + BODY_Y];
-  const side = dx < 0 ? -1 : 1;
-  if (dy > NODE.height * 0.9 && Math.abs(dx) < 12) return `M${p.x} ${p.y + NODE.height / 2 - 4}L${h.x} ${hy - rh - 6}`;
-  // Just below: around the outside of the words, into the side.
-  if (dy > NODE.height * 0.9 && Math.abs(dx) < 100) {
-    const out = Math.max(p.x * side, h.x * side) * side + side * 92;
-    return `M${p.x + side * (rp + 4)} ${py}C${out} ${py} ${out} ${hy} ${h.x + side * (rh + 4)} ${hy}`;
-  }
-  // A second helper further out: across, then down.
-  if (helper && dy > NODE.height * 0.9 && Math.abs(dx) < 260)
-    return `M${p.x + side * (rp + 4)} ${py}C${h.x} ${py} ${h.x} ${py + 20} ${h.x} ${hy - rh - 6}`;
-  const [a, b] = [
-    { x: p.x, y: py },
-    { x: h.x, y: hy },
-  ];
-  const [from, to] = [towards(a, b, rp + 4), towards(b, a, rh + 8)];
-  return `M${from.x} ${from.y}L${to.x} ${to.y}`;
+function You() {
+  return (
+    <div className="crew-you">
+      <Handle type="source" position={Position.Bottom} isConnectable={false} aria-hidden />
+      <User size={16} aria-hidden />
+      You
+    </div>
+  );
 }
 
-/** Bends a line into the open middle, and below the lead's name when it would cross it. */
-function control(a: Place, b: Place, open: Place, pull: number): Place {
-  const m = middle(a, b);
-  const on = { x: m.x + (open.x - m.x) * pull, y: m.y + (open.y - m.y) * pull };
-  if (Math.abs(on.x - open.x) < 170) on.y = Math.max(on.y, open.y);
-  return { x: 2 * on.x - m.x, y: 2 * on.y - m.y };
+interface Line {
+  path: string;
+  /** Where it arrives, and the way it points there, in degrees. */
+  end: Place;
+  angle: number;
+  /** Where a parcel rests. */
+  mid: Place;
+}
+const HALF = NODE.height / 2;
+/** A soft corner, as in an organisation chart. */
+const R = 10;
+
+/**
+ * From a lead down to someone who reports to it: one trunk, split in the gap
+ * between the rows. A helper, which is set in under its lead, is reached from
+ * the side, so that the line passes beside the helpers above it.
+ */
+function branch(p: Place, q: Place, height: number = NODE.height): Line {
+  const bottom = p.y + height / 2;
+  if (q.x - p.x === INDENT) {
+    const x = q.x - NODE.width / 2 - INDENT / 2;
+    const end = { x: q.x - NODE.width / 2, y: q.y };
+    const path = `M${x} ${bottom}V${q.y - R}Q${x} ${q.y} ${x + R} ${q.y}H${end.x}`;
+    return { path, end, angle: 0, mid: { x, y: (bottom + q.y) / 2 } };
+  }
+  const end = { x: q.x, y: q.y - HALF };
+  const turn = bottom + 22;
+  const dx = q.x - p.x;
+  if (Math.abs(dx) < 2 * R)
+    return { path: `M${p.x} ${bottom}L${end.x} ${end.y}`, end, angle: 90, mid: { x: q.x, y: turn } };
+  const r = dx < 0 ? -R : R;
+  const path = `M${p.x} ${bottom}V${turn - R}Q${p.x} ${turn} ${p.x + r} ${turn}H${q.x - r}Q${q.x} ${turn} ${q.x} ${turn + R}V${end.y}`;
+  return { path, end, angle: 90, mid: { x: q.x, y: turn } };
+}
+
+/**
+ * What goes from one agent to another: under the row when both stand in it, and
+ * otherwise from the edge of one card to the edge of the other. It keeps to one
+ * side of the middle, so that it does not lie on the line of who reports to whom.
+ */
+function across(p: Place, q: Place): Line {
+  const side = q.x < p.x ? -1 : 1;
+  if (Math.abs(q.y - p.y) < NODE.height) {
+    const [from, end] = [
+      { x: p.x + side * 36, y: p.y + HALF },
+      { x: q.x - side * 36, y: q.y + HALF },
+    ];
+    const low = Math.max(from.y, end.y) + 52;
+    const path = `M${from.x} ${from.y}C${from.x} ${low} ${end.x} ${low} ${end.x} ${end.y}`;
+    return { path, end, angle: -90, mid: { x: (from.x + end.x) / 2, y: low - 12 } };
+  }
+  const down = q.y > p.y ? 1 : -1;
+  const [from, end] = [
+    { x: p.x + 56, y: p.y + down * HALF },
+    { x: q.x + 56, y: q.y - down * HALF },
+  ];
+  const y = (from.y + end.y) / 2;
+  const path = `M${from.x} ${from.y}C${from.x} ${y} ${end.x} ${y} ${end.x} ${end.y}`;
+  return { path, end, angle: down * 90, mid: { x: (from.x + end.x) / 2, y } };
 }
 
 /** Travels along once if its event came while the map was open. */
@@ -518,10 +557,9 @@ function Parcel({
 
 function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
   if (!data) return null;
-  const { from, to, via: c, kind, fresh, quiet, label, discipline } = data;
-  const path = data.path ?? `M${from.x} ${from.y}Q${c.x} ${c.y} ${to.x} ${to.y}`;
-  const at = { x: from.x * 0.25 + c.x * 0.5 + to.x * 0.25, y: from.y * 0.25 + c.y * 0.5 + to.y * 0.25 };
-  const angle = Math.atan2(to.y - c.y, to.x - c.x) * (180 / Math.PI);
+  const { line, kind, fresh, quiet, label, discipline } = data;
+  const { path, end, angle, mid: at } = line;
+  const from = /^M(\S+) (-?[\d.]+)/.exec(path);
   return (
     <g className="crew-link" data-kind={kind} data-fresh={fresh} data-quiet={quiet} data-discipline={discipline}>
       <BaseEdge id={id} path={path} />
@@ -529,7 +567,7 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
         <path
           className="crew-link-head"
           d="M0 0L-10 -5.5L-7.5 0L-10 5.5Z"
-          transform={`translate(${to.x} ${to.y}) rotate(${angle})`}
+          transform={`translate(${end.x} ${end.y}) rotate(${angle})`}
         />
       )}
       {label && fresh && (
@@ -540,8 +578,8 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
             key={data.sequence}
             style={{
               transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`,
-              ["--from-x" as string]: `${from.x - at.x}px`,
-              ["--from-y" as string]: `${from.y - at.y}px`,
+              ["--from-x" as string]: `${Number(from?.[1]) - at.x}px`,
+              ["--from-y" as string]: `${Number(from?.[2]) - at.y}px`,
             }}
           >
             <Package size={13} aria-hidden /> <span>{label}</span>
@@ -552,5 +590,5 @@ function LinkEdgeView({ id, data }: EdgeProps<LinkEdge>) {
   );
 }
 
-const nodeTypes = { agent: AgentNodeView };
+const nodeTypes = { agent: AgentNodeView, you: You };
 const edgeTypes = { link: LinkEdgeView };

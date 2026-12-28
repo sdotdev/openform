@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { start as startSession } from "./chat";
 import { fakeCore, sent } from "./fake-core";
 
 type Preview = { available: boolean; state: Record<string, string> };
@@ -107,9 +108,7 @@ test("while an agent works beside a running preview, the screen says what that m
   const warning = page.getByText("An agent is working while the preview runs.");
   await expect(button(page)).toBeVisible();
   await expect(warning).toHaveCount(0);
-  const start = page.getByRole("button", { name: "Start a session" });
-  await expect(start).toBeEnabled();
-  await start.press("Enter");
+  await startSession(page);
   // The agent program says that its session is open, and only then can it be asked.
   await tell(page, 1, "session.ready", { provider: "opencode", model: "fake", resumed: false }, {});
   await page.getByRole("textbox", { name: "Request" }).fill("Change the button");

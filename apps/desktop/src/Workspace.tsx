@@ -15,7 +15,7 @@ import { Problem } from "./Problem";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
-import { SessionsContext, useSessionStore } from "./sessions/context";
+import { SessionsContext, useAsks, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
 import { providerName } from "./sessions/words";
@@ -28,10 +28,18 @@ export function Workspace({
   ask,
   onBatch,
   onReady,
+  onShow,
+  shown,
   header,
+  above,
 }: {
+  /** Whether it is on screen. If not, only its tab is, and its agents go on. */
+  shown: boolean;
+  onShow: () => void;
   /** Where in the header the project's tab goes. */
   header: HTMLElement | null;
+  /** Where a warning goes while the project is not on screen. */
+  above: HTMLElement | null;
   session: Session;
   state: SessionState;
   ask: Ask;
@@ -53,16 +61,29 @@ export function Workspace({
   // The tab is put in the header a moment after this screen, so it takes the
   // keyboard when it arrives.
   const arrived = useCallback((heading: HTMLHeadingElement | null) => {
-    if (heading && !title.current) heading.focus();
+    // The chat's box may have the keyboard already: the project opens ready to type.
+    if (heading && !title.current && document.activeElement?.id !== "prompt") heading.focus();
     title.current = heading;
   }, []);
   const views = useRef<Views>(undefined);
   views.current ??= new Views();
   const show = views.current.show;
+  const byAgent = views.current.shown;
   useEffect(() => {
+    if (!sessions) return;
+    // In a project behind it waits for the user, as when they are busy.
+    sessions.onShow = shown ? byAgent.ask : byAgent.hold;
+    sessions.onNewRequest = byAgent.end;
+    return () => {
+      sessions.onShow = undefined;
+      sessions.onNewRequest = undefined;
+    };
+  }, [sessions, shown, byAgent]);
+  useEffect(() => {
+    if (!shown) return;
     onReady(views.current);
     return () => onReady(undefined);
-  }, [onReady]);
+  }, [shown, onReady]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
@@ -76,29 +97,39 @@ export function Workspace({
     }
     seen.current = state.refused;
   }, [state.refused, state.refusedBy, show]);
+  const asks = useAsks(sessions);
   if (!opened) return null;
   const { access } = opened;
   const copied = state.notices.some((n) => n.notice === "copied");
 
   return (
     <SessionContext.Provider value={{ session, state }}>
-      <WithCad session={session} kept={kept} onFiles={() => show("parts")}>
+      {header &&
+        createPortal(
+          <ProjectTab
+            name={opened.project.manifest.name}
+            folder={opened.folder}
+            readOnly={access.mode === "read_only"}
+            busy={state.busy}
+            shown={shown}
+            asks={asks}
+            titleRef={arrived}
+            onShow={onShow}
+            onClose={async () => {
+              // What keeps it open is said on its own screen.
+              if (!(await session.close())) onShow();
+            }}
+          >
+            <PreviewButton preview={preview} />
+          </ProjectTab>,
+          header,
+        )}
+      {!shown &&
+        above &&
+        sessions &&
+        createPortal(<PreviewWarning preview={preview} store={sessions} of={opened.project.manifest.name} />, above)}
+      <WithCad session={session} kept={kept} shown={shown} onFiles={() => show("parts")}>
         <div className="flex h-full min-h-0 flex-col overflow-auto">
-          {header &&
-            createPortal(
-              <ProjectTab
-                name={opened.project.manifest.name}
-                folder={opened.folder}
-                readOnly={access.mode === "read_only"}
-                busy={state.busy}
-                titleRef={arrived}
-                onClose={() => void session.close()}
-                onReload={() => void session.reload()}
-              >
-                <PreviewButton preview={preview} />
-              </ProjectTab>,
-              header,
-            )}
           <div aria-live="polite">
             {access.mode === "read_only" && (
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>

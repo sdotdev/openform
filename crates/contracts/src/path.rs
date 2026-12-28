@@ -75,7 +75,7 @@ impl ProjectPath {
         let first = folded(self.0.split('/').next().unwrap_or_default());
         RECORD_FOLDERS
             .iter()
-            .chain(&["openform.json", "brief.md"])
+            .chain(&["openform.json", "brief.md", "dossier.json"])
             .any(|name| is_name(&first, name))
     }
 }

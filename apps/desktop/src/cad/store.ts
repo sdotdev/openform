@@ -23,6 +23,7 @@ import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
 import { colourOf } from "../twin/colours";
+import { circuits } from "../wiring/script";
 import { build, type Language, scripts } from "./build";
 import { EXPORT, exportOf, exportPath, exportSources, exportsOf, FORMATS, sourcesNow } from "./exports";
 import {
@@ -49,7 +50,18 @@ import {
   toBase64,
   unpackView,
 } from "./files";
-import { exactOf, FIT, FIT_FILE, type FitReport, type FitState, fitOf, fitSources, readFit, toCompare } from "./fit";
+import {
+  exactOf,
+  FIT,
+  FIT_FILE,
+  type FitReport,
+  type FitState,
+  fitOf,
+  fitSources,
+  printable,
+  readFit,
+  toCompare,
+} from "./fit";
 import { STARTERS } from "./starter";
 import { sizeText } from "./words";
 
@@ -245,8 +257,9 @@ export class Cad {
     this.#stop?.abort();
     this.#deafen();
     this.#client.close();
-    // The next project gets a Python that no script of this one has touched.
-    scripts.end();
+    // Only this project's own. Another one that is open goes on with its scripts.
+    scripts.end(this.session);
+    circuits.end(this.session);
     this.#read.clear();
   }
 
@@ -493,7 +506,7 @@ export class Cad {
         // The limit of one change, for each size that is looked at. What the user is changing meanwhile has its own.
         const start = performance.now();
         const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
-        const builders = { cad: this.#client, scripts };
+        const builders = { cad: this.#client, scripts, owner: this.session };
         const { step } = await build(builders, { code, language, sizes: changed }, date, left(), stop, SLOW);
         return this.#client.run({ job: "make", bytes: step, date }, left(), stop, SLOW);
       },
@@ -675,7 +688,32 @@ export class Cad {
     });
   }
 
-  async #export(partId: string | undefined, format: Format, stop: AbortSignal): Promise<News> {
+  /**
+   * Writes the printable parts alone, as another program takes them. Gives the
+   * result it is in, or nothing when it was not written, which the news says.
+   */
+  printableFile(format: Format): Promise<string | undefined> {
+    const { name } = this.#project().manifest;
+    return new Promise((resolve) => {
+      if (this.#opened().access.mode !== "read_write") return resolve(undefined);
+      this.#add({
+        file: `${name} as ${FORMATS[format].name}`,
+        partId: EXPORT,
+        run: async (stop) => {
+          try {
+            const news = await this.#export(undefined, format, stop, true);
+            resolve(exportOf(this.#project(), undefined, format, true)?.id);
+            return news;
+          } catch (error) {
+            resolve(undefined);
+            throw error;
+          }
+        },
+      });
+    });
+  }
+
+  async #export(partId: string | undefined, format: Format, stop: AbortSignal, alone = false): Promise<News> {
     this.#step("writing");
     const opened = this.#opened();
     const { project } = opened;
@@ -688,7 +726,8 @@ export class Cad {
     const { pieces, not_checked } =
       partId === undefined
         ? toCompare(
-            project,
+            // Alone, the other parts are not asked for, so they are not named as missing.
+            alone ? { ...project, instances: project.instances.filter((i) => printable(project, i.part_id)) } : project,
             (id) => exactOf(project, id) !== undefined,
             (id) => this.files(id).made !== undefined,
           )
@@ -723,13 +762,13 @@ export class Cad {
       ...not_checked.map(({ piece, why }) => ({ piece: nameOfPiece.get(piece) ?? piece, why })),
       ...made.left_out,
     ];
-    const old = exportOf(this.#project(), partId, format);
-    const path = old?.latest.files[0]?.path ?? exportPath(this.#project(), name, format);
+    const old = exportOf(this.#project(), partId, format, alone);
+    const path = old?.latest.files[0]?.path ?? exportPath(this.#project(), name, format, alone);
     const without = left.length ? `, without ${left.length} ${left.length === 1 ? "piece" : "pieces"}` : "";
     this.#must(
       await this.session.saveResult({
         id: old?.id ?? newCommandId(),
-        name: `${name} as ${FORMATS[format].name}${without}`,
+        name: `${name}${alone ? ", printable parts," : ""} as ${FORMATS[format].name}${without}`,
         kind: "other",
         ...(partId !== undefined && { about: { record: "part", id: partId } }),
         tool: made.tool,
@@ -901,7 +940,7 @@ export class Cad {
     this.#step("making");
     const code = { code: new TextDecoder().decode(bytes), language, sizes: said.sizes };
     const { step, sizes } = await this.#timed((left) =>
-      build({ cad: this.#client, scripts }, code, today(), left, stop, SLOW),
+      build({ cad: this.#client, scripts, owner: this.session }, code, today(), left, stop, SLOW),
     );
     return { step, sizes };
   }

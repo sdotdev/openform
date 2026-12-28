@@ -260,7 +260,7 @@ export function AddAgent({ store }: { store: ConnectionsStore }) {
   };
   const busy = doing !== "";
   return (
-    <details className="mt-2 rounded-lg border p-3">
+    <details className="mt-3 rounded-2xl bg-card px-5 py-4">
       <summary className="cursor-pointer font-medium">Add another AI program</summary>
       <div className="mt-2 grid gap-3">
         <p className="text-muted-foreground">

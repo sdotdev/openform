@@ -24,6 +24,11 @@ describe("readable", () => {
     for (const end of ['"brief":"It tur…', '"wires":[{"id":"a"},{"id"…', '"n":1,"x…'])
       expect(readable(`{"name":"Arm",${end}`)).toMatchObject({ data: { name: "Arm" }, cut: true });
   });
+  it("reads an openform answer that was cut without a mark, and only one of openform's", () => {
+    const cut = '{"name":"Arm","brief":"It tur';
+    expect(readable(cut)).toBeUndefined();
+    expect(readable(cut, true)).toMatchObject({ data: { name: "Arm" }, cut: true });
+  });
   it("leaves words as they are", () => {
     for (const words of ["3 passed", "[1/4] Resolving", "# Title\n- [ ] a box", "{not json}"])
       expect(readable(words)).toBeUndefined();

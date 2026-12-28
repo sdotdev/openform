@@ -155,8 +155,8 @@ const fakes = [
   [
     "long text: the bubble grows",
     "src/map.css",
-    "-webkit-line-clamp: 6;",
-    "-webkit-line-clamp: 600;",
+    "-webkit-line-clamp: 3;",
+    "-webkit-line-clamp: 300;",
     "very long text",
   ],
   ["task: old work shown as the new result", "src/crew.ts", "tool && tool.attemptId === a.task?.attemptId", "tool"],

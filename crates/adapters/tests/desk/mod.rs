@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use openform_adapters::other::Agreed;
-use openform_adapters::{Access, Connection, Disk, Limits, Open, Provider, Record, Start};
+use openform_adapters::{Access, AsksAt, Connection, Disk, Limits, Open, Provider, Record, Start};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{ProjectId, SessionId, TurnId};
@@ -34,6 +34,8 @@ use tempfile::TempDir;
 
 #[derive(Default)]
 struct Kept {
+    /// What openform says was said before, to a program that has lost it.
+    said: Option<String>,
     drafts: Vec<Draft>,
     /// By turn and kind.
     text: Vec<(TurnId, PreviewOf, String, String)>,
@@ -59,6 +61,10 @@ impl Memory {
 }
 
 impl Record for Memory {
+    fn said(&self, _sessions: &[SessionId]) -> Option<String> {
+        self.hold().said.clone()
+    }
+
     fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
         let mut kept = self.hold();
         if kept.broken {
@@ -198,6 +204,7 @@ pub struct Wanted {
     pub limits: Limits,
     pub access: Access,
     pub tools: Option<String>,
+    pub asks: Option<AsksAt>,
 }
 
 impl Wanted {
@@ -210,6 +217,7 @@ impl Wanted {
         };
         Self {
             tools: None,
+            asks: None,
             provider,
             args: vec![],
             resume: None,
@@ -459,6 +467,7 @@ impl Desk {
             program
         };
         Start {
+            before: Vec::new(),
             provider,
             gate: self.starts.gate().clone(),
             launcher: launcher(self.dir.path().join("notes")),
@@ -473,6 +482,7 @@ impl Desk {
                 model,
                 resume: wanted.resume,
                 tools: wanted.tools,
+                asks: wanted.asks,
             },
             sandbox: provider.sandbox(),
             context: self.context.clone(),
@@ -482,6 +492,11 @@ impl Desk {
             files: Arc::new(Disk),
             limits: wanted.limits,
         }
+    }
+
+    /// What a program that has lost a session is to be given.
+    pub fn earlier(&self, said: &str) {
+        self.memory.hold().said = Some(said.into());
     }
 
     pub fn break_record(&self, broken: bool) {

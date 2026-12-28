@@ -12,4 +12,28 @@ export const tab = async (page: Page, name: string) => {
     // A test that went on at once could be overtaken by a late switch.
     await expect(chosen).toHaveAttribute("aria-selected", "true");
   }
+  if (name === "Model") await openModel(page);
+};
+
+/** Opens what the run found, and the list of pieces, which both start closed. The run first: opening it closes
+ * the list. */
+export const openModel = async (page: Page) => {
+  const run = page.locator("#panel-run").getByRole("button", { name: /^(Results|Set up a run|\d+ problems?)$/ });
+  await expect(run).toBeVisible();
+  // A picked piece stays picked: opening the run would put it down.
+  const picked = await page.getByRole("region", { name: /^Picked: / }).count();
+  if (!picked && (await run.getAttribute("aria-expanded")) === "false") await run.click();
+  await openPieces(page);
+};
+
+export const openPieces = async (page: Page) => {
+  const button = page.getByRole("button", { name: /^Pieces \d+$/ });
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
+};
+
+/** Opens the run's settings, where the length of a step is chosen. */
+export const runSettings = async (page: Page) => {
+  const button = page.getByRole("button", { name: "Run settings" });
+  if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
 };

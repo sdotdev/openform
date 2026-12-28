@@ -6,6 +6,7 @@ import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "../context";
+import { useShown } from "../features/shell/shown";
 import { focusWhenDrawn } from "../features/shell/views";
 import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
@@ -14,6 +15,7 @@ import { Problem } from "../Problem";
 import { CLOSING } from "../session";
 import { AddWire, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
+import { FromScript } from "./FromScript";
 import { drawWiring, type Picture, short } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
@@ -49,6 +51,7 @@ export function Wiring() {
   const mayChange = opened.access.mode === "read_write" && state.busy !== CLOSING;
   const [open, setOpen] = useKept("wiring:adding", false);
   const [draft, setDraft] = useKept("wiring:draft", NO_DRAFT);
+  const [scripting, setScripting] = useKept("wiring:scripting", false);
   const [taken, setTaken] = useState<Wire>();
   const back = useRef<HTMLDivElement>(null);
   const pinned = useMemo(() => {
@@ -76,6 +79,11 @@ export function Wiring() {
         netOf,
         false,
       );
+
+  useShown("wiring", true, ({ wire }) => {
+    const joined = nets.find((n) => n.wires.some((w) => w.id === wire));
+    if (joined) setPicked({ net: joined.id });
+  });
 
   // On a narrow screen the drawing scrolls, and a problem can be about something outside of what shows.
   useEffect(() => {
@@ -118,6 +126,19 @@ export function Wiring() {
       />
     </div>
   );
+  const script = mayChange && scripting && (
+    <FromScript
+      close={() => {
+        setScripting(false);
+        focusWhenDrawn("wire-script");
+      }}
+    />
+  );
+  const useScript = mayChange && !scripting && (
+    <Button id="wire-script" variant="outline" size="sm" onClick={() => setScripting(true)}>
+      Use a script
+    </Button>
+  );
   if (project.wires.length === 0 && !adding) {
     return (
       <div data-empty>
@@ -128,6 +149,8 @@ export function Wiring() {
             : "When the product has parts with pins and wires between them, they are drawn and checked here."}
         </p>
         <ToBrief />
+        {useScript && <div className="mt-2">{useScript}</div>}
+        {script}
       </div>
     );
   }
@@ -188,20 +211,24 @@ export function Wiring() {
           <h2 id="wiring-drawing" className="font-medium">
             Drawing
           </h2>
-          {mayChange && !adding && (
-            <Button
-              id="add-wire"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setOpen(true);
-                focusWhenDrawn("wire-from");
-              }}
-            >
-              Add a wire
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {useScript}
+            {mayChange && !adding && (
+              <Button
+                id="add-wire"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOpen(true);
+                  focusWhenDrawn("wire-from");
+                }}
+              >
+                Add a wire
+              </Button>
+            )}
+          </div>
         </div>
+        {script}
         {adding && (
           <AddWire
             project={project}
@@ -227,6 +254,7 @@ export function Wiring() {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
           tabIndex={0}
           aria-label="Drawing of the wiring"
+          data-show="drawing"
           className="paper mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
         >
           <Drawing

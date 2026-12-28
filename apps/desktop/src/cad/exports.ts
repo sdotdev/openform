@@ -29,15 +29,23 @@ export const exportsOf = (project: Project): Artifact[] =>
 
 const aboutOf = ({ about }: Artifact) => (about?.record === "part" ? about.id : undefined);
 
-/** The file of this kind that was written before. Without a part it is the whole product. */
-export const exportOf = (project: Project, partId: string | undefined, format: Format) =>
-  exportsOf(project).find((a) => aboutOf(a) === partId && ending(pathOf(a)) === format);
+/** Where the files of the printable parts alone are, apart from those of the whole product. */
+const PRINTABLE = "exports/printable/";
+
+/**
+ * The file of this kind that was written before. Without a part it is the whole
+ * product, or with `alone` its printable parts without the bought ones.
+ */
+export const exportOf = (project: Project, partId: string | undefined, format: Format, alone = false) =>
+  exportsOf(project).find(
+    (a) => aboutOf(a) === partId && ending(pathOf(a)) === format && pathOf(a).startsWith(PRINTABLE) === alone,
+  );
 
 /** A path that no other result of the project has. */
-export function exportPath(project: Project, name: string, format: Format): string {
+export function exportPath(project: Project, name: string, format: Format, alone = false): string {
   const taken = new Set(project.artifacts.flatMap((a) => a.latest.files.map((f) => f.path.toLowerCase())));
   for (let n = 1; ; n++) {
-    const path = `exports/${safeName(name, "product")}${n === 1 ? "" : ` ${n}`}.${format}`;
+    const path = `${alone ? PRINTABLE : "exports/"}${safeName(name, "product")}${n === 1 ? "" : ` ${n}`}.${format}`;
     if (!taken.has(path.toLowerCase())) return path;
   }
 }

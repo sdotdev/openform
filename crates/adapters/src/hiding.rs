@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
+use openform_contracts::id::SessionId;
 use openform_contracts::kinds::Body;
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{Secret, hide};
@@ -140,6 +141,12 @@ impl Hiding {
 }
 
 impl Record for Hiding {
+    fn said(&self, sessions: &[SessionId]) -> Option<String> {
+        self.to
+            .said(sessions)
+            .map(|said| clean(&said, &self.secrets))
+    }
+
     fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         for event in &events {
@@ -388,6 +395,7 @@ mod tests {
                 summary: None,
                 files: None,
                 interrupted: false,
+                show: None,
             })
         };
         add(&to, ended("b"));

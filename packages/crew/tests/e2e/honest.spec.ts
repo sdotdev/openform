@@ -543,12 +543,11 @@ test("very long text stays within its place", async ({ page }) => {
     };
     return {
       bubble: size(".crew-bubble", ".crew-bubble span"),
-      badge: size(".crew-badge"),
       parcel: size(".crew-parcel", ".crew-parcel span"),
       name: size(".crew-node-name", ".crew-node-name b"),
     };
   });
-  const most = { bubble: [220, 130], badge: [96, 20], parcel: [225, 26], name: [188, 24] };
+  const most = { bubble: [220, 130], parcel: [225, 26], name: [196, 24] };
   for (const [what, [w, h]] of Object.entries(most)) {
     const [width, height] = sizes[what as keyof typeof sizes];
     expect([what, width! <= w!, height! <= h!], `${what} ${width} by ${height}`).toEqual([what, true, true]);

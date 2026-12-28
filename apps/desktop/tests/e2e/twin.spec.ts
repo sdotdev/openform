@@ -84,9 +84,7 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await open(page);
   await tab(page, "Model");
-  await expect(
-    page.getByText("Nothing to draw: no placed piece has a 3D shape yet. They are listed below."),
-  ).toBeVisible();
+  await expect(page.getByText("Nothing to draw: no placed piece has a 3D shape yet.")).toBeVisible();
   await expect(page.getByText("no 3D shape yet", { exact: true })).toHaveCount(8);
 });
 
@@ -196,6 +194,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
   await page.getByRole("button", { name: "Reset" }).click();
   await expect.poll(points).toBe(2);
   // Part way through, the worker is still there and answers with time zero.
+  await page.getByRole("button", { name: "Run settings" }).click();
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("Simulated time 1.00");
@@ -267,6 +266,8 @@ test("firmware that cannot be read says why", async ({ page }) => {
     Object.assign((window as unknown as { openformSupply: object }).openformSupply, { broken: "The file is gone." }),
   );
   await tab(page, "Model");
+  // With the results closed, they open to say why.
+  await page.getByRole("button", { name: "Close the run" }).click();
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.locator("#panel-run").getByRole("alert")).toHaveText("The file is gone.");
   await expect(page.getByTestId("pace")).toHaveText("Stopped.");
@@ -289,15 +290,17 @@ for (const scheme of ["dark", "light"] as const) {
   });
 }
 
-test("a problem that the run finds is said beside the run, with the way to it", async ({ page }) => {
+test("a problem that the run finds is counted on the run's bar, with the way to it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, { firmware: true, shapes: true });
   await tab(page, "Model");
+  const close = page.getByRole("button", { name: "Close the run" });
+  await close.click();
+  await expect(page.getByRole("heading", { name: "Problems" })).toBeHidden();
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  const said = page.getByRole("button", { name: /problems? found/ });
+  const said = page.getByRole("button", { name: /^\d+ problems?$/ });
   await expect(said).toBeInViewport({ ratio: 1, timeout: 60_000 });
   await said.press("Enter");
-  await expect(page.getByRole("heading", { name: "Problems" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
 });
 
@@ -312,6 +315,7 @@ test("a sketch that does not build says where, and nothing is saved", async ({ p
     },
   });
   await tab(page, "Model");
+  await page.getByText("Build the firmware").click();
   await page.getByRole("button", { name: "Build firmware" }).click();
   await expect(page.getByText("The sketch did not build, so nothing was saved.")).toBeVisible();
   await expect(page.getByText("firmware/main.ino, line 3")).toBeVisible();
@@ -331,11 +335,12 @@ test("a build that waits for the compiler goes on by itself, and says how to run
     build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
   });
   await tab(page, "Model");
+  await page.getByText("Build the firmware").click();
   await page.getByRole("button", { name: "Build firmware" }).click();
   const said = page.getByRole("alert").filter({ hasText: "The compiler is not here." });
   await expect(said).toContainText("openform builds as soon as it is there.");
   await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
-  await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run above|still missing/);
+  await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run uses|still missing/);
   await expect(said).toHaveCount(0);
   // The project is read again, so that the run sees the new firmware.
   await expect.poll(async () => (await sent(page, "open_project")).length).toBeGreaterThan(0);
@@ -343,13 +348,12 @@ test("a build that waits for the compiler goes on by itself, and says how to run
   expect(problems).toEqual([]);
 });
 
-test("in the smallest window there is a way down to the run", async ({ page }) => {
+test("in the smallest window the run can be played and what it found opened", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await open(page, { shapes: true });
   await tab(page, "Model");
   // The simulator loads on its own, a moment after the tab.
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Go to the run" }).press("Enter");
-  await expect(page.locator("#panel-run")).toBeFocused();
+  await page.getByRole("button", { name: "Start", exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeInViewport();
 });

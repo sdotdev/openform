@@ -1,23 +1,33 @@
-import type { Project } from "@openform/contracts";
+import type { Project, Show } from "@openform/contracts";
 import { Button, Status, Vector } from "@openform/ui";
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpIcon,
+  BoxesIcon,
+  BoxIcon,
   CheckIcon,
+  CircleHelpIcon,
+  DownloadIcon,
   Layers,
+  MaximizeIcon,
   MinusIcon,
+  Move3dIcon,
   PlusIcon,
+  PrinterIcon,
+  RulerIcon,
 } from "lucide-react";
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
-import { exactOf } from "../cad/fit";
+import { exactOf, printable } from "../cad/fit";
+import { OpenIn } from "../cad/OpenIn";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
 import { useProject } from "../context";
 import { CrewContext } from "../crew";
+import { useShown } from "../features/shell/shown";
 import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
 import { useExplain } from "../learn/explain";
@@ -25,7 +35,7 @@ import { missingWords, targetsOf } from "../learn/targets";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
-import { cutText, LookSettings, PRESSED, Ways, WHOLE } from "./Looks";
+import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
@@ -63,17 +73,37 @@ const MOVES = [
   ["Zoom out", "-", MinusIcon],
 ] as const;
 
+/** Long enough to follow with the eye. */
+const MOVE_FRAMES = 40;
+
+/** Turns and zooms bit by bit, as a hand on the mouse would. */
+function moveCamera(view: View, show: Show, interrupted: () => boolean) {
+  const { fit, turn_degrees: turn = 0, tip_degrees: tip = 0, zoom = 0 } = show;
+  if (!fit && !turn && !tip && !zoom) return;
+  const frames = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : MOVE_FRAMES;
+  const radians = Math.PI / 180 / frames;
+  const step = (left: number) => {
+    if (interrupted()) return;
+    if (turn || tip) view.turn(turn * radians, tip * radians);
+    if (zoom) view.zoom(0.8 ** (zoom / frames));
+    if (left > 1) requestAnimationFrame(() => step(left - 1));
+  };
+  // Two frames on, when the pieces stand where this request put them.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (fit && !interrupted()) view.fit();
+      step(frames);
+    }),
+  );
+}
+
 const SETS = [
-  ["all", "Full assembly"],
-  ["printable", "Printable parts"],
+  ["all", "Full assembly", BoxIcon],
+  ["printable", "Printable parts", PrinterIcon],
 ] as const;
 
-/** A part that is made for this product: it has an exact shape, and it is no bought board or motor. */
-const printable = (project: Project, partId: string) =>
-  !project.parts.find((p) => p.id === partId)?.twin_model && exactOf(project, partId) !== undefined;
-
 interface Under {
-  name: "Check fit" | "Export";
+  name: "Run" | "Check fit" | "Export";
   /** Two pieces that were chosen in the list of what fits. */
   pair?: readonly string[] | undefined;
 }
@@ -82,7 +112,12 @@ interface Under {
 const changedPieces = (project: Project, { places, meshes }: NonNullable<FixState["preview"]>) =>
   project.instances.filter((i) => places[i.id] || meshes[i.part_id]).map((i) => i.id);
 
-export function View3d() {
+/** A control that floats on the model: flat until it is on. */
+const TOOL = "rounded-full aria-pressed:bg-muted aria-pressed:text-foreground aria-expanded:bg-muted";
+
+/** The model fills the tab. One thing at a time opens beside it: the run, a picked piece, how the pieces fit,
+ * or the files to write. `run` stays on the page while it is closed, so that what it knows is kept. */
+export function View3d({ run }: { run: (side: { open: boolean; toggle: () => void }) => ReactNode }) {
   const { store, state, project } = useTwin();
   const feed = useContext(CrewContext);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -135,7 +170,7 @@ export function View3d() {
   const meshes = useMeshes();
   const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
   // A change that somebody looks at before saying yes to it.
-  const { preview } = useFixes(store).state;
+  const { preview, looking: searching } = useFixes(store).state;
   // How a piece would move on what holds it, for as long as somebody tries that.
   const [tried, setTried] = useState<Places>();
   useEffect(() => {
@@ -193,9 +228,23 @@ export function View3d() {
   const [pickedId, setPicked] = usePicked(store);
   // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
   const [under, setUnder] = useKept<Under | undefined>("under the model", undefined);
+  const [turning, setTurning] = useState(false);
+  // Whether the run was opened over a piece that is still picked.
+  const [over, setOver] = useState(false);
+  const [listed, setListed] = useKept("list of pieces", false);
+  const runPanel = useRef<HTMLElement>(null);
+  // A search for a change can be asked for from the chat, and is shown in the run.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the start of a search opens it.
+  useEffect(() => {
+    if (!searching) return;
+    setUnder({ name: "Run" });
+    setOver(true);
+  }, [Boolean(searching)]);
   const pick = (id: string | undefined) => {
     setPicked(id);
-    if (id !== undefined) setUnder(undefined);
+    setOver(false);
+    // What the run found comes back when the piece is put down. The other two do not.
+    if (id !== undefined && under?.name !== "Run") setUnder(undefined);
   };
   // It may have been taken out of the project since.
   const picked = instances.find((i) => i.id === pickedId);
@@ -215,7 +264,7 @@ export function View3d() {
     setCut(view.section(way === "section" ? section : undefined));
   }, [view, way, section, spread, sizes, project, shapes, meshes, preview, only]);
   // A reset ends the run, and what was picked from it.
-  const run = state.frame !== undefined;
+  const ran = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
     () =>
@@ -224,10 +273,10 @@ export function View3d() {
         new Set(
           preview
             ? changedPieces(project, preview)
-            : [...(run ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
+            : [...(ran ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
         ),
       ),
-    [view, chosen, run, picked?.id, pair, shapes, meshes, preview, project, only],
+    [view, chosen, ran, picked?.id, pair, shapes, meshes, preview, project, only],
   );
 
   const [explain, setExplain] = useExplain(store);
@@ -255,6 +304,36 @@ export function View3d() {
     return true;
   };
 
+  // The run needs no picture, so it is played also where none can be drawn.
+  const runs = useShown(
+    "view3d",
+    true,
+    ({ run }, confirmed) => {
+      if (!run) return;
+      // What came of the agent's run is said beside the model.
+      setUnder({ name: "Run" });
+      setOver(true);
+      if (!store.forAgent(run, confirmed)) runs?.hold({ run });
+    },
+    "run",
+  );
+  const shown = useShown("view3d", view !== undefined, (show) => {
+    if (!view || !shown) return;
+    if (show.piece) pick(show.piece);
+    const { cut, explode } = show;
+    if (cut) {
+      const section = { across: cut.across, share: cut.at / 100, other: cut.other_side === true };
+      look((now) => ({ ...now, way: "section", section }));
+    } else if (explode !== undefined) {
+      look((now) => ({
+        ...now,
+        way: explode > 0 ? "apart" : "whole",
+        apart: explode > 0 ? explode / 100 : now.apart,
+      }));
+    }
+    moveCamera(view, show, shown.interrupted());
+  });
+
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const clashes = (preview || tried ? [] : (state.frame?.touches ?? []))
     .filter((t) => t.now)
@@ -281,254 +360,338 @@ export function View3d() {
   // A part can be written to a file before it has a place, and files that were written can be looked up.
   const filed = exportsOf(project).length > 0 || project.parts.some((p) => exactOf(project, p.id));
 
+  // Whether what the run found is what stands beside the model.
+  const running = under?.name === "Run" && (picked === undefined || over);
+  const open = (name: Under["name"]) => {
+    const closing = name === "Run" ? running : under?.name === name;
+    setOver(true);
+    // The problems can be read with a piece still lit. The other two are about other pieces.
+    if (name !== "Run") setPicked(undefined);
+    setUnder(closing ? undefined : { name });
+    // Only one thing is beside or over the model at a time.
+    if (!closing) setListed(false);
+    if (name === "Run" && !closing) requestAnimationFrame(() => runPanel.current?.focus({ preventScroll: true }));
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
-      {both && (
-        <fieldset className="flex w-fit gap-0.5 rounded-full bg-muted p-0.5">
-          <legend className="sr-only">Pieces shown</legend>
-          {SETS.map(([id, name]) => (
-            <Button
-              key={id}
-              size="sm"
-              variant="ghost"
-              className="rounded-full border border-transparent aria-pressed:border-border aria-pressed:bg-card"
-              aria-pressed={only === (id === "printable")}
-              onClick={() => chooseSet(id)}
-            >
-              {name}
-            </Button>
-          ))}
-        </fieldset>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Status tone="info">Simulation, not the real thing</Status>
-        <span className="text-muted-foreground">
-          {preview
-            ? `As it would be at the start. Not applied: ${preview.fix.text}`
-            : tried
-              ? "Only to see how it would move. Nothing is changed."
-              : state.frame
-                ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
-                : spread > 0
-                  ? "The pieces are moved apart to show them. This is not how they go together."
-                  : "Shown as designed. Nothing has run yet."}
-          {cut && ` ${cutText(cut)}`}
-        </span>
-      </div>
-      {/* With nothing to draw, the box is only as tall as its words, so that the
-          pieces and the run below stay in sight. */}
-      <div
-        data-empty={drawn === 0 || undefined}
-        className={`relative overflow-hidden rounded-md border bg-background ${drawn === 0 ? "min-h-12 shrink-0" : "h-[max(16rem,calc(100cqh-8rem))] shrink-0"}`}
-      >
-        <canvas
-          key={up}
-          ref={canvas}
-          tabIndex={0}
-          role="img"
-          aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom. Pick a piece in the list below.`}
-          className="absolute inset-0 size-full touch-none"
-          onKeyDown={(e) => {
-            if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
-          }}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
-          }}
-          onPointerUp={(e) => {
-            const from = pressed.current;
-            pressed.current = undefined;
-            if (!from) return;
-            const { left, top } = e.currentTarget.getBoundingClientRect();
-            pick(view?.at(e.clientX - left, e.clientY - top));
-          }}
-          onPointerCancel={() => {
-            pressed.current = undefined;
-          }}
-          onPointerMove={(e) => {
-            const from = pressed.current;
-            if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) pressed.current = undefined;
-            if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
-          }}
-          onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
-        />
+    <div className="@container h-full min-h-0">
+      <div className="grid h-full min-h-0 content-start gap-2 overflow-auto @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:grid-rows-[minmax(0,1fr)_auto] @2xl:overflow-hidden">
         <div
-          ref={labels}
-          aria-hidden="true"
-          className="view-labels pointer-events-none absolute inset-0 overflow-hidden"
-        />
-        <div
-          ref={arrows}
-          aria-hidden="true"
-          className="view-arrows pointer-events-none absolute inset-0 overflow-hidden"
-        />
-        {/* Gravity points down the screen, as the camera is always upright. */}
-        {drawn > 0 && (
-          <svg
+          data-show="model"
+          className="relative h-[24rem] overflow-hidden rounded-2xl bg-background @2xl:col-start-1 @2xl:row-start-1 @2xl:h-auto"
+        >
+          <canvas
+            key={up}
+            ref={canvas}
+            tabIndex={0}
+            role="img"
+            aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom. Pick a piece in the list of pieces.`}
+            className="absolute inset-0 size-full touch-none"
+            onKeyDown={(e) => {
+              if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
+            }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
+            }}
+            onPointerUp={(e) => {
+              const from = pressed.current;
+              pressed.current = undefined;
+              if (!from) return;
+              const { left, top } = e.currentTarget.getBoundingClientRect();
+              pick(view?.at(e.clientX - left, e.clientY - top));
+            }}
+            onPointerCancel={() => {
+              pressed.current = undefined;
+            }}
+            onPointerMove={(e) => {
+              const from = pressed.current;
+              if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) pressed.current = undefined;
+              if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
+            }}
+            onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
+          />
+          <div
+            ref={labels}
             aria-hidden="true"
-            viewBox="0 0 24 40"
-            className="pointer-events-none absolute right-2 bottom-2 h-10 w-6"
-          >
-            <Vector from={[6, 2]} to={[6, 32]} label="g" />
-          </svg>
-        )}
-        {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
-        <div className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
-          {sizes && (
-            <p className="rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground">
-              <span aria-hidden="true">
-                {drawn < project.instances.length && "Drawn pieces: "}
-                {sizes.match(/[\d.]+/g)?.join(" × ")} mm
+            className="view-labels pointer-events-none absolute inset-0 overflow-hidden"
+          />
+          <div
+            ref={arrows}
+            aria-hidden="true"
+            className="view-arrows pointer-events-none absolute inset-0 overflow-hidden"
+          />
+          {/* Gravity points down the screen, as the camera is always upright. */}
+          {drawn > 0 && (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 40"
+              className="pointer-events-none absolute right-2 bottom-2 h-10 w-6"
+            >
+              <Vector from={[6, 2]} to={[6, 32]} label="g" />
+            </svg>
+          )}
+          {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
+
+          <div className="pointer-events-none absolute top-2 right-2 left-2 flex flex-wrap items-start justify-between gap-2">
+            <div className="grid max-w-72 justify-items-start gap-1.5">
+              {both && (
+                <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
+                  <legend className="sr-only">Pieces shown</legend>
+                  {SETS.map(([id, name, Icon]) => (
+                    <Button
+                      key={id}
+                      size="sm"
+                      variant="ghost"
+                      className={TOOL}
+                      aria-pressed={only === (id === "printable")}
+                      onClick={() => chooseSet(id)}
+                    >
+                      <Icon aria-hidden />
+                      {name}
+                    </Button>
+                  ))}
+                </fieldset>
+              )}
+              <Status tone="info">Simulation, not the real thing</Status>
+              <span className="text-xs text-muted-foreground">
+                {preview
+                  ? `As it would be at the start. Not applied: ${preview.fix.text}`
+                  : tried
+                    ? "Only to see how it would move. Nothing is changed."
+                    : state.frame
+                      ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
+                      : spread > 0
+                        ? "The pieces are moved apart to show them. This is not how they go together."
+                        : "Shown as designed. Nothing has run yet."}
+                {cut && ` ${cutText(cut)}`}
               </span>
-              <span className="sr-only">
-                {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
-              </span>
+              {/* The picture draws these sizes on the product, so here they are only for who cannot see it. */}
+              {sizes && (
+                <p className="sr-only">
+                  {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
+                </p>
+              )}
+              {/* Named in words too, so that the tint is not the only sign. */}
+              <div role="status" className="grid justify-items-start gap-1">
+                {clashes.map((text) => (
+                  <Status key={text} tone="clash">
+                    {text}
+                  </Status>
+                ))}
+              </div>
+            </div>
+            <div className="ml-auto grid justify-items-end gap-1.5">
+              <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
+                {project.instances.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={TOOL}
+                    aria-expanded={listed}
+                    onClick={() => setListed(!listed)}
+                  >
+                    <BoxesIcon aria-hidden />
+                    Pieces
+                    <span className="text-muted-foreground">{instances.length}</span>
+                  </Button>
+                )}
+                {/* These work with the shapes themselves, so they need no picture. */}
+                {(
+                  [
+                    ["Check fit", RulerIcon],
+                    ["Export", DownloadIcon],
+                  ] as const
+                )
+                  .filter(([name]) => drawn > 0 || (name === "Export" && filed))
+                  .map(([name, Icon]) => (
+                    <Button
+                      key={name}
+                      variant="ghost"
+                      size="sm"
+                      className={TOOL}
+                      aria-expanded={under?.name === name}
+                      onClick={() => open(name)}
+                    >
+                      <Icon aria-hidden />
+                      {name}
+                    </Button>
+                  ))}
+                {project.instances.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={TOOL}
+                    aria-pressed={explain}
+                    onClick={() => setExplain(!explain)}
+                  >
+                    {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
+                    Explain
+                  </Button>
+                )}
+                <OpenIn />
+              </div>
+              {project.instances.length > 0 && (
+                <div hidden={!listed} className="pointer-events-auto w-44 rounded-2xl bg-card p-1">
+                  {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
+                  <ul aria-label="Pieces" className="max-h-[50cqh] overflow-auto" tabIndex={0}>
+                    {instances.map((i) => {
+                      const what = !shaped(i.part_id)
+                        ? (state.unread[i.part_id] ?? "no 3D shape yet")
+                        : i.place.state !== "known"
+                          ? "not placed yet"
+                          : failed || lost
+                            ? "placed"
+                            : "drawn";
+                      const unchecked = unsure.has(i.id);
+                      return (
+                        <li key={i.id} className="px-1">
+                          <button
+                            type="button"
+                            aria-pressed={i.id === picked?.id}
+                            // A piece that is not in the picture is greyed, and why is said to who points at it.
+                            title={what === "drawn" ? undefined : what}
+                            className={`min-h-6 w-full cursor-pointer truncate rounded-sm px-2 text-left underline-offset-4 hover:underline aria-pressed:bg-status-info-soft aria-pressed:font-medium aria-pressed:text-status-info ${what === "drawn" ? "" : "text-muted-foreground"}`}
+                            onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
+                          >
+                            {i.name}
+                          </button>
+                          {/* A file that could not be read is the one reason that is also shown. */}
+                          <span
+                            className={state.unread[i.part_id] ? "block px-2 text-xs text-muted-foreground" : "sr-only"}
+                          >
+                            {what}
+                            {unchecked && ", contact not checked"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {(failed || lost || drawn === 0) && (
+            <p className="pointer-events-none absolute inset-0 m-auto h-fit max-w-md p-3 text-center text-muted-foreground">
+              {failed
+                ? "This computer cannot draw the 3D view. The pieces are in the list."
+                : lost
+                  ? "The computer took the graphics away. The view is drawn again when they are back."
+                  : "Nothing to draw: no placed piece has a 3D shape yet. Open a CAD file or make a part in Parts."}
             </p>
           )}
-          {/* Named in words too, so that the tint is not the only sign. */}
-          <div role="status" className="grid justify-items-start gap-1">
-            {clashes.map((text) => (
-              <Status key={text} tone="clash">
-                {text}
-              </Status>
-            ))}
-          </div>
-        </div>
-        {!failed && drawn > 0 && (
-          <Button
-            variant={looking.way === "apart" ? "default" : "secondary"}
-            size="sm"
-            className="absolute top-2 right-2"
-            aria-pressed={looking.way === "apart"}
-            onClick={() => look({ ...looking, way: looking.way === "apart" ? "whole" : "apart" })}
-          >
-            <Layers aria-hidden />
-            Explode
-          </Button>
-        )}
-        {(failed || lost || drawn === 0) && (
-          <p className="pointer-events-none relative p-3 text-muted-foreground">
-            {failed
-              ? "This computer cannot draw the 3D view. The pieces are listed below."
-              : lost
-                ? "The computer took the graphics away. The view is drawn again when they are back."
-                : "Nothing to draw: no placed piece has a 3D shape yet. They are listed below. Open a CAD file or make a part in Parts."}
-          </p>
-        )}
-        {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
-        <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        {!failed && drawn > 0 && (
-          <fieldset className="flex flex-wrap items-center gap-1">
-            <legend className="sr-only">Move the 3D view</legend>
-            {MOVES.map(([name, key, Icon]) => (
-              <Button
-                key={key}
-                variant="ghost"
-                size="icon-sm"
-                aria-label={name}
-                title={name}
-                onClick={() => press(key)}
-              >
-                <Icon aria-hidden />
-              </Button>
-            ))}
-            <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
-              Show all
-            </Button>
-            <Ways looking={looking} change={look} />
-          </fieldset>
-        )}
-        {/* These work with the shapes themselves, so they need no picture. */}
-        {(["Check fit", "Export"] as const)
-          .filter((name) => drawn > 0 || (name === "Export" && filed))
-          .map((name) => (
-            <Button
-              key={name}
-              variant="outline"
-              size="sm"
-              aria-expanded={under?.name === name}
-              onClick={() => {
-                setPicked(undefined);
-                setUnder(under?.name === name ? undefined : { name });
-              }}
-            >
-              {name}
-            </Button>
-          ))}
-        {project.instances.length > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className={PRESSED}
-            aria-pressed={explain}
-            onClick={() => setExplain(!explain)}
-          >
-            {explain && <CheckIcon aria-hidden />}
-            Explain
-          </Button>
-        )}
-      </div>
-      {explain && !picked && !under && (
-        <p className="text-muted-foreground">
-          Pick a piece in the picture or the list. openform says what it does here and points at it.
-        </p>
-      )}
-      {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
-      <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
-        {instances.map((i) => (
-          <li key={i.id} className="flex justify-between gap-3">
-            <button
-              type="button"
-              aria-pressed={i.id === picked?.id}
-              className="min-h-6 cursor-pointer rounded-sm px-1 text-left underline-offset-4 hover:underline aria-pressed:bg-status-info-soft aria-pressed:font-medium aria-pressed:text-status-info"
-              onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
-            >
-              {i.name}
-            </button>
-            <span className="text-muted-foreground">
-              {!shaped(i.part_id)
-                ? (state.unread[i.part_id] ?? "no 3D shape yet")
-                : i.place.state !== "known"
-                  ? "not placed yet"
-                  : failed || lost
-                    ? "placed"
-                    : "drawn"}
-              {unsure.has(i.id) && ", contact not checked"}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {under && (
-        <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-          {under.name === "Export" ? (
-            <ExportPanel close={() => setUnder(undefined)} />
-          ) : (
-            <FitPanel
-              shown={pair}
-              show={(pair) => setUnder({ name: "Check fit", pair })}
-              close={() => setUnder(undefined)}
-            />
-          )}
-        </Suspense>
-      )}
-      {picked && (
-        <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
-          <Picked key={picked.id} piece={picked} meshes={meshes} show={setTried} close={() => pick(undefined)}>
-            {explain && (
-              <Explanation
-                project={project}
-                piece={picked}
-                shaped={shaped(picked.part_id)}
-                frame={state.frame}
-                arrows={missingWords(targets, missing, way === "section")}
-              />
+
+          <div className="pointer-events-none absolute right-12 bottom-2 left-2 grid justify-items-center gap-1.5">
+            {explain && !picked && (!under || under.name === "Run") && (
+              <p className="rounded-full bg-card px-3 py-1 text-xs text-muted-foreground">
+                Pick a piece in the picture or the list. openform says what it does here and points at it.
+              </p>
             )}
-          </Picked>
-        </Suspense>
-      )}
+            {!failed && drawn > 0 && looking.way !== "whole" && (
+              <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-card p-2">
+                <LookSettings looking={looking} change={look} cut={cut} running={moved} />
+              </div>
+            )}
+          </div>
+          {!failed && drawn > 0 && (
+            <div className="pointer-events-none absolute right-2 bottom-14 flex items-end gap-1.5">
+              {turning && (
+                <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-1">
+                  <legend className="sr-only">Move the 3D view</legend>
+                  {MOVES.map(([name, key, Icon]) => (
+                    <Button
+                      key={key}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={name}
+                      title={name}
+                      onClick={() => press(key)}
+                    >
+                      <Icon aria-hidden />
+                    </Button>
+                  ))}
+                </fieldset>
+              )}
+              <div className="pointer-events-auto grid gap-0.5 rounded-full bg-card p-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={TOOL}
+                  aria-label="Turn and zoom"
+                  title="Turn and zoom"
+                  aria-expanded={turning}
+                  onClick={() => setTurning(!turning)}
+                >
+                  <Move3dIcon aria-hidden />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={TOOL}
+                  aria-label="Show all"
+                  title="Show all"
+                  onClick={() => view?.fit()}
+                >
+                  <MaximizeIcon aria-hidden />
+                </Button>
+                <Ways looking={looking} change={look} />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={TOOL}
+                  aria-label="Explode"
+                  title="Explode"
+                  aria-pressed={looking.way === "apart"}
+                  onClick={() => look({ ...looking, way: looking.way === "apart" ? "whole" : "apart" })}
+                >
+                  <Layers aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )}
+          {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
+          <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
+        </div>
+
+        {/* Its children take their own places in the grid. */}
+        <section id="panel-run" ref={runPanel} tabIndex={-1} aria-label="Run" className="contents">
+          {run({ open: running, toggle: () => open("Run") })}
+        </section>
+        <div
+          hidden={running || (picked === undefined && under === undefined)}
+          className="flex min-h-0 flex-col gap-3 rounded-2xl bg-card p-3 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:w-72 @2xl:overflow-auto"
+        >
+          {under && under.name !== "Run" && (
+            <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+              {under.name === "Export" ? (
+                <ExportPanel close={() => setUnder(undefined)} />
+              ) : (
+                <FitPanel
+                  shown={pair}
+                  show={(pair) => setUnder({ name: "Check fit", pair })}
+                  close={() => setUnder(undefined)}
+                />
+              )}
+            </Suspense>
+          )}
+          {picked && !running && (
+            <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
+              <Picked key={picked.id} piece={picked} meshes={meshes} show={setTried} close={() => pick(undefined)}>
+                {explain && (
+                  <Explanation
+                    project={project}
+                    piece={picked}
+                    shaped={shaped(picked.part_id)}
+                    frame={state.frame}
+                    arrows={missingWords(targets, missing, way === "section")}
+                  />
+                )}
+              </Picked>
+            </Suspense>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

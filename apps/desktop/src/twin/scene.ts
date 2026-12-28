@@ -707,5 +707,9 @@ export class View {
     for (const material of this.#colours.values()) material.dispose();
     this.#renderer.dispose();
     this.#renderer.forceContextLoss();
+    // WebKit frees a canvas long after it is gone. Until then an empty one holds no picture.
+    const canvas = this.#renderer.domElement;
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }

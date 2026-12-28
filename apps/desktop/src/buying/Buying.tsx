@@ -1,9 +1,10 @@
 // What to buy for this product and what it comes to. The sum is the core's. It
 // has no frame of its own.
 
-import type { BuyingItem, BuyingList, Buying as Found, Offer, TallyLine, Tax } from "@openform/contracts";
+import type { BuyingItem, BuyingList, Buying as Found, Offer, Part, TallyLine, Tax } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
 import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
+import { PartPicture } from "../cad/PartPicture";
 import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
 import { openOffer, send } from "../transport";
@@ -124,7 +125,7 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
       for (const name of ["currency", "country", "units"]) kept.delete(`buy:${name}:${saved}`);
     });
   };
-  return (
+  const form = (
     <form aria-label="Currency, country and number" onSubmit={submit} className="flex flex-wrap items-start gap-2">
       <Field label="Currency" value={currency} onChange={setCurrency} hint="Three letters, such as GBP" width="w-40" />
       <Field label="Country" value={country} onChange={setCountry} hint="Two letters, such as GB" width="w-36" />
@@ -138,6 +139,17 @@ function Settings({ list, save, locked }: { list: BuyingList | undefined; save: 
         </p>
       )}
     </form>
+  );
+  if (!list) return form;
+  return (
+    <details>
+      <summary className="cursor-pointer text-muted-foreground">
+        {[list.currency, list.country, `${list.units} ${list.units === 1 ? "product" : "products"}`]
+          .filter(Boolean)
+          .join(" · ")}
+      </summary>
+      <div className="pt-2">{form}</div>
+    </details>
   );
 }
 
@@ -335,6 +347,7 @@ function costText(line: TallyLine) {
 
 function Line({
   line,
+  part,
   item,
   list,
   old,
@@ -346,6 +359,7 @@ function Line({
   read,
 }: {
   line: TallyLine;
+  part: Part | undefined;
   item: BuyingItem | undefined;
   list: BuyingList;
   old: string[];
@@ -360,6 +374,9 @@ function Line({
   const key = line.part ?? line.item ?? "";
   const [filament, setFilament] = useKept(`buy:filament:${key}`, "");
   const [open, setOpen] = useKept(`buy:open:${key}`, false);
+  // An offer that waits for the user to take it, or not, is not folded away.
+  const waits = item?.offers.some((o) => o.brought_by.who !== "user" && item.chosen !== o.id) ?? false;
+  const [shown, setShown] = useKept<boolean | undefined>(`buy:line:${key}`, undefined);
   const [wrong, setWrong] = useState("");
   const supply = item?.supply.by ?? "bought";
   const supplyId = useId();
@@ -374,142 +391,162 @@ function Line({
   const picked = line.cost.from === "offer" ? line.cost.offer : undefined;
   const shopOf = (id: string) => item?.offers.find((o) => o.id === id)?.shop;
   return (
-    <li className="py-3">
-      <p className="flex flex-wrap justify-between gap-x-3">
-        <span className="font-medium">
-          {line.name} <span className="text-muted-foreground">× {line.needed}</span>
-        </span>
-        <span className="tabular-nums">{costText(line)}</span>
-      </p>
-      {line.cost.from === "unknown" && <p className="text-muted-foreground">{line.cost.reason}</p>}
-      {line.cheaper && (
-        <p>
-          {shopOf(line.cheaper.offer)} would be {moneyText(line.cheaper.saves)} cheaper for this, before delivery.
-          openform keeps to fewer shops unless you take it.
-        </p>
-      )}
-      <ul className="mt-1 flex flex-col gap-2">
-        {item?.offers.map((o) => (
-          <li key={o.id} className="rounded-lg border p-2">
+    <li className="py-2">
+      <details data-line open={shown ?? waits} onToggle={(e) => setShown(e.currentTarget.open)}>
+        <summary className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-1 hover:bg-accent">
+          <span className="self-center">
+            <PartPicture part={part} />
+          </span>
+          <span className="min-w-0 flex-1 self-center break-words font-medium">
+            {line.name} <span className="text-muted-foreground">× {line.needed}</span>
+          </span>
+          {item?.offers.some((o) => old.includes(o.id)) && (
+            <span className="text-xs text-status-warn">may have changed</span>
+          )}
+          <span className="tabular-nums">{costText(line)}</span>
+        </summary>
+        <div className="pt-2 pl-1">
+          {line.cost.from === "unknown" && <p className="text-muted-foreground">{line.cost.reason}</p>}
+          {line.cheaper && (
             <p>
-              <strong>{o.shop}</strong>: {moneyText(o.price)} for {o.pack}
-              {o.min_packs > 1 && `, at least ${o.min_packs} packs`}
-              {o.delivery !== undefined && `, delivery ${moneyText({ ...o.price, millionths: o.delivery })}`}
-              {o.id === picked && line.cost.from === "offer" && (
-                <strong>
-                  {" "}
-                  · counted: {line.cost.packs} {line.cost.packs === 1 ? "pack" : "packs"}, {line.cost.pieces} pieces
-                </strong>
-              )}
+              {shopOf(line.cheaper.offer)} would be {moneyText(line.cheaper.saves)} cheaper for this, before delivery.
+              openform keeps to fewer shops unless you take it.
             </p>
-            <p className="text-muted-foreground">
-              {mine.has(o.id) ? "You added this" : broughtBy(o)}. Seen {o.seen}
-              {old.includes(o.id) && <strong className="text-status-warn">, may have changed</strong>}.
-              {o.country && ` For ${o.country}.`}
-              {o.tax === "not_included" && " Tax comes on top."}
-              {(o.maker || o.part_number) && ` ${[o.maker, o.part_number].filter(Boolean).join(" ")}.`}
-            </p>
-            {o.differs && <p>Only similar: {o.differs}</p>}
-            {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
-            <Link to={o.link} offer={o.id} read={read} />
-            {/* A proposal is taken first, so that changing it cannot be what takes it. */}
-            {(o.brought_by.who === "user" || item.chosen === o.id) && (
-              <SeenAgain
-                // Made anew when another program changes what it starts from.
-                key={`${o.seen}:${o.price.millionths}:${o.delivery ?? ""}`}
-                old={o}
-                locked={locked}
-                put={(made) =>
-                  edit((i) => ({ ...i, offers: i.offers.map((other) => (other.id === made.id ? made : other)) }))
-                }
-              />
-            )}
-            <div className="flex flex-wrap gap-2">
-              {item.chosen === o.id ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={locked}
-                  onClick={() => void edit((i) => take(i, undefined))}
-                >
-                  Stop taking this one
-                </Button>
-              ) : (
-                <Button variant="outline" size="sm" disabled={locked} onClick={() => void edit((i) => take(i, o.id))}>
-                  {/* The counted one is taken already, until another becomes cheaper. */}
-                  {o.id === picked && line.cost.from === "offer" ? "Always count this one" : "Take this one"}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
+          )}
+          <ul className="mt-1 flex flex-col gap-2">
+            {item?.offers.map((o) => (
+              <li key={o.id} className="rounded-2xl bg-muted/50 p-3">
+                <p>
+                  <strong>{o.shop}</strong>: {moneyText(o.price)} for {o.pack}
+                  {o.min_packs > 1 && `, at least ${o.min_packs} packs`}
+                  {o.delivery !== undefined && `, delivery ${moneyText({ ...o.price, millionths: o.delivery })}`}
+                  {o.id === picked && line.cost.from === "offer" && (
+                    <strong>
+                      {" "}
+                      · counted: {line.cost.packs} {line.cost.packs === 1 ? "pack" : "packs"}, {line.cost.pieces} pieces
+                    </strong>
+                  )}
+                </p>
+                <p className="text-muted-foreground">
+                  {mine.has(o.id) ? "You added this" : broughtBy(o)}. Seen {o.seen}
+                  {old.includes(o.id) && <strong className="text-status-warn">, may have changed</strong>}.
+                  {o.country && ` For ${o.country}.`}
+                  {o.tax === "not_included" && " Tax comes on top."}
+                  {(o.maker || o.part_number) && ` ${[o.maker, o.part_number].filter(Boolean).join(" ")}.`}
+                </p>
+                {o.differs && <p>Only similar: {o.differs}</p>}
+                {elsewhere.includes(o.id) && <p>This price is for another country than yours.</p>}
+                <Link to={o.link} offer={o.id} read={read} />
+                {/* A proposal is taken first, so that changing it cannot be what takes it. */}
+                {(o.brought_by.who === "user" || item.chosen === o.id) && (
+                  <SeenAgain
+                    // Made anew when another program changes what it starts from.
+                    key={`${o.seen}:${o.price.millionths}:${o.delivery ?? ""}`}
+                    old={o}
+                    locked={locked}
+                    put={(made) =>
+                      edit((i) => ({ ...i, offers: i.offers.map((other) => (other.id === made.id ? made : other)) }))
+                    }
+                  />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {item.chosen === o.id ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={locked}
+                      onClick={() => void edit((i) => take(i, undefined))}
+                    >
+                      Stop taking this one
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={locked}
+                      onClick={() => void edit((i) => take(i, o.id))}
+                    >
+                      {/* The counted one is taken already, until another becomes cheaper. */}
+                      {o.id === picked && line.cost.from === "offer" ? "Always count this one" : "Take this one"}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={locked}
+                    onClick={() => void edit((i) => withoutOffer(i, o.id))}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={supplyId}>How you get it</Label>
+              <select
+                id={supplyId}
+                aria-label={`How you get ${line.name}`}
+                className="h-8 rounded-lg border border-input bg-background px-2"
+                value={supply}
                 disabled={locked}
-                onClick={() => void edit((i) => withoutOffer(i, o.id))}
+                onChange={(e) => {
+                  const by = e.target.value as "bought" | "have" | "printed";
+                  void edit((i) => ({ ...i, supply: { by } }));
+                }}
               >
-                Remove
-              </Button>
+                <option value="bought">Buy it</option>
+                <option value="have">I have it</option>
+                {line.part && <option value="printed">Print it</option>}
+              </select>
             </div>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-2 flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={supplyId}>How you get it</Label>
-          <select
-            id={supplyId}
-            aria-label={`How you get ${line.name}`}
-            className="h-8 rounded-lg border border-input bg-background px-2"
-            value={supply}
-            disabled={locked}
-            onChange={(e) => {
-              const by = e.target.value as "bought" | "have" | "printed";
-              void edit((i) => ({ ...i, supply: { by } }));
-            }}
-          >
-            <option value="bought">Buy it</option>
-            <option value="have">I have it</option>
-            {line.part && <option value="printed">Print it</option>}
-          </select>
+            {item?.supply.by === "printed" && (
+              <form
+                className="flex items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const amount = millionths(filament);
+                  if (amount === undefined) return setWrong("Write the price like 20 or 19.50.");
+                  setWrong("");
+                  void edit((i) => ({
+                    ...i,
+                    supply: { by: "printed", per_kg: { millionths: amount, currency: list.currency } },
+                  }));
+                }}
+              >
+                <Field
+                  label={`Filament, ${list.currency} for 1 kg`}
+                  value={filament}
+                  onChange={setFilament}
+                  width="w-44"
+                />
+                <Button type="submit" variant="outline" disabled={locked}>
+                  Use this price
+                </Button>
+              </form>
+            )}
+          </div>
+          {item?.supply.by === "printed" && item.supply.per_kg && (
+            <p className="text-muted-foreground">Filament at {moneyText(item.supply.per_kg)} a kilogram.</p>
+          )}
+          {wrong && <p role="alert">{wrong}</p>}
+          {supply === "bought" && (
+            <details className="mt-1" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+              <summary className="cursor-pointer">Add a price for {line.name}</summary>
+              <AddOffer
+                line={key}
+                currency={list.currency}
+                locked={locked}
+                add={(o) => {
+                  added(o.id);
+                  return edit((i) => ({ ...i, offers: [...i.offers, o] }));
+                }}
+              />
+            </details>
+          )}
         </div>
-        {item?.supply.by === "printed" && (
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const amount = millionths(filament);
-              if (amount === undefined) return setWrong("Write the price like 20 or 19.50.");
-              setWrong("");
-              void edit((i) => ({
-                ...i,
-                supply: { by: "printed", per_kg: { millionths: amount, currency: list.currency } },
-              }));
-            }}
-          >
-            <Field label={`Filament, ${list.currency} for 1 kg`} value={filament} onChange={setFilament} width="w-44" />
-            <Button type="submit" variant="outline" disabled={locked}>
-              Use this price
-            </Button>
-          </form>
-        )}
-      </div>
-      {item?.supply.by === "printed" && item.supply.per_kg && (
-        <p className="text-muted-foreground">Filament at {moneyText(item.supply.per_kg)} a kilogram.</p>
-      )}
-      {wrong && <p role="alert">{wrong}</p>}
-      {supply === "bought" && (
-        <details className="mt-1" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-          <summary className="cursor-pointer">Add a price for {line.name}</summary>
-          <AddOffer
-            line={key}
-            currency={list.currency}
-            locked={locked}
-            add={(o) => {
-              added(o.id);
-              return edit((i) => ({ ...i, offers: [...i.offers, o] }));
-            }}
-          />
-        </details>
-      )}
+      </details>
     </li>
   );
 }
@@ -531,31 +568,29 @@ function AddItem({ list, save, locked }: { list: BuyingList; save: Save; locked:
     void save({ ...list, items: [...list.items, item] }).then((saved) => saved && setName(""));
   };
   return (
-    <form aria-label="Add something to buy" onSubmit={submit} className="flex flex-wrap items-end gap-2">
-      <Field label="Something else, such as screws" value={name} onChange={setName} width="w-64" />
-      <Field label="For one product" value={each} onChange={setEach} />
-      <Button type="submit" variant="outline" disabled={locked}>
-        Add to the list
-      </Button>
-    </form>
+    <details>
+      <summary className="cursor-pointer text-muted-foreground">Add something else, such as screws</summary>
+      <form aria-label="Add something to buy" onSubmit={submit} className="flex flex-wrap items-end gap-2 pt-2">
+        <Field label="What it is" value={name} onChange={setName} width="w-64" />
+        <Field label="For one product" value={each} onChange={setEach} />
+        <Button type="submit" variant="outline" disabled={locked}>
+          Add to the list
+        </Button>
+      </form>
+    </details>
   );
 }
 
 function Total({ found, list }: { found: Found; list: BuyingList }): ReactNode {
   const { totals, unpriced, gone } = found.tally;
   return (
-    <section aria-label="Total" className="rounded-lg border p-3">
+    <section aria-label="Total" className="rounded-2xl bg-muted/50 p-4">
       {totals.length === 0 && <p>Nothing is priced yet.</p>}
       {totals.map((total) => (
-        <div key={total.money.currency}>
-          <p className="text-lg font-medium tabular-nums">
-            {total.at_least ? "At least " : ""}
-            {moneyText(total.money)}
-          </p>
-          {total.delivery_unknown.length > 0 && <p>Delivery is not known for {total.delivery_unknown.join(", ")}.</p>}
-          {total.tax_on_top && <p>Tax comes on top of some of these prices.</p>}
-          {total.tax_unknown && <p>For some prices nobody knows whether tax is in them.</p>}
-        </div>
+        <p key={total.money.currency} className="text-2xl font-medium tabular-nums">
+          {total.at_least ? "At least " : ""}
+          {moneyText(total.money)}
+        </p>
       ))}
       {unpriced > 0 && (
         <p>
@@ -564,9 +599,24 @@ function Total({ found, list }: { found: Found; list: BuyingList }): ReactNode {
       )}
       {gone.length > 0 && <p>Not counted, because the part is gone: {gone.join(", ")}.</p>}
       <p className="text-muted-foreground">
-        For {list.units} {list.units === 1 ? "product" : "products"}. These prices were seen on a page by whoever added
-        them. openform has not checked them, and buys nothing.
+        For {list.units} {list.units === 1 ? "product" : "products"}. openform has not checked these prices, and buys
+        nothing.
       </p>
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">About this total</summary>
+        <div className="text-muted-foreground">
+          {totals.map((total) => (
+            <div key={total.money.currency}>
+              {total.delivery_unknown.length > 0 && (
+                <p>Delivery is not known for {total.delivery_unknown.join(", ")}.</p>
+              )}
+              {total.tax_on_top && <p>Tax comes on top of some of these prices.</p>}
+              {total.tax_unknown && <p>For some prices nobody knows whether tax is in them.</p>}
+            </div>
+          ))}
+          <p>These prices were seen on a page by whoever added them.</p>
+        </div>
+      </details>
     </section>
   );
 }
@@ -579,7 +629,7 @@ export function Buying() {
   const locked = readOnly || saving;
   const list = found?.list;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex max-w-2xl flex-col gap-3">
       {problem && (
         <div role="alert" className="rounded-lg border-2 border-status-warn p-3">
           <p>{problem}</p>
@@ -590,18 +640,19 @@ export function Buying() {
       )}
       {found && (
         <>
+          {list && <Total found={found} list={list} />}
           <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
           {list && <Look projectId={opened.project.manifest.id} locked={locked} read={read} />}
           {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}
           {list && (
             <>
-              <Total found={found} list={list} />
               <ul className="divide-y">
                 {found.tally.lines.map((line) => (
                   <Line
                     read={read}
                     key={line.item ?? line.part}
                     line={line}
+                    part={opened.project.parts.find((p) => p.id === line.part)}
                     item={list.items.find((i) => i.id === line.item)}
                     list={list}
                     old={found.tally.old}
