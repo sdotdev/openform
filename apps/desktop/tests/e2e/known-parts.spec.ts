@@ -17,7 +17,7 @@ async function open(page: Page, core: Core = {}) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Macropad");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/macropad");
-  await page.getByRole("button", { name: "Start making", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   await tab(page, "Parts");
   return problems;

@@ -222,6 +222,9 @@ export function Plan({
   };
   const add = async () => {
     if (!cad) return;
+    // It can have been added by a card that is gone, such as when another session was looked at meanwhile.
+    const already = readAdded(key);
+    if (already) return setAdded(already);
     setBusy(true);
     setProblem(undefined);
     let wrote = false;

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, onDisk } from "../page.mjs";
+import { button, createProject, onDisk, tab } from "../page.mjs";
 
 const parts = () => $("#panel-parts");
 const shows = (text, seconds = 90) =>
@@ -74,7 +74,7 @@ describe("a part from a build123d script", () => {
 
   it("is made in the web view that the app has, and follows its sizes", async () => {
     folder = await createProject("Bracket");
-    await $('[role="tab"][aria-label="Parts"]').click();
+    await tab("Parts");
     const before = memory();
     const start = Date.now();
     await button("Make a part from a Python script").click();

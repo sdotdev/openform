@@ -3,7 +3,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, onDisk, openProject } from "../page.mjs";
+import { button, onDisk, openProject, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -47,7 +47,7 @@ describe("learning mode", () => {
     for (const from of ["v3", "v3-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
   });
 
   it("points at the piece that is picked, and says what it does", async () => {

@@ -1,4 +1,4 @@
-import { button, createProject, ready } from "../page.mjs";
+import { createProject, ready } from "../page.mjs";
 import { matchesScreen } from "../screen.mjs";
 
 describe("the screens", () => {
@@ -28,7 +28,7 @@ describe("the screens", () => {
 
   it("new project", async () => {
     await createProject("Flag arm");
-    await expect(button("Close project")).toBeDisplayed();
+    await expect($('button[aria-label="Close project"]')).toBeDisplayed();
     // The chat is loaded after the project, and takes longer on some computers.
     await $("p*=No session yet").waitForDisplayed();
     // The chat's corner changes with each step of the agent work, and the browser

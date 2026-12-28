@@ -1,0 +1,79 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { connection } from "./fake-connections";
+import { fakeCore } from "./fake-core";
+
+const own = { asks_who_pays: false };
+
+async function open(page: Page, list: ReturnType<typeof connection>[]) {
+  await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
+  await fakeCore(page, { firstRun: true });
+  await page.goto("/");
+}
+
+test("the first start asks who helps, once, and a session starts with that one", async ({ page }) => {
+  await open(page, [connection({ facts: own }), connection({ provider: "opencode", title: "OpenCode", facts: own })]);
+  await expect(page.getByRole("heading", { name: "Pick who helps you make things" })).toBeFocused();
+  await page.getByRole("button", { name: /^OpenCode/ }).click();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connect-ai.png` });
+  await page.getByRole("button", { name: "Continue with OpenCode" }).click();
+  await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("openform.provider"))).toBe("opencode");
+});
+
+test("who pays is never chosen for the user, and the screen can be passed", async ({ page }) => {
+  await open(page, [connection()]);
+  await page.getByRole("button", { name: "Set up Codex" }).click();
+  await expect(page.getByRole("dialog")).toContainText("AI connections");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Look around first, without an AI" }).click();
+  await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();
+});
+
+test("while the programs are looked for it says so, and can be passed", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { openformConnections: { list: [], app: [], hang: true } }));
+  await fakeCore(page, { firstRun: true });
+  await page.goto("/");
+  await expect(page.getByText("Looking for your AI programs…")).toBeVisible();
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("textbox", { name: "What do you want to make?" })).toBeVisible();
+});
+
+test("with no program on the computer, the start screen comes at once", async ({ page }) => {
+  await open(page, [connection({ state: "not_installed" })]);
+  await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();
+});
+
+test("with no program yet, openform offers to get one, and the press is the yes", async ({ page }) => {
+  const codex = { id: "codex", name: "Codex", version: "1.2.3", licence: "Apache-2.0", state: "absent" };
+  const engine = {
+    ...codex,
+    programs: [{ name: "Codex", version: "1.2.3", sha256: "a" }],
+    hosts: ["registry.npmjs.org"],
+    source: "https://example.org/codex",
+    downloadBytes: 173_000_000,
+    installedBytes: 496_000_000,
+  };
+  await page.addInitScript((list) => Object.assign(window, { openformEngines: { list, done: [] } }), [engine]);
+  await open(page, [connection({ state: "not_installed", gets: ["codex"] })]);
+  await expect(page.getByText("openform can get the ones that are not on your computer yet.")).toBeVisible();
+  // All that the download's question would show stands beside the button.
+  const screen = page.locator("main");
+  for (const words of ["Codex 1.2.3", "173 MB", "496 MB", "Apache-2.0", "npmjs.org"])
+    await expect(screen).toContainText(words);
+  await expect(page.getByRole("button", { name: /^Continue/ })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connect-ai-get.png` });
+  expect(await page.evaluate(() => window.openformEngines?.done)).toEqual([]);
+  await page.getByRole("button", { name: "Get Codex" }).press("Enter");
+  expect(await page.evaluate(() => window.openformEngines?.done)).toEqual(["install codex"]);
+
+  await page.evaluate(() => {
+    const w = window as unknown as { openformConnections: { list: object[] } };
+    Object.assign(w.openformConnections.list[0] as object, { state: "not_checked", gets: [] });
+    window.openformEngines?.change?.("codex", { state: "installed" });
+  });
+  // Who pays is still the user's to say.
+  await expect(page.getByRole("button", { name: "Set up Codex" })).toBeVisible();
+});

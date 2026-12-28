@@ -1,9 +1,9 @@
-import { brief, button, changeOnDisk, createProject, onDisk, openProject } from "../page.mjs";
+import { brief, changeOnDisk, closeProject, createProject, onDisk, openProject } from "../page.mjs";
 
 describe("a project made by a newer openform", () => {
   it("opens read only, says why, and changes nothing", async () => {
     const folder = await createProject("From later");
-    await button("Close project").click();
+    await closeProject();
     const manifest = JSON.stringify({ ...JSON.parse(onDisk(folder, "openform.json")), surprise: 1 }, null, 2);
     changeOnDisk(folder, manifest, "openform.json");
 

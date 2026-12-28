@@ -7,7 +7,7 @@ const LEAST = 24;
 const MOST = 55;
 const within = (share: number) => Math.min(MOST, Math.max(LEAST, share));
 
-const FIRST = 36;
+const FIRST = 30;
 const remembered = () => within(Number(read(CHAT_WIDTH)) || FIRST);
 
 const wide = () => matchMedia("(min-width: 40rem)");
