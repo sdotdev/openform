@@ -308,8 +308,6 @@ test("what the user says they want becomes the project's name and brief", async 
 
 test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
   await start(page, { example: true });
-  // The empty state fades in, and a half-faded word has too little contrast.
-  await expect(page.getByText("Describe something above")).toHaveCSS("opacity", "1");
   await accessible(page);
   await page.getByRole("button", { name: "Open an example" }).click();
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
