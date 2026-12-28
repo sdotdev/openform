@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::Project;
 
 /// The names and texts of the skills.
-pub const SKILLS: [(&str, &str, &str); 6] = [
+pub const SKILLS: &[(&str, &str, &str)] = &[
     (
         "start",
         "How to work in openform. Read it first.",
@@ -43,6 +43,11 @@ pub const SKILLS: [(&str, &str, &str); 6] = [
         "review",
         "How to check a design, and what cannot be checked.",
         include_str!("../skills/review.md"),
+    ),
+    (
+        "guide",
+        "How to write the steps to put the product together. Read it before you write one.",
+        include_str!("../skills/guide.md"),
     ),
 ];
 
@@ -136,7 +141,9 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                 shown()
                         } else if skill {
                 let mut list = SKILLS
+                    .iter()
                     .map(|(n, about, _)| format!("{n}: {about}"))
+                    .collect::<Vec<_>>()
                     .join(" ");
                 let names = SKILLS.iter().map(|s| s.0);
                 let names: Vec<_> = names.chain(own.iter().map(|s| s.name.as_str())).collect();
@@ -187,7 +194,7 @@ fn shown() -> Value {
     let one_of =
         |all: &[&str], about: &str| json!({ "type": "string", "enum": all, "description": about });
     json!({
-        "view": one_of(&["brief", "model", "materials", "circuit", "files", "parts", "buy", "team"], "The tab to open. Not needed beside the fields below, which open their own."),
+        "view": one_of(&["brief", "model", "materials", "circuit", "files", "parts", "buy", "guide", "team"], "The tab to open. Not needed beside the fields below, which open their own."),
         "piece": id("The id of a piece, from overview. It is picked and lit in the 3D model."),
         "fit": { "type": "boolean", "description": "true frames the whole product again." },
         "turn_degrees": whole(-360, 360, "Turns the model. Positive goes right."),
@@ -440,8 +447,11 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
             if let Err(why) = look::costs(root, project) {
                 problems.push(json!({ "why": why.to_string() }));
             }
+            let guide_gaps =
+                look::guide_gaps(root, project).unwrap_or_else(|why| vec![why.to_string()]);
             return Ok(data(&json!({
                 "problems": problems,
+                "guide_gaps": guide_gaps,
                 "checked": "That openform can read each record, and that the records fit together.",
                 "not_checked": [
                     "The electrical rules of the wiring, which the tool \"wiring\" checks",

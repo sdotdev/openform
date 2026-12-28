@@ -76,6 +76,9 @@ export const TIME_LIMITS_MS = {
   drop_set_aside: 15000,
   read_buying: 15000,
   read_brand: 15000,
+  read_guide: 15000,
+  mark_step: 15000,
+  read_step_photo: 15000,
   save_brand: 15000,
   save_buying: 15000,
   find_offers: 15000,
@@ -201,7 +204,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -558,7 +561,15 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "read_step_photo", "args": { project_id: ProjectId, step_id: string, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
+/**
+ * The `revision` of the step as it was on screen.
+ */
+revision: string, done?: boolean, note?: string, 
+/**
+ * A JPEG file in base64. Empty removes the one there is.
+ */
+photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -1185,6 +1196,41 @@ trouble?: GitTrouble, };
  * In words for the user.
  */
 export type GitTrouble = { message: string, next_step: string, };
+
+/**
+ * What `read_guide` and `mark_step` answer.
+ */
+export type Guide = { 
+/**
+ * In the order to do them.
+ */
+steps: Array<GuideStep>, 
+/**
+ * Where the steps and the product do not fit, in sentences. Not a finding
+ * that the steps are otherwise right or safe.
+ */
+gaps: Array<string>, };
+
+/**
+ * One step, with what openform adds and what the user keeps for it.
+ */
+export type GuideStep = { id: string, step: Step, 
+/**
+ * What the step's file is now. A tick gives it back, so that it is of the words the user saw.
+ */
+revision: string, 
+/**
+ * openform's own warnings, whatever the step's writer said.
+ */
+cautions: Array<string>, done: boolean, 
+/**
+ * The step is not the one that was ticked.
+ */
+changed: boolean, note: string, 
+/**
+ * Which photo the step has. Absent when it has none. Ask `read_step_photo` for it.
+ */
+photo?: string, };
 
 export type HandoffSent = { to: AgentId, artifact: ArtifactRef, summary: string, };
 
@@ -2037,7 +2083,15 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_guide", "args": { project_id: ProjectId, } } | { "command": "read_step_photo", "args": { project_id: ProjectId, step_id: string, } } | { "command": "mark_step", "args": { project_id: ProjectId, step_id: string, 
+/**
+ * The `revision` of the step as it was on screen.
+ */
+revision: string, done?: boolean, note?: string, 
+/**
+ * A JPEG file in base64. Empty removes the one there is.
+ */
+photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -2323,7 +2377,7 @@ other_side?: boolean, };
 
 export type ShowRun = "play" | "pause" | "reset";
 
-export type ShowView = "brief" | "model" | "materials" | "circuit" | "files" | "parts" | "buy" | "team";
+export type ShowView = "brief" | "model" | "materials" | "circuit" | "files" | "parts" | "buy" | "guide" | "team";
 
 export type Side = { "side": "record", now: CurrentRecord, } | { "side": "text", text: string, } | { "side": "file", file: StoredFile, } | { "side": "gone" };
 
@@ -2500,6 +2554,44 @@ export type SourceRef = { "from": "record", target: RecordRef,
  * out of date. All of it when empty.
  */
 fields: Array<RecordField>, } | { "from": "artifact", artifact_id: ArtifactId, } | { "from": "file", path: ProjectPath, };
+
+/**
+ * What `steps/<id>.json` holds.
+ */
+export type Step = { 
+/**
+ * At most 80 characters.
+ */
+title: string, 
+/**
+ * What to do, in one sentence. At most 240 characters.
+ */
+instruction: string, 
+/**
+ * More words, as Markdown, shown folded. At most 4000 characters.
+ */
+more?: string, 
+/**
+ * The ids of the steps that must be done first.
+ */
+after: Array<string>, 
+/**
+ * The pieces that this step puts in.
+ */
+pieces: Array<InstanceId>, 
+/**
+ * The wires that this step connects.
+ */
+wires: Array<WireId>, parts: Array<StepPart>, tools: Array<string>, caution?: string, 
+/**
+ * What you should see before going on.
+ */
+check?: string, };
+
+/**
+ * Parts that are no piece of their own, such as screws, and how many.
+ */
+export type StepPart = { part_id: PartId, count: number, };
 
 export type StoredFile = { 
 /**

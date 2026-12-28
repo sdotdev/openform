@@ -22,7 +22,7 @@ A skill is a folder with a `SKILL.md`: a name, a sentence on when to use it, and
 
 - 64 files and 1 MB for one skill, and 60,000 letters for one file. Only text is handed on. Pictures and other files are listed as left out.
 - Links inside the folder are not followed, and are listed as left out. The folder itself may be reached by a link, as some programs keep theirs: openform goes to the real place and shows that one.
-- A name follows the format's rule: small letters, digits and single hyphens, at most 64. openform's own names (`start`, `design`, `records`, `shapes`, `circuits`, `review`) are taken.
+- A name follows the format's rule: small letters, digits and single hyphens, at most 64. openform's own names (`start`, `design`, `records`, `shapes`, `circuits`, `review`, `guide`) are taken.
 - A small mistake is said and does not stop a skill: a name unlike its folder's, or a colon that the YAML should have in quotes. Without a description it is refused, because the agent could not know when to use it.
 - With no skill of the user's, the tool stays as it is today.
 - At most 20 skills in one project, because the name and sentence of each go to the AI at every start.
