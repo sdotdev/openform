@@ -13,11 +13,9 @@ import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { CHAT_WIDTH, forget } from "./own";
 import { PANELS } from "./panels";
 import { readRecent } from "./recent";
+import { say } from "./said";
 import type { Session } from "./session";
 import { link } from "./sessions/link";
-
-/** Says words for the chat's message box. Nothing is sent until the user does. */
-export const ASK_EVENT = "openform:ask";
 
 /** For a command that opens a window of its own. */
 const ELSEWHERE = "elsewhere";
@@ -160,13 +158,7 @@ export function Palette({
           {views && link.runs && asked && (
             // Always there once something is typed, and last, so that a command comes first.
             <CommandGroup forceMount heading="Chat">
-              <CommandItem
-                forceMount
-                value="ask-the-ai"
-                onSelect={() =>
-                  run(() => dispatchEvent(new CustomEvent(ASK_EVENT, { detail: asked })), "panel-session")()
-                }
-              >
+              <CommandItem forceMount value="ask-the-ai" onSelect={() => run(() => say(asked), "panel-session")()}>
                 <span className="truncate">Ask the AI: {asked}</span>
               </CommandItem>
             </CommandGroup>
