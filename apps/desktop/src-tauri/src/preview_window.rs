@@ -46,6 +46,7 @@ pub async fn open_preview(
     };
     let core = Arc::clone(&core);
     std::thread::spawn(move || {
+        let mut was_picking = false;
         loop {
             std::thread::sleep(Duration::from_millis(300));
             // Each watches its own window only, so none is ever left unwatched.
@@ -58,6 +59,16 @@ pub async fn open_preview(
                 }
                 return;
             }
+            // Once something was clicked, openform comes back to where it is asked for.
+            let (picking, picked) = core.preview_pick(&project_id);
+            if was_picking
+                && picked
+                && let Some(main) = app.get_webview_window("main")
+                && let Err(failed) = main.unminimize().and_then(|()| main.set_focus())
+            {
+                eprintln!("openform could not come to the front: {failed}");
+            }
+            was_picking = picking;
         }
     });
     Ok(())

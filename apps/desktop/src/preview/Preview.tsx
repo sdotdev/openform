@@ -4,8 +4,9 @@
 
 import type { CommandError, PreviewNow, ProjectId } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Problem } from "../Problem";
+import { say } from "../said";
 import type { Ask } from "../session";
 import { useSessions } from "../sessions/context";
 import type { SessionStore } from "../sessions/store";
@@ -21,13 +22,18 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
   const [now, setNow] = useState<PreviewNow>();
   const [problem, setProblem] = useState<CommandError>();
   const [shown, setShown] = useState(false);
+  const [unknown, setUnknown] = useState(false);
 
   const send = useCallback(
-    async (command: "read_preview" | "start_preview" | "stop_preview") => {
+    async (command: "read_preview" | "start_preview" | "stop_preview" | "pick_in_preview", on = false) => {
       if (!projectId) return;
       let error: CommandError;
       try {
-        const reply = await ask({ command, args: { project_id: projectId } });
+        const reply = await ask(
+          command === "pick_in_preview"
+            ? { command, args: { project_id: projectId, on } }
+            : { command, args: { project_id: projectId } },
+        );
         if (reply.result === "done" && reply.answer.answer === "preview") {
           setNow(reply.answer.value);
           return reply.answer.value;
@@ -44,7 +50,8 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
 
   // Often while something goes on or is looked at, and now and then otherwise,
   // to see when a project comes to have something to preview.
-  const every = shown || (now && now.state.state !== "off") ? 1000 : 5000;
+  // A click in the preview is waited for more often still.
+  const every = now?.picking ? 300 : shown || (now && now.state.state !== "off") ? 1000 : 5000;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let gone = false;
@@ -61,12 +68,31 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
     };
   }, [send, every]);
 
+  // What was clicked goes into the chat's box, once, for the user to finish and send.
+  const picked = now && now.project_id === projectId ? now.picked : undefined;
+  const taken = useRef(false);
+  useEffect(() => {
+    if (!picked) {
+      taken.current = false;
+      return;
+    }
+    if (taken.current) return;
+    taken.current = true;
+    if (picked.found === "unknown") {
+      setShown(true);
+      setUnknown(true);
+    } else say(`In \`${visible(picked.file)}\`, line ${picked.line}: `);
+    void send("pick_in_preview");
+  }, [picked, send]);
+
   return {
     now: now && now.project_id === projectId ? now : undefined,
     problem,
     shown,
+    unknown,
     show(open: boolean) {
       setProblem(undefined);
+      setUnknown(false);
       setShown(open);
     },
     async start() {
@@ -76,6 +102,11 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
     async stop() {
       setProblem(undefined);
       await send("stop_preview");
+    },
+    async pick(on: boolean) {
+      setProblem(undefined);
+      setUnknown(false);
+      return send("pick_in_preview", on);
     },
     async openWindow() {
       if (!projectId) return;
@@ -98,7 +129,7 @@ const says = {
 };
 
 export function PreviewButton({ preview }: { preview: Preview }) {
-  const { now, shown, problem } = preview;
+  const { now, shown, problem, unknown } = preview;
   // One that runs can always be stopped, also when Vite has gone from the project since.
   if (!now || (!now.available && now.state.state === "off")) return null;
   const { state } = now;
@@ -108,6 +139,12 @@ export function PreviewButton({ preview }: { preview: Preview }) {
     // The question is in the chat, and its Deny takes the focus.
     preview.show(false);
     setTimeout(() => document.getElementById("panel-session")?.focus());
+  };
+  const point = async () => {
+    const then = await preview.pick(true);
+    if (!then?.picking) return;
+    preview.show(false);
+    await preview.openWindow();
   };
   return (
     <>
@@ -133,6 +170,14 @@ export function PreviewButton({ preview }: { preview: Preview }) {
             </figure>
           )}
           <Problem error={problem} />
+          {state.state === "on" && now.picking && (
+            <p>Click what you want to change in the preview's window. Escape there cancels.</p>
+          )}
+          {state.state === "on" && unknown && (
+            <p role="alert">
+              openform cannot tell which file that comes from. It can for elements that the project's React code draws.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {state.state === "off" || state.state === "stopping" ? (
               <Button disabled={state.state === "stopping"} onClick={() => void start()}>
@@ -140,7 +185,19 @@ export function PreviewButton({ preview }: { preview: Preview }) {
               </Button>
             ) : (
               <>
-                {state.state === "on" && <Button onClick={() => void preview.openWindow()}>Open its window</Button>}
+                {state.state === "on" &&
+                  (now.picking ? (
+                    <Button variant="outline" onClick={() => void preview.pick(false)}>
+                      Cancel pointing
+                    </Button>
+                  ) : (
+                    <Button onClick={() => void point()}>Point at what to change</Button>
+                  ))}
+                {state.state === "on" && (
+                  <Button variant="outline" onClick={() => void preview.openWindow()}>
+                    Open its window
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => void preview.stop()}>
                   Stop the preview
                 </Button>

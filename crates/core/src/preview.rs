@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use openform_contracts::event::Context;
 use openform_contracts::id::{CommandId, ProjectId};
-use openform_contracts::preview::PreviewState;
+use openform_contracts::path::ProjectPath;
+use openform_contracts::preview::{PreviewPick, PreviewState};
 use openform_gate::{Asking, Gate, Refused, Wanted, plain};
 use openform_processes::{Environment, Launcher, Program, Running};
 use serde::Deserialize;
@@ -102,6 +103,8 @@ struct Now {
     state: PreviewState,
     stopped: bool,
     running: Option<Arc<Running>>,
+    picking: bool,
+    picked: Option<PreviewPick>,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +112,13 @@ struct Now {
 enum Said {
     Port(u16),
     Changed(String),
+    /// What the page said was clicked.
+    Picked {
+        file: Option<String>,
+        line: Option<u32>,
+    },
+    /// The user pressed Escape in the page.
+    PickEnded {},
     Problem {
         problem: String,
         why: Option<String>,
@@ -147,6 +157,34 @@ impl Previews {
         }
     }
 
+    pub fn picked(&self, project: &ProjectId) -> (bool, Option<PreviewPick>) {
+        match hold(&self.all).jobs.get(project) {
+            Some(job) => {
+                let now = hold(&job.now);
+                (now.picking, now.picked.clone())
+            }
+            None => (false, None),
+        }
+    }
+
+    /// Only a preview that is on can be picked in.
+    pub fn pick(&self, project: &ProjectId, on: bool) {
+        let Some(job) = hold(&self.all).jobs.get(project).cloned() else {
+            return;
+        };
+        let running = {
+            let mut now = hold(&job.now);
+            now.picked = None;
+            now.picking = on && matches!(now.state, PreviewState::On { .. });
+            now.running.clone().map(|running| (running, now.picking))
+        };
+        if let Some((running, on)) = running {
+            // A server that has ended is seen by its output.
+            let line: &[u8] = if on { b"pick on\n" } else { b"pick off\n" };
+            drop(running.send(line));
+        }
+    }
+
     /// Asks the user and starts the server, in the background. One that is asked
     /// for, starting, on or stopping stays as it is.
     pub fn start(&self, project: &ProjectId, root: &Path, on: On) -> PreviewState {
@@ -166,6 +204,8 @@ impl Previews {
                 state: PreviewState::Asking,
                 stopped: false,
                 running: None,
+                picking: false,
+                picked: None,
             }),
             thread: Mutex::default(),
         });
@@ -178,6 +218,8 @@ impl Previews {
                     let end = mine.run(&project, &script, &program, &files, &on);
                     let mut now = hold(&mine.now);
                     now.running = None;
+                    now.picking = false;
+                    now.picked = None;
                     if !now.stopped {
                         now.state = end;
                     }
@@ -357,6 +399,8 @@ impl Job {
         let running = {
             let mut now = hold(&self.now);
             now.stopped = true;
+            now.picking = false;
+            now.picked = None;
             now.state = PreviewState::Stopping;
             now.running.take()
         };
@@ -452,6 +496,16 @@ impl Job {
                     }
                 }
                 Ok(Said::Port(_)) => {}
+                Ok(Said::Picked { file, line }) => {
+                    let found = source(&program.folder, file.as_deref(), line);
+                    let mut now = hold(&self.now);
+                    // Only the one click that the user asked for is taken.
+                    if now.picking {
+                        now.picking = false;
+                        now.picked = Some(found);
+                    }
+                }
+                Ok(Said::PickEnded {}) => hold(&self.now).picking = false,
                 Ok(Said::Changed(file)) => break changed(&file),
                 Ok(Said::Problem { problem, why }) => break trouble(&problem, why.as_deref()),
                 Err(RecvTimeoutError::Timeout) => {
@@ -463,6 +517,31 @@ impl Job {
         running.stop();
         end
     }
+}
+
+/// No line of a file that a person writes comes near this.
+const LAST_LINE: u32 = 1_000_000;
+
+/// The page names a file and a line, and can name anything. Only a file that is
+/// in the project passes, under a name that cannot pass for more than a name.
+fn source(root: &Path, file: Option<&str>, line: Option<u32>) -> PreviewPick {
+    let found = || {
+        let line = line.filter(|line| (1..=LAST_LINE).contains(line))?;
+        let file = file.filter(|file| file.len() <= 200 && !file.contains('`'))?;
+        let file: ProjectPath = file.parse().ok()?;
+        let file = file.as_str();
+        if file.split('/').any(|part| part == "node_modules") {
+            return None;
+        }
+        // A link in the project can lead out of it.
+        let there = fs::canonicalize(root.join(file)).ok()?;
+        let inside = there.starts_with(fs::canonicalize(root).ok()?) && there.is_file();
+        inside.then(|| PreviewPick::Source {
+            file: file.to_owned(),
+            line,
+        })
+    };
+    found().unwrap_or(PreviewPick::Unknown)
 }
 
 /// Only a name that openform knows goes into its own sentence.
