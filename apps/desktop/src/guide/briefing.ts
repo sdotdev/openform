@@ -92,6 +92,10 @@ Rules for a design:
 Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:
 ${listForAgents()}
 
+openform may also give you tools of its own, listed as "openform". If you have them, use them without being asked: "overview" reads what the project holds now, "skill" says how openform wants a kind of work done (read "records" before you write a project file, and "shapes" before part code), "check" says what is wrong with the files, "weight" and "costs" add up what is known. These tools only read.
+
+A design only adds: the same parts handed over again stand there twice. To change what the project already holds, change its files yourself, then run "check" and repair what it names before you say that it is done. Say what you could not check.
+
 Keep the words around a block to a few short sentences, and end with the one thing the user should do next.`;
 
 export const briefed = (request: string) => `${START}\n${BRIEFING}\n${END}\n\n${request}`;

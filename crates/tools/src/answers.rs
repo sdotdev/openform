@@ -7,16 +7,26 @@ use openform_core::{look, mass};
 use serde_json::{Value, json};
 
 /// The names and texts of the skills.
-pub const SKILLS: [(&str, &str, &str); 3] = [
+pub const SKILLS: [(&str, &str, &str); 5] = [
     (
         "start",
         "How to work in openform. Read it first.",
         include_str!("../skills/start.md"),
     ),
     (
+        "design",
+        "The order of work from an idea to a design. Read it when the user starts something new.",
+        include_str!("../skills/design.md"),
+    ),
+    (
         "records",
-        "The form of requirements, parts, pieces and wires, with examples. Read it before you write one.",
+        "The form of requirements, parts, boards, pieces, places, wires, joints, materials, runs and firmware, with examples. Read it before you write one.",
         include_str!("../skills/records.md"),
+    ),
+    (
+        "shapes",
+        "How to write the code that openform makes a 3D shape from.",
+        include_str!("../skills/shapes.md"),
     ),
     (
         "review",
