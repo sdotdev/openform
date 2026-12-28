@@ -1,4 +1,4 @@
-# 0039: The checks that an agent can ask for
+# 0040: The checks that an agent can ask for
 
 28 December 2026. Package 2.9, the part that runs in the window.
 
