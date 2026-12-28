@@ -42,6 +42,8 @@ An agent is told of every entry before the first request of a session: its id, t
 
 A design also says what holds what, under `"joints"`: a piece, what it is held `"on"` (another piece, or `"outside"`), and `"how"`: fixed, turns or slides. On the shaft of a known servo that is all, and otherwise the agent gives the line and the ends. openform makes the records in the same way as the form in the Model tab. The ends that an agent gives are marked as its estimates.
 
+An agent can also ask with the tool `known_parts`, so that one without the briefing, such as a member of the team, finds them too: the list, or the whole record of one part to save. The tool server is Rust, so it takes in a file that a test writes from the library and that fails when the two differ. So it needs no open window.
+
 ## Next
 
 1. A colour screen (ST7789), which needs a model first.
