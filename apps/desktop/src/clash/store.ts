@@ -50,7 +50,7 @@ const nothing: FixState = {
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** These records as the project has them now. */
-const asNow = (project: Project, records: ProjectRecord[]) =>
+export const asNow = (project: Project, records: ProjectRecord[]) =>
   records.flatMap((record): ProjectRecord[] => {
     if (record.record === "instance") {
       const value = project.instances.find((i) => i.id === record.value.id);
@@ -64,7 +64,7 @@ const asNow = (project: Project, records: ProjectRecord[]) =>
   });
 
 /** Whoever wrote them, the fields may come in another order. */
-const same = (one: ProjectRecord[], two: ProjectRecord[]) => {
+export const same = (one: ProjectRecord[], two: ProjectRecord[]) => {
   const sorted = (_: string, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))

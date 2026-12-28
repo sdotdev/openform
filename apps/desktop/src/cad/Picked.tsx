@@ -7,15 +7,18 @@ import { show } from "../dock";
 import { DockContext } from "../NextStep";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
-import { filesOf, isCode } from "./files";
+import { filesOf, isCode, type Mesh } from "./files";
 import { isOldWeight, OldWeight, Progress, ShapeOf, Weight } from "./PartsPanel";
+import { Where } from "./Where";
 
 export function Picked({
   piece,
+  meshes,
   close,
   children,
 }: {
   piece: Instance;
+  meshes: Record<string, Mesh>;
   close: () => void;
   /** What learning mode says of it. */
   children?: ReactNode;
@@ -56,6 +59,7 @@ export function Picked({
       {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
       {!busy && isOldWeight(part, shape) && <OldWeight />}
+      {cad && <Where piece={piece} meshes={meshes} cad={cad} />}
       {sizes && cad && state && (
         <>
           {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}

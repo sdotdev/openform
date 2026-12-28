@@ -142,3 +142,60 @@ test("a search for what openform does not know says what else can be done", asyn
   await expect(list(page).getByRole("status")).toContainText("openform does not know such a part yet.");
   await expect(list(page).getByRole("listitem")).toHaveCount(0);
 });
+
+test("a piece is moved, turned and put on top of another by hand, and each change can be undone", async ({ page }) => {
+  const problems = await open(page);
+  await page.getByRole("button", { name: "Add a known part" }).click();
+  await entry(page, "Arduino Uno").getByRole("button", { name: "Add Arduino Uno" }).click();
+  await expect(parts(page)).toContainText("Arduino Uno × 1", { timeout: 20_000 });
+  await entry(page, "Small servo").getByRole("button", { name: /^Add/ }).click();
+  await expect(parts(page)).toContainText("Small servo", { timeout: 20_000 });
+  await tab(page, "Model");
+  const pieces = page.getByRole("list", { name: "Pieces" });
+  await expect(pieces.getByText("drawn")).toHaveCount(2);
+  await pieces.getByRole("button", { name: "Small servo", exact: true }).click();
+  const picked = page.getByRole("region", { name: "Picked: Small servo" });
+  await picked.getByText("Place and turn it").click();
+  const height = picked.getByLabel("Height of its underside (y)");
+  const across = picked.getByLabel("Its middle, left to right (x)");
+  await expect(height).toHaveValue("0");
+  const beside = await across.inputValue();
+  await expect(picked.getByRole("button", { name: "Move it there" })).toBeDisabled();
+
+  await height.fill("1e9");
+  await expect(picked.getByText("Give a number from −10000 to 10000.")).toBeVisible();
+  await expect(picked.getByRole("button", { name: "Move it there" })).toBeDisabled();
+  await height.fill("25");
+  await height.press("Enter");
+  await expect(picked.getByRole("status").filter({ hasText: "was moved." })).toBeVisible();
+  await expect(height).toHaveValue("25");
+
+  await picked.getByRole("button", { name: "Tip forward" }).click();
+  await expect(picked.getByRole("status").filter({ hasText: "was turned by 90°." })).toBeVisible();
+  await expect(height).toHaveValue("25");
+  await expect(across).toHaveValue(beside);
+  await picked.getByRole("button", { name: "Undo" }).click();
+  await expect(picked.getByRole("button", { name: "Undo" })).toHaveCount(0);
+
+  await picked.getByLabel("Put it on top of").selectOption({ label: "Arduino Uno" });
+  await picked.getByRole("button", { name: "Put it there" }).click();
+  await expect(picked.getByRole("status").filter({ hasText: "on top of Arduino Uno." })).toBeVisible();
+  // It stands on the board itself, and not on the USB socket beside it.
+  await expect(height).toHaveValue("1.6");
+  const { violations } = await new AxeBuilder({ page }).include("[data-under]").analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/place.png` });
+
+  // One press is one change to the project, and only this piece is in it.
+  const all = (await written(page)).slice(2);
+  expect(all.map((w) => [w.parts.length, w.pieces.length])).toEqual([
+    [0, 1],
+    [0, 1],
+    [0, 1],
+    [0, 1],
+  ]);
+  const [moved, turned, undone] = all.map((w) => w.pieces[0]?.place);
+  expect(turned).not.toEqual(moved);
+  expect(undone).toEqual(moved);
+  expect(problems).toEqual([]);
+});

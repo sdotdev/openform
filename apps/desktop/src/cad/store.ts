@@ -434,6 +434,22 @@ export class Cad {
     return { pieces, beside };
   }
 
+  /** Gives a piece that has no place yet one beside all that is there. Gives back why it could not. */
+  async placeBeside(pieceId: string): Promise<string | undefined> {
+    try {
+      const piece = this.#project().instances.find((i) => i.id === pieceId);
+      if (!piece) throw new Refusal("That piece is no longer in the project.");
+      if (piece.place.state === "known") return undefined;
+      const shape = this.#state.shapes[piece.part_id];
+      const left = shape?.read === "done" ? shape.shape.box_mm.min[0] : 0;
+      const place: Instance["place"] = { state: "known", at_mm: this.#placeFor(left).at_mm, turn: AS_DRAWN };
+      this.#must(await this.session.write([{ record: "instance", value: { ...piece, place } }]));
+      return undefined;
+    } catch (error) {
+      return said(error);
+    }
+  }
+
   /** The code of a part. */
   async code(partId: string): Promise<string> {
     const { source } = this.files(partId);

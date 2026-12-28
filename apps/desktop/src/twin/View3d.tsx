@@ -429,7 +429,7 @@ export function View3d() {
       )}
       {picked && (
         <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
-          <Picked key={picked.id} piece={picked} close={() => pick(undefined)}>
+          <Picked key={picked.id} piece={picked} meshes={meshes} close={() => pick(undefined)}>
             {explain && (
               <Explanation
                 project={project}
