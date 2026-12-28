@@ -35,6 +35,7 @@ export const PAGES = {
   polarity: `${SPARKFUN}/polarity/all`,
   character_screen: `${SPARKFUN}/basic-character-lcd-hookup-guide/all`,
   letter_controller: "https://cdn.sparkfun.com/assets/9/5/f/7/b/HD44780.pdf",
+  tft: "https://learn.adafruit.com/adafruit-1-3-and-1-54-240-x-240-wide-angle-tft-lcd-displays/overview",
   oled: "https://learn.adafruit.com/monochrome-oled-breakouts/overview",
   stall: "https://docs.revrobotics.com/duo-build/motion/motors",
 } as const;
@@ -128,6 +129,10 @@ export const PART: Record<string, Text> = {
     checked: "driver",
   },
   "character-screen": { text: "A screen that shows letters in rows.", checked: "character_screen" },
+  st7789: {
+    text: "A small colour screen. It has a light of its own behind the picture.",
+    checked: "tft",
+  },
   ssd1306: { text: "A screen of small dots that each give light by themselves.", checked: "oled" },
 };
 

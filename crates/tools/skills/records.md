@@ -141,6 +141,7 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2` (both `output`), `motor_power`, `power`, `ground` |
 | `character-screen` | `data`, `clock`, `power`, `ground` |
 | `ssd1306` | `data`, `clock`, `power`, `ground` |
+| `st7789` | `data`, `clock`, `command`, `reset`, `power`, `ground` |
 
 ## Where things stand
 
