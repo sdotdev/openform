@@ -173,8 +173,9 @@ test("with no program set up, nothing is started and the chat opens the connecti
   await expect(start).toBeDisabled();
   await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
   await page.getByRole("menuitem", { name: "AI connections" }).press("Enter");
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  const settings = page.getByRole("region", { name: "Settings" });
   const codex = settings.getByRole("listitem", { name: "Codex" });
+  await codex.getByText("Codex", { exact: true }).click();
   await codex.getByRole("radio", { name: "My plan" }).check();
   await page.keyboard.press("Escape");
   await expect(start).toBeEnabled();

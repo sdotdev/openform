@@ -21,6 +21,13 @@ export const groupOf = (view: ViewId) => GROUPS.find((g) => (g.views as readonly
 export class Views {
   #current: ViewId = GROUPS.flatMap((g) => g.views as readonly ViewId[]).find((v) => v === read(TAB)) ?? "brief";
   readonly #listeners = new Set<() => void>();
+  readonly #shown = new Set<() => void>();
+
+  /** Told when something asks to see a view, whether or not it is the current one. */
+  onShow = (asked: () => void) => {
+    this.#shown.add(asked);
+    return () => void this.#shown.delete(asked);
+  };
 
   subscribe = (changed: () => void) => {
     this.#listeners.add(changed);
@@ -37,12 +44,14 @@ export class Views {
 
   /** Brings a view to the front, and moves the keyboard to it or to a part of it. */
   show = (view: ViewId, part = `panel-${view}`) => {
+    for (const asked of this.#shown) asked();
     this.go(view);
     focusWhenDrawn(part);
   };
 
   /** Opens a folded tool inside a view, and moves the keyboard to it. */
   unfold = (view: ViewId, heading: string, frames = 120) => {
+    for (const asked of this.#shown) asked();
     this.go(view);
     requestAnimationFrame(() => {
       // The view's content may still be loading.

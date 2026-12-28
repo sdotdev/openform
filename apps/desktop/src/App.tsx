@@ -6,11 +6,11 @@ import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { FirstRun } from "./features/connect/FirstRun";
+import { type Part, SettingsPage } from "./features/settings/SettingsPage";
 import { Header } from "./features/shell/Header";
 import type { Views } from "./features/shell/views";
 import { Palette } from "./Palette";
 import { noteRecent } from "./recent";
-import { Settings } from "./Settings";
 import type { Ask, Session } from "./session";
 import { statusOf } from "./status";
 import { type PickFolder, Welcome } from "./Welcome";
@@ -46,7 +46,8 @@ export function App({
   const [about, setAbout] = useState<About>();
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
-  const [settings, setSettings] = useState(false);
+  /** The part of the settings on screen, or nothing when they are closed. */
+  const [settings, setSettings] = useState<Part>();
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const { theme, setTheme } = useTheme();
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -54,7 +55,14 @@ export function App({
   // After a project closes, focus goes to the first screen's heading, not nowhere.
   const wasOpen = useRef(false);
   if (opened) wasOpen.current = true;
-  const openSettings = useCallback(() => setSettings(true), []);
+  const openSettings = useCallback(() => setSettings("ai"), []);
+  const closeSettings = useCallback(() => setSettings(undefined), []);
+  // Going somewhere else leaves the settings: a place that is shown, or a project tab.
+  useEffect(() => views?.onShow(closeSettings), [views, closeSettings]);
+  useEffect(() => {
+    slot?.addEventListener("click", closeSettings);
+    return () => slot?.removeEventListener("click", closeSettings);
+  }, [slot, closeSettings]);
   const onReady = useCallback((next: Views | undefined) => setViews(next), []);
 
   const hello = useCallback(async () => {
@@ -118,54 +126,65 @@ export function App({
         opened={opened !== undefined}
         dark={dark}
         slot={setSlot}
-        onHome={() => (opened ? void session.close() : toStartBox())}
+        onHome={() => {
+          closeSettings();
+          if (opened) void session.close();
+          else toStartBox();
+        }}
         onCommands={() => setPalette(true)}
         onTheme={() => setTheme(dark ? "light" : "dark")}
-        onSettings={openSettings}
+        onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
-      <Waiting ask={ask} onBatch={onBatch} hidden={settings} open={openSettings} />
+      <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />
       {engines.runs && (
         <Suspense fallback={null}>
           <Downloads />
         </Suspense>
       )}
-      <main className="min-h-0 flex-1 overflow-auto">
-        {opened ? (
-          <OpenConnections value={openSettings}>
-            <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-              <Workspace
-                key={opened.project.manifest.id}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* What is under the settings stays as it was, and takes no presses. */}
+        <main className="min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
+          {opened ? (
+            <OpenConnections value={openSettings}>
+              <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+                <Workspace
+                  key={opened.project.manifest.id}
+                  session={session}
+                  state={state}
+                  ask={ask}
+                  onBatch={onBatch}
+                  onReady={onReady}
+                  header={slot}
+                />
+              </Suspense>
+            </OpenConnections>
+          ) : (
+            <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
+              <Welcome
+                returning={wasOpen.current}
                 session={session}
                 state={state}
-                ask={ask}
-                onBatch={onBatch}
-                onReady={onReady}
-                header={slot}
+                status={status}
+                onRetry={hello}
+                pickFolder={pickFolder}
+                projectsFolder={projectsFolder}
               />
-            </Suspense>
-          </OpenConnections>
-        ) : (
-          <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
-            <Welcome
-              returning={wasOpen.current}
-              session={session}
-              state={state}
-              status={status}
-              onRetry={hello}
-              pickFolder={pickFolder}
-              projectsFolder={projectsFolder}
-            />
-          </FirstRun>
+            </FirstRun>
+          )}
+        </main>
+        {settings && (
+          <SettingsPage
+            part={settings}
+            onPart={setSettings}
+            onClose={closeSettings}
+            about={about}
+            views={views}
+            ask={ask}
+            onBatch={onBatch}
+          />
         )}
-      </main>
-      <Palette
-        open={palette}
-        onOpenChange={setPalette}
-        session={session}
-        views={views}
-        onSettings={() => setSettings(true)}
-      />
-      <Settings open={settings} onOpenChange={setSettings} about={about} views={views} ask={ask} onBatch={onBatch} />
+      </div>
+      <Palette open={palette} onOpenChange={setPalette} session={session} views={views} onSettings={openSettings} />
     </div>
   );
 }

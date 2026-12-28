@@ -13,7 +13,7 @@ const testFile = (name: string) => fileURLToPath(new URL(`./tests/e2e/${name}.ts
 const standIns = [
   // Only the sessions folder and the screens above it have a file of this name.
   { find: /^(\.\/sessions|\.)\/link$/, replacement: testFile("session-link") },
-  { find: /^(\.\.?\/engines|\.)\/manager$/, replacement: testFile("engines") },
+  { find: /^((\.\.?\/)+engines|\.)\/manager$/, replacement: testFile("engines") },
 ];
 
 // Every shipped package's licence text goes into the app. The build fails when
