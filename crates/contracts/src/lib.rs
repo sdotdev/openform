@@ -10,6 +10,7 @@ pub mod assembly;
 pub mod buying;
 pub mod command;
 pub mod connection;
+pub mod engine;
 pub mod event;
 pub mod id;
 pub mod kinds;

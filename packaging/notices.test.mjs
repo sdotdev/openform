@@ -25,6 +25,14 @@ test("a package without its file gets the standard text, with its authors where 
   assert.match(all, /Copyright \(c\) the authors of small: A\. Writer/);
 });
 
+test("a licence joined with AND needs a standard text for every part", () => {
+  const both = notices([pack("two", "MIT AND BSD-3-Clause", [])]);
+  assert.match(both, /Permission is hereby granted/);
+  assert.match(both, /Redistribution and use in source and binary forms/);
+  assert.throws(() => notices([pack("half", "MIT AND Zlib", [])]), /half/);
+  assert.throws(() => notices([pack("grouped", "(MIT OR Apache-2.0) AND Unicode-3.0", [])]), /grouped/);
+});
+
 test("one text is printed once, and Open CASCADE says where its source is", () => {
   const all = notices([
     pack("b", "MIT", ["same words"]),
