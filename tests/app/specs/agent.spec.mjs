@@ -17,6 +17,8 @@ async function allow() {
 
 async function send(text) {
   await $("#prompt").setValue(text);
+  // Send stays off for a moment after a reply ends, where Stop was.
+  await sendKey().waitForEnabled();
   await sendKey().click();
 }
 
