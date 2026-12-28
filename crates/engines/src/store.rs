@@ -311,7 +311,7 @@ impl Engines {
     }
 
     /// Held while one engine changes, also against another openform process.
-    fn lock(&self, id: &str) -> Result<File, Error> {
+    fn lock(&self, id: &str) -> Result<Lock, Error> {
         let work = self.root.join(WORK);
         let path = work.join(format!("{id}.lock"));
         for each in [&self.root, &work, &self.root.join(id), &path] {
@@ -325,10 +325,20 @@ impl Engines {
             .open(&path)
             .map_err(|e| Error::disk(&path, e))?;
         match file.try_lock() {
-            Ok(()) => Ok(file),
+            Ok(()) => Ok(Lock(file)),
             Err(TryLockError::WouldBlock) => Err(Error::Busy(id.to_owned())),
             Err(TryLockError::Error(e)) => Err(Error::disk(&path, e)),
         }
+    }
+}
+
+struct Lock(File);
+
+impl Drop for Lock {
+    /// Closing the file is not enough. A program that openform starts at this moment
+    /// has it open too, for as long as its start takes, and would hold the lock.
+    fn drop(&mut self) {
+        drop(self.0.unlock());
     }
 }
 
@@ -520,6 +530,18 @@ mod tests {
             }
         });
         (done, tries)
+    }
+
+    #[test]
+    fn a_program_that_starts_meanwhile_does_not_hold_the_lock() {
+        let folder = tempfile::tempdir().unwrap();
+        let engines = Engines::new(folder.path());
+        let lock = engines.lock("tool").unwrap();
+        let in_the_program = lock.0.try_clone().unwrap();
+        assert!(matches!(engines.lock("tool"), Err(Error::Busy(_))));
+        drop(lock);
+        engines.lock("tool").unwrap();
+        drop(in_the_program);
     }
 
     #[cfg(unix)]

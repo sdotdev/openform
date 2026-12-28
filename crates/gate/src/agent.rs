@@ -1,6 +1,6 @@
 //! Starting an outside agent, whose own actions openform cannot stop.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use openform_contracts::event::Context;
 use openform_processes::{Launcher, Program, Running};
@@ -25,6 +25,12 @@ pub enum Sandbox {
 pub struct Agent {
     pub name: String,
     pub program: Program,
+    /// Set when `program` only speaks for another one, which it runs: that one, as
+    /// openform asks it for its version first. The yes is for both, as they are now.
+    pub speaks_for: Option<Program>,
+    /// Set when `program` runs files that are not its own: the folder with all of them.
+    /// The yes is for these as they are now, too.
+    pub loads: Option<PathBuf>,
     pub sandbox: Sandbox,
     /// It is known to ask openform before it acts.
     pub asks_first: bool,
@@ -55,10 +61,11 @@ impl Agent {
             ));
         }
         let real = |path: &Path| std::fs::canonicalize(path).ok();
-        let (program, folder) = (real(&self.program.path), real(&self.program.folder));
-        if let (Some(program), Some(folder)) = (program, folder)
-            && program.starts_with(folder)
-        {
+        let folder = real(&self.program.folder);
+        let mut programs = std::iter::once(&self.program).chain(&self.speaks_for);
+        if folder.is_some_and(|folder| {
+            programs.any(|program| real(&program.path).is_some_and(|p| p.starts_with(&folder)))
+        }) {
             all.push(format!(
                 "The program itself lies in this folder, so it may have come with the project \
                  and not from the maker of {name}"
@@ -97,6 +104,8 @@ impl Gate {
             .because(why)
             .while_wanted(asking)
             .with_these_contents()
+            .loading(agent.loads.as_deref())
+            .speaking_for(agent.speaks_for.as_ref())
             .of_agent(agent);
         if warnings.is_empty() {
             // The others are asked about, and that question names the folder.

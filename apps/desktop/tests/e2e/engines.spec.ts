@@ -159,9 +159,16 @@ test("removing everything names what goes, says projects stay, and keeps by defa
   await expect(ask.getByRole("alert")).toContainText("The disk is full.");
   expect(await page.evaluate(() => localStorage.getItem("kept"))).toBe("yes");
 
-  await page.evaluate(() => Object.assign(window.openformEngines ?? {}, { refuse: undefined }));
+  await page.evaluate(() =>
+    Object.assign(window.openformEngines ?? {}, {
+      refuse: undefined,
+      note: "openform could not ask your system's keychain.",
+    }),
+  );
   await ask.getByRole("button", { name: "Remove it all" }).press("Enter");
-  await expect(page.getByText("Removed. Your projects are as they were.")).toBeVisible();
+  await expect(page.getByText("Removed. Your projects are as they were.")).toContainText(
+    "openform could not ask your system's keychain.",
+  );
   expect(await page.evaluate(() => localStorage.getItem("kept"))).toBeNull();
   // Unsaved text of a project is work, not a setting.
   expect(await page.evaluate(() => localStorage.getItem("openform.draft.p"))).toBe("typed and not saved");

@@ -1095,6 +1095,41 @@ fn words_that_the_user_did_not_type_are_no_command() {
     }
 }
 
+/// A command can still find the key, and the agent can repeat it.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_key_that_claude_code_prints_is_not_recorded() {
+    let place = Place::new(Provider::Claude);
+    let agent = place.open(None);
+    let from_the_program = "tr '\\0' '\\n' < /proc/$PPID/environ | grep ANTHROPIC_API_KEY=";
+    let mut commands = vec![format!("echo 'it is {KEY}'")];
+    if cfg!(target_os = "linux") {
+        commands.push(from_the_program.into());
+    }
+    for command in commands {
+        let steps = json!([{ "run": command }, { "say": format!("It is {KEY}.") }]);
+        let turn = agent.prompt(&model::steps(&steps)).unwrap();
+        let answered = Cell::new(false);
+        let said = place.desk.wait_for(&turn, |seen| {
+            if let (Some(question), false) = (seen.asked.first(), answered.get()) {
+                let id = &question.approval_id;
+                agent.answer(id, Decision::AllowOnce).unwrap();
+                answered.set(true);
+            }
+            seen.end.is_some().then(|| seen.text.clone())
+        });
+        assert!(answered.get());
+        assert_eq!(said, "It is [hidden].");
+    }
+    let bodies = format!("{:#?}", place.desk.bodies());
+    assert!(bodies.contains("[hidden]"), "{bodies}");
+    assert!(!bodies.contains(KEY), "{bodies}");
+    let told = place.desk.told();
+    assert!(told.contains("it is [hidden]"), "{told}");
+    assert_eq!(cfg!(target_os = "linux"), told.contains("_KEY=[hidden]"));
+    assert!(!told.contains(KEY), "{told}");
+}
+
 /// The strict comparison of a change with what was asked must not end an agent that
 /// keeps its word, and the question must say what kind of change it is.
 #[test]

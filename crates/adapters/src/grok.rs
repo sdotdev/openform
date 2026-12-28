@@ -24,6 +24,7 @@ pub const HABITS: Habits = Habits {
     must_ask: &[],
     always_is_for_session: false,
     signs_in: Some(("cached_token", "xai.api_key")),
+    tells_account: false,
     error_in_reply: None,
     own_notices: Some("_x.ai/"),
     title_ends_at: Some(" \u{2014} hook '"),

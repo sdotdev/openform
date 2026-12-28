@@ -1,12 +1,21 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { parts, Reply } from "./Reply";
 
 const html = (text: string) => renderToStaticMarkup(createElement(Reply, { text }));
+/** The same on a clock that stands still, as a busy computer can take longer than an answer may. */
+const inTime = (text: string) => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  try {
+    return html(text);
+  } finally {
+    clock.mockRestore();
+  }
+};
 
 test("an answer is drawn with its headings, lists, tables and code", () => {
-  const out = html(
+  const out = inTime(
     "## Plan\n\n**Clarify** the `arm`\n\n1. One\n2. Two\n   - [x] Inside\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nlet a;\n```",
   );
   for (const part of ['role="heading" aria-level="4"', "<strong", "<ol", "<ul", "<th", "<td", "<pre", "let a;", "☑ "])
@@ -28,7 +37,7 @@ test("nothing in an answer can run, load or be pressed, and nothing of it is hid
     "a <b onclick=alert(1)>b</b>",
     "\u202Etxt.exe",
   ];
-  const out = html(`${nasty.join("\n\n")}\n\n[r]: https://evil.example/r "title"`);
+  const out = inTime(`${nasty.join("\n\n")}\n\n[r]: https://evil.example/r "title"`);
   expect(out).not.toMatch(/<(a|img|script|svg|iframe|b|style|link)[ >/]/);
   expect(out).not.toMatch(/ (href|src|on\w+|style)="/);
   // The words never stand without the address behind them.
