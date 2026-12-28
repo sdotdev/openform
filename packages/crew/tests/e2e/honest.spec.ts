@@ -295,7 +295,8 @@ test("an event that names another part sends the agent to that part, and leaving
 });
 
 for (const view of ["map", "list", "timeline", "parts", "catch-up", "crowd", "characters"])
-  test(`nothing changes for ten minutes without an event: ${view}`, async ({ page }) => {
+  test(`with less motion, nothing changes for ten minutes without an event: ${view}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.clock.install();
     await page.addInitScript(() => {
       const w = window as unknown as { frames: number };
@@ -328,6 +329,41 @@ for (const view of ["map", "list", "timeline", "parts", "catch-up", "crowd", "ch
     expect((await page.screenshot()).equals(before)).toBe(true);
   });
 
+for (const view of ["map", "list"])
+  test(`without an event, only the characters move, each movement ends: ${view}`, async ({ page }) => {
+    await page.clock.install();
+    await page.goto(`/?at=clash#${view}`);
+    await settle(page);
+    await page.evaluate(() => {
+      const w = window as unknown as { seen: { status: string; act: string }[]; other: string[] };
+      w.seen = [];
+      w.other = [];
+      new MutationObserver((all) => {
+        for (const m of all) {
+          const node = m.target as Element;
+          if (m.attributeName !== "data-act") w.other.push(`${m.type} ${m.attributeName}`);
+          else if (node.hasAttribute("data-act"))
+            w.seen.push({ status: node.getAttribute("data-status")!, act: node.getAttribute("data-act")! });
+        }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+    const forever = () =>
+      page.evaluate(() => document.getAnimations().filter((a) => a.effect?.getTiming().iterations === Infinity).length);
+    for (let i = 0; i < 10; i++) {
+      await page.clock.runFor(60_000);
+      expect(await forever()).toBe(0);
+    }
+    const { seen, other } = await page.evaluate(() => {
+      const w = window as unknown as { seen: { status: string; act: string }[]; other: string[] };
+      return { seen: w.seen, other: w.other };
+    });
+    // No word, place or line moved.
+    expect(other).toEqual([]);
+    expect(seen.length).toBeGreaterThan(20);
+    // Reading and nodding are work, and only an agent at work does them.
+    expect(seen.filter((s) => s.status !== "working" && ["read", "nod", "perk"].includes(s.act))).toEqual([]);
+  });
+
 test("opening a view puts everything in place at once and replays nothing", async ({ page }) => {
   await page.goto("/?at=approval#list");
   await settle(page);
@@ -338,7 +374,11 @@ test("opening a view puts everything in place at once and replays nothing", asyn
       let running = 0;
       for (let i = 0; i < 50; i++) {
         await new Promise(requestAnimationFrame);
-        running = Math.max(running, document.getAnimations().length);
+        // A character's own small movements need no event. This is about what events move.
+        const moved = document.getAnimations().filter((a) => {
+          return !(a.effect as KeyframeEffect).target?.closest(".crew-character");
+        });
+        running = Math.max(running, moved.length);
         const now = [
           ...document.querySelectorAll<HTMLElement>(
             hash === "parts" ? ".crew-cursor-body, .crew-cursor-head" : ".crew-map .crew-eye",
@@ -361,7 +401,12 @@ test("a new event does animate, and only its own things", async ({ page }) => {
   const back = page.getByRole("button", { name: "Previous event" });
   await back.click();
   await back.click();
-  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  const moved = () =>
+    page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => !(a.effect as KeyframeEffect).target?.closest(".crew-character")).length,
+    );
+  expect(await moved()).toBe(0);
   await page.getByRole("button", { name: "Next event" }).click();
   const fresh = await page.evaluate(() =>
     [...document.querySelectorAll(".crew-ink")].map((g) => (g as SVGElement).dataset.new),
