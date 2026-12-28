@@ -154,6 +154,7 @@ impl Setup {
                 asks: None,
                 pick_models: false,
                 models_off: None,
+                called: None,
             },
             sandbox: self.provider.sandbox(),
             context: self.context.clone(),

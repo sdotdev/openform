@@ -282,6 +282,7 @@ fn play(lines: &[Value]) -> Player {
             asks: None,
             pick_models: false,
             models_off: None,
+            called: None,
         })
         .collect();
     let mut player = Player::new(provider, opens.pop_front().unwrap());

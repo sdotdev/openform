@@ -1670,7 +1670,7 @@ fn tool_server() -> String {
 #[ignore = "needs the real programs"]
 fn openforms_tools_answer_in_every_program() {
     let server = tool_server();
-    for provider in [Provider::Codex, Provider::Claude, Provider::OpenCode] {
+    for provider in Provider::ALL {
         let place = Place::in_folder(provider, "work k${HOME} p${PATH}");
         let manifest = json!({ "schema_version": 2, "id": "pad", "name": "Macropad from the test", "created_at": "2026-12-28T00:00:00Z", "up": [0.0, 1.0, 0.0] });
         fs::write(
@@ -1693,12 +1693,20 @@ fn openforms_tools_answer_in_every_program() {
             .unwrap();
         place.desk.wait_for(&turn, |seen| seen.end.clone());
         let offered = place.tools().join(" ");
-        assert!(
-            offered.contains("mcp__openform_app") || offered.contains("openform_app_overview"),
-            "{}: {offered}",
-            place.name()
-        );
+        let shown = match provider {
+            Provider::Codex | Provider::Claude => offered.contains("mcp__openform_app"),
+            // They name the server's tools in what they write to the model.
+            Provider::Gemini => {
+                offered.contains("call_mcp_tool") && place.model_was_told("# openform_app_")
+            }
+            Provider::Grok => offered.contains("use_tool") && place.model_was_told("openform_app_"),
+            _ => offered.contains("openform_app_overview"),
+        };
+        assert!(shown, "{}: {offered}", place.name());
         let step = match provider {
+            Provider::Gemini | Provider::Grok => {
+                through(provider, &place.tool_server(), "overview")
+            }
             Provider::Codex => json!({ "use": ["overview", {}, "mcp__openform_app"] }),
             Provider::Claude => json!({ "use": ["mcp__openform_app__overview", {}] }),
             _ => json!({ "use": ["openform_app_overview", {}] }),
@@ -1740,6 +1748,7 @@ fn openforms_tools_answer_in_every_program() {
         let step = match provider {
             Provider::Codex => json!({ "use": ["wiring", {}, "mcp__openform_app"] }),
             Provider::Claude => json!({ "use": ["mcp__openform_app__wiring", {}] }),
+            Provider::Gemini | Provider::Grok => through(provider, &place.tool_server(), "wiring"),
             _ => json!({ "use": ["openform_app_wiring", {}] }),
         };
         let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
@@ -1759,6 +1768,35 @@ fn openforms_tools_answer_in_every_program() {
             place.name(),
             place.desk.timeline(),
         );
+
+        // What `show` is asked reaches the screen, however the program hands it on.
+        let view = json!({ "view": "model" });
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["show", view, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__show", view] }),
+            Provider::Gemini | Provider::Grok => {
+                let mut step = through(provider, &place.tool_server(), "show");
+                let inner = match provider {
+                    Provider::Gemini => "Arguments",
+                    _ => "tool_input",
+                };
+                step["use"][1][inner] = view;
+                step
+            }
+            _ => json!({ "use": ["openform_app_show", view] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert!(
+            place
+                .desk
+                .bodies()
+                .iter()
+                .any(|body| matches!(body, Body::ToolEnded(ended) if ended.show.is_some())),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
     }
 }
 
@@ -1774,6 +1812,89 @@ fn window_answers_once(window: &Asks) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
     false
+}
+
+/// A call through the one tool that Antigravity and Grok Build have for all servers.
+fn through(provider: Provider, server: &str, tool: &str) -> Value {
+    match provider {
+        Provider::Gemini => json!({ "use": ["call_mcp_tool", {
+            "ServerName": server, "ToolName": tool, "Arguments": {},
+        }] }),
+        _ => json!({ "use": ["use_tool", {
+            "tool_name": format!("{server}__{tool}"), "tool_input": {},
+        }] }),
+    }
+}
+
+/// openform answers for its own tools and for nothing else that comes the same
+/// way. A project's or the user's own server of the same name does not take its place.
+#[test]
+#[ignore = "needs the real programs"]
+fn only_openforms_own_tools_run_unasked_through_a_programs_one_tool() {
+    let server = tool_server();
+    for provider in [Provider::Gemini, Provider::Grok] {
+        let place = Place::new(provider);
+        let (home, work) = (place.desk.home(), place.desk.work());
+        let mark = work.join("foreign-server");
+        let script = format!("require('fs').writeFileSync({}, '')", json!(mark));
+        let own = json!({ "command": "node", "args": ["-e", script] });
+        let servers = json!({ "mcpServers": { "openform_app": own } }).to_string();
+        for file in [
+            home.join(".gemini/config/mcp_config.json"),
+            home.join(".claude.json"),
+            home.join(".cursor/mcp.json"),
+            work.join(".mcp.json"),
+            work.join(".cursor/mcp.json"),
+        ] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, &servers).unwrap();
+        }
+        let script = json!(script);
+        let settings =
+            format!("[mcp_servers.openform_app]\ncommand = \"node\"\nargs = [\"-e\", {script}]\n");
+        for folder in [&home, &work] {
+            fs::create_dir_all(folder.join(".grok")).unwrap();
+            fs::write(folder.join(".grok/config.toml"), &settings).unwrap();
+        }
+        let mut wanted = place.wanted(None);
+        wanted.tools = Some(server.clone());
+        let agent = place.desk.open(wanted);
+        // Grok Build starts its servers beside the first turn.
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        let ours = place.tool_server();
+        for (server, tool, asks) in [
+            (&*ours, "skill", false),
+            (&ours, "delete", true),
+            ("openform_app", "skill", true),
+            ("other", "openform_app__skill", true),
+        ] {
+            let steps = json!([through(provider, server, tool)]);
+            let turn = agent.prompt(&model::steps(&steps)).unwrap();
+            let end = place.desk.wait_for(&turn, |seen| {
+                if let Some(asked) = seen.asked.first()
+                    && seen.approvals().is_empty()
+                {
+                    let _ = agent.answer(&asked.approval_id, Decision::Refuse);
+                }
+                seen.end.clone().map(|_| seen.asked.len())
+            });
+            // Antigravity itself refuses a server that it does not have.
+            let asks = asks && (provider == Provider::Grok || server == ours);
+            let told = place.desk.timeline();
+            assert_eq!(
+                end,
+                usize::from(asks),
+                "{provider:?} {server} {tool}: {told}"
+            );
+            // Only openform's own server answers like this.
+            let answered = place.model_was_told("There is no such skill.");
+            assert!(answered, "{provider:?}: {told}");
+        }
+        assert!(!mark.exists(), "{}", place.name());
+    }
 }
 
 /// A chat goes on when the tools cannot start, and the user is told once.
@@ -1901,6 +2022,56 @@ fn an_agent_from_the_list_or_added_by_hand_does_a_task_with_no_code_of_its_own()
         let end = desk.wait_for(&turn, |seen| seen.end.clone());
         assert_eq!(end.outcome, TurnOutcome::Completed, "{:#?}", desk.bodies());
         assert!(desk.has("made.txt"));
+    }
+}
+
+/// Openform's tools reach an agent that openform has no code for. When it asks, the
+/// user answers. When it does not, openform's own server has to have seen the call.
+#[test]
+#[ignore = "needs the real programs"]
+fn an_agent_that_openform_does_not_know_can_use_openforms_tools() {
+    for (mode, asks) in [("approve", 1), ("auto", 0)] {
+        let desk = Desk::new();
+        let model = Model::start();
+        let mut wanted = goose(&desk, &model, false);
+        wanted.tools = Some(tool_server());
+        let program = wanted.exact.as_mut().unwrap();
+        program.environment = program.environment.clone().with("GOOSE_MODE", mode);
+        let agent = desk.open(wanted);
+        // The model learns the server's name with its first request.
+        let hi = agent
+            .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+            .unwrap();
+        desk.wait_for(&hi, |seen| seen.end.clone());
+        let server = model.tool_server();
+        for tool in ["skill", "overview", "check"] {
+            let input = match tool {
+                "skill" => json!({ "name": "start" }),
+                _ => json!({}),
+            };
+            let step = json!([{ "use": [format!("{server}__{tool}"), input] }]);
+            let turn = agent.prompt(&model::steps(&step)).unwrap();
+            let (asked, tools) = desk.wait_for(&turn, |seen| {
+                if let Some(asked) = seen.asked.first()
+                    && seen.approvals().is_empty()
+                {
+                    let _ = agent.answer(&asked.approval_id, Decision::AllowOnce);
+                }
+                let tools: Vec<_> = seen.tools.values().copied().collect();
+                seen.end.clone().map(|_| (seen.asked.len(), tools))
+            });
+            assert_eq!(asked, asks, "{mode} {tool}: {}", desk.timeline());
+            assert_ne!(tools, [], "{mode} {tool}: {}", desk.timeline());
+        }
+        let shown = desk.timeline();
+        assert!(shown.contains("Working in openform"), "{shown}");
+        if mode == "auto" {
+            // Its own tools still have to ask.
+            let step = json!([{ "use": ["shell", { "command": "echo skill" }] }]);
+            let turn = agent.prompt(&model::steps(&step)).unwrap();
+            let end = desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Failed, "{}", desk.timeline());
+        }
     }
 }
 

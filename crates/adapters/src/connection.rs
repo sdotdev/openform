@@ -1564,6 +1564,7 @@ mod tests {
                 asks: None,
                 pick_models: false,
                 models_off: None,
+                called: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),
