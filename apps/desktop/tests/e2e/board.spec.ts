@@ -55,6 +55,10 @@ test("nothing touches a board before its own press, and each button names the po
     useInnerText: false,
   });
   expect((await sent(page, "write_board"))[0]).toMatchObject({ args: { port: port.name, version: 3 } });
+  // Looking again keeps what is listened to.
+  await board.getByRole("button", { name: "Look again" }).press("Enter");
+  await expect.poll(() => sent(page, "list_board_ports")).toHaveLength(2);
+  expect(await sent(page, "leave_board")).toHaveLength(0);
   await board.getByRole("button", { name: "Stop listening" }).press("Enter");
   await expect.poll(() => sent(page, "leave_board")).toHaveLength(1);
 });

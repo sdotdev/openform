@@ -1692,6 +1692,9 @@ impl Core {
         port: &str,
         version: u32,
     ) -> Result<Answer, CommandError> {
+        // Whatever comes of it, the screen has stopped listening.
+        let _one = hold(&self.board_use);
+        hold(&self.board).leave();
         let mut uno = true;
         let result = ArtifactRef {
             artifact_id: "firmware".parse().map_err(build_broke)?,
@@ -1718,9 +1721,6 @@ impl Core {
         };
         let image = board::image(&text, firmware::Board::Uno.room().0 as usize)
             .map_err(|why| board_broke(why, "Build the firmware again."))?;
-        // Held to the end, so that nothing else opens a port meanwhile.
-        let _one = hold(&self.board_use);
-        hold(&self.board).leave();
         let mut line = self.open_board(
             project_id,
             "Put the firmware on the board",
@@ -1761,6 +1761,12 @@ impl Core {
         let _one = hold(&self.board_use);
         hold(&self.board).leave();
         let line = self.open_board(project_id, "Listen to the board", port, baud)?;
+        // Closing a project holds `open` while it lets the board go. Held here too,
+        // so that the project cannot close between the look and the listening.
+        let open = hold(&self.open);
+        if !open.contains_key(project_id) {
+            return Err(not_open());
+        }
         let mut monitor = hold(&self.board);
         monitor.listen(port, project_id.as_str(), line);
         Ok(Answer::Said(monitor.said(u64::MAX)))

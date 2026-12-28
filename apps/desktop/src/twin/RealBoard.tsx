@@ -53,6 +53,7 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
   const [state, setState] = useState<State>({});
   const [said, setSaid] = useState("");
   const listens = useRef(false);
+  const gone = useRef(false);
 
   async function act(doing: State, what: () => Promise<State>) {
     setState({ ...doing, busy: true });
@@ -63,15 +64,25 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
     }
   }
 
-  const look = () =>
-    act({}, async () => {
+  /** Looking touches no port, so what is listened to stays. */
+  async function look() {
+    setState((s) => ({ ...s, busy: true, problem: undefined }));
+    try {
       const found = await answer({ command: "list_board_ports" });
       if (found.answer === "board_ports") setPorts(found.value);
-      return {};
-    });
+      setState((s) => ({ ...s, busy: false }));
+    } catch (error) {
+      setState((s) => ({ ...s, busy: false, problem: problemOf(error) }));
+    }
+  }
 
   async function listenTo(port: string, speed: number): Promise<State> {
     const begun = await answer({ command: "listen_board", args: { project_id, port, baud: speed } });
+    // The screen can have left while the port was opened.
+    if (gone.current) {
+      await answer({ command: "leave_board" });
+      return {};
+    }
     setSaid("");
     listens.current = true;
     return { listening: port, after: begun.answer === "said" ? begun.value.next : 0 };
@@ -100,12 +111,13 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
     });
 
   // The port is let go when this leaves the screen.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       if (listens.current) void send({ command: "leave_board" }).catch(() => {});
-    },
-    [],
-  );
+    };
+  }, []);
 
   const { listening, after: from = 0 } = state;
   useEffect(() => {
