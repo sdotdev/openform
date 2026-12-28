@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { BRIEFING, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -61,13 +62,6 @@ async function events(page: Page, list: [string, object, object?][], previews: o
   );
 }
 
-/** The button is off until the AIs that can be used have been read, and `press` does not wait for that. */
-async function start(page: Page) {
-  const button = page.getByRole("button", { name: "Start a session" });
-  await expect(button).toBeEnabled();
-  await button.press("Enter");
-}
-
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
@@ -90,7 +84,7 @@ const prompts = async (page: Page) =>
 test("questions one at a time, then a first design that one press adds and one takes out", async ({ page }) => {
   const problems = await open(page);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat).toContainText("ask you a few questions");
+  await expect(chat).toContainText("What do you want to make?");
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   const box = page.getByRole("textbox", { name: "Request" });

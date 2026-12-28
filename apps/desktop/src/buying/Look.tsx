@@ -80,7 +80,7 @@ function Ask({ store, projectId, locked, read }: Props & { store: SessionStore }
           Ask {providerName(session.provider) || "the agent"} to look for prices
         </Button>
       ) : (
-        <p>To have an agent look for prices, start one in the chat.</p>
+        <p>An agent can look for prices after your first message in the chat.</p>
       )}
       <p className="text-xs text-muted-foreground">
         It searches for what has no current price, on the same plan or key as the chat. What it brings counts only once

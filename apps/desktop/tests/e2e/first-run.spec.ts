@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Artifact, Project } from "../../../../crates/contracts/ts/generated";
 import * as b from "../../../../packages/twin/tests/build";
+import { start as startSession } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -108,10 +109,11 @@ test("a design that cannot run says all that is missing, and the user can send i
   await expect(run(page).getByRole("listitem")).toHaveText([
     /openform can only simulate an Arduino Uno or an ESP32-S3, and uno is not marked as one\. If it is one, say so in its part/,
   ]);
-  await expect(run(page)).toContainText("Start one in the chat.");
+  // Before the first message the key is there all the same, and writes into the box.
+  await expect(run(page).getByRole("button", { name: "Ask the agent for this" })).toBeVisible();
   await expect(set(page)).toHaveCount(0);
   await accessible(page);
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await startSession(page);
   await page.evaluate(() => {
     const w = window as unknown as {
       fake: { tell: (batch: unknown) => void };
