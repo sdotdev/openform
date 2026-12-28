@@ -24,7 +24,7 @@ export interface Mark {
 function find(side: HTMLElement, on: string[]) {
   for (const selector of on) {
     const found = side.querySelector(selector);
-    if (found && found.getBoundingClientRect().width) return { found, selector };
+    if (found?.getBoundingClientRect().width) return { found, selector };
   }
   return undefined;
 }
@@ -57,6 +57,21 @@ function linesOf(code: Element, [from, to]: [number, number]): Box | undefined {
   const frame = code.getBoundingClientRect();
   const rows = Math.min(to, count) - from + 1;
   return { left: frame.left, top: all.top + (from - 1) * row, width: frame.width, height: rows * row };
+}
+
+/** What is written in a view, without the empty room under and beside it. */
+function contentOf(view: Element): Box {
+  const all = view.getBoundingClientRect();
+  const held = [...view.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
+  if (!held.length) return all;
+  const top = Math.min(...held.map((r) => r.top));
+  const left = Math.min(...held.map((r) => r.left));
+  return {
+    left,
+    top,
+    width: Math.max(...held.map((r) => r.right)) - left,
+    height: Math.max(...held.map((r) => r.bottom)) - top,
+  };
 }
 
 const INSET = 4;
@@ -92,7 +107,8 @@ export function useMark(side: RefObject<HTMLElement | null>, shown: Shown, work:
       let moving = false;
       if (all && target) {
         const { found, selector } = target;
-        const boxOf = () => (now.lines && linesOf(found, now.lines)) || found.getBoundingClientRect();
+        const whole = selector.startsWith("#panel-") ? () => contentOf(found) : () => found.getBoundingClientRect();
+        const boxOf = () => (now.lines && linesOf(found, now.lines)) || whole();
         let box: Box = boxOf();
         const scroller = scrollerOf(found, all);
         let line: number | undefined;
@@ -118,8 +134,9 @@ export function useMark(side: RefObject<HTMLElement | null>, shown: Shown, work:
         }
         const visible = seen(found, box, all);
         if (visible) {
-          // A panel's box stands just inside it, and a small thing gets room round it.
-          const out = visible.width > 200 && visible.height > 120 ? -INSET : INSET;
+          // What fills the view is boxed just inside it, and a smaller thing gets room round it.
+          const room = all.getBoundingClientRect();
+          const out = visible.width > room.width - INSET * 4 ? -INSET : INSET;
           const framed = {
             left: Math.round(visible.left - out),
             top: Math.round(visible.top - out),
