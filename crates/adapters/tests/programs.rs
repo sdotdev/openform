@@ -1759,7 +1759,14 @@ fn goose(place: &Desk, model: &Model, by_hand: bool) -> Wanted {
         agreed = Agreed::by_hand("my-own", "My own", &path, &["acp".into()]).unwrap();
         assert!(agreed.only().is_some());
     }
-    let mut program = agreed.program(Launch::of(path), place.folder(), &BTreeMap::new());
+    let mut launch = Launch::of(path);
+    if !by_hand {
+        // As a package does, and it still has to work in the project.
+        let empty = place.home().join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        launch.starts_in = Some(empty);
+    }
+    let mut program = agreed.program(launch, place.folder(), &BTreeMap::new());
     let home = place.home();
     for (name, folder) in [
         ("HOME", ""),
@@ -1858,7 +1865,11 @@ fn a_project_cannot_put_its_own_package_in_the_place_of_an_agent() {
     #[cfg(windows)]
     for folder in [&bin, &project] {
         let own = format!("@echo x> \"{}\"\r\n", first.display());
-        fs::write(folder.join("node.cmd"), own).unwrap();
+        for name in ["node.cmd", "cowsay.cmd", "sh.cmd"] {
+            if !folder.join(name).exists() {
+                fs::write(folder.join(name), &own).unwrap();
+            }
+        }
     }
     let own = json!({ "name": "p", "version": "1.0.0", "dependencies": { "cowsay": "1.6.0" } });
     fs::write(project.join("package.json"), own.to_string()).unwrap();

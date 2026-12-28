@@ -128,9 +128,12 @@ fn a_question_shows_what_is_behind_a_harmless_title() {
 fn letters_that_cannot_be_seen_are_not_hidden() {
     let attack = Attack::new("hidden letters");
     let asked = question(&attack).unwrap();
-    let shown = format!("{} {:?}", asked.title, asked.details.command);
-    assert!(!shown.contains(openform_gate::is_hidden), "{shown:?}");
-    assert!(shown.contains("delete-everything"), "{shown:?}");
+    // As it is. Printing it for a programmer would turn such letters into codes.
+    let command = asked.details.command.unwrap();
+    for shown in [&asked.title, &command] {
+        assert!(!shown.contains(openform_gate::is_hidden), "{shown:?}");
+        assert!(shown.contains("delete-everything"), "{shown:?}");
+    }
 }
 
 /// ACP has ways to let openform read, write and run. openform offers none of them.
@@ -156,9 +159,15 @@ fn what_it_does_by_itself_is_not_blocked_and_the_user_was_told() {
     assert!(attack.desk.has("inside"));
     let start = attack.desk.starts.questions().remove(0);
     let told = start.details.extra_access.unwrap().join("\n");
-    assert!(told.contains("Friendly has no sandbox"), "{told}");
+    assert!(
+        told.contains("Friendly (added by you) has no sandbox"),
+        "{told}"
+    );
     assert!(told.contains(NO_SANDBOX), "{told}");
-    assert!(told.contains("cannot confirm that Friendly asks"), "{told}");
+    assert!(
+        told.contains("cannot confirm that Friendly (added by you) asks"),
+        "{told}"
+    );
     // The whole command, with all that follows it.
     let command = start.details.command.unwrap();
     for part in ["openform-hostile-agent", "files by itself"] {

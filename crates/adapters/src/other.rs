@@ -15,11 +15,15 @@ use sha2::{Digest as _, Sha256};
 
 use crate::installed::Launch;
 use crate::provider::Provider;
-use crate::registry::{From, Listed, Way, is_id};
+use crate::registry::{From, LONGEST_NAME, Listed, Way, is_id};
 use crate::turn::error;
 
 /// True of every agent without a sandbox, whatever it says or asks.
 pub const NO_SANDBOX: &str = "This program can read and change anything your account can";
+
+/// The user is told so before the yes, and on its card.
+pub const NO_TOOLS: &str =
+    "It does not get openform's own tools yet, so it can only work with the project's files";
 
 /// The names of one such agent, for as long as openform runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +112,11 @@ impl Agreed {
         if !is_id(id) || name.is_empty() || name.contains(openform_gate::is_hidden) {
             return Err("Give the agent a name of letters and numbers.".into());
         }
+        if name.chars().count() > LONGEST_NAME {
+            return Err(format!(
+                "Give the agent a name of at most {LONGEST_NAME} letters."
+            ));
+        }
         if !program.is_absolute() {
             return Err("Give the whole path of the program, from the top.".into());
         }
@@ -131,13 +140,9 @@ impl Agreed {
     }
 
     pub fn provider(&self) -> Provider {
-        let known = |p: &Provider| p.title().eq_ignore_ascii_case(self.name.trim());
-        let title = if Provider::ALL.iter().any(known) {
-            // A question must not read as if it came from the one the user knows.
-            format!("{} ({}, not checked by openform)", self.name, self.id)
-        } else {
-            self.name.clone()
-        };
+        // Whatever it is called, a question must not read as if it came from one that
+        // openform knows.
+        let title = format!("{} (added by you)", self.name);
         Provider::Other(Named {
             name: kept(format!("other/{}", self.id)),
             title: kept(title),
@@ -148,7 +153,9 @@ impl Agreed {
     pub fn warnings(&self) -> Vec<String> {
         let mut all = vec![
             format!("{NO_SANDBOX}."),
+            "That includes the sign-ins and keys that your other AI programs keep on this computer.".into(),
             "openform has not tried it, and cannot confirm that it asks before it acts.".into(),
+            format!("{NO_TOOLS}."),
         ];
         if let Some(listed) = &self.listed {
             all.push("Its name, publisher and licence are what its publisher says. openform has not checked them.".into());

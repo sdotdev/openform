@@ -187,6 +187,9 @@ impl Others {
         }
         let empty = self.empty();
         files::make_folder(&empty).at(&empty)?;
+        if agent.listed.is_some() {
+            is_empty(&empty)?;
+        }
         let only = agent.only().map(str::to_owned);
         Ok((agent.program(found, folder.into(), &BTreeMap::new()), only))
     }
@@ -304,4 +307,29 @@ fn short(name: &str) -> String {
         none if none.is_empty() => "agent".into(),
         name => name.chars().take(64).collect(),
     }
+}
+
+/// What starts a package would take these from there. An agent may leave other files
+/// in the folder that it starts in, and those harm nobody.
+fn is_empty(folder: &Path) -> Result<(), CommandError> {
+    let used = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        let runs = [".exe", ".com", ".cmd", ".bat", ".ps1", ".js"];
+        ["node_modules", "package.json", ".npmrc"].contains(&&*name)
+            || runs.iter().any(|end| name.ends_with(end))
+    };
+    for entry in fs::read_dir(folder).at(folder)? {
+        let name = entry.at(folder)?.file_name();
+        if used(&name.to_string_lossy()) {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                &format!(
+                    "The agent was not started, because {} lies where openform keeps nothing, and could run in its place.",
+                    folder.join(name).display()
+                ),
+                "Find out what put it there. Remove it, then try again.",
+            ));
+        }
+    }
+    Ok(())
 }

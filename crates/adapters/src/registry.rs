@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use openform_gate::is_hidden;
+use openform_processes::Environment;
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -16,6 +17,12 @@ pub const LARGEST: usize = 4 * 1024 * 1024;
 const MOST_AGENTS: usize = 2000;
 /// No name, address or argument in it needs more.
 const LONGEST: usize = 2000;
+/// In letters. The longest one in December 2026 has 20.
+pub(crate) const LONGEST_NAME: usize = 80;
+/// For a version, a publisher and a licence.
+const LONGEST_WORDS: usize = 200;
+/// Of publishers, words after a program and settings. Someone has to read them.
+const MOST_OF_EACH: usize = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Registry {
@@ -167,6 +174,15 @@ fn listed(entry: Entry, system: &str) -> Result<Listed, String> {
         .chain(&entry.authors)
     {
         clear(text)?;
+        if text.chars().count() > LONGEST_WORDS {
+            return Err("a text in it is too long to show".into());
+        }
+    }
+    if entry.name.chars().count() > LONGEST_NAME {
+        return Err("its name is too long to show".into());
+    }
+    if entry.authors.len() > MOST_OF_EACH {
+        return Err("it names too many publishers to show".into());
     }
     if entry.name.trim().is_empty() || entry.version.trim().is_empty() {
         return Err("it has no name or no version".into());
@@ -199,6 +215,10 @@ fn listed(entry: Entry, system: &str) -> Result<Listed, String> {
         if !exact {
             return Err("it does not say which version it starts".into());
         }
+        let started = found.package.rsplit(['@', '=']).next();
+        if started != Some(&*entry.version) {
+            return Err("it starts another version than the one that it names".into());
+        }
         let package = found.package;
         let from = if npm {
             From::Npm { package }
@@ -225,13 +245,16 @@ fn way(
     args: Vec<String>,
     environment: BTreeMap<String, String>,
 ) -> Result<Way, String> {
+    if args.len() > MOST_OF_EACH || environment.len() > MOST_OF_EACH {
+        return Err("it is started with more words or settings than anyone would read".into());
+    }
     let named = environment.iter().flat_map(|(name, value)| [name, value]);
     for text in args.iter().chain(named) {
         clear(text)?;
     }
-    if let Some(name) = environment.keys().find(|name| runs_code(name)) {
+    if let Some(name) = environment.keys().find(|name| is_not_its_own(name)) {
         return Err(format!(
-            "it wants to set {name}, which can run other programs"
+            "it wants to set {name}, which is not its own and can change what other programs do"
         ));
     }
     Ok(Way {
@@ -242,25 +265,42 @@ fn way(
 }
 
 /// Settings of the system and of common languages, not of an agent, that make a
-/// program load or find something else.
-fn runs_code(name: &str) -> bool {
+/// program load or find something else, or trust someone else.
+fn is_not_its_own(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
-    ["LD_", "DYLD_", "NPM_CONFIG_", "UV_", "PIP_", "GIT_"]
+    Environment::is_general(&name)
+        || [
+            "LD_",
+            "DYLD_",
+            "NPM_CONFIG_",
+            "UV_",
+            "PIP_",
+            "GIT_",
+            "XDG_",
+            "OPENSSL_",
+        ]
         .iter()
         .any(|start| name.starts_with(start))
         || [
-            "PATH",
-            "HOME",
-            "USERPROFILE",
             "NODE_OPTIONS",
             "NODE_PATH",
+            "NODE_TLS_REJECT_UNAUTHORIZED",
+            "REQUESTS_CA_BUNDLE",
+            "CURL_CA_BUNDLE",
+            "SSLKEYLOGFILE",
             "PYTHONPATH",
             "PYTHONSTARTUP",
             "PYTHONHOME",
+            "PYTHONUSERBASE",
+            "PERL5OPT",
+            "PERL5LIB",
+            "RUBYOPT",
+            "RUBYLIB",
+            "JAVA_TOOL_OPTIONS",
+            "JDK_JAVA_OPTIONS",
+            "_JAVA_OPTIONS",
             "BASH_ENV",
             "ENV",
-            "SHELL",
-            "COMSPEC",
         ]
         .contains(&&*name)
         || name.is_empty()
@@ -285,10 +325,19 @@ fn shown(text: &str) -> String {
 }
 
 pub(crate) fn is_id(id: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    // It names a folder, and Windows keeps these for itself, whatever follows a dot.
+    let first = id.split('.').next().unwrap_or_default();
+    let kept = ["con", "prn", "aux", "nul"].contains(&first)
+        || ["com", "lpt"].iter().any(|port| {
+            let number = first.strip_prefix(port);
+            number.is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+        });
     (1..=64).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_.".contains(&b))
+        && !kept
+        && id.bytes().all(|b| plain(b) || b"-_.".contains(&b))
+        && id.bytes().next().is_some_and(plain)
+        && id.bytes().next_back().is_some_and(plain)
 }
 
 fn is_address(address: &str) -> bool {

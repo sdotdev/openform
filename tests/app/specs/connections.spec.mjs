@@ -27,21 +27,23 @@ describe("AI connections in the app", () => {
     await expect($('[role="alert"]*=could not fetch the list')).toExist();
 
     const fake = join(projects(), "..", "bin", process.platform === "win32" ? "opencode.exe" : "opencode");
+    // The name says so, whatever it is.
+    const added = "My Agent (added by you)";
     await $("#agent-name").setValue("My Agent");
     await $("#agent-path").setValue(fake);
     await $("#agent-args").setValue("acp");
     await button("Read about it").click();
     const about = $('[aria-label="About My Agent"]');
     await expect(about).toHaveText(expect.stringContaining("anything your account can"));
-    await expect(card("My Agent")).not.toExist();
+    await expect(card(added)).not.toExist();
     await button("Add My Agent").click();
-    await expect(card("My Agent")).toExist();
-    await $('[aria-label="Check: My Agent"]').click();
+    await expect(card(added)).toExist();
+    await $(`[aria-label="Check: ${added}"]`).click();
     await expect($('//h2[starts-with(., "openform asks") and contains(., "My Agent")]')).toExist();
     await button("Allow once").waitForEnabled();
     await button("Allow once").click();
-    await expect(card("My Agent")).toHaveText(expect.stringContaining("Ready"));
-    await $('[aria-label="Remove: My Agent"]').click();
-    await expect(card("My Agent")).not.toExist();
+    await expect(card(added)).toHaveText(expect.stringContaining("Ready"));
+    await $(`[aria-label="Remove: ${added}"]`).click();
+    await expect(card(added)).not.toExist();
   });
 });

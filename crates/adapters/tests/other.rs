@@ -105,6 +105,22 @@ fn a_bad_entry_is_left_out_and_named() {
         ("env", json!({ "LD_PRELOAD": "x" }), "LD_PRELOAD"),
         ("env", json!({ "Path": "x" }), "Path"),
         ("env", json!({ "NODE_OPTIONS": "x" }), "NODE_OPTIONS"),
+        ("env", json!({ "https_proxy": "x" }), "https_proxy"),
+        ("env", json!({ "Ssl_Cert_File": "x" }), "Ssl_Cert_File"),
+        (
+            "env",
+            json!({ "NODE_TLS_REJECT_UNAUTHORIZED": "0" }),
+            "NODE_TLS",
+        ),
+        ("args", json!(vec!["x"; 21]), "anyone would read"),
+        ("/id", json!(".."), "name cannot be used"),
+        ("/id", json!("sample."), "name cannot be used"),
+        ("/id", json!("con"), "name cannot be used"),
+        ("/id", json!("com1.agent"), "name cannot be used"),
+        ("/name", json!("é".repeat(81)), "name is too long"),
+        ("/authors", json!(vec!["x"; 21]), "too many publishers"),
+        ("/license", json!("x".repeat(201)), "too long"),
+        ("/version", json!("1.2.4"), "another version"),
     ];
     for (place, value, said) in changes {
         let mut bad = entry();
@@ -132,6 +148,10 @@ fn only_an_exact_version_of_a_package_can_start() {
     let with = |way: &str, package: &str| {
         let mut entry = entry();
         entry["distribution"] = json!({ way: { "package": package } });
+        // As the list has it. Without one it stays what it was.
+        if let Some((_, version)) = package.rsplit_once(['@', '=']) {
+            entry["version"] = json!(version);
+        }
         read(&[entry], "linux-x86_64").left_out
     };
     for package in [
@@ -226,6 +246,8 @@ fn any_change_asks_again_and_says_what_it_is() {
     ] {
         let mut new = entry();
         *new.pointer_mut(&place).unwrap() = value;
+        let version = new["version"].as_str().unwrap();
+        new["distribution"]["npx"]["package"] = json!(format!("@some/sample@{version}"));
         let new = one(new);
         let told = agreed.changes(&Agreed::from_registry(&new, &new.ways[0]));
         assert_eq!(told.len(), 1, "{place}: {told:?}");
@@ -296,6 +318,7 @@ fn an_agent_added_by_hand_is_noticed_when_it_changes() {
         ("mine", "Mine", Path::new("agent")),
         ("mine", "Mine", dir.path()),
         ("mine", "", &std::env::current_exe().unwrap()),
+        ("mine", &"x".repeat(81), &std::env::current_exe().unwrap()),
         ("mine", "Mi\u{200b}ne", &std::env::current_exe().unwrap()),
         ("Mi/ne", "Mine", &std::env::current_exe().unwrap()),
     ] {
@@ -326,16 +349,13 @@ fn its_name_is_never_that_of_a_provider_openform_knows() {
     for known in Provider::ALL {
         let mut same = entry();
         same["id"] = json!(known.name());
-        same["name"] = json!(known.title().to_uppercase());
+        same["name"] = json!(known.title());
         let agent = one(same);
         let other = Agreed::from_registry(&agent, &agent.ways[0]).provider();
         assert_ne!(other.name(), known.name());
         assert_ne!(other, known);
         // Nor does a question read as if it were about the known one.
-        assert!(
-            other.title().contains("not checked by openform"),
-            "{other:?}"
-        );
+        assert_eq!(other.title(), format!("{} (added by you)", known.title()));
         assert!(!other.facts().on_by_default);
         assert!(other.facts().terms_read.is_none());
     }

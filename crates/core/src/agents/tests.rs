@@ -1434,12 +1434,18 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
     let now = connections(&core).pop().unwrap();
     assert_eq!(
         (now.title.as_str(), now.state),
-        ("My Agent", ConnectionState::NotChecked)
+        ("My Agent (added by you)", ConnectionState::NotChecked)
     );
+    assert!(now.facts.at_start.contains("own tools yet"), "{now:?}");
+    let before = read.warnings.join(" ");
+    assert!(before.contains("own tools yet"), "{before}");
     let session = start(&core, &project, &read.provider).unwrap();
     let asked = question(&core, &project);
     let told = asked.details.extra_access.unwrap().join("\n");
-    assert!(told.contains("My Agent has no sandbox"), "{told}");
+    assert!(
+        told.contains("My Agent (added by you) has no sandbox"),
+        "{told}"
+    );
     allow_start(&core, &project, 1);
     prompt(&core, &project, &session, "fake:reply");
     assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
@@ -1567,7 +1573,7 @@ fn a_program_that_changed_while_it_worked_is_not_started_again() {
             _ => None,
         })
     });
-    assert!(why.contains("My Agent has changed"), "{why}");
+    assert!(why.contains("My Agent (added by you) has changed"), "{why}");
 }
 
 fn change_back(path: &Path, bytes: &[u8]) {
@@ -1677,6 +1683,19 @@ fn the_public_list_is_fetched_only_when_asked_for() {
     );
     add(&core, &from(AgentWay::Npx), &read.fingerprint).unwrap();
     assert!(list(&core, false).unwrap().agents[0].added);
+
+    // Nothing may lie where it starts, or npx would take that. Other files are harmless.
+    let project = bench.project(&core);
+    let empty = bench.data().join("agents/empty");
+    fs::create_dir_all(&empty).unwrap();
+    fs::write(empty.join("a.log"), "").unwrap();
+    for name in ["node_modules", "Node.EXE"] {
+        fs::create_dir(empty.join(name)).unwrap();
+        let why = start(&core, &project, &read.provider).unwrap_err();
+        assert!(why.message.contains(name), "{why:?}");
+        fs::remove_dir(empty.join(name)).unwrap();
+    }
+    start(&core, &project, &read.provider).unwrap();
 
     // A newer version needs a new yes.
     *text.lock().unwrap() = entry("1.2.4");

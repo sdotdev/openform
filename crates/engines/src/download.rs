@@ -216,8 +216,9 @@ fn reach(
 /// says from which host. The text is not checked, so it says nothing for certain.
 pub fn read(url: &str, most_bytes: usize, permit: &Permit) -> Result<Vec<u8>, String> {
     let limits = Limits {
-        silence: Duration::from_secs(15),
-        request: Duration::from_secs(30),
+        // With every redirect still less than the 40 seconds that the window waits.
+        silence: Duration::from_secs(6),
+        request: Duration::from_secs(12),
     };
     let never = AtomicBool::new(false);
     let allowed = |host: &str, port| permit.host(host, port).is_ok();

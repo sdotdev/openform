@@ -23,6 +23,7 @@ use std::time::Duration;
 use std::{env, fs};
 
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
+use openform_adapters::other::NO_TOOLS;
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
 use openform_contracts::agent_list::{AgentFrom, AgentList, DescribedAgent};
@@ -1273,7 +1274,10 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         costs: facts.costs.into(),
         data: facts.data.into(),
         links: facts.links.iter().map(|&link| link.into()).collect(),
-        at_start: format!("{IN_PROJECT}."),
+        at_start: match provider {
+            Provider::Other(_) => format!("{IN_PROJECT}. {NO_TOOLS}."),
+            _ => format!("{IN_PROJECT}."),
+        },
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
         plan_warning: facts.plan_warning.map(Into::into),
