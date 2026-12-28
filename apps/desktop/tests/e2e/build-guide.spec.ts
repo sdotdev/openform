@@ -77,7 +77,7 @@ test("steps are gone through one at a time, ticked and noted", async ({ page }, 
   await panel.getByText("What you need (2)").click();
   await panel.getByText("Your note and photo").click();
   await panel.getByLabel("Note").fill("Tight fit.");
-  await panel.getByLabel("Add a photo").setInputFiles({
+  await panel.getByLabel("Photo of this step").setInputFiles({
     name: "p.png",
     mimeType: "image/png",
     buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 40, height: 30 } }),

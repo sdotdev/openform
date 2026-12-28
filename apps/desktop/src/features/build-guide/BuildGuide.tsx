@@ -250,7 +250,7 @@ function Yours({ shown, photo, mark }: { shown: GuideStep; photo: string | undef
   const [note, setNote] = useState(shown.note);
   const [problem, setProblem] = useState("");
   const noteId = useId();
-  const photoId = useId();
+  const picker = useRef<HTMLInputElement>(null);
   return (
     <details open={Boolean(shown.note || photo)}>
       <summary className="cursor-pointer">Your note and photo</summary>
@@ -278,9 +278,13 @@ function Yours({ shown, photo, mark }: { shown: GuideStep; photo: string | undef
             </Button>
           </>
         )}
-        <Label htmlFor={photoId}>{photo ? "Another photo" : "Add a photo"}</Label>
+        <Button variant="secondary" size="sm" className="justify-self-start" onClick={() => picker.current?.click()}>
+          {photo ? "Another photo" : "Add a photo"}
+        </Button>
         <input
-          id={photoId}
+          ref={picker}
+          hidden
+          aria-label="Photo of this step"
           type="file"
           accept="image/*"
           onChange={async (e) => {
