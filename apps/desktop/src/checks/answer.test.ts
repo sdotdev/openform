@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { Artifact, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
-import { checkWires } from "@openform/twin";
+import { checkWires, type WorkerLike } from "@openform/twin";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { thread } from "../../../../packages/cad/tests/thread";
+import { serve } from "../../../../packages/twin/src/serve";
 import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
@@ -18,11 +19,31 @@ const arm: Project = { ...example, artifacts: [...example.artifacts, ...artifact
 
 // The CAD engine loads in the first test that needs it.
 vi.setConfig({ testTimeout: 60_000 });
-const checks = new Checks(() => thread());
+/** The real twin behind the same messages, without a thread. */
+function twin(): WorkerLike {
+  let open = true;
+  const worker: WorkerLike = { postMessage: (message) => take(message), onmessage: null, onerror: null, terminate };
+  function terminate() {
+    open = false;
+  }
+  const take = serve({
+    now: () => performance.now(),
+    soon: (work) => setTimeout(() => open && work(), 0),
+    later: (work, ms) => setTimeout(() => open && work(), ms),
+    send: (data) => open && worker.onmessage?.({ data }),
+  });
+  return worker;
+}
+const checks = new Checks(() => thread(), twin);
 afterAll(() => checks.close());
+/** The shapes have a folder of their own. The rest of the desk arm is in the one beside it. */
+const read: Context["read"] = async (_, path) => {
+  const own = new URL(path, folder);
+  return new Uint8Array(readFileSync(existsSync(own) ? own : new URL(`../v2/${path}`, folder)));
+};
 const context = (more: Partial<Context> = {}): Context => ({
   project: arm,
-  read: async (_, path) => new Uint8Array(readFileSync(new URL(path, folder))),
+  read,
   stop: new AbortController().signal,
   ...more,
 });
@@ -42,11 +63,13 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, fit."],
+    [{ check: "delete" }, "There are: wiring, shape, fit, run."],
     [{ check: "shape" }, "Give the code"],
     [{ check: "shape", code: 5 }, "Give the code"],
     [{ check: "shape", code: "x", sizes: { a: "1" } }, "a number for each size"],
     [{ check: "shape", code: "x", sizes: [1] }, "a number for each size"],
+    [{ check: "run", simulation_id: 5 }, "has to be text"],
+    [{ check: "run", simulation_id: "gone" }, 'no simulation with the id "gone"'],
     [{ check: "fit", shapes: "arm" }, "has to be a list"],
     [{ check: "fit", shapes: [{ code: "x" }] }, 'needs the "part_id"'],
     [{ check: "fit", shapes: Array(21).fill({ part_id: "arm", code: "x" }) }, "at most 20"],
@@ -185,5 +208,62 @@ describe("fit", () => {
       "problem",
       expect.stringMatching(/the shape of the part ".+" could not be read. It is gone\./),
     );
+  });
+});
+
+describe("run", () => {
+  test("runs the project's own simulation and says what clashes, as the Run panel does", async () => {
+    const reply = await ask({ check: "run" });
+    const said = good(reply);
+    expect(said).toMatchObject({ simulated: true, can_run: true, run: { id: "press" } });
+    expect(said.record).toBeUndefined();
+    expect(said.clashes).toEqual([expect.objectContaining({ pieces: ["arm", "lid"] })]);
+    expect(said.clashes[0].text).toMatch(/^Arm hits Lid after .* s, when Shoulder is at .* degrees\.$/);
+    expect(said.summary).toMatch(/^In the simulation: 1 clash and /);
+    expect(said.parts_at_the_end).toContainEqual(expect.objectContaining({ kind: "servo", signal: "present" }));
+    expect(reply.not_checked).toEqual(expect.arrayContaining([expect.stringContaining("This is a simulation")]));
+    expect(reply.not_checked.join(" ")).toContain("nothing bends or breaks");
+    // The Uno has no shape in this project.
+    expect(reply.not_checked.join(" ")).toContain("Uno");
+  });
+
+  test("sets up a first run for a design without one, and gives its record", async () => {
+    const said = good(await ask({ check: "run" }, { project: { ...arm, simulations: [] } }));
+    expect(said.record).toMatchObject({ id: "first-run", boards: [{ instance_id: "board" }] });
+    expect(said.what_it_does.join(" ")).toContain("Button");
+    expect(said.run.id).toBe("first-run");
+  });
+
+  test("lists all that is missing when it cannot run, each with what to do", async () => {
+    const artifacts = arm.artifacts.filter((a) => a.kind !== "firmware");
+    const reply = await ask({ check: "run" }, { project: { ...arm, artifacts, simulations: [] } });
+    expect(good(reply)).toMatchObject({
+      can_run: false,
+      missing: [{ text: expect.any(String), what_to_do: expect.any(String) }],
+    });
+    expect(reply.not_checked).toEqual(["How the product behaves, because nothing ran."]);
+  });
+
+  test("a firmware that cannot be read is a problem, and a shape that cannot be read is said", async () => {
+    const fails = (ending: string) => async (ref: Parameters<typeof read>[0], path: string) => {
+      if (path.endsWith(ending)) throw new Error("It is gone.");
+      return read(ref, path);
+    };
+    expect(await ask({ check: "run" }, { read: fails(".hex") })).toHaveProperty(
+      "problem",
+      expect.stringContaining("could not be read. It is gone."),
+    );
+    const reply = await ask({ check: "run" }, { read: fails(".solids.json") });
+    expect(good(reply).clashes).toEqual([]);
+    expect(reply.not_checked.join(" ")).toContain("What Lid touches, because its shape could not be read.");
+  });
+
+  test("ends when it is stopped", async () => {
+    const stop = new AbortController();
+    const [press] = arm.simulations;
+    const long = { ...arm, simulations: [{ ...press, seconds: 3600 }] } as Project;
+    const reply = ask({ check: "run" }, { project: long, stop: stop.signal });
+    setTimeout(() => stop.abort(), 200);
+    expect(await reply).toHaveProperty("problem", "The run was stopped.");
   });
 });
