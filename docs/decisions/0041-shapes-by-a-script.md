@@ -64,6 +64,7 @@ build123d and most of what is with it are Apache-2.0, Pyodide is MPL-2.0, Python
 ## Limits
 
 - **WebKit cannot end a worker while WebAssembly runs.** An endless script went on in the background after Stop, with 1.3 GB. So the loops of a script now ask for the time at every 256th turn, which steps out of WebAssembly, and there WebKit ends it. One single step that takes very long, such as a huge cut, still goes on until it is done.
+- **On a Mac, memory can stay in use after several scripts, which is not repaired yet.** After a script that took all memory, one that was stopped and a good one, the page still held 1.3 GB (28 December 2026). Each alone gave it back. The test in the real app stays red on the Mac until it is.
 - **Code that gets round the closed names can take memory through the browser,** and a page cannot limit that. Nothing gets out, but in WebKitGTK the frame shares the app's process, so the window can end. What is saved stays. A process of its own for the box would end this, and is the next step if it ever matters.
 - **Some of build123d is left out** to keep it small: lettering, files, 3MF, SVG and DXF. Three small functions of ours stand in for the parts of scipy that common scripts need. scipy itself is 14 MB.
 - **One box for the whole app,** which goes when the project is closed. An agent's question and the user's change wait for each other, and a script can change the Python that the next one gets until the box goes. What it leaves is measured every time, so this can spoil a part and not the project.

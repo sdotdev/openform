@@ -268,6 +268,100 @@ pub fn ripgrep(platform: Platform) -> Engine {
     }
 }
 
+const CLAUDE_ADAPTER: &str = "0.120.1";
+
+/// What lets openform speak with the user's own Claude Code: the ACP project's
+/// adapter and the four packages that it needs, as their makers publish them. It
+/// runs in the Node of [`node`]. Anthropic's package for each system, which holds
+/// another Claude Code of about 300 MB, is left out: the adapter is given the user's.
+///
+/// `node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js` is what Node
+/// starts.
+pub fn claude_adapter() -> Engine {
+    // Type descriptions, copies for browsers and older systems, and the source texts
+    // that the rest was made from.
+    let parts = [
+        (
+            "Claude Agent ACP",
+            "@agentclientprotocol/claude-agent-acp",
+            CLAUDE_ADAPTER,
+            1_027_691,
+            "5d583e2cb1828d1a3dc4d7790634fa5a32848d3935efb8fcd61c0624eda591fd",
+            &[][..],
+        ),
+        (
+            "Agent Client Protocol SDK",
+            "@agentclientprotocol/sdk",
+            "2.16.0",
+            794_694,
+            "650bbdc04ff4c335d41af64cd7110d41b975986ee171b0f2273634533ebef856",
+            &["schema/"],
+        ),
+        (
+            "Claude Agent SDK",
+            "@anthropic-ai/claude-agent-sdk",
+            "0.3.355",
+            1_716_941,
+            "0419b3880b0f8d21e85c49b691326581dd4aa95a19034843dc7fb2cde44f9fdd",
+            &["bridge.", "browser-sdk.", "sdk.d.ts", "sdk-tools.d.ts"],
+        ),
+        (
+            "Zod",
+            "zod",
+            "4.6.7",
+            1_141_941,
+            "84efd155bed93270286e793fc951be270b536cbd5b0eeb111f0fa3967201d698",
+            &["src/"],
+        ),
+        (
+            "jsdiff",
+            "diff",
+            "9.0.0",
+            152_500,
+            "b898bf23c95594607576e25ddd4013f1d51ed0e862aaf0732815830c87b3b58f",
+            &["dist/", "libcjs/"],
+        ),
+    ];
+    let place = |package: &str| format!("node_modules/{package}");
+    let licence = |package: &str| {
+        let ending = match package {
+            "@anthropic-ai/claude-agent-sdk" => ".md",
+            _ => "",
+        };
+        format!("{}/LICENSE{ending}", place(package))
+    };
+    Engine {
+        id: "claude-adapter".into(),
+        name: "Connection to Claude Code".into(),
+        version: CLAUDE_ADAPTER.into(),
+        licence: "Apache-2.0, MIT and BSD-3-Clause. The Claude Agent SDK in it is Anthropic's own, under the terms at code.claude.com/docs/en/legal-and-compliance".into(),
+        source: "https://github.com/agentclientprotocol/claude-agent-acp".into(),
+        redirects: Vec::new(),
+        installed_bytes: 13_700_000,
+        licence_files: parts.iter().map(|part| licence(part.1)).collect(),
+        parts: parts
+            .into_iter()
+            .map(|(name, package, version, bytes, sha256, skip)| {
+                let file = package.rsplit('/').next().unwrap_or(package);
+                Part {
+                    name: name.into(),
+                    version: version.into(),
+                    url: format!("https://registry.npmjs.org/{package}/-/{file}-{version}.tgz"),
+                    bytes,
+                    sha256: sha256.into(),
+                    format: Format::TarGz,
+                    keep: Keep::AllBut {
+                        into: place(package),
+                        skip: skip.iter().map(|&name| name.to_owned()).collect(),
+                    },
+                }
+            })
+            .collect(),
+        added: Vec::new(),
+        most_bytes: 60_000_000,
+    }
+}
+
 const CODEX: &str = "0.180.0";
 const OPENCODE: &str = "1.19.6";
 

@@ -25,7 +25,7 @@ use openform_contracts::stream::Batch;
 use openform_gate::{Gate, Permit, Refused, Wanted};
 use openform_processes::Launcher;
 
-use crate::agents::{Agents, Computer, Heard, Place, Seat};
+use crate::agents::{self, Agents, Computer, Heard, Place, Seat};
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
 use crate::error::ProjectError;
@@ -120,9 +120,14 @@ impl Core {
         Self::on(app_data, Source::Live, Computer::this())
     }
 
-    /// For tests that use the fake agent. What it does is marked as a test's.
+    /// For tests that use the fake agent. What it does is marked as a test's. It keeps
+    /// keys only in memory, so that no test takes away the key of whoever runs it.
     pub fn for_tests(app_data: PathBuf) -> Self {
-        Self::on(app_data, Source::Test, Computer::this())
+        let computer = Computer {
+            keychain: agents::in_memory(),
+            ..Computer::this()
+        };
+        Self::on(app_data, Source::Test, computer)
     }
 
     /// With programs from somewhere else than usual, such as the ones of a test.
@@ -871,8 +876,9 @@ impl Core {
                 // A keychain that is locked keeps nothing else from going.
                 let keys = self.agents.forget_keys();
                 let engines = self.engines.remove_all();
-                let Err(key) = keys else {
-                    return engines.map(|()| Answer::Done);
+                let key = match keys {
+                    Ok(note) => return engines.map(|()| Answer::Removed(note)),
+                    Err(key) => key,
                 };
                 let rest = match engines {
                     Ok(()) => "The engines and caches are removed.".to_owned(),
@@ -1011,6 +1017,30 @@ impl Core {
             Command::ReadRun { project_id } => {
                 let now = self.crews()?.read(&project_id)?;
                 Ok(Answer::Run(now.map(Box::new)))
+            }
+            Command::ReadWork {
+                project_id,
+                attempt_id,
+            } => {
+                let work = self.crews()?.work(&project_id, &attempt_id)?;
+                Ok(Answer::Work(Box::new(work)))
+            }
+            Command::DecideWork {
+                project_id,
+                attempt_id,
+                decision,
+            } => {
+                self.crews()?
+                    .decide_work(&project_id, &attempt_id, decision)?;
+                Ok(Answer::Done)
+            }
+            Command::DecideTask {
+                project_id,
+                task_id,
+                choice,
+            } => {
+                self.crews()?.decide_task(&project_id, &task_id, choice)?;
+                Ok(Answer::Done)
             }
         }
     }

@@ -141,7 +141,6 @@ fn a_crash_in_a_merge_is_told_once_and_as_the_agents() {
     let open = || {
         let data = base.join("data");
         let computer = Computer {
-            engines: |_| openform_adapters::installed::Engines::default(),
             path: "".into(),
             home: base.join("home"),
             supervisor: supervisor(),
@@ -149,6 +148,7 @@ fn a_crash_in_a_merge_is_told_once_and_as_the_agents() {
             tools: None,
             usual: &[],
             keychain: super::no_keychain(),
+            engines: |_| openform_adapters::installed::Engines::default(),
         };
         let core = Arc::new(Core::on(data.clone(), Source::Test, computer));
         crate::join(&core, data, Source::Test);
