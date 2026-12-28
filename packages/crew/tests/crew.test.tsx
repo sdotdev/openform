@@ -13,6 +13,7 @@ import {
   emptyCrew,
   indented,
   lineText,
+  oneLine,
   replay,
   waitingFirst,
 } from "../src/index";
@@ -485,4 +486,13 @@ it("keeps the whole of a reason that the sentence shortens", () => {
     "Ann failed: Validation failed",
     "Validation failed\nThe lid meets the hinge.",
   ]);
+});
+
+it("leaves the backslashes of a Windows path alone, and keeps a name with a colon", () => {
+  const r = run().join("bo", "Bo: tests").task();
+  r.say("Saved to C:\\new\\arm.ino");
+  expect(r.crew().log.at(-1)?.text).toBe("Ann: Saved to C:\\new\\arm.ino");
+  expect(oneLine("The base is ready.\\nMore")).toBe("The base is ready.");
+  r.start("x", { agent_id: "bo" });
+  expect(r.crew().log.at(-1)?.step?.who).toBe("Bo: tests");
 });

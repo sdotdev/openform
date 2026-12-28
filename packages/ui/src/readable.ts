@@ -72,3 +72,14 @@ export function readable(text: string): { before: string; data: object; cut: boo
   const rest = mended(json.replace(CUT, ""));
   return rest && { before, data: rest, cut: true };
 }
+
+// A Windows path, where a backslash before an n starts a folder or a file.
+// A dot at the end of a sentence is not the start of `.\`.
+const PATH = /((?:\b[A-Za-z]:|(?<![^\s"'`(])\.{1,2}|\\)\\[^\s"'`]*)/;
+
+/** Line breaks that arrived written out, as `\n`, made into line breaks. Paths are left alone. */
+export const unescaped = (text: string): string =>
+  text
+    .split(PATH)
+    .map((piece, at) => (at % 2 ? piece : piece.replaceAll("\\n", "\n")))
+    .join("");

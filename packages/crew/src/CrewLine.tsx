@@ -48,9 +48,8 @@ export function CrewLine({
   if (step) {
     const [state, tone] = tones[step.outcome];
     // Who did it, and then what. How it ended is shown beside them.
-    const who = lineText(line, artifactName).split(":", 1)[0] as string;
     return (
-      <Step name={draw.plain(`${who}: ${step.name}`)} state={state} tone={tone}>
+      <Step name={draw.plain(`${step.who}: ${step.name}`)} state={state} tone={tone}>
         {body ? <Answer text={body} draw={draw} /> : undefined}
       </Step>
     );

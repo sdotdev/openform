@@ -36,7 +36,7 @@ import {
   type ToolOutcome,
   type TurnOutcome,
 } from "@openform/contracts";
-import { readable, stepName } from "@openform/ui/readable";
+import { readable, stepName, unescaped } from "@openform/ui/readable";
 import { addNames, Grow, type Names } from "./grow";
 
 /** A point in a part's own space, in millimetres. */
@@ -175,7 +175,7 @@ export interface LogLine {
   /** What came of a step, what was said or what a test found, as it was sent: Markdown or JSON. */
   body: string | undefined;
   /** Set for an action of an agent, which has one line from its start to its end. */
-  step: { call: string; name: string; outcome: ToolOutcome | "running" | "interrupted" } | undefined;
+  step: { call: string; who: string; name: string; outcome: ToolOutcome | "running" | "interrupted" } | undefined;
   artifact: ArtifactRef | undefined;
   /** True for the few that a person would want to be told of at once. */
   news: boolean;
@@ -869,8 +869,7 @@ export const waitingWords = (crew: Crew, w: Waiting): string =>
 export function oneLine(text: string): string {
   if (readable(text)) return "";
   const first =
-    text
-      .replaceAll("\\n", "\n")
+    unescaped(text)
       .split("\n")
       .find((l) => l.trim()) ?? "";
   return first
@@ -970,13 +969,15 @@ function bodyOf(e: Extract<ReceivedEvent, Event>): string | undefined {
 
 /** The action a line is about. `before` is the crew before the event, which still has an ended action. */
 function stepOf(before: Crew, e: Extract<ReceivedEvent, Event>): LogLine["step"] {
+  const who = () => (e.agent_id ? nameOf(before, e.agent_id) : "Unknown");
   if (e.kind === "tool.started")
-    return { call: callKey(e, e.payload.call), name: stepName(e.payload.label).name, outcome: "running" };
+    return { call: callKey(e, e.payload.call), who: who(), name: stepName(e.payload.label).name, outcome: "running" };
   if (e.kind !== "tool.ended") return undefined;
   const call = callKey(e, e.payload.call);
   const label = e.agent_id && before.agents.get(e.agent_id)?.tools.find((t) => t.key === call)?.label;
   return {
     call,
+    who: who(),
     name: label ? stepName(label).name : "A step",
     outcome: e.payload.interrupted ? "interrupted" : e.payload.outcome,
   };
