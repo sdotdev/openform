@@ -232,7 +232,10 @@ export class SessionStore {
 
   type(draft: string) {
     const id = this.current()?.id;
-    if (id) this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
+    if (!id) return;
+    this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
+    // Only what the user pressed Send for goes out by itself.
+    this.#waits(id, false);
   }
 
   /** What was typed and not sent goes along. `first` is for a project where nothing was asked yet. */

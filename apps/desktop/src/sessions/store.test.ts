@@ -216,6 +216,18 @@ test("two sessions that open at once both get what waits for them", async () => 
   expect(store.getState().waiting.size).toBe(0);
 });
 
+test("text that is changed while it waits is not sent before the user sends it", async () => {
+  const { store, sent, ready, draft } = await talk();
+  await store.start("codex", "A macropad");
+  await store.prompt();
+  store.type("A macropad with");
+  await ready();
+  expect(sent).toEqual(["start_session"]);
+  expect(draft()).toBe("A macropad with");
+  await store.prompt();
+  expect(sent.at(-1)).toBe("prompt A macropad with");
+});
+
 test("nothing goes out by itself that the user did not send", async () => {
   const { store, sent, ready, draft } = await talk();
   await store.start("codex", "A macropad");
