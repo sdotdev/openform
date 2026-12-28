@@ -1,10 +1,12 @@
 // The piece that was picked in the model: what is known of it, and its sizes.
+
 import type { Instance } from "@openform/contracts";
 import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
+import { AskAbout, SinceAsked } from "../guide/Point";
 import { ByHand } from "./ByHand";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
@@ -48,6 +50,7 @@ export function Picked({
         <h2 className="font-medium">{piece.name}</h2>
         {part.name !== piece.name && <span className="text-muted-foreground">{part.name}</span>}
         <div className="ml-auto flex gap-2">
+          <AskAbout subject={{ record: "part", id: part.id }} />
           {views && (
             <Button size="sm" variant="outline" onClick={() => views.show("parts")}>
               Go to Parts
@@ -58,6 +61,7 @@ export function Picked({
           </Button>
         </div>
       </div>
+      <SinceAsked record="part" id={part.id} />
       {children}
       {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />

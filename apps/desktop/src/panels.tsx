@@ -8,6 +8,7 @@ import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
+import { AskAbout, SinceAsked } from "./guide/Point";
 import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
@@ -256,6 +257,7 @@ function Requirements() {
       className="max-h-2/5 shrink-0 overflow-auto rounded-2xl border bg-card p-4"
     >
       <h2 className="font-medium">Requirements</h2>
+      <SinceAsked record="requirement" />
       {requirements.length === 0 ? (
         <Empty>No requirements yet.{readOnly ? "" : " Add what the product must do below."}</Empty>
       ) : (
@@ -263,7 +265,8 @@ function Requirements() {
           {requirements.map((r) => (
             <li key={r.id} className="flex gap-3 py-2">
               <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-              <span>{r.text}</span>
+              <span className="min-w-0 flex-1">{r.text}</span>
+              <AskAbout subject={{ record: "requirement", id: r.id }} />
             </li>
           ))}
         </ul>

@@ -1,11 +1,13 @@
 // The wiring of the product: a drawing, what is joined, and what is wrong with it. All of it comes from the
 // records, and the rules are those that a run uses.
+
 import type { CommandError, PinAt, Project, Wire } from "@openform/contracts";
 import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "../context";
 import { focusWhenDrawn } from "../features/shell/views";
+import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
 import { ToBrief } from "../NextStep";
 import { Problem } from "../Problem";
@@ -248,6 +250,7 @@ export function Wiring() {
           </p>
         )}
       </section>
+      <SinceAsked record="wire" />
       <section aria-labelledby="wiring-nets" className={nets.length ? "" : "hidden"}>
         <h2 id="wiring-nets" className="font-medium">
           What is joined

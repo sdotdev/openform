@@ -1,5 +1,6 @@
 import type { Input, InstanceId, Simulation } from "@openform/contracts";
 import type { Fit, Fix, Fixes, Resized } from "./fixes.ts";
+import type { Change } from "./proposed.ts";
 import type { Frame, Setup } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -157,6 +158,12 @@ export class TwinClient {
   trySize(pieces: [InstanceId, InstanceId], resized: Resized): Promise<Fix> {
     this.#running = undefined;
     return this.#ask((answer) => ({ say: "size", pieces, resized, in_a_run: true, answer }));
+  }
+
+  /** Tries a change that somebody else thought of, in a whole run. */
+  tryChange(pieces: [InstanceId, InstanceId], change: Change, resized?: Resized): Promise<Fix> {
+    this.#running = undefined;
+    return this.#ask((answer) => ({ say: "change", pieces, change, ...(resized && { resized }), answer }));
   }
 
   /** The worker answers each question with its own kind of answer. */

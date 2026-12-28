@@ -1,0 +1,63 @@
+// A key that writes a request about what is on screen into the chat's box. The
+// user reads it there, can change it, and sends it.
+import { Button } from "@openform/ui";
+import { type ComponentProps, useContext, useState } from "react";
+import { focusWhenDrawn } from "../features/shell/views";
+import { SessionsContext, useSessions } from "./context";
+import type { SessionStore } from "./store";
+import { providerName } from "./words";
+
+interface Asking {
+  /** One of many in a list: only the key, and only while there is a session. */
+  quiet?: boolean;
+  /** What the key says, given the name of the AI. */
+  label: (agent: string) => string;
+  /** For a screen reader, when the same key is there more than once. */
+  about?: string | undefined;
+  text: () => string | Promise<string>;
+  look?: Pick<ComponentProps<typeof Button>, "size" | "className">;
+}
+
+/** Nothing when this project can have no agent. */
+export function PutInChat(asking: Asking) {
+  const store = useContext(SessionsContext);
+  return store ? <Key store={store} {...asking} /> : null;
+}
+
+function Key({ store, quiet, label, about, text, look }: Asking & { store: SessionStore }) {
+  // Drawn again when a session starts or ends.
+  useSessions(store);
+  const [busy, setBusy] = useState(false);
+  const session = store.current();
+  if (!session && quiet) return null;
+  if (!session) return <p className="text-muted-foreground">An agent can help with this. Start one in the chat.</p>;
+  const says = label(providerName(session.provider) || "the agent");
+  const ask = async () => {
+    setBusy(true);
+    try {
+      const words = await text();
+      // What the user was writing stays, also what they typed meanwhile, and a second press adds nothing.
+      const typed = store.getState().drafts[store.current()?.id ?? ""] ?? "";
+      if (!typed.includes(words)) store.type(typed.trim() ? `${typed}\n\n${words}` : words);
+      focusWhenDrawn("prompt");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        variant="outline"
+        {...look}
+        disabled={busy}
+        {...(about && { "aria-label": `${says}: ${about}` })}
+        onClick={() => void ask()}
+      >
+        {says}
+      </Button>
+      {!quiet && (
+        <p className="basis-full text-muted-foreground">It puts the request in the chat. You read it and send it.</p>
+      )}
+    </>
+  );
+}
