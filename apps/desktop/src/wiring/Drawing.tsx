@@ -8,6 +8,7 @@ import {
   type PointerEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -81,6 +82,7 @@ export function Drawing({
 }) {
   const { width, height } = picture;
   const svg = useRef<SVGSVGElement>(null);
+  const dots = useId();
   const [start, setFrom] = useState<PinKey>();
   const [over, setOver] = useState<PinKey>();
   const [pointer, setPointer] = useState<[number, number]>();
@@ -269,6 +271,19 @@ export function Drawing({
         }
         className="block text-[13px] select-none"
       >
+        {/* The patch of dots that the cards elsewhere have in their corner. */}
+        <defs>
+          <pattern id={`${dots}-dot`} width={4} height={4} patternUnits="userSpaceOnUse">
+            <path d="M2 0h2v2H2zM0 2h2v2H0z" fill="var(--primary)" />
+          </pattern>
+          <radialGradient id={`${dots}-fade`} cx={1} cy={1} r={0.75}>
+            <stop offset={0} stopColor="white" />
+            <stop offset={1} stopColor="white" stopOpacity={0} />
+          </radialGradient>
+          <mask id={`${dots}-corner`} maskContentUnits="objectBoundingBox">
+            <rect width={1} height={1} fill={`url(#${dots}-fade)`} />
+          </mask>
+        </defs>
         {wires.map(({ id, points, net }) => {
           const look = looks.get(id);
           const on = lit?.nets.has(net);
@@ -293,6 +308,17 @@ export function Drawing({
           <g key={piece.id} data-piece={piece.id} opacity={dim(lit?.pieces.has(piece.id))}>
             <title>{piece.name}</title>
             <rect x={piece.x} y={piece.y} width={piece.width} height={piece.height} rx={12} fill="var(--muted)" />
+            <rect
+              x={piece.x}
+              y={piece.y}
+              width={piece.width}
+              height={piece.height}
+              rx={12}
+              fill={`url(#${dots}-dot)`}
+              mask={`url(#${dots}-corner)`}
+              opacity={0.55}
+              pointerEvents="none"
+            />
             <text x={piece.x + piece.width / 2} y={piece.y + 19} textAnchor="middle" fill="var(--ink)" fontWeight={600}>
               {short(piece.name)}
             </text>
