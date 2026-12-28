@@ -65,6 +65,9 @@ export const TIME_LIMITS_MS = {
   read_result: 60000,
   read_versions: 15000,
   read_shapes: 60000,
+  read_git: 15000,
+  keep_in_git: 60000,
+  save_state: 60000,
   list_set_aside: 15000,
   take_set_aside: 15000,
   drop_set_aside: 15000,
@@ -146,7 +149,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "buying", "value": Buying } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "buying", "value": Buying } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -429,7 +432,12 @@ export type Checker = { "by": "command", program: string, arguments: Array<strin
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
+/**
+ * Who the commits say made them. Everybody who gets the repository can read it.
+ * Without it, it stays as it was, which is "openform" at first.
+ */
+name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId, message: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -830,6 +838,43 @@ export type Geometry = {
  */
 volume: Quantity, centre: Location, volume_inertia: VolumeInertia, };
 
+export type GitCommit = { id: string, 
+/**
+ * The first line of what it says.
+ */
+subject: string, at: string, };
+
+export type GitKept = { "how": "no" } | { "how": "by_openform", on: boolean, name: string, } | { "how": "when_asked", branch: string, } | { "how": "cannot", trouble: GitTrouble, };
+
+export type GitLeftOut = { 
+/**
+ * A folder ends with `/`, and stands for everything in it.
+ */
+path: string, why: string, };
+
+/**
+ * What there is of it now.
+ */
+export type GitNow = { kept: GitKept, 
+/**
+ * The newest commit, whoever made it.
+ */
+newest?: GitCommit, 
+/**
+ * What did not go into the last commit that openform made or tried to make since
+ * the project was opened.
+ */
+left_out: Array<GitLeftOut>, 
+/**
+ * Why the last one that openform tried to make was not made.
+ */
+trouble?: GitTrouble, };
+
+/**
+ * In words for the user.
+ */
+export type GitTrouble = { message: string, next_step: string, };
+
 export type HandoffSent = { to: AgentId, artifact: ArtifactRef, summary: string, };
 
 export type IgnoredReason = "other_session" | "other_turn" | "already_finished";
@@ -1143,7 +1188,7 @@ export type Notice = { "notice": "save_finished" } | { "notice": "upgraded", fro
 /**
  * At least this many events are missing. Zero means that nobody knows.
  */
-lost: number, } | { "notice": "work_interrupted" } | { "notice": "set_aside", count: number, not_kept: number, } | { "notice": "history_failed", why: string, };
+lost: number, } | { "notice": "work_interrupted" } | { "notice": "set_aside", count: number, not_kept: number, } | { "notice": "not_in_git", why: string, next_step: string, } | { "notice": "history_failed", why: string, };
 
 export type Obtained = "measured" | "datasheet" | "reference" | "calculated" | "sliced" | "estimate";
 
@@ -1494,7 +1539,12 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
+/**
+ * Who the commits say made them. Everybody who gets the repository can read it.
+ * Without it, it stays as it was, which is "openform" at first.
+ */
+name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId, message: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */

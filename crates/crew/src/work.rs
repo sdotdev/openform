@@ -407,7 +407,10 @@ impl Crew {
         all: &'a [(ProjectPath, Entry)],
     ) -> Result<BTreeSet<&'a (ProjectPath, Entry)>, CrewError> {
         let found = disk::each(all, |(path, entry)| {
-            looks_secret(path.as_str(), &self.store.path(&entry.sha256))
+            Ok(looks_secret(
+                path.as_str(),
+                &self.store.path(&entry.sha256),
+            )?)
         })?;
         let secret = all.iter().zip(found);
         Ok(secret.filter_map(|(one, is)| is.then_some(one)).collect())

@@ -9,11 +9,11 @@ mod error;
 mod example;
 mod files;
 mod folder;
-#[allow(dead_code)] // WIP
 mod git;
 mod handler;
 pub mod history;
 mod journal;
+mod keep;
 pub mod leave_out;
 pub mod mass;
 mod offers;

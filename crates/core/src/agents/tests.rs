@@ -2245,3 +2245,39 @@ fn a_crew_that_does_not_start_changes_nothing_for_the_user() {
     assert_eq!(brief(&core, &project).0, "By hand");
     assert_eq!(aside(&core, &project).len(), 0);
 }
+
+#[test]
+fn what_an_agent_did_is_a_commit_of_its_own() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let keep = Command::KeepInGit {
+        project_id: project.clone(),
+        on: true,
+        name: None,
+    };
+    ask(&core, keep).unwrap();
+    let commits = || {
+        let log = ["log", "--format=%s", "--name-only"];
+        let (is_done, text) = crate::git::tests::run(&bench.arm(), &log);
+        assert!(is_done, "{text}");
+        text.replace("\n\n", "\n")
+    };
+    fs::write(bench.arm().join("mine.txt"), "By the user").unwrap();
+    let session = start(&core, &project, "opencode").unwrap();
+    // The user's is in before the agent can begin.
+    let before = commits();
+    assert!(before.starts_with("File mine.txt\nmine.txt\n"), "{before}");
+    allow_start(&core, &project, 1);
+    fs::write(bench.arm().join("agents.txt"), "By the agent").unwrap();
+    stop(&core, &project, &session).unwrap();
+    // It is over when its program is gone, and seen with the next use.
+    let begun = Instant::now();
+    while commits() == before {
+        assert!(begun.elapsed() < Duration::from_secs(60), "{before}");
+        brief(&core, &project);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let after = commits();
+    assert_eq!(after, format!("File agents.txt\nagents.txt\n{before}"));
+}

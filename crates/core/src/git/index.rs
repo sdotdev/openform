@@ -21,6 +21,9 @@ pub struct Entry {
     pub leave: bool,
 }
 
+/// What a mode says of the kind of a file, and that it is an ordinary one.
+pub const KIND: u32 = 0o170_000;
+pub const ORDINARY: u32 = 0o100_000;
 pub const FILE: u32 = 0o100_644;
 pub const PROGRAM: u32 = 0o100_755;
 /// Another repository inside this one.

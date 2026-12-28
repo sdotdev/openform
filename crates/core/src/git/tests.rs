@@ -40,21 +40,7 @@ impl Bench {
     }
 
     fn run(&self, arguments: &[&str]) -> (bool, String) {
-        let done = Command::new("git")
-            .current_dir(self.dir.path())
-            // A test must not depend on the settings of whoever runs it.
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", self.at(".git/no such file"))
-            .env("GIT_CEILING_DIRECTORIES", self.dir.path().parent().unwrap())
-            .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-            .args(arguments)
-            .output()
-            .unwrap();
-        let text = [done.stdout, done.stderr].concat();
-        (
-            done.status.success(),
-            String::from_utf8_lossy(&text).trim_end().to_owned(),
-        )
+        run(self.dir.path(), arguments)
     }
 
     fn git(&self, arguments: &[&str]) -> String {
@@ -68,7 +54,7 @@ impl Bench {
     }
 
     fn commit(&self, paths: &[&str]) -> Result<Option<String>, GitError> {
-        self.find().commit(&owned(paths), &words("Saved"))
+        save(&self.find(), paths, "openform", "Saved")
     }
 
     /// Git finds nothing wrong, and nothing that is not committed.
@@ -87,16 +73,43 @@ impl Bench {
     }
 }
 
+pub fn run(folder: &Path, arguments: &[&str]) -> (bool, String) {
+    let done = Command::new("git")
+        .current_dir(folder)
+        // A test must not depend on the settings of whoever runs it.
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", folder.join(".git/no such file"))
+        .env("GIT_CEILING_DIRECTORIES", folder.parent().unwrap())
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args(arguments)
+        .output()
+        .unwrap();
+    let text = [done.stdout, done.stderr].concat();
+    (
+        done.status.success(),
+        String::from_utf8_lossy(&text).trim_end().to_owned(),
+    )
+}
+
 fn owned(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|&p| p.to_owned()).collect()
 }
 
-fn words(message: &str) -> Words<'_> {
-    Words {
-        name: "openform",
-        message,
+/// A commit with these words, to which everything may go.
+fn save(
+    repository: &Repository,
+    paths: &[&str],
+    name: &str,
+    message: &str,
+) -> Result<Option<String>, GitError> {
+    let how = How {
+        name,
         at: "2026-12-28T04:00:00Z".parse().unwrap(),
-    }
+        message: &|_| message.to_owned(),
+        may_go_in: &|_, _| true,
+        is_still: &|| true,
+    };
+    repository.commit(&owned(paths), &how)
 }
 
 /// So that a file that changes next to a commit has another date than before it.
@@ -127,9 +140,13 @@ fn a_new_repository_and_its_commits_are_what_git_expects() {
 
     let repository = Repository::make(bench.dir.path()).unwrap();
     assert!(repository.is_ours() && bench.find().is_ours());
-    let first = repository
-        .commit(&owned(&paths), &words("Begun\n\nWith a second line"))
-        .unwrap();
+    let first = save(
+        &repository,
+        &paths,
+        "openform",
+        "Begun\n\nWith a second line",
+    )
+    .unwrap();
     bench.is_sound();
     assert_eq!(Some(bench.git(&["rev-parse", "main"])), first);
     assert_eq!(
@@ -142,10 +159,7 @@ fn a_new_repository_and_its_commits_are_what_git_expects() {
     assert!(fs::read(bench.at("large")).unwrap() == large);
 
     // Nothing new is no commit, and one that is gone leaves.
-    assert_eq!(
-        repository.commit(&owned(&paths), &words("No")).unwrap(),
-        None
-    );
+    assert_eq!(save(&repository, &paths, "openform", "No").unwrap(), None);
     fs::remove_file(bench.at("a0")).unwrap();
     bench.write("a.b", "other");
     let left: Vec<&str> = paths.into_iter().filter(|p| *p != "a0").collect();
@@ -229,8 +243,7 @@ fn what_others_have_in_a_repository_stays_as_it_is() {
 
     let repository = Repository::find(&bench.at("project")).unwrap().unwrap();
     assert!(!repository.is_ours());
-    repository
-        .commit(&owned(&["new.json"]), &words("Saved"))
+    save(&repository, &["new.json"], "openform", "Saved")
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -371,7 +384,7 @@ fn a_repository_that_openform_would_spoil_is_refused_and_says_why() {
         make(&bench);
         let found = Repository::find(bench.dir.path());
         let said = match found {
-            Ok(found) => found.unwrap().commit(&owned(&["new"]), &words("x")),
+            Ok(found) => save(&found.unwrap(), &["new"], "openform", "x"),
             Err(e) => Err(e),
         };
         let said = said.expect_err(why).to_string();
@@ -463,7 +476,7 @@ fn no_link_in_a_repository_is_followed() {
         symlink(&theirs, &at).unwrap();
         bench.write("new", "new");
         let said = Repository::find(bench.dir.path())
-            .and_then(|r| r.unwrap().commit(&owned(&["new"]), &words("x")));
+            .and_then(|r| save(&r.unwrap(), &["new"], "openform", "x"));
         assert_eq!(look(), before, "{name}");
         // Only the record of where a branch was can be left out.
         match name.starts_with("logs") {
@@ -654,15 +667,10 @@ fn one_that_was_not_finished_is_finished_by_the_next() {
 #[test]
 fn a_name_and_a_message_cannot_change_what_a_commit_says() {
     let bench = Bench::theirs();
-    let words = Words {
-        name: "S <x@y>\nparent 0",
-        message: "  Lid\0, 80 mm deep\n\n",
-        ..words("")
-    };
     bench.write("new", "new");
     let repository = bench.find();
-    repository
-        .commit(&owned(&["new"]), &words)
+    let name = "S <x@y>\nparent 0";
+    save(&repository, &["new"], name, "  Lid\0, 80 mm deep\n\n")
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -735,7 +743,8 @@ fn many_files_take_a_moment() {
     for what in ["first", "one changed"] {
         bench.write("records/7.json", what);
         let start = std::time::Instant::now();
-        repository.commit(&all, &words(what)).unwrap().unwrap();
+        let all: Vec<&str> = all.iter().map(String::as_str).collect();
+        save(&repository, &all, "openform", what).unwrap().unwrap();
         println!("git, {count} files, {what}: {:?}", start.elapsed());
     }
     bench.is_sound();

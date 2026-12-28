@@ -503,6 +503,10 @@ impl Drop for Pack<'_> {
 pub struct Said {
     pub tree: Id,
     pub parent: Option<Id>,
+    /// The first line of its message.
+    pub subject: String,
+    /// When it was made.
+    pub seconds: i64,
 }
 
 impl Objects<'_> {
@@ -515,9 +519,17 @@ impl Objects<'_> {
         if kind != Kind::Commit {
             return Err(bad());
         }
+        let tree = next("tree ").ok_or_else(bad)?;
+        let parent = next("parent ");
+        let (head, message) = text.split_once("\n\n").unwrap_or((&text, ""));
+        let mut by = head.lines().filter_map(|l| l.strip_prefix("committer "));
+        // "Name <address> seconds zone"
+        let seconds = by.next().and_then(|by| by.rsplit(' ').nth(1)?.parse().ok());
         Ok(Said {
-            tree: next("tree ").ok_or_else(bad)?,
-            parent: next("parent "),
+            tree,
+            parent,
+            subject: message.trim_start().lines().next().unwrap_or("").into(),
+            seconds: seconds.unwrap_or(0),
         })
     }
 }

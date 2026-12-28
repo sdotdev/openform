@@ -2404,6 +2404,30 @@ export const requests: Request[] = [
     "args": {
       "project_id": "desk-arm"
     }
+  },
+  {
+    "command_id": "c25",
+    "command": "read_git",
+    "args": {
+      "project_id": "desk-arm"
+    }
+  },
+  {
+    "command_id": "c26",
+    "command": "keep_in_git",
+    "args": {
+      "project_id": "desk-arm",
+      "on": true,
+      "name": "Arm works"
+    }
+  },
+  {
+    "command_id": "c27",
+    "command": "save_state",
+    "args": {
+      "project_id": "desk-arm",
+      "message": "The first one that holds a cup"
+    }
   }
 ];
 
@@ -3459,6 +3483,11 @@ export const replies: Reply[] = [
             "notice": "set_aside",
             "count": 2,
             "not_kept": 1
+          },
+          {
+            "notice": "not_in_git",
+            "why": "A merge has begun in this Git repository and is not finished.",
+            "next_step": "Finish it with the program that you use for Git, then try again."
           },
           {
             "notice": "history_failed",
@@ -9357,12 +9386,58 @@ export const replies: Reply[] = [
     "command_id": "c15",
     "result": "done",
     "answer": {
+      "answer": "git",
+      "value": {
+        "kept": {
+          "how": "by_openform",
+          "on": true,
+          "name": "openform"
+        },
+        "newest": {
+          "id": "9a1f0c5d2be7a6c4d1e3f5a7b9c0d2e4f6a8b0c2",
+          "subject": "Lid: height 60 to 80 mm",
+          "at": "1970-01-01T00:00:00Z"
+        },
+        "left_out": [
+          {
+            "path": "notes/.env",
+            "why": "It looks like a password or a key."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "command_id": "c16",
+    "result": "done",
+    "answer": {
+      "answer": "git",
+      "value": {
+        "kept": {
+          "how": "cannot",
+          "trouble": {
+            "message": "The history is somewhere else.",
+            "next_step": "Commit with the program that you use for Git."
+          }
+        },
+        "left_out": [],
+        "trouble": {
+          "message": "Another program is working on this Git repository.",
+          "next_step": "Wait until it is done, then try again."
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c17",
+    "result": "done",
+    "answer": {
       "answer": "run",
       "value": null
     }
   },
   {
-    "command_id": "c16",
+    "command_id": "c18",
     "result": "done",
     "answer": {
       "answer": "run",
@@ -9385,7 +9460,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c17",
+    "command_id": "c19",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -9394,7 +9469,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c20",
     "result": "failed",
     "error": {
       "code": "conflict",

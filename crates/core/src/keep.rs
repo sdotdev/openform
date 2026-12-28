@@ -1,0 +1,428 @@
+//! Keeps an open project in Git as well: when a commit is made, of what, and what it
+//! says. See decision 0039.
+//!
+//! One thread does all of it, so nobody who uses the project waits for more than they
+//! want to.
+
+mod list;
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests;
+mod words;
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use openform_contracts::command::{CommandError, ErrorCode};
+use openform_contracts::git::{GitCommit, GitKept, GitLeftOut, GitNow, GitTrouble};
+use openform_contracts::project::Notice;
+
+use crate::error::ProjectError;
+use crate::git::{GitError, How, Repository};
+use crate::hold;
+use crate::leave_out::{LeftOut, Why};
+
+/// How long nothing changes before a commit is made.
+const QUIET: Duration = Duration::from_secs(10 * 60);
+/// When something was in the way that passes by itself.
+const AGAIN: Duration = Duration::from_secs(60);
+/// How long closing, or the start of an agent, waits for a commit. What is not done by
+/// then is given up, and the next one has it as well.
+pub const PATIENCE: Duration = Duration::from_secs(2);
+/// Somebody who pressed for one waits for it.
+pub const LONG: Duration = Duration::from_secs(55);
+
+/// Counts the saves of a project, so that a commit never holds half of one. It is odd
+/// while files are put in place.
+#[derive(Debug, Clone, Default)]
+pub struct Saves(Arc<AtomicU64>);
+
+pub struct Saving(Saves);
+
+impl Saves {
+    pub fn begin(&self) -> Saving {
+        self.0.fetch_add(1, Ordering::AcqRel);
+        Saving(self.clone())
+    }
+
+    /// Another number means that something was saved.
+    pub fn count(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Saving {
+    fn drop(&mut self) {
+        self.0.0.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+pub struct Keeper(Arc<Shared>);
+
+/// For whoever waits without holding the project.
+#[derive(Clone)]
+pub struct Ask(Arc<Shared>);
+
+struct Shared {
+    root: PathBuf,
+    saves: Saves,
+    state: Mutex<State>,
+    heard: Condvar,
+    /// The project is closed, or somebody else changes it from here on, so what is being
+    /// written must not count any more.
+    over: AtomicBool,
+    quiet: Duration,
+}
+
+#[derive(Default)]
+struct State {
+    project: String,
+    /// How many were asked for, and how many of these are done.
+    asked: u64,
+    done: u64,
+    /// The words of the user, when the next one is theirs.
+    words: Option<String>,
+    due: Option<Instant>,
+    closed: bool,
+    left_out: Vec<LeftOut>,
+    /// Of the last one.
+    trouble: Option<Trouble>,
+    /// What the user has not been told yet.
+    untold: Option<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Trouble {
+    code: ErrorCode,
+    message: String,
+    next_step: String,
+    /// It passes by itself.
+    passes: bool,
+}
+
+impl Keeper {
+    /// Begins to keep a project that is open for changes. What closing did not reach, and
+    /// what changed while it was closed, goes in first.
+    pub fn new(root: &Path, project: &str, saves: Saves) -> Self {
+        Self::with(root, project, saves, QUIET)
+    }
+
+    fn with(root: &Path, project: &str, saves: Saves, quiet: Duration) -> Self {
+        let state = State {
+            project: project.into(),
+            asked: 1,
+            ..State::default()
+        };
+        let shared = Arc::new(Shared {
+            root: root.to_owned(),
+            saves,
+            state: Mutex::new(state),
+            heard: Condvar::new(),
+            over: AtomicBool::new(false),
+            quiet,
+        });
+        let works = shared.clone();
+        let thread = std::thread::Builder::new().name("git".into());
+        if let Err(why) = thread.spawn(move || works.work()) {
+            let mut state = hold(&shared.state);
+            state.closed = true;
+            state.fail(Trouble::from(GitError::Disk {
+                file: "Git".into(),
+                why,
+            }));
+        }
+        Self(shared)
+    }
+
+    pub fn asker(&self) -> Ask {
+        Ask(self.0.clone())
+    }
+
+    /// Something in the project is different now.
+    pub fn changed(&self, project: &str) {
+        let mut state = hold(&self.0.state);
+        project.clone_into(&mut state.project);
+        state.due = Some(Instant::now() + self.0.quiet);
+        self.0.heard.notify_all();
+    }
+
+    /// Makes a commit if the user wants them by themselves, and waits a moment for it.
+    /// What is not done by then does not count.
+    pub fn now(&self, patience: Duration) {
+        let _ = self.asker().ask(None, patience);
+    }
+
+    /// Makes one without waiting.
+    pub fn soon(&self) {
+        hold(&self.0.state).asked += 1;
+        self.0.heard.notify_all();
+    }
+
+    pub fn untold(&self) -> Option<Notice> {
+        hold(&self.0.state).untold.take()
+    }
+}
+
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        self.0.over.store(true, Ordering::Release);
+        hold(&self.0.state).closed = true;
+        self.0.heard.notify_all();
+    }
+}
+
+impl Ask {
+    /// Makes a commit now, with the user's own words.
+    pub fn save_state(&self, words: &str) -> Result<GitNow, CommandError> {
+        let words = words.trim();
+        if words.is_empty() {
+            return Err(ProjectError::Invalid("a saved state needs a few words".into()).into());
+        }
+        self.ask(Some(words.into()), LONG)?;
+        self.read()
+    }
+
+    /// Makes the repository, or says whether openform adds to it by itself.
+    pub fn keep(&self, on: bool, name: Option<&str>) -> Result<GitNow, CommandError> {
+        let mut repository = match Repository::find(&self.0.root)? {
+            Some(found) if found.is_ours() => found,
+            Some(_) => {
+                return Err(GitError::Theirs.into());
+            }
+            None if on => Repository::make(&self.0.root)?,
+            None => return self.read(),
+        };
+        let name = name.unwrap_or(repository.name()).to_owned();
+        repository.set(on, &name)?;
+        // Off, it makes none. But one that has begun is done before this returns.
+        self.ask(None, LONG)?;
+        self.read()
+    }
+
+    pub fn read(&self) -> Result<GitNow, CommandError> {
+        let mut newest = None;
+        let kept = match Repository::find(&self.0.root) {
+            Ok(None) => GitKept::No,
+            Err(why) => GitKept::Cannot {
+                trouble: Trouble::from(why).told(),
+            },
+            Ok(Some(found)) => match found.newest() {
+                Err(why) => GitKept::Cannot {
+                    trouble: Trouble::from(why).told(),
+                },
+                Ok(at) => {
+                    newest = at.map(|at| GitCommit {
+                        id: at.id,
+                        subject: at.subject,
+                        at: jiff::Timestamp::from_second(at.seconds).unwrap_or_default(),
+                    });
+                    match found.is_ours() {
+                        true => GitKept::ByOpenform {
+                            on: found.is_on(),
+                            name: found.name().into(),
+                        },
+                        false => GitKept::WhenAsked {
+                            branch: found.short_branch()?,
+                        },
+                    }
+                }
+            },
+        };
+        let state = hold(&self.0.state);
+        let left_out = state.left_out.iter().map(|one| GitLeftOut {
+            path: one.path.clone(),
+            why: one.why.in_words().into(),
+        });
+        Ok(GitNow {
+            kept,
+            newest,
+            left_out: left_out.collect(),
+            trouble: state.trouble.as_ref().map(Trouble::told),
+        })
+    }
+
+    fn ask(&self, words: Option<String>, patience: Duration) -> Result<(), CommandError> {
+        let until = Instant::now() + patience;
+        let mut state = hold(&self.0.state);
+        state.asked += 1;
+        let mine = state.asked;
+        if words.is_some() {
+            state.words = words;
+        }
+        self.0.heard.notify_all();
+        while state.done < mine && !state.closed {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                // Whoever asked goes on, and changes things.
+                state.words = None;
+                self.0.over.store(true, Ordering::Release);
+                return Err(Trouble::from(GitError::Slow).into());
+            }
+            let waited = self.0.heard.wait_timeout(state, left);
+            state = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        match &state.trouble {
+            Some(trouble) => Err(trouble.clone().into()),
+            None if state.done < mine => Err(Trouble::from(GitError::Slow).into()),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Shared {
+    fn work(&self) {
+        let mut state = hold(&self.state);
+        loop {
+            let now = Instant::now();
+            let is_due = state.due.is_some_and(|due| due <= now);
+            if state.closed {
+                return;
+            }
+            if state.asked == state.done && !is_due {
+                let left = state.due.map(|due| due - now);
+                state = match left {
+                    Some(left) => {
+                        let waited = self.heard.wait_timeout(state, left);
+                        waited.unwrap_or_else(PoisonError::into_inner).0
+                    }
+                    None => self
+                        .heard
+                        .wait(state)
+                        .unwrap_or_else(PoisonError::into_inner),
+                };
+                continue;
+            }
+            let (asked, words) = (state.asked, state.words.take());
+            let project = state.project.clone();
+            state.due = None;
+            self.over.store(false, Ordering::Release);
+            drop(state);
+            let made = self.make(&project, words.as_deref());
+            state = hold(&self.state);
+            state.done = asked;
+            match made {
+                Ok(None) => state.trouble = None,
+                Ok(Some(left_out)) => {
+                    state.left_out = left_out;
+                    state.trouble = None;
+                }
+                Err(why) => {
+                    let trouble = Trouble::from(why);
+                    if trouble.passes && words.is_none() {
+                        state.due.get_or_insert(Instant::now() + AGAIN);
+                    }
+                    match words {
+                        // Whoever pressed is told right away.
+                        Some(_) => state.trouble = Some(trouble),
+                        None => state.fail(trouble),
+                    }
+                }
+            }
+            self.heard.notify_all();
+        }
+    }
+
+    /// Makes one commit. Gives what was left out, or nothing when the user wants none.
+    fn make(&self, project: &str, words: Option<&str>) -> Result<Option<Vec<LeftOut>>, GitError> {
+        let found = Repository::find(&self.root);
+        let repository = match found {
+            Ok(Some(found)) if words.is_some() || found.is_on() => found,
+            Err(why) if words.is_some() => return Err(why),
+            Ok(None) if words.is_some() => return Err(GitError::None),
+            // Whatever is there is not openform's to look after.
+            _ => return Ok(None),
+        };
+        let mut tries = 0;
+        loop {
+            let before = self.saves.count();
+            let is_still = || {
+                before.is_multiple_of(2)
+                    && self.saves.count() == before
+                    && !self.over.load(Ordering::Acquire)
+            };
+            let (files, left_out) =
+                list::list(&self.root).map_err(|why| GitError::List(why.to_string()))?;
+            let left_out = RefCell::new(left_out);
+            let how = How {
+                name: repository.name(),
+                at: jiff::Timestamp::now(),
+                message: &|changes| match words {
+                    Some(words) => words.to_owned(),
+                    None => words::message(&self.root, project, changes),
+                },
+                may_go_in: &|path, at| {
+                    let is_secret = list::is_secret(path, at);
+                    if is_secret {
+                        let (path, why) = (path.to_owned(), Why::LooksSecret);
+                        left_out.borrow_mut().push(LeftOut { path, why });
+                    }
+                    !is_secret
+                },
+                is_still: &is_still,
+            };
+            tries += 1;
+            match repository.commit(&files, &how) {
+                Err(GitError::Moved | GitError::Changed(_))
+                    if tries < 3 && !self.over.load(Ordering::Acquire) => {}
+                Err(why) => return Err(why),
+                Ok(_) => return Ok(Some(left_out.into_inner())),
+            }
+        }
+    }
+}
+
+impl State {
+    /// Says it once, and not at all when it passes by itself.
+    fn fail(&mut self, trouble: Trouble) {
+        if !trouble.passes && self.trouble.as_ref() != Some(&trouble) {
+            self.untold = Some(Notice::NotInGit {
+                why: trouble.message.clone(),
+                next_step: trouble.next_step.clone(),
+            });
+        }
+        self.trouble = Some(trouble);
+    }
+}
+
+impl Trouble {
+    fn told(&self) -> GitTrouble {
+        GitTrouble {
+            message: self.message.clone(),
+            next_step: self.next_step.clone(),
+        }
+    }
+}
+
+impl From<GitError> for Trouble {
+    fn from(why: GitError) -> Self {
+        Self {
+            code: why.code(),
+            message: why.to_string(),
+            next_step: why.next_step().into(),
+            passes: matches!(
+                why,
+                GitError::Busy | GitError::Changed(_) | GitError::Moved | GitError::Slow
+            ),
+        }
+    }
+}
+
+impl From<Trouble> for CommandError {
+    fn from(why: Trouble) -> Self {
+        Self {
+            code: why.code,
+            message: why.message,
+            next_step: why.next_step,
+            conflicts: vec![],
+        }
+    }
+}
+
+impl From<GitError> for CommandError {
+    fn from(why: GitError) -> Self {
+        Trouble::from(why).into()
+    }
+}

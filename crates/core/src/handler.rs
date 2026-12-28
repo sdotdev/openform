@@ -29,6 +29,7 @@ use crate::engines::{self, Manager};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
+use crate::keep::{self, Ask, Keeper};
 use crate::offers;
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
@@ -55,9 +56,44 @@ pub struct Core {
 struct OpenProject {
     store: ProjectStore,
     recorder: Recorder,
+    /// Absent when the project is open for reading only.
+    keeper: Option<Keeper>,
+    /// What the keeper knows of.
+    kept: (u64, Vec<RecordChange>),
 }
 
 impl OpenProject {
+    fn new(store: ProjectStore, recorder: Recorder) -> Self {
+        let writes = *store.access() == Access::ReadWrite;
+        let name = &store.project().manifest.name;
+        Self {
+            keeper: writes.then(|| Keeper::new(store.root(), name, store.saves())),
+            kept: (store.saves().count(), store.revisions()),
+            store,
+            recorder,
+        }
+    }
+
+    /// Before the project is closed. Another window may open it right after.
+    fn last_commit(&mut self) {
+        if let Some(keeper) = self.keeper.take()
+            && *self.store.access() == Access::ReadWrite
+        {
+            keeper.now(keep::PATIENCE);
+        }
+    }
+
+    /// Tells the keeper when the project is not as it was.
+    fn keep(&mut self, now: &[RecordChange]) {
+        let saves = self.store.saves().count();
+        if let Some(keeper) = &self.keeper
+            && (self.kept.0 != saves || self.kept.1 != now)
+        {
+            self.kept = (saves, now.to_vec());
+            keeper.changed(&self.store.project().manifest.name);
+        }
+    }
+
     /// Writes down what is different now, and what the user changed of it.
     fn record(&mut self, histories: &Histories, mut by_user: Vec<RecordChange>) {
         by_user.extend(self.store.saved_late());
@@ -66,6 +102,7 @@ impl OpenProject {
             set_aside: self.store.set_aside_now(),
         };
         let now = self.store.revisions();
+        self.keep(&now);
         self.recorder.changed(histories, now, by_user, meanwhile);
     }
 
@@ -89,7 +126,11 @@ impl OpenProject {
             set_aside: self.store.set_aside_now(),
         };
         let now = self.store.revisions();
+        self.keep(&now);
         self.recorder.changed(histories, now, vec![], meanwhile);
+        if let Some(keeper) = self.keeper.as_ref().filter(|_| is_over) {
+            keeper.soon();
+        }
         // The next use of the project meets the same trouble, and tells the user.
         drop(looked);
     }
@@ -177,6 +218,7 @@ impl Core {
         for (_, mut project) in all.drain() {
             let id = project.store.project().manifest.id.clone();
             project.settle(&self.histories, !self.agents.at_work(&id));
+            project.last_commit();
             project.recorder.close();
         }
     }
@@ -266,7 +308,9 @@ impl Core {
         all: &mut HashMap<ProjectId, OpenProject>,
         id: &ProjectId,
     ) -> Result<Place, CommandError> {
-        let OpenProject { store, recorder } = all.get_mut(id).ok_or_else(not_open)?;
+        let OpenProject {
+            store, recorder, ..
+        } = all.get_mut(id).ok_or_else(not_open)?;
         // Another window may have taken over since it was last used.
         store.keep_the_lock()?;
         if let Access::ReadOnly { why } = store.access().clone() {
@@ -293,6 +337,10 @@ impl Core {
         let project = all.get_mut(id).ok_or_else(not_open)?;
         if !self.agents.at_work(id) {
             project.settle(&self.histories, true);
+            // What the user did until now and what the agent does are two commits.
+            if let Some(keeper) = &project.keeper {
+                keeper.now(keep::PATIENCE);
+            }
         }
         let watched = project.store.watch();
         project.record(&self.histories, vec![]);
@@ -536,6 +584,7 @@ impl Core {
                 let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
                 self.agents.close_project(&project_id);
                 closed.settle(&self.histories, !self.agents.at_work(&project_id));
+                closed.last_commit();
                 closed.recorder.close();
                 Ok(Answer::Done)
             }
@@ -595,6 +644,30 @@ impl Core {
             Command::Convert { number, unit, to } => units::to_stored(number, &unit, to)
                 .map(Answer::Number)
                 .map_err(|why| ProjectError::Invalid(why.to_string()).into()),
+            Command::ReadGit { project_id } => {
+                let now = self.asker(&project_id)?.read()?;
+                Ok(Answer::Git(Box::new(now)))
+            }
+            Command::KeepInGit {
+                project_id,
+                on,
+                name,
+            } => {
+                let now = self.asker(&project_id)?.keep(on, name.as_deref())?;
+                Ok(Answer::Git(Box::new(now)))
+            }
+            Command::SaveState {
+                project_id,
+                message,
+            } => {
+                // What an agent may not change is put back first.
+                self.with(&project_id, |store| {
+                    store.look()?;
+                    Ok(Answer::Done)
+                })?;
+                let now = self.asker(&project_id)?.save_state(&message)?;
+                Ok(Answer::Git(Box::new(now)))
+            }
             Command::ListSetAside { project_id } => self.with(&project_id, |store| {
                 store.look()?;
                 store.list_set_aside().map(Answer::SetAside)
@@ -928,6 +1001,7 @@ impl Core {
         if *project.store.access() == Access::ReadWrite {
             project.record(&self.histories, by_user);
         } else {
+            project.keeper = None;
             // An agent writes in the folder that is the other window's now.
             self.agents.close_project(id);
             project.store.no_agents_left();
@@ -942,8 +1016,21 @@ impl Core {
         ) = &mut result
         {
             notices.extend(project.recorder.untold());
+            notices.extend(project.keeper.as_ref().and_then(Keeper::untold));
         }
         Ok(result?)
+    }
+
+    /// Asked for apart, so that nobody else waits while a commit is written.
+    fn asker(&self, id: &ProjectId) -> Result<Ask, CommandError> {
+        let mut all = hold(&self.open);
+        let project = all.get_mut(id).ok_or_else(not_open)?;
+        project.store.keep_the_lock()?;
+        if let Access::ReadOnly { why } = project.store.access().clone() {
+            return Err(ProjectError::ReadOnly(why).into());
+        }
+        let keeper = project.keeper.as_ref().ok_or_else(not_open)?;
+        Ok(keeper.asker())
     }
 
     fn make_independent(&self, old: &ProjectId) -> Result<Answer, CommandError> {
@@ -960,7 +1047,9 @@ impl Core {
                 why: error.to_string(),
             }],
         };
-        let OpenProject { store, recorder } = all.remove(old).ok_or_else(not_open)?;
+        let OpenProject {
+            store, recorder, ..
+        } = all.remove(old).ok_or_else(not_open)?;
         recorder.close();
         let recorder = Recorder::new(
             &self.histories,
@@ -1012,7 +1101,7 @@ fn insert(
 ) -> Answer {
     notices.extend(recorder.untold());
     let view = store.view(notices);
-    all.insert(id, OpenProject { store, recorder });
+    all.insert(id, OpenProject::new(store, recorder));
     Answer::Project(Box::new(view))
 }
 

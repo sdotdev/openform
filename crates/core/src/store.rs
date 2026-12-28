@@ -24,6 +24,7 @@ use crate::example;
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
+use crate::keep::Saves;
 use crate::mass;
 use crate::older;
 use crate::rules;
@@ -33,7 +34,7 @@ mod buying;
 mod outside;
 mod results;
 mod versions;
-pub use buying::{Judged, judge_buying};
+pub use buying::{Judged, NAME as BUYING, judge_buying};
 pub use outside::Apart;
 pub use results::Figures;
 
@@ -57,6 +58,8 @@ pub struct ProjectStore {
     /// What the user has not been told yet.
     untold: Vec<Notice>,
     known_files: results::Known,
+    /// Says when files are being put in place.
+    saves: Saves,
     /// Whose figures count as openform's, when this is a copy for trying things on.
     signs_like: Option<Figures>,
     guard: outside::Guard,
@@ -357,6 +360,7 @@ impl ProjectStore {
             untold: vec![],
             known_files: results::Known::default(),
             signs_like: None,
+            saves: Saves::default(),
             guard: outside::Guard::default(),
             moves_noted: false,
             unfiled,
@@ -364,6 +368,10 @@ impl ProjectStore {
             past: versions::PastOf::default(),
             saved_late: vec![],
         })
+    }
+
+    pub fn saves(&self) -> Saves {
+        self.saves.clone()
     }
 
     pub fn root(&self) -> &Path {
@@ -621,6 +629,7 @@ impl ProjectStore {
         }
         let mut kept = Vec::new();
         let new_records = records(&new)?;
+        let _saving = self.saves.begin();
         self.guard.next(&self.files, &files)?;
         let saved = if filing.is_empty() {
             journal::change(&self.root, there, &files, Reason::Save, &mut kept)

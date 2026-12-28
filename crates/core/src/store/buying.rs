@@ -16,7 +16,7 @@ use crate::files::{self, fingerprint};
 use crate::folder::{self, PRIVATE, locate};
 use crate::journal;
 
-const NAME: &str = "buying.json";
+pub const NAME: &str = "buying.json";
 const MOST_BYTES: u64 = 1 << 20;
 
 fn disk(why: io::Error) -> ProjectError {
@@ -258,6 +258,7 @@ impl ProjectStore {
         if now.as_ref() != based_on {
             return Err(ProjectError::Conflict(Vec::new()));
         }
+        let _saving = self.saves.begin();
         self.place_list(Some(&packed(list)?))?;
         self.read_buying(today)
     }
