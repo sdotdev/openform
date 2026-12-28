@@ -17,6 +17,7 @@ pub mod kinds;
 pub mod material;
 pub mod obeyed;
 pub mod path;
+pub mod preview;
 pub mod project;
 pub mod record;
 pub mod run;

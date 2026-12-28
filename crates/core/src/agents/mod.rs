@@ -9,10 +9,10 @@ mod choices;
 mod keys;
 mod setups;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -234,6 +234,14 @@ impl Agents {
             source,
             swept: Arc::default(),
         }
+    }
+
+    pub fn books(&self) -> &Arc<Books> {
+        &self.books
+    }
+
+    pub fn computer(&self) -> (&OsStr, &Path) {
+        (&self.path, &self.home)
     }
 
     pub fn launcher(&self) -> &Launcher {

@@ -32,10 +32,12 @@ use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
 use crate::offers;
+use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
 use crate::store::{Apart, ProjectStore};
 use crate::units;
+use openform_contracts::preview::{PreviewNow, PreviewState};
 
 /// How many replies are kept for a retry. A retry follows within seconds.
 const REMEMBERED: usize = 64;
@@ -48,6 +50,7 @@ pub struct Core {
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
     pub(crate) engines: Arc<Manager>,
+    previews: Previews,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -136,6 +139,7 @@ impl Core {
                 engines.clone(),
             ),
             engines,
+            previews: Previews::new(app_data.join("preview")),
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -186,6 +190,7 @@ impl Core {
         if let Some(crews) = self.crews.get() {
             crews.close_all();
         }
+        self.previews.close(self.gate());
         self.agents.close();
         self.engines.stop();
         // Opening a big project can take long. What is cut off there is safe, as it is
@@ -701,6 +706,8 @@ impl Core {
                 if let Some(crews) = self.crews.get() {
                     crews.close(&project_id);
                 }
+                // First, because stopping can take some seconds.
+                self.stop_preview(&project_id);
                 let mut all = hold(&self.open);
                 let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
                 self.agents.close_project(&project_id);
@@ -792,6 +799,33 @@ impl Core {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
+            Command::StartPreview { project_id } => {
+                let place = self.place(&mut hold(&self.open), &project_id)?;
+                let (path, home) = self.agents.computer();
+                let computer = preview::On {
+                    node: openform_adapters::find(
+                        path,
+                        home,
+                        &[if cfg!(windows) { "node.exe" } else { "node" }],
+                        &[],
+                    ),
+                    gate: self.gate().clone(),
+                    launcher: self.launcher().clone(),
+                };
+                self.agents.books().open_project(&project_id, place.history);
+                let state = self.previews.start(&project_id, &place.root, computer);
+                Ok(preview_of(project_id, state))
+            }
+            Command::StopPreview { project_id } => {
+                self.is_open(&project_id)?;
+                self.stop_preview(&project_id);
+                Ok(preview_of(project_id, PreviewState::Off { why: None }))
+            }
+            Command::ReadPreview { project_id } => {
+                self.is_open(&project_id)?;
+                let state = self.previews.read(&project_id);
+                Ok(preview_of(project_id, state))
+            }
             Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
             Command::InstallEngine { engine_id } => {
                 self.engines.install(self.gate(), &engine_id)?;
@@ -1111,6 +1145,17 @@ impl Core {
         Ok(insert(all, id, store, recorder, notices))
     }
 
+    fn is_open(&self, id: &ProjectId) -> Result<(), CommandError> {
+        hold(&self.open)
+            .contains_key(id)
+            .then_some(())
+            .ok_or_else(not_open)
+    }
+
+    fn stop_preview(&self, project: &ProjectId) {
+        self.previews.stop(self.gate(), project);
+    }
+
     fn with(
         &self,
         id: &ProjectId,
@@ -1238,6 +1283,10 @@ fn full_path(folder: &str) -> Result<&Path, ProjectError> {
             "the folder must be given as a full path".into(),
         ))
     }
+}
+
+fn preview_of(project_id: ProjectId, state: PreviewState) -> Answer {
+    Answer::Preview(PreviewNow { project_id, state })
 }
 
 fn not_open() -> CommandError {

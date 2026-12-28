@@ -10,6 +10,10 @@ A preview runs two things openform did not write: the project's dev server, and 
 - **The preview gets a window of its own, not a frame.** Tauri's page IPC has a path that, on Linux, takes the sender's address from the top page, so a frame in openform's window would be held off by the invoke key alone.
 - **A changed config runs only after a new yes.**
 
+## Node's permission model: tried, not used
+
+On Node 22.24, `--permission` with writing only in the project stops a config from writing elsewhere or starting a program. But Vite 8 is a native addon and uses workers, so both must be allowed, and either one walks past the model: a project's own addon can do anything. Node also says it is no defence against hostile code. It would stop accidents, and it would break plugins that start a program. It is not used.
+
 ## Known limits
 
 - The dev server is the project's code, run with all of the user's rights. openform has no sandbox for it.

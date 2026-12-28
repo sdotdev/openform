@@ -1,0 +1,294 @@
+use std::env;
+use std::fs;
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::path::PathBuf;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use openform_contracts::command::{
+    Answer, Command, CommandError, CommandResult, ErrorCode, Request,
+};
+use openform_contracts::event::{Source, StreamId};
+use openform_contracts::id::{CommandId, ProjectId};
+use openform_contracts::kinds::{ApprovalOutcome, ApprovalRequested, Body, Decision};
+use openform_contracts::preview::PreviewState;
+use tempfile::TempDir;
+
+use crate::Core;
+use crate::agents::Computer;
+use crate::agents::tests::supervisor;
+
+/// Stands for Vite: it serves an empty page.
+const FAKE_VITE: &str = r#"
+import { createServer as http } from "node:http";
+export const loadConfigFromFile = async () => null;
+export const createServer = async () => {
+  const server = http((_, reply) => reply.end());
+  return {
+    httpServer: server,
+    listen: () => new Promise((done) => server.listen(0, "127.0.0.1", done)),
+    close: async () => server.close(),
+  };
+};
+"#;
+
+struct Bench {
+    dir: TempDir,
+    core: Core,
+    project: ProjectId,
+}
+
+impl Bench {
+    fn new(with_vite: bool) -> Self {
+        let dir = TempDir::new().unwrap();
+        let computer = Computer {
+            path: env::var_os("PATH").unwrap(),
+            home: dir.path().join("home"),
+            supervisor: supervisor(),
+            sandbox: openform_adapters::Provider::sandbox,
+        };
+        let core = Core::on(dir.path().join("data"), Source::Test, computer);
+        let folder = dir.path().join("arm");
+        let create = Command::CreateProject {
+            folder: folder.to_str().unwrap().to_owned(),
+            name: "Arm".into(),
+        };
+        let Ok(Answer::Project(opened)) = ask(&core, create) else {
+            panic!("the project was not made");
+        };
+        let project = opened.project.manifest.id.clone();
+        if with_vite {
+            let vite = folder.join("node_modules/vite");
+            fs::create_dir_all(vite.join("dist/node")).unwrap();
+            fs::write(vite.join("package.json"), r#"{"type":"module"}"#).unwrap();
+            fs::write(vite.join("dist/node/index.js"), FAKE_VITE).unwrap();
+        }
+        Self { dir, core, project }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.dir.path().join("arm")
+    }
+
+    fn state(&self, command: Command) -> PreviewState {
+        match ask(&self.core, command) {
+            Ok(Answer::Preview(preview)) => preview.state,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn start(&self) -> PreviewState {
+        let project_id = self.project.clone();
+        self.state(Command::StartPreview { project_id })
+    }
+
+    fn read(&self) -> PreviewState {
+        let project_id = self.project.clone();
+        self.state(Command::ReadPreview { project_id })
+    }
+
+    fn stop(&self) -> PreviewState {
+        let project_id = self.project.clone();
+        self.state(Command::StopPreview { project_id })
+    }
+
+    fn events(&self) -> Vec<Body> {
+        let project_id = self.project.clone();
+        let stream = StreamId::Project { project_id };
+        match ask(&self.core, Command::ReadEvents { stream, after: 0 }) {
+            Ok(Answer::Events(batch)) => batch
+                .events
+                .iter()
+                .filter_map(|e| e.known().cloned())
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn questions(&self) -> Vec<ApprovalRequested> {
+        let asked = self.events().into_iter().filter_map(|body| match body {
+            Body::ApprovalRequested(asked) => Some(asked),
+            _ => None,
+        });
+        asked.collect()
+    }
+
+    fn question(&self) -> ApprovalRequested {
+        until(|| self.questions().pop())
+    }
+
+    fn answer(&self, decision: Decision) {
+        let approval_id = self.question().approval_id;
+        let answer = Command::Answer {
+            approval_id,
+            decision,
+        };
+        assert_eq!(ask(&self.core, answer), Ok(Answer::Done));
+    }
+
+    /// The port it is on.
+    fn on(&self) -> u16 {
+        until(|| match self.read() {
+            PreviewState::On { url } => {
+                let port = url.strip_prefix("http://127.0.0.1:").unwrap();
+                Some(port.trim_end_matches('/').parse().unwrap())
+            }
+            PreviewState::Off { why } => panic!("{why:?}"),
+            _ => None,
+        })
+    }
+
+    fn off(&self) -> String {
+        until(|| match self.read() {
+            PreviewState::Off { why } => Some(why.unwrap_or_default()),
+            _ => None,
+        })
+    }
+}
+
+fn ask(core: &Core, command: Command) -> Result<Answer, CommandError> {
+    let command_id = CommandId::new();
+    match core
+        .handle(Request {
+            command_id,
+            command,
+        })
+        .result
+    {
+        CommandResult::Done { answer } => Ok(answer),
+        CommandResult::Failed { error } => Err(error),
+    }
+}
+
+fn until<T>(mut look: impl FnMut() -> Option<T>) -> T {
+    let begun = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "it did not come");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn serves(port: u16) -> bool {
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test looks whether its own server still answers on this computer"
+    )]
+    let answered = TcpStream::connect_timeout(&at, Duration::from_millis(500)).is_ok();
+    answered
+}
+
+#[test]
+fn nothing_runs_until_the_user_says_yes_and_stop_ends_it() {
+    let bench = Bench::new(true);
+    assert_eq!(bench.start(), PreviewState::Asking);
+    let asked = bench.question();
+    assert_eq!(asked.choices, [Decision::AllowOnce, Decision::Refuse]);
+    let shown = format!("{asked:?}");
+    for words in [
+        "openform has no sandbox",
+        "an agent that may only edit files",
+    ] {
+        assert!(shown.contains(words), "{shown}");
+    }
+    // Asked once, however often it is started.
+    assert_eq!(bench.start(), PreviewState::Asking);
+    assert_eq!(bench.questions().len(), 1);
+
+    bench.answer(Decision::AllowOnce);
+    let port = bench.on();
+    assert!(serves(port));
+    assert_eq!(bench.stop(), PreviewState::Off { why: None });
+    assert_eq!(bench.read(), PreviewState::Off { why: None });
+    until(|| (!serves(port)).then_some(()));
+
+    // A yes is for one start.
+    assert_eq!(bench.start(), PreviewState::Asking);
+    until(|| (bench.questions().len() == 2).then_some(()));
+    bench.stop();
+}
+
+#[test]
+fn a_no_starts_nothing_and_is_said() {
+    let bench = Bench::new(true);
+    bench.start();
+    bench.answer(Decision::Refuse);
+    assert_eq!(
+        bench.off(),
+        "The preview was not started, because you said no."
+    );
+}
+
+#[test]
+fn a_changed_config_ends_the_preview_and_is_named() {
+    let bench = Bench::new(true);
+    bench.start();
+    bench.answer(Decision::AllowOnce);
+    let port = bench.on();
+    fs::write(bench.folder().join("vite.config.js"), "export default {};").unwrap();
+    assert_eq!(
+        bench.off(),
+        "vite.config.js changed. Start the preview again to run it as it is now."
+    );
+    until(|| (!serves(port)).then_some(()));
+}
+
+#[test]
+fn closing_the_project_takes_the_question_back_and_ends_the_server() {
+    let bench = Bench::new(true);
+    bench.start();
+    bench.question();
+    let close = Command::CloseProject {
+        project_id: bench.project.clone(),
+    };
+    assert_eq!(ask(&bench.core, close), Ok(Answer::Done));
+    let folder = bench.folder().to_str().unwrap().to_owned();
+    ask(&bench.core, Command::OpenProject { folder }).unwrap();
+    assert!(bench.events().iter().any(|body| matches!(
+        body,
+        Body::ApprovalClosed(closed) if closed.outcome == ApprovalOutcome::Withdrawn
+    )));
+
+    bench.start();
+    until(|| (bench.questions().len() == 2).then_some(()));
+    bench.answer(Decision::AllowOnce);
+    let port = bench.on();
+    bench.core.close();
+    until(|| (!serves(port)).then_some(()));
+}
+
+#[test]
+fn a_project_without_vite_is_not_asked_about() {
+    let bench = Bench::new(false);
+    let PreviewState::Off { why: Some(why) } = bench.start() else {
+        panic!("it was started");
+    };
+    assert!(why.contains("needs Vite"), "{why}");
+    assert!(bench.questions().is_empty());
+}
+
+#[test]
+fn a_project_that_is_read_only_is_not_previewed() {
+    let bench = Bench::new(true);
+    let project_id = bench.project.clone();
+    assert_eq!(
+        ask(&bench.core, Command::CloseProject { project_id }),
+        Ok(Answer::Done)
+    );
+    // Saved by a newer openform.
+    let manifest = bench.folder().join("openform.json");
+    let mut saved: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    saved["schema_version"] = 999.into();
+    fs::write(&manifest, saved.to_string()).unwrap();
+    let folder = bench.folder().to_str().unwrap().to_owned();
+    ask(&bench.core, Command::OpenProject { folder }).unwrap();
+
+    let project_id = bench.project.clone();
+    let refused = ask(&bench.core, Command::StartPreview { project_id });
+    assert_eq!(refused.unwrap_err().code, ErrorCode::ReadOnly);
+    assert!(bench.questions().is_empty());
+}
