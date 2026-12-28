@@ -75,3 +75,15 @@ test("nothing is moved while the user is busy, and what waits ends after a while
   shown.ask({ explode: 255 });
   expect(went).toEqual(["buy", "agents", "agents"]);
 });
+
+test("another chat or a new request ends what has not acted yet", () => {
+  const { shown } = made();
+  shown.ask({ run: "play" });
+  const interrupted = shown.interrupted();
+  shown.moved();
+  shown.ask({ view: "team" });
+  shown.end();
+  expect(interrupted()).toBe(true);
+  expect(shows(shown, "view3d")).toEqual([]);
+  expect(shown.state().held).toEqual([]);
+});

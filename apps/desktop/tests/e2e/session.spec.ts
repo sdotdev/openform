@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { briefed } from "../../src/guide/briefing";
@@ -819,4 +820,25 @@ test("the agent takes the model apart and turns it", async ({ page }) => {
   await expect(canvas).toHaveAttribute("data-apart", "0.8");
   await expect(page.getByTestId("agent-cursor")).toBeVisible();
   await page.screenshot({ path: "test-results/agent-shows.png" });
+});
+
+test("the agent plays the run also where the model cannot be drawn", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith("webgl") ? null : real.call(this, kind as "2d", ...(rest as []));
+    } as typeof real;
+  });
+  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+  await page.addInitScript((hex) => Object.assign(window, { openformSupply: { hex, shapes: {} } }), hex);
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "Play it" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    ["tool.ended", { call: "s1", outcome: "completed", interrupted: false, show: { run: "play" } }, now()],
+  ]);
+  await expect(page.getByText("The agent played this run, so it is not saved.")).toBeVisible();
 });

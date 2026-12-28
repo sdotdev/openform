@@ -261,6 +261,7 @@ export class SessionStore {
     if (!answer) engines.look();
     if (answer?.answer !== "session") return;
     const id = answer.value;
+    this.onNewRequest?.();
     this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
     this.#begun(id, 0);
     const { drafts, sessions } = this.#state;

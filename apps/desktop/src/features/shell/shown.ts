@@ -129,6 +129,13 @@ export class Shown {
     if (this.#state.held.length) this.#set({ ...this.#state, held: [] });
   };
 
+  /** Another chat or a new request: nothing of the one before may still act. */
+  end = () => {
+    this.#open = [];
+    this.#touches += 1;
+    this.forget();
+  };
+
   /** The user's yes to what waits. */
   showHeld = () => {
     const { held } = this.#state;
@@ -167,7 +174,13 @@ const nothing = () => () => {};
 const none = () => undefined;
 
 /** Hands each request for a view to its panel once, as soon as the panel is `ready` for it. */
-export function useShown(view: ViewId, ready: boolean, apply: (show: Show, confirmed: boolean) => void) {
+export function useShown(
+  view: ViewId,
+  ready: boolean,
+  apply: (show: Show, confirmed: boolean) => void,
+  /** Its own name, where two takers of one view need different things to be ready. */
+  taker: string = view,
+) {
   const shown = useContext(ViewsContext)?.shown;
   const asked = useSyncExternalStore(shown?.subscribe ?? nothing, shown ? () => shown.state().asked : none);
   const does = useRef(apply);
@@ -175,7 +188,7 @@ export function useShown(view: ViewId, ready: boolean, apply: (show: Show, confi
   // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` says that there is something to take.
   useEffect(() => {
     if (!ready) return;
-    for (const { show, confirmed } of shown?.take(view, view) ?? []) does.current(show, confirmed);
-  }, [shown, asked, ready, view]);
+    for (const { show, confirmed } of shown?.take(taker, view) ?? []) does.current(show, confirmed);
+  }, [shown, asked, ready, view, taker]);
   return shown;
 }

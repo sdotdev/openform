@@ -61,7 +61,7 @@ export function Workspace({
   useEffect(() => {
     if (!sessions) return;
     sessions.onShow = shown.ask;
-    sessions.onNewRequest = shown.forget;
+    sessions.onNewRequest = shown.end;
     return () => {
       sessions.onShow = undefined;
       sessions.onNewRequest = undefined;

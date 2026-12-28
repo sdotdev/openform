@@ -263,7 +263,16 @@ export function View3d() {
     return true;
   };
 
-  const shown = useShown("view3d", view !== undefined, (show, confirmed) => {
+  // The run needs no picture, so it is played also where none can be drawn.
+  const runs = useShown(
+    "view3d",
+    true,
+    ({ run }, confirmed) => {
+      if (run && !store.forAgent(run, confirmed)) runs?.hold({ run });
+    },
+    "run",
+  );
+  const shown = useShown("view3d", view !== undefined, (show) => {
     if (!view || !shown) return;
     if (show.piece) pick(show.piece);
     const { cut, explode } = show;
@@ -277,7 +286,6 @@ export function View3d() {
         apart: explode > 0 ? explode / 100 : now.apart,
       }));
     }
-    if (show.run && !store.forAgent(show.run, confirmed)) shown.hold({ run: show.run });
     moveCamera(view, show, shown.interrupted());
   });
 
