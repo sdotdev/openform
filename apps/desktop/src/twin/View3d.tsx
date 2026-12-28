@@ -16,6 +16,7 @@ import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
 const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
+const FitPanel = lazy(async () => ({ default: (await import("../cad/FitPanel")).FitPanel }));
 
 /** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
 const STILL = 4;
@@ -137,10 +138,16 @@ export function View3d() {
   }, [view, store, project, shapes, meshes, preview]);
 
   const [chosen] = useChosen(store);
-  const [pickedId, pick] = usePicked(store);
+  const [pickedId, setPicked] = usePicked(store);
+  // Only one of the two is under the picture: what is known of a piece, or how all of them fit.
+  const [fit, setFit] = useKept<{ pair?: readonly string[] | undefined } | undefined>("how the pieces fit", undefined);
+  const pick = (id: string | undefined) => {
+    setPicked(id);
+    if (id !== undefined) setFit(undefined);
+  };
   // It may have been taken out of the project since.
   const picked = project.instances.find((i) => i.id === pickedId);
-  const lit = picked?.id;
+  const pair = fit?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
   const [looking, look] = useKept("look into the model", WHOLE);
   const [cut, setCut] = useState<{ at_mm: number; of_mm: number }>();
@@ -160,9 +167,15 @@ export function View3d() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
     () =>
-      // A change that is only looked at is lit alone. Else the problem and the piece that were picked are, both.
-      view?.light(new Set(preview ? changedPieces(project, preview) : [...(run ? chosen : []), ...(lit ? [lit] : [])])),
-    [view, chosen, run, lit, shapes, meshes, preview, project],
+      // A change that is only looked at is lit alone. Else all that was picked is: in the run, in the fit and here.
+      view?.light(
+        new Set(
+          preview
+            ? changedPieces(project, preview)
+            : [...(run ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
+        ),
+      ),
+    [view, chosen, run, picked?.id, pair, shapes, meshes, preview, project],
   );
 
   const press = (key: string) => {
@@ -281,6 +294,17 @@ export function View3d() {
             Show all
           </Button>
           <Ways looking={looking} change={look} />
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={fit !== undefined}
+            onClick={() => {
+              setPicked(undefined);
+              setFit(fit ? undefined : {});
+            }}
+          >
+            Check fit
+          </Button>
         </fieldset>
       )}
       {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
@@ -309,6 +333,11 @@ export function View3d() {
           </li>
         ))}
       </ul>
+      {fit && (
+        <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+          <FitPanel shown={pair} show={(pair) => setFit({ pair })} close={() => setFit(undefined)} />
+        </Suspense>
+      )}
       {picked && (
         <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
           <Picked key={picked.id} piece={picked} close={() => pick(undefined)} />

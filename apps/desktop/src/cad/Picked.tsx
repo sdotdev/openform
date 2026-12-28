@@ -25,7 +25,7 @@ export function Picked({ piece, close }: { piece: Instance; close: () => void })
   const sizes = source && isCode(source.cad.path) && shape?.read === "done" ? (shape.shape.sizes ?? []) : undefined;
   return (
     <section
-      data-picked
+      data-under
       aria-label={`Picked: ${piece.name}`}
       className="-mx-1 grid max-h-60 shrink-0 gap-2 overflow-auto border-t px-1 pt-2"
     >

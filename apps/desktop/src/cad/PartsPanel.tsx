@@ -22,6 +22,7 @@ const STEPS: Record<Work["step"], string> = {
   measuring: "Measuring",
   asking: "Waiting for your answer about",
   making: "Making the shape of",
+  checking: "Checking",
   saving: "Saving",
 };
 
