@@ -9,6 +9,7 @@ import type {
   ConnectionSetup,
   Event,
   OpenWork,
+  Project,
   RunNow,
   Work,
 } from "../../../../crates/contracts/ts/generated";
@@ -105,6 +106,7 @@ const work = (open: Partial<OpenWork> | undefined, state: Work["attempt"]["state
         obeyed: [],
         steers: [],
         left_out: [],
+        proposed: [],
         changed_nothing: false,
         ...open,
       },
@@ -112,13 +114,19 @@ const work = (open: Partial<OpenWork> | undefined, state: Work["attempt"]["state
   },
 });
 
-async function open(page: Page, replies: Replies, events: Partial<Event>[] = [], state = "queued") {
+async function open(
+  page: Page,
+  replies: Replies,
+  events: Partial<Event>[] = [],
+  state = "queued",
+  change?: (project: Project) => Project,
+) {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
   page.on("pageerror", (e) => problems.push(e.message));
   const before = example.tasks.map((t) => t.state);
   for (const t of example.tasks) Object.assign(t, { state });
-  await fakeCore(page, { example: true, events, replies });
+  await fakeCore(page, { example: true, events, replies, ...(change && { change }) });
   example.tasks.forEach((t, at) => {
     Object.assign(t, { state: before[at] });
   });
@@ -166,17 +174,30 @@ test("work starts with what the user chose, and with nothing that they did not",
   await expect(window.getByRole("heading", { name: "Start work" })).toBeFocused();
   // Two can work, so neither is chosen for the user.
   await window.getByRole("button", { name: "Start", exact: true }).press("Enter");
-  await expect(window.getByRole("alert")).toContainText("Choose an agent in every row.");
+  await expect(window.getByRole("alert")).toContainText("Choose an agent.");
   expect(await sent(page, "start_run")).toEqual([]);
 
   await window.getByRole("combobox", { name: "Agent" }).selectOption("codex");
   const unnamed = "No model is named, so it uses the one that is set up in ChatGPT.";
   await expect(window).toContainText(`Paid by your plan. ${unnamed} It can change every file in its copy.`);
+  // Little is asked, and what is folded is said all the same.
+  await expect(window.getByLabel("Agents at once")).toBeHidden();
+  const more = window.getByRole("button", { name: /^(More|Fewer) choices$/ });
+  await expect(window).toContainText("Up to 3 agents at once, no limit on minutes or prompts.");
+  await more.press("Enter");
   await window.getByLabel("Model (optional)").fill("small");
   await expect(window).not.toContainText(unnamed);
+  await expect(window).toContainText("It uses the model small.");
   await window.getByLabel("Model (optional)").fill("");
-  await expect(window.getByLabel("Money for the whole run")).toHaveCount(0);
+  await expect(window.getByLabel("For the whole run (USD)")).toHaveCount(0);
+  await window.getByLabel("Prompts (none if empty)").fill("x");
+  await more.press("Enter");
+  await expect(window.getByLabel("Prompts (none if empty)")).toBeHidden();
+  await window.getByRole("button", { name: "Start", exact: true }).press("Enter");
+  await expect(window.getByRole("alert")).toContainText("The limit on prompts must be");
+  // What is wrong is in sight again.
   await window.getByLabel("Prompts (none if empty)").fill("20");
+  await expect(window).toContainText("Up to 3 agents at once, at most 20 prompts, no limit on minutes.");
   await clean(page, '[role="dialog"]');
   await window.getByRole("button", { name: "Start", exact: true }).press("Enter");
   await expect(window).toHaveCount(0);
@@ -186,6 +207,22 @@ test("work starts with what the user chose, and with nothing that they did not",
     run: { models: [{ models: [{ provider: "codex", paid: "plan" }] }], budget: { prompts: 20 }, without_cap: false },
   });
   expect(problems).toEqual([]);
+});
+
+test("an empty team sends the user to the Brief when nobody described the product", async ({ page }) => {
+  const toBrief = page.getByRole("button", { name: "Go to the Brief" });
+  const plan = page.getByText("Let one plan the work, or add a task yourself.");
+  await open(page, { read_run: [noRun] }, [], "queued", (p) => ({ ...p, tasks: [], brief: "", requirements: [] }));
+  await expect(page.getByText("No agent works now.")).toBeVisible();
+  await expect(toBrief).toBeVisible();
+  await expect(plan).toHaveCount(0);
+});
+
+test("an empty team whose product is described has the work planned", async ({ page }) => {
+  await open(page, { read_run: [noRun] }, [], "queued", (p) => ({ ...p, tasks: [] }));
+  await expect(page.getByText("Let one plan the work, or add a task yourself.")).toBeVisible();
+  await expect(page.getByText("No agent has worked on this project yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go to the Brief" })).toHaveCount(0);
 });
 
 test("a paid key asks for limits, and what was typed stays when the core refuses", async ({ page }) => {
@@ -204,11 +241,11 @@ test("a paid key asks for limits, and what was typed stays when the core refuses
   const start = window.getByRole("button", { name: "Start", exact: true });
   await start.press("Enter");
   await expect(window.getByRole("alert")).toContainText("The limit on money must be an amount");
-  await window.getByLabel("Money for the whole run").fill("5");
+  await window.getByLabel("For the whole run (USD)").fill("5");
   await window.getByLabel("At most per prompt (USD)").fill("0.5");
   await start.press("Enter");
   await expect(window.getByRole("alert").filter({ hasText: "It changed since." })).toBeVisible();
-  await expect(window.getByLabel("Money for the whole run")).toHaveValue("5");
+  await expect(window.getByLabel("For the whole run (USD)")).toHaveValue("5");
   await start.press("Enter");
   await expect(window).toHaveCount(0);
   const starts = await sent(page, "start_run");
@@ -555,6 +592,172 @@ test("the screen follows what agents change, and not its own changes", async ({ 
   await expect.poll(reads).toBe(before + 1);
   await page.waitForTimeout(800);
   expect(await reads()).toBe(before + 1);
+});
+
+const written = (page: Page) =>
+  sent(page, "change_project").then((all) =>
+    all.flatMap((c) => (c.args as { edits: { edit: string; record?: { value: object }; target?: object }[] }).edits),
+  );
+
+test("an agent plans the work in a run of its own, and nothing stays behind when it is refused", async ({ page }) => {
+  const problems = await open(
+    page,
+    {
+      read_run: [noRun],
+      read_connections: [connections(setup("codex", "ChatGPT"), setup("claude", "Claude"))],
+      start_run: [refused, run("going")],
+    },
+    [],
+    "accepted",
+  );
+  // There is nothing to do yet, and planning needs nothing.
+  await expect(page.getByRole("button", { name: "Start work" })).toBeDisabled();
+  await press(page, "Plan the work");
+  const window = page.getByRole("dialog", { name: "Plan the work" });
+  await expect(window).toContainText("no task is added before you say which ones you want");
+  // One agent, and the user says which.
+  await expect(window.getByRole("button", { name: "Add an agent" })).toHaveCount(0);
+  const start = window.getByRole("button", { name: "Start planning" });
+  await start.press("Enter");
+  await expect(window.getByRole("alert")).toContainText("Choose an agent.");
+  expect(await written(page)).toEqual([]);
+  await window.getByRole("combobox", { name: "Agent" }).selectOption("claude");
+  await expect(window).toContainText("Paid by your plan.");
+  await window.getByLabel("What it should think of (optional)").fill("I have no soldering iron");
+  await clean(page, '[role="dialog"]');
+
+  await start.press("Enter");
+  await expect(window.getByRole("alert").filter({ hasText: "It changed since." })).toBeVisible();
+  const [made, gone] = await written(page);
+  expect(made?.record?.value).toMatchObject({ discipline: "lead", detail: "I have no soldering iron" });
+  const idOf = (edit: typeof made) => (edit?.record?.value as { id: string } | undefined)?.id;
+  expect(gone).toMatchObject({ edit: "remove", target: { record: "task", id: idOf(made) } });
+
+  await start.press("Enter");
+  await expect(window).toHaveCount(0);
+  const second = idOf((await written(page)).at(-1));
+  const runs = await sent(page, "start_run");
+  expect(runs.at(-1)?.args).toMatchObject({
+    run: { only: [second], at_once: 1, models: [{ models: [{ provider: "claude", paid: "plan" }] }] },
+  });
+  expect(problems).toEqual([]);
+});
+
+test("planning takes up only a task of its own, and shows what that one was told", async ({ page }) => {
+  const lead = { ...task, state: "queued" as const, discipline: "lead" as const, detail: "Written by hand" };
+  const asks = {
+    read_run: [noRun],
+    read_connections: [connections(setup("codex", "ChatGPT"))],
+    start_run: [run("going")],
+  };
+  const box = page.getByLabel("What it should think of (optional)");
+  const plan = async () => {
+    await press(page, "Plan the work");
+    await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("codex");
+  };
+  // One that the user made by hand is not touched.
+  await open(page, asks, [], "queued", (p) => ({ ...p, tasks: [{ ...lead, id: "by-hand" }] }));
+  await plan();
+  await expect(box).toHaveValue("");
+  await press(page, "Start planning");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const [made] = await written(page);
+  expect(made?.record?.value).toMatchObject({ id: expect.stringMatching(/^plan-/) });
+});
+
+test("a planning that did not start is taken up again, with its text in sight", async ({ page }) => {
+  const old = { ...task, id: "plan-1", state: "queued" as const, discipline: "lead" as const, detail: "No soldering" };
+  const waits = { ...old, waits_for: ["gone"] };
+  const asks = {
+    read_run: [noRun],
+    read_connections: [connections(setup("codex", "ChatGPT"))],
+    start_run: [run("going")],
+  };
+  await open(page, asks, [], "queued", (p) => ({ ...p, tasks: [waits] }));
+  await press(page, "Plan the work");
+  await expect(page.getByLabel("What it should think of (optional)")).toHaveValue("No soldering");
+  await page.getByLabel("What it should think of (optional)").fill("");
+  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("codex");
+  await press(page, "Start planning");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const [made] = await written(page);
+  expect(made?.record?.value).toMatchObject({ id: "plan-1", detail: "", waits_for: [], done_when: [] });
+});
+
+test("the user takes exactly the proposed tasks that are on screen, as they changed them", async ({ page }) => {
+  const [requirement] = example.requirements;
+  if (!requirement) throw new Error("the example has no requirement");
+  const cheap = { ...requirement, id: "cheap", text: "Costs less than 30 €" };
+  const proposal = (id: string, title: string, waits_for: string[], requirements = [requirement.id]) => ({
+    id,
+    title,
+    detail: `About ${title}`,
+    state: "queued" as const,
+    waits_for,
+    requirements,
+    discipline: "mechanical" as const,
+    done_when: [
+      { text: "It is thick enough", checked_by: { by: "command" as const, program: "make", arguments: ["check"] } },
+      judged,
+    ],
+  });
+  const proposed = [proposal("p1", "Draw the lid", [], [cheap.id]), proposal("p2", "Print the lid", ["p1"])];
+  const problems = await open(
+    page,
+    {
+      read_run: [noRun],
+      read_work: [work({ proposed, changed_nothing: true })],
+      decide_work: [refused, { answer: "done" }],
+    },
+    story(ended("submitted")),
+    "submitted",
+    (p) => ({ ...p, requirements: [requirement, cheap] }),
+  );
+  await expect(page.getByRole("region", { name: "Tasks" })).toContainText("For you: 2 proposed tasks to decide about.");
+  await press(page, /^Decide: /);
+  const window = page.getByRole("dialog");
+  await expect(window).toContainText("None of them is in the project yet.");
+  await expect(window.getByRole("button", { name: "Accept it as done" })).toHaveCount(0);
+  const second = window.getByRole("group", { name: "Print the lid" });
+  await expect(second).toContainText("make check");
+  await expect(second).toContainText("You judge this.");
+  await expect(second).toContainText("It waits for: Draw the lid.");
+  await expect(second).toContainText(`It is for: ${requirement.text}.`);
+  await clean(page, '[role="dialog"]');
+
+  // A requirement that no task is for shows as soon as its only task is left out.
+  await expect(window).not.toContainText("No task is for");
+  await window.getByRole("checkbox", { name: "Draw the lid" }).click();
+  await expect(window).toContainText("No task is for this requirement:");
+  await expect(window.getByRole("list").getByText(cheap.text, { exact: true })).toBeVisible();
+  await expect(second).toContainText("Draw the lid (left out, so not any more)");
+  await second.getByText("Change the words").click();
+  await second.getByRole("textbox", { name: "Title" }).fill("");
+  await expect(window.getByRole("button", { name: "Add this task" })).toBeDisabled();
+  await second.getByRole("textbox", { name: "Title" }).fill("Print the lid in PETG");
+  await second.getByRole("checkbox", { name: "I judge this, not the command: It is thick enough" }).click();
+  await window.getByRole("button", { name: "Add this task" }).click();
+  await expect(window.getByRole("alert")).toContainText("It changed since.");
+  // Nothing that the user changed is lost by that, nor by closing the window.
+  await window.getByRole("button", { name: "Close" }).last().click();
+  await press(page, /^Decide: /);
+  await expect(second.getByRole("checkbox", { name: "Print the lid in PETG" })).toBeChecked();
+  await window.getByRole("button", { name: "Add this task" }).click();
+  await expect(window.getByRole("status")).toHaveText("The task is in the project.");
+  const last = (await sent(page, "decide_work")).at(-1);
+  expect((last?.args as { decision?: object } | undefined)?.decision).toEqual({
+    decide: "take_tasks",
+    seen: "mark-1",
+    tasks: [
+      {
+        ...proposed[1],
+        title: "Print the lid in PETG",
+        waits_for: [],
+        done_when: [{ text: "It is thick enough", checked_by: { by: "user" } }, judged],
+      },
+    ],
+  });
+  expect(problems).toEqual([]);
 });
 
 test("a core that cannot run agents shows no controls for it", async ({ page }) => {

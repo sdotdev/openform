@@ -1,6 +1,6 @@
 import type { ConnectionSetup } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
-import { canWork, millionths, type Plan, paidOf, plan, toRun } from "./start";
+import { canWork, limitsText, millionths, type Plan, paidOf, plan, toRun } from "./start";
 
 const setup = (provider: string, more: Partial<ConnectionSetup> = {}, facts = {}, choice = {}): ConnectionSetup => ({
   provider,
@@ -120,7 +120,7 @@ it("keeps the order of the agents, and joins those for the same work", () => {
 it("says every problem once, and takes no half of a number", () => {
   const bad = form("", { name: " ", minutes: "1.5", prompts: "0", atOnce: "21" });
   expect(problems(bad)).toBe(
-    "Give the run a name. The limit on minutes must be a whole number above zero. Leave it empty for no limit. The limit on prompts must be a whole number above zero. Leave it empty for no limit. From 1 to 20 agents can work at once. Choose an agent in every row.",
+    "Give the run a name. The limit on minutes must be a whole number above zero. Leave it empty for no limit. The limit on prompts must be a whole number above zero. Leave it empty for no limit. From 1 to 20 agents can work at once. Choose an agent.",
   );
   expect(problems(form("claude", { money: "1", currency: "$" }, "1"))).toBe(
     "The currency must be three capital letters, such as USD.",
@@ -143,4 +143,15 @@ it("counts money in whole millionths", () => {
 it("offers what can work, and what was not checked yet", () => {
   const states = ["ready", "not_checked", "limited", "off", "signed_out", "broken", "not_installed"] as const;
   expect(states.filter((state) => canWork(setup("x", { state })))).toEqual(["ready", "not_checked", "limited"]);
+});
+
+it("says what is folded away, and unfolds it when it is wrong", () => {
+  expect(limitsText(form("codex"), false)).toBe("Up to 3 agents at once, no limit on minutes or prompts.");
+  expect(limitsText(form("codex", { minutes: "30", atOnce: "1" }), true)).toBe(
+    "At most 30 minutes, no limit on prompts.",
+  );
+  expect(toRun(form("codex", { prompts: "0" }), all)).toMatchObject({ folded: true });
+  expect(toRun(form("claude", { currency: "x", money: "1" }, "1"), all)).toMatchObject({ folded: true });
+  // The money is always in sight.
+  expect(toRun(form("claude"), all)).toMatchObject({ folded: false });
 });

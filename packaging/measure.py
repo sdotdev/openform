@@ -76,7 +76,7 @@ def start_times(program, project):
                 args = ["dbus-run-session", "--", *args]
             began = time.monotonic()
             done = subprocess.run(
-                args, env={**os.environ, "OPENFORM_TEST_DATA": data}, timeout=180,
+                args, env={**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"}, timeout=180,
                 stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
             )
             times.append(round(time.monotonic() - began, 2))

@@ -5,8 +5,8 @@ use openform_contracts::kinds::{Body, TaskState};
 use openform_contracts::run::AttemptState;
 
 use super::bench::{Bench, at, edit, everything, git, put};
-use crate::leave_out::{LeftOut, Why};
 use crate::{Choice, CrewError, Cut};
+use openform_core::leave_out::{LeftOut, Why};
 
 fn left(path: &str, why: Why) -> LeftOut {
     LeftOut {

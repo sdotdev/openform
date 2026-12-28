@@ -654,6 +654,42 @@ fn the_real_ripgrep_installs_alone_in_its_folder() {
     );
 }
 
+#[test]
+#[ignore = "downloads about 60 MB from downloads.arduino.cc"]
+fn the_real_uno_compiler_installs_and_starts() {
+    let platform = openform_engines::Platform::current().unwrap();
+    let engine = openform_engines::uno(platform);
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, &engine).unwrap();
+    let compilers = installed.folder.join(openform_engines::UNO_COMPILER);
+    let exe = std::env::consts::EXE_SUFFIX;
+    // Without the chip it looks for another chip's files, which are not kept.
+    #[allow(clippy::disallowed_methods)]
+    let ran = std::process::Command::new(compilers.join(format!("avr-g++{exe}")))
+        .args(["-mmcu=atmega328p", "--version"])
+        .output()
+        .unwrap();
+    assert!(
+        ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("7.3.0"),
+        "{ran:?}"
+    );
+    assert!(
+        installed
+            .folder
+            .join("libraries/Servo/src/Servo.h")
+            .is_file()
+    );
+    let _ = std::io::stdout().write_all(
+        format!(
+            "installed size: {} bytes\n",
+            engines.usage("arduino-uno").unwrap()
+        )
+        .as_bytes(),
+    );
+    engines.remove(&engine).unwrap();
+}
+
 /// `crates/adapters/tests/programs.rs` tries the adapter with Claude Code, in the
 /// versions of this list.
 #[test]
@@ -777,4 +813,28 @@ fn removal_waits_for_a_file_that_is_held_for_a_moment() {
     engines.remove(&engine).unwrap();
     scanner.join().unwrap();
     assert!(engines.find(&engine).is_none());
+}
+
+#[test]
+fn a_text_is_read_only_from_the_host_that_was_allowed() {
+    let server = Server::start();
+    let other = Server::start();
+    for server in [&server, &other] {
+        server.part("/list", b"the list".to_vec(), Format::TarGz);
+    }
+    let from = |path: &str, most| {
+        let url = format!("{}{path}", server.address);
+        let (host, port) = openform_engines::host_of(&url).unwrap();
+        let gate = Gate::new(Arc::new(Unwritten));
+        let permit = gate.read_by_hand("Read a list", (&host, port)).unwrap();
+        openform_engines::read(&url, most, &permit)
+    };
+    assert_eq!(from("/list", 8).unwrap(), b"the list");
+    assert!(from("/list", 7).unwrap_err().contains("much larger"));
+    server.fault("/list", Fault::HangUp);
+    assert!(from("/list", 8).is_err(), "half a list counts as whole");
+    let moved = [("/moved".into(), format!("{}/list", other.address))];
+    server.state.lock().unwrap().moved.extend(moved);
+    assert!(from("/moved", 8).unwrap_err().contains("not approved"));
+    assert_eq!(other.asked().len(), 0);
 }

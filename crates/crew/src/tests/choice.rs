@@ -741,6 +741,7 @@ fn paid_prompts_need_a_limit_or_a_yes_to_none() {
         limits: Limits::default(),
         without_cap,
         allowed: vec![],
+        only: vec![],
     };
     assert!(matches!(
         bench

@@ -1,0 +1,34 @@
+//! What building a project's firmware came to.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::command::SavedResult;
+
+/// One thing that stops the build, with where it is when the compiler says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Mistake {
+    /// A path inside the project, such as `firmware/arm.ino`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<u32>,
+    pub text: String,
+}
+
+/// Either the firmware was saved and there is no mistake, or nothing was saved
+/// and there is at least one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct FirmwareBuild {
+    pub mistakes: Vec<Mistake>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<SavedResult>,
+    /// Of the 32,256 bytes an Uno has for programs.
+    pub flash_bytes: u32,
+    /// Of its 2,048 bytes of memory, before the program runs.
+    pub ram_bytes: u32,
+}
