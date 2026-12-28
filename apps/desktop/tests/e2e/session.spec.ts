@@ -97,6 +97,8 @@ async function begin(page: Page) {
 }
 
 async function accessible(page: Page) {
+  // Allow is switched on a moment after its question came, which could be in the middle of the check.
+  for (const allow of await page.getByRole("button", { name: /^Allow/ }).all()) await expect(allow).toBeEnabled();
   // A button that has just been switched on is still pale.
   await page.evaluate(() =>
     Promise.all(
