@@ -137,7 +137,7 @@ export function App({
             </Suspense>
           </OpenConnections>
         ) : (
-          <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings}>
+          <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
             <Welcome
               returning={wasOpen.current}
               session={session}

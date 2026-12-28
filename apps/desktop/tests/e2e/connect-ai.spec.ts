@@ -35,3 +35,36 @@ test("with no program on the computer, the start screen comes at once", async ({
   await open(page, [connection({ state: "not_installed" })]);
   await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();
 });
+
+test("with no program yet, openform offers to get one, and the press is the yes", async ({ page }) => {
+  const codex = { id: "codex", name: "Codex", version: "1.2.3", licence: "Apache-2.0", state: "absent" };
+  const engine = {
+    ...codex,
+    programs: [{ name: "Codex", version: "1.2.3", sha256: "a" }],
+    hosts: ["registry.npmjs.org"],
+    source: "https://example.org/codex",
+    downloadBytes: 173_000_000,
+    installedBytes: 496_000_000,
+  };
+  await page.addInitScript((list) => Object.assign(window, { openformEngines: { list, done: [] } }), [engine]);
+  await open(page, [connection({ state: "not_installed", gets: ["codex"] })]);
+  await expect(page.getByText("openform can get the ones that are not on your computer yet.")).toBeVisible();
+  // All that the download's question would show stands beside the button.
+  const screen = page.locator("main");
+  for (const words of ["Codex 1.2.3", "173 MB", "496 MB", "Apache-2.0", "npmjs.org"])
+    await expect(screen).toContainText(words);
+  await expect(page.getByRole("button", { name: /^Continue/ })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connect-ai-get.png` });
+  expect(await page.evaluate(() => window.openformEngines?.done)).toEqual([]);
+  await page.getByRole("button", { name: "Get Codex" }).press("Enter");
+  expect(await page.evaluate(() => window.openformEngines?.done)).toEqual(["install codex"]);
+
+  await page.evaluate(() => {
+    const w = window as unknown as { openformConnections: { list: object[] } };
+    Object.assign(w.openformConnections.list[0] as object, { state: "not_checked", gets: [] });
+    window.openformEngines?.change?.("codex", { state: "installed" });
+  });
+  // Who pays is still the user's to say.
+  await expect(page.getByRole("button", { name: "Set up Codex" })).toBeVisible();
+});

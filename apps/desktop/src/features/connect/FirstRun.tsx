@@ -6,6 +6,7 @@ import type { ConnectionSetup } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Get, useFollowEngines } from "../../connections/Get";
 import { useConnections } from "../../connections/store";
 import { accounts, states, whyNot } from "../../connections/words";
 import type { OnBatch } from "../../crew";
@@ -13,9 +14,11 @@ import { AI_PICKED, keep, PROVIDER, read } from "../../own";
 import { readRecent } from "../../recent";
 import type { Ask } from "../../session";
 
-/** Programs that are on this computer and not turned off. */
-const found = (list: ConnectionSetup[]) =>
-  list.filter((c) => c.choice.on && c.state !== "not_installed" && c.state !== "not_supported");
+const missing = (c: ConnectionSetup) => c.state === "not_installed";
+
+/** Programs that are on this computer, or that openform can get, and not turned off. */
+const offered = (list: ConnectionSetup[]) =>
+  list.filter((c) => c.choice.on && c.state !== "not_supported" && (!missing(c) || c.gets.includes(c.provider)));
 
 /** Where nothing can be kept, "only once" would not be true, so the question is not asked. */
 function remembers() {
@@ -32,11 +35,14 @@ export function FirstRun({
   ask,
   onBatch,
   onSetUp,
+  status,
   children,
 }: {
   ask: Ask;
   onBatch: OnBatch;
   onSetUp: () => void;
+  /** Whether openform itself answers, which is said on this screen as on the next. */
+  status: string;
   children: ReactNode;
 }) {
   const [done, setDone] = useState(() => !remembers() || read(AI_PICKED) !== "" || readRecent().length > 0);
@@ -47,7 +53,7 @@ export function FirstRun({
   return done ? (
     children
   ) : (
-    <ConnectAI ask={ask} onBatch={onBatch} onSetUp={onSetUp} onDone={finish}>
+    <ConnectAI ask={ask} onBatch={onBatch} onSetUp={onSetUp} onDone={finish} status={status}>
       {children}
     </ConnectAI>
   );
@@ -58,19 +64,22 @@ function ConnectAI({
   onBatch,
   onSetUp,
   onDone,
+  status,
   children,
 }: {
   ask: Ask;
   onBatch: OnBatch;
   onSetUp: () => void;
   onDone: () => void;
+  status: string;
   children: ReactNode;
 }) {
-  const { list, problem } = useConnections(ask, onBatch);
+  const { store, list, problem } = useConnections(ask, onBatch);
+  useFollowEngines(store);
   const [picked, setPicked] = useState<string>();
   // Decided by the first answer, so that the screen never changes under the user.
   const none = useRef<boolean>(undefined);
-  if (none.current === undefined && (list || problem)) none.current = !list || found(list).length === 0;
+  if (none.current === undefined && (list || problem)) none.current = !list || offered(list).length === 0;
   const title = useRef<HTMLHeadingElement>(null);
   const shown = none.current === false;
   useEffect(() => {
@@ -78,8 +87,12 @@ function ConnectAI({
   }, [shown]);
   if (none.current) return children;
   if (!list) return null;
-  const programs = found(list);
-  const chosen = programs.find((c) => c.provider === picked) ?? programs.find((c) => !whyNot(c)) ?? programs[0];
+  const programs = offered(list);
+  const chosen =
+    programs.find((c) => c.provider === picked) ??
+    programs.find((c) => !whyNot(c)) ??
+    programs.find((c) => !missing(c)) ??
+    programs[0];
   const box = "rounded-xl border bg-card px-3 py-2 text-center";
   const boxes = [
     [chosen?.title ?? "", "AI program"],
@@ -92,7 +105,12 @@ function ConnectAI({
         <h1 ref={title} tabIndex={-1} className="text-3xl font-semibold tracking-tight text-balance">
           Pick who helps you make things
         </h1>
-        <p className="text-muted-foreground">openform found these on your computer. You only do this once.</p>
+        <p className="text-muted-foreground">
+          {programs.some(missing)
+            ? "openform can get the ones that are not on your computer yet."
+            : "openform found these on your computer."}{" "}
+          You only do this once.
+        </p>
       </div>
       <ol aria-label="How it goes together" className="flex w-full max-w-[480px] items-center">
         {boxes.map(([name, what], at) => (
@@ -127,24 +145,30 @@ function ConnectAI({
             </Button>
           ))}
         </fieldset>
-        {chosen && whyNot(chosen) ? (
+        {/* The press is the yes, so all that the question would show stands beside it. */}
+        {chosen && chosen.gets.length > 0 && <Get of={chosen} onGet={() => setPicked(chosen.provider)} />}
+        {chosen && !missing(chosen) && whyNot(chosen) && (
           <Button size="lg" onClick={onSetUp}>
             Set up {chosen.title}
           </Button>
-        ) : (
+        )}
+        {chosen && !whyNot(chosen) && (
           <Button
             size="lg"
             onClick={() => {
-              if (chosen) keep(PROVIDER, chosen.provider);
+              keep(PROVIDER, chosen.provider);
               onDone();
             }}
           >
-            Continue with {chosen?.title}
+            Continue with {chosen.title}
           </Button>
         )}
         <Button variant="link" className="text-muted-foreground" onClick={onDone}>
           Look around first, without an AI
         </Button>
+        <p id="status" role="status" className="sr-only">
+          {status}
+        </p>
       </div>
     </div>
   );

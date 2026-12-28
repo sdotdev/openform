@@ -133,7 +133,12 @@ async function startInstalled(program) {
   });
   await until("there is a page", () => browser.contexts()[0]?.pages().length > 0);
   page = browser.contexts()[0].pages()[0];
-  await page.getByRole("heading", { name: "What do you want to make?" }).waitFor({ timeout: 60_000 });
+  // On a computer that never had openform, it first asks who helps.
+  const skip = page.getByRole("button", { name: "Look around first, without an AI" });
+  const start = page.getByRole("heading", { name: "What do you want to make?" });
+  await skip.or(start).waitFor({ timeout: 60_000 });
+  if (await skip.isVisible()) await skip.click();
+  await start.waitFor({ timeout: 60_000 });
   return (Date.now() - began) / 1000;
 }
 
