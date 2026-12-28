@@ -15,7 +15,7 @@ A preview runs two things openform did not write: the project's dev server, and 
 
 - **May:** the preview's own address, `http://127.0.0.1:<port>`, taken from the core and never from a page. What its page loads from the network or this computer, as in a browser.
 - **May not:** call any command of openform's or Tauri's, reach `tauri://`, `ipc://` or `asset://`, go to another address, open a window, download, print (Linux), go fullscreen (Linux, Windows), be given a permission, or keep web data. It closes when the preview ends or openform's window goes. Nothing it says reaches openform. Part 4 adds one message, through the dev server.
-- **The window goes to the page only once it is guarded.** It starts empty. Tauri has no hook for printing or fullscreen, and lets through an address that Rust's `url` cannot read, so those are asked of the system's web view itself (`preview_guards.rs`).
+- **The window goes to the page only once it is guarded.** It starts empty. Tauri has no hook for printing or fullscreen, and lets through an address that Rust's `url` cannot read, so those are asked of the system's web view itself (`preview_guards.rs`). WebView2 sends a navigation's request without waiting for the refusal ([WebView2Feedback 4765](https://github.com/MicrosoftEdge/WebView2Feedback/issues/4765)), so on Windows a document from elsewhere is answered inside openform and never sent.
 - **One window at a time.** Opening what is open brings it to the front.
 - **Tried by the smoke test:** the commands, those three schemes, a new window, a download, printing (Linux), leaving (also to an address `url` cannot read, and in frames), web data, and opening twice. Fullscreen was tried by hand on Linux: the window keeps its size and title. Permissions are set and not tried.
 
@@ -30,7 +30,6 @@ On Node 22.24, `--permission` with writing only in the project stops a config fr
 - On Linux an empty frame filled by the page (`srcdoc`, `data:`) stays empty. On Windows `srcdoc` works.
 - A click in the page can open the system's file picker, as in a browser, and the page gets what you pick.
 - A page that closes itself (`window.close()`) leaves an empty window, which you can close.
-- On Windows the request for an address that the window refuses can still be sent ([documented](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2navigationstartingeventargs)). Its answer is never shown.
 - An old WebView2 ignores the request for web data that is not kept.
 
 - The dev server is the project's code, run with all of the user's rights. openform has no sandbox for it.
