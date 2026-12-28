@@ -1,6 +1,6 @@
 # 0004: One set of records for the twin, materials, tasks and results
 
-**Date:** 27 December 2026. **Status:** decided. It extends 0002 and 0003, and is project format 2.
+**Date:** 27 December 2026. **Status:** decided. It extends 0002 and 0003, and was project format 2. Format 3 is in 0029.
 
 ## Decision
 
@@ -32,7 +32,7 @@
 
 ## Limits
 
-Before the next change of format, the upgrade must also check the old files for unknown fields and repeated names. No project of format 1 exists outside our tests, so format 2 does not.
+The upgrade from format 1 does not check the old files for unknown fields and repeated names, because no project of that format exists outside our tests. The one from format 2 does.
 
 A result's `about` may name a part that is gone. Whoever saves a version must check its files against their fingerprints first, because a saved version cannot be corrected.
 
