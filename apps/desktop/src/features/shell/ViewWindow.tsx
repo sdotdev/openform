@@ -24,7 +24,7 @@ export function ViewWindow({ view }: { view: string }) {
   const id = opened?.project.manifest.id;
   // The shell answers with the project that this window was opened for, whatever is named.
   useEffect(() => void session.open(""), [session]);
-  useFollow(session, id, onBatch);
+  useFollow(session, id, onBatch, true);
   const crew = useCrew(id, send, onBatch);
   const [views] = useState(() => new Views());
   const twin = useRef<TwinHolder>({ ask: send }).current;

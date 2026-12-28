@@ -1,4 +1,4 @@
-import { button, createProject, key, tab } from "../page.mjs";
+import { brief, button, createProject, key, saved, tab } from "../page.mjs";
 
 /** Asks the shell for a command from the page in front, as anything in it could. */
 const invoke = (name, args) =>
@@ -16,7 +16,7 @@ const request = (command, args) => ({ request: { command_id: crypto.randomUUID()
 
 describe("a view in a window of its own", () => {
   it("shows the view, can change nothing, and closes with its project", async () => {
-    await createProject("Apart");
+    const folder = await createProject("Apart");
     const main = await browser.getWindowHandle();
     await tab("Wiring");
     await key("Open in a new window").click();
@@ -34,6 +34,22 @@ describe("a view in a window of its own", () => {
     for (const name of ["request", "pick_folder", "open_view"]) {
       expect((await invoke(name, request("about"))).why).toContain("not allowed");
     }
+
+    // What the user changes in the main window shows up here by itself.
+    await browser.switchToWindow(main);
+    await tab("Brief");
+    await brief().setValue("A lid that lifts itself.");
+    await saved(folder, "A lid that lifts itself.");
+    await key("Open in a new window").click();
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 3);
+    const words = (await browser.getWindowHandles()).find((handle) => handle !== main && handle !== other);
+    await browser.switchToWindow(words);
+    await expect($("#panel-brief")).toHaveText(expect.stringContaining("A lid that lifts itself."));
+    await browser.switchToWindow(main);
+    await brief().setValue("A lid that stays shut.");
+    await saved(folder, "A lid that stays shut.");
+    await browser.switchToWindow(words);
+    await expect($("#panel-brief")).toHaveText(expect.stringContaining("A lid that stays shut."));
 
     await browser.switchToWindow(main);
     await $('button[aria-label="Close project"]').click();
