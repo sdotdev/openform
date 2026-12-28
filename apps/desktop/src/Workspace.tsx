@@ -7,6 +7,7 @@ import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
+import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
@@ -39,6 +40,7 @@ export function Workspace({
   const title = useRef<HTMLHeadingElement>(null);
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
+  useFollow(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
   const agentsOf = (ids: string[]) => {
