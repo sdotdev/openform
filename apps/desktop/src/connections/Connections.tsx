@@ -3,6 +3,7 @@
 
 import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@openform/contracts";
 import { Button, Input, Status } from "@openform/ui";
+import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
@@ -87,6 +88,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const [warned, setWarned] = useState(false);
   /** The program was just fetched here, so what comes next is said. */
   const [got, setGot] = useState(false);
+  const [opened, setOpened] = useState(false);
   const run = async (command: Command) => {
     setSending(true);
     setProblem(undefined);
@@ -105,10 +107,13 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const key = ["key", "An API key", facts.takes_key] as const;
   const ways = facts.plan_warning ? [key, plan] : [plan, key];
   const busy = sending || of.busy !== undefined;
+  /** It is waiting, or something went wrong, so its row does not stay shut. */
+  const asked = of.busy !== undefined || warned || got || problem !== undefined;
   const supported = of.state !== "not_supported";
   const installed = supported && of.state !== "not_installed";
   // A connection that is off must not look ready.
   const [tone, state] = installed && !choice.on ? states.off : states[of.state];
+  const unchosen = facts.asks_who_pays && installed && choice.on && !choice.pays;
   const button = (words: string, act: () => void, disabled = busy) => (
     <Button variant="outline" size="sm" disabled={disabled} aria-label={`${words}: ${of.title}`} onClick={act}>
       {words}
@@ -116,127 +121,150 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   );
 
   return (
-    <li aria-label={of.title} className="grid gap-1.5 rounded-lg border p-3">
-      <h4 className="flex flex-wrap items-center justify-between gap-2 font-medium">
-        {of.title}
-        <Status tone={tone}>{state}</Status>
-      </h4>
-      {of.says && (
-        <p className={`break-words ${tone === "idle" ? "text-muted-foreground" : "text-status-warn"}`}>
-          {visible(of.says)}
-        </p>
-      )}
-      {check && (
-        <p className="text-muted-foreground">
-          Checked {when(check.at)}. {accounts[check.account]}
-          {check.version &&
-            ` Version ${visible(check.version)}${check.tested ? "" : ", which openform was not tested with"}.`}
-        </p>
-      )}
-      {check?.reply && <p className="break-words">Its answer: {visible(check.reply)}</p>}
-      {choice.on && of.gets.length > 0 && <Get of={of} onGet={() => setGot(true)} />}
-      {supported && choice.on && (
-        <>
-          {facts.asks_who_pays ? (
-            <fieldset className="grid gap-1">
-              <legend className="sr-only">How {of.title} is paid for</legend>
-              <div className="flex flex-wrap items-center gap-3">
-                <span aria-hidden>Paid with</span>
-                {ways.map(([pays, words, can]) => (
-                  <label key={pays} className={`flex items-center gap-1.5 ${can ? "" : "text-muted-foreground"}`}>
-                    <input
-                      type="radio"
-                      name={`pays-${provider}`}
-                      checked={(warned ? "plan" : shown.pays) === pays}
-                      disabled={sending || !can}
-                      onChange={() => {
-                        // The plan is chosen only by the button under its warning.
-                        if (pays === "plan" && facts.plan_warning) return setWarned(true);
-                        setWarned(false);
-                        if (shown.pays !== pays) choose({ pays, accepts_plan_risk: false });
-                      }}
-                    />
-                    {words}
-                  </label>
-                ))}
-              </div>
-              {warned && (
-                <div role="alert" className="grid gap-1.5 text-status-warn">
-                  <p>{facts.plan_warning}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {button("Use my plan all the same", () => {
-                      setWarned(false);
-                      choose({ pays: "plan", accepts_plan_risk: true });
-                    })}
-                    {button("Do not use it", () => setWarned(false))}
-                  </div>
-                </div>
-              )}
-              {!shown.pays && !warned && <p className="text-status-warn">Choose how it is paid for.</p>}
-              {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
-            </fieldset>
-          ) : (
+    <li aria-label={of.title}>
+      {/* One line a program. What needs the user is open by itself. */}
+      <details className="group" open={opened || asked} onToggle={(e) => setOpened(e.currentTarget.open)}>
+        <summary className="flex min-h-19 cursor-pointer list-none items-center gap-3 py-4 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{of.title}</span>
+            <span
+              className={`block break-words ${of.says && tone !== "idle" ? "text-status-warn" : "text-muted-foreground"}`}
+            >
+              {of.says
+                ? visible(of.says)
+                : check
+                  ? accounts[check.account]
+                  : unchosen
+                    ? "Choose how it is paid for"
+                    : ""}
+            </span>
+          </span>
+          <Status tone={tone}>{state}</Status>
+          <ChevronDownIcon
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground group-open:rotate-180 motion-safe:transition-transform"
+          />
+        </summary>
+        <div className="grid gap-2 pb-4">
+          {check && (
             <p className="text-muted-foreground">
-              Each of its models has its own way of being paid for, which you set up in {of.title}.
+              Checked {when(check.at)}. {accounts[check.account]}
+              {check.version &&
+                ` Version ${visible(check.version)}${check.tested ? "" : ", which openform was not tested with"}.`}
             </p>
           )}
-          {facts.keeps_key && shown.pays === "key" && !warned && <Key of={of} busy={sending} run={run} />}
-          {facts.crew_warning && shown.pays !== "key" && (
-            <label className="flex items-start gap-1.5">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={shown.crew_on_plan}
-                disabled={sending}
-                onChange={(e) => choose({ crew_on_plan: e.target.checked })}
-              />
-              <span>
-                A crew may use my plan.
-                <span className="block text-muted-foreground">{facts.crew_warning}</span>
-              </span>
-            </label>
+          {check?.reply && <p className="break-words">Its answer: {visible(check.reply)}</p>}
+          {choice.on && of.gets.length > 0 && <Get of={of} onGet={() => setGot(true)} />}
+          {supported && choice.on && (
+            <>
+              {facts.asks_who_pays ? (
+                <fieldset className="grid gap-1">
+                  <legend className="sr-only">How {of.title} is paid for</legend>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <span aria-hidden>Paid with</span>
+                    {ways.map(([pays, words, can]) => (
+                      <label
+                        key={pays}
+                        className={`flex min-h-6 items-center gap-2 ${can ? "" : "text-muted-foreground"}`}
+                      >
+                        <input
+                          type="radio"
+                          className="size-4 accent-primary"
+                          name={`pays-${provider}`}
+                          checked={(warned ? "plan" : shown.pays) === pays}
+                          disabled={sending || !can}
+                          onChange={() => {
+                            // The plan is chosen only by the button under its warning.
+                            if (pays === "plan" && facts.plan_warning) return setWarned(true);
+                            setWarned(false);
+                            if (shown.pays !== pays) choose({ pays, accepts_plan_risk: false });
+                          }}
+                        />
+                        {words}
+                      </label>
+                    ))}
+                  </div>
+                  {warned && (
+                    <div role="alert" className="grid gap-1.5 text-status-warn">
+                      <p>{facts.plan_warning}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {button("Use my plan all the same", () => {
+                          setWarned(false);
+                          choose({ pays: "plan", accepts_plan_risk: true });
+                        })}
+                        {button("Do not use it", () => setWarned(false))}
+                      </div>
+                    </div>
+                  )}
+                  {!shown.pays && !warned && <p className="text-status-warn">Choose how it is paid for.</p>}
+                  {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
+                </fieldset>
+              ) : (
+                <p className="text-muted-foreground">
+                  Each of its models has its own way of being paid for, which you set up in {of.title}.
+                </p>
+              )}
+              {facts.keeps_key && shown.pays === "key" && !warned && <Key of={of} busy={sending} run={run} />}
+              {facts.crew_warning && shown.pays !== "key" && (
+                <label className="flex items-start gap-1.5">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={shown.crew_on_plan}
+                    disabled={sending}
+                    onChange={(e) => choose({ crew_on_plan: e.target.checked })}
+                  />
+                  <span>
+                    A crew may use my plan.
+                    <span className="block text-muted-foreground">{facts.crew_warning}</span>
+                  </span>
+                </label>
+              )}
+              {installed && !facts.can_sign_in && <p className="text-muted-foreground">{facts.sign_in}</p>}
+              {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
+            </>
           )}
-          {installed && !facts.can_sign_in && <p className="text-muted-foreground">{facts.sign_in}</p>}
-          {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
-        </>
-      )}
-      {/* A kept key can always be removed, also when the program is off or gone. */}
-      {of.key_since && <p>openform keeps a key for it, since {when(of.key_since)}.</p>}
-      {of.key_since && (
-        <div>{button("Remove the key", () => void run({ command: "forget_key", args: { provider } }), sending)}</div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {!installed && supported && button("Look again", () => void store.read())}
-        {installed && choice.on && (
-          <>
-            {button(
-              "Check",
-              () => void run({ command: "check_connection", args: { provider, ask_ai: false } }),
-              busy || unpaid(of) || keyless(of),
+          {/* A kept key can always be removed, also when the program is off or gone. */}
+          {of.key_since && <p>openform keeps a key for it, since {when(of.key_since)}.</p>}
+          {of.key_since && (
+            <div>
+              {button("Remove the key", () => void run({ command: "forget_key", args: { provider } }), sending)}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {!installed && supported && button("Look again", () => void store.read())}
+            {installed && choice.on && (
+              <>
+                {button(
+                  "Check",
+                  () => void run({ command: "check_connection", args: { provider, ask_ai: false } }),
+                  busy || unpaid(of) || keyless(of),
+                )}
+                {button(
+                  "Test with a short request",
+                  () => void run({ command: "check_connection", args: { provider, ask_ai: true } }),
+                  busy || unpaid(of) || keyless(of),
+                )}
+                {facts.can_sign_in &&
+                  choice.pays === "plan" &&
+                  check?.account !== "signed_in" &&
+                  button("Sign in", () => void run({ command: "sign_in", args: { provider } }))}
+                {facts.can_sign_out && button("Sign out", () => void run({ command: "sign_out", args: { provider } }))}
+              </>
             )}
-            {button(
-              "Test with a short request",
-              () => void run({ command: "check_connection", args: { provider, ask_ai: true } }),
-              busy || unpaid(of) || keyless(of),
-            )}
-            {facts.can_sign_in &&
-              choice.pays === "plan" &&
-              check?.account !== "signed_in" &&
-              button("Sign in", () => void run({ command: "sign_in", args: { provider } }))}
-            {facts.can_sign_out && button("Sign out", () => void run({ command: "sign_out", args: { provider } }))}
-          </>
-        )}
-        {/* Turning it off also ends a check or a sign-in that waits. */}
-        {supported &&
-          (choice.on
-            ? button("Turn off", () => choose({ on: false }), sending)
-            : button("Turn on", () => choose({ on: true }), sending))}
-      </div>
-      <p role="status" className="text-muted-foreground empty:hidden">
-        {of.busy ? works[of.busy] : sending ? "Saving…" : got && !of.gets.length && choice.on ? next(of) : ""}
-      </p>
-      <Problem error={problem} />
-      <Facts of={of} />
+            {/* Turning it off also ends a check or a sign-in that waits. */}
+            {supported &&
+              (choice.on
+                ? button("Turn off", () => choose({ on: false }), sending)
+                : button("Turn on", () => choose({ on: true }), sending))}
+          </div>
+          <p role="status" className="text-muted-foreground empty:hidden">
+            {of.busy ? works[of.busy] : sending ? "Saving…" : got && !of.gets.length && choice.on ? next(of) : ""}
+          </p>
+          <Problem error={problem} />
+          <Facts of={of} />
+        </div>
+      </details>
     </li>
   );
 }
@@ -254,13 +282,12 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
     deny.current?.focus({ preventScroll: true });
   }, [first]);
   return (
-    <section aria-labelledby="connections" className="border-t pt-4">
-      <h3 id="connections" className="mb-1 font-medium">
+    <section aria-labelledby="connections">
+      <h2 id="connections" className="font-semibold text-base">
         AI connections
-      </h3>
-      <p className="mb-2 text-muted-foreground">
-        openform drives AI programs that you already use, and can fetch Codex and OpenCode for you. It never sees your
-        password, and keeps a key only where you type one here.
+      </h2>
+      <p className="mt-1 mb-5 text-muted-foreground">
+        openform uses AI programs you already have. It never sees your password.
       </p>
       {questions.length > 0 && (
         <div className="mb-2 grid gap-2">
@@ -285,7 +312,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
       )}
       {!list && !problem && <p role="status">Looking…</p>}
       {list && store && (
-        <ul aria-label="Connections" className="grid gap-2">
+        <ul aria-label="Connections" className="divide-y divide-border rounded-2xl bg-card px-5">
           {list.map((c) => (
             <Card key={c.provider} of={c} store={store} />
           ))}
