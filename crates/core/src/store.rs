@@ -19,6 +19,7 @@ use openform_contracts::record::{
 use same_file::Handle;
 
 use crate::error::{At, ProjectError};
+use crate::example;
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
@@ -52,6 +53,10 @@ pub struct ProjectStore {
     left_out: Vec<Notice>,
     /// What the user has not been told yet.
     untold: Vec<Notice>,
+    /// What others changed, since the folder was last compared with the history.
+    found: Vec<RecordChange>,
+    /// See [`Self::crew_tells`].
+    crew_tells: Vec<RecordChange>,
     known_files: results::Known,
     /// Whose figures count as openform's, when this is a copy for trying things on.
     signs_like: Option<Figures>,
@@ -105,8 +110,38 @@ impl ProjectStore {
         name: &str,
         now: jiff::Timestamp,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        Self::create_like(folder, &folder::new_project(name, now), [])
+    }
+
+    /// Puts a copy of the example in a folder of its own in `parent`. It never touches
+    /// a copy that is there already.
+    pub fn create_example(
+        parent: &Path,
+        now: jiff::Timestamp,
+    ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        let mut last = 0;
+        loop {
+            let (n, place, name) = example::free_place(parent, last)?;
+            let project = example::project(&name, now)?;
+            match Self::create_like(&place, &project, example::contents()) {
+                // Another window took the place in this moment.
+                Err(
+                    ProjectError::AlreadyExists(_)
+                    | ProjectError::ReadOnly(ReadOnlyReason::OpenElsewhere),
+                ) => last = n,
+                done => return done,
+            }
+        }
+    }
+
+    /// `contents` are what its results hold, by path. They come first, so that no
+    /// record ever names what is not there.
+    fn create_like<'a>(
+        folder: &Path,
+        project: &Project,
+        contents: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    ) -> Result<(Self, Vec<Notice>), ProjectError> {
         let root = std::path::absolute(folder).at(folder)?;
-        let project = folder::new_project(name, now);
         project.check()?;
         // Look before touching anything, and again once the folder is ours.
         let free = || {
@@ -125,10 +160,11 @@ impl ProjectStore {
             Lock::Theirs(why) => return Err(ProjectError::ReadOnly(why)),
         };
         free()?;
+        results::put_contents(&root, contents)?;
         journal::change(
             &root,
             &Files::new(),
-            &folder::encode(&project)?,
+            &folder::encode(project)?,
             Reason::Save,
             &mut vec![],
         )?;
@@ -308,6 +344,8 @@ impl ProjectStore {
                 .cloned()
                 .collect(),
             untold: vec![],
+            found: vec![],
+            crew_tells: vec![],
             known_files: results::Known::default(),
             signs_like: None,
             guard: outside::Guard::default(),
@@ -334,6 +372,36 @@ impl ProjectStore {
             .iter()
             .map(|(target, now)| at(target, Some(now)))
             .collect()
+    }
+
+    /// What somebody else changed, that a later change of openform's own has covered
+    /// since. Comparing the folder cannot find it any more, so whoever made the later
+    /// change has to write it down first.
+    pub fn covered(&self) -> Vec<RecordChange> {
+        let covered =
+            |found: &&RecordChange| at(&found.target, self.records.get(&found.target)) != **found;
+        self.found.iter().filter(covered).cloned().collect()
+    }
+
+    /// The history has all of [`Self::covered`] now.
+    pub fn covered_is_told(&mut self) {
+        let told = self.covered();
+        self.found.retain(|found| !told.contains(found));
+    }
+
+    /// The folder was compared with the history. What is still there needs no more care.
+    pub(crate) fn compared(&mut self) {
+        self.found = self.covered();
+    }
+
+    /// Changes that a crew made and will write into the history itself, as soon as that
+    /// can be done. Until then nobody else may take them for their own discovery.
+    pub fn crew_tells(&mut self, changes: Vec<RecordChange>) {
+        self.crew_tells = changes;
+    }
+
+    pub(crate) fn told_by_the_crew(&self) -> &[RecordChange] {
+        &self.crew_tells
     }
 
     pub fn view(&self, notices: Vec<Notice>) -> OpenedProject {
@@ -384,6 +452,7 @@ impl ProjectStore {
         now: jiff::Timestamp,
     ) -> Result<Changed, ProjectError> {
         self.may_write()?;
+        let before = self.found.len();
         let outside = self.catch_up(true)?;
         // It may have lost the lock just now.
         self.may_write()?;
@@ -456,6 +525,8 @@ impl ProjectStore {
             self.saved_late.extend(mine);
         }
         saved?;
+        // The answer names them, so nobody has to look for them.
+        self.found.truncate(before);
         // The change counts from here on, whatever becomes of the copies.
         self.make_copies(|id| results.contains(id));
         Ok(Changed {
@@ -602,13 +673,17 @@ impl ProjectStore {
         }
         if self.guard.is_old() {
             let before = self.records.clone();
+            let found = self.found.len();
             self.go_by_the_copy()?;
             self.catch_up(to_write)?;
+            self.found.truncate(found);
             let targets: BTreeSet<_> = before.keys().chain(self.records.keys()).collect();
             let changed = targets
                 .into_iter()
                 .filter(|t| before.get(t) != self.records.get(t));
-            return Ok(changed.map(|t| at(t, self.records.get(t))).collect());
+            let changes: Vec<_> = changed.map(|t| at(t, self.records.get(t))).collect();
+            self.found.extend(changes.iter().cloned());
+            return Ok(changes);
         }
         let (files, left_out) = if in_place {
             folder::read_all(&self.root)?
@@ -675,6 +750,7 @@ impl ProjectStore {
             self.records = records;
             self.project = project;
         }
+        self.found.extend(changes.iter().cloned());
         if in_place {
             // `git pull` may have brought a result without its readable copy. The
             // next save makes it. If this note fails, opening the project does.
@@ -892,6 +968,12 @@ fn at(target: &RecordRef, now: Option<&CurrentRecord>) -> RecordChange {
     }
 }
 
+/// The revision that a record has with these contents.
+pub fn revision(record: &ProjectRecord) -> Result<Revision, ProjectError> {
+    // From the contents, not the file, so that a new layout is no change.
+    Ok(Revision(fingerprint(&folder::json(record)?)))
+}
+
 fn records(project: &Project) -> Result<Records, ProjectError> {
     let all = [
         ProjectRecord::Name(project.manifest.name.clone()),
@@ -946,8 +1028,7 @@ fn records(project: &Project) -> Result<Records, ProjectError> {
             .map(ProjectRecord::Artifact),
     );
     all.map(|record| {
-        // From the contents, not the file, so that a new layout is no change.
-        let revision = Revision(fingerprint(&folder::json(&record)?));
+        let revision = revision(&record)?;
         Ok((record.reference(), CurrentRecord { record, revision }))
     })
     .collect()
@@ -1014,3 +1095,7 @@ mod outside_tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod buying_tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod example_tests;

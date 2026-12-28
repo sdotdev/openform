@@ -42,6 +42,8 @@ pub(crate) struct What {
     pub agent: Option<String>,
     /// The SHA-256 of the program, when it has to be the same at its start.
     pub contents: Option<String>,
+    /// A yes counts for this one time, and is not offered for longer.
+    pub once: bool,
 }
 
 /// What a command really runs. It may hold a key, so it is only compared, and its
@@ -64,6 +66,7 @@ impl What {
             wide: None,
             agent: None,
             contents: None,
+            once: false,
         }
     }
 }
@@ -121,6 +124,16 @@ impl Wanted {
         {
             let command = commands.first();
             what.wide = command.and_then(|c| Wide::new(crew, &agent.program, c));
+        }
+        self
+    }
+
+    /// The user can only allow it once. For a command whose meaning can change although
+    /// it looks the same, such as one that reads a script.
+    #[must_use]
+    pub fn only_once(mut self) -> Self {
+        if let Ok(what) = &mut self.what {
+            what.once = true;
         }
         self
     }

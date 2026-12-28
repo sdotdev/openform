@@ -1,0 +1,242 @@
+[
+  {
+    "record": "requirement",
+    "value": {
+      "id": "id-1",
+      "text": "Pressing the key sends the chosen shortcut to Windows.",
+      "priority": "must"
+    }
+  },
+  {
+    "record": "part",
+    "value": {
+      "id": "id-2",
+      "name": "Microcontroller board with USB",
+      "count": 1,
+      "mass": {
+        "from": "supplied",
+        "mass": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        },
+        "centre_of_gravity": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        },
+        "inertia": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        }
+      },
+      "pins": [
+        {
+          "id": "gp2",
+          "label": "GP2",
+          "role": "input_or_output",
+          "can": [],
+          "volts": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "max_amps": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "place": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+          }
+        },
+        {
+          "id": "gnd",
+          "label": "GND",
+          "role": "ground",
+          "can": [],
+          "volts": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "max_amps": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "place": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+          }
+        }
+      ],
+      "joined_pins": [],
+      "shared_limits": [],
+      "settings": {}
+    }
+  },
+  {
+    "record": "instance",
+    "value": {
+      "id": "id-3",
+      "part_id": "id-2",
+      "name": "Microcontroller board with USB",
+      "place": {
+        "state": "unknown",
+        "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+      },
+      "held": false
+    }
+  },
+  {
+    "record": "part",
+    "value": {
+      "id": "id-4",
+      "name": "Key switch",
+      "count": 1,
+      "mass": {
+        "from": "supplied",
+        "mass": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        },
+        "centre_of_gravity": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        },
+        "inertia": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        }
+      },
+      "pins": [
+        {
+          "id": "a",
+          "label": "1",
+          "role": "passive",
+          "can": [],
+          "volts": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "max_amps": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "place": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+          }
+        },
+        {
+          "id": "b",
+          "label": "2",
+          "role": "passive",
+          "can": [],
+          "volts": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "max_amps": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+          },
+          "place": {
+            "state": "unknown",
+            "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+          }
+        }
+      ],
+      "joined_pins": [],
+      "shared_limits": [],
+      "settings": {}
+    }
+  },
+  {
+    "record": "instance",
+    "value": {
+      "id": "id-5",
+      "part_id": "id-4",
+      "name": "Key switch",
+      "place": {
+        "state": "unknown",
+        "reason": "In a first sketch by Codex. Nobody has said yet where it is."
+      },
+      "held": false
+    }
+  },
+  {
+    "record": "part",
+    "value": {
+      "id": "id-6",
+      "name": "Case",
+      "count": 1,
+      "mass": {
+        "from": "supplied",
+        "mass": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        },
+        "centre_of_gravity": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        },
+        "inertia": {
+          "state": "unknown",
+          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        }
+      },
+      "pins": [],
+      "joined_pins": [],
+      "shared_limits": [],
+      "settings": {}
+    }
+  },
+  {
+    "record": "instance",
+    "value": {
+      "id": "id-7",
+      "part_id": "id-6",
+      "name": "Case",
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          0,
+          0
+        ],
+        "turn": [
+          -0.7071067811865476,
+          0,
+          0,
+          0.7071067811865476
+        ]
+      },
+      "held": false
+    }
+  },
+  {
+    "record": "wire",
+    "value": {
+      "id": "id-8",
+      "from": {
+        "instance_id": "id-3",
+        "pin_id": "gp2"
+      },
+      "to": {
+        "instance_id": "id-5",
+        "pin_id": "a"
+      }
+    }
+  },
+  {
+    "record": "wire",
+    "value": {
+      "id": "id-9",
+      "from": {
+        "instance_id": "id-5",
+        "pin_id": "b"
+      },
+      "to": {
+        "instance_id": "id-3",
+        "pin_id": "gnd"
+      }
+    }
+  }
+]

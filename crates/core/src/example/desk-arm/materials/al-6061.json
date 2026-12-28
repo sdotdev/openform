@@ -1,0 +1,53 @@
+{
+  "id": "al-6061",
+  "name": "Aluminium 6061",
+  "family": "metal",
+  "properties": {
+    "density": [
+      {
+        "value": {
+          "state": "known",
+          "number": 2.712631e-06,
+          "unit": "kg/mm3",
+          "range": {
+            "low": 2.698791e-06,
+            "high": 2.726471e-06
+          },
+          "evidence": {
+            "supplied_by": "published_reference",
+            "obtained": "reference",
+            "source": "MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures. https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/",
+            "source_id": "dod-5j",
+            "as_printed": "0.098 lb/in³, table 3.6.2.0(b1), page 3-264",
+            "date": "2026-12-27",
+            "licence": "Approved for public release, distribution unlimited",
+            "conditions": "Room temperature. The range covers only rounding in the source, so a real piece can differ by more."
+          }
+        }
+      }
+    ],
+    "stiffness": [
+      {
+        "value": {
+          "state": "known",
+          "number": 68258.1,
+          "unit": "N/mm2",
+          "range": {
+            "low": 67913.36,
+            "high": 68602.84
+          },
+          "evidence": {
+            "supplied_by": "published_reference",
+            "obtained": "reference",
+            "source": "MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures. https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/",
+            "source_id": "dod-5j",
+            "as_printed": "9.9 10³ ksi, table 3.6.2.0(b1), page 3-264",
+            "date": "2026-12-27",
+            "licence": "Approved for public release, distribution unlimited",
+            "conditions": "Room temperature. The range covers only rounding in the source, so a real piece can differ by more."
+          }
+        }
+      }
+    ]
+  }
+}

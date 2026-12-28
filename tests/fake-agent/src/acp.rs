@@ -41,7 +41,11 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             let resumed = method == "session/resume";
             let (session_id, mut session) = if resumed {
                 let Some(session) = host.load(&session_id) else {
-                    return error_reply(host, id, -32002, "there is no such session");
+                    // The words of Claude Code's adapter.
+                    let data = json!({ "sessionId": session_id });
+                    let error =
+                        json!({ "code": -32002, "message": "Resource not found", "data": data });
+                    return host.send(&json!({ "id": id, "error": error }));
                 };
                 (session_id, session)
             } else {

@@ -274,7 +274,7 @@ function Tasks({ team }: { team: boolean }) {
       {tasks.length === 0 ? (
         <>
           <Empty>
-            No tasks yet. Agents add them when they plan the work, and openform cannot run agents yet.
+            No tasks yet. Agents add them when they plan the work.
             {team ? "" : " Until then, say what the product must be."}
           </Empty>
           {/* Beside the agents, their view already offers the way. */}
@@ -340,6 +340,19 @@ function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
       <div className="flex h-full min-h-0 flex-col gap-3">
+        {/* In a short window the model fills the tab, and the run is under it. */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden shrink-0 self-start [@media(max-height:600px)]:inline-flex"
+          onClick={() => {
+            const run = document.getElementById("panel-run");
+            run?.scrollIntoView({ block: "start" });
+            run?.focus({ preventScroll: true });
+          }}
+        >
+          Go to the run
+        </Button>
         <div className="min-h-[28rem] flex-1 peer has-data-under:min-h-[42rem] has-data-empty:min-h-0 has-data-empty:flex-none">
           <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
             <View3d />
@@ -350,7 +363,7 @@ function ModelPanel() {
           id="panel-run"
           tabIndex={-1}
           aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:min-h-0 peer-has-data-empty:flex-1 peer-has-data-empty:shrink peer-has-data-under:min-h-40"
+          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"
         >
           <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
             <Run />

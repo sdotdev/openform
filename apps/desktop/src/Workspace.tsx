@@ -7,6 +7,7 @@ import { WithCad } from "./cad/WithCad";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { remember, restore, show } from "./dock";
+import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { PANELS } from "./panels";
 import { Split } from "./Split";
@@ -78,7 +79,8 @@ export function Workspace({
               {state.busy}
             </p>
             <div className="ml-auto flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => void session.reload()}>
+              {/* Quieter than closing: it is needed only after a change outside the app. */}
+              <Button variant="ghost" size="sm" onClick={() => void session.reload()}>
                 Reload
               </Button>
               <Button variant="outline" size="sm" onClick={() => void session.close()}>
@@ -140,7 +142,13 @@ export function Workspace({
               <TwinContext.Provider value={twin}>
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
-                    <Split chat={<Chat />}>
+                    <Split
+                      chat={
+                        <ShowTab.Provider value={(panel) => dock.current && show(dock.current, panel)}>
+                          <Chat />
+                        </ShowTab.Provider>
+                      }
+                    >
                       <DockviewReact
                         theme={{ name: "openform", className: "dockview-theme-openform" }}
                         components={components}
