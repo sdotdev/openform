@@ -643,6 +643,7 @@ impl Core {
         let opens = matches!(
             command,
             Command::CreateProject { .. }
+                | Command::CreateExample { .. }
                 | Command::OpenProject { .. }
                 | Command::MakeIndependent { .. }
                 | Command::CloseProject { .. }
