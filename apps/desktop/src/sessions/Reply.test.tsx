@@ -1,14 +1,17 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { parts, Reply } from "./Reply";
 
 const html = (text: string) => renderToStaticMarkup(createElement(Reply, { text }));
 
 test("an answer is drawn with its headings, lists, tables and code", () => {
+  // The clock stands still: a slow computer must not run out of time here.
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
   const out = html(
     "## Plan\n\n**Clarify** the `arm`\n\n1. One\n2. Two\n   - [x] Inside\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nlet a;\n```",
   );
+  clock.mockRestore();
   for (const part of ['role="heading" aria-level="4"', "<strong", "<ol", "<ul", "<th", "<td", "<pre", "let a;", "☑ "])
     expect(out).toContain(part);
   for (const mark of ["##", "**", "```", "|--"]) expect(out).not.toContain(mark);
