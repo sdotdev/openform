@@ -18,6 +18,7 @@ use serde_json::{Value as Json, json};
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn};
+use crate::usage;
 use crate::{Access, Adapter, Open, Output, limits};
 
 const VERSION: u64 = 1;
@@ -200,7 +201,6 @@ const SKIPPED: &[&str] = &[
     "current_mode_update",
     "plan",
     "session_info_update",
-    "usage_update",
     "user_message_chunk",
 ];
 
@@ -988,6 +988,15 @@ impl Acp {
             "agent_thought_chunk" => self.piece(PreviewOf::Thinking, update),
             "tool_call" => self.tool(update, true),
             "tool_call_update" => self.tool(update, false),
+            // Claude's adapter says here how much of the plan is used.
+            "usage_update" => {
+                let sent = &update["_meta"]["_claude/rateLimit"];
+                if self.open.access == Access::Account
+                    && let Some(used) = usage::claude(self.habits.provider, sent)
+                {
+                    self.turn.event(Body::UsageReported(used));
+                }
+            }
             skipped if SKIPPED.contains(&skipped) => {}
             other => self
                 .turn

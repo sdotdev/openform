@@ -84,6 +84,8 @@ describe("a project with parts", () => {
   it("finds that a higher lid is free", async function () {
     this.timeout(180_000);
     await tab("Parts");
+    // A part with a shape shows its sizes once it is opened.
+    await $('//*[@id="panel-parts"]//summary[contains(., "Lid")]').click();
     await $('//label[text()="Height above the base"]/following::input[1]').setValue("108");
     await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 108 × 80 mm"), { wait: 60_000 });
     await tab("Model");

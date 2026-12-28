@@ -303,6 +303,14 @@ test("the newest words stay in view, unless the user has scrolled up to read", a
   await say(0, 80);
   await expect.poll(() => list.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
   await expect.poll(gap).toBeLessThan(2);
+  // A message is laid out late, so the box grows and shifts a little on its own.
+  await list.evaluate((e) => {
+    const late = document.createElement("div");
+    late.style.cssText = "height: 200px; flex: none";
+    e.firstElementChild?.append(late);
+    e.scrollTop -= 7;
+  });
+  await expect.poll(gap).toBeLessThan(2);
   await list.evaluate((e) => e.scrollTo(0, 0));
   await say(1, 40);
   await page.waitForTimeout(200);

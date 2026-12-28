@@ -98,6 +98,8 @@ kinds! {
     "connection.opened" ConnectionOpened(ConnectionOpened) needs APP app_only;
     "connection.closed" ConnectionClosed(ConnectionClosed) needs APP app_only;
     "account.changed" AccountChanged(AccountChanged) needs APP app_only;
+    /// How much of a plan is used, only as its program reported it.
+    "usage.reported" UsageReported(UsageReported) needs APP app_only;
     /// What `read_connections` gives for it is no longer the same.
     "connection.changed" ConnectionChanged(ConnectionChanged) needs APP app_only;
 
@@ -187,6 +189,31 @@ pub enum CloseReason {
     ProgramEnded,
     /// openform ended a program that did not stop when asked.
     Ended,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct UsageReported {
+    pub provider: String,
+    /// The plan's name, as the program gives it, such as "plus".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    /// Only the windows in this report. One that is not named has not changed.
+    pub windows: Vec<PlanWindow>,
+}
+
+/// A stretch of time in which a plan allows so much.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct PlanWindow {
+    /// "5 hours", "week" or "month".
+    pub name: String,
+    /// From 0 to 100. Absent: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_percent: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "string")]
+    pub resets: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

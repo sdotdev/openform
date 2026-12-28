@@ -37,6 +37,9 @@ pub struct ConnectionSetup {
     #[serde(default)]
     pub gets: Vec<String>,
     pub choice: ConnectionChoice,
+    /// What it last reported of its plan since openform started. Absent: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<crate::kinds::UsageReported>,
     pub facts: ConnectionFacts,
 }
 

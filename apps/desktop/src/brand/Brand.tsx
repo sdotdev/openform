@@ -183,7 +183,7 @@ export function Brand() {
         <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
       </Card>
 
-      {!readOnly && <Change key={found.revision} file={file} save={save} />}
+      {!readOnly && <Change file={file} save={save} />}
     </div>
   );
 }
@@ -192,6 +192,19 @@ function Change({ file, save }: { file: BrandFile; save: (file: BrandFile) => Pr
   const [typed, setTyped] = useState(file);
   const [gap, setGap] = useState(String(file.gap_mm));
   const [wrong, setWrong] = useState("");
+  // What the draft started from. The file in the folder may move on under it.
+  const [from, setFrom] = useState(file);
+  const start = (next: BrandFile) => {
+    setFrom(next);
+    setTyped(next);
+    setGap(String(next.gap_mm));
+  };
+  const same = (one: BrandFile, two: BrandFile) =>
+    (Object.keys(one) as (keyof BrandFile)[]).every((key) => one[key] === two[key]);
+  const changed = !same(typed, from) || gap !== String(from.gap_mm);
+  // Nothing typed, or the file now holds what was typed: there is nothing to keep.
+  const moved = !same(file, from);
+  if (moved && (!changed || same({ ...typed, gap_mm: Number(gap) }, file))) start(file);
   const set = (change: Partial<BrandFile>) => setTyped((now) => ({ ...now, ...change }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -229,6 +242,14 @@ function Change({ file, save }: { file: BrandFile; save: (file: BrandFile) => Pr
             </Button>
           ))}
         </fieldset>
+        {moved && changed && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <p>The file changed in the folder. Saving replaces it with what you typed.</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => start(file)}>
+              Use the file's
+            </Button>
+          </div>
+        )}
         {wrong && (
           <p role="alert" className="text-destructive sm:col-span-2">
             {wrong}
