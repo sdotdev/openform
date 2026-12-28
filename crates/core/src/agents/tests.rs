@@ -1,6 +1,7 @@
 //! With the fake agent in the place of OpenCode, as a real program.
 #![allow(clippy::disallowed_methods)]
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,8 +30,8 @@ use openform_contracts::record::{ProjectRecord, RecordRef, Revision};
 use openform_gate::{Keychain, KeychainError, Memory, Sandbox, Secret, Wanted};
 use tempfile::TempDir;
 
-use super::Computer;
 use super::choices::access;
+use super::{Computer, keys};
 use crate::{Core, Heard, Seat};
 
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -121,15 +122,18 @@ impl Bench {
         fs::canonicalize(self.dir.path()).unwrap().join("arm")
     }
 
-    fn core(&self) -> Core {
-        let computer = Computer {
+    fn computer(&self) -> Computer {
+        Computer {
             path: self.dir.path().join("bin").into(),
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
             sandbox: self.sandbox,
-            keychain: Some(self.keychain.clone()),
-        };
-        Core::on(self.data(), Source::Test, computer)
+            keychain: opened(&self.keychain),
+        }
+    }
+
+    fn core(&self) -> Core {
+        Core::on(self.data(), Source::Test, self.computer())
     }
 
     fn project(&self, core: &Core) -> ProjectId {
@@ -1700,10 +1704,7 @@ fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
     let path = std::env::join_paths([inside, bench.dir.path().join("bin")]);
     let computer = Computer {
         path: path.unwrap(),
-        home: bench.dir.path().join("home"),
-        supervisor: supervisor(),
-        sandbox: bench.sandbox,
-        keychain: Some(bench.keychain.clone()),
+        ..bench.computer()
     };
     let core = Core::on(bench.data(), Source::Test, computer);
     let project = bench.project(&core);
@@ -2261,55 +2262,145 @@ fn what_is_no_key_is_refused_without_repeating_it() {
     assert!(bench.keychain.read("claude-key").unwrap().is_none());
 }
 
-/// As on a Linux server, or where the user locked it.
-struct NoKeychain;
+fn opened(keychain: &Arc<dyn Keychain>) -> keys::Opening {
+    let keychain = keychain.clone();
+    Arc::new(move || Ok(keychain.clone()))
+}
 
-impl Keychain for NoKeychain {
-    fn save(&self, _: &str, _: &Secret) -> Result<(), KeychainError> {
-        Err(KeychainError::NotAvailable("there is none".into()))
-    }
-    fn read(&self, _: &str) -> Result<Option<Secret>, KeychainError> {
-        Err(KeychainError::NotAvailable("there is none".into()))
-    }
-    fn forget(&self, _: &str) -> Result<(), KeychainError> {
-        Err(KeychainError::NotAvailable("there is none".into()))
+/// It does what it is asked, or not, and says that it did not.
+#[derive(Default)]
+struct Odd {
+    holds: Memory,
+    /// Nothing can be done, as where the user locked it.
+    locked: AtomicBool,
+    /// It keeps a key, and answers with an error.
+    keeps_and_fails: AtomicBool,
+}
+
+impl Odd {
+    fn ask<T>(&self, what: impl FnOnce(&Memory) -> T) -> Result<T, KeychainError> {
+        if self.locked.load(Ordering::Relaxed) {
+            return Err(KeychainError::NotAvailable("it is locked".into()));
+        }
+        Ok(what(&self.holds))
     }
 }
 
+impl Keychain for Odd {
+    fn save(&self, name: &str, secret: &Secret) -> Result<(), KeychainError> {
+        self.ask(|holds| holds.save(name, secret))??;
+        if self.keeps_and_fails.load(Ordering::Relaxed) {
+            self.locked.store(true, Ordering::Relaxed);
+            return Err(KeychainError::NotAvailable("it went away".into()));
+        }
+        Ok(())
+    }
+    fn read(&self, name: &str) -> Result<Option<Secret>, KeychainError> {
+        self.ask(|holds| holds.read(name))?
+    }
+    fn forget(&self, name: &str) -> Result<(), KeychainError> {
+        self.ask(|holds| holds.forget(name))?
+    }
+}
+
+/// As on many Linux servers.
 #[test]
 fn without_a_keychain_nothing_is_kept() {
-    let mut bench = Bench::new();
-    let there = std::mem::replace(&mut bench.keychain, Arc::new(NoKeychain));
-    let core = bench.core();
+    let bench = Bench::new();
+    let mut computer = bench.computer();
+    computer.keychain = Arc::new(|| Err(KeychainError::NotAvailable("there is none".into())));
+    let core = Core::on(bench.data(), Source::Test, computer);
     let error = keep(&core, Provider::Claude, KEY).unwrap_err();
     assert_eq!(error.code, ErrorCode::NotSupported);
-    assert!(error.message.contains("keychain"), "{error:?}");
+    assert!(error.message.contains("there is none"), "{error:?}");
     assert_eq!(connection(&core, Provider::Claude).key_since, None);
     is_nowhere(&bench, &core, KEY);
     // There is nothing to remove, so that works.
     forget(&core, Provider::Claude).unwrap();
     ask(&core, Command::RemoveEverything).unwrap();
-    core.close();
 
-    // One that was kept before is not called removed while it is still there.
-    bench.keychain = there;
+    // The list says that there was one. Then it is not called removed.
+    let list = bench.data().join("agents/keys.json");
+    fs::create_dir_all(list.parent().unwrap()).unwrap();
+    fs::write(&list, r#"{"claude":"2026-12-28T00:00:00Z"}"#).unwrap();
+    forget(&core, Provider::Claude).unwrap_err();
+    ask(&core, Command::RemoveEverything).unwrap_err();
+    assert!(connection(&core, Provider::Claude).key_since.is_some());
+}
+
+/// Nothing is called removed while it is in the keychain.
+#[test]
+fn a_key_is_removed_whatever_the_keychain_and_the_list_say() {
+    let mut bench = Bench::new();
+    let odd = Arc::new(Odd::default());
+    bench.keychain = odd.clone();
+    let core = bench.core();
+    let there = || odd.holds.read("claude-key").unwrap().is_some();
+    let since = || connection(&core, Provider::Claude).key_since;
+    let locked = |is| odd.locked.store(is, Ordering::Relaxed);
+    let list = bench.data().join("agents/keys.json");
+
+    // Locked: it stays, and the user is told so.
+    keep(&core, Provider::Claude, KEY).unwrap();
+    locked(true);
+    let error = forget(&core, Provider::Claude).unwrap_err();
+    assert!(error.message.contains("it is there still"), "{error:?}");
+    let engines = bench.data().join("engines");
+    fs::create_dir_all(engines.join("cache")).unwrap();
+    let error = ask(&core, Command::RemoveEverything).unwrap_err();
+    assert!(error.message.contains("caches are removed"), "{error:?}");
+    assert!(!engines.join("cache").exists());
+    assert!(there() && since().is_some());
+    locked(false);
+    forget(&core, Provider::Claude).unwrap();
+    assert!(!there() && since().is_none());
+
+    // It kept the key and said that it did not.
+    odd.keeps_and_fails.store(true, Ordering::Relaxed);
+    let error = keep(&core, Provider::Claude, KEY).unwrap_err();
+    assert!(!format!("{error:?}").contains(KEY));
+    odd.keeps_and_fails.store(false, Ordering::Relaxed);
+    assert!(there() && since().is_some());
+    locked(false);
+    forget(&core, Provider::Claude).unwrap();
+    assert!(!there() && since().is_none());
+
+    // The list is lost, or cannot be read.
+    for harm in ["", "{ half"] {
+        for everything in [false, true] {
+            keep(&core, Provider::Claude, KEY).unwrap();
+            if harm.is_empty() {
+                fs::remove_file(&list).unwrap();
+            } else {
+                fs::write(&list, harm).unwrap();
+                // Only what is on the screen can be removed there.
+                assert!(since().is_some());
+                keep(&core, Provider::Claude, KEY).unwrap_err();
+            }
+            if everything {
+                ask(&core, Command::RemoveEverything).unwrap();
+            } else {
+                forget(&core, Provider::Claude).unwrap();
+            }
+            assert!(!there() && since().is_none(), "{harm:?}");
+        }
+    }
+}
+
+/// Not even when openform cannot write its own list.
+#[test]
+fn a_session_does_not_go_on_with_a_key_that_is_gone() {
+    let bench = Bench::new();
     let core = bench.core();
     keep(&core, Provider::Claude, KEY).unwrap();
-    core.close();
-    bench.keychain = Arc::new(NoKeychain);
-    let core = bench.core();
-    for command in [
-        Command::ForgetKey {
-            provider: "claude".into(),
-        },
-        Command::RemoveEverything,
-    ] {
-        ask(&core, command).unwrap_err();
-        assert!(connection(&core, Provider::Claude).key_since.is_some());
-    }
-    // Nor is the earlier one lost from the list when a new one cannot be kept.
-    keep(&core, Provider::Claude, "another-made-up-key").unwrap_err();
-    assert!(connection(&core, Provider::Claude).key_since.is_some());
+    // A folder in its way lets every later writing of the list fail.
+    let list = bench.data().join("agents/keys.json");
+    fs::create_dir(list.with_extension("new")).unwrap();
+    let ended = Cell::new(false);
+    let changed = || ended.set(true);
+    let keys = &core.agents.keys;
+    keys.forget(&list, Provider::Claude, changed).unwrap_err();
+    assert!(ended.get() && bench.keychain.read("claude-key").unwrap().is_none());
 }
 
 /// Only the program that it is for gets it, and only when the user chose it.

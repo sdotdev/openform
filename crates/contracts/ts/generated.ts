@@ -80,7 +80,7 @@ export const TIME_LIMITS_MS = {
   install_engine: 15000,
   cancel_engine: 15000,
   remove_engine: 60000,
-  remove_everything: 60000,
+  remove_everything: 180000,
   start_session: 60000,
   resume_session: 60000,
   start_run: 15000,

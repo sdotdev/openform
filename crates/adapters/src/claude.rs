@@ -8,8 +8,8 @@
 //! sends its own with each session, and leaves out the user's and the project's:
 //! both can allow everything, and run hooks and tool servers of their own.
 
+use std::io;
 use std::path::Path;
-use std::{fs, io};
 
 use openform_processes::Environment;
 use serde_json::{Value as Json, json};
@@ -105,8 +105,9 @@ const COMMANDS: &str = "commands.sh";
 
 pub fn prepare(own: &Path) -> io::Result<()> {
     if cfg!(target_os = "linux") {
-        fs::create_dir_all(own)?;
-        fs::write(own.join(COMMANDS), WITHOUT_KEY)?;
+        // A session that runs now may read it at any moment, and must never find it
+        // empty. This puts it there whole, and leaves the same one alone.
+        crate::own::write(&own.join(COMMANDS), WITHOUT_KEY)?;
     }
     Ok(())
 }

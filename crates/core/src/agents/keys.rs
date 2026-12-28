@@ -21,10 +21,16 @@ type Listed = BTreeMap<String, Timestamp>;
 /// Nobody sells a longer one.
 const LONGEST: usize = 1000;
 
+/// How the keychain is opened: anew each time, because the user can unlock it or set
+/// it up meanwhile.
+pub type Opening = Arc<dyn Fn() -> Result<Arc<dyn Keychain>, KeychainError> + Send + Sync>;
+
+pub fn system() -> Opening {
+    Arc::new(|| Ok(Arc::new(System::open()?)))
+}
+
 pub struct Keys {
-    /// Tests bring their own. The system's is opened each time, because the user can
-    /// unlock it meanwhile.
-    pub keychain: Option<Arc<dyn Keychain>>,
+    pub open: Opening,
 }
 
 /// The programs whose key openform keeps. Codex keeps its key itself.
@@ -33,14 +39,14 @@ pub fn keeps(provider: Provider) -> bool {
 }
 
 impl Keys {
-    fn open(&self) -> Result<Arc<dyn Keychain>, KeychainError> {
-        match &self.keychain {
-            Some(keychain) => Ok(keychain.clone()),
-            None => Ok(Arc::new(System::open()?)),
-        }
-    }
-
-    pub fn keep(&self, list: &Path, provider: Provider, key: TypedKey) -> Result<(), CommandError> {
+    /// `changed` is called as soon as the keychain may hold something else than before.
+    pub fn keep(
+        &self,
+        list: &Path,
+        provider: Provider,
+        key: TypedKey,
+        changed: impl FnOnce(),
+    ) -> Result<(), CommandError> {
         let key = Secret::new(key.0);
         let title = provider.title();
         if !keeps(provider) {
@@ -52,30 +58,72 @@ impl Keys {
         }
         let key = Secret::new(key.reveal().trim().to_owned());
         check(provider, key.reveal())?;
+        let what = "openform did not keep the key";
+        // Without a keychain nothing is touched, and nothing is listed.
+        let keychain = (self.open)().map_err(|why| told(what, &why))?;
         // On the list first. If openform ends in between, the screen shows a key, and
         // removing it there removes whatever was kept.
-        let before = read(list)?;
-        let mut now = before.clone();
-        now.insert(provider.name().into(), Timestamp::now());
-        save(list, &now)?;
-        let kept = self
-            .open()
-            .and_then(|keychain| keychain.save(&name(provider), &key));
-        kept.map_err(|why| {
-            // Whatever was there before is there still.
-            let _ = save(list, &before);
-            told("openform did not keep the key", &why)
-        })
+        let mut listed = read(list)?;
+        listed.insert(provider.name().into(), Timestamp::now());
+        save(list, &listed)?;
+        let name = name(provider);
+        let kept = keychain.save(&name, &key);
+        changed();
+        let Err(why) = kept else { return Ok(()) };
+        // It can have kept the key and answered with an error all the same. What is not
+        // certainly gone stays on the list, so that the user can remove it.
+        match keychain.forget(&name) {
+            Ok(()) => {
+                listed.remove(provider.name());
+                save(list, &listed)?;
+                Err(told(
+                    "openform did not keep the key, and has none now",
+                    &why,
+                ))
+            }
+            Err(_) => Err(error(
+                ErrorCode::Internal,
+                &format!("Your system's keychain did not say that it kept the key: {why}."),
+                "Press \"Remove the key\", so that nothing is left there, then try again.",
+            )),
+        }
     }
 
-    pub fn forget(&self, list: &Path, provider: Provider) -> Result<(), CommandError> {
-        let mut listed = read(list)?;
-        if !listed.contains_key(provider.name()) {
+    /// Asks the keychain also when no key is listed, because the list is an ordinary
+    /// file that can be lost.
+    pub fn forget(
+        &self,
+        list: &Path,
+        provider: Provider,
+        changed: impl FnOnce(),
+    ) -> Result<(), CommandError> {
+        if !keeps(provider) {
             return Ok(());
         }
-        self.open()
-            .and_then(|keychain| keychain.forget(&name(provider)))
-            .map_err(|why| told("openform could not remove the key", &why))?;
+        // One that cannot be read may have had it.
+        let read = read(list);
+        let listed = read
+            .as_ref()
+            .map_or(true, |listed| listed.contains_key(provider.name()));
+        let what = if listed {
+            "openform could not remove the key, so it is there still"
+        } else {
+            "openform could not ask your system's keychain whether a key of openform's is left"
+        };
+        let keychain = match (self.open)() {
+            // There is no keychain that could hold one, and nothing says that there was.
+            Err(KeychainError::NotAvailable(_)) if !listed => return Ok(()),
+            open => open.map_err(|why| told(what, &why))?,
+        };
+        let gone = keychain.forget(&name(provider));
+        changed();
+        gone.map_err(|why| told(what, &why))?;
+        if !listed {
+            return Ok(());
+        }
+        // Instead of a list that cannot be read there is a new one. It would have to
+        // look for the others in the keychain if openform kept more than one key.
+        let mut listed = read.unwrap_or_default();
         listed.remove(provider.name());
         save(list, &listed)
     }
@@ -93,16 +141,25 @@ impl Keys {
         if !read(list)?.contains_key(provider.name()) {
             return Err(none());
         }
-        self.open()
+        (self.open)()
             .and_then(|keychain| keychain.read(&name(provider)))
             .map_err(|why| told("openform could not read your key", &why))?
             .ok_or_else(none)
     }
 }
 
-/// Since when there is one. A list that cannot be read is told where a key is used.
+/// Since when there is one. Of a list that cannot be read only its own age is known.
+/// The key is shown all the same, or nobody could remove it.
 pub fn since(list: &Path, provider: Provider) -> Option<Timestamp> {
-    read(list).ok()?.get(provider.name()).copied()
+    match read(list) {
+        Ok(listed) => listed.get(provider.name()).copied(),
+        Err(_) if keeps(provider) => {
+            let written = fs::metadata(list).and_then(|file| file.modified());
+            let written = written.ok().and_then(|at| Timestamp::try_from(at).ok());
+            Some(written.unwrap_or_else(Timestamp::now))
+        }
+        Err(_) => None,
+    }
 }
 
 /// What the user sees in the system's keychain, beside "openform".
@@ -145,10 +202,7 @@ fn read(list: &Path) -> Result<Listed, CommandError> {
                 error(
                     ErrorCode::Damaged,
                     &format!("openform could not read for which programs it keeps a key: {why}."),
-                    &format!(
-                        "Remove {}, and remove what is named \"openform\" in your system's keychain. Then add your keys again.",
-                        list.display()
-                    ),
+                    "Press \"Remove the key\" in Settings, then add your key again.",
                 )
             }),
     }

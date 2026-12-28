@@ -32,7 +32,7 @@ use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate, InCrew, Keychain, Sandbox};
+use openform_gate::{BadAnswer, Gate, InCrew, Sandbox};
 use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
@@ -134,8 +134,8 @@ pub struct Computer {
     pub supervisor: PathBuf,
     /// What keeps the commands of each program in check here.
     pub sandbox: fn(Provider) -> Sandbox,
-    /// Where keys are kept. Absent: the system's own.
-    pub keychain: Option<Arc<dyn Keychain>>,
+    /// Where keys are kept.
+    pub keychain: keys::Opening,
 }
 
 impl Computer {
@@ -147,7 +147,7 @@ impl Computer {
             // It is beside openform. Windows needs none.
             supervisor: openform.with_file_name("openform-supervisor"),
             sandbox: Provider::sandbox,
-            keychain: None,
+            keychain: keys::system(),
         }
     }
 }
@@ -186,7 +186,7 @@ impl Agents {
             home: computer.home,
             sandbox: computer.sandbox,
             keys: Keys {
-                keychain: computer.keychain,
+                open: computer.keychain,
             },
             launcher: Launcher {
                 supervisor: computer.supervisor,
@@ -590,17 +590,19 @@ impl Agents {
     pub fn keep_key(&self, provider: &str, key: TypedKey) -> Result<(), CommandError> {
         let provider = known(provider)?;
         let _choosing = hold(&self.choosing);
-        self.keys.keep(&self.key_list(), provider, key)?;
-        self.other_key(provider);
-        Ok(())
+        let changed = || self.other_key(provider);
+        let done = self.keys.keep(&self.key_list(), provider, key, changed);
+        self.changed(provider);
+        done
     }
 
     pub fn forget_key(&self, provider: &str) -> Result<(), CommandError> {
         let provider = known(provider)?;
         let _choosing = hold(&self.choosing);
-        self.keys.forget(&self.key_list(), provider)?;
-        self.other_key(provider);
-        Ok(())
+        let changed = || self.other_key(provider);
+        let done = self.keys.forget(&self.key_list(), provider, changed);
+        self.changed(provider);
+        done
     }
 
     /// For "Remove everything".
@@ -615,7 +617,6 @@ impl Agents {
         self.setups.forget(provider);
         self.end_those(|live| live.provider == provider && live.access == Access::Key);
         self.gate.forget_agent(provider.title());
-        self.changed(provider);
     }
 
     /// What there is to connect, for the setup screens. It starts nothing.

@@ -99,11 +99,18 @@ openform runs the user's own unmodified Claude Code, but speaks with it by way o
 - **A list beside it says for which programs there is a key, and since when.** `agents/keys.json` never holds one. With it the screen can be drawn without opening the keychain, which can ask the user to unlock it. The list is written first, so that a crash cannot leave a key that nobody sees.
 - **The user types it into a password field in Settings.** The page empties the field when the key is sent. The key is in no answer, event, error or file, and shows as "hidden" where a program would print it. Nothing tries it until the user presses Check.
 - **What is no key is refused, without repeating it.** So is what a sign-in to a Claude plan leaves (`sk-ant-oat…`), because no other app may keep one.
-- **Only the program that it is for gets it,** in its environment, and only when the user chose the key. Claude Code is told not to pass it on to the commands that it runs. Its own setting does that on Windows and on a Mac. On Linux the setting needs a sandbox and lets every command fail where that cannot start, seen with 2.1.355 on a computer without `socat`. There a line before each command takes the key away.
+- **Only the program that it is for gets it,** in its environment, and only when the user chose the key. Claude Code is told not to pass it on to the commands that it runs. Its own setting does that on Windows and on a Mac. On Linux the setting needs a sandbox and lets every command fail where that cannot start, seen with 2.1.355 on a computer without `socat`. There a line before each command takes the key away. The file with that line is put there whole and never changed after, because a session may read it at any moment.
 - **Another key, or none, ends what used the old one:** its sessions, what a check found, and a yes for a crew.
-- **"Remove the key" and "Remove everything" take it out of the keychain.** If that fails, openform says so and does not claim that it is gone. The key still works at Anthropic until the user deletes it there, and the screen says that.
+- **"Remove the key" and "Remove everything" always ask the keychain,** also when the list names no key, because the list is an ordinary file that can be lost. If that fails, the key stays on the screen, and openform says so and does not claim that it is gone. "Remove everything" removes the rest all the same. Where the system has no keychain and nothing says that there was one, there is nothing to remove, and that is no error.
+- **When the keychain does not say that it kept a key,** openform takes out whatever is there, an earlier key too. If it cannot, the key stays on the screen, so that the user can remove it. The key still works at Anthropic until the user deletes it there, and the screen says that.
 
-What this does not protect from: a program that runs as the same user. It can ask the same keychain on Windows and Linux, and look into the memory or the environment of a program that runs. An agent's command is such a program once the user has allowed it.
+What this does not do:
+
+- A second openform that runs at the same time does not notice that the key was changed or removed. Its sessions go on with the old one until they end. The next start asks the keychain again.
+- On Linux the user's own `.bashrc` runs before the line that takes the key away. If it copies the key to another name, commands see that copy.
+- The keychain is asked while the project is held still for the start. If the system then asks the user to unlock it, other work in openform waits for the answer.
+
+And it does not protect from a program that runs as the same user. It can ask the same keychain on Windows and Linux, and look into the memory or the environment of a program that runs. An agent's command is such a program once the user has allowed it.
 
 ## In the app
 

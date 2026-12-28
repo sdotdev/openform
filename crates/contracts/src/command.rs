@@ -319,7 +319,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("cancel_engine", 15_000),
     // Many files.
     ("remove_engine", 60_000),
-    ("remove_everything", 60_000),
+    ("remove_everything", 180_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
     ("start_run", 15_000),
