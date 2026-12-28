@@ -181,7 +181,9 @@ test("an agent works in each of two projects, and the one that needs an answer s
   await other(page, "Arm").press("Enter");
   // The question takes the keyboard, on the answer that does nothing.
   await expect(page.getByRole("button", { name: "Deny" }).first()).toBeFocused();
-  await expect(page.getByText("Waiting for your answer: Build Arm")).toBeVisible();
+  // Its card is on screen, so no line above says the question a second time.
+  await expect(page.getByRole("heading", { name: /^The agent asks/ })).toBeVisible();
+  await expect(page.getByText("Waiting for your answer")).toHaveCount(0);
   await expect(tabs(page).getByText("Needs you")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Chat" })).toContainText("Make the arm longer");
   await expect(request(page)).toHaveValue("And then the lid");
@@ -191,7 +193,9 @@ test("an agent works in each of two projects, and the one that needs an answer s
   await tell(page, "Arm", [["approval.closed", { approval_id: "ask-Arm", outcome: "refused" }]]);
   await expect(tabs(page).getByText("Needs you")).toHaveCount(0);
   await tell(page, "Lamp", [asks("Lamp")]);
-  await expect(page.getByText("Waiting for your answer: Build Lamp")).toBeVisible();
+  // Its card is on screen, so no line above says the question a second time.
+  await expect(page.getByRole("heading", { name: /^The agent asks/ })).toBeVisible();
+  await expect(page.getByText("Waiting for your answer")).toHaveCount(0);
   await show(page, "Arm");
   await expect(tabs(page).getByText("Needs you")).toBeVisible();
   await expect(page.getByRole("region", { name: "Chat" })).not.toContainText("Make it brighter");
