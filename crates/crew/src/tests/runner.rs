@@ -34,6 +34,10 @@ enum Act {
     Meddles,
     /// It changes nothing that counts, and leaves a password behind.
     Forgets,
+    /// It proposes tasks, and only the second time in a way that can be read.
+    Proposes,
+    /// It proposes tasks, and changes a file of the project too.
+    ProposesAndWorks,
     /// It works until somebody ends it.
     Hang,
     /// The user has not said yes to its start yet.
@@ -63,6 +67,16 @@ enum Act {
     /// The prompt does not leave.
     NotSent,
 }
+
+/// Two tasks, where the second waits for the first and for one that exists.
+const PROPOSED: &str = r#"[
+  { "name": "lid", "title": "Print the lid", "detail": "2 mm thick.", "kind": "mechanical",
+    "requirements": ["r1"],
+    "done_when": [{ "text": "It holds", "command": ["check", "lid"] }] },
+  { "name": "paint", "title": "Paint the lid", "detail": "White.", "kind": "brand",
+    "after": ["lid", "b"], "requirements": ["r1"],
+    "done_when": [{ "text": "It looks right" }] }
+]"#;
 
 fn error(code: ErrorCode, message: &str) -> CommandError {
     CommandError {
@@ -180,9 +194,10 @@ impl Program for Agent {
         let (ending, ended) = (self.ending.clone(), self.ended.clone());
         let turn = TurnId::new();
         let begun = turn.clone();
+        let first = self.asked.lock().unwrap().len() == 1;
         if self.act == Act::Hasty {
             let (file, kept) = (folder.join("openform.json"), folder.join("kept"));
-            if self.asked.lock().unwrap().len() == 1 {
+            if first {
                 std::fs::copy(&file, &kept).unwrap();
                 std::fs::write(&file, "{").unwrap();
             } else {
@@ -235,8 +250,12 @@ impl Program for Agent {
                     Self::goes(&heard, &ended, CloseReason::ProgramEnded);
                 }
                 _ => {
-                    if !matches!(act, Act::Nothing | Act::Forgets) {
+                    if !matches!(act, Act::Nothing | Act::Forgets | Act::Proposes) {
                         put(&folder, &format!("notes/{task}.txt"), "done");
+                    }
+                    if matches!(act, Act::Proposes | Act::ProposesAndWorks) {
+                        let text = if first { "[{" } else { PROPOSED };
+                        put(&folder, "proposed-tasks.json", text);
                     }
                     if act == Act::Forgets {
                         put(&folder, ".env", "PASSWORD=made-up");

@@ -9,7 +9,7 @@ use super::*;
 
 impl App {
     /// The last attempt at this task.
-    fn attempt(&self, task: &str) -> Option<AttemptId> {
+    pub(super) fn attempt(&self, task: &str) -> Option<AttemptId> {
         let events = self.history.events();
         let mut begun = events.iter().rev().filter(|e| {
             matches!(e.known(), Some(Body::AttemptStarted(_)))
@@ -19,7 +19,7 @@ impl App {
     }
 
     /// The finished work of this task, once it waits for the user.
-    fn waits(&self, task: &str) -> (AttemptId, Work, OpenWork) {
+    pub(super) fn waits(&self, task: &str) -> (AttemptId, Work, OpenWork) {
         until("finished work", || self.state(task) == TaskState::Submitted);
         let attempt = self.attempt(task).unwrap();
         let work = self.runs.work(&self.id, &attempt).unwrap();
@@ -27,22 +27,26 @@ impl App {
         (attempt, work, open)
     }
 
-    fn state(&self, task: &str) -> TaskState {
+    pub(super) fn state(&self, task: &str) -> TaskState {
         let project = self.world.project.lock().unwrap();
         let tasks = &project.as_ref().unwrap().project().tasks;
         tasks.iter().find(|t| t.id == id(task)).unwrap().state
     }
 
-    fn decide(&self, attempt: &AttemptId, decision: WorkDecision) -> Result<(), CommandError> {
+    pub(super) fn decide(
+        &self,
+        attempt: &AttemptId,
+        decision: WorkDecision,
+    ) -> Result<(), CommandError> {
         self.runs.decide_work(&self.id, attempt, decision)
     }
 
-    fn file(&self, path: &str) -> Option<String> {
+    pub(super) fn file(&self, path: &str) -> Option<String> {
         let project = self.world.project.lock().unwrap();
         std::fs::read_to_string(project.as_ref().unwrap().root().join(path)).ok()
     }
 
-    fn accepted(&self, task: &str) {
+    pub(super) fn accepted(&self, task: &str) {
         until("the merge", || self.state(task) == TaskState::Accepted);
     }
 }

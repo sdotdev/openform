@@ -77,6 +77,13 @@ export function sideText(side: Side): string {
   }
 }
 
+/**
+ * A command so that it cannot pass for another one: anything but plain words stands in quotes,
+ * with a line break written out as `\\n`. Otherwise what follows it could look like a comment.
+ */
+export const commandText = ({ program, arguments: rest }: { program: string; arguments: readonly string[] }) =>
+  [program, ...rest].map((word) => (/^[\w@%+=:,./\\-]+$/.test(word) ? word : visible(JSON.stringify(word)))).join(" ");
+
 /** What still has to come before the work is a part of the project, in a few words. */
 export function openText(open: OpenWork): { forUser: string[]; forChecks: number } {
   const unmet = open.conditions.filter((c) => !c.met);
@@ -92,7 +99,8 @@ export function openText(open: OpenWork): { forUser: string[]; forChecks: number
   if (judged && !changed) forUser.push(`${count(judged, "condition")} to judge`);
   if (open.obeyed.length) forUser.push(`${count(open.obeyed.length, "change")} to agree to`);
   if (open.left_out.length) forUser.push(`${count(open.left_out.length, "file")} not taken`);
-  if (open.changed_nothing && !unmet.length && !changed) forUser.push("it changed nothing");
+  if (open.proposed.length) forUser.push(`${count(open.proposed.length, "proposed task")} to decide about`);
+  if (open.changed_nothing && !open.proposed.length && !unmet.length && !changed) forUser.push("it changed nothing");
   return { forUser, forChecks: changed ? 0 : unmet.length - judged };
 }
 

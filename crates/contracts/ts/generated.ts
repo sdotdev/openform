@@ -1239,7 +1239,11 @@ at_once?: number,
 /**
  * Files that agents may see although they look like secrets, or are ignored.
  */
-allowed?: Array<ProjectPath>, };
+allowed?: Array<ProjectPath>, 
+/**
+ * Only these tasks are done, and the run ends with them. Absent means all.
+ */
+only?: Array<TaskId>, };
 
 /**
  * Why a change was not taken over as it was written.
@@ -1345,6 +1349,11 @@ steers: Array<ProjectPath>,
  * user wants it.
  */
 left_out: Array<LeftOutFile>, 
+/**
+ * Tasks that a planning agent proposes. None of them counts before the user says so
+ * with `take_tasks`.
+ */
+proposed: Array<Task>, 
 /**
  * The agent says that it is done, changed nothing, and no condition can show
  * whether that is right.
@@ -2282,7 +2291,7 @@ open?: OpenWork, };
 /**
  * One decision of the user about finished work.
  */
-export type WorkDecision = { "decide": "settle", conflict_id: ConflictId, answer: ConflictAnswer, } | { "decide": "new_conditions", seen: string, } | { "decide": "confirm", condition: PassCondition, seen: string, note: string, } | { "decide": "agree", path: ProjectPath, seen: string, } | { "decide": "left_out", path: string, take: boolean, } | { "decide": "accept", seen: string, } | { "decide": "check_again" } | { "decide": "send_back", why: string, again: boolean, } | { "decide": "put_back" };
+export type WorkDecision = { "decide": "settle", conflict_id: ConflictId, answer: ConflictAnswer, } | { "decide": "new_conditions", seen: string, } | { "decide": "confirm", condition: PassCondition, seen: string, note: string, } | { "decide": "agree", path: ProjectPath, seen: string, } | { "decide": "left_out", path: string, take: boolean, } | { "decide": "accept", seen: string, } | { "decide": "take_tasks", seen: string, tasks: Array<Task>, } | { "decide": "check_again" } | { "decide": "send_back", why: string, again: boolean, } | { "decide": "put_back" };
 
 /**
  * One way to have work done. The same model on a plan and with a paid key are two of

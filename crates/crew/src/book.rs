@@ -13,7 +13,7 @@ use openform_contracts::event::{Draft, Event};
 use openform_contracts::id::{AttemptId, ConflictId, EventId, ProjectId, RunId, TaskId};
 use openform_contracts::kinds::TaskState;
 use openform_contracts::path::ProjectPath;
-use openform_contracts::project::PassCondition;
+use openform_contracts::project::{PassCondition, Task};
 use openform_contracts::record::{RecordRef, Revision};
 use openform_contracts::run::{
     Attempt, Budget, Cost, Lease, MergeConflict, Money, Reservation, RunState, Tokens,
@@ -130,6 +130,9 @@ pub struct RunRow {
     pub without_cap: bool,
     /// Files that agents may see although they look like secrets, or are ignored.
     pub allowed: Vec<ProjectPath>,
+    /// Nobody does any other task in this run. Empty means all.
+    #[serde(default)]
+    pub only: Vec<TaskId>,
     /// What the project ignored when the run began. It holds until the run is over.
     pub ignored: Vec<IgnoreFile>,
     pub started_at: jiff::Timestamp,
@@ -144,6 +147,12 @@ pub struct Agreed {
     /// The programs, the model of each, and how each is paid for.
     pub models: Approved,
     pub at_once: u32,
+}
+
+impl RunRow {
+    pub fn does(&self, task: &TaskId) -> bool {
+        self.only.is_empty() || self.only.contains(task)
+    }
 }
 
 /// How many may work at once, and how long an agent may be silent.
@@ -234,6 +243,12 @@ pub struct AttemptRow {
     /// last agreed to it. Absent for work from before openform kept this.
     #[serde(default)]
     pub conditions: Option<Vec<PassCondition>>,
+    /// What a planning agent wrote, for whoever goes on from it.
+    #[serde(default)]
+    pub proposal: Option<String>,
+    /// The tasks in it, until the user has decided about them.
+    #[serde(default)]
+    pub proposed: Vec<Task>,
     /// The task was held for it once, after nobody had looked for a while. That is
     /// done once for each sign of life.
     #[serde(default)]

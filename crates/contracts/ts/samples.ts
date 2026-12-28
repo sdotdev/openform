@@ -2386,7 +2386,10 @@ export const requests: Request[] = [
           }
         },
         "without_cap": false,
-        "at_once": 2
+        "at_once": 2,
+        "only": [
+          "t1"
+        ]
       }
     }
   },
@@ -2598,12 +2601,47 @@ export const requests: Request[] = [
       "project_id": "desk-arm",
       "attempt_id": "try-2",
       "decision": {
-        "decide": "check_again"
+        "decide": "take_tasks",
+        "seen": "5f8d",
+        "tasks": [
+          {
+            "id": "t9",
+            "title": "Print the lid",
+            "detail": "2 mm thick.",
+            "state": "queued",
+            "waits_for": [
+              "t1"
+            ],
+            "requirements": [
+              "r1"
+            ],
+            "discipline": "mechanical",
+            "done_when": [
+              {
+                "text": "It looks right",
+                "checked_by": {
+                  "by": "user"
+                }
+              }
+            ]
+          }
+        ]
       }
     }
   },
   {
     "command_id": "c40",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "check_again"
+      }
+    }
+  },
+  {
+    "command_id": "c41",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2616,7 +2654,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c41",
+    "command_id": "c42",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -9727,6 +9765,7 @@ export const replies: Reply[] = [
               "can_take": true
             }
           ],
+          "proposed": [],
           "changed_nothing": false
         }
       }
@@ -9847,6 +9886,29 @@ export const replies: Reply[] = [
           "obeyed": [],
           "steers": [],
           "left_out": [],
+          "proposed": [
+            {
+              "id": "t9",
+              "title": "Print the lid",
+              "detail": "2 mm thick.",
+              "state": "queued",
+              "waits_for": [
+                "t1"
+              ],
+              "requirements": [
+                "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ]
+            }
+          ],
           "changed_nothing": true
         }
       }
