@@ -405,7 +405,8 @@ impl Agents {
         if name.is_empty() || real(folder)? != inside.join(name) {
             return Err(refused("it lies somewhere else".into()));
         }
-        let folder = copies(data).join(name);
+        let inside = copies(data);
+        let folder = inside.join(name);
         let context = Context {
             project_id: Some(place.project.clone()),
             run_id: Some(seat.run.clone()),

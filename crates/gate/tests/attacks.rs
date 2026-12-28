@@ -1096,6 +1096,34 @@ impl Crowd {
     }
 }
 
+/// On a Mac openform's folder for a moment is `/var/…`, which leads to `/private/var/…`.
+#[cfg(unix)]
+#[test]
+fn one_yes_is_enough_where_the_copies_have_a_second_name() {
+    let crowd = Crowd::new();
+    let (desk, context) = (&crowd.desk, &crowd.context);
+    desk.folder("copies");
+    let other = desk.path("other");
+    std::os::unix::fs::symlink(desk.path("copies"), &other).unwrap();
+    let agent = |name: &str| {
+        let mut agent = crowd.agent(crowd.copy(context, name), name);
+        let told = format!("also={}", other.join(name).display());
+        agent.program.args.push(told.into());
+        agent.in_crew.as_mut().unwrap().inside = other.clone();
+        agent
+    };
+    let (asked, _) = crowd.start(context, &agent("a"), Decision::AllowForRun);
+    assert!(asked);
+    let (asked, permit) = crowd.start(context, &agent("b"), Decision::Refuse);
+    assert!(!asked && permit.is_ok());
+    // The folder of a neighbour is no other name of its own.
+    let mut nosy = agent("c");
+    let told = format!("also={}", other.join("a").display());
+    nosy.program.args.push(told.into());
+    let (asked, permit) = crowd.start(context, &nosy, Decision::Refuse);
+    assert!(asked && permit.is_err());
+}
+
 #[test]
 fn one_yes_starts_the_agents_of_a_run() {
     let crowd = Crowd::new();
