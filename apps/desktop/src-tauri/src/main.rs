@@ -99,6 +99,8 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             transport::pick_folder,
             transport::projects_folder,
             transport::open_offer,
+            transport::programs_here,
+            transport::open_in,
             close::page_listens,
             close::close_answer
         ]);

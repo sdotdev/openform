@@ -22,7 +22,7 @@ const ASK: &str = r#"
 if (!window.asked || (window.asked === "waiting" && Date.now() - window.askedAt > 3000)) {
   window.asked = "waiting";
   window.askedAt = Date.now();
-  const commands = ["request", "listen", "projects_folder", "open_offer", "page_listens", "close_answer"];
+  const commands = ["request", "listen", "projects_folder", "open_offer", "programs_here", "open_in", "page_listens", "close_answer"];
   const ask = (command) => window.__TAURI_INTERNALS__.invoke(command, {}).then(
     () => command + " answered",
     (why) => command + (String(why).includes("not allowed") ? " refused" : " failed: " + why),

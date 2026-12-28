@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
-import { exactOf } from "../cad/fit";
+import { exactOf, printable } from "../cad/fit";
+import { OpenIn } from "../cad/OpenIn";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
@@ -67,10 +68,6 @@ const SETS = [
   ["all", "Full assembly"],
   ["printable", "Printable parts"],
 ] as const;
-
-/** A part that is made for this product: it has an exact shape, and it is no bought board or motor. */
-const printable = (project: Project, partId: string) =>
-  !project.parts.find((p) => p.id === partId)?.twin_model && exactOf(project, partId) !== undefined;
 
 interface Under {
   name: "Check fit" | "Export";
@@ -470,6 +467,7 @@ export function View3d() {
           </Button>
         )}
       </div>
+      <OpenIn />
       {explain && !picked && !under && (
         <p className="text-muted-foreground">
           Pick a piece in the picture or the list. openform says what it does here and points at it.

@@ -55,6 +55,13 @@ export const projectsFolder = () => invoke<string>("projects_folder");
 export const openOffer = (projectId: string, offer: string, shown: string) =>
   invoke<null>("open_offer", { projectId, offer, shown });
 
+/** Programs on this computer that openform can open a file in. */
+export const programsHere = () => invoke<("bambu" | "arduino" | "fusion")[]>("programs_here");
+
+/** Asks the user, then opens a result of the project in that program. */
+export const openIn = (projectId: string, program: string, artifact: string) =>
+  invoke<string>("open_in", { projectId, program, artifact });
+
 /**
  * Asks `mayClose` when the user closes the window, and keeps it open on a no.
  * The shell holds the window meanwhile (close.rs).

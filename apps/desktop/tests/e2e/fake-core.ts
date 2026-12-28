@@ -55,6 +55,8 @@ export interface Core {
   buying?: Buying;
   /** Why the shell would not open a link. */
   notOpened?: string;
+  /** The programs on this computer that a file can be opened in. */
+  programs?: string[];
   /** No piece has a place yet, whatever is saved. */
   unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
@@ -150,6 +152,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       unplaced,
       noPlace,
       firstRun,
+      programs,
     }) => {
       // Tests begin after the first screen, unless they are about it.
       try {
@@ -224,6 +227,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name !== "request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
+          if (name === "programs_here") return programs ?? [];
+          if (name === "open_in") return "Sent to the program.";
           return null;
         }
         const request = args.request;
@@ -621,6 +626,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       replies: core.replies ?? {},
       unplaced: core.unplaced === true,
       firstRun: core.firstRun,
+      programs: core.programs,
       noPlace: core.noPlace === true,
     },
   );

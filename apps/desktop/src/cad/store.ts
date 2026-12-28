@@ -49,7 +49,18 @@ import {
   toBase64,
   unpackView,
 } from "./files";
-import { exactOf, FIT, FIT_FILE, type FitReport, type FitState, fitOf, fitSources, readFit, toCompare } from "./fit";
+import {
+  exactOf,
+  FIT,
+  FIT_FILE,
+  type FitReport,
+  type FitState,
+  fitOf,
+  fitSources,
+  printable,
+  readFit,
+  toCompare,
+} from "./fit";
 import { STARTERS } from "./starter";
 import { sizeText } from "./words";
 
@@ -675,7 +686,32 @@ export class Cad {
     });
   }
 
-  async #export(partId: string | undefined, format: Format, stop: AbortSignal): Promise<News> {
+  /**
+   * Writes the printable parts alone, as another program takes them. Gives the
+   * result it is in, or nothing when it was not written, which the news says.
+   */
+  printableFile(format: Format): Promise<string | undefined> {
+    const { name } = this.#project().manifest;
+    return new Promise((resolve) => {
+      if (this.#opened().access.mode !== "read_write") return resolve(undefined);
+      this.#add({
+        file: `${name} as ${FORMATS[format].name}`,
+        partId: EXPORT,
+        run: async (stop) => {
+          try {
+            const news = await this.#export(undefined, format, stop, true);
+            resolve(exportOf(this.#project(), undefined, format, true)?.id);
+            return news;
+          } catch (error) {
+            resolve(undefined);
+            throw error;
+          }
+        },
+      });
+    });
+  }
+
+  async #export(partId: string | undefined, format: Format, stop: AbortSignal, alone = false): Promise<News> {
     this.#step("writing");
     const opened = this.#opened();
     const { project } = opened;
@@ -688,7 +724,8 @@ export class Cad {
     const { pieces, not_checked } =
       partId === undefined
         ? toCompare(
-            project,
+            // Alone, the other parts are not asked for, so they are not named as missing.
+            alone ? { ...project, instances: project.instances.filter((i) => printable(project, i.part_id)) } : project,
             (id) => exactOf(project, id) !== undefined,
             (id) => this.files(id).made !== undefined,
           )
@@ -723,13 +760,13 @@ export class Cad {
       ...not_checked.map(({ piece, why }) => ({ piece: nameOfPiece.get(piece) ?? piece, why })),
       ...made.left_out,
     ];
-    const old = exportOf(this.#project(), partId, format);
-    const path = old?.latest.files[0]?.path ?? exportPath(this.#project(), name, format);
+    const old = exportOf(this.#project(), partId, format, alone);
+    const path = old?.latest.files[0]?.path ?? exportPath(this.#project(), name, format, alone);
     const without = left.length ? `, without ${left.length} ${left.length === 1 ? "piece" : "pieces"}` : "";
     this.#must(
       await this.session.saveResult({
         id: old?.id ?? newCommandId(),
-        name: `${name} as ${FORMATS[format].name}${without}`,
+        name: `${name}${alone ? ", printable parts," : ""} as ${FORMATS[format].name}${without}`,
         kind: "other",
         ...(partId !== undefined && { about: { record: "part", id: partId } }),
         tool: made.tool,

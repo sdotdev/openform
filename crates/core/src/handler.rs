@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use base64::prelude::*;
-use openform_contracts::artifact::Content;
+use openform_contracts::artifact::{ArtifactKind, Content};
 use openform_contracts::buying::{Buying, OffersTaken};
 use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
@@ -595,6 +595,39 @@ impl Core {
             });
         }
         Ok(link)
+    }
+
+    /// A project's folder, and the files of one of its results, for [`Core::open_in`].
+    /// The flag says whether the result is a sketch.
+    pub(crate) fn files_of(
+        &self,
+        project_id: &ProjectId,
+        artifact: &str,
+    ) -> Result<(PathBuf, bool, Vec<String>, Access), CommandError> {
+        let mut found = None;
+        self.with(project_id, |store| {
+            let result = store.project().artifacts.iter();
+            let result = result.into_iter().find(|a| a.id.as_str() == artifact);
+            found = result.map(|a| {
+                (
+                    store.root().to_owned(),
+                    a.kind == ArtifactKind::Sketch,
+                    a.latest
+                        .files
+                        .iter()
+                        .map(|f| f.path.as_str().to_owned())
+                        .collect(),
+                    store.access().clone(),
+                )
+            });
+            Ok(Answer::Done)
+        })?;
+        found.ok_or_else(|| CommandError {
+            code: ErrorCode::NotFound,
+            message: "That result is not in the project.".into(),
+            next_step: "Make it again.".into(),
+            conflicts: vec![],
+        })
     }
 
     fn buying(&self, project_id: &ProjectId) -> Result<Buying, CommandError> {
