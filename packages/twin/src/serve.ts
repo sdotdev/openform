@@ -4,6 +4,7 @@ import type { InstanceId } from "@openform/contracts";
 import { loadContact } from "./contact.ts";
 import { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
 import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
+import { tryChange } from "./proposed.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -199,6 +200,12 @@ export function serve(host: Host): (message: ToTwin) => void {
         const from = searchFor(setup, pieces);
         if (in_a_run) host.send({ say: "tried", fix: trySize(from, resized), answer });
         else host.send({ say: "fits", fit: lookAtSize(from, resized), answer });
+        break;
+      }
+      case "change": {
+        stop();
+        const { pieces, change, resized, answer } = message;
+        host.send({ say: "tried", fix: tryChange(searchFor(setup, pieces), change, resized), answer });
         break;
       }
       default:
