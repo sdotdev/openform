@@ -202,7 +202,7 @@ test("a plan that cannot be read says so in one line, and one press asks for it 
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   await events(page, [turn("t1", "Hi"), ...reply("t1", '```openform\n{"kind":"design"}\n```')]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat).toContainText("openform could not read this plan.");
+  await expect(chat).toContainText("openform could not read this proposal.");
   await expect(chat.getByText('{"kind":"design"}')).toBeHidden();
   await expect(chat.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
   // A button's words fade in, and are only to be read once they are there.

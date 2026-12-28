@@ -209,7 +209,7 @@ function hold(
   };
   const piece = now.instances.find((i) => i.id === idOf(joint.piece));
   // What holds a piece already stays as it is.
-  if (!piece || now.joints.some((j) => j.child === piece.id)) return;
+  if (!piece || piece.held || now.joints.some((j) => j.child === piece.id)) return;
   const { how, on } = joint;
   // A project with y up has the z of the design as its y, and the y as its z the other way round.
   const yUp = project.manifest.up[1] === 1;
@@ -318,9 +318,15 @@ export function changedSince(was: Record<string, string>, now: Record<string, st
 /**
  * What takes the records out again, wires and joints first. Also the files that
  * were made for its parts, the shapes of those in `shaped`, which stay, and what
- * was joined since to a piece that goes.
+ * was joined since to a piece that goes, or wired to a pin that goes because a
+ * part in `before` did not have it.
  */
-export function takingBack(added: RecordRef[], project: Project, shaped: string[] = []): RecordRef[] {
+export function takingBack(
+  added: RecordRef[],
+  project: Project,
+  shaped: string[] = [],
+  before: ProjectRecord[] = [],
+): RecordRef[] {
   const ids = (record: RecordRef["record"]) =>
     new Set(added.flatMap((a) => (a.record === record && "id" in a ? [a.id] : [])));
   const parts = ids("part");
@@ -333,12 +339,26 @@ export function takingBack(added: RecordRef[], project: Project, shaped: string[
     ...ids("instance"),
     ...(project.instances ?? []).filter((i) => parts.has(i.part_id)).map((i) => i.id),
   ]);
+  // Each end that will have no pin, as "instance/pin".
+  const lost = new Set(
+    before.flatMap((record) => {
+      if (record.record !== "part") return [];
+      const old = record.value;
+      const now = project.parts.find((p) => p.id === old.id);
+      const gone = (now?.pins ?? []).filter((pin) => !old.pins.some((p) => p.id === pin.id));
+      return (project.instances ?? [])
+        .filter((i) => i.part_id === old.id)
+        .flatMap((i) => gone.map((pin) => `${i.id}/${pin.id}`));
+    }),
+  );
+  const goes = (end: { instance_id: string; pin_id: string }) =>
+    pieces.has(end.instance_id) || lost.has(`${end.instance_id}/${end.pin_id}`);
   const on: RecordRef[] = [
     ...(project.instances ?? [])
       .filter((i) => pieces.has(i.id))
       .map((i) => ({ record: "instance" as const, id: i.id })),
     ...(project.wires ?? [])
-      .filter((w) => pieces.has(w.from.instance_id) || pieces.has(w.to.instance_id))
+      .filter((w) => goes(w.from) || goes(w.to))
       .map((w) => ({ record: "wire" as const, id: w.id })),
     ...(project.joints ?? [])
       .filter((j) => pieces.has(j.parent) || pieces.has(j.child))

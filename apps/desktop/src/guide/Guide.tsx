@@ -186,7 +186,7 @@ export function Broken({
 }) {
   return (
     <div className={card}>
-      <p className="font-medium">openform could not read this plan.</p>
+      <p className="font-medium">openform could not read this proposal.</p>
       <details>
         <summary className="cursor-pointer text-muted-foreground">What it said</summary>
         <p className="mt-1 wrap-anywhere">{why}</p>
@@ -300,7 +300,10 @@ export function Plan({
     const snapshot = () => {
       const now = session.getState().opened;
       if (!now) return {};
-      return revisionsOf([...takingBack(records, now.project, shapedOld), ...refsOf(plan.before)], now.revisions);
+      return revisionsOf(
+        [...takingBack(records, now.project, shapedOld, plan.before), ...refsOf(plan.before)],
+        now.revisions,
+      );
     };
     const done: Added = { records, before: plan.before, shaped: shapedOld, brief: [before, after], was: snapshot() };
     keep(key, JSON.stringify(done));
@@ -329,8 +332,8 @@ export function Plan({
     setProblem(undefined);
     const now = session.getState().opened;
     if (!now) return;
-    const targets = takingBack(added.records, now.project, added.shaped);
     const back = added.before ?? [];
+    const targets = takingBack(added.records, now.project, added.shaped, back);
     const differ = changedSince(
       added.was ?? {},
       revisionsOf([...targets, ...refsOf(back)], now.revisions),

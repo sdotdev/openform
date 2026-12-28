@@ -485,10 +485,63 @@ describe("a design that is applied again", () => {
     expect([...partsThere(design, own).keys()]).toEqual(["board", "buzzer", "case"]);
   });
 
+  test("leaves a piece that something outside holds as it is", () => {
+    const held = {
+      ...shaped,
+      joints: [],
+      instances: shaped.instances.map((i) => ({ ...i, held: true })),
+    };
+    expect(planned(design, "Codex", held, counter()).records).toEqual([]);
+  });
+
+  test("taking it out takes along a wire on a pin that it gave to a part", () => {
+    const part = once.parts.find((p) => p.name === "Small buzzer") as Project["parts"][number];
+    const old = { ...part, pins: part.pins.slice(0, 1) };
+    const added = once.instances.find((i) => i.part_id === part.id)?.id as string;
+    const on = (w: Project["wires"][number]) =>
+      [w.from, w.to].some((end) => end.instance_id === added && end.pin_id === part.pins[1]?.id);
+    const wire = once.wires.find(on) as Project["wires"][number];
+    const before = [{ record: "part" as const, value: old }];
+    expect(takingBack([], once, [], before)).toEqual([{ record: "wire", id: wire.id }]);
+  });
+
   test("taking a plan out takes along what was joined to its pieces since", () => {
     const refs = first.records.map((r) => ({ record: r.record, id: (r.value as { id: string }).id }));
     const later = { record: "wire" as const, value: { id: "later", from: once.wires[0]?.from, to: once.wires[1]?.to } };
     const project = { ...once, wires: [...once.wires, later.value as Project["wires"][number]] };
     expect(takingBack(refs as never, project)).toContainEqual({ record: "wire", id: "later" });
+  });
+});
+
+describe("a change against a clash", () => {
+  const good = {
+    kind: "fix",
+    pieces: ["arm", "lid"],
+    summary: "A higher lid.",
+    sizes: [{ part: "lid", size: "height", to: 100 }],
+  };
+  const move = { piece: "lid", to: [0, 60, 50] };
+
+  test("is read, with sizes of one part or with moves and stops", () => {
+    expect(readReply(block(good)).block).toEqual({ ...good, moves: [], stops: [] });
+    const other = { ...good, sizes: undefined, moves: [move], stops: [{ joint: "shoulder-turn", highest: 40 }] };
+    expect(readReply(block(other)).block).toMatchObject({ sizes: [], moves: [move], stops: [{ highest: 40 }] });
+  });
+
+  test.each([
+    ["one piece", { pieces: ["arm"] }, "pieces: between 2 and 2"],
+    ["the same piece twice", { pieces: ["arm", "arm"] }, "two different pieces"],
+    ["an id that no record can have", { pieces: ["arm", "a lid"] }, "pieces[1]: must be an id"],
+    ["nothing to change", { sizes: [] }, "give sizes, moves or stops"],
+    ["a size and a move", { moves: [move] }, "not both"],
+    ["sizes of two parts", { sizes: [good.sizes[0], { part: "arm", size: "x", to: 1 }] }, "sizes of one part only"],
+    ["a size twice", { sizes: [good.sizes[0], good.sizes[0]] }, "each size only once"],
+    ["a size in words", { sizes: [{ part: "lid", size: "height", to: "100 mm" }] }, "sizes[0].to: must be a number"],
+    ["a stop without a figure", { sizes: [], stops: [{ joint: "shoulder-turn" }] }, "give lowest, highest or both"],
+    ["a field nobody knows", { works: true }, 'does not know, "works"'],
+  ])("with %s says where and why", (_, more, why) => {
+    const read = readReply(block({ ...good, ...more }));
+    expect(read.block).toBeUndefined();
+    expect(read.broken?.why).toContain(why);
   });
 });
