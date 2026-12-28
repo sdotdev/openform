@@ -1699,7 +1699,7 @@ impl Core {
         };
         let path = "firmware.hex".parse().map_err(build_broke)?;
         let answer = self.with(project_id, |store| {
-            uno = matches!(board_of(store.project()), firmware::Board::Uno);
+            uno = matches!(board_of(store.project()).0, firmware::Board::Uno);
             if !uno {
                 return Ok(Answer::Done);
             }
