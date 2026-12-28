@@ -1566,6 +1566,8 @@ mod tests {
         };
         assert!(!is_due());
         let revisions = opened(&core, open(&folder)).revisions;
+        // What opening asks for would be done with the change, and nothing be due.
+        core.asker(&id).unwrap().now(keep::LONG);
         let brief = revisions.into_iter().find(|r| r.target == RecordRef::Brief);
         let edits = vec![Edit::Write {
             record: Box::new(ProjectRecord::Brief("It turns".into())),
