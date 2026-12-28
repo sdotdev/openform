@@ -123,7 +123,7 @@ impl CrewError {
             Self::NotNow(_) => "Wait for that, or change the plan, then try again.",
             Self::OutOfDate => "Look at it again.",
             Self::Conditions { .. } => {
-                "Put them back in the task, and the run goes on. If you want the new ones, change them again once this work is in your project."
+                "If it was not you, put them back in the task, and the run goes on. Otherwise look at the work and agree to the new ones."
             }
             Self::Unknown(_) => "It may have been removed. Look at the list again.",
             Self::LeaseOver => {

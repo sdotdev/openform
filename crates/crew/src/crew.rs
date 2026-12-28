@@ -32,6 +32,7 @@ use crate::leave_out::{LeftOut, Rules};
 use crate::models::{Model, Most, Wait, believed, in_words, more, price};
 use crate::tree::Store;
 use crate::{Paid, RunState};
+pub use openform_contracts::run::TaskChoice as Choice;
 
 /// Where the events go. In openform this is the project's history.
 ///
@@ -149,17 +150,6 @@ pub enum Cut {
     Failed,
     /// Its program ended, or went silent.
     Interrupted,
-}
-
-/// What the user wants to do with a task that did not end well.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Choice {
-    /// A new attempt goes on from the work so far.
-    Continue,
-    /// A new attempt starts from the project. The old work is kept.
-    Restart,
-    /// Nobody does it. The old work is kept until it is discarded.
-    Drop,
 }
 
 /// An attempt whose program must be ended now.

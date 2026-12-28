@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::{fs, io};
 
 use openform_contracts::kinds::ProblemKind;
-use openform_gate::Sandbox;
+use openform_gate::{Sandbox, Secret};
 use openform_processes::{Environment, Program};
 use serde_json::json;
 
@@ -116,6 +116,19 @@ impl Provider {
     /// Under what name a key that openform keeps is given to the program.
     pub fn key_name(self) -> Option<&'static str> {
         self.keys().first().copied()
+    }
+
+    /// The keys that the program is given. Nothing that it says may bring them into
+    /// the history.
+    pub(crate) fn secrets(self, environment: &Environment) -> Vec<Secret> {
+        let keys = self.keys().iter().filter_map(|name| environment.get(name));
+        keys.map(|key| Secret::new(key.to_string_lossy().into_owned()))
+            .collect()
+    }
+
+    /// For a program that only says its version.
+    pub(crate) fn without_keys(self, environment: Environment) -> Environment {
+        environment.without(self.keys())
     }
 
     /// What decides who pays, when it is in the environment. The first one is what a
@@ -325,6 +338,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     must_ask: &[],
     always_is_for_session: true,
     signs_in: None,
+    tells_account: false,
     error_in_reply: None,
     own_notices: None,
     title_ends_at: None,

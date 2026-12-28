@@ -233,7 +233,6 @@ struct Line<'a> {
     offer: Option<&'a Offer>,
 }
 
-/// What the user wants to pay in, and where it is to go.
 /// What becomes of a list that changed while an agent was at work, and whether something
 /// in it was refused. A choice of the user's stays as it was, and so does an offer of
 /// theirs or one that they took. A new offer is a proposal, whatever it says of itself.
@@ -292,6 +291,114 @@ pub fn judged(before: Option<&BuyingList>, written: &BuyingList) -> (BuyingList,
     (new, is_refused)
 }
 
+/// Brings what an agent made of its own copy of the list into the list as it is `now`,
+/// and says whether something was refused. Both started from `base`. Only proposals come
+/// over, and those of two agents stand beside each other.
+pub fn joined(
+    base: Option<&BuyingList>,
+    now: Option<&BuyingList>,
+    written: &BuyingList,
+) -> (Option<BuyingList>, bool) {
+    let (asked, mut is_refused) = judged(base, written);
+    let Some(now) = now else {
+        // Somebody took the list away since. An agent does not bring it back.
+        return match base {
+            Some(_) => (None, true),
+            None => (Some(asked), is_refused),
+        };
+    };
+    let old_items = base.map_or(&[][..], |base| &base.items);
+    let mut new = now.clone();
+    if base.is_none() {
+        let settings =
+            |list: &BuyingList| (list.currency.clone(), list.country.clone(), list.units);
+        is_refused |= settings(now) != settings(&asked);
+    }
+    for item in asked.items {
+        let old = old_items.iter().find(|old| old.id == item.id);
+        let place = new.items.iter().position(|i| {
+            if old.is_some() {
+                i.id == item.id
+            } else {
+                // Two agents may have found the same part.
+                (i.part.is_some() && i.part == item.part)
+                    || (i.id == item.id && i.part == item.part && i.name == item.name)
+            }
+        });
+        let Some(place) = place else {
+            if old.is_some() {
+                // The line is gone since. It matters when the agent did something to it.
+                is_refused |= old != Some(&item);
+                continue;
+            }
+            let id = free(&item.id, |id| new.items.iter().any(|i| i.id == id));
+            let mut line = BuyingItem {
+                id,
+                offers: vec![],
+                ..item
+            };
+            for offer in item.offers {
+                let id = free(&offer.id, |id| {
+                    has_offer(&new, id) || line.offers.iter().any(|o| o.id == id)
+                });
+                line.offers.push(Offer { id, ..offer });
+            }
+            new.items.push(line);
+            continue;
+        };
+        is_refused |= old.is_none() && new.items[place].each != item.each;
+        let old_offers = old.map_or(&[][..], |old| &old.offers);
+        for old in old_offers {
+            let wanted = item.offers.iter().find(|o| o.id == old.id);
+            if wanted == Some(old) {
+                continue;
+            }
+            let line = &mut new.items[place];
+            let found = line.offers.iter().position(|o| o.id == old.id);
+            let is_open = found
+                .is_some_and(|at| line.offers[at] == *old && line.chosen.as_ref() != Some(&old.id));
+            match (found, wanted) {
+                (Some(at), Some(wanted)) if is_open => line.offers[at] = wanted.clone(),
+                (Some(at), None) if is_open => {
+                    line.offers.remove(at);
+                }
+                (None, None) => {}
+                (Some(at), Some(wanted)) if is_same(&line.offers[at], wanted) => {}
+                // The user took it since, or somebody else changed it.
+                _ => is_refused = true,
+            }
+        }
+        for offer in item.offers {
+            let is_known = old_offers.iter().any(|old| old.id == offer.id)
+                || new.items[place].offers.iter().any(|o| is_same(o, &offer));
+            if !is_known {
+                let id = free(&offer.id, |id| has_offer(&new, id));
+                new.items[place].offers.push(Offer { id, ..offer });
+            }
+        }
+    }
+    (Some(new), is_refused)
+}
+
+fn has_offer(list: &BuyingList, id: &str) -> bool {
+    list.items
+        .iter()
+        .flat_map(|i| &i.offers)
+        .any(|o| o.id == id)
+}
+
+/// The id, or one like it that is not taken.
+fn free(id: &str, is_taken: impl Fn(&str) -> bool) -> String {
+    if !is_taken(id) {
+        return id.into();
+    }
+    let short: String = id.chars().take(50).collect();
+    (2_u64..)
+        .map(|n| format!("{short}-{n}"))
+        .find(|id| !is_taken(id))
+        .unwrap_or_default()
+}
+
 fn is_same(a: &Offer, b: &Offer) -> bool {
     let by = BroughtBy::Outside;
     let a = Offer {
@@ -325,6 +432,7 @@ fn said(list: &BuyingList, like: Option<&BuyingList>) -> BuyingList {
     list
 }
 
+/// What the user wants to pay in, and where it is to go.
 #[derive(Clone, Copy)]
 pub(crate) struct Wanted<'a> {
     pub(crate) currency: &'a str,

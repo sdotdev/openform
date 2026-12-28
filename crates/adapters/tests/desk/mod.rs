@@ -188,6 +188,7 @@ pub struct Wanted {
     pub args: Vec<&'static str>,
     pub resume: Option<String>,
     pub program: Option<PathBuf>,
+    pub speaks_for: Option<PathBuf>,
     /// The real program instead of the fake one.
     pub real: Option<Real>,
     pub limits: Limits,
@@ -209,6 +210,7 @@ impl Wanted {
             args: vec![],
             resume: None,
             program: None,
+            speaks_for: None,
             real: None,
             limits,
             access: match provider {
@@ -224,6 +226,8 @@ pub struct Real {
     pub before: Vec<OsString>,
     pub environment: Environment,
     pub model: Option<String>,
+    pub speaks_for: Option<PathBuf>,
+    pub loads: Option<PathBuf>,
 }
 
 /// Where a key goes. The other two keep theirs in their own settings.
@@ -398,8 +402,12 @@ impl Desk {
         let provider = wanted.provider;
         let own = self.own();
         let mut model = None;
+        let mut speaks_for = wanted.speaks_for;
+        let mut loads = None;
         let program = if let Some(real) = wanted.real {
             model = real.model;
+            speaks_for = real.speaks_for;
+            loads = real.loads;
             provider.program(
                 real.path,
                 real.before,
@@ -440,6 +448,8 @@ impl Desk {
             gate: self.starts.gate().clone(),
             launcher: launcher(self.dir.path().join("notes")),
             program,
+            speaks_for,
+            loads,
             own,
             open: Open {
                 access: wanted.access,
@@ -495,6 +505,12 @@ impl Desk {
     pub fn bodies(&self) -> Vec<Body> {
         let kept = self.memory.hold();
         kept.drafts.iter().map(|d| d.body.clone()).collect()
+    }
+
+    /// All that was said and printed, in its order.
+    pub fn told(&self) -> String {
+        let kept = self.memory.hold();
+        kept.text.iter().map(|(.., text)| text.as_str()).collect()
     }
 
     pub fn problems(&self) -> Vec<String> {

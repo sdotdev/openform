@@ -8,6 +8,8 @@ declare global {
       cacheBytes?: number;
       /** The command that fails. */
       refuse?: string;
+      /** What the core has to say after it removed everything. */
+      note?: string;
       done: string[];
       change?: (id: string, change: Partial<Engine>) => void;
     };
@@ -56,8 +58,10 @@ export const link: EnginesManager = {
   look() {
     for (const each of listeners) each();
   },
-  removeEverything: () =>
-    command("everything", () => {
+  removeEverything: async () => {
+    await command("everything", () => {
       for (const e of get().list) set(e.id, { state: "absent", receivedBytes: 0 });
-    })(""),
+    })("");
+    return window.openformEngines?.note;
+  },
 };

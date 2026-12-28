@@ -59,6 +59,4 @@ export const testCost = (c: ConnectionSetup) =>
       ? "A test sends one short request, which is charged to your key."
       : c.choice.pays === "plan"
         ? "A test sends one short request, which uses your plan."
-        : c.facts.takes_plan
-          ? "A test sends one short request, which uses your plan or your key."
-          : "A test sends one short request, which will be charged to your key.";
+        : "A test sends one short request, which uses your plan or your key.";

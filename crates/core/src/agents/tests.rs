@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use openform_adapters::installed::Engines;
+use openform_adapters::installed::{ADAPTER_SCRIPT, Engines};
 use openform_adapters::{Access, Provider};
 use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request, SetAside,
@@ -41,6 +41,8 @@ const PATIENCE: Duration = Duration::from_secs(60);
 fn brought(folder: &Path) -> Engines {
     let there = |name: &str| Some(folder.join(name)).filter(|file| file.exists());
     Engines {
+        node: there(&format!("node{}", std::env::consts::EXE_SUFFIX)),
+        claude_adapter: there("adapter"),
         ripgrep: None,
         // In a folder of their own, because the manager has one named after each engine.
         codex: there(&format!("brought/codex{}", std::env::consts::EXE_SUFFIX)),
@@ -754,6 +756,7 @@ fn chosen(file: &Path, all: &[(Provider, bool, Option<Pays>, bool)]) {
                 ConnectionChoice {
                     on,
                     pays,
+                    accepts_plan_risk: false,
                     crew_on_plan,
                 },
             )
@@ -861,6 +864,7 @@ fn choose(
     let choice = ConnectionChoice {
         on,
         pays,
+        accepts_plan_risk: false,
         crew_on_plan,
     };
     let provider = provider.name().into();
@@ -942,7 +946,7 @@ fn the_screen_is_told_what_is_there_and_nothing_starts() {
     let gemini = "Gemini (Antigravity)";
     let expected = [
         ("Codex", NotChecked, true),
-        ("Claude Code", NotSupported, true),
+        ("Claude Code", NotInstalled, true),
         ("OpenCode", NotChecked, true),
         (gemini, NotSupported, true),
         ("Grok Build", NotSupported, false),
@@ -957,7 +961,8 @@ fn the_screen_is_told_what_is_there_and_nothing_starts() {
     let warned = connections(&core)
         .into_iter()
         .filter(|c| c.facts.crew_warning.is_some());
-    assert_eq!(warned.map(|c| c.title).collect::<Vec<_>>(), [gemini]);
+    let warned: Vec<_> = warned.map(|c| c.title).collect();
+    assert_eq!(warned, ["Claude Code", gemini]);
     assert_eq!(read(&core, StreamId::App), []);
 
     choose(&core, Provider::OpenCode, (false, None, false)).unwrap();
@@ -1013,6 +1018,19 @@ fn openforms_own_codex_is_offered_used_and_kept_while_it_runs() {
     assert!(error.message.contains("Codex is open"), "{error:?}");
     remove("opencode").unwrap();
     close(&core, &project);
+    // Signing in and a check run it without a session.
+    sign_in(&core, Provider::Codex).unwrap();
+    let begun = Instant::now();
+    while open_question(&core).is_none() {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let everything = ask(&core, Command::RemoveEverything);
+    for refused in [remove("codex"), everything] {
+        let error = refused.unwrap_err();
+        assert!(error.message.contains("Codex is open"), "{error:?}");
+    }
+    done(&core, Provider::Codex, Decision::Refuse);
     remove("codex").unwrap();
 }
 
@@ -1154,10 +1172,6 @@ fn a_choice_that_cannot_be_kept_changes_nothing() {
     let key = (true, Some(Pays::Key), false);
     let error = choose(&core, Provider::Gemini, key).unwrap_err();
     assert_eq!(error.code, ErrorCode::NotSupported);
-    // Its maker's terms do not clearly allow a plan.
-    let error = choose(&core, Provider::Claude, PLAN).unwrap_err();
-    assert_eq!(error.code, ErrorCode::NotSupported);
-    assert!(!connection(&core, Provider::Claude).facts.takes_plan);
     let error = choose(&core, Provider::OpenCode, PLAN).unwrap_err();
     assert_eq!(error.code, ErrorCode::Invalid);
     let file = bench.data().join("agents/choices.json");
@@ -2253,10 +2267,10 @@ fn offers_that_an_agent_looks_for_come_in_as_proposals() {
     let core = bench.core();
     let project = bench.project(&core);
     let list = BuyingList {
-        selling: None,
         format: BUYING_FORMAT,
         currency: "GBP".into(),
         country: None,
+        selling: None,
         units: 1,
         items: vec![BuyingItem {
             id: "screws".into(),
@@ -2593,6 +2607,8 @@ struct Odd {
     locked: AtomicBool,
     /// It keeps a key, and answers with an error.
     keeps_and_fails: AtomicBool,
+    /// The user closes its next question, and unlocks it at the one after.
+    closes_once: AtomicBool,
 }
 
 impl Odd {
@@ -2606,6 +2622,11 @@ impl Odd {
 
 impl Keychain for Odd {
     fn save(&self, name: &str, secret: &Secret) -> Result<(), KeychainError> {
+        if self.closes_once.swap(false, Ordering::Relaxed) {
+            return Err(KeychainError::NotAvailable(
+                "the question was closed".into(),
+            ));
+        }
         self.ask(|holds| holds.save(name, secret))??;
         if self.keeps_and_fails.load(Ordering::Relaxed) {
             self.locked.store(true, Ordering::Relaxed);
@@ -2633,9 +2654,14 @@ fn without_a_keychain_nothing_is_kept() {
     assert!(error.message.contains("there is none"), "{error:?}");
     assert_eq!(connection(&core, Provider::Claude).key_since, None);
     is_nowhere(&bench, &core, KEY);
-    // There is nothing to remove, so that works.
-    forget(&core, Provider::Claude).unwrap();
-    ask(&core, Command::RemoveEverything).unwrap();
+    // Most likely there is nothing to remove. It may only be down, so the user hears that
+    // nobody looked.
+    let error = forget(&core, Provider::Claude).unwrap_err();
+    assert!(error.message.contains("could not ask"), "{error:?}");
+    let Answer::Removed(Some(note)) = ask(&core, Command::RemoveEverything).unwrap() else {
+        panic!("the user was told nothing");
+    };
+    assert!(note.contains("could not ask"), "{note}");
 
     // The list says that there was one. Then it is not called removed.
     let list = bench.data().join("agents/keys.json");
@@ -2683,6 +2709,27 @@ fn a_key_is_removed_whatever_the_keychain_and_the_list_say() {
     forget(&core, Provider::Claude).unwrap();
     assert!(!there() && since().is_none());
 
+    // With an earlier key nothing is taken out, because the user may only have closed
+    // the question to unlock it.
+    keep(&core, Provider::Claude, "the-earlier-made-up-key").unwrap();
+    odd.closes_once.store(true, Ordering::Relaxed);
+    let error = keep(&core, Provider::Claude, KEY).unwrap_err();
+    assert!(error.message.contains("earlier key"), "{error:?}");
+    let kept = odd.holds.read("claude-key").unwrap().unwrap();
+    assert_eq!(kept.reveal(), "the-earlier-made-up-key");
+    assert!(since().is_some());
+
+    // What stands in the way of the list is named.
+    fs::remove_file(&list).unwrap();
+    fs::create_dir(&list).unwrap();
+    fs::write(list.join("mine"), "").unwrap();
+    let error = forget(&core, Provider::Claude).unwrap_err();
+    assert!(
+        !there() && error.next_step.contains("keys.json"),
+        "{error:?}"
+    );
+    fs::remove_dir_all(&list).unwrap();
+
     // The list is lost, or cannot be read.
     for harm in ["", "{ half"] {
         for everything in [false, true] {
@@ -2696,7 +2743,8 @@ fn a_key_is_removed_whatever_the_keychain_and_the_list_say() {
                 keep(&core, Provider::Claude, KEY).unwrap_err();
             }
             if everything {
-                ask(&core, Command::RemoveEverything).unwrap();
+                let answer = ask(&core, Command::RemoveEverything).unwrap();
+                assert!(matches!(answer, Answer::Removed(None)), "{answer:?}");
             } else {
                 forget(&core, Provider::Claude).unwrap();
             }
@@ -2775,4 +2823,228 @@ fn another_key_ends_what_used_the_old_one() {
     assert!(!running() && notes(&bench).is_empty());
     begin("c");
     question(&core, &project);
+}
+
+/// The user's own Claude Code, by way of two engines that openform brings.
+#[test]
+fn claude_code_starts_with_what_the_engine_manager_brings() {
+    let bench = Bench::new();
+    let fake = openform_fake_agent::build().unwrap();
+    let exe =
+        |folder: &Path, name: &str| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let core = bench.core();
+    let project = bench.project(&core);
+    let now = || connection(&core, Provider::Claude);
+    assert_eq!(now().state, ConnectionState::NotInstalled);
+
+    let own = exe(&bench.dir.path().join("bin"), "claude");
+    fs::copy(&fake, &own).unwrap();
+    let told = |name: &str| PathBuf::from(format!("{}.{name}", own.display()));
+    fs::write(told("version"), "2.1.355 (Claude Code)").unwrap();
+    let engines = bench.data().join("engines");
+    fs::create_dir_all(&engines).unwrap();
+    let says = now().says.unwrap();
+    assert_eq!(now().state, ConnectionState::NotInstalled);
+    assert!(
+        says.contains("Node") && says.contains("Connection to Claude Code"),
+        "{says}"
+    );
+    let node = exe(&engines, "node");
+    fs::copy(&fake, &node).unwrap();
+    let says = now().says.unwrap();
+    assert!(
+        !says.contains("Node") && says.contains("Connection to Claude Code"),
+        "{says}"
+    );
+    let script = engines.join("adapter").join(ADAPTER_SCRIPT);
+    fs::create_dir_all(script.parent().unwrap()).unwrap();
+    fs::write(&script, "").unwrap();
+    assert_eq!(now().state, ConnectionState::NotChecked);
+
+    // Who pays is the user's to say, and then it has to be so.
+    let error = start(&core, &project, "claude").unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotAllowed, "{error:?}");
+    choose(&core, Provider::Claude, (true, Some(Pays::Key), false)).unwrap();
+    let error = start(&core, &project, "claude").unwrap_err();
+    assert!(error.message.contains("openform has none"), "{error:?}");
+    keep(&core, Provider::Claude, KEY).unwrap();
+    let account = PathBuf::from(format!("{}.account", node.display()));
+    fs::write(&account, "key").unwrap();
+    // The adapter is told to use this one, and never one of its own.
+    let found = core.agents.installed(Provider::Claude).unwrap();
+    let clean = openform_processes::Environment::clean;
+    let real = fs::canonicalize(&own).unwrap();
+    // Windows writes it with more in front than programs understand.
+    let real = PathBuf::from(real.to_str().unwrap().trim_start_matches(r"\\?\"));
+    let told_to_use = |file: &Path| clean().with("CLAUDE_CODE_EXECUTABLE", file);
+    assert_eq!(found.environment, told_to_use(&real));
+    assert_eq!(found.speaks_for.as_ref(), Some(&real));
+    // An installer keeps the program elsewhere and turns the link with each update. What
+    // was looked at is what is used.
+    #[cfg(unix)]
+    {
+        let kept = real.with_file_name("kept-elsewhere");
+        fs::rename(&own, &kept).unwrap();
+        std::os::unix::fs::symlink(&kept, &own).unwrap();
+        let found = core.agents.installed(Provider::Claude).unwrap();
+        assert_eq!(found.environment, told_to_use(&kept));
+        assert_eq!(found.speaks_for, Some(kept.clone()));
+        fs::rename(&kept, &own).unwrap();
+    }
+
+    // A check needs the same files as a session.
+    check(&core, Provider::Claude, false).unwrap();
+    let begun = Instant::now();
+    while open_question(&core).is_none() {
+        assert!(begun.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let engine_id = "claude-adapter".into();
+    let error = ask(&core, Command::RemoveEngine { engine_id }).unwrap_err();
+    assert!(error.message.contains("Claude Code is open"), "{error:?}");
+    done(&core, Provider::Claude, Decision::Refuse);
+    assert_eq!(core.agents.need("claude-adapter"), None);
+
+    // What the adapter is made of can be changed while the user thinks.
+    start(&core, &project, "claude").unwrap();
+    let asked = question(&core, &project);
+    fs::write(&script, "changed").unwrap();
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    let why = until(&core, &project, |all| troubles(all).pop());
+    assert!(why.contains("changed after you allowed it"), "{why}");
+
+    fs::write(told("version"), "2.1.326 (Claude Code)").unwrap();
+    start(&core, &project, "claude").unwrap();
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    until(&core, &project, |all| {
+        troubles(all)
+            .into_iter()
+            .find(|why| why.contains("2.1.326"))
+    });
+    fs::write(told("version"), "2.1.355 (Claude Code)").unwrap();
+    let session = start(&core, &project, "claude").unwrap();
+    let asked = question(&core, &project);
+    let command = asked.details.command.clone().unwrap();
+    assert!(
+        command.contains("index.js") && command.contains("--version"),
+        "{command}"
+    );
+    allow_start(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:reply");
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+
+    // Its files stay for as long as it runs.
+    for command in [
+        Command::RemoveEngine {
+            engine_id: "node".into(),
+        },
+        Command::RemoveEngine {
+            engine_id: "claude-adapter".into(),
+        },
+        Command::RemoveEverything,
+    ] {
+        let error = ask(&core, command).unwrap_err();
+        assert!(error.message.contains("Claude Code is open"), "{error:?}");
+    }
+    let engine_id = "ripgrep".into();
+    ask(&core, Command::RemoveEngine { engine_id }).unwrap();
+    // Refused as a whole: the key is there still, and is nowhere else.
+    assert!(now().key_since.is_some());
+    is_nowhere(&bench, &core, KEY);
+    let told = format!("{:?}", of(&core, &project));
+    assert!(!told.contains(KEY), "{told}");
+    // A session ends with its key.
+    forget(&core, Provider::Claude).unwrap();
+    assert!(notes(&bench).is_empty());
+
+    // With the plan that the user is signed in with, and no key.
+    let choice = ConnectionChoice {
+        on: true,
+        pays: Some(Pays::Plan),
+        accepts_plan_risk: true,
+        crew_on_plan: false,
+    };
+    let provider = "claude".into();
+    ask(&core, Command::ChooseConnection { provider, choice }).unwrap();
+    fs::write(&account, "plan").unwrap();
+    let session = start(&core, &project, "claude").unwrap();
+    allow_start(&core, &project, 2);
+    prompt(&core, &project, &session, "fake:reply");
+    assert_eq!(end(&core, &project, 2).outcome, TurnOutcome::Completed);
+    // Whoever is signed out is told where to sign in.
+    core.end_session(&project, &session);
+    fs::write(&account, "nobody").unwrap();
+    start(&core, &project, "claude").unwrap();
+    let asked = question(&core, &project);
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    until(&core, &project, |all| {
+        let told = troubles(all);
+        let is_told = |t: &String| t.contains("claude auth login");
+        told.iter().any(is_told).then_some(())
+    });
+    // It is told before the program has ended, and that one still needs its files.
+    let limit = Instant::now() + Duration::from_secs(30);
+    while core.agents.need("node").is_some() && Instant::now() < limit {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    ask(&core, Command::RemoveEverything).unwrap();
+    fs::remove_file(&node).unwrap();
+    assert_eq!(now().state, ConnectionState::NotInstalled);
+}
+
+/// The page of its maker is not clear, so the user has to have read that.
+#[test]
+fn a_plan_with_a_warning_is_used_only_after_a_yes_to_it() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let file = bench.data().join("agents/choices.json");
+    let choose = |provider: Provider, pays, accepts_plan_risk| {
+        let choice = ConnectionChoice {
+            on: true,
+            pays: Some(pays),
+            accepts_plan_risk,
+            crew_on_plan: false,
+        };
+        let provider = provider.name().into();
+        ask(&core, Command::ChooseConnection { provider, choice })
+    };
+    let access = |crew| super::choices::access(&file, Provider::Claude, crew);
+    let accepted = |provider| connection(&core, provider).choice.accepts_plan_risk;
+
+    let error = choose(Provider::Claude, Pays::Plan, false).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotAllowed, "{error:?}");
+    assert!(error.message.contains("not certain"), "{error:?}");
+    choose(Provider::Claude, Pays::Plan, true).unwrap();
+    assert_eq!(access(false).unwrap(), Access::Account);
+    // That is not a yes to many agents at once.
+    access(true).unwrap_err();
+
+    // Nor does a yes to that outlast a time with a key.
+    let with_a_crew = |pays| {
+        let choice = ConnectionChoice {
+            on: true,
+            pays: Some(pays),
+            accepts_plan_risk: true,
+            crew_on_plan: true,
+        };
+        let provider = Provider::Claude.name().into();
+        ask(&core, Command::ChooseConnection { provider, choice }).unwrap();
+        connection(&core, Provider::Claude).choice.crew_on_plan
+    };
+    assert!(with_a_crew(Pays::Plan) && access(true).is_ok());
+    assert!(!with_a_crew(Pays::Key));
+
+    // With another choice the yes is gone, and so is one that nobody was asked for.
+    choose(Provider::Claude, Pays::Key, true).unwrap();
+    assert!(!accepted(Provider::Claude));
+    choose(Provider::Codex, Pays::Plan, true).unwrap();
+    assert!(!accepted(Provider::Codex));
+
+    // A plan that got into the file in another way does not count.
+    chosen(&file, &[(Provider::Claude, true, Some(Pays::Plan), true)]);
+    for crew in [false, true] {
+        let error = access(crew).unwrap_err();
+        assert!(error.message.contains("not certain"), "{error:?}");
+    }
 }

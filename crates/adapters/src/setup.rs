@@ -18,7 +18,7 @@ use openform_contracts::kinds::{
     TurnOutcome,
 };
 use openform_contracts::stream::PreviewOf;
-use openform_gate::{Gate, Wanted};
+use openform_gate::{NotAllowed, Permit};
 use openform_processes::{Launcher, Program};
 
 use crate::connection::{Connection, Record, Start};
@@ -251,20 +251,17 @@ impl Record for Seen {
     }
 }
 
-/// Asks a program for its version, as in `claude --version`. The adapter for Claude
-/// Code only tells its own. The user is asked before it runs.
-pub fn version_of(
-    gate: &Gate,
-    context: &Context,
+/// What a program says of its version, as in `claude --version`: "2.1.355 (Claude Code)". The adapter for
+/// Claude Code only tells its own. The user has allowed exactly this.
+pub(crate) fn version_of(
+    permit: &mut Permit,
     launcher: &Launcher,
     program: &Program,
-) -> Option<String> {
-    let wanted = Wanted::run("Ask a program for its version", program)
-        .because("To compare it with the version that openform was tested with.")
-        .with_these_contents();
-    let mut permit = gate.ask(context, wanted).ok()?;
-    let mut running = permit.start(launcher, program).ok()?;
-    let (stdout, stderr) = (running.stdout.take()?, running.stderr.take()?);
+) -> Result<String, NotAllowed> {
+    let mut running = permit.start(launcher, program)?;
+    let (Some(stdout), Some(stderr)) = (running.stdout.take(), running.stderr.take()) else {
+        return Ok(String::new());
+    };
     thread::spawn(move || io::copy(&mut { stderr }, &mut io::sink()));
     let read = thread::spawn(move || {
         let mut text = String::new();
@@ -272,17 +269,14 @@ pub fn version_of(
         text
     });
     running.close_input();
-    let until = Instant::now() + Duration::from_secs(20);
+    // Windows looks through a program of this size before its first start.
+    let until = Instant::now() + Duration::from_secs(60);
     while running.ended().is_none() && Instant::now() < until {
         thread::sleep(Duration::from_millis(20));
     }
     running.stop();
-    let text = read.join().ok()?;
-    // "2.1.355 (Claude Code)"
-    let first = text.split_whitespace().next()?;
-    first
-        .starts_with(|c: char| c.is_ascii_digit())
-        .then(|| first.to_owned())
+    let text = read.join().unwrap_or_default();
+    Ok(text)
 }
 
 /// Where the user's own Claude Code is. openform brings none. An app that was not
@@ -322,6 +316,8 @@ pub struct Facts {
     /// When a person or openform's makers last read the terms. None: never.
     pub terms_read: Option<&'static str>,
     pub on_by_default: bool,
+    /// What the user accepts who chooses their plan. None: nothing in particular.
+    pub plan_warning: Option<&'static str>,
     pub crew: Crew,
     /// How the user signs in. For Codex openform starts that, for the others they
     /// do it themselves.
@@ -346,23 +342,29 @@ impl Provider {
                 ],
                 terms_read: READ,
                 on_by_default: true,
+                plan_warning: None,
                 crew: Crew::Yes,
                 sign_in: "Codex opens your browser, where you sign in to ChatGPT. This also signs in your own Codex. If no browser opens, run `codex login` in a terminal. To use a key, run `codex login --with-api-key` there.",
                 sign_out: "openform uses the sign-in of your own Codex and keeps none. To sign out, run `codex logout`.",
             },
             Self::Claude => Facts {
-                needs: "Claude Code, installed by you, and an Anthropic API key. openform cannot use a Claude plan yet.",
-                costs: "Anthropic charges for each use of the key.",
-                data: "Anthropic gets your prompts and what the agent reads in the project. With a key, Anthropic does not train on it by default.",
+                needs: "Claude Code, installed by you, and an Anthropic API key or a Claude plan that includes Claude Code.",
+                costs: "With a key, Anthropic charges for each use. With your Claude plan, it counts towards the limits of the plan, and beyond them costs money if you allowed that at Anthropic.",
+                data: "Anthropic gets your prompts and what the agent reads in the project. With a key, Anthropic does not train on it by default. With a personal plan, your Claude privacy settings decide.",
                 links: &[
                     "https://code.claude.com/docs/en/legal-and-compliance",
                     "https://code.claude.com/docs/en/data-usage",
                 ],
-                terms_read: READ,
+                terms_read: Some("2026-12-28"),
                 on_by_default: true,
-                crew: Crew::Yes,
-                sign_in: "Make an API key in the Claude Console, at platform.claude.com, and add it here.",
-                sign_out: "Remove the key here. To end it for good, delete it in the Claude Console as well. The sign-in of your own Claude Code is not used, and stays.",
+                plan_warning: Some(
+                    "You may sign in to Claude Code with your own Claude plan. But for apps that are built like openform, Anthropic's page asks for an API key. So using your plan here is probably allowed, and that is not certain. The risk is to your Claude account. With a key there is no such doubt.",
+                ),
+                crew: Crew::KeyUnlessAgreed(
+                    "The limits of a Claude plan assume ordinary use by one person, says Anthropic. Several agents at once may be more than that, and the risk is to your Claude account.",
+                ),
+                sign_in: "For a key: make one in the Claude Console, at platform.claude.com, and add it here. For your plan: run `claude auth login` in a terminal and sign in on Anthropic's page. openform takes no part in that and never sees the sign-in.",
+                sign_out: "Remove a key here, and delete it in the Claude Console as well to end it for good. The sign-in to your plan belongs to your own Claude Code: to end it, run `claude auth logout`.",
             },
             Self::OpenCode => Facts {
                 needs: "Nothing for its free models. For others, an account or a key of the model's maker, set up in OpenCode.",
@@ -371,6 +373,7 @@ impl Provider {
                 links: &["https://opencode.ai/docs/zen/"],
                 terms_read: READ,
                 on_by_default: true,
+                plan_warning: None,
                 crew: Crew::Yes,
                 sign_in: "Its free models need none. For others, run `opencode auth login` in a terminal.",
                 sign_out: "openform uses the sign-ins of your own OpenCode and keeps none. To sign out, run `opencode auth logout`.",
@@ -387,6 +390,7 @@ impl Provider {
                 ],
                 terms_read: READ,
                 on_by_default: true,
+                plan_warning: None,
                 crew: Crew::KeyUnlessAgreed(
                     "Google's terms allow running Antigravity from another app, as read on 27 December 2026. Even so, a user has reported that Google banned them. The risk is to your Google account, although Google says that a ban only ends your use of Antigravity. An API key does not carry this risk.",
                 ),
@@ -400,6 +404,7 @@ impl Provider {
                 links: &["https://x.ai/legal"],
                 terms_read: None,
                 on_by_default: false,
+                plan_warning: None,
                 crew: Crew::Yes,
                 sign_in: "This version of openform cannot do that yet.",
                 sign_out: "This removes openform's own folder for Grok Build, with its sign-in. That of your own Grok Build stays.",

@@ -690,6 +690,41 @@ fn the_real_uno_compiler_installs_and_starts() {
     engines.remove(&engine).unwrap();
 }
 
+/// `crates/adapters/tests/programs.rs` tries the adapter with Claude Code, in the
+/// versions of this list.
+#[test]
+fn the_claude_adapter_is_the_one_that_is_tested() {
+    let list = include_str!("../../adapters/programs/package-lock.json");
+    let list: serde_json::Value = serde_json::from_str(list).unwrap();
+    for part in openform_engines::claude_adapter().parts {
+        let openform_engines::Keep::AllBut { into, .. } = &part.keep else {
+            panic!("only a part of {} is kept", part.name);
+        };
+        let tested = &list["packages"][into];
+        assert_eq!(tested["version"], *part.version, "{}", part.name);
+        assert_eq!(tested["resolved"], *part.url, "{}", part.name);
+    }
+}
+
+#[test]
+#[ignore = "downloads about 5 MB from npmjs.org"]
+fn the_real_claude_adapter_installs_without_a_claude_code() {
+    let engine = openform_engines::claude_adapter();
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, &engine).unwrap();
+    let modules = installed.folder.join("node_modules");
+    let script = "@agentclientprotocol/claude-agent-acp/dist/index.js";
+    assert!(modules.join(script).is_file());
+    // Only the five packages. A sixth would be a Claude Code of some hundred MB.
+    let inside = |folder: &str| std::fs::read_dir(modules.join(folder)).unwrap().count();
+    assert_eq!((inside(""), inside("@anthropic-ai")), (4, 1));
+    assert_eq!(inside("@agentclientprotocol"), 2);
+    // What the user is told before the download.
+    let real = engines.usage(&engine.id).unwrap();
+    assert!(real.abs_diff(engine.installed_bytes) < 200_000, "{real}");
+}
+
 /// Fetches an agent program, starts it, and compares what it takes on disk with what the
 /// user is told before the download. `beside` has to be there as well.
 fn the_real_program(engine: &Engine, program: &str, beside: &[&str]) {

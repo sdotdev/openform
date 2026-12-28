@@ -138,6 +138,10 @@ impl Setup {
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
             program: self.program.clone(),
+            speaks_for: (self.provider == Provider::Claude)
+                .then(claude)
+                .transpose()?,
+            loads: None,
             own: self.own.clone(),
             open: Open {
                 folder: self.work.to_str().ok_or("an odd folder")?.into(),
@@ -338,6 +342,14 @@ fn program(provider: Provider, programs: &Path) -> Any<(PathBuf, Vec<OsString>)>
     })
 }
 
+fn claude() -> Any<PathBuf> {
+    let own = openform_adapters::setup::installed_claude(
+        &env::var_os("PATH").unwrap_or_default(),
+        &env::home_dir().ok_or("there is no home folder")?,
+    );
+    Ok(own.ok_or("Claude Code is not installed")?)
+}
+
 fn environment(provider: Provider, access: Access, programs: &Path) -> Any<Environment> {
     let mut environment = Environment::clean();
     let key = match provider {
@@ -352,12 +364,7 @@ fn environment(provider: Provider, access: Access, programs: &Path) -> Any<Envir
         environment = environment.with(name, key);
     }
     if provider == Provider::Claude {
-        let own = openform_adapters::setup::installed_claude(
-            &env::var_os("PATH").unwrap_or_default(),
-            &env::home_dir().ok_or("there is no home folder")?,
-        );
-        let own = own.ok_or("Claude Code is not installed")?;
-        environment = environment.with("CLAUDE_CODE_EXECUTABLE", own);
+        environment = environment.with("CLAUDE_CODE_EXECUTABLE", claude()?);
     }
     if provider == Provider::OpenCode {
         let name = format!("rg{}", env::consts::EXE_SUFFIX);

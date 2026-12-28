@@ -578,6 +578,11 @@ fn work_that_was_not_taken_is_shown_before_the_copy_goes() {
     assert!(decide(&bench, "server/other", Wanted::Take, ChangedBy::User).is_err());
     decide(&bench, "server/.env", Wanted::Take, ChangedBy::User).unwrap();
     decide(&bench, "server/.env.local", Wanted::Leave, ChangedBy::User).unwrap();
+    // Nobody has seen the work with it yet, so what was said of the work before counts for
+    // nothing, also when it arrives before the work is prepared again.
+    let (crew, store, by) = (&bench.crew, &mut bench.project, ChangedBy::Openform);
+    let late = crew.checked(store, attempt, &build(), &fits.seen, true, &by, "", at(2));
+    assert!(matches!(late, Err(CrewError::OutOfDate)), "{late:?}");
     // It is part of the work now, so the check has to be done again.
     let fits = bench.fits(attempt);
     assert_eq!((fits.unmet.len(), fits.left_out.len()), (1, 0));
@@ -1258,4 +1263,127 @@ fn a_reviewer_gets_no_secret_and_is_told() {
     let given = bench.crew.to_check(attempt, &build(), &seen).unwrap();
     assert!(given.folder.join("config.yaml").is_file());
     assert!(given.left_out.is_empty());
+}
+
+fn shopping(units: u32, chosen: Option<&str>, offers: &[&str]) -> String {
+    let offers: Vec<_> = offers
+        .iter()
+        .map(|id| {
+            serde_json::json!({
+                "id": id, "shop": "A shop", "link": "https://shop.example/item",
+                "price": { "millionths": 2_000_000, "currency": "GBP" },
+                "pack": 1, "min_packs": 1, "price_steps": [], "tax": "included",
+                "seen": "2026-12-27", "brought_by": { "who": "user" },
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "format": 1, "currency": "GBP", "units": units,
+        "items": [{
+            "id": "motor", "name": "Motor", "each": 1,
+            "supply": { "by": "bought" }, "offers": offers, "chosen": chosen,
+        }],
+    })
+    .to_string()
+}
+
+/// What to buy is the user's choice, and an agent only proposes.
+#[test]
+fn an_agent_proposes_what_to_buy_and_chooses_nothing() {
+    let theirs = shopping(1, Some("m1"), &["m1"]);
+    let mut bench = Bench::with(|root| fs::write(root.join("buying.json"), &theirs).unwrap());
+    let run = bench.start();
+    let honest = bench.begin(&run, "a");
+    let greedy = bench.begin(&run, "b");
+    put(
+        &honest.folder,
+        "buying.json",
+        &shopping(1, Some("m1"), &["m1", "m2"]),
+    );
+    put(
+        &greedy.folder,
+        "buying.json",
+        &shopping(9, Some("m3"), &["m3"]),
+    );
+    let now = |bench: &Bench| -> serde_json::Value {
+        serde_json::from_str(&bench.read("buying.json")).unwrap()
+    };
+    let offers = |list: &serde_json::Value| -> Vec<(String, String)> {
+        let all = list["items"][0]["offers"].as_array().unwrap().iter();
+        let text = |v: &serde_json::Value| v.as_str().unwrap().to_owned();
+        all.map(|o| (text(&o["id"]), text(&o["brought_by"]["who"])))
+            .collect()
+    };
+    let pair = |id: &str, by: &str| (id.to_owned(), by.to_owned());
+
+    bench.finish(&honest);
+    assert_eq!(
+        offers(&now(&bench)),
+        [pair("m1", "user"), pair("m2", "outside")]
+    );
+
+    // It comes in beside that without a clash, and the user is told what does not.
+    bench.hand_in(&greedy);
+    let attempt = &greedy.attempt.id;
+    assert!(matches!(bench.merge(attempt), Outcome::NotYet(_)));
+    let left = LeftOut {
+        path: "buying.json".into(),
+        why: Why::Shopping,
+    };
+    let left = [left];
+    assert_eq!(bench.fits(attempt).left_out, left);
+    // The user changes their list meanwhile, so the work is joined with it once more.
+    let mut list = now(&bench);
+    list["units"] = 3.into();
+    fs::write(bench.root().join("buying.json"), list.to_string()).unwrap();
+    assert_eq!(bench.fits(attempt).left_out, left);
+    bench.leave_all(attempt);
+    assert_eq!(bench.merge(attempt), Outcome::Merged);
+    let list = now(&bench);
+    assert_eq!(
+        (&list["units"], &list["items"][0]["chosen"]),
+        (&3.into(), &"m1".into())
+    );
+    assert_eq!(
+        offers(&list),
+        [
+            pair("m1", "user"),
+            pair("m2", "outside"),
+            pair("m3", "outside")
+        ]
+    );
+}
+
+#[test]
+fn what_an_agent_cannot_buy_is_told_once() {
+    let theirs = shopping(1, None, &["m1"]);
+    let mut bench = Bench::with(|root| fs::write(root.join("buying.json"), theirs).unwrap());
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    let greedy = shopping(9, None, &["m1", "m2"]);
+    put(&begun.folder, "buying.json", &greedy);
+    bench.hand_in(&begun);
+    assert_eq!(bench.fits(&begun.attempt.id).left_out.len(), 1);
+    // The line that it found an offer for is gone, so there is one more thing to tell.
+    let mut list: serde_json::Value = serde_json::from_str(&bench.read("buying.json")).unwrap();
+    list["items"] = serde_json::json!([]);
+    fs::write(bench.root().join("buying.json"), list.to_string()).unwrap();
+    assert_eq!(bench.fits(&begun.attempt.id).left_out.len(), 1);
+    bench.leave_all(&begun.attempt.id);
+    assert_eq!(bench.merge(&begun.attempt.id), Outcome::Merged);
+    assert_eq!(bench.read("buying.json"), list.to_string());
+}
+
+#[test]
+fn a_shopping_list_in_another_spelling_does_not_come_in() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "Buying.JSON", &shopping(1, None, &["m1"]));
+    bench.hand_in(&begun);
+    let attempt = &begun.attempt.id;
+    assert_eq!(bench.fits(attempt).left_out[0].why, Why::Shopping);
+    bench.leave_all(attempt);
+    assert_eq!(bench.merge(attempt), Outcome::Merged);
+    assert!(!bench.root().join("Buying.JSON").exists());
 }
