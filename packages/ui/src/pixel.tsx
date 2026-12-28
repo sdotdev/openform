@@ -4,31 +4,19 @@
 import { type ComponentProps, useEffect, useRef } from "react";
 
 /**
- * Makes the light of a `pixel-rule` follow the mouse across, easing after it.
- * Put the ref on the element. It stays where it is with reduced motion.
+ * Makes the light of a `pixel-rule` follow the mouse across. Put the ref on the
+ * element. The CSS glides there, so nothing is drawn again on the way: a loop of
+ * frames here slowed the 3D view. The light stays put with reduced motion.
  */
 export function useGlow<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   useEffect(() => {
     const element = ref.current;
     if (!element || matchMedia?.("(prefers-reduced-motion: reduce)").matches !== false) return;
-    let x: number | undefined;
-    let to = 0;
-    let frame = 0;
-    const step = () => {
-      x = (x ?? element.clientWidth * 0.3) + (to - (x ?? element.clientWidth * 0.3)) * 0.12;
-      element.style.setProperty("--glow-x", `${x}px`);
-      frame = Math.abs(to - x) > 0.5 ? requestAnimationFrame(step) : 0;
-    };
-    const move = (event: PointerEvent) => {
-      to = event.clientX - element.getBoundingClientRect().left;
-      frame ||= requestAnimationFrame(step);
-    };
+    const move = (event: PointerEvent) =>
+      element.style.setProperty("--glow-x", `${Math.round(event.clientX - element.getBoundingClientRect().left)}px`);
     addEventListener("pointermove", move, { passive: true });
-    return () => {
-      removeEventListener("pointermove", move);
-      cancelAnimationFrame(frame);
-    };
+    return () => removeEventListener("pointermove", move);
   }, []);
   return ref;
 }
