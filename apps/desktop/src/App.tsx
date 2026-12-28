@@ -210,6 +210,7 @@ export function App({
         session={session}
         views={views}
         onSettings={openSettings}
+        onChat={closeSettings}
         onNew={() => void newProject()}
         onOpenFolder={() => void openFolder()}
         onOpenRecent={(folder) => void leaveProject().then((left) => (left ? session.open(folder) : undefined))}

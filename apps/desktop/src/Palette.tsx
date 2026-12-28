@@ -35,6 +35,7 @@ export function Palette({
   onNew,
   onOpenFolder,
   onOpenRecent,
+  onChat,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -45,6 +46,8 @@ export function Palette({
   onNew: () => void;
   onOpenFolder: () => void;
   onOpenRecent: (folder: string) => void;
+  /** Takes away what lies over the chat. */
+  onChat: () => void;
 }) {
   const { setTheme } = useTheme();
   const [words, setWords] = useState("");
@@ -103,7 +106,7 @@ export function Palette({
                     Weigh a part
                   </CommandItem>
                 )}
-                <CommandItem onSelect={() => run(() => {}, "panel-session")()}>Ask an agent</CommandItem>
+                <CommandItem onSelect={() => run(onChat, "panel-session")()}>Ask an agent</CommandItem>
               </CommandGroup>
               <CommandGroup heading="Show">
                 {PANELS.map((p) => (
@@ -158,7 +161,16 @@ export function Palette({
           {views && link.runs && asked && (
             // Always there once something is typed, and last, so that a command comes first.
             <CommandGroup forceMount heading="Chat">
-              <CommandItem forceMount value="ask-the-ai" onSelect={() => run(() => say(asked), "panel-session")()}>
+              <CommandItem
+                forceMount
+                value="ask-the-ai"
+                onSelect={() =>
+                  run(() => {
+                    onChat();
+                    say(asked);
+                  }, "panel-session")()
+                }
+              >
                 <span className="truncate">Ask the AI: {asked}</span>
               </CommandItem>
             </CommandGroup>

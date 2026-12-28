@@ -124,11 +124,14 @@ test("while the core starts no agent, the chat says so and sends nothing", async
 
 test("words in the command menu that are no command wait in the chat's box, unsent", async ({ page }) => {
   await open(page);
+  // From the settings too, which lie over the chat.
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("make the arm longer");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/commands-ask.png` });
   await page.keyboard.press("Enter");
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("make the arm longer");
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
   expect(await sent(page, "prompt")).toEqual([]);
 });
 
