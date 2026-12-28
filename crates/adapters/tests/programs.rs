@@ -1748,6 +1748,7 @@ fn openforms_tools_answer_in_every_program() {
         let step = match provider {
             Provider::Codex => json!({ "use": ["wiring", {}, "mcp__openform_app"] }),
             Provider::Claude => json!({ "use": ["mcp__openform_app__wiring", {}] }),
+            Provider::Gemini | Provider::Grok => through(provider, &place.tool_server(), "wiring"),
             _ => json!({ "use": ["openform_app_wiring", {}] }),
         };
         let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
@@ -1763,6 +1764,35 @@ fn openforms_tools_answer_in_every_program() {
         );
         assert!(
             place.model_was_told("answered by the window of the test"),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
+
+        // What `show` is asked reaches the screen, however the program hands it on.
+        let view = json!({ "view": "model" });
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["show", view, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__show", view] }),
+            Provider::Gemini | Provider::Grok => {
+                let mut step = through(provider, &place.tool_server(), "show");
+                let inner = match provider {
+                    Provider::Gemini => "Arguments",
+                    _ => "tool_input",
+                };
+                step["use"][1][inner] = view;
+                step
+            }
+            _ => json!({ "use": ["openform_app_show", view] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert!(
+            place
+                .desk
+                .bodies()
+                .iter()
+                .any(|body| matches!(body, Body::ToolEnded(ended) if ended.show.is_some())),
             "{}: {}",
             place.name(),
             place.desk.timeline(),
@@ -1860,7 +1890,7 @@ fn only_openforms_own_tools_run_unasked_through_a_programs_one_tool() {
                 "{provider:?} {server} {tool}: {told}"
             );
             // Only openform's own server answers like this.
-            let answered = place.model_was_told("There are: start, records, review.");
+            let answered = place.model_was_told("There is no such skill.");
             assert!(answered, "{provider:?}: {told}");
         }
         assert!(!mark.exists(), "{}", place.name());
