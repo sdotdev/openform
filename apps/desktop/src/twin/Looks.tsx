@@ -27,14 +27,14 @@ const mm = (length: number) => `${Number(length.toFixed(1))} mm`;
 export const cutText = ({ across, at_mm, of_mm }: CutAt) =>
   `Cut open at ${mm(at_mm)} of ${mm(of_mm)} across ${ACROSS[across]}.`;
 
-/** The button for a cut. "Explode" stands on the picture itself. Only one way at a time, because a cut is
+/** The button for a cut. "Explode" stands beside it. Only one way at a time, because a cut is
  * measured on the product as designed. */
 export function Ways({ looking, change }: { looking: Looking; change: (next: Looking) => void }) {
   const button = (way: "section", name: string) => (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
-      className={PRESSED}
+      className="rounded-full aria-pressed:bg-muted"
       aria-pressed={looking.way === way}
       onClick={() => change({ ...looking, way: looking.way === way ? "whole" : way })}
     >
