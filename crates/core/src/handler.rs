@@ -20,7 +20,9 @@ use openform_contracts::id::{AgentId, CommandId, ProjectId, RunId, SessionId, Tu
 use openform_contracts::kinds::{
     Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
 };
-use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
+use openform_contracts::project::{
+    Access, Notice, OpenedProject, PROJECT_SCHEMA_VERSION, ReadOnlyReason,
+};
 use openform_contracts::record::RecordChange;
 use openform_contracts::run::RunNow;
 use openform_contracts::stream::Batch;
@@ -297,7 +299,34 @@ impl Core {
     ///
     /// Listen before reading events. Then nothing can be missed in between.
     pub fn listen(&self, listener: impl Fn(Batch) + Send + Sync + 'static) {
-        self.histories.listen(Arc::new(listener));
+        self.listen_as("main", listener);
+    }
+
+    /// The same for one window among several, by its name. A new listener takes the
+    /// place of the old one of that name only.
+    pub fn listen_as(&self, name: &str, listener: impl Fn(Batch) + Send + Sync + 'static) {
+        self.histories.listen(name, Arc::new(listener));
+    }
+
+    /// The window of that name is gone.
+    pub fn unlisten(&self, name: &str) {
+        self.histories.unlisten(name);
+    }
+
+    /// An open project as it is now, for a window that only looks. It is marked as
+    /// read only, and what the user has not been told yet stays for the main window.
+    pub fn look(&self, id: &ProjectId) -> Result<OpenedProject, CommandError> {
+        let mut found = None;
+        self.with(id, |store| {
+            store.refresh()?;
+            let mut view = store.view(vec![]);
+            view.access = Access::ReadOnly {
+                why: ReadOnlyReason::OpenElsewhere,
+            };
+            found = Some(view);
+            Ok(Answer::Done)
+        })?;
+        found.ok_or_else(not_open)
     }
 
     /// The one gate for everything that openform does to the computer. A question
@@ -1768,7 +1797,6 @@ mod tests {
     use super::*;
     use crate::folder::tests::{copy, fixture};
     use openform_contracts::command::Reply;
-    use openform_contracts::project::OpenedProject;
     use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
     use std::fs;
     use tempfile::TempDir;

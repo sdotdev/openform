@@ -596,6 +596,11 @@ impl ProjectStore {
         }
     }
 
+    /// Reads what others changed in the folder. What is to be told of it waits.
+    pub fn refresh(&mut self) -> Result<(), ProjectError> {
+        self.catch_up(false).map(drop)
+    }
+
     /// The weight of the whole, as the folder is now.
     pub fn weigh(&mut self) -> Result<MassReport, ProjectError> {
         self.catch_up(false)?;
