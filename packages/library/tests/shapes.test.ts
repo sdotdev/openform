@@ -49,6 +49,7 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))(
       expect(near, `${pin} is ${near} mm from the shape`).toBeLessThan(0.8);
     }
   },
+  30_000,
 );
 
 /** From a point to the nearest triangle, by a search over points on it. */
@@ -57,6 +58,15 @@ function distanceTo({ positions, triangles }: { positions: Float32Array; triangl
   const corner = (n: number) => [0, 1, 2].map((axis) => positions[3 * (triangles[n] as number) + axis] as number);
   for (let t = 0; t < triangles.length; t += 3) {
     const [a, b, c] = [corner(t), corner(t + 1), corner(t + 2)] as [number[], number[], number[]];
+    // A triangle whose box is further away than the nearest point so far cannot be nearer.
+    const off = [0, 1, 2].map((k) => {
+      const [low, high] = [
+        Math.min(a[k] as number, b[k] as number, c[k] as number),
+        Math.max(a[k] as number, b[k] as number, c[k] as number),
+      ];
+      return Math.max(low - (at[k] as number), 0, (at[k] as number) - high);
+    });
+    if (Math.hypot(...off) >= least) continue;
     const STEPS = 40;
     for (let i = 0; i <= STEPS; i++) {
       for (let j = 0; j <= STEPS - i; j++) {

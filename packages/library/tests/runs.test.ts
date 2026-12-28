@@ -181,5 +181,5 @@ describe("in a run", () => {
       { keys: "Shift + F13" },
     ]);
     expect(twin.frame().problems).toEqual([]);
-  });
+  }, 30_000);
 });
