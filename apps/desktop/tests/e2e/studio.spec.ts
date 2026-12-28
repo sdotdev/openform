@@ -600,3 +600,31 @@ test("without an exact shape, or in a project that is only read, no file is offe
   await expect(files(page)).toContainText("This project is open for reading only, so no file can be written.");
   await expect(files(page).getByRole("button", { name: "Write the file" })).toHaveCount(0);
 });
+
+test("a part can be written to a file without a 3D view, and before it has a place", async ({ page }) => {
+  const writes = async () => {
+    await page.getByRole("button", { name: "Export" }).click();
+    await files(page).getByLabel("What").selectOption({ label: "Plate" });
+    await files(page).getByRole("button", { name: "Write the file" }).click();
+    await expect(files(page)).toContainText("exports/Plate.step was written. Read back, it measures 60 × 40 × 5 mm.", {
+      timeout: 30_000,
+    });
+  };
+  await plates(page, { unplaced: true });
+  await tab(page, "Model");
+  await expect(page.locator("#panel-view3d")).toContainText("Nothing to draw");
+  await expect(page.getByRole("button", { name: "Check fit" })).toHaveCount(0);
+  await writes();
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/export-unplaced.png` });
+
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await plates(page);
+  await tab(page, "Model");
+  await expect(page.locator("#panel-view3d")).toContainText("This computer cannot draw the 3D view.");
+  await expect(page.getByRole("button", { name: "Show all" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check fit" })).toBeVisible();
+  await writes();
+});

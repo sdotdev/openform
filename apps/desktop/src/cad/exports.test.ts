@@ -55,8 +55,10 @@ test("a part's file follows its shape, and the product's follows every place too
   expect(exportSources(project, two, "stl")).toEqual([]);
   const all = exportSources(project, undefined, "stl");
   expect(all.filter((s) => s.from === "record")).toHaveLength(project.instances.length);
-  // Only a GLB file is turned to stand upright.
-  expect(exportSources(project, undefined, "glb")).toHaveLength(all.length + 1);
+  // Only a GLB file is turned to stand upright, and one part in it is too.
+  const up = { from: "record", target: { record: "up" }, fields: [] };
+  expect(exportSources(project, undefined, "glb")).toEqual([...all, up]);
+  expect(exportSources(project, one, "glb")).toEqual([{ from: "artifact", artifact_id: "source" }, up]);
   expect(sourcesNow(project, project.artifacts[2] as Artifact)).toEqual(all);
   expect(sourcesNow(project, project.artifacts[1] as Artifact)).toEqual(exportSources(project, one, "stl"));
 });

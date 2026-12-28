@@ -46,9 +46,11 @@ export function exportPath(project: Project, name: string, format: Format): stri
 
 /** All that would change the file, but for names and colours. */
 export function exportSources(project: Project, partId: string | undefined, format: Format): SourceRef[] {
-  if (partId === undefined) return [...fitSources(project), ...(format === "glb" ? [record({ record: "up" })] : [])];
+  // Only a GLB file is turned to stand upright, also when one part is in it.
+  const up = format === "glb" ? [record({ record: "up" })] : [];
+  if (partId === undefined) return [...fitSources(project), ...up];
   const exact = exactOf(project, partId);
-  return exact ? [{ from: "artifact", artifact_id: exact.artifact.id }] : [];
+  return exact ? [{ from: "artifact", artifact_id: exact.artifact.id }, ...up] : [];
 }
 
 /** The same, for a file that was written before. */

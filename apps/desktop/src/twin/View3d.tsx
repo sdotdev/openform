@@ -2,6 +2,8 @@ import type { Project } from "@openform/contracts";
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { exportsOf } from "../cad/exports";
+import { exactOf } from "../cad/fit";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
@@ -201,6 +203,9 @@ export function View3d() {
   const unsure = new Set(state.frame?.contact_unsure);
   const drawn = project.instances.filter((i) => shaped(i.part_id) && i.place.state === "known").length;
 
+  // A part can be written to a file before it has a place, and files that were written can be looked up.
+  const filed = exportsOf(project).length > 0 || project.parts.some((p) => exactOf(project, p.id));
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -289,19 +294,32 @@ export function View3d() {
         {/* Changes one pixel while parts move, so that macOS keeps full speed (decision 0001). */}
         <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-px" />
       </div>
-      {!failed && drawn > 0 && (
-        <fieldset className="flex flex-wrap items-center gap-1">
-          <legend className="sr-only">Move the 3D view</legend>
-          {MOVES.map(([name, key, Icon]) => (
-            <Button key={key} variant="ghost" size="icon-sm" aria-label={name} title={name} onClick={() => press(key)}>
-              <Icon aria-hidden />
+      <div className="flex flex-wrap items-center gap-1">
+        {!failed && drawn > 0 && (
+          <fieldset className="flex flex-wrap items-center gap-1">
+            <legend className="sr-only">Move the 3D view</legend>
+            {MOVES.map(([name, key, Icon]) => (
+              <Button
+                key={key}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={name}
+                title={name}
+                onClick={() => press(key)}
+              >
+                <Icon aria-hidden />
+              </Button>
+            ))}
+            <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
+              Show all
             </Button>
-          ))}
-          <Button variant="outline" size="sm" className="ml-1" onClick={() => view?.fit()}>
-            Show all
-          </Button>
-          <Ways looking={looking} change={look} />
-          {(["Check fit", "Export"] as const).map((name) => (
+            <Ways looking={looking} change={look} />
+          </fieldset>
+        )}
+        {/* These work with the shapes themselves, so they need no picture. */}
+        {(["Check fit", "Export"] as const)
+          .filter((name) => drawn > 0 || (name === "Export" && filed))
+          .map((name) => (
             <Button
               key={name}
               variant="outline"
@@ -315,8 +333,7 @@ export function View3d() {
               {name}
             </Button>
           ))}
-        </fieldset>
-      )}
+      </div>
       {!failed && drawn > 0 && <LookSettings looking={looking} change={look} cut={cut} running={moved} />}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
       <ul aria-label="Pieces" className="max-h-[5lh] shrink-0 overflow-auto" tabIndex={0}>
