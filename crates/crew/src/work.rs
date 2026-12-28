@@ -934,7 +934,7 @@ impl Crew {
     ///
     /// Whatever is in the way has to be known before the first file is placed.
     fn check_places(&self, today: &Tree, work: &Tree) -> Result<(), CrewError> {
-        for path in work.keys() {
+        for (path, entry) in work {
             if today.contains_key(path) || is_record_file(path.as_str()) {
                 continue;
             }
@@ -950,6 +950,13 @@ impl Crew {
             // is a conflict like any other.
             let name = path.folded();
             if today.keys().any(|p| p.folded() == name) {
+                continue;
+            }
+            // openform's copy of a file of a result is named after what is in it, so an
+            // agent can make the same one without having seen it.
+            if copies::is_copy(path.as_str()).is_some()
+                && matches!(self.there(path)?, There::File(found) if found == *entry)
+            {
                 continue;
             }
             let at = disk::locate(&self.root, path.as_str());

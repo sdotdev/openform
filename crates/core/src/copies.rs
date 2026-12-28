@@ -21,7 +21,12 @@ pub const COPIES: &str = "artifacts/files";
 pub fn is_copy(path: &str) -> Option<&str> {
     let (folder, sha256) = path.rsplit_once('/')?;
     let is_sum = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit());
-    (is_sum && folder.eq_ignore_ascii_case(COPIES)).then_some(sha256)
+    // Every spelling that a system takes for that folder.
+    let is_there = || {
+        let folder = folder.parse::<ProjectPath>();
+        folder.is_ok_and(|folder| folder.folded() == COPIES)
+    };
+    (is_sum && is_there()).then_some(sha256)
 }
 
 /// Whether a path is the place of the record of a result, or of an older version of one.
@@ -161,5 +166,32 @@ impl Names {
             return copy(Why::Unsure);
         }
         Ok(left_out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_is_known_in_every_spelling_of_its_folder() {
+        let sum = "aB".repeat(32);
+        for folder in [
+            "artifacts/files",
+            "Artifacts/FILES",
+            "artifact\u{17F}/\u{FB01}les",
+        ] {
+            assert_eq!(is_copy(&format!("{folder}/{sum}")), Some(&*sum), "{folder}");
+        }
+        for path in [
+            format!("artifacts/file/{sum}"),
+            format!("artifacts/files/deep/{sum}"),
+            format!("my/artifacts/files/{sum}"),
+            format!("artifacts/files/{sum}a"),
+            format!("artifacts/files/{}", "ag".repeat(32)),
+            sum,
+        ] {
+            assert_eq!(is_copy(&path), None, "{path}");
+        }
     }
 }

@@ -34,6 +34,7 @@ The plan says: "With one press a project is kept in Git, and its versions are co
 - Two people's work is not merged. Another program does that.
 - Going back to a commit is for another program too, until "Open an earlier state as a new project" is built.
 - A copy that has the same `.git` counts as the project itself once the first folder is gone.
+- **OpenCode asks before it reads one of openform's copies of a result's file, but not before a search shows lines of one.** Its rule for searching sees only the words that are searched for, not the files. The same is so for `.env`. In an agent's own copy of the project neither file is there.
 - An agent that commits by itself, or writes in `.git/info/exclude`, can still let in what was ignored. Nothing is sent anywhere.
 - On Windows a file that changed, with its old size and date put back, is not seen.
 - Names that differ only in capitals are one file on Windows and macOS. A renamed file is followed there.
