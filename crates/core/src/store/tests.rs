@@ -2466,6 +2466,7 @@ pub fn fixture_project() -> Project {
 
 fn a_list(units: u32) -> openform_contracts::buying::BuyingList {
     openform_contracts::buying::BuyingList {
+        selling: None,
         format: 1,
         currency: "GBP".into(),
         country: None,

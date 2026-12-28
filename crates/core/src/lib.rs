@@ -19,6 +19,7 @@ mod older;
 mod recorder;
 mod registry;
 mod rules;
+mod selling;
 mod store;
 pub mod units;
 mod upgrade;

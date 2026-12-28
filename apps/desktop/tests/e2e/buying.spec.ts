@@ -262,3 +262,47 @@ test("what an agent may have written is a proposal, and what was put back is sai
   await page.getByRole("button", { name: "Take this one" }).click();
   await expect.poll(async () => (await saved(page))?.list?.items[0]?.chosen).toBe("o");
 });
+
+test("costs of making to sell are typed, saved and shown as at least", async ({ page }) => {
+  const selling: Buying = structuredClone(buying);
+  if (selling.list) selling.list.selling = { batches: [100], costs: [] };
+  // The core does the sum. This is one that the test gives.
+  selling.batches = [
+    {
+      units: 100,
+      lines: [],
+      totals: [
+        {
+          batch: { millionths: 140_000_000, currency: "GBP" },
+          each: 1_400_000,
+          unused: 0,
+          once: 500_000_000,
+          once_each: 5_000_000,
+          delivery_unknown: [],
+          tax_on_top: false,
+          tax_unknown: false,
+        },
+      ],
+      unpriced: 1,
+      old: 2,
+      missing: ["testing", "duty"],
+      scrap_unknown: true,
+      at_least: true,
+    },
+  ];
+  await open(page, { buying: selling });
+  await page.getByText("Make it to sell").click();
+  const batch = page.getByRole("listitem", { name: "100 to sell" });
+  await expect(batch).toContainText("At least £140.00");
+  await expect(batch).toContainText("Not in it, because nobody has said: testing, duty.");
+  await expect(batch).toContainText("2 prices in it were seen more than 30 days ago");
+  const form = page.getByRole("form", { name: "Add a cost" });
+  await form.getByLabel("Amount").fill("0.40");
+  await form.getByRole("button", { name: "Add the cost" }).click();
+  await expect
+    .poll(async () => (await saved(page))?.list?.selling?.costs[0]?.how)
+    .toEqual({ how: "each", amount: { millionths: 400_000, currency: "GBP" } });
+  await expect(page.getByRole("list", { name: "Costs" })).toContainText("Assembly: £0.40 for each one");
+  const found = await new AxeBuilder({ page }).include("#panel-buy").analyze();
+  expect(found.violations).toEqual([]);
+});

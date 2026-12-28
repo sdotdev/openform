@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
 use openform_contracts::buying::{
-    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Cheaper, LineCost, Offer, Supply, Tally,
-    TallyLine, Tax, Total,
+    BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Cheaper, LineCost, Offer, Selling,
+    SellingHow, Supply, Tally, TallyLine, Tax, Total,
 };
 use openform_contracts::project::{Part, Project};
 use openform_contracts::run::Money;
@@ -15,7 +15,7 @@ use crate::mass;
 /// A price seen longer ago than this is shown as old.
 pub const OLD_AFTER_DAYS: i64 = 30;
 /// The largest number that the screen holds exactly.
-const LARGEST: u128 = (1 << 53) - 1;
+pub(crate) const LARGEST: u128 = (1 << 53) - 1;
 const MOST_PRICE: u64 = 1_000_000_000_000_000;
 const MOST_COUNT: u32 = 1_000_000;
 
@@ -27,6 +27,9 @@ pub fn check(list: &BuyingList) -> Result<(), String> {
     currency(&list.currency)?;
     country(list.country.as_deref())?;
     count("units", list.units)?;
+    if let Some(selling) = &list.selling {
+        check_selling(selling)?;
+    }
     if list.items.len() > 1000 {
         return Err("has more than 1000 items".into());
     }
@@ -66,6 +69,66 @@ pub fn check(list: &BuyingList) -> Result<(), String> {
     Ok(())
 }
 
+fn check_selling(selling: &Selling) -> Result<(), String> {
+    if selling.batches.is_empty() || selling.batches.len() > 6 {
+        return Err("needs from 1 to 6 batch sizes".into());
+    }
+    let mut sizes = BTreeSet::new();
+    for &units in &selling.batches {
+        count("batch", units)?;
+        if !sizes.insert(units) {
+            return Err(format!("has the batch of {units} twice"));
+        }
+    }
+    if selling.scrap_percent.is_some_and(|p| p > 99) {
+        return Err("has more than 99 pieces spoilt in a hundred".into());
+    }
+    if selling.costs.len() > 100 {
+        return Err("has more than 100 costs".into());
+    }
+    let mut ids = BTreeSet::new();
+    for cost in &selling.costs {
+        text("a cost's id", &cost.id, 64)?;
+        if !ids.insert(&cost.id) {
+            return Err(format!("has two costs with the id {}", cost.id));
+        }
+        let money = match &cost.how {
+            SellingHow::Nothing => None,
+            SellingHow::Each { amount } => Some(amount),
+            SellingHow::Time { seconds, per_hour } => {
+                count("seconds", *seconds)?;
+                Some(per_hour)
+            }
+            SellingHow::Batch { units, total } => {
+                count("units", *units)?;
+                Some(total)
+            }
+            SellingHow::Once { total } => Some(total),
+        };
+        if let Some(money) = money {
+            amount(money.millionths)?;
+            currency(&money.currency)?;
+        }
+        if let Some(note) = &cost.note {
+            text("a note", note, 300)?;
+        }
+        if cost.link.as_deref().is_some_and(|link| !plain_https(link)) {
+            return Err("has a link for a cost that is not a plain https one".into());
+        }
+    }
+    Ok(())
+}
+
+/// Nothing before the host that could pass for it, and nothing that hides.
+fn plain_https(link: &str) -> bool {
+    let host = link
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?', '#']).next());
+    link.len() <= 2000
+        && link.chars().all(|c| c.is_ascii_graphic() && c != '\\')
+        && host.is_some_and(|host| !host.is_empty() && !host.contains('@'))
+}
+
 pub(crate) fn check_offer(offer: &Offer) -> Result<(), String> {
     text("an offer's id", &offer.id, 64)?;
     text("a shop", &offer.shop, 100)?;
@@ -94,18 +157,7 @@ pub(crate) fn check_offer(offer: &Offer) -> Result<(), String> {
     if let BroughtBy::Agent { name } = &offer.brought_by {
         text("an agent's name", name, 100)?;
     }
-    // Nothing before the host that could pass for it, and nothing that hides.
-    let host = offer
-        .link
-        .strip_prefix("https://")
-        .and_then(|rest| rest.split(['/', '?', '#']).next());
-    let plain = offer.link.len() <= 2000
-        && offer
-            .link
-            .chars()
-            .all(|c| c.is_ascii_graphic() && c != '\\')
-        && host.is_some_and(|host| !host.is_empty() && !host.contains('@'));
-    if !plain {
+    if !plain_https(&offer.link) {
         return Err(format!(
             "has a link for {} that is not a plain https one",
             offer.shop
@@ -188,6 +240,7 @@ struct Line<'a> {
 pub fn judged(before: Option<&BuyingList>, written: &BuyingList) -> (BuyingList, bool) {
     let none = BuyingList {
         items: vec![],
+        selling: None,
         ..written.clone()
     };
     let before = before.unwrap_or(&none);
@@ -273,9 +326,9 @@ fn said(list: &BuyingList, like: Option<&BuyingList>) -> BuyingList {
 }
 
 #[derive(Clone, Copy)]
-struct Wanted<'a> {
-    currency: &'a str,
-    country: Option<&'a str>,
+pub(crate) struct Wanted<'a> {
+    pub(crate) currency: &'a str,
+    pub(crate) country: Option<&'a str>,
 }
 
 impl Wanted<'_> {
@@ -287,7 +340,7 @@ impl Wanted<'_> {
 
 /// Offers that may be picked without asking: the user's own, for the very thing,
 /// in the user's currency and not for another country.
-fn open<'a>(item: &'a BuyingItem, wanted: Wanted<'_>) -> Vec<&'a Offer> {
+pub(crate) fn open<'a>(item: &'a BuyingItem, wanted: Wanted<'_>) -> Vec<&'a Offer> {
     item.offers
         .iter()
         .filter(|o| o.brought_by == BroughtBy::User && o.differs.is_none())
@@ -296,7 +349,7 @@ fn open<'a>(item: &'a BuyingItem, wanted: Wanted<'_>) -> Vec<&'a Offer> {
 }
 
 /// Why a bought line has no offer that counts.
-fn why_none(item: Option<&BuyingItem>, wanted: Wanted<'_>) -> &'static str {
+pub(crate) fn why_none(item: Option<&BuyingItem>, wanted: Wanted<'_>) -> &'static str {
     let own: Vec<&Offer> = item
         .iter()
         .flat_map(|i| &i.offers)
@@ -317,7 +370,7 @@ fn why_none(item: Option<&BuyingItem>, wanted: Wanted<'_>) -> &'static str {
 }
 
 /// One shop, however it was typed.
-fn shop(offer: &Offer) -> String {
+pub(crate) fn shop(offer: &Offer) -> String {
     offer.shop.trim().to_lowercase()
 }
 
@@ -398,6 +451,22 @@ fn cheaper(line: &Line<'_>, wanted: Wanted<'_>) -> Option<Cheaper> {
             currency: taken.price.currency.clone(),
         },
     })
+}
+
+/// What the filament for so many pieces of a part comes to, rounded up.
+pub(crate) fn printed(
+    project: &Project,
+    part: &Part,
+    needed: u64,
+    per_kg: &Money,
+) -> Result<u64, String> {
+    let mass = mass::of_part(project, part)?;
+    let cost = (mass.kg * needed as f64 * per_kg.millionths as f64).ceil();
+    if cost >= 0.0 && cost <= LARGEST as f64 {
+        Ok(cost as u64)
+    } else {
+        Err("It comes to more than can be added up.".into())
+    }
 }
 
 pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally {
@@ -518,22 +587,16 @@ pub fn tally(project: &Project, list: Option<&BuyingList>, today: Date) -> Tally
                     _,
                 ) => match line.part {
                     None => unknown("It is not a part of the project, so its mass is not known."),
-                    Some(part) => match mass::of_part(project, part) {
+                    Some(part) => match printed(project, part, line.needed, per_kg) {
                         Err(why) => LineCost::Unknown { reason: why },
-                        Ok(mass) => {
-                            let cost =
-                                (mass.kg * line.needed as f64 * per_kg.millionths as f64).ceil();
-                            if cost >= 0.0 && cost <= LARGEST as f64 {
-                                let sum = sums.entry(per_kg.currency.clone()).or_default();
-                                sum.lines += cost as u128;
-                                LineCost::Printed {
-                                    cost: Money {
-                                        millionths: cost as u64,
-                                        currency: per_kg.currency.clone(),
-                                    },
-                                }
-                            } else {
-                                unknown("It comes to more than can be added up.")
+                        Ok(cost) => {
+                            sums.entry(per_kg.currency.clone()).or_default().lines +=
+                                u128::from(cost);
+                            LineCost::Printed {
+                                cost: Money {
+                                    millionths: cost,
+                                    currency: per_kg.currency.clone(),
+                                },
                             }
                         }
                     },

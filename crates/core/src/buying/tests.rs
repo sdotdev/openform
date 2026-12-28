@@ -51,6 +51,7 @@ fn item(id: &str, each: u32, offers: Vec<Offer>) -> BuyingItem {
 
 fn list(items: Vec<BuyingItem>) -> BuyingList {
     BuyingList {
+        selling: None,
         format: BUYING_FORMAT,
         currency: "GBP".into(),
         country: None,

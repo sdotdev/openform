@@ -360,6 +360,10 @@ list?: BuyingList,
  */
 revision?: Revision, tally: Tally, 
 /**
+ * One for each batch size of `selling`.
+ */
+batches?: Array<SellingBatch>, 
+/**
  * What the user should be told. Each thing is given once.
  */
 notices?: Array<Notice>, };
@@ -390,7 +394,11 @@ country?: string,
 /**
  * How many products are to be made.
  */
-units: number, items: Array<BuyingItem>, };
+units: number, items: Array<BuyingItem>, 
+/**
+ * Making it to sell. Absent until the user asks what that costs.
+ */
+selling?: Selling, };
 
 export type Cause = { "cause": "changed", source: SourceRef, } | { "cause": "gone", source: SourceRef, } | { "cause": "unreadable", source: SourceRef, why: string, } | { "cause": "behind", artifact_id: ArtifactId, first: SourceRef, };
 
@@ -1593,6 +1601,87 @@ export type RunState = "going" | "paused" | "stopping" | "ended";
  * The version that was saved, or the one that was the same already.
  */
 export type SavedResult = { result: ArtifactRef, changed: Changed, };
+
+/**
+ * What the user says about making many to sell. openform estimates none of it.
+ */
+export type Selling = { 
+/**
+ * How many to make at a time, each shown beside the others.
+ */
+batches: Array<number>, 
+/**
+ * Pieces that are spoilt, in a hundred, 99 at most. Absent when not known.
+ */
+scrap_percent?: number, costs: Array<SellingCost>, };
+
+/**
+ * What a batch of one size comes to.
+ */
+export type SellingBatch = { units: number, 
+/**
+ * The parts of it, with spoilt pieces in the number needed.
+ */
+lines: Array<TallyLine>, 
+/**
+ * One for each currency. They are never added together.
+ */
+totals: Array<SellingTotal>, 
+/**
+ * Lines with no price.
+ */
+unpriced: number, 
+/**
+ * Prices counted in it that were seen too long ago to rely on.
+ */
+old: number, 
+/**
+ * Kinds of cost that nobody has said anything about, for this size.
+ */
+missing: Array<SellingCostKind>, scrap_unknown: boolean, 
+/**
+ * What will be paid may be more. A screen says "at least".
+ */
+at_least: boolean, };
+
+/**
+ * A cost that is not a part.
+ */
+export type SellingCost = { id: string, kind: SellingCostKind, how: SellingHow, 
+/**
+ * Who quoted it, or how the user knows.
+ */
+note?: string, 
+/**
+ * Always `https`.
+ */
+link?: string, seen?: string, };
+
+export type SellingCostKind = "assembly" | "testing" | "packaging" | "freight" | "board_assembly" | "duty" | "certification" | "tooling" | "other";
+
+export type SellingHow = { "how": "nothing" } | { "how": "each", amount: Money, } | { "how": "time", seconds: number, per_hour: Money, } | { "how": "batch", units: number, total: Money, } | { "how": "once", total: Money, };
+
+export type SellingTotal = { 
+/**
+ * The whole batch, without what is paid one time.
+ */
+batch: Money, 
+/**
+ * One of the batch, rounded up.
+ */
+each: number, 
+/**
+ * Of the batch, what is paid for pieces that are not needed.
+ */
+unused: number, 
+/**
+ * Paid one time.
+ */
+once: number, 
+/**
+ * What is paid one time, divided by this batch and rounded up.
+ */
+once_each: number, delivery_unknown: Array<string>, tax_on_top: boolean, tax_unknown: boolean, };
 
 /**
  * One conversation with an agent program. openform makes this id; the
