@@ -272,6 +272,12 @@ test("a second part stands beside the first, a newer file replaces one, and one 
   await part(page, "lid").getByLabel("Made of").selectOption({ label: "PLA" });
   await expect.poll(async () => (await last()).edits.map((e) => e.record?.record)).toEqual(["material", "part"]);
   expect((await last()).edits[1]?.record?.value).toMatchObject({ mass: { process: { process: "printed" } } });
+
+  // The same choice stands beside the part in the Materials view, with the whole library.
+  await tab(page, "Materials");
+  const row = page.getByRole("list", { name: "Parts and their materials" }).getByRole("listitem");
+  await row.filter({ hasText: "lid" }).getByLabel("Made of").selectOption({ label: "Aluminium 7075" });
+  await expect.poll(async () => (await last()).edits[0]?.record?.value).toMatchObject({ name: "Aluminium 7075" });
 });
 
 interface Edited {
