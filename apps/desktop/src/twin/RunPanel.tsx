@@ -8,7 +8,7 @@ import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { FirstRun, NewerFirmware } from "./FirstRun";
-import { Dots, UsbSent } from "./Shown";
+import { Shown, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -209,7 +209,9 @@ export function Run() {
                 <dt>{piece(id)}</dt>
                 <dd className="text-muted-foreground">
                   {readingText(reading)}
-                  {reading.kind === "pixels" && reading.on && <Dots name={piece(id)} screen={reading} />}
+                  {(reading.kind === "pixels" || reading.kind === "colours") && reading.on && (
+                    <Shown name={piece(id)} screen={reading} />
+                  )}
                 </dd>
               </div>
             ))}
