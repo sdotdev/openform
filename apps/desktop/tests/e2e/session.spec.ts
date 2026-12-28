@@ -97,6 +97,9 @@ async function begin(page: Page) {
 }
 
 async function accessible(page: Page) {
+  // Allow is off for a moment after a question appears, and is pale while it
+  // comes on, so look once it is on and still.
+  await expect(page.getByRole("button", { name: /^Allow/, disabled: true })).toHaveCount(0);
   // A button that has just been switched on is still pale.
   await page.evaluate(() =>
     Promise.all(
