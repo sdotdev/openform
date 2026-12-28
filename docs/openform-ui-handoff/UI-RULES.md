@@ -1,0 +1,45 @@
+# openform UI rules
+
+These apply to every UI change. If a rule cannot be followed, stop and ask. Do not work around it.
+
+## Libraries: only these
+| Job | Use |
+|---|---|
+| Base components | shadcn/ui, Base UI flavour (`style` in components.json starts with `base-`) |
+| Styling | Tailwind CSS v4 |
+| Chat thread and messages | assistant-ui |
+| Composer, plan, approval, file tree, empty state | KokonutUI |
+| Extra agent visuals, only if the design needs one | ElevenLabs UI |
+| Icons | lucide-react |
+| Animation | motion |
+| 3D view | the Three.js view openform already has |
+
+- Packages that these components declare as dependencies are fine. List them after each install.
+- Anything else needs a yes from me first: name it, say why, and give the option without it.
+- If a component would add Radix next to Base UI, stop and ask.
+
+## Components
+- Install from the registry with the CLI. Never retype a library component from memory or from `reference/`.
+- `components/ui/` holds shadcn primitives. `components/kokonutui/` and `components/assistant-ui/` hold registry components. `components/openform/` holds ours, built from the above.
+- Screens live in `features/<name>/` and only arrange components.
+- One of each: one Button, one Card, one Dialog, one Composer. Add a variant instead of a second component.
+- Before making a component, search for one that already does the job.
+- Edit a registry file only for theme tokens, wording, or to remove behaviour openform does not allow. Note each edit at the top of the file.
+
+## Consistency
+- Colours come from CSS variables only. No hex values or `zinc-*` / `violet-*` classes in our code, and replace them in registry files.
+- Dark: background #0b0b0c, card #161618, text #f4f4f5, muted #98989f, lines white 9%, accent #f2914a.
+- Light: background #fafafa, card #ffffff, text #18181b, muted #66666e, lines black 9%, accent #f2914a.
+- Radius: pills for buttons and tabs, 16px for cards, 8px for small controls. Define these as tokens.
+- One font (Geist, bundled with the app, never loaded from a CDN). Monospace only for code and key combinations.
+- Sentence case everywhere. No all-caps labels.
+- No technical readouts unless a screenshot shows one or I ask.
+
+## Behaviour that must not change
+- openform asks before every command. No "don't ask again".
+- A simulation is always labelled as one. Never show a made-up measurement, price or check result.
+- Do not build a backend to make a screen look finished. If the data does not exist, show the empty state and list what is missing.
+
+## Reference folder
+`reference/` shows the intended look and flow. It is a mock: fake data, a stand-in 3D renderer and stand-in animation code.
+Copy layout, wording and spacing from it. Do not copy its code. Ignore the "Prototype tour" bar.
