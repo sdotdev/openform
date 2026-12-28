@@ -2,7 +2,9 @@
 // user's press writes them, in one change, and one more takes them out again.
 
 import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
-import type { Design } from "./blocks";
+import { known, recordOf } from "@openform/library";
+import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
+import type { Design, DesignJoint } from "./blocks";
 
 export interface Shape {
   partId: string;
@@ -50,6 +52,9 @@ export function planned(design: Design, by: string, project: Project, newId: () 
     }) as const;
   /** By the part's id in the design, one for each piece. */
   const pieces = new Map<string, string[]>();
+  const joined = new Set(
+    design.joints.flatMap(({ piece, on }) => (on === "outside" ? [piece.part] : [piece.part, on.part])),
+  );
   for (const part of design.parts) {
     const id = newId();
     const name = free(partNames, part.name);
@@ -72,10 +77,14 @@ export function planned(design: Design, by: string, project: Project, newId: () 
       shared_limits: [],
       settings: {},
     };
-    records.push({ record: "part", value });
-    if (part.shape) shapes.push({ partId: id, name, code: `// First sketch by ${by}. Not checked.\n${part.shape}\n` });
-    // A piece is what a wire or a shape on screen needs. A part that is only on the list needs none.
-    if (!part.shape && !pins.length) continue;
+    const entry = part.known === undefined ? undefined : known(part.known);
+    records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
+    // The library's own code, letter for letter, so that openform still sees which part it is.
+    if (entry) shapes.push({ partId: id, name, code: entry.shape });
+    else if (part.shape)
+      shapes.push({ partId: id, name, code: `// First sketch by ${by}. Not checked.\n${part.shape}\n` });
+    // A piece is what a wire, a joint or a shape on screen needs. A part that is only on the list needs none.
+    if (!entry && !part.shape && !pins.length && !joined.has(part.id)) continue;
     const all: string[] = [];
     for (let n = 0; n < part.count; n++) {
       const piece = newId();
@@ -101,8 +110,64 @@ export function planned(design: Design, by: string, project: Project, newId: () 
   for (const wire of design.wires) {
     records.push({ record: "wire", value: { id: newId(), from: pinAt(wire.from), to: pinAt(wire.to) } });
   }
+  for (const joint of design.joints) hold(records, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
   const note = `${design.summary}\n\n(First sketch by ${by}, added by you. Its sizes, parts and wiring are not checked.)`;
   return { records, shapes, note };
+}
+
+/** Says what holds a piece in the same way as the form in the Model tab does, so that both give the same records. */
+function hold(
+  records: ProjectRecord[],
+  joint: DesignJoint,
+  project: Project,
+  by: string,
+  newId: () => string,
+  idOf: (which: { part: string; piece: number }) => string | undefined,
+) {
+  const now: Project = {
+    ...project,
+    parts: records.flatMap((r) => (r.record === "part" ? [r.value] : [])),
+    instances: records.flatMap((r) => (r.record === "instance" ? [r.value] : [])),
+    joints: records.flatMap((r) => (r.record === "joint" ? [r.value] : [])),
+  };
+  const piece = now.instances.find((i) => i.id === idOf(joint.piece));
+  if (!piece) return;
+  const { how, on } = joint;
+  // A project with y up has the z of the design as its y, and the y as its z the other way round.
+  const yUp = project.manifest.up[1] === 1;
+  const at = joint.at && (yUp ? [joint.at[0], joint.at[2], 0 - joint.at[1]] : joint.at);
+  const along = joint.along && yUp ? ({ x: "x", y: "z", z: "y" } as const)[joint.along] : joint.along;
+  let draft = withChoice(now, draftOf(now, piece, undefined), { by: on === "outside" ? OUTSIDE : (idOf(on) ?? "") });
+  if (how === "fixed") draft = { ...draft, how, motor: "" };
+  else {
+    draft = {
+      ...draft,
+      how,
+      ...(along && { along, other: yUp && joint.along === "y" }),
+      ...(at && { at: at.map(String) }),
+      ...(joint.lowest !== undefined && { lowest: String(joint.lowest) }),
+      ...(joint.highest !== undefined && { highest: String(joint.highest) }),
+    };
+  }
+  const change = changeOf(now, piece, draft);
+  if ("wrong" in change) throw new Error(change.wrong);
+  for (const record of change.write) {
+    if (record.record === "instance") {
+      const held = records.findIndex((r) => r.record === "instance" && r.value.id === record.value.id);
+      records[held] = record;
+      continue;
+    }
+    if (record.record !== "joint") continue;
+    record.value.id = newId();
+    if (record.value.moves.motion !== "fixed") {
+      for (const end of [record.value.moves.lowest, record.value.moves.highest]) {
+        if (end.state === "known") {
+          end.evidence = { ...end.evidence, supplied_by: "agent", source: `A first sketch by ${by}` };
+        }
+      }
+    }
+    records.push(record);
+  }
 }
 
 /** The design without the parts that the user left out, and without their wires. */
@@ -111,6 +176,7 @@ export function without(design: Design, left: ReadonlySet<string>): Design {
     ...design,
     parts: design.parts.filter((p) => !left.has(p.id)),
     wires: design.wires.filter((w) => !left.has(w.from.part) && !left.has(w.to.part)),
+    joints: design.joints.filter((j) => !left.has(j.piece.part) && (j.on === "outside" || !left.has(j.on.part))),
   };
 }
 
@@ -122,6 +188,25 @@ export function wireWords(design: Design, { from, to }: Design["wires"][number])
     return `${label} of ${found?.name ?? part}${(found?.count ?? 1) > 1 ? ` ${piece}` : ""}`;
   };
   return `${end(from)} to ${end(to)}`;
+}
+
+/** What holds a piece in words, such as "Arm turns on Small servo". */
+export function jointWords(design: Design, { piece, on, how, lowest, highest }: DesignJoint): string {
+  const name = ({ part, piece }: { part: string; piece: number }) => {
+    const found = design.parts.find((p) => p.id === part);
+    return `${found?.name ?? part}${(found?.count ?? 1) > 1 ? ` ${piece}` : ""}`;
+  };
+  const verb = { fixed: "is fixed to", turns: "turns on", slides: "slides on" }[how];
+  const unit = how === "turns" ? "°" : " mm";
+  const ends =
+    lowest !== undefined && highest !== undefined
+      ? `, from ${lowest}${unit} to ${highest}${unit}`
+      : lowest !== undefined
+        ? `, not below ${lowest}${unit}`
+        : highest !== undefined
+          ? `, not above ${highest}${unit}`
+          : "";
+  return `${name(piece)} ${verb} ${on === "outside" ? "something outside the product" : name(on)}${ends}`;
 }
 
 /** Each record as it is now, to tell later whether it was changed. */
@@ -142,12 +227,13 @@ export function changedSince(was: Record<string, string>, now: Record<string, st
     ...project.parts.map((p) => [`part/${p.id}`, `the part ${p.name}`] as const),
     ...project.instances.map((i) => [`instance/${i.id}`, `the piece ${i.name}`] as const),
     ...project.wires.map((w) => [`wire/${w.id}`, "a wire"] as const),
+    ...project.joints.map((j) => [`joint/${j.id}`, `the joint ${j.name}`] as const),
     ...project.artifacts.map((a) => [`artifact/${a.id}`, a.name] as const),
   ]);
   return Object.keys(now).flatMap((key) => (was[key] === now[key] ? [] : [names.get(key) ?? "a record"]));
 }
 
-/** What takes the records out again, wires first. Also the files that were made for its parts. */
+/** What takes the records out again, wires and joints first. Also the files that were made for its parts. */
 export function takingBack(added: RecordRef[], project: Project): RecordRef[] {
   const ids = (record: RecordRef["record"]) =>
     new Set(added.flatMap((a) => (a.record === record && "id" in a ? [a.id] : [])));
@@ -155,7 +241,7 @@ export function takingBack(added: RecordRef[], project: Project): RecordRef[] {
   const artifacts = project.artifacts.flatMap((a) =>
     a.about?.record === "part" && parts.has(a.about.id) ? [{ record: "artifact" as const, id: a.id }] : [],
   );
-  const order = ["wire", "instance", "part", "requirement"];
+  const order = ["wire", "joint", "instance", "part", "requirement"];
   return [
     ...artifacts,
     ...added.filter((a) => order.includes(a.record)).sort((a, b) => order.indexOf(a.record) - order.indexOf(b.record)),

@@ -1,0 +1,24 @@
+{
+  "name": "@openform/library",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Parts that openform knows: their pins, figures with sources, simple shapes, and the model that the simulation runs.",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@openform/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@openform/cad": "workspace:*",
+    "@openform/twin": "workspace:*",
+    "@types/node": "26.6.12"
+  }
+}

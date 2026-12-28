@@ -83,6 +83,29 @@ describe("what a computer gets over USB", () => {
     ]);
   });
 
+  it("only what a report holds, however much its form claims", () => {
+    // A list of eight keys, and a report of one byte. The seven that did not come are not pressed.
+    const list = computer("05 01 09 06 a1 01 05 07 15 ff 25 06 19 04 29 0b 75 08 95 08 81 00 c0");
+    expect(list.send("03")).toEqual([{ text: "e" }]);
+    // Four billion values.
+    const from = performance.now();
+    const { usb, send } = computer("05 01 09 06 a1 01 05 07 15 00 25 01 19 00 29 ff 75 01 97 ff ff ff ff 81 02 c0");
+    expect(send("ff ff", "00 00")).toEqual([]);
+    expect(performance.now() - from).toBeLessThan(1000);
+    expect(usb.now()?.trouble).toMatch(/more than 4096 values.*Correct the report descriptor/);
+    // The device leaves and comes back with a form that can be read.
+    usb.hears(GONE, new Uint8Array());
+    usb.hears(READY, new Uint8Array());
+    usb.hears(FORM, Uint8Array.of(0, ...bytes(KEYBOARD)));
+    expect(send(key("04"))).toEqual([{ text: "a" }]);
+    expect(usb.now()?.trouble).toBeUndefined();
+  });
+
+  it("a media key that has a whole byte for its 0 or 1", () => {
+    const { send } = computer("05 0c 09 01 a1 01 15 00 25 01 75 08 95 02 09 e9 09 ea 81 02 c0");
+    expect(send("01 00", "00 00", "00 01", "00 00")).toEqual([{ keys: "Volume up" }, { keys: "Volume down" }]);
+  });
+
   it("a mouse, with one line for a whole movement", () => {
     expect(computer(MOUSE).send("00 05 fb", "00 03 00", "01 00 00", "00 00 00", "00 01 00")).toEqual([
       { keys: "Mouse moved" },
