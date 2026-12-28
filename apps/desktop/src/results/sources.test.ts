@@ -51,7 +51,7 @@ it("looks them all up, and refuses when the folder no longer holds what is on sc
   if ("unknown" in tested) throw new Error(tested.unknown);
   expect(tested.sources.map((s) => s.source)).toEqual(madeFrom(example, simulation));
   expect(await lookUp(core('"id":"lid"'), opened(example, revisions), simulation)).toEqual({
-    unknown: "The project folder has changed since openform read it. Reload the project, and run again.",
+    unknown: "The project folder has changed since openform read it. Reload the project, and try again.",
   });
 });
 

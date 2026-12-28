@@ -46,6 +46,7 @@ Not in here, each for its own brief: measuring between two points, orthographic 
 - **What it did not check is always listed:** pieces without a shape or a place, shapes that are only triangles (STL), joints at any other angle than the one drawn, and how much a printer or a cutter is off. "Fits" is never said without that list.
 - Two pieces that are fixed together may touch. An overlap is always named, because it may be a press fit or a mistake, and only a person knows which.
 - It runs when the user asks, and can be stopped. The result is saved with the versions that it looked at.
+- What was decided while building it is in [0031](../decisions/0031-check-fit.md).
 
 ## Tests
 
