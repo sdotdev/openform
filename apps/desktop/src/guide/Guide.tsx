@@ -14,6 +14,7 @@ import { SessionsContext } from "../sessions/context";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 import {
+  byHand,
   isTaking,
   listenTaking,
   readAdded,
@@ -269,7 +270,9 @@ export function Plan({
             disabled={opened.access.mode !== "read_write" || !holder}
             onClick={() => {
               keep(key, "");
-              void takeDesign(session, () => holder?.get() ?? Promise.resolve(undefined), block, by, key);
+              void byHand(session, turn, () =>
+                takeDesign(session, () => holder?.get() ?? Promise.resolve(undefined), block, by, key),
+              );
             }}
           >
             Add to my project

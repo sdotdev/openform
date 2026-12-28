@@ -10,6 +10,8 @@ import { visible } from "../sessions/visible";
 import { providerName } from "../sessions/words";
 import { newRequirements, planned, revisionsOf } from "./apply";
 import { type Design, readParts, shownReply, type Writeup } from "./blocks";
+import { joined, turnChange } from "./changes";
+import { changeAt, changeKey, keepChange } from "./kept-changes";
 
 export interface Added {
   records: RecordRef[];
@@ -147,6 +149,17 @@ export function takeDesign(
     const failed = whys.filter((why) => why !== undefined);
     if (failed.length) keep(key, JSON.stringify({ ...added, failed } satisfies Added));
   });
+}
+
+/** The same on a press, which Undo under the answer takes back as well. */
+export async function byHand(session: Session, turn: string, take: () => Promise<void>) {
+  const before = session.getState().opened;
+  await take();
+  const after = session.getState().opened;
+  const change = before && after && turnChange(before, after);
+  if (!change) return;
+  const key = changeKey(after.project.manifest.id, turn.split(".")[0] as string);
+  keepChange(key, joined(changeAt(key), change));
 }
 
 /**

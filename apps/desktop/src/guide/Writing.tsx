@@ -9,7 +9,7 @@ import { Problem } from "../Problem";
 import type { Writeup } from "./blocks";
 import { ShowTab } from "./context";
 import { Speaker, useTaking } from "./Guide";
-import { readAdded, takeBrief, takenKey } from "./take";
+import { byHand, readAdded, takeBrief, takenKey } from "./take";
 
 export function Writing({ block, by, turn }: { block: Writeup; by: string; turn: string }) {
   const { session, opened } = useProject();
@@ -37,7 +37,7 @@ export function Writing({ block, by, turn }: { block: Writeup; by: string; turn:
             disabled={opened.access.mode !== "read_write"}
             onClick={() => {
               keep(key, "");
-              void takeBrief(session, block, by, key);
+              void byHand(session, turn, () => takeBrief(session, block, by, key));
             }}
           >
             {taken

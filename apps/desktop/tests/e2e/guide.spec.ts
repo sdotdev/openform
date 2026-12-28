@@ -170,6 +170,14 @@ test("an answer that was stopped is not added by itself, and one press adds it",
   expect(await sent(page, "change_project")).toEqual([]);
   await add.press("Enter");
   await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
+  // What a press added is undone like what came by itself, also the second time.
+  for (let n = 0; n < 2; n++) {
+    await chat.getByRole("button", { name: "Undo these changes" }).press("Enter");
+    await expect(chat).toContainText("Undone: ");
+    await add.press("Enter");
+    await expect(chat).toContainText("Changed in your project: ");
+    await expect(chat.getByRole("button", { name: "Undo these changes" })).toBeVisible({ timeout: 30_000 });
+  }
 });
 
 test("wiring as a script: what would change is shown, added by one press, and taken back", async ({ page }) => {
