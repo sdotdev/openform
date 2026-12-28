@@ -36,6 +36,9 @@ const keys = design(
   "firmware/controls.ino.merged.bin",
 );
 
+// A sketch that never waits keeps the chip busy all the time, and a busy computer then takes far longer than 5 s for 5 s.
+test.setTimeout(90_000);
+
 async function open(page: Page, project: Project, supply: object) {
   const problems: string[] = [];
   const read: string[] = [];
