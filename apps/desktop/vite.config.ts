@@ -14,6 +14,7 @@ const standIns = [
   // Only the sessions folder and the screens above it have a file of this name.
   { find: /^(\.\/sessions|\.)\/link$/, replacement: testFile("session-link") },
   { find: /^((\.\.?\/)+engines|\.)\/manager$/, replacement: testFile("engines") },
+  { find: /^\.\/window-link$/, replacement: testFile("window-link") },
 ];
 
 // Every shipped package's licence text goes into the app. The build fails when

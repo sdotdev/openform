@@ -8,7 +8,8 @@ mod desk;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use openform_adapters::{Access, Connection, Provider, Record};
+use openform_adapters::other::Agreed;
+use openform_adapters::{Access, Connection, Launch, Provider, Record};
 use openform_contracts::command::CommandError;
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::kinds::{
@@ -17,7 +18,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use openform_fake_agent::script::{self, Script, ToolKindName, UserAction};
 
-use desk::{Desk, Wanted, protocol};
+use desk::{Desk, Wanted, every_provider, protocol};
 
 /// Plays one script as a user who does `action`, and checks what it expects.
 fn play(script: &Script, provider: Provider, action: UserAction) {
@@ -148,10 +149,7 @@ fn play(script: &Script, provider: Provider, action: UserAction) {
 fn every_script_ends_as_it_should() {
     let mut jobs = vec![];
     for script in script::all().unwrap() {
-        for provider in Provider::ALL
-            .into_iter()
-            .filter(|p| script.plays_on(protocol(*p)))
-        {
+        for provider in every_provider().filter(|p| script.plays_on(protocol(*p))) {
             // The first prompt of a session is all that this one can repeat.
             if script.name == "recall" {
                 continue;
@@ -174,7 +172,7 @@ fn every_script_ends_as_it_should() {
 
 #[test]
 fn a_command_that_outlives_its_stop_is_ended_with_the_program() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         let desk = Desk::new();
         let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:stop_leaves_command").unwrap();
@@ -260,7 +258,7 @@ fn stop_between_turns_ends_what_was_left_running() {
 
 #[test]
 fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         let desk = Desk::new();
         let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("fake:unasked").unwrap();
@@ -281,7 +279,7 @@ fn an_agent_that_does_not_ask_is_ended_and_the_user_is_told() {
 
 #[test]
 fn a_session_goes_on_in_a_new_program() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         let desk = Desk::new();
         let agent = desk.open(Wanted::new(provider));
         let turn = agent.prompt("Remember this. fake:reply").unwrap();
@@ -314,7 +312,7 @@ fn a_session_goes_on_in_a_new_program() {
 
 #[test]
 fn a_program_that_does_not_start_properly_says_so_in_time() {
-    for provider in Provider::ALL {
+    for provider in every_provider() {
         for (how, said) in [("hang", "in time"), ("exit", "ended by itself")] {
             let desk = Desk::new();
             desk::build();
@@ -827,6 +825,75 @@ fn the_folder_is_looked_at_again_after_the_yes() {
     let why = agent.0.session().unwrap_err();
     assert!(why.message.contains("before it can ask"), "{why:?}");
     assert!(!desk.has_run());
+}
+
+/// A program of the user's own, which is the fake agent. It starts in `beside`.
+fn own_agent(desk: &Desk) -> (std::path::PathBuf, Wanted) {
+    let dir = desk.dir.path();
+    let path = dir.join(format!("mine{}", std::env::consts::EXE_SUFFIX));
+    let fake = openform_fake_agent::build().unwrap();
+    // Not a copy, which could still be open for writing when another test starts it.
+    std::fs::hard_link(&fake, &path)
+        .or_else(|_| std::fs::copy(&fake, &path).map(drop))
+        .unwrap();
+    let beside = dir.join("beside");
+    std::fs::create_dir_all(&beside).unwrap();
+    let args = ["acp", "--state", "state", "--log", "log"].map(|arg| match arg {
+        "state" | "log" => dir.join(arg).to_str().unwrap().to_owned(),
+        arg => arg.to_owned(),
+    });
+    let agreed = Agreed::by_hand("mine", "Mine", &path, &args).unwrap();
+    let mut launch = Launch::of(path.clone());
+    launch.starts_in = Some(beside);
+    let mut wanted = Wanted::new(agreed.provider());
+    wanted.sha256 = agreed.only().map(str::to_owned);
+    wanted.exact = Some(agreed.program(launch, desk.folder(), &Default::default()));
+    (path, wanted)
+}
+
+/// Such as npx, which runs what it finds in the folder that it starts in.
+#[test]
+fn an_agent_can_start_beside_the_project_and_work_in_it() {
+    let desk = Desk::new();
+    let agent = desk.open(own_agent(&desk).1);
+    let asked = desk.starts.questions().pop().unwrap().details;
+    assert!(asked.folder.unwrap().ends_with("beside"));
+    let access = asked.extra_access.unwrap().join("\n");
+    let place = format!("It works in {}", desk.work().display());
+    assert!(access.contains(&place), "{access}");
+    let log = desk.log();
+    let told = serde_json::to_string(&desk.work()).unwrap();
+    assert!(log.contains(&format!("\"cwd\":{told}")), "{log}");
+    let turn = agent.prompt("fake:edit").unwrap();
+    let asked = desk.wait_for(&turn, |seen| seen.asked.first().cloned());
+    agent
+        .answer(&asked.approval_id, Decision::AllowOnce)
+        .unwrap();
+    let end = desk.wait_for(&turn, |seen| seen.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed);
+    assert!(desk.has("notes.txt"));
+}
+
+/// The user agreed to one file. openform starts it again after such a Stop, and by
+/// then another one can be in its place.
+#[test]
+fn a_program_that_changed_does_not_start_again_after_a_stop() {
+    let desk = Desk::new();
+    let (path, wanted) = own_agent(&desk);
+    let agent = desk.open(wanted);
+    let turn = agent.prompt("fake:stop_ignored").unwrap();
+    desk.wait(|| (desk.sent_prompts() == 1).then_some(()));
+    // One that runs cannot be written over, but it can be moved.
+    std::fs::rename(&path, path.with_extension("old")).unwrap();
+    std::fs::write(&path, "another").unwrap();
+    agent.stop().unwrap();
+    assert!(desk.turn(&turn).end.is_some());
+    desk.wait(|| agent.is_closed().then_some(()));
+    let told = desk.problems().pop().unwrap();
+    assert!(told.contains("has changed since you added it"), "{told}");
+    // Nobody was asked about the other one.
+    assert_eq!(desk.starts.questions().len(), 1);
+    assert_eq!(desk.greetings(), 1);
 }
 
 /// A yes is for one start. After a Stop that ended the program, the user is asked

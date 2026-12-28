@@ -23,8 +23,12 @@ export function Header({
   onHome: () => void;
 }) {
   return (
-    // "deep": the empty space in it moves the window, and its buttons do not.
-    <header data-tauri-drag-region="deep" className="flex h-10 shrink-0 select-none items-center border-b">
+    // "deep": the empty space in it moves the window, and its buttons do not. It lies
+    // over a dialog's backdrop, so that the window can be moved and closed meanwhile.
+    <header
+      data-tauri-drag-region="deep"
+      className="relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
+    >
       <div className={`flex min-w-0 flex-1 items-center gap-1 px-2 ${frame.lights ? "pl-20" : ""}`}>
         <BoxIcon aria-hidden className="mx-1 size-4 shrink-0 text-primary-ink" />
         <AppMenu opened={opened} views={views} {...menu} />
@@ -38,7 +42,7 @@ export function Header({
           <HouseIcon aria-hidden />
         </Button>
         <div ref={slot} className="flex min-w-0 items-center gap-1.5" />
-        <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={onHome}>
+        <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={menu.onNew}>
           <PlusIcon aria-hidden />
         </Button>
         <div className="ml-auto flex shrink-0 items-center gap-1">

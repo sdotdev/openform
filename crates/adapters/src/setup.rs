@@ -397,6 +397,18 @@ impl Provider {
                 sign_in: "This version of openform cannot do that yet.",
                 sign_out: "This removes openform's own folder for Antigravity. Antigravity may also keep the sign-in in your computer's key store, where openform does not touch it. To end it for sure, sign out in Antigravity, or remove its access in your Google account.",
             },
+            Self::Other(_) => Facts {
+                needs: "Its publisher says what it needs.",
+                costs: "Its publisher says what it costs. openform does not know.",
+                data: "The agent gets your prompts, and can read and send anything your account can. openform does not know to whom.",
+                links: &[],
+                terms_read: None,
+                on_by_default: false,
+                plan_warning: None,
+                crew: Crew::Yes,
+                sign_in: "Sign in in the program itself.",
+                sign_out: "openform keeps no sign-in for it. Sign out in the program itself.",
+            },
             Self::Grok => Facts {
                 needs: "An xAI API key, or an account that includes Grok Build.",
                 costs: "With a key, xAI charges for each use. With an account, it counts towards the limits of your plan. A command that takes longer than half a minute can use the AI once more when it ends.",
@@ -421,6 +433,7 @@ impl Provider {
             Self::OpenCode => "1.19.6",
             Self::Gemini => "1.6.2",
             Self::Grok => "1.0.121",
+            Self::Other(_) => "",
         }
     }
 
@@ -430,7 +443,8 @@ impl Provider {
     pub fn sign_in(self, mut program: Program, own: &Path) -> Option<Program> {
         let more: Vec<OsString> = match self {
             Self::Codex => vec!["login".into()],
-            Self::Claude => return None,
+            // How another one signs in is not known.
+            Self::Claude | Self::Other(_) => return None,
             Self::OpenCode => vec!["auth".into(), "login".into()],
             // Its `login` command always uses the user's own folder.
             Self::Gemini => vec![

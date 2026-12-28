@@ -29,4 +29,14 @@ describe("a project", () => {
     await openProject(folder);
     await expect(brief()).toHaveValue("An arm that lifts a flag. Then a second one.");
   });
+
+  // openform's own Close button replaces the system's, so it must ask the same.
+  it("stays open at its own Close button while words are not saved", async () => {
+    const requirement = $("#requirement");
+    await requirement.setValue("Lifts 200 g");
+    await $('button[aria-label="Close"]').click();
+    await $("p*=not saved").waitForDisplayed();
+    await expect(requirement).toHaveValue("Lifts 200 g");
+    await requirement.clearValue();
+  });
 });

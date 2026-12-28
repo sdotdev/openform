@@ -3,7 +3,15 @@
 import type { About } from "@openform/contracts";
 import { Button, Input, useTheme } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { ArrowLeftIcon, CpuIcon, HardDriveDownloadIcon, InfoIcon, PaletteIcon, SearchIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CpuIcon,
+  HardDriveDownloadIcon,
+  HistoryIcon,
+  InfoIcon,
+  PaletteIcon,
+  SearchIcon,
+} from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
@@ -13,9 +21,10 @@ import type { Ask } from "../../session";
 import type { Views } from "../shell/views";
 
 const Connections = lazy(() => import("../../connections/Connections"));
+const InGit = lazy(() => import("../../git/InGit"));
 const Storage = lazy(() => import("../../engines/Storage"));
 
-export type Part = "ai" | "appearance" | "storage" | "about";
+export type Part = "ai" | "appearance" | "storage" | "history" | "about";
 
 // The parts in their groups. The last words of each are what the search finds it by.
 const PARTS = [
@@ -24,6 +33,7 @@ const PARTS = [
     ["appearance", "Appearance", PaletteIcon, "theme dark light system layout"],
     ["storage", "Engines and storage", HardDriveDownloadIcon, "downloads caches remove disk"],
   ],
+  [["history", "Project history", HistoryIcon, "git versions commit keep repository"]],
   [["about", "About", InfoIcon, "version licences project format"]],
 ] as const;
 
@@ -41,6 +51,7 @@ export function SettingsPage({
   views,
   ask,
   onBatch,
+  project,
 }: {
   part: Part;
   onPart: (part: Part) => void;
@@ -49,15 +60,16 @@ export function SettingsPage({
   views: Views | undefined;
   ask: Ask;
   onBatch: OnBatch;
+  /** The open project, and how to put what is typed in it on the disk. */
+  project: { id: string; save: () => Promise<boolean> } | undefined;
 }) {
+  /** Some parts are there only with an engine manager, or with a project open. */
+  const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
   const { theme, setTheme } = useTheme();
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
   const groups = PARTS.map((group) =>
-    group.filter(
-      ([id, title, , words]) =>
-        (id !== "storage" || engines.runs) && `${title} ${words}`.toLowerCase().includes(wanted),
-    ),
+    group.filter(([id, title, , words]) => there(id) && `${title} ${words}`.toLowerCase().includes(wanted)),
   ).filter((group) => group.length > 0);
   const page = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -108,8 +120,7 @@ export function SettingsPage({
                 // The first part that answers is shown at once.
                 const words = e.target.value.trim().toLowerCase();
                 const found = PARTS.flat().find(
-                  ([id, title, , more]) =>
-                    (id !== "storage" || engines.runs) && `${title} ${more}`.toLowerCase().includes(words),
+                  ([id, title, , more]) => there(id) && `${title} ${more}`.toLowerCase().includes(words),
                 );
                 if (words && found) onPart(found[0]);
               }}
@@ -186,6 +197,13 @@ export function SettingsPage({
                     views?.go("brief");
                   }}
                 />
+              </Suspense>
+            )}
+          </TabsContent>
+          <TabsContent value="history">
+            {project && (
+              <Suspense fallback={<p>Loading…</p>}>
+                <InGit key={project.id} ask={ask} project_id={project.id} save={project.save} />
               </Suspense>
             )}
           </TabsContent>

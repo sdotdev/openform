@@ -60,7 +60,10 @@ export function App({
     return session.getState().opened === undefined;
   };
   const newProject = async () => {
-    if (await leaveProject()) focusWhenDrawn("idea");
+    if (!session.getState().opened) {
+      setSettings(undefined);
+      toStartBox();
+    } else if (await leaveProject()) focusWhenDrawn("idea");
   };
   const openFolder = async () => {
     // Asked first, so that closing the chooser changes nothing.
@@ -197,6 +200,7 @@ export function App({
             views={views}
             ask={ask}
             onBatch={onBatch}
+            project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
           />
         )}
       </div>

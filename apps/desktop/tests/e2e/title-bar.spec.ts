@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fakeCore } from "./fake-core";
+import { type Core, fakeCore } from "./fake-core";
 
-async function start(page: Page) {
-  await fakeCore(page, {});
+async function start(page: Page, core: Core = {}) {
+  await fakeCore(page, core);
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
 }
@@ -44,4 +44,37 @@ test("the bar fits the smallest window", async ({ page }) => {
   const bar = page.locator("header");
   expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
+});
+
+/** Switches the window's own buttons on, and gives back what they were asked. */
+const windowButtons = (page: Page) => page.addInitScript(() => Object.assign(window, { openformWindow: [] }));
+const asked = (page: Page) => page.evaluate(() => (window as { openformWindow?: string[] }).openformWindow);
+
+test("with a dialog open the window can still be minimized and closed", async ({ page }) => {
+  await windowButtons(page);
+  await start(page);
+  for (const name of ["Minimize", "Close"]) {
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    // A press, not a forced one: it fails if the backdrop lies over the bar.
+    await page.getByRole("button", { name, exact: true, includeHidden: true }).click();
+    await page.keyboard.press("Escape");
+  }
+  expect(await asked(page)).toEqual(["minimize", "close"]);
+});
+
+test("when a screen cannot be drawn, the window keeps its buttons", async ({ page }) => {
+  await windowButtons(page);
+  // A project with nothing in it is one that no screen can draw.
+  const project = { manifest: { id: "x", name: "Desk arm" }, brief: "", requirements: [] };
+  const value = { folder: "/work/desk-arm", access: { mode: "edit" }, notices: [], revisions: [], project };
+  await start(page, { replies: { create_project: [{ answer: "project", value: value as never }] } });
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "openform could not draw this screen" })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  expect(await asked(page)).toEqual(["close"]);
+  await expect(page.locator("header")).toHaveAttribute("data-tauri-drag-region", "deep");
 });

@@ -6,6 +6,7 @@ mod edges;
 mod kills;
 mod live;
 mod merging;
+mod propose;
 mod results;
 mod runner;
 mod running;

@@ -21,6 +21,7 @@ import {
   useRef,
 } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
+import { BuildCard } from "../../guide/BuildCard";
 import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
@@ -104,6 +105,7 @@ function Words({
           <Proposal block={block} />
         </Suspense>
       )}
+      {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>

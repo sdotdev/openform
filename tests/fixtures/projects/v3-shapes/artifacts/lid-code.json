@@ -8,7 +8,7 @@
   },
   "latest": {
     "version": 1,
-    "made_at": "2026-12-28T00:00:00Z",
+    "made_at": "2026-12-28T12:00:00Z",
     "made_by": {
       "who": "user"
     },
@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Lid/Lid.js",
-        "bytes": 755,
-        "sha256": "ddc122c4dd098366eadbc323bbe4033daeb444581c22a1827d1c3d3934f6f129"
+        "bytes": 1558,
+        "sha256": "582a377b9463f422bcc34053b9fa49190b39f24639743978a267b4a81abe577b"
       },
       {
         "path": "cad/Lid/source.json",

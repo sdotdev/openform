@@ -1,7 +1,7 @@
 // The open project, in the header: its name, and closing it.
 import { Button, Status } from "@openform/ui";
 import { XIcon } from "lucide-react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 export function ProjectTab({
   name,
@@ -10,6 +10,7 @@ export function ProjectTab({
   busy,
   titleRef,
   onClose,
+  children,
 }: {
   name: string;
   folder: string;
@@ -17,6 +18,8 @@ export function ProjectTab({
   busy: string | undefined;
   titleRef: Ref<HTMLHeadingElement>;
   onClose: () => void;
+  /** What else can be done with the open project. */
+  children?: ReactNode;
 }) {
   return (
     <>
@@ -28,6 +31,7 @@ export function ProjectTab({
           <XIcon aria-hidden />
         </Button>
       </div>
+      {children}
       {readOnly && <Status tone="locked">Read only</Status>}
       <p role="status" className="truncate text-muted-foreground">
         {busy}

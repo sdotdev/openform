@@ -6,7 +6,7 @@ import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test } from "vitest";
 import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readReply, shownReply } from "./blocks";
-import { asked, BRIEFING, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
+import { asked, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
 const block = (value: unknown) => `Here.\n\`\`\`openform\n${JSON.stringify(value)}\n\`\`\`\nDone.`;
@@ -440,4 +440,9 @@ describe("a change against a clash", () => {
     expect(read.block).toBeUndefined();
     expect(read.broken?.why).toContain(why);
   });
+});
+
+test("a build block is read, and holds nothing but its kind", () => {
+  expect(readReply(BUILD_EXAMPLE).block).toEqual({ kind: "build" });
+  expect(readReply('```openform\n{"kind":"build","run":"x"}\n```').broken?.why).toContain('"run"');
 });

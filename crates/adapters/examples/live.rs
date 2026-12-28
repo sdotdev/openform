@@ -142,6 +142,7 @@ impl Setup {
                 .then(claude)
                 .transpose()?,
             loads: None,
+            sha256: None,
             own: self.own.clone(),
             open: Open {
                 folder: self.work.to_str().ok_or("an odd folder")?.into(),
@@ -339,6 +340,7 @@ fn program(provider: Provider, programs: &Path) -> Any<(PathBuf, Vec<OsString>)>
         Provider::OpenCode => (modules.join("opencode-ai/bin/opencode.exe"), vec![]),
         Provider::Gemini => (unpacked("antigravity"), vec![]),
         Provider::Grok => (unpacked("grok"), vec![]),
+        Provider::Other(_) => return Err("this tries only those that openform knows".into()),
     })
 }
 
@@ -357,7 +359,7 @@ fn environment(provider: Provider, access: Access, programs: &Path) -> Any<Envir
         Provider::Gemini => Some("GEMINI_API_KEY"),
         Provider::Grok => Some("XAI_API_KEY"),
         // These two keep keys in their own settings.
-        Provider::Codex | Provider::OpenCode => None,
+        Provider::Codex | Provider::OpenCode | Provider::Other(_) => None,
     };
     if let (Access::Key, Some(name)) = (access, key) {
         let key = env::var_os(name).ok_or_else(|| format!("{name} is not set"))?;
