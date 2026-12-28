@@ -74,6 +74,7 @@ ${QUESTIONS_EXAMPLE}
 ${DESIGN_EXAMPLE}
 
 Rules for a design:
+- Keep within these, or openform cannot read the block: names at most 60 letters, pin labels 20, each requirement 200, the summary 800, "next" 200; at most 40 parts, 200 wires and 20 requirements. Add no fields of your own.
 - requirements: what the product must do, taken from their answers. priority is "must", "should" or "could".
 - parts: id (letters, digits, - and _), name, count (up to 64), pins with role ground, source, supply, output, input, input_or_output or passive.
 - wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.
