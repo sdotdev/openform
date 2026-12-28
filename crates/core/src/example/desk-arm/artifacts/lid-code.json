@@ -8,7 +8,7 @@
   },
   "latest": {
     "version": 1,
-    "made_at": "2026-12-27T12:00:00Z",
+    "made_at": "2026-12-28T00:00:00Z",
     "made_by": {
       "who": "openform"
     },
@@ -17,7 +17,7 @@
       {
         "path": "cad/Lid/Lid.js",
         "bytes": 755,
-        "sha256": "82268b50d2a624cdad0e796d9375166af70578728b3dd0f133adee20abaab1c2"
+        "sha256": "ddc122c4dd098366eadbc323bbe4033daeb444581c22a1827d1c3d3934f6f129"
       },
       {
         "path": "cad/Lid/source.json",
