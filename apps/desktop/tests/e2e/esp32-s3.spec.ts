@@ -129,3 +129,31 @@ test("a macropad types on the computer, and its screen shows what each key does"
   await expect(run(page)).toContainText("No other problem found so far.");
   expect(problems).toEqual([]);
 });
+
+test("a colour screen shows the picture that the program draws, in its colours", async ({ page }) => {
+  const joined = { clock: "io12", data: "io11", select: "io10", command: "io7", reset: "io6" };
+  const wires = Object.entries(joined).map(([pin, to]) => `esp.${to} screen.${pin}`);
+  const project = design(
+    { esp: b.esp, screen: b.colours },
+    [...wires, "esp.3v3 screen.power", "esp.gnd-1 screen.ground"],
+    "firmware/colour.ino.merged.bin",
+  );
+  const { problems } = await open(page, project, { bin: gunzipSync(firmware("colour.bin.gz")).toString("base64") });
+  await start(page);
+  await expect(page.getByTestId("time")).toContainText("5.00 of 5 s", { timeout: 60_000 });
+  await expect(run(page)).toContainText("Screen on, 240 × 240");
+  const seen = await page
+    .getByRole("img", { name: "What screen shows in the simulation" })
+    .evaluate((canvas: HTMLCanvasElement) => {
+      const at = (x: number, y: number) => [...(canvas.getContext("2d")?.getImageData(x, y, 1, 1).data ?? [])];
+      return { size: [canvas.width, canvas.height], ground: at(0, 0), red: at(22, 32), green: at(205, 215) };
+    });
+  expect(seen).toEqual({
+    size: [240, 240],
+    ground: [0, 0, 255, 255],
+    red: [255, 0, 0, 255],
+    green: [0, 255, 0, 255],
+  });
+  await expect(run(page)).toContainText("No other problem found so far.");
+  expect(problems).toEqual([]);
+});

@@ -1,4 +1,5 @@
 // The parts that are wired to a board.
+import type { PinAbility } from "@openform/contracts";
 import {
   at,
   estimate,
@@ -394,6 +395,99 @@ function main(cad) {
 `,
 };
 
+const TFT = maker("DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display", "https://wiki.dfrobot.com/dfr0649/");
+const TFT_CIRCUIT = maker(
+  "DFRobot DFR0649 schematics, V1.0",
+  "https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_schematics_V1.0.pdf",
+);
+const TFT_SIZES = maker(
+  "DFRobot DFR0649 dimensions, V1.0",
+  "https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+);
+const TFT_GLASS = maker(
+  "ZJY 154T-PG04 datasheet, 27 March 2019",
+  "https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_datasheet_V1.0.pdf",
+);
+const tftSignal = is(3.3, "V", TFT, "Operating Voltage 3.3V~5V", {
+  range: [3.3, 5],
+  conditions: "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+});
+/** The row of ten holes, from VCC on the left when one looks at the glass. */
+const tftHole = (n: number) =>
+  at(
+    [2.54 * n - 11.43, 20.6, 0],
+    TFT_SIZES,
+    "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+  );
+const tftPin = (n: number, id: string, label: string, can: PinAbility[] = []) =>
+  pin(id, label, "input", tftSignal, NOT_GIVEN, tftHole(n), can);
+
+const colourScreen: Known = {
+  id: "colour-240x240",
+  name: "Colour screen",
+  kind: "screen",
+  about: "A colour screen of 240 × 240 dots. It needs five wires besides its power.",
+  words: ["screen", "display", "tft", "lcd", "ips", "color", "colour", "st7789", "spi", "1.54", "240x240"],
+  product: "DFRobot DFR0649, 1.54 inch, ST7789",
+  notes: [
+    "SCLK and MOSI go to 13 and 11 on an Uno, and to any pins of an ESP32-S3. The program must name the same pins as the wires.",
+    "With Adafruit's library, setRotation(2) puts the top of the picture at the row of pins.",
+    "Leave BLK empty for a light that is always on.",
+    "MISO and SDCS are for a memory card, which is not simulated.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "st7789",
+    mass: weighs(NOT_GIVEN),
+    pins: [
+      pin(
+        "power",
+        "VCC",
+        "supply",
+        is(3.3, "V", TFT, "Operating Voltage 3.3V~5V", { range: [3.3, 5] }),
+        is(0.017, "A", TFT, "Full-screen Power Consumption about 17mA (3.3V) 17mA (5V) (Typ)"),
+        tftHole(0),
+      ),
+      ground("ground", "GND", tftHole(1)),
+      tftPin(2, "clock", "SCLK", ["spi_clock"]),
+      tftPin(3, "data", "MOSI", ["spi_data"]),
+      pin("card_data", "MISO", "output", NOT_GIVEN, NOT_GIVEN, tftHole(4), ["spi_data"]),
+      tftPin(5, "select", "CS", ["spi_select"]),
+      tftPin(6, "reset", "RES"),
+      tftPin(7, "command", "DC"),
+      tftPin(8, "backlight", "BLK"),
+      tftPin(9, "card_select", "SDCS", ["spi_select"]),
+    ],
+    joined_pins: [],
+    shared_limits: [],
+    // The maker's own library turns the colours round (0x21) when it starts this glass.
+    settings: { width: whole(240), height: whole(240), inverted_glass: whole(1) },
+  },
+  sizes: {
+    from: [TFT, TFT_SIZES, TFT_CIRCUIT, TFT_GLASS],
+    estimates: "Where the glass lies on the board, and how high the card slot and the plug behind it are.",
+  },
+  box_mm: { min: [-19.5, -22, -2], max: [19.5, 22, 2.5] },
+  shape: `// A colour screen, DFRobot DFR0649, drawn simply. All sizes are in mm. The back of its board is
+// at z = 0 and it shows upwards. The board of 39 by 44 and 1 thick, the holes 35 by 40 apart, the
+// glass of 31.52 by 33.72 and 1.5 thick and the lit area of 27.72 by 27.72 are the makers'.
+function main(cad) {
+  let board = cad.drawRoundedRectangle(39, 44, 2).sketchOnPlane("XY").extrude(1);
+  for (const x of [-17.5, 17.5]) {
+    for (const y of [-20, 20]) board = board.cut(cad.makeCylinder(1, 3, [x, y, -1]));
+  }
+  for (let n = 0; n < 10; n++) board = board.cut(cad.makeCylinder(0.5, 3, [2.54 * n - 11.43, 20.6, -1]));
+  const glass = cad.makeBox([-15.76, -15.2, 1], [15.76, 18.52, 2.5]);
+  // The part that lights up is a little deeper, so that it can be seen.
+  const lit = cad.makeBox([-13.86, -11, 2.4], [13.86, 16.72, 4]);
+  // Behind it, the slot for a memory card and the plug for a flat cable.
+  const slot = cad.makeBox([-16.4, -0.1, -2], [-1.9, 14.6, 0.5]);
+  const plug = cad.makeBox([-7.3, -11.9, -2], [7.3, -6.9, 0.5]);
+  return board.fuse(glass.cut(lit)).fuse(slot).fuse(plug);
+}
+`,
+};
+
 const LCD = maker("DFRobot DFR0063, I2C 16x2 LCD display module", "https://wiki.dfrobot.com/dfr0063/");
 const lcdPower = is(5, "V", LCD, "Supply voltage 5V");
 
@@ -547,7 +641,7 @@ function main(cad) {
 `,
 };
 
-export const parts: Known[] = [button, key, knob, endless, led, screen, letters, servo, resistor];
+export const parts: Known[] = [button, key, knob, endless, led, screen, colourScreen, letters, servo, resistor];
 
 /** What a chosen figure says of itself. */
 export const chosenFrom = (id: string) =>
