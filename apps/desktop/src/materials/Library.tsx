@@ -2,6 +2,7 @@ import type { Material, Property } from "@openform/contracts";
 import { credits, figureOf, find, materials } from "@openform/materials";
 import { Button, Input, Label } from "@openform/ui";
 import { useKept } from "../kept";
+import { Picture } from "./Picture";
 import { Where } from "./Where";
 import { figureText, PROPERTY } from "./words";
 
@@ -51,6 +52,7 @@ export function Library({
           return (
             <li key={material.id} className="grid gap-1 py-2">
               <div className="flex flex-wrap items-center gap-2">
+                <Picture of={material} />
                 <span className="mr-auto">
                   <span className="font-medium">{material.name}</span>{" "}
                   <span className="text-muted-foreground">
@@ -84,7 +86,8 @@ export function Library({
             <tr className="border-b">
               <th scope="col">Figure</th>
               {compared.map((m) => (
-                <th key={m.id} scope="col">
+                <th key={m.id} scope="col" className="align-bottom">
+                  <Picture of={m} />
                   {m.name}
                 </th>
               ))}

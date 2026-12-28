@@ -6,6 +6,7 @@ import { Problem } from "../Problem";
 import { Datasheet } from "./Datasheet";
 import { Fold } from "./Fold";
 import { Library } from "./Library";
+import { Picture } from "./Picture";
 import { Weigh } from "./Weigh";
 import { Where } from "./Where";
 import { figureText } from "./words";
@@ -35,16 +36,25 @@ function Total({ project }: { project: Project }) {
       ) : (
         <p>Not known. The parts that are known come to {Number((report.known_kg * 1000).toPrecision(3))} g.</p>
       )}
-      <ul className="text-muted-foreground">
-        {report.unknown_parts.map((p) => (
-          <li key={p.part_id}>
-            {name(p.part_id)}: {p.reason}
-          </li>
-        ))}
-        {report.notes.map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
+      {report.unknown_parts.length + report.notes.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">
+            {report.unknown_parts.length > 0
+              ? `${report.unknown_parts.length === 1 ? "1 part" : `${report.unknown_parts.length} parts`} without a weight`
+              : "About this figure"}
+          </summary>
+          <ul className="mt-1 text-muted-foreground">
+            {report.unknown_parts.map((p) => (
+              <li key={p.part_id}>
+                {name(p.part_id)}: {p.reason}
+              </li>
+            ))}
+            {report.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }
@@ -66,7 +76,7 @@ export function Materials() {
   const made = project.parts.filter((p) => p.mass.from === "calculated");
 
   return (
-    <div className="grid content-start gap-4">
+    <div className="grid max-w-2xl content-start gap-4">
       <Problem error={problem} />
       <Total project={project} />
       {made.length > 0 && project.materials.length > 0 && (
@@ -76,8 +86,11 @@ export function Materials() {
           </h2>
           {made.map((part) =>
             part.mass.from === "calculated" ? (
-              <label key={part.id} className="flex items-center justify-between gap-2">
-                {part.name}
+              <label key={part.id} className="flex items-center gap-2">
+                <Picture
+                  of={project.materials.find((m) => m.id === (part.mass as { material_id: string }).material_id)}
+                />
+                <span className="w-32 min-w-0 break-words">{part.name}</span>
                 <select
                   className={select}
                   value={part.mass.material_id}
@@ -114,12 +127,15 @@ export function Materials() {
         ) : (
           <ul aria-label="Materials in this project" className="divide-y">
             {project.materials.map((m) => (
-              <li key={m.id} className="grid gap-1 py-2">
-                <p>
-                  <span className="font-medium">{m.name}</span>{" "}
-                  <span className="text-muted-foreground">{figureText(figureOf(m, "density"))}</span>
-                </p>
-                <Where material={m} />
+              <li key={m.id} className="flex items-start gap-3 py-2">
+                <Picture of={m} />
+                <div className="grid min-w-0 gap-1">
+                  <p>
+                    <span className="font-medium">{m.name}</span>{" "}
+                    <span className="text-muted-foreground">{figureText(figureOf(m, "density"))}</span>
+                  </p>
+                  <Where material={m} />
+                </div>
               </li>
             ))}
           </ul>
