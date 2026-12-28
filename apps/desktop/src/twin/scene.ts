@@ -21,8 +21,10 @@ import {
   MeshLambertMaterial,
   PerspectiveCamera,
   Quaternion,
+  Raycaster,
   Scene,
   Sphere,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -120,7 +122,7 @@ export class View {
   #under: Box3 | undefined;
   /** For the two pieces of a clash. */
   readonly #clash = new MeshLambertMaterial({ color: 0xe5484d, emissive: 0x4a0d10 });
-  /** For the pieces of the problem picked in the Run panel. */
+  /** For the pieces that were picked, here, in the list or in the Run panel. */
   readonly #picked = new MeshLambertMaterial({ color: 0x3b82f6, emissive: 0x10306b });
   #touched: ReadonlySet<string> = new Set();
   #lit: ReadonlySet<string> = new Set();
@@ -255,7 +257,7 @@ export class View {
     this.#paint();
   }
 
-  /** Lights the pieces of the problem that was picked, over any other tint. */
+  /** Lights the pieces that were picked, over any other tint. */
   light(ids: ReadonlySet<string>) {
     this.#lit = ids;
     this.#paint();
@@ -470,6 +472,22 @@ export class View {
       canvas.dataset.path = String([...this.#trails.values()].reduce((n, t) => n + t.points.length, 0));
       canvas.dataset.drawn = String(Number(canvas.dataset.drawn ?? 0) + 1);
     });
+  }
+
+  /** The piece at a place in the picture, in pixels from its top left corner. */
+  at(x: number, y: number): string | undefined {
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((2 * x) / clientWidth - 1, 1 - (2 * y) / clientHeight), this.#camera);
+    let nearest = Number.POSITIVE_INFINITY;
+    let found: string | undefined;
+    for (const [id, group] of this.#pieces) {
+      if (!group.visible) continue;
+      const meshes = group.children.filter((child) => child instanceof Mesh);
+      const distance = ray.intersectObjects(meshes, false)[0]?.distance ?? Number.POSITIVE_INFINITY;
+      if (distance < nearest) [nearest, found] = [distance, id];
+    }
+    return found;
   }
 
   /** Calls `drawn` after each drawing, until the function it gives back is called. */
