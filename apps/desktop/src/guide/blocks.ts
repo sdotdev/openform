@@ -48,12 +48,34 @@ export interface End {
   pin: string;
 }
 
+/** One of the pieces of a part, counted from 1. */
+export interface Which {
+  part: string;
+  piece: number;
+}
+
+/** What holds a piece, and how it can move on that. */
+export interface DesignJoint {
+  piece: Which;
+  /** Something outside the product, such as the desk, or another piece. */
+  on: Which | "outside";
+  how: "fixed" | "turns" | "slides";
+  /** Missing on the shaft of a known motor, which gives the line itself. */
+  along?: "x" | "y" | "z";
+  /** A point of the line that it turns about, in mm. */
+  at?: [number, number, number];
+  /** In degrees or mm from how it is drawn. */
+  lowest?: number;
+  highest?: number;
+}
+
 export interface Design {
   kind: "design";
   summary: string;
   requirements: { text: string; priority: Priority }[];
   parts: DesignPart[];
   wires: { from: End; to: End }[];
+  joints: DesignJoint[];
   /** What the user should look at or decide next. */
   next?: string;
 }
@@ -108,6 +130,15 @@ const whole = (value: unknown, at: string, least: number, most: number): number 
     `a whole number from ${least} to ${most}`,
   );
   return value as number;
+};
+const point = (value: unknown, at: string): [number, number, number] => {
+  const three = list(value, at, 3, 3);
+  must(
+    three.every((v) => typeof v === "number" && Math.abs(v) <= 100_000),
+    at,
+    "three numbers in mm",
+  );
+  return three as [number, number, number];
 };
 /** The name, pins and chosen figures of a part that openform knows. */
 function library(p: Json, here: string): Pick<DesignPart, "known" | "chosen" | "pins"> & { usual: string } {
@@ -164,6 +195,59 @@ function questions(raw: Json): Questions {
   };
 }
 
+function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
+  const j = object(value, at, ["piece", "on", "how", "along", "at", "lowest", "highest"]);
+  const which = (value: unknown, at: string): Which => {
+    const w = object(value, at, ["part", "piece"]);
+    const part = parts.find((p) => p.id === w.part);
+    if (!part) throw new Wrong(`${at}.part: there is no part "${w.part}"`);
+    const piece = whole(w.piece ?? 1, `${at}.piece`, 1, part.count);
+    must(part.at[piece - 1], at, `say in the "at" of the part "${part.id}" where this piece stands`);
+    return { part: part.id, piece };
+  };
+  const how = j.how as DesignJoint["how"];
+  must(["fixed", "turns", "slides"].includes(how), `${at}.how`, "one of fixed, turns, slides");
+  const piece = which(j.piece, `${at}.piece`);
+  const on = j.on === "outside" ? j.on : which(j.on, `${at}.on`);
+  if (on === "outside" || how === "fixed") {
+    must(how === "fixed", `${at}.how`, "what something outside holds is fixed");
+    for (const field of ["along", "at", "lowest", "highest"]) {
+      must(j[field] === undefined, `${at}.${field}`, "leave it out, because it does not move");
+    }
+    return { piece, on, how };
+  }
+  const holder = parts.find((p) => p.id === on.part)?.known;
+  const shaft = holder !== undefined && known(holder)?.shaft !== undefined;
+  must(!shaft || how === "turns", `${at}.how`, "what stands on the shaft of a motor turns");
+  if (shaft) {
+    for (const field of ["along", "at"]) {
+      must(j[field] === undefined, `${at}.${field}`, "leave it out, because the shaft of the motor gives the line");
+    }
+  } else {
+    must(["x", "y", "z"].includes(j.along as string), `${at}.along`, "one of x, y, z");
+    must((j.at !== undefined) === (how === "turns"), `${at}.at`, "a point of the line, only for what turns");
+  }
+  for (const field of ["lowest", "highest"]) {
+    const v = j[field];
+    must(
+      v === undefined || (typeof v === "number" && Math.abs(v) <= 100_000),
+      `${at}.${field}`,
+      "a number of degrees or mm",
+    );
+  }
+  const [lowest, highest] = [j.lowest, j.highest] as (number | undefined)[];
+  must(lowest === undefined || highest === undefined || lowest < highest, `${at}.lowest`, "must be below highest");
+  return {
+    piece,
+    on,
+    how,
+    ...(!shaft && { along: j.along as "x" | "y" | "z" }),
+    ...(j.at !== undefined && { at: point(j.at, `${at}.at`) }),
+    ...(lowest !== undefined && { lowest }),
+    ...(highest !== undefined && { highest }),
+  };
+}
+
 function design(raw: Json): Design {
   const parts = list(raw.parts, "parts", 1, 40).map((entry, n): DesignPart => {
     const here = `parts[${n}]`;
@@ -182,16 +266,7 @@ function design(raw: Json): Design {
       `${here}.pins`,
       "id",
     );
-    const places = list(p.at ?? [], `${here}.at`, 0, count).map((each, i) => {
-      const at = `${here}.at[${i}]`;
-      const point = list(each, at, 3, 3);
-      must(
-        point.every((v) => typeof v === "number" && Math.abs(v) <= 100_000),
-        at,
-        "three numbers in mm",
-      );
-      return point as [number, number, number];
-    });
+    const places = list(p.at ?? [], `${here}.at`, 0, count).map((each, i) => point(each, `${here}.at[${i}]`));
     return {
       id: id(p.id, `${here}.id`),
       name: text(p.name ?? from?.usual, `${here}.name`, 60),
@@ -235,6 +310,19 @@ function design(raw: Json): Design {
     );
     return { from, to };
   });
+  const joints = list(raw.joints ?? [], "joints", 0, 100).map((entry, n) => joint(entry, `joints[${n}]`, parts));
+  const key = ({ part, piece }: Which) => `${part} ${piece}`;
+  once(
+    joints.map((j) => key(j.piece)),
+    "joints",
+    "piece",
+  );
+  const under = new Map(joints.flatMap((j) => (j.on === "outside" ? [] : [[key(j.piece), key(j.on)]])));
+  for (const [n, { piece }] of joints.entries()) {
+    let at: string | undefined = key(piece);
+    for (let step = 0; at !== undefined && step <= joints.length; step++) at = under.get(at);
+    must(at === undefined, `joints[${n}]`, "the pieces hold each other in a circle, so nothing holds them all");
+  }
   const requirements = list(raw.requirements, "requirements", 1, 20).map((entry, n) => {
     const at = `requirements[${n}]`;
     const r = object(entry, at, ["text", "priority"]);
@@ -247,6 +335,7 @@ function design(raw: Json): Design {
     requirements,
     parts,
     wires,
+    joints,
     ...(raw.next !== undefined && { next: text(raw.next, "next", 200) }),
   };
 }
@@ -257,7 +346,7 @@ function read(source: string): Block | { wrong: string } {
     const kind = (raw as Json | null)?.kind;
     if (kind === "questions") return questions(object(raw, "the block", ["kind", "intro", "questions"]));
     if (kind === "design") {
-      return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "next"]));
+      return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "joints", "next"]));
     }
     return { wrong: 'the block: "kind" must be "questions" or "design"' };
   } catch (error) {

@@ -13,7 +13,7 @@ import { useProject } from "../context";
 import { keep, read } from "../own";
 import { Problem } from "../Problem";
 import { visible } from "../sessions/visible";
-import { changedSince, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
+import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 
@@ -342,6 +342,17 @@ export function Plan({
             </li>
           ))}
         </ul>
+        {wanted.joints.length > 0 && (
+          <>
+            <p className="mt-2 text-muted-foreground">What holds what</p>
+            <ul className="list-disc pl-5">
+              {wanted.joints.map((j) => {
+                const words = jointWords(wanted, j);
+                return <li key={words}>{words}</li>;
+              })}
+            </ul>
+          </>
+        )}
         {wanted.wires.length > 0 && (
           <>
             <p className="mt-2 text-muted-foreground">Wires</p>

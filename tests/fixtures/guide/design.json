@@ -2430,7 +2430,7 @@
           0.7071067811865476
         ]
       },
-      "held": false
+      "held": true
     }
   },
   {
@@ -2486,6 +2486,30 @@
       "to": {
         "instance_id": "id-3",
         "pin_id": "gnd-2"
+      }
+    }
+  },
+  {
+    "record": "joint",
+    "value": {
+      "id": "id-14",
+      "name": "ESP32-S3 board on Case",
+      "parent": "id-9",
+      "child": "id-3",
+      "moves": {
+        "motion": "fixed"
+      }
+    }
+  },
+  {
+    "record": "joint",
+    "value": {
+      "id": "id-15",
+      "name": "Key switch on Case",
+      "parent": "id-9",
+      "child": "id-5",
+      "moves": {
+        "motion": "fixed"
       }
     }
   }

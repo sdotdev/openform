@@ -42,9 +42,13 @@ describe("a design from the chat", () => {
       all("parts")
         .map((p) => p.name)
         .sort(),
-    ).toEqual(["Arduino Uno", "Push button", "Red LED", "Resistor 330 Ω"]);
+    ).toEqual(["Arduino Uno", "Flag", "Push button", "Red LED", "Resistor 330 Ω", "Small servo"]);
     // The code of each and what was made from it.
-    expect(all("artifacts")).toHaveLength(8);
+    expect(all("artifacts")).toHaveLength(12);
+    // The shaft of the servo gave the line that the flag turns about.
+    const [joint, ...more] = all("joints");
+    expect(more).toEqual([]);
+    expect(joint).toMatchObject({ name: "Flag on Small servo", moves: { motion: "turns", axis: [0, 0, 1] } });
 
     await model();
     await says("#panel-run", "There is no program for Arduino Uno");
@@ -65,5 +69,6 @@ describe("a design from the chat", () => {
     await says("#panel-run", "This design can run");
     await button("Set up the run and start it").click();
     await says("#panel-run", "5.00 of 5 s");
+    await says("#panel-run", "Flag on Small servo");
   });
 });

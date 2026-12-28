@@ -51,6 +51,11 @@ ${JSON.stringify(
       { from: { part: "board", pin: "io5" }, to: { part: "buzzer", pin: "plus" } },
       { from: { part: "buzzer", pin: "minus" }, to: { part: "board", pin: "gnd-2" } },
     ],
+    joints: [
+      { piece: { part: "case" }, on: "outside", how: "fixed" },
+      { piece: { part: "board" }, on: { part: "case" }, how: "fixed" },
+      { piece: { part: "switch" }, on: { part: "case" }, how: "fixed" },
+    ],
     next: "Look at the case. Is it the right size for your hand?",
   },
   undefined,
@@ -76,6 +81,7 @@ Rules for a design:
 - parts: id (letters, digits, - and _), name, count (up to 64), pins with role ground, source, supply, output, input, input_or_output or passive.
 - known: use one of the known parts below whenever it does the job. openform then has its real figures and its shape, and can run it. Give "known" with the id, and "chosen" for a figure that is yours to choose, such as {"resistance": 330}. Leave out pins and shape, and name unless you want another one. Do not say that a known part is another product than the one it names.
 - wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.
+- joints: what holds what, so that the simulation can move it. "piece" is held, "on" is what holds it: another piece, or "outside" for the desk or the hand. "how" is fixed, turns or slides. What turns on a known servo needs nothing more, because its shaft gives the line and its reach gives the ends. Otherwise give "along" (x, y or z), "at" (a point of the line, in mm) for what turns, and "lowest" and "highest" in degrees or mm from how it is drawn, where you know them. Each piece is held once, and something must be "outside".
 - shape: only for what is made, not bought. It is JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]); then sketchOnPlane, extrude, cut, fuse, fillet, translate, translateZ. Nothing else is there: no imports.
 - at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape and for every known part, so that nothing stands inside something else.
 - Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
