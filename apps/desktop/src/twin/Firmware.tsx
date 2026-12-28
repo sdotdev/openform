@@ -13,6 +13,15 @@ type State = { busy?: boolean; waiting?: boolean; built?: FirmwareBuild; problem
 
 const count = (n: number) => n.toLocaleString("en");
 
+/** What the core builds the sketch for, by the same rule as the core's own. */
+export function boardOf({ instances, parts }: Project) {
+  const holds = (model: string) =>
+    instances.some((i) => parts.some((p) => p.id === i.part_id && p.twin_model === model));
+  return holds("esp32-s3") && !holds("uno-r3")
+    ? { name: "ESP32-S3", engine: "esp32-s3", a: "an ESP32-S3" }
+    : { name: "Arduino Uno", engine: "arduino-uno", a: "an Arduino Uno" };
+}
+
 /** Where to press to run what was just built. */
 function nextStep(project: Project, simulation: Simulation | undefined) {
   if (simulation) {
@@ -30,7 +39,8 @@ export function useBuild() {
   const { opened, session } = useProject();
   const [state, setState] = useState<State>({});
 
-  const compiler = useEngines().list.find((e) => e.id === "arduino-uno")?.state;
+  const board = boardOf(opened.project);
+  const compiler = useEngines().list.find((e) => e.id === board.engine)?.state;
   /** `again` is the build that openform starts by itself, which waits no second time. */
   async function build(again = false) {
     setState({ busy: true });
@@ -61,11 +71,11 @@ export function useBuild() {
   /** The build then says itself that it was stopped. */
   const stop = () => void send({ command: "stop_build" }).catch(() => {});
 
-  return { ...state, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
+  return { ...state, board, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
 }
 
-export const sizesInWords = ({ flash_bytes, ram_bytes }: FirmwareBuild) =>
-  `${count(flash_bytes)} of 32,256 bytes of program, ${count(ram_bytes)} of 2,048 bytes of memory.`;
+export const sizesInWords = ({ flash_bytes, flash_most, ram_bytes, ram_most }: FirmwareBuild) =>
+  `${count(flash_bytes)} of ${count(flash_most)} bytes of program, ${count(ram_bytes)} of ${count(ram_most)} bytes of memory.`;
 
 /** Where the sketch is wrong. */
 export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
@@ -90,14 +100,14 @@ export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
 /** The button under the run, and what came of it. */
 export function Firmware({ simulation }: { simulation?: Simulation }) {
   const { opened } = useProject();
-  const { built, busy, problem, build, stop, locked } = useBuild();
+  const { board, built, busy, problem, build, stop, locked } = useBuild();
 
   return (
     <section aria-labelledby="firmware" className="grid justify-items-start gap-2">
       <h2 id="firmware" className="font-medium">
         Firmware
       </h2>
-      <p className="text-muted-foreground">Built for an Arduino Uno from the files in the project's firmware folder.</p>
+      <p className="text-muted-foreground">Built for {board.a} from the files in the project's firmware folder.</p>
       <Button variant="outline" onClick={() => void build()} disabled={locked}>
         {busy ? "Building…" : "Build firmware"}
       </Button>

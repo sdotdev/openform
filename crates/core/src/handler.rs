@@ -164,6 +164,22 @@ struct Replies {
     order: VecDeque<CommandId>,
 }
 
+/// The board that the project's sketch is built for. An ESP32-S3 when the design
+/// holds one and no Uno, and else an Uno.
+fn board_of(project: &openform_contracts::project::Project) -> firmware::Board {
+    let holds = |model: &str| {
+        project.instances.iter().any(|instance| {
+            project.parts.iter().any(|part| {
+                part.id == instance.part_id && part.twin_model.as_deref() == Some(model)
+            })
+        })
+    };
+    match holds("esp32-s3") && !holds("uno-r3") {
+        true => firmware::Board::Esp32S3,
+        false => firmware::Board::Uno,
+    }
+}
+
 impl Core {
     /// `app_data` is openform's own folder on this computer.
     pub fn new(app_data: PathBuf) -> Self {
@@ -1359,7 +1375,9 @@ impl Core {
     /// the compiler runs.
     fn build_firmware(&self, id: &ProjectId) -> Result<Answer, CommandError> {
         let mut sources = Vec::new();
+        let mut board = firmware::Board::Uno;
         let answer = self.with(id, |store| {
+            board = board_of(store.project());
             let root = store.root().to_owned();
             let mut named = Vec::new();
             for name in folder::names(&root, firmware::FOLDER)? {
@@ -1388,13 +1406,14 @@ impl Core {
         let Answer::Sources(looked) = answer else {
             return Err(build_broke("the sketch could not be read"));
         };
-        let Some(engine) = self.engines.uno() else {
-            self.engines.want(engines::UNO);
+        let Some((engine, version)) = self.engines.compiler(board.engine()) else {
+            self.engines.want(board.engine());
             return Err(CommandError {
                 code: ErrorCode::NotFound,
-                message:
-                    "openform builds with its Arduino compiler, which is not on this computer yet."
-                        .into(),
+                message: format!(
+                    "openform builds with its {}, which is not on this computer yet.",
+                    board.compiler()
+                ),
                 next_step: "Download it, then build again.".into(),
                 conflicts: vec![],
             });
@@ -1404,6 +1423,7 @@ impl Core {
             project_id: Some(id.clone()),
             ..Default::default()
         };
+        let (flash_most, ram_most) = board.room();
         let allow = |engine: &Path, first: &openform_processes::Program| {
             self.agents.engine_by_hand(&place, &context, engine, first)
         };
@@ -1416,6 +1436,7 @@ impl Core {
         let _ = std::fs::remove_dir_all(&work);
         std::fs::create_dir_all(&work).map_err(build_broke)?;
         let build = firmware::Build {
+            board,
             allow: &allow,
             launcher: self.agents.launcher(),
             // The compiler cannot read its own path when it has other letters.
@@ -1435,9 +1456,23 @@ impl Core {
                     saved: None,
                     flash_bytes: 0,
                     ram_bytes: 0,
+                    flash_most,
+                    ram_most,
                 })));
             }
             Err(firmware::Failed::Other(error)) => return Err(error),
+        };
+        let (name, path, content) = match board {
+            firmware::Board::Uno => (
+                "openform Uno build",
+                "firmware.hex",
+                Content::Text(String::from_utf8(built.firmware).map_err(build_broke)?),
+            ),
+            firmware::Board::Esp32S3 => (
+                "openform ESP32-S3 build",
+                "firmware.bin",
+                Content::Base64(BASE64_STANDARD.encode(built.firmware)),
+            ),
         };
         let result = NewResult {
             id: "firmware".parse().map_err(build_broke)?,
@@ -1445,13 +1480,13 @@ impl Core {
             kind: ArtifactKind::Firmware,
             about: None,
             tool: Some(Tool {
-                name: "openform Uno build".into(),
-                version: engines::uno_version(),
+                name: name.into(),
+                version,
             }),
             sources: looked,
             files: vec![NewFile {
-                path: "firmware.hex".parse().map_err(build_broke)?,
-                content: Content::Text(String::from_utf8(built.hex).map_err(build_broke)?),
+                path: path.parse().map_err(build_broke)?,
+                content,
             }],
         };
         let answer = self.with(id, |store| {
@@ -1467,6 +1502,8 @@ impl Core {
             saved: Some(saved),
             flash_bytes: built.flash,
             ram_bytes: built.ram,
+            flash_most,
+            ram_most,
         })))
     }
 

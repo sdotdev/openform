@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
 use openform_contracts::artifact::Content;
 use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request,
@@ -12,6 +14,7 @@ use openform_contracts::engine::EngineState;
 use openform_contracts::event::Source;
 use openform_contracts::firmware::{FirmwareBuild, Mistake};
 use openform_contracts::id::{CommandId, ProjectId};
+use openform_contracts::record::{Edit, ProjectRecord};
 use tempfile::TempDir;
 
 use super::*;
@@ -88,11 +91,34 @@ impl Bench {
         built.mistakes[0].clone()
     }
 
+    /// Puts an ESP32-S3 board into the design.
+    fn hold_an_esp32(&self) {
+        let part = include_str!("../../../../tests/fixtures/projects/v3/parts/board.json")
+            .replace("uno-r3", "esp32-s3");
+        let instance = include_str!("../../../../tests/fixtures/projects/v3/instances/board.json");
+        let records = [
+            ProjectRecord::Part(serde_json::from_str(&part).unwrap()),
+            ProjectRecord::Instance(serde_json::from_str(instance).unwrap()),
+        ];
+        let edits = records
+            .map(|record| Edit::Write {
+                record: Box::new(record),
+                based_on: None,
+            })
+            .into();
+        let project_id = self.project.clone();
+        ask(&self.core, Command::ChangeProject { project_id, edits }).unwrap();
+    }
+
     fn compiler(&self) -> EngineState {
+        self.state_of("arduino-uno")
+    }
+
+    fn state_of(&self, id: &str) -> EngineState {
         let Ok(Answer::Engines(engines)) = ask(&self.core, Command::ReadEngines) else {
             panic!("no engines");
         };
-        let found = engines.list.into_iter().find(|e| e.id == "arduino-uno");
+        let found = engines.list.into_iter().find(|e| e.id == id);
         found.unwrap().state
     }
 }
@@ -104,6 +130,11 @@ fn without_the_compiler_the_user_is_asked_for_it() {
     assert_eq!(bench.compiler(), EngineState::Absent);
     assert_eq!(bench.build().unwrap_err().code, ErrorCode::NotFound);
     assert_eq!(bench.compiler(), EngineState::Wanted);
+    // With an ESP32-S3 in the design, it is the other compiler that is needed.
+    assert_eq!(bench.state_of("esp32-s3"), EngineState::Absent);
+    bench.hold_an_esp32();
+    assert_eq!(bench.build().unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(bench.state_of("esp32-s3"), EngineState::Wanted);
 }
 
 #[test]
@@ -486,6 +517,7 @@ fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
         panic!("nothing is run for a sketch that is too large");
     };
     let build = Build {
+        board: Board::Uno,
         allow: &allow,
         launcher: &launcher,
         engine,
@@ -513,4 +545,112 @@ fn header_of_the_compiler(folder: &Path) -> PathBuf {
         })
     }
     find(folder).expect("the compiler holds Arduino.h")
+}
+
+const KEYBOARD: &str = r#"#include <USB.h>
+#include <USBHIDKeyboard.h>
+#include <Wire.h>
+USBHIDKeyboard keyboard;
+const int key = 4;
+void setup() {
+  Serial.begin(115200);
+  pinMode(key, INPUT_PULLUP);
+  Wire.begin(8, 9);
+  keyboard.begin();
+  USB.begin();
+  say("ready");
+}
+void loop() {
+  if (digitalRead(key) == LOW) {
+    keyboard.write('a');
+    say(__FILE__);
+    delay(200);
+  }
+}
+void say(const char *words) { Serial.println(words); }
+"#;
+
+/// The same for an ESP32-S3, through a design that holds that board.
+#[test]
+#[ignore = "downloads about 370 MB from dl.espressif.com"]
+fn the_real_esp32_compiler_builds_a_keyboard() {
+    let bench = Bench::new();
+    bench.hold_an_esp32();
+    let engine_id = "esp32-s3".to_owned();
+    bench.sketch(&[("main.ino", KEYBOARD)]);
+    ask(&bench.core, Command::InstallEngine { engine_id }).unwrap();
+    while bench.state_of("esp32-s3") == EngineState::Downloading {
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(bench.state_of("esp32-s3"), EngineState::Installed);
+
+    let firmware = || {
+        let begun = std::time::Instant::now();
+        let built = bench.build().unwrap();
+        let _ = std::io::stdout()
+            .write_all(format!("a build took {:.1?}\n", begun.elapsed()).as_bytes());
+        assert_eq!(built.mistakes, []);
+        assert_eq!((built.flash_most, built.ram_most), (1_310_720, 327_680));
+        assert!(
+            built.flash_bytes > 100_000 && built.ram_bytes > 1_000,
+            "{built:?}"
+        );
+        let saved = built.saved.unwrap();
+        let read = Command::ReadResult {
+            project_id: bench.project.clone(),
+            result: saved.result.clone(),
+            path: "firmware.bin".parse().unwrap(),
+        };
+        let Ok(Answer::File(Content::Base64(bin))) = ask(&bench.core, read) else {
+            panic!("no firmware");
+        };
+        (saved.result.version, BASE64_STANDARD.decode(bin).unwrap())
+    };
+    let (version, flash) = firmware();
+    assert_eq!(version, 1);
+    assert_eq!(
+        (flash[0], flash[0x8000], flash[0x10000]),
+        (0xe9, 0xaa, 0xe9)
+    );
+    let holds = |words: &str| flash.windows(words.len()).any(|at| at == words.as_bytes());
+    // No folder of this computer is in the firmware.
+    let home = bench.dir.path().file_name().unwrap().to_str().unwrap();
+    assert!(holds("firmware/main.ino") && !holds(home));
+    if let Ok(to) = std::env::var("OPENFORM_KEEP_FIRMWARE") {
+        fs::write(to, &flash).unwrap();
+    }
+    // The same again is the same version.
+    let (again, second) = firmware();
+    if let Ok(to) = std::env::var("OPENFORM_KEEP_FIRMWARE") {
+        fs::write(format!("{to}.2"), &second).unwrap();
+    }
+    assert_eq!(again, 1);
+
+    // Libraries that ask for further libraries.
+    bench.sketch(&[(
+        "main.ino",
+        "#include <WiFi.h>\n#include <WebServer.h>\n#include <Preferences.h>\nWebServer server(80);\n\
+         void setup() { WiFi.softAP(\"x\"); server.begin(); }\nvoid loop() { server.handleClient(); }\n",
+    )]);
+    assert_eq!(firmware().0, 2);
+
+    bench.sketch(&[("main.ino", "void setup() {}\nvoid loop() {\n  nope();\n}\n")]);
+    let wrong = bench.refused();
+    assert_eq!(
+        (wrong.file.as_deref(), wrong.line),
+        (Some("firmware/main.ino"), Some(3)),
+        "{wrong:?}"
+    );
+
+    // Nothing else of this computer gets into the firmware.
+    let outside = bench.dir.path().join("secret.h");
+    fs::write(&outside, "const char secret[] = \"hidden\";\n").unwrap();
+    let outside = outside.to_str().unwrap().replace('\\', "/");
+    let main = "void setup() {}\nvoid loop() {}\n";
+    let include = format!("#define P \"{outside}\"\n#include P\n{main}");
+    bench.sketch(&[("main.ino", &include)]);
+    assert!(bench.refused().text.contains("includes a file"));
+    let asm = format!("asm(\".incbin \\\"{outside}\\\"\");\n{main}");
+    bench.sketch(&[("main.ino", &asm)]);
+    assert!(bench.refused().text.contains("assembler's"));
 }

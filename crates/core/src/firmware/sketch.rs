@@ -335,24 +335,24 @@ fn declaration(head: &str) -> Option<String> {
     (out == head).then_some(out)
 }
 
-/// Which of the libraries these files include, in a fixed order.
+/// The names that these files include, as they are written.
+pub(crate) fn included(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(|line| {
+        let rest = line.trim_start().strip_prefix('#')?;
+        let name = rest.trim_start().strip_prefix("include")?.trim_start();
+        let name = name.strip_prefix(['<', '"'])?;
+        Some(&name[..name.find(['>', '"'])?])
+    })
+}
+
+/// Which of the Uno's libraries these files include, in a fixed order.
 pub(crate) fn libraries<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<&'static str> {
-    let mut asked = Vec::new();
-    for text in texts {
-        for line in text.lines() {
-            let Some(rest) = line.trim_start().strip_prefix('#') else {
-                continue;
-            };
-            let Some(name) = rest.trim_start().strip_prefix("include") else {
-                continue;
-            };
-            let name = name.trim_start().trim_start_matches(['<', '"']);
-            asked.extend(LIBRARIES.iter().filter(|library| {
-                name.strip_prefix(**library)
-                    .is_some_and(|rest| rest.starts_with(".h>") || rest.starts_with(".h\""))
-            }));
-        }
-    }
+    let mut asked: Vec<_> = texts
+        .flat_map(included)
+        .filter_map(|name| name.strip_suffix(".h"))
+        .filter_map(|name| LIBRARIES.iter().find(|library| **library == name))
+        .copied()
+        .collect();
     asked.sort_unstable();
     asked.dedup();
     asked

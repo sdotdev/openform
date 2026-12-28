@@ -235,7 +235,9 @@ test("an agent's sketch is built from the chat, and its mistakes go back to it",
     build: {
       mistakes: [{ file: "firmware/main.ino", line: 3, text: "'nope' was not declared in this scope" }],
       flash_bytes: 0,
+      flash_most: 32256,
       ram_bytes: 0,
+      ram_most: 2048,
     },
   });
   await start(page);
