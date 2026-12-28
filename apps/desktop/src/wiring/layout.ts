@@ -49,6 +49,8 @@ const EDGE = 12;
 const SHIFT = 8;
 const LETTER = 7.5;
 const LONGEST = 24;
+/** For what has no wire: under everything that has one. */
+const LAST = 1e9;
 
 /** Shortened to what a box can hold. */
 export const short = (text: string) => {
@@ -60,10 +62,11 @@ const wide = (text: string) => [...short(text)].length * LETTER;
 const middle = (all: number[], otherwise: number) =>
   all.length ? all.reduce((a, b) => a + b, 0) / all.length : otherwise;
 
-export function drawWiring(project: Project): Picture {
+/** With `all`, the pins and pieces without a wire are there too, so that one can be joined to them. */
+export function drawWiring(project: Project, all = false): Picture {
   const parts = new Map(project.parts.map((p) => [p.id, p]));
   const names = new Map(project.instances.map((i) => [i.id, i]));
-  if (!project.wires.length) return { width: 0, height: 0, pieces: [], wires: [] };
+  if (!project.wires.length && !all) return { width: 0, height: 0, pieces: [], wires: [] };
   // The other ends of the wires of each piece.
   const near = new Map<string, string[]>();
   for (const { from, to } of project.wires) {
@@ -76,11 +79,18 @@ export function drawWiring(project: Project): Picture {
 
   const column = new Map<string, number>();
   const columns: string[][] = [];
-  const order = project.instances.map((i) => i.id).filter((id) => near.has(id));
+  const pinned = (id: string) => (parts.get(names.get(id)?.part_id ?? "")?.pins.length ?? 0) > 0;
+  const order = project.instances.map((i) => i.id).filter((id) => near.has(id) || (all && pinned(id)));
   const busiest = [...order].sort((a, b) => (near.get(b)?.length ?? 0) - (near.get(a)?.length ?? 0));
   // Each circuit that nothing joins to the others begins in the first column again.
   for (const start of busiest) {
     if (column.has(start)) continue;
+    if (!near.has(start) && columns.length) {
+      // Nothing is wired to it, so it stands beside the first ones, ready to be joined.
+      column.set(start, 1);
+      columns[1] = [...(columns[1] ?? []), start];
+      continue;
+    }
     column.set(start, 0);
     const met = [start];
     for (const id of met) {
@@ -95,7 +105,7 @@ export function drawWiring(project: Project): Picture {
   }
   const columnOf = (id: string) => column.get(id) as number;
 
-  // Each pin with a wire, and the ends that its wires go to.
+  // Each pin that is drawn, and the ends that its wires go to.
   const ends = new Map<string, { piece: string; pin: string; to: { piece: string; pin: string }[] }>();
   for (const { from, to } of project.wires) {
     for (const [a, b] of [
@@ -107,13 +117,20 @@ export function drawWiring(project: Project): Picture {
       ends.set(pinKey(a), end);
     }
   }
+  if (all) {
+    for (const id of order)
+      for (const { id: pin } of parts.get(names.get(id)?.part_id ?? "")?.pins ?? []) {
+        const key = pinKey({ instance_id: id, pin_id: pin });
+        if (!ends.has(key)) ends.set(key, { piece: id, pin, to: [] });
+      }
+  }
   const pinsOf = (id: string) => {
     const pins = parts.get(names.get(id)?.part_id ?? "")?.pins ?? [];
     return pins.flatMap((pin) => ends.get(pinKey({ instance_id: id, pin_id: pin.id })) ?? []);
   };
   const sideOf = (end: { piece: string; to: { piece: string }[] }) => {
     const mine = columnOf(end.piece);
-    return mine === 0 || end.to.every((t) => columnOf(t.piece) > mine) ? "right" : "left";
+    return mine === 0 || (end.to.length > 0 && end.to.every((t) => columnOf(t.piece) > mine)) ? "right" : "left";
   };
   // The pins of a piece in the order in which they are drawn, by side.
   const drawn = new Map(
@@ -155,7 +172,7 @@ export function drawWiring(project: Project): Picture {
       const aim = new Map(
         ids.map((id) => {
           const to = pinsOf(id).flatMap((e) => e.to.filter((t) => columnOf(t.piece) < at));
-          return [id, middle(to.map(heightOf), 0)];
+          return [id, middle(to.map(heightOf), LAST)];
         }),
       );
       ids.sort((a, b) => (aim.get(a) ?? 0) - (aim.get(b) ?? 0));
@@ -163,7 +180,7 @@ export function drawWiring(project: Project): Picture {
     place();
     for (const { left, right } of drawn.values())
       for (const side of [left, right])
-        side.sort((a, b) => middle(a.to.map(heightOf), 0) - middle(b.to.map(heightOf), 0));
+        side.sort((a, b) => middle(a.to.map(heightOf), LAST) - middle(b.to.map(heightOf), LAST));
     place();
   }
 

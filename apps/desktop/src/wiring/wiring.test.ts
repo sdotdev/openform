@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { Part, PinRole, Project, Wire } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
+import { checkWires } from "@openform/twin";
 import { describe, expect, test } from "vitest";
+import { broughtBy, endsOf, refused } from "./Change";
 import { KNOWN, looksOf } from "./colours";
 import { drawWiring, type Picture, short } from "./layout";
 import { netsOf, notWired, pinKey } from "./nets";
@@ -204,9 +206,38 @@ describe("the picture", () => {
       );
       const picture = drawWiring(project);
       expect(faults(picture), JSON.stringify([pieces, wires])).toEqual([]);
+      const whole = drawWiring(project, true);
+      expect(faults(whole), JSON.stringify([pieces, wires])).toEqual([]);
+      expect(whole.pieces.flatMap((b) => b.pins).length).toBe(pins.reduce((a, b) => a + b, 0));
       const drawn = new Set(picture.pieces.map((p) => p.id));
       expect(drawn.size + notWired(project).length).toBe(count);
     }
+  });
+
+  test("can have every pin, to join one to another", () => {
+    const every = example.instances.flatMap((i) =>
+      (example.parts.find((p) => p.id === i.part_id)?.pins ?? []).map((p) =>
+        pinKey({ instance_id: i.id, pin_id: p.id }),
+      ),
+    );
+    for (const wires of [example.wires, example.wires.slice(0, 1), []]) {
+      const picture = drawWiring({ ...example, wires }, true);
+      expect(faults(picture)).toEqual([]);
+      const drawn = picture.pieces.flatMap((b) => b.pins.map((p) => pinKey({ instance_id: b.id, pin_id: p.id })));
+      expect(drawn.sort()).toEqual([...every].sort());
+      expect(picture.pieces.every((b) => b.spare === 0)).toBe(true);
+    }
+    // Those with a wire are above the others.
+    const board = drawWiring(example, true).pieces.find((b) => b.id === "board");
+    const wired = drawWiring(example)
+      .pieces.find((b) => b.id === "board")
+      ?.pins.map((p) => p.id);
+    expect(
+      board?.pins
+        .slice(0, wired?.length)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([...(wired ?? [])].sort());
   });
 
   test("of nothing is empty", () => {
@@ -216,6 +247,34 @@ describe("the picture", () => {
   test("shortens a long name by whole characters", () => {
     expect(short("🙂".repeat(30))).toBe(`${"🙂".repeat(23)}…`);
     expect(short("Uno")).toBe("Uno");
+  });
+});
+
+describe("a new wire", () => {
+  const at = (instance_id: string, pin_id: string) => ({ instance_id, pin_id });
+
+  test("needs two pins that are there", () => {
+    const draft = { from: pinKey(at("board", "a4")), to: pinKey(at("button", "a2")), colour: "" };
+    expect(endsOf(example, draft)).toEqual([at("board", "a4"), at("button", "a2")]);
+    expect(endsOf(example, { ...draft, to: "" })).toBeUndefined();
+    expect(endsOf(example, { ...draft, to: pinKey(at("gone", "a2")) })).toBeUndefined();
+  });
+
+  test("goes between two different pins, once", () => {
+    expect(refused(example, [at("board", "a4"), at("board", "a4")])).toMatch(/two different pins/);
+    const [{ from, to }] = example.wires as [Wire];
+    expect(refused(example, [from, to])).toMatch(/already/);
+    expect(refused(example, [to, from])).toMatch(/already/);
+    expect(refused(example, [at("board", "a4"), at("button", "a2")])).toBeUndefined();
+  });
+
+  test("is checked before it is there, and only what is new is said", () => {
+    const { problems } = checkWires(example);
+    expect(problems).toHaveLength(1);
+    expect(broughtBy(example, { from: at("board", "5v"), to: at("board", "gnd-1") }, problems)).toContainEqual(
+      expect.stringMatching(/This is a short circuit/),
+    );
+    expect(broughtBy(example, { from: at("board", "a4"), to: at("button", "b2") }, problems)).toEqual([]);
   });
 });
 

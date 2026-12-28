@@ -30,6 +30,9 @@ export const KNOWN: Record<string, string> = {
   pink: "pink",
   magenta: "pink",
 };
+/** Those that can be chosen, in the order of the list. */
+export const COLOURS = [...new Set(Object.values(KNOWN))];
+
 const SIGNALS = ["blue", "green", "orange", "purple", "teal", "pink"];
 const LINES = [
   ["dashed", "10 4"],

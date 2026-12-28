@@ -17,6 +17,13 @@
 - **A wire has the colour that its record gives,** so that the drawing looks like the real thing. One without a colour gets one from openform and a broken line, and the page says what that means. The list has every colour in words.
 - **The keyboard uses the list.** The drawing is one picture for a screen reader, and the list under it holds the same in words. A click in the drawing picks what the list would.
 
+## Changing the wires
+
+- **A wire is chosen as two pins,** from two lists or by clicking them in the drawing, which then shows every pin. The lists are there for the keyboard and work alike for a screen reader.
+- **What a wire would break is said before it is there.** The same check runs on the product with the new wire, and only new problems are named. The user can still add it.
+- **A change is saved at once,** as a record of its own, like a size of a part. A wire that was taken away can be put back with one press, and is then the same record as before.
+- **A colour is only a word in the record.** One that somebody wrote by hand stays until another is chosen.
+
 ## Not chosen
 
 - **The symbols of a schematic,** such as the zigzag of a resistor. Boxes with the names that are printed on the parts are easier for somebody with the parts in their hands. The KiCad file will have the symbols.
