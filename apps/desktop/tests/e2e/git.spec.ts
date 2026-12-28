@@ -133,6 +133,7 @@ test("no commit is made while the brief could not be saved", async ({ page }) =>
   await close();
   await page.getByRole("tab", { name: "Brief" }).click();
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).click();
   await page.getByRole("textbox", { name: "What the product is, in your words" }).fill("It holds a cup.");
   await history(page);
   await git.getByRole("button", { name: "Keep the history in Git" }).press("Enter");
