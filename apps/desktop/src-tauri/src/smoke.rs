@@ -112,13 +112,18 @@ fn serve() -> std::io::Result<String> {
     let address = format!("http://{}/", listener.local_addr()?);
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
-            let _ = stream.read(&mut [0; 4096]);
-            let page = "<!doctype html><title>A page from elsewhere</title>";
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
-                page.len()
-            );
+            // Each on its own: a web view may open a connection ahead of time and
+            // say nothing on it, which must not keep the next one waiting.
+            std::thread::spawn(move || {
+                let asked = stream.read(&mut [0; 4096]);
+                println!("The page from elsewhere was asked for: {asked:?}.");
+                let page = "<!doctype html><title>A page from elsewhere</title>";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+                    page.len()
+                );
+            });
         }
     });
     Ok(address)
