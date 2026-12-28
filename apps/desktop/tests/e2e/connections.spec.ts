@@ -32,6 +32,8 @@ const commands = async (page: Page) =>
   ).flat();
 
 async function accessible(page: Page) {
+  // Allow is switched on a moment after a question arrives, and is still pale while it fades in.
+  for (const button of await page.getByRole("button", { name: "Allow once" }).all()) await expect(button).toBeEnabled();
   // A button that was just enabled is still on its way from pale to its own color.
   await page.evaluate(() =>
     Promise.allSettled(
