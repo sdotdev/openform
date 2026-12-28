@@ -498,6 +498,7 @@ fn a_task_and_a_day_have_limits_of_their_own() {
         limits: Limits::default(),
         without_cap: true,
         allowed: vec![],
+        only: vec![],
     };
     let models = Approved::for_all(vec![bench.model.clone()]);
     crew.approve(&project, &models, &ChangedBy::User).unwrap();

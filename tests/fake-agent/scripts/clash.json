@@ -1,0 +1,16 @@
+{
+  "about": "Answers a request about the example's clash with a higher lid.",
+  "steps": [
+    {
+      "do": "say",
+      "pieces": [
+        "The arm swings into the lid.\n```openform\n{\"kind\": \"fix\", \"pieces\": [\"arm\", \"lid\"], \"summary\": \"A higher lid gives the arm room to swing.\", \"sizes\": [{\"part\": \"lid\", \"size\": \"height\", \"to\": 110}]}\n```\nI left the arm as it is."
+      ]
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

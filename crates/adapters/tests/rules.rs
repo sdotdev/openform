@@ -2703,3 +2703,20 @@ fn a_web_tool_is_told_from_a_look_through_files() {
         assert_eq!(kinds, [told], "{provider:?} {name}: {outputs:?}");
     }
 }
+
+/// Tried with the real programs in `programs.rs`. Nobody has tried it with one that the
+/// user adds, so that one does not get to see such a name.
+#[test]
+fn a_program_that_may_send_named_files_does_not_see_their_names() {
+    let program = std::env::current_exe().unwrap();
+    let other = openform_adapters::other::Agreed::by_hand("fake", "Mine", &program, &[]);
+    let other = other.unwrap().provider();
+    for provider in Provider::ALL.into_iter().chain([other]) {
+        let mut talk = Talk::ready(provider);
+        let outputs = talk.adapter.prompt("See @/etc/hosts.");
+        talk.all.extend(outputs);
+        let sent = talk.sent().next_back().unwrap().to_string();
+        let sees = !matches!(provider, Provider::Grok | Provider::Other(_));
+        assert_eq!(sent.contains("@/etc/hosts"), sees, "{sent}");
+    }
+}

@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
 
 use openform_core::Core;
+
+use crate::preview_window;
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Manager, RunEvent, State, Window, WindowEvent, Wry};
 
@@ -21,6 +23,18 @@ pub struct Closing {
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    // A preview does not outlive openform's own window.
+    if let WindowEvent::Destroyed = event
+        && window.label() == "main"
+    {
+        for (label, preview) in window.app_handle().webview_windows() {
+            if label.starts_with(preview_window::LABEL)
+                && let Err(failed) = preview.destroy()
+            {
+                eprintln!("openform could not close the preview: {failed}");
+            }
+        }
+    }
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
     };

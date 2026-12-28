@@ -40,6 +40,21 @@ use serde::{Deserialize, Serialize};
 pub use environment::Environment;
 pub use silence::Silence;
 
+/// The same folder by a path that older Windows programs can read. They read
+/// their own path in the system's code page, which holds few of the letters that
+/// a user's name can have. Windows's short names hold only plain ones. The path
+/// is given back as it is when it is plain already, on other systems, and where
+/// short names are turned off.
+pub fn plain_path(folder: &std::path::Path) -> std::path::PathBuf {
+    #[cfg(windows)]
+    if !folder.to_string_lossy().is_ascii()
+        && let Some(short) = system::short(folder)
+    {
+        return short;
+    }
+    folder.to_owned()
+}
+
 /// The longest that a program and everything it started may take to end.
 pub const LIMIT: Duration = Duration::from_secs(5);
 /// How long a program may take to end by itself once it is asked.
@@ -242,6 +257,33 @@ impl Running {
             Some(stdin) => stdin.write_all(bytes).and_then(|()| stdin.flush()),
             None => Err(io::ErrorKind::BrokenPipe.into()),
         }
+    }
+
+    /// Caps the memory that the program may take, and the size of each file that
+    /// it writes. Call it at once, so that what it starts has the caps too. Where
+    /// the system cannot do it, nothing happens: macOS holds no cap on memory,
+    /// and Windows none on a file.
+    pub fn limit(&self, memory: u64, file: u64) {
+        #[cfg(target_os = "linux")]
+        {
+            use rustix::process::{Pid, Resource, Rlimit, prlimit};
+            let pid = i32::try_from(self.pid).ok().and_then(Pid::from_raw);
+            for (what, most) in [(Resource::As, memory), (Resource::Fsize, file)] {
+                let cap = Rlimit {
+                    current: Some(most),
+                    maximum: Some(most),
+                };
+                // It fails when the program is over already.
+                let _ = prlimit(pid, what, cap);
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = file;
+            self.system.limit_memory(memory);
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        let _ = (memory, file);
     }
 
     /// Tells the program that no more input comes.

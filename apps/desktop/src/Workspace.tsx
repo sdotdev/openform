@@ -12,6 +12,7 @@ import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
+import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useSessionStore } from "./sessions/context";
@@ -43,6 +44,7 @@ export function Workspace({
   useFollow(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
+  const preview = usePreview(opened?.project.manifest.id, ask);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
     return [...new Set(all.map((s) => providerName(s.provider)))];
@@ -102,7 +104,9 @@ export function Workspace({
                 titleRef={arrived}
                 onClose={() => void session.close()}
                 onReload={() => void session.reload()}
-              />,
+              >
+                <PreviewButton preview={preview} />
+              </ProjectTab>,
               header,
             )}
           <div aria-live="polite">
@@ -111,6 +115,7 @@ export function Workspace({
             )}
           </div>
           {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
+          {sessions && <PreviewWarning preview={preview} store={sessions} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />
             {/* Said here too, because the Brief may be behind another tab. */}
@@ -161,7 +166,7 @@ export function Workspace({
                   <SessionsContext.Provider value={sessions}>
                     <Split
                       chat={
-                        <ShowTab.Provider value={(panel) => views.current?.show(panel as ViewId)}>
+                        <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
                           <Chat />
                         </ShowTab.Provider>
                       }

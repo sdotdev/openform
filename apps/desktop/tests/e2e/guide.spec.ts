@@ -190,7 +190,7 @@ test("a plan that cannot be read says so in one line, and one press asks for it 
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   await events(page, [turn("t1", "Hi"), ...reply("t1", '```openform\n{"kind":"design"}\n```')]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat).toContainText("openform could not read this plan.");
+  await expect(chat).toContainText("openform could not read this proposal.");
   await expect(chat.getByText('{"kind":"design"}')).toBeHidden();
   await expect(chat.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
   // A button's words fade in, and are only to be read once they are there.
@@ -228,6 +228,26 @@ test("a shape that cannot be made stays said, also when a later one works", asyn
   await expect(chat.getByRole("alert")).toContainText("Lid plate:", { timeout: 30_000 });
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
   await expect(chat.getByRole("alert")).toContainText("Lid plate:");
+});
+
+test("an agent's sketch is built from the chat, and its mistakes go back to it", async ({ page }) => {
+  await open(page, {
+    build: {
+      mistakes: [{ file: "firmware/main.ino", line: 3, text: "'nope' was not declared in this scope" }],
+      flash_bytes: 0,
+      ram_bytes: 0,
+    },
+  });
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Write it"), ...reply("t1", '```openform\n{"kind":"build"}\n```')]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  expect(await sent(page, "build_firmware")).toHaveLength(0);
+  await chat.getByRole("button", { name: "Build firmware" }).press("Enter");
+  await expect(chat).toContainText("The sketch did not build, so nothing was saved.");
+  await expect(chat).toContainText("firmware/main.ino, line 3");
+  await chat.getByRole("button", { name: "Send the mistakes to the agent" }).press("Enter");
+  await expect.poll(async () => (await prompts(page))[0]).toContain("'nope' was not declared");
 });
 
 test("long unbroken words leave the chat as wide as it is, so the plan's button keeps its words", async ({ page }) => {

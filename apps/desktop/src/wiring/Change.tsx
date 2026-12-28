@@ -1,9 +1,11 @@
 // Joining two pins, and what can be done with a wire that is there.
+
 import type { CommandError, PinAt, Project, Wire } from "@openform/contracts";
 import { checkWires, type WireCheck } from "@openform/twin";
 import { Button, Label } from "@openform/ui";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { newId } from "../buying/edit";
+import { AskAbout } from "../guide/Point";
 import { Problem } from "../Problem";
 import { COLOURS, KNOWN } from "./colours";
 import { type PinKey, pinKey } from "./nets";
@@ -265,6 +267,7 @@ export function WiresOf({
               >
                 Take away
               </Button>
+              <AskAbout subject={{ record: "wire", id: wire.id }} />
             </li>
           );
         })}
