@@ -133,7 +133,7 @@ function Details({
           ["Helpers", helpers.length ? list(helpers.map((h) => `${h.name} (${statusLabel[h.status]})`)) : undefined],
         ]}
       />
-      <Part title="Task" open>
+      <Part title={a.discipline === "chat" ? "Asked last" : "Task"} open>
         {a.task ? (
           <Rows
             rows={[
@@ -142,7 +142,7 @@ function Details({
             ]}
           />
         ) : (
-          <p className="crew-none">No task yet</p>
+          <p className="crew-none">{a.discipline === "chat" ? "Nothing yet" : "No task yet"}</p>
         )}
       </Part>
       <Part title="Changes" note={a.files.size ? count.format(a.files.size) : "None"}>
@@ -183,12 +183,14 @@ function Details({
         <Rows
           rows={[
             [
-              a.task && !a.task.over ? "This attempt" : "Last attempt",
-              a.usage
-                ? usageWords(a.usage)
-                : a.task && !a.task.over
-                  ? "Unknown until the attempt ends"
-                  : "Not reported",
+              a.discipline === "chat" ? "This chat" : a.task && !a.task.over ? "This attempt" : "Last attempt",
+              a.discipline === "chat"
+                ? "openform does not record what a chat costs"
+                : a.usage
+                  ? usageWords(a.usage)
+                  : a.task && !a.task.over
+                    ? "Unknown until the attempt ends"
+                    : "Not reported",
             ],
             ["This run", spentWords(a.spent)],
           ]}

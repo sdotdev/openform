@@ -1,16 +1,19 @@
 // One run of the digital twin: the chip, the circuit, the parts, the joints and the contacts, step by step.
+
 import type { Input, InstanceId, JointId, PartId, PinAt, Project, Simulation } from "@openform/contracts";
 import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
+import { Esp32S3 } from "./esp32-s3.ts";
 import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
-import { BOARD, modelOf } from "./parts/index.ts";
+import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
+import type { UsbNow } from "./usb.ts";
 import { inAmps, inStrength, inVolts, known, pinKey, range } from "./values.ts";
 import {
   checkWiring,
@@ -30,14 +33,16 @@ const TICKS_PER_SECOND = 1000;
 const LEAST_BACK_AMPS = 1e-3;
 /** How long something odd must last before it is a problem. Every pin floats while a board starts. */
 const LASTING_SECONDS = 0.05;
+/** A sketch that looks at a grid of keys drives each row for a moment and lets go. Nothing reads a row in between. */
+const ROW_SECONDS = 1;
 const MOST_SERIAL = 64 * 1024;
 
 export interface Setup {
   project: Project;
   /** What to run. Its inputs are given at their times. */
   simulation: Simulation;
-  /** The built firmware of each board, as the text of its `.hex` file. */
-  firmware: Record<InstanceId, string>;
+  /** The built firmware of each board: the text of a `.hex` file, or the bytes of a `.bin`. */
+  firmware: Record<InstanceId, string | Uint8Array>;
   /** The solids of each part, by part id. A part without any is not checked for contact. */
   shapes?: Shapes;
   /**
@@ -68,6 +73,8 @@ export interface Frame {
   readings: Record<InstanceId, Reading>;
   /** What the board printed. Only the end is kept, and `dropped` counts the letters before it. */
   serial: { text: string; dropped: number };
+  /** What a computer on the board's USB cable got from it, once the board is a USB device such as a keyboard. */
+  usb?: UsbNow;
   problems: Problem[];
   touches: Touch[];
   /**
@@ -86,8 +93,6 @@ const ALWAYS_LEFT_OUT = [
   "Loose pieces do not fall, a joint without a motor stays where a hand puts it, and nothing bends or breaks.",
   "The board gets its power over USB.",
   "Power taken from a board's signal pins is not added to power taken from its 5 V pin, so the two together are not checked.",
-  "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
-  "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
 ];
 
 /** What is wrong with a motor. The last three do not stop it here, and could stop a real one. */
@@ -136,6 +141,8 @@ export class Twin {
   /** Pins that the sketch measured while nothing set their voltage, with the problem. */
   readonly #measured = new Map<string, string>();
   readonly #limitProblems = new Map<string, string>();
+  /** When the sketch last drove each pin. */
+  readonly #drove = new Map<string, number>();
   readonly #odd = new Map<string, { since: number; problem?: string }>();
 
   readonly #serial: { text: string; dropped: number } = { text: "", dropped: 0 };
@@ -163,15 +170,18 @@ export class Twin {
     if (this.#board !== undefined) {
       const board = wiring.pieces.get(this.#board);
       if (!board) throw new Error(`This run names a board "${this.#board}", and the project has no such piece.`);
-      if (board.part.twin_model !== BOARD) {
+      const kind = boardOf(board.part);
+      if (!kind) {
         throw new Error(
-          `The twin can only run an Arduino Uno for now, and ${board.instance.name} is not marked as one.`,
+          `The twin can only run an Arduino Uno or an ESP32-S3, and ${board.instance.name} is not marked as one.`,
         );
       }
-      const hex = firmware[this.#board];
-      if (hex === undefined)
+      const built = firmware[this.#board];
+      if (built === undefined)
         throw new Error(`There is no built firmware for ${board.instance.name}. Build the sketch first.`);
-      this.#chip = new Uno(hex);
+      if ((typeof built === "string") !== (kind.file === ".hex"))
+        throw new Error(`The firmware of ${board.instance.name} is for another board. ${kind.todo}`);
+      this.#chip = typeof built === "string" ? new Uno(built) : new Esp32S3(built);
     }
     const chip = this.#chip;
     const checked = chip &&
@@ -330,6 +340,7 @@ export class Twin {
       const held = this.#held.get(joint.id);
       joints[joint.id] = { position: this.#mechanism.position(joint.id), ...(held && { held_by: held }) };
     }
+    const usb = this.#chip?.usb?.now();
     return {
       simulated: true,
       seconds: this.#now,
@@ -338,10 +349,11 @@ export class Twin {
       joints,
       readings: Object.fromEntries(this.#parts.map(({ id, run }) => [id, run.read()])),
       serial: { ...this.#serial },
+      ...(usb && { usb }),
       problems: this.#problems.list(),
       touches: this.#contacts.touches(),
       contact_unsure: [...this.#contacts.unsure],
-      limits: [...this.#limits],
+      limits: [...new Set([...this.#limits, ...(this.#chip?.leavesOut() ?? [])])],
       estimates: [...this.#estimates],
     };
   }
@@ -444,9 +456,11 @@ export class Twin {
       }
       return;
     }
+    if (drive === "high" || drive === "low") this.#drove.set(pin, this.#now);
     source.on = drive !== "off";
-    source.volts = drive === "low" ? 0 : chip.levels.supply;
-    source.ohms = drive === "pulled_up" ? chip.levels.pullUpOhms : 0;
+    source.volts = drive === "low" || drive === "pulled_down" ? 0 : chip.levels.supply;
+    source.ohms =
+      drive === "pulled_up" ? chip.levels.pullUpOhms : drive === "pulled_down" ? (chip.levels.pullDownOhms ?? 0) : 0;
     this.#touch(source.net);
     this.#settle();
   }
@@ -659,7 +673,8 @@ export class Twin {
       if (others.length === 0) continue;
       const drive = chip.drive(id);
       const { state, volts } = this.#volts(source.net);
-      const reads = drive === "off" || drive === "pulled_up";
+      const reads =
+        drive !== "high" && drive !== "low" && this.#now - (this.#drove.get(id) ?? -ROW_SECONDS) >= ROW_SECONDS;
       const between =
         volts !== undefined &&
         volts > chip.levels.lowBelow &&
@@ -718,19 +733,20 @@ export class Twin {
     let talking: I2cDevice[] = [];
     const { net } = this.#wiring;
     const board = this.#board as InstanceId;
-    const data = net({ instance_id: board, pin_id: chip.i2c.data });
-    const clock = net({ instance_id: board, pin_id: chip.i2c.clock });
-    const joined = this.#devices.filter(
-      ({ id, device }) =>
-        this.#wiring.powered(id) === true &&
-        net({ instance_id: id, pin_id: device.pins.data }) === data &&
-        net({ instance_id: id, pin_id: device.pins.clock }) === clock,
-    );
     return {
-      connect: (address, write) => {
+      connect: (address, write, wires) => {
+        const data = net({ instance_id: board, pin_id: wires.data });
+        const clock = net({ instance_id: board, pin_id: wires.clock });
         // Both wires rest high, through the chip's own pull-ups or through resistors.
         const rests = [data, clock].every((n) => (this.#volts(n).volts ?? 0) >= chip.levels.highAbove);
-        talking = rests ? joined.filter((d) => d.device.address === address).map((d) => d.device) : [];
+        const onThem = this.#devices.filter(
+          ({ id, device }) =>
+            device.address === address &&
+            this.#wiring.powered(id) === true &&
+            net({ instance_id: id, pin_id: device.pins.data }) === data &&
+            net({ instance_id: id, pin_id: device.pins.clock }) === clock,
+        );
+        talking = rests ? onThem.map((d) => d.device) : [];
         for (const device of talking) device.start(write);
         return talking.length > 0;
       },

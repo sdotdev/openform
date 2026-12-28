@@ -32,10 +32,12 @@ use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
 use crate::offers;
+use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
 use crate::store::{Apart, ProjectStore};
 use crate::units;
+use openform_contracts::preview::{PreviewNow, PreviewState};
 
 /// How many replies are kept for a retry. A retry follows within seconds.
 const REMEMBERED: usize = 64;
@@ -48,6 +50,7 @@ pub struct Core {
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
     pub(crate) engines: Arc<Manager>,
+    previews: Previews,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -125,7 +128,7 @@ impl Core {
     /// With programs from somewhere else than usual, such as the ones of a test.
     pub fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
-        let engines = Arc::new(Manager::new(app_data.join("engines"), engines::catalog()));
+        let engines = Arc::new(Manager::new(engines::folder(&app_data), engines::catalog()));
         let core = Self {
             registry: Registry::new(&app_data),
             agents: Agents::new(
@@ -136,6 +139,7 @@ impl Core {
                 engines.clone(),
             ),
             engines,
+            previews: Previews::new(app_data.join("preview")),
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -178,6 +182,23 @@ impl Core {
         let _ = std::thread::Builder::new().name("sweep".into()).spawn(work);
     }
 
+    /// An agent program reads its files for as long as it runs.
+    fn not_needed(&self, engine: &str) -> Result<(), CommandError> {
+        self.agents.need(engine).map_or(Ok(()), |provider| {
+            Err(CommandError {
+                code: ErrorCode::NotAllowed,
+                message: format!(
+                    "{} is open and works with it, so openform did not remove it.",
+                    provider.title()
+                ),
+                next_step:
+                    "Close the project, or turn that AI off under AI connections. Then try again."
+                        .into(),
+                conflicts: vec![],
+            })
+        })
+    }
+
     /// Ends every agent and closes every project. Call it before openform ends.
     /// It can take some seconds, and nothing can be opened or started after it.
     pub fn close(&self) {
@@ -186,6 +207,7 @@ impl Core {
         if let Some(crews) = self.crews.get() {
             crews.close_all();
         }
+        self.previews.close(self.gate());
         self.agents.close();
         self.engines.stop();
         // Opening a big project can take long. What is cut off there is safe, as it is
@@ -330,6 +352,7 @@ impl Core {
         };
         let writes = |store: &ProjectStore| *store.access() == Access::ReadWrite;
         if project.store.keep_the_lock().is_err() || !writes(&project.store) {
+            self.previews.stop(self.gate(), id);
             self.taken_over.store(true, Ordering::Release);
             return false;
         }
@@ -413,7 +436,7 @@ impl Core {
         // Another window may have taken over since it was last used.
         store.keep_the_lock()?;
         if let Access::ReadOnly { why } = store.access().clone() {
-            self.agents.close_project(id);
+            self.end_work(id);
             store.no_agents_left();
             return Err(ProjectError::ReadOnly(why).into());
         }
@@ -701,9 +724,10 @@ impl Core {
                 if let Some(crews) = self.crews.get() {
                     crews.close(&project_id);
                 }
+                // Under the lock, so that no preview begins while it closes.
                 let mut all = hold(&self.open);
                 let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
-                self.agents.close_project(&project_id);
+                self.end_work(&project_id);
                 closed.settle(&self.histories, !self.agents.at_work(&project_id));
                 closed.recorder.close();
                 Ok(Answer::Done)
@@ -792,6 +816,36 @@ impl Core {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
+            Command::StartPreview { project_id } => {
+                // Held until the preview is known, so that closing cannot miss it.
+                let mut all = hold(&self.open);
+                let place = self.place(&mut all, &project_id)?;
+                let (path, home) = self.agents.computer();
+                let computer = preview::On {
+                    node: openform_adapters::find(
+                        path,
+                        home,
+                        &[if cfg!(windows) { "node.exe" } else { "node" }],
+                        &[],
+                    ),
+                    gate: self.gate().clone(),
+                    launcher: self.launcher().clone(),
+                };
+                self.agents.books().open_project(&project_id, place.history);
+                let state = self.previews.start(&project_id, &place.root, computer);
+                Ok(preview_of(project_id, state))
+            }
+            Command::StopPreview { project_id } => {
+                self.is_open(&project_id)?;
+                self.previews.stop(self.gate(), &project_id);
+                let state = self.previews.read(&project_id);
+                Ok(preview_of(project_id, state))
+            }
+            Command::ReadPreview { project_id } => {
+                self.look_for_preview(&project_id)?;
+                let state = self.previews.read(&project_id);
+                Ok(preview_of(project_id, state))
+            }
             Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
             Command::InstallEngine { engine_id } => {
                 self.engines.install(self.gate(), &engine_id)?;
@@ -802,6 +856,7 @@ impl Core {
                 Ok(Answer::Done)
             }
             Command::RemoveEngine { engine_id } => {
+                self.not_needed(&engine_id)?;
                 self.engines.remove(&engine_id)?;
                 Ok(Answer::Done)
             }
@@ -810,6 +865,9 @@ impl Core {
                 Ok(Answer::Done)
             }
             Command::RemoveEverything => {
+                for engine in engines::catalog() {
+                    self.not_needed(&engine.id)?;
+                }
                 // A keychain that is locked keeps nothing else from going.
                 let keys = self.agents.forget_keys();
                 let engines = self.engines.remove_all();
@@ -986,7 +1044,7 @@ impl Core {
             // work may have damaged.
             let id = old.store.project().manifest.id.clone();
             if old.store.watch_anew().is_err() {
-                self.agents.close_project(&id);
+                self.end_work(&id);
                 old.settle(&self.histories, true);
             }
             old.store.let_go();
@@ -1048,7 +1106,7 @@ impl Core {
             };
             if watched.is_err() {
                 // Never without the rules.
-                self.agents.close_project(&id);
+                self.end_work(&id);
             }
             notices.extend(store.untold());
         }
@@ -1095,7 +1153,7 @@ impl Core {
                 if let Some((was, old)) = old {
                     // They write to the history that is closed here. It can have had
                     // another id, when its file was changed or put back.
-                    self.agents.close_project(&was);
+                    self.end_work(&was);
                     old.close();
                 }
                 Recorder::new(
@@ -1109,6 +1167,30 @@ impl Core {
             }
         };
         Ok(insert(all, id, store, recorder, notices))
+    }
+
+    /// Ends the preview when the folder is no longer this window's to work in.
+    fn look_for_preview(&self, id: &ProjectId) -> Result<(), CommandError> {
+        let mut all = hold(&self.open);
+        let project = all.get_mut(id).ok_or_else(not_open)?;
+        let kept = project.store.keep_the_lock().is_ok();
+        if !kept || *project.store.access() != Access::ReadWrite {
+            self.previews.stop(self.gate(), id);
+        }
+        Ok(())
+    }
+
+    fn is_open(&self, id: &ProjectId) -> Result<(), CommandError> {
+        hold(&self.open)
+            .contains_key(id)
+            .then_some(())
+            .ok_or_else(not_open)
+    }
+
+    /// Ends everything that works in the project's folder or runs its code.
+    fn end_work(&self, id: &ProjectId) {
+        self.previews.stop(self.gate(), id);
+        self.agents.close_project(id);
     }
 
     fn with(
@@ -1135,7 +1217,7 @@ impl Core {
             project.record(&self.histories, by_user);
         } else {
             // An agent writes in the folder that is the other window's now.
-            self.agents.close_project(id);
+            self.end_work(id);
             project.store.no_agents_left();
             self.taken_over.store(true, Ordering::Release);
         }
@@ -1156,7 +1238,7 @@ impl Core {
     fn make_independent(&self, old: &ProjectId) -> Result<Answer, CommandError> {
         let mut all = hold(&self.open);
         // What they do is of the project under its old id.
-        self.agents.close_project(old);
+        self.end_work(old);
         let project = all.get_mut(old).ok_or_else(not_open)?;
         project.settle(&self.histories, true);
         let store = &mut project.store;
@@ -1238,6 +1320,10 @@ fn full_path(folder: &str) -> Result<&Path, ProjectError> {
             "the folder must be given as a full path".into(),
         ))
     }
+}
+
+fn preview_of(project_id: ProjectId, state: PreviewState) -> Answer {
+    Answer::Preview(PreviewNow { project_id, state })
 }
 
 fn not_open() -> CommandError {

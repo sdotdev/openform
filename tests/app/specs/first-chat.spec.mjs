@@ -68,7 +68,8 @@ describe("the first chat", () => {
     await closeAndRestart();
     await openProject(folder);
     await send("fake:recall");
-    await untilReady(panel, "Your turn.");
+    // What it repeats holds openform's own words to it, and an example of questions is in those.
+    await untilReady(panel, "Answer the questions above.");
     await remembers("Make a macropad. fake:reply", 2);
     await expect(panel()).not.toHaveText(expect.stringContaining("began anew"));
   });

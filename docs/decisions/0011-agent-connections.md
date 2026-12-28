@@ -64,6 +64,14 @@ The helpers of all five are switched off, because openform would not see what th
 
 **Codex's plugins are switched off as well.** At its first start in a user account Codex 0.180.0 fetches 122 MB of them from `github.com/openai/plugins`, and nobody is asked. This also switches off the plugins that the user has added to Codex, but only for the Codex that openform starts. The setup screen says so.
 
+## Texts that are more than text
+
+Tried with the real programs on 28 December 2026:
+
+- **`@` and the name of a file sends that file.** Claude Code and Grok put it into the request at once, wherever it lies, ask nobody and show no tool. The text can come from a task of a downloaded project. Claude Code has a setting for this, `CLAUDE_CODE_DISABLE_ATTACHMENTS`, which a project cannot take back. Grok has none that openform found, so there a letter that nobody sees goes behind each `@`. Codex, OpenCode and Antigravity send no file. What is lost: the agent now reads such a file with its tool, one step later. The chat shows that, and Claude Code asks first when the file is outside the project.
+- **`/` at the beginning is a command of the program.** `/config` changed the user's own settings of Claude Code without a question. Only the user can give one. In a text from anybody else, such as the lead of a crew, a letter that nobody sees goes in front of it.
+- In Grok that letter also gets into names such as `@types/node`. If the model copies it into a command, the command fails.
+
 ## Setting up a connection
 
 `setup.rs` gives a setup screen all it needs: what a provider needs and costs, who sees the data, with the pages it was taken from and the day they were read, and the state. **Ready** means that a session opened; only the test button, which sends one short prompt, shows that its AI answers. **Broken** says in words what went wrong. OpenCode says nothing when a limit is reached, so there the test says that a limit may be the reason. The test refuses whatever the agent asks for.
@@ -170,4 +178,4 @@ A project can come from anyone. What openform does, and what the permission gate
 
 ## Licences
 
-Nothing of the programs is in the repository, and the tests download them from their makers. Codex, the ACP adapter for Claude and Grok Build are Apache-2.0. OpenCode is MIT. Claude Code and Antigravity are proprietary. Running Claude Code in a product needs [Anthropic's Commercial Terms](https://code.claude.com/docs/en/legal-and-compliance.md), which the owner has to accept before a release. In openform: `regex` (MIT or Apache-2.0), which Tauri brings in any case, and `marked` (MIT), which reads an answer into its parts. For tests only: `agent-client-protocol-schema` (Apache-2.0) and `jsonschema` (MIT), which bring packages under MIT, Apache-2.0, MIT-0, Unlicense, Unicode-3.0 and Zlib.
+Nothing of the programs is in the repository, and the tests download them from their makers. openform itself fetches Codex and OpenCode when the user presses for it, see 0043. Codex, the ACP adapter for Claude and Grok Build are Apache-2.0. OpenCode is MIT. Claude Code and Antigravity are proprietary. Running Claude Code in a product needs [Anthropic's Commercial Terms](https://code.claude.com/docs/en/legal-and-compliance.md), which the owner has to accept before a release. In openform: `regex` (MIT or Apache-2.0), which Tauri brings in any case, and `marked` (MIT), which reads an answer into its parts. For tests only: `agent-client-protocol-schema` (Apache-2.0) and `jsonschema` (MIT), which bring packages under MIT, Apache-2.0, MIT-0, Unlicense, Unicode-3.0 and Zlib.

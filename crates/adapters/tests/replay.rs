@@ -278,6 +278,7 @@ fn play(lines: &[Value]) -> Player {
             folder: c["cwd"].as_str().unwrap().into(),
             model: c["model"].as_str().map(str::to_owned),
             resume: c["session"].as_str().map(str::to_owned),
+            tools: None,
         })
         .collect();
     let mut player = Player::new(provider, opens.pop_front().unwrap());

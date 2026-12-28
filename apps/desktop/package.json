@@ -5,11 +5,11 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "start": "cargo build -p openform-processes --bin openform-supervisor && tauri dev",
-    "build": "vite build",
+    "start": "node ../../packages/twin/esp32-s3/build.mjs && cargo build -p openform-processes --bin openform-supervisor && tauri dev",
+    "build": "node ../../packages/twin/esp32-s3/build.mjs && vite build",
     "typecheck": "tsc -p .",
     "test": "vitest run src",
-    "test:browser": "vite build --mode e2e --outDir dist-e2e && playwright test --trace off",
+    "test:browser": "node ../../packages/twin/esp32-s3/build.mjs && vite build --mode e2e --outDir dist-e2e && playwright test --trace off",
     "smoke": "node smoke.mjs"
   },
   "dependencies": {

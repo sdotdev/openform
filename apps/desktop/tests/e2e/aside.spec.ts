@@ -118,8 +118,17 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 320, height: 480 });
     await page.getByRole("button", { name: "Look at them" }).press("Enter");
     await expect(dialog(page).getByRole("listitem")).toHaveCount(2);
-    // Its colours count once it has faded in.
-    await dialog(page).evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    // Colours count once nothing fades: the dialog that came in, and what lies behind it, such as
+    // the chat's Start button, which turns on only once the AI programs have been read.
+    await expect(page.locator('[aria-describedby="start-note"]')).toBeEnabled();
+    await page.evaluate(() =>
+      Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
+          .map((a) => a.finished),
+      ),
+    );
     const { violations } = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
       .analyze();
