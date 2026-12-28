@@ -303,6 +303,7 @@ describe("what holds what", () => {
     expect(moves([0, 0, 1])).toMatchObject({ axis: [0, 1, 0], about_mm: [10, 20, 30] });
     expect(moves([0, 1, 0])).toMatchObject({ axis: [0, 0, -1], about_mm: [10, 30, -20] });
     expect(moves([0, 0, 1])).toMatchObject({
+      lowest: { number: 0, unit: "deg" },
       highest: {
         number: 110,
         unit: "deg",
@@ -333,6 +334,8 @@ describe("what holds what", () => {
     const on = { piece: { part: "flag" }, on: { part: "servo" }, how: "turns" };
     expect(joints({ ...on, along: "x" })).toContain("the shaft of the motor gives the line");
     expect(joints({ ...on, how: "slides" })).toContain("what stands on the shaft of a motor turns");
+    const twice = script.steps[0].pieces[0].replace('"joints": [', `"joints": [${JSON.stringify(on)}, `);
+    expect(readReply(twice).broken?.why).toBe("joints: each piece only once");
     const less = flag.parts.filter((p) => p.id !== "servo");
     expect(joints(on, less)).toContain('say in the "at" of the part "servo"');
   });
