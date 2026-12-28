@@ -1,5 +1,5 @@
 import type { RunLimits } from "@openform/contracts";
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { allowText, asksBack, beginning, risks, runText, shortly } from "./words";
 
 const agents: RunLimits = {
