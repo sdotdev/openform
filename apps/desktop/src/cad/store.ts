@@ -257,9 +257,9 @@ export class Cad {
     this.#stop?.abort();
     this.#deafen();
     this.#client.close();
-    // The next project gets a Python that no script of this one has touched.
-    scripts.end();
-    circuits.end();
+    // Only this project's own. Another one that is open goes on with its scripts.
+    scripts.end(this.session);
+    circuits.end(this.session);
     this.#read.clear();
   }
 
@@ -506,7 +506,7 @@ export class Cad {
         // The limit of one change, for each size that is looked at. What the user is changing meanwhile has its own.
         const start = performance.now();
         const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
-        const builders = { cad: this.#client, scripts };
+        const builders = { cad: this.#client, scripts, owner: this.session };
         const { step } = await build(builders, { code, language, sizes: changed }, date, left(), stop, SLOW);
         return this.#client.run({ job: "make", bytes: step, date }, left(), stop, SLOW);
       },
@@ -940,7 +940,7 @@ export class Cad {
     this.#step("making");
     const code = { code: new TextDecoder().decode(bytes), language, sizes: said.sizes };
     const { step, sizes } = await this.#timed((left) =>
-      build({ cad: this.#client, scripts }, code, today(), left, stop, SLOW),
+      build({ cad: this.#client, scripts, owner: this.session }, code, today(), left, stop, SLOW),
     );
     return { step, sizes };
   }

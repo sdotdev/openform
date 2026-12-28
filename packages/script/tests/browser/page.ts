@@ -70,6 +70,27 @@ Object.assign(window, {
     await new Promise((done) => setTimeout(done, 300));
     return [...new Set(each), box.running, document.querySelectorAll("iframe").length];
   },
+  /** Two projects with one box: how often each box had run before, and what is left of both when the first one closes. */
+  async owners() {
+    const [a, b] = [{}, {}];
+    const box = taken(`let runs = 0; onmessage = ({ data }) => {
+      if (data.files) return postMessage({ say: "ready" });
+      const sizes = JSON.stringify({ sizes: [{ id: String(++runs) }], bodies: [] });
+      setTimeout(() => postMessage({ say: "done", id: data.id, answer: sizes + "\\n" }), Number(data.code));
+    }`);
+    const run = (owner: object, wait = 0) =>
+      box
+        .run({ code: String(wait) }, 20, undefined, undefined, owner)
+        .then(({ sizes }) => (sizes as { id: string }[])[0]?.id, said(""));
+    const runs = await Promise.all([run(a), run(a), run(b), run(a)]);
+    const both = [run(b, 2500), run(a), run(b)];
+    // The first one's script is on now.
+    await new Promise((done) => setTimeout(done, 1800));
+    box.end(a);
+    const left = await Promise.all(both);
+    box.end(b);
+    return { runs, left, running: box.running };
+  },
   /** What becomes of an answer that some code gives in Python's place. */
   answers: (text: string) =>
     taken(`onmessage = ({ data }) => { if (data.files) postMessage({ say: "ready" }); else { ${text} } }`)

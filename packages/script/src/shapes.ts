@@ -20,7 +20,7 @@ export class ScriptBox extends Box {
 
   async run(
     { code, sizes = {} }: { code: string; sizes?: Record<string, number> },
-    ...rest: [seconds?: number, stop?: AbortSignal, slow?: string]
+    ...rest: [seconds?: number, stop?: AbortSignal, slow?: string, owner?: object]
   ): Promise<Scripted> {
     return read(await this.ask({ code, given: sizes }, ...rest));
   }

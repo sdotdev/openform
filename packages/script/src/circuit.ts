@@ -50,7 +50,7 @@ export class CircuitBox extends Box {
 
   async run(
     { code, pieces }: { code: string; pieces: GivenPiece[] },
-    ...rest: [seconds?: number, stop?: AbortSignal, slow?: string]
+    ...rest: [seconds?: number, stop?: AbortSignal, slow?: string, owner?: object]
   ): Promise<Circuit> {
     return readCircuit(await this.ask({ code, given: pieces }, ...rest), pieces);
   }

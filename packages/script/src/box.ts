@@ -68,6 +68,9 @@ export interface Words {
  * A script runs in Python, in a worker, in a frame that has no origin and whose policy allows no network. So it
  * reaches neither the app nor the project, and its one way out is the text of its answer. The box starts with the
  * first script and goes after a while without any.
+ *
+ * A script can change the Python that the next one gets. So each `owner`, such as a project, gets a box that no script
+ * of another has touched, one after another.
  */
 export class Box {
   readonly #words: Words;
@@ -78,8 +81,10 @@ export class Box {
   #queue: Promise<unknown> = Promise.resolve();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #count = 0;
-  /** Goes up when all that waits is given up. */
-  #round = 0;
+  /** Whose scripts the box that is there has run. */
+  #owner: object | undefined;
+  /** How often each owner gave up all that waits. */
+  readonly #rounds = new WeakMap<object, number>();
 
   constructor(words: Words, load: () => Promise<Loaded>, options: ScriptOptions = {}) {
     this.#words = words;
@@ -97,13 +102,16 @@ export class Box {
     seconds = 60,
     stop?: AbortSignal,
     slow = `The script took longer than ${seconds} seconds and was stopped. It may never end.`,
+    owner: object = this,
   ): Promise<string> {
     const { what } = this.#words;
-    const round = this.#round;
+    const round = this.#rounds.get(owner);
     const turn = this.#queue.then(async () => {
-      if (stop?.aborted || round !== this.#round) throw new ScriptProblem("stopped", STOPPED);
+      if (stop?.aborted || round !== this.#rounds.get(owner)) throw new ScriptProblem("stopped", STOPPED);
       if (code.length > MOST_CODE) throw new ScriptProblem("refused", `The script of this ${what} is too long.`);
       clearTimeout(this.#timer);
+      if (this.#owner !== owner) this.#end();
+      this.#owner = owner;
       const cancel = () => this.#end(new ScriptProblem("stopped", STOPPED));
       stop?.addEventListener("abort", cancel, { once: true });
       try {
@@ -122,10 +130,10 @@ export class Box {
     return Promise.race([turn, stopped]);
   }
 
-  /** Takes the box away with the script that it is on, and gives up all that wait. The next one gets a new box, which no script has touched. */
-  end() {
-    this.#round++;
-    this.#end(new ScriptProblem("stopped", STOPPED));
+  /** Takes the owner's box away with the script that it is on, and gives up all of the owner's that wait. The next one gets a new box, which no script has touched. */
+  end(owner: object = this) {
+    this.#rounds.set(owner, (this.#rounds.get(owner) ?? 0) + 1);
+    if (this.#owner === owner) this.#end(new ScriptProblem("stopped", STOPPED));
   }
 
   #answer(asked: { code: string; given: object }, seconds: number, slow: string): Promise<string> {

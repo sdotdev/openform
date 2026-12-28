@@ -35,7 +35,7 @@ describe("the screens", () => {
     await createProject("Flag arm");
     await expect($('button[aria-label="Close project"]')).toBeDisplayed();
     // The chat is loaded after the project, and takes longer on some computers.
-    await $("p*=No session yet").waitForDisplayed();
+    await $("#prompt").waitForDisplayed();
     // The chat's corner changes with each step of the agent work, and the browser
     // tests read its words.
     await matchesScreen("new-project", { without: ["#panel-session"] });
