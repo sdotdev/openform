@@ -406,6 +406,44 @@ fn a_conversation_from_start_to_finish_and_after_a_restart() {
     assert!(said, "it forgot what was said before");
 }
 
+/// Codex keeps nothing of a session before its first turn, so there is nothing to go on
+/// with when the project was closed first.
+#[test]
+fn a_session_that_nobody_used_begins_anew_and_is_kept_from_then_on() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    // Its sandbox holds here, so it starts without a question.
+    account(&bench, "plan");
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    let session = start(&core, &project, "codex").unwrap();
+    ready(&core, &project, 1);
+    close(&core, &project);
+    let project = bench.project(&core);
+    resume(&core, &project, &session).unwrap();
+    ready(&core, &project, 2);
+    prompt(&core, &project, &session, "Make a macropad. fake:reply");
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+    close(&core, &project);
+
+    let project = bench.project(&core);
+    resume(&core, &project, &session).unwrap();
+    ready(&core, &project, 3);
+    prompt(&core, &project, &session, "fake:recall");
+    end(&core, &project, 2);
+    let all = of(&core, &project);
+    let said = |b: &Body| matches!(b, Body::ReplyText(r) if r.text.contains("Make a macropad."));
+    assert!(all.iter().any(said), "it forgot what was said before");
+    let resumed: Vec<_> = all
+        .iter()
+        .filter_map(|b| match b {
+            Body::SessionReady(ready) => Some(ready.resumed),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(resumed, [false, false, true]);
+}
+
 #[test]
 fn after_a_no_nothing_runs_and_the_user_can_change_their_mind() {
     let bench = Bench::new();

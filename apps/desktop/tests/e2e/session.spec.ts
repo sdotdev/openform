@@ -80,8 +80,15 @@ async function start(page: Page) {
   await button.press("Enter");
 }
 
+/** The agent program says that its session is open. */
+const ready = (page: Page, session = "ses-1", resumed = false) =>
+  events(page, [
+    ["session.ready", { provider: "opencode", model: "fake", resumed }, { session_id: session, turn_id: undefined }],
+  ]);
+
 async function begin(page: Page) {
   await start(page);
+  await ready(page);
   await page.getByRole("textbox", { name: "Request" }).fill("Make the arm longer");
   await page.getByRole("button", { name: "Send" }).press("Enter");
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
@@ -123,6 +130,22 @@ test("with no session it says what is needed, and offers only what can be starte
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "opencode" });
 });
 
+test("the program that the user has set up is offered first", async ({ page }) => {
+  const set = (state: string, pays?: string) =>
+    usual.map((c) =>
+      c.provider === "codex" ? { ...c, state, choice: { ...c.choice, on: true, ...(pays && { pays }) } } : c,
+    );
+  for (const [list, first] of [
+    [set("not_checked", "plan"), "codex"],
+    [set("ready", "plan"), "codex"],
+    [set("not_checked"), "opencode"],
+  ] as const) {
+    await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
+    await open(page);
+    await expect(page.getByLabel("Agent program")).toHaveValue(first);
+  }
+});
+
 test("with no program set up, nothing is started and the chat opens the connections", async ({ page }) => {
   await page.addInitScript(
     (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
@@ -140,6 +163,34 @@ test("with no program set up, nothing is started and the chat opens the connecti
   await expect(start).toBeEnabled();
   await start.press("Enter");
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "codex" });
+});
+
+test("the way to a first answer is said at each step, and the text waits for the agent", async ({ page }) => {
+  await open(page);
+  const panel = page.locator("#panel-session");
+  const box = page.getByRole("textbox", { name: "Request" });
+  await start(page);
+  await expect(panel).toContainText("The agent is starting. You can write your request now.");
+  await box.fill("A macropad");
+  await box.press("Enter");
+  await expect(panel).toContainText("Your request is sent as soon as the agent is ready.");
+  await expect(box).toHaveValue("A macropad");
+  expect(await sent(page, "prompt")).toEqual([]);
+  await ready(page);
+  await expect(box).toHaveValue("");
+  expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([{ session_id: "ses-1", text: "A macropad" }]);
+});
+
+test("an agent that is ready says so, and the box has the focus after the yes", async ({ page }) => {
+  await open(page);
+  const panel = page.locator("#panel-session");
+  await start(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await ready(page);
+  await expect(panel).toContainText("OpenCode is ready and waits for you.");
+  await expect(panel).toContainText("Ready. Write what you want, then press Send.");
+  await expect(page.getByRole("textbox", { name: "Request" })).toBeFocused();
+  await accessible(page);
 });
 
 for (const saved of ["constructor", "codex"])
@@ -174,8 +225,10 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await box.press("Shift+Enter");
   await box.pressSequentially("with a servo");
   expect(await sent(page, "prompt")).toHaveLength(0);
+  await ready(page);
   await box.press("Enter");
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ text: "A desk arm that lifts a lid\nwith a servo" });
+  await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
   await start(page);
   await expect(box).toHaveValue("");
