@@ -46,9 +46,19 @@ pub enum Why {
     /// An earlier attempt changed what another program obeys, and the user has not
     /// agreed to it.
     Obeyed,
+    /// An agent chose what to buy. What it proposes is taken.
+    Shopping,
 }
 
 impl Why {
+    /// Whether it can become a part of the work after all.
+    pub fn can_be_taken(self) -> bool {
+        matches!(
+            self,
+            Self::LooksSecret | Self::WasIgnored | Self::IgnoredByAgent
+        )
+    }
+
     pub fn in_words(self) -> &'static str {
         match self {
             Self::Ignored => "Git ignores it.",
@@ -61,6 +71,9 @@ impl Why {
             Self::OnlyOpenform => "Only openform writes there.",
             Self::NotShown => "The project has one that agents are not shown.",
             Self::Obeyed => "Another program obeys it, and you have not agreed to it.",
+            Self::Shopping => {
+                "The agent changed something in your shopping list that only you choose. openform took over what it proposes, and left your choices as they are."
+            }
         }
     }
 }

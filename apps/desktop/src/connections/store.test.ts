@@ -21,7 +21,7 @@ test("a command is not done until a reading made after it, however many were on 
   // The first reading is on its way, and was asked before the choice.
   const store = new ConnectionsStore(ask, () => () => {});
   let done = false;
-  const choice = { on: true, crew_on_plan: false };
+  const choice = { on: true, accepts_plan_risk: false, crew_on_plan: false };
   void store.act({ command: "choose_connection", args: { provider: "codex", choice } }).then(() => {
     done = true;
   });

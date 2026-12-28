@@ -29,7 +29,7 @@ pub struct WorkCopy(Arc<PathBuf>);
 #[derive(Debug, Clone)]
 pub struct InCrew {
     pub copy: WorkCopy,
-    /// The folder of openform's own that holds the run's copies.
+    /// The folder of openform's own that holds the run's copies, as openform writes it.
     pub inside: PathBuf,
     /// How many agents the run may have at the same time.
     pub at_once: u32,
@@ -120,7 +120,9 @@ impl Wide {
         if folder != *crew.copy.0 || folder == inside || !folder.starts_with(&inside) {
             return None;
         }
-        let own = names(&[&folder, &program.folder]);
+        // On a Mac `/var` is a link to `/private/var`, and the program is told both.
+        let written = crew.inside.join(folder.strip_prefix(&inside).ok()?);
+        let own = names(&[&folder, &program.folder, &written]);
         let marked = |argument: &String| {
             // No argument can hold this letter, so nothing else looks like the mark.
             let marks = own.iter().enumerate();

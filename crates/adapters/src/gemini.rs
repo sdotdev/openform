@@ -24,6 +24,7 @@ pub const HABITS: Habits = Habits {
     must_ask: MUST_ASK,
     always_is_for_session: false,
     signs_in: None,
+    tells_account: false,
     error_in_reply: Some("⚠ agent executor error:"),
     own_notices: None,
     title_ends_at: None,

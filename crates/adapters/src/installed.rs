@@ -2,19 +2,28 @@
 //! openform's engine manager that some of them need. Nothing is downloaded or
 //! started here.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_processes::Environment;
 
+use crate::paths::known;
 use crate::provider::Provider;
+use crate::setup::installed_claude;
 use crate::turn::error;
 
 /// A program that is there, and what it is started with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Installed {
     pub path: PathBuf,
+    /// What has to come first on its command line.
+    pub before: Vec<OsString>,
+    /// The user's own program, where `path` only speaks for it. What is behind any
+    /// links, so that it is the same one until the end.
+    pub speaks_for: Option<PathBuf>,
+    /// The folder with what `path` loads, where it is only able to run other files.
+    pub loads: Option<PathBuf>,
     /// Those of openform's own engines that it works with, which have to stay meanwhile.
     pub engines: Vec<&'static str>,
     pub environment: Environment,
@@ -45,10 +54,17 @@ impl From<Missing> for CommandError {
 pub const CODEX: &str = "codex";
 pub const OPENCODE: &str = "opencode";
 pub const RIPGREP: &str = "ripgrep";
+pub const NODE: &str = "node";
+pub const CLAUDE_ADAPTER: &str = "claude-adapter";
 
 /// Those of openform's engines that agent programs need, when they are installed.
 #[derive(Debug, Clone, Default)]
 pub struct Engines {
+    /// The Node program.
+    pub node: Option<PathBuf>,
+    /// The folder with [`ADAPTER_SCRIPT`], which Node runs to speak with Claude Code,
+    /// and with all that this loads.
+    pub claude_adapter: Option<PathBuf>,
     /// The folder that holds ripgrep, and nothing else.
     pub ripgrep: Option<PathBuf>,
     /// The program Codex, for a computer without one.
@@ -99,12 +115,13 @@ impl Provider {
                 &[".opencode/bin", "AppData/Roaming/npm"],
             ),
             Self::OpenCode => (&["opencode"], &[".opencode/bin"]),
-            Self::Claude | Self::Gemini | Self::Grok => {
+            Self::Claude => return claude(path, home, engines),
+            Self::Gemini | Self::Grok => {
                 return Err(Missing {
                     why: error(
                         ErrorCode::NotSupported,
                         &format!("This version of openform cannot start {name} yet."),
-                        "Use OpenCode or Codex for now.",
+                        "Use Claude Code, Codex or OpenCode for now.",
                     ),
                     engines: vec![],
                 });
@@ -162,11 +179,68 @@ impl Provider {
         }
         Ok(Installed {
             path: program,
+            before: vec![],
+            speaks_for: None,
+            loads: None,
             engines: used,
             environment,
         })
     }
 }
+
+/// The user's own Claude Code, by way of an adapter that runs in Node. openform
+/// brings those two.
+fn claude(path: &OsStr, home: &Path, engines: &Engines) -> Result<Installed, Missing> {
+    let missing = |message: &str, next: &str, engines| Missing {
+        why: error(ErrorCode::NotFound, message, next),
+        engines,
+    };
+    let own = installed_claude(path, home).ok_or_else(|| {
+        missing(
+            "openform did not find Claude Code on this computer.",
+            "Install it from Anthropic, then try again. Your project works without it.",
+            vec![],
+        )
+    })?;
+    // An update, or anyone else, can turn a link to another program.
+    let own = std::fs::canonicalize(&own)
+        .map(|real| PathBuf::from(known(&real)))
+        .unwrap_or(own);
+    let (node, adapter) = match (&engines.node, &engines.claude_adapter) {
+        (Some(node), Some(adapter)) => (node, adapter),
+        (node, adapter) => {
+            let both = [
+                (node, NODE, NODE_NAME),
+                (adapter, CLAUDE_ADAPTER, ADAPTER_NAME),
+            ];
+            let wanted = both.into_iter().filter(|(there, ..)| there.is_none());
+            let (ids, names): (Vec<_>, Vec<_>) = wanted
+                .map(|(_, id, name)| (id, format!("“{name}”")))
+                .unzip();
+            let names = names.join(" and ");
+            return Err(missing(
+                &format!("openform found your Claude Code, and needs {names} to speak with it."),
+                &format!("Download {names} in Settings, then try again."),
+                ids,
+            ));
+        }
+    };
+    Ok(Installed {
+        path: node.clone(),
+        before: vec![adapter.join(ADAPTER_SCRIPT).into()],
+        loads: Some(adapter.clone()),
+        environment: Environment::clean().with("CLAUDE_CODE_EXECUTABLE", &own),
+        speaks_for: Some(own),
+        engines: vec![NODE, CLAUDE_ADAPTER],
+    })
+}
+
+/// Where the script is in that engine.
+pub const ADAPTER_SCRIPT: &str = "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js";
+
+/// The names of these engines, as the engine manager shows them.
+pub const NODE_NAME: &str = "Web app tools (Node and pnpm)";
+pub const ADAPTER_NAME: &str = "Connection to Claude Code";
 
 const CODEX_ON_WINDOWS: &[&str] = if cfg!(target_arch = "aarch64") {
     &[
@@ -340,11 +414,14 @@ mod tests {
         let wanted = |provider| find(provider, &none).unwrap_err().engines;
         assert_eq!(wanted(Provider::Codex), [CODEX]);
         assert_eq!(wanted(Provider::OpenCode), [OPENCODE, RIPGREP]);
+        // Anthropic's program is not openform's to fetch.
+        assert_eq!(wanted(Provider::Claude), [""; 0]);
 
         let brought = Engines {
             codex: Some(dir.path().join("engines/codex")),
             opencode: Some(dir.path().join("engines/opencode")),
             ripgrep: Some(dir.path().join("engines/rg")),
+            ..Engines::default()
         };
         let codex = find(Provider::Codex, &brought).unwrap();
         assert_eq!(Some(&codex.path), brought.codex.as_ref());

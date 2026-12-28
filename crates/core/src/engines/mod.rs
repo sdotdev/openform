@@ -66,6 +66,7 @@ pub(crate) fn catalog() -> Vec<store::Engine> {
         vec![
             store::node(platform),
             store::ripgrep(platform),
+            store::claude_adapter(),
             store::codex(platform),
             store::opencode(platform),
         ]
@@ -88,7 +89,16 @@ pub(crate) fn for_agents(folder: &Path) -> installed::Engines {
         let file = store.find(engine)?.folder.join(file);
         file.exists().then_some(file)
     };
+    let node = match platform {
+        store::Platform::WindowsX64 => "bin/node.exe",
+        _ => "bin/node",
+    };
     installed::Engines {
+        node: there(&store::node(platform), node),
+        claude_adapter: store
+            .find(&store::claude_adapter())
+            .map(|found| found.folder)
+            .filter(|folder| folder.join(installed::ADAPTER_SCRIPT).exists()),
         ripgrep: there(&store::ripgrep(platform), "bin"),
         codex: there(&store::codex(platform), &store::codex_program(platform)),
         opencode: there(

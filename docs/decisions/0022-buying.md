@@ -42,7 +42,12 @@ packing up.
 An offer that an agent brought is a proposal, and counts only once the user takes it. openform cannot
 tell who wrote the file, so whatever appears in it while an agent works is a proposal too, and the
 user's choices stay as they were (0024). Step 3 has to take proposals through the core and mark them
-there, and decide what a merge of an agent's work may change in `buying.json`.
+there.
+
+From the copy of an agent in a run, only proposals come in, whatever else the copy says. They are
+joined line by line and offer by offer with the list as it is now, so two agents never clash there.
+An offer that the user took since stays as it is, and a line that they removed does not come back. The
+user is told once when something of the agent's was left out.
 
 ## Looking for offers
 

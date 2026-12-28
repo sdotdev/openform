@@ -33,7 +33,6 @@ An agent starts only when the memory that is free now is enough for three things
 - Each open project counts only its own agents that still grow. Two projects that start agents in the same minute can together take more than is free.
 - With less than 600 MB free, only Codex starts, also as the first agent of a run.
 - The user is asked for each command that checks work. A yes for the whole run is only offered for a script in the project that is started by itself, and counts for its contents as they are now. A program from elsewhere, such as `npm test`, or one that is given a file, can do something else the next time although it looks the same.
-- What a merge brings into `buying.json` is not judged yet (0024).
 - A task that another agent should review waits for the user, because no reviewer can be started yet.
 
 ## In the app
@@ -45,7 +44,7 @@ An agent starts only when the memory that is free now is enough for three things
 - **One busy project keeps no other waiting,** and not the end of openform either.
 - **Locks go one way.** The crews may hold their own lock and then ask the core for a project. The core calls the crews while it holds one only to read what they have yet to tell, and that needs no lock.
 - **What others changed is written down before the crew touches it.** The core compares the folder with the history each time before a crew gets the project. What comes in between is kept by the store, and the crew writes it down before its own change. So nobody can pass off a change as openform's.
-- **New conditions need the user.** When what has to be so for a task changes while an agent works on it, nothing of its work is checked or merged. The user is told the old and the new conditions. The run goes on as soon as the old ones are back. Agreeing to new ones comes with the user's decisions about finished work; until then the user changes them again once the work is in the project. That holds for whoever changed them, because openform cannot tell an agent's program from another one. While an agent without a sandbox works, the old conditions are put back at once, by the rules of 0024.
+- **New conditions need the user.** When what has to be so for a task changes while an agent works on it, nothing of its work is checked or merged. The user sees the old and the new conditions, and agrees or puts them back. Then the run goes on. That holds for whoever changed them, because openform cannot tell an agent's program from another one. While an agent without a sandbox works, the old conditions are put back at once, by the rules of 0024.
 - **Only the run prompts its agents.** A prompt of the user's own would count in no limit.
 - **The core notices a lost project for the crews.** When another window takes it, the next step of the run finds that out and ends its agents.
 - **What a crew writes is recorded once.** The core reads the crew's own events before it looks for changes by others. What the crew has changed and not yet told, as after a crash or on a full disk, the core leaves to the crew, and only for as long as the project holds exactly that.
@@ -57,3 +56,11 @@ An agent starts only when the memory that is free now is enough for three things
 - **`start_run` carries everything that the user agreed to:** who may do which work, on a plan or with a key, the limits, and the files that agents may see. What is missing is refused with words and never guessed.
 - **What could never send a prompt is refused at the start:** a limit on money with a key whose price nobody named, a price above the limit, and any limit on tokens, because no program says beforehand how many it will use.
 - **No event says that a run is paused.** The history is about work, and only the open window needs to know. The screen asks with `read_run`.
+
+## What the user decides about work
+
+`read_work` shows the work of one attempt and all that is still open about it. `decide_work` and `decide_task` take one decision each.
+
+- **Every yes names what was seen.** `seen` stands for the work and the project together. When either changed since, the yes is refused and the user looks again.
+- **Nobody can say that a command passed.** The user can confirm what a person or a reviewer judges, let a check run again, or send the work back with a reason that the next agent reads.
+- **Decisions need no run.** Work that waits from yesterday goes into the project with the last decision about it. Only checks need a run.

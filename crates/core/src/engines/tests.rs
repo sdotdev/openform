@@ -193,7 +193,9 @@ fn a_download_can_be_stopped_and_everything_removed() {
     assert!(stopped.received_bytes > 0, "kept for the next try");
 
     done(&core, install());
-    done(&core, Command::RemoveEverything);
+    let result = ask(&core, Command::RemoveEverything);
+    let answer = Answer::Removed(None);
+    assert_eq!(result, CommandResult::Done { answer });
     let gone = shown(&core);
     assert_eq!((gone.state, gone.received_bytes), (EngineState::Absent, 0));
 }
@@ -294,6 +296,8 @@ fn agent_programs_find_their_engines() {
     }
     use openform_adapters::installed as agents;
     for (id, name) in [
+        (agents::NODE, agents::NODE_NAME),
+        (agents::CLAUDE_ADAPTER, agents::ADAPTER_NAME),
         (agents::RIPGREP, "File search (ripgrep)"),
         (agents::CODEX, "Codex"),
         (agents::OPENCODE, "OpenCode"),
@@ -301,8 +305,16 @@ fn agent_programs_find_their_engines() {
         let listed = super::catalog().into_iter().find(|e| e.id == id).unwrap();
         assert_eq!(listed.name, name);
     }
+    // The adapter's script is where its package puts it.
+    let adapter = &store::claude_adapter().parts[0];
+    let store::Keep::AllBut { into, .. } = &adapter.keep else {
+        panic!("only a part of the adapter is kept");
+    };
+    assert_eq!(agents::ADAPTER_SCRIPT, format!("{into}/dist/index.js"));
+
     let data = tempfile::tempdir().unwrap();
     let folder = super::folder(data.path());
     let none = super::for_agents(&folder);
-    assert!(none.ripgrep.is_none() && none.codex.is_none() && none.opencode.is_none());
+    assert!(none.node.is_none() && none.claude_adapter.is_none() && none.ripgrep.is_none());
+    assert!(none.codex.is_none() && none.opencode.is_none());
 }

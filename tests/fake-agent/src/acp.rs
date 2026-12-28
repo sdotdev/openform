@@ -33,6 +33,21 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
             "authMethods": auth_methods(signed_out),
         })),
+        // As Claude's adapter tells it.
+        "auth/status" if signed_out => reply(json!({ "state": "unauthenticated" })),
+        "auth/status" => {
+            let kind = match host.account {
+                Account::Plan => "account",
+                _ => "api_key",
+            };
+            reply(json!({
+                "state": "authenticated",
+                "accounts": [{
+                    "active": true, "label": "Somebody",
+                    "_meta": { "claudeCode": { "kind": kind } },
+                }],
+            }));
+        }
         "authenticate" if !signed_out => reply(json!({})),
         "authenticate" | "session/new" | "session/resume" if signed_out => {
             error_reply(host, id, -32000, "Authentication required");
