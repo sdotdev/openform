@@ -115,9 +115,12 @@ export function planned(
     if (old) {
       const lacks = entry ? [] : pins.filter((pin) => !old.pins.some((p) => p.id === pin.id));
       const count = Math.max(old.count, part.count);
-      if (lacks.length || count > old.count) {
+      // Only with the stand-in shape that it gets now: a shape that is there may be one to print.
+      const bought = part.bought && code && !shaped && !old.settings.bought;
+      if (lacks.length || count > old.count || bought) {
         before.push({ record: "part", value: old });
-        records.push({ record: "part", value: { ...old, count, pins: [...old.pins, ...lacks] } });
+        const settings = bought ? { ...old.settings, bought: { kind: "yes" as const, value: true } } : old.settings;
+        records.push({ record: "part", value: { ...old, count, pins: [...old.pins, ...lacks], settings } });
       }
     } else {
       const value: Part = {

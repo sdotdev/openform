@@ -1,5 +1,6 @@
 import type { Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
+import { planned } from "./apply";
 import { type Design, readReply } from "./blocks";
 import { anyGap, designGaps, projectGaps } from "./gaps";
 
@@ -33,6 +34,23 @@ describe("what the model would leave out", () => {
 
   it("finds nothing when all is drawn", () => {
     expect(anyGap(designGaps(lamp({ shape: "x", at: [[0, 0, 40]] })))).toBe(false);
+  });
+
+  it("marks a part that is there as bought when it gets its stand-in shape", () => {
+    const design = lamp({ shape: "x", bought: true, at: [[0, 0, 40]] });
+    const project = {
+      manifest: { up: [0, 0, 1] },
+      requirements: [],
+      parts: [{ id: "head", name: "Lamp head", count: 1, pins: [], settings: {} }],
+      instances: [],
+      joints: [],
+      wires: [],
+      artifacts: [],
+    } as unknown as Project;
+    let n = 0;
+    const { records } = planned(design, "Codex", project, () => `id-${n++}`);
+    const head = records.find((r) => r.record === "part" && r.value.id === "head");
+    expect(head?.record === "part" && head.value.settings.bought).toEqual({ kind: "yes", value: true });
   });
 
   it("names the pieces of a project by what they lack", () => {
