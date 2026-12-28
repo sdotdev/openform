@@ -187,13 +187,16 @@ export class Session {
     if (folder) await this.#show("Reading the folder again…", { command: "open_project", args: { folder } });
   }
 
-  /** The same, after agents or another program changed records. It does not show that it is busy. */
-  async refresh() {
+  /**
+   * The same, after agents or another program changed records. It does not show
+   * that it is busy. It says whether the folder was read: not when it gave way.
+   */
+  async refresh(): Promise<boolean> {
     const folder = this.#state.opened?.folder;
-    if (!folder) return;
+    if (!folder) return false;
     const reading = this.#show(undefined, { command: "open_project", args: { folder } });
     this.#quiet = Promise.all([this.#quiet, reading]);
-    await reading;
+    return reading;
   }
 
   async makeIndependent() {

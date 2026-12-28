@@ -488,7 +488,8 @@ describe("reading again after agents changed something", () => {
     asked.at(-1)?.answer(opened("New", "r3"));
     await loud;
     old?.answer(opened("Old", "r2"));
-    await quiet;
+    // It gave way, and says so, so that whoever needs the folder reads it again.
+    expect(await quiet).toBe(false);
     expect(session.getState().opened?.project.brief).toBe("New");
   });
   it("lets the reading end before the project is closed, and does not bring it back", async () => {

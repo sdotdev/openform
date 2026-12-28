@@ -351,6 +351,7 @@ test("what changes while an answer is given is listed under it, and one press un
   const summary = chat.getByText(/^Changed in your project: \d+ added/);
   await summary.press("Enter");
   await expect(chat).toContainText("Added part Key switch");
+  await expect(chat).not.toContainText("Another answer was being given");
   await accessible(page);
   await page.screenshot({ path: "test-results/guide-changes.png" });
   await chat.getByRole("button", { name: "Undo these changes" }).press("Enter");
@@ -358,4 +359,26 @@ test("what changes while an answer is given is listed under it, and one press un
   await tab(page, "Parts");
   await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
   expect(problems).toEqual([]);
+});
+
+test("two answers at once say that they list each other's changes, and undo asks first", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Hi"), ...reply("t1", DESIGN_EXAMPLE)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  await events(page, [turn("t2", "Go on"), turn("t3", "And this")]);
+  await add.press("Enter");
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
+  await events(page, [...reply("t2", "Done."), ...reply("t3", "Done too.")]);
+  await expect(chat.getByText("Another answer was being given")).toHaveCount(2);
+  await chat.getByRole("button", { name: "Undo these changes" }).first().press("Enter");
+  const question = chat.getByRole("alert");
+  await expect(question).toContainText("Undo can take out work of the other answer too.");
+  await expect(question).toContainText("part Key switch");
+  await accessible(page);
+  await question.getByRole("button", { name: "Keep it" }).press("Enter");
+  await expect(chat).not.toContainText("Undone: ");
 });

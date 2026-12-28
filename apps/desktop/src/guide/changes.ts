@@ -16,6 +16,8 @@ export interface TurnChange {
   removed: (One & { was: ProjectRecord })[];
   /** The revision of each of them when the turn ended, to see what was changed since. */
   now: Record<string, string>;
+  /** Other turns that were at work at the same time. Their changes are listed here too. */
+  together?: string[];
   undone?: true;
 }
 
@@ -93,9 +95,14 @@ export function undoOf(change: TurnChange, opened: OpenedProject): Undo {
   const is = held(opened);
   const now = revisions(opened.revisions);
   const undo: Undo = { write: [], gone: [], restore: [], since: [], cannot: [] };
-  for (const { target, name } of [...change.added, ...change.changed]) {
+  for (const { target, name } of change.added) {
     const key = keyOf(target);
     if (is.has(key) && now.get(key) !== change.now[key]) undo.since.push(name);
+  }
+  // One that was changed and is gone since would come back.
+  for (const { target, name } of change.changed) {
+    const key = keyOf(target);
+    if (!is.has(key) || now.get(key) !== change.now[key]) undo.since.push(name);
   }
   for (const { target } of change.added) if (is.has(keyOf(target))) undo.gone.push(target);
   for (const { name, was } of change.removed) {
@@ -107,8 +114,10 @@ export function undoOf(change: TurnChange, opened: OpenedProject): Undo {
     if (was.record === "artifact") undo.cannot.push(name);
     else undo.write.push(was);
   }
-  for (const { was } of change.changed) {
-    if (was.record === "brief") undo.brief = was.value;
+  for (const { target, name, was } of change.changed) {
+    // There is no older version to copy of a result that is gone.
+    if (was.record === "artifact" && !is.has(keyOf(target))) undo.cannot.push(name);
+    else if (was.record === "brief") undo.brief = was.value;
     else if (was.record !== "artifact") undo.write.push(was);
     else {
       const { id, latest } = was.value as Artifact;
@@ -116,4 +125,11 @@ export function undoOf(change: TurnChange, opened: OpenedProject): Undo {
     }
   }
   return undo;
+}
+
+/** The names of what this turn lists and one of the others lists too. */
+export function listedToo(change: TurnChange, others: TurnChange[]): string[] {
+  const all = (one: TurnChange) => [...one.added, ...one.changed, ...one.removed];
+  const theirs = new Set(others.flatMap((other) => all(other).map((one) => keyOf(one.target))));
+  return all(change).flatMap((one) => (theirs.has(keyOf(one.target)) ? [one.name] : []));
 }

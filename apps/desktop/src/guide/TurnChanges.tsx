@@ -6,46 +6,51 @@ import { Button } from "@openform/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import type { OnBatch } from "../crew";
-import { keep, read } from "../own";
 import { Problem } from "../Problem";
 import type { Session } from "../session";
 import { visible } from "../sessions/visible";
-import { type TurnChange, turnChange, undoOf } from "./changes";
+import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
+import { changeAt, changeKey, changeText, keepChange, listenChanges } from "./kept-changes";
 
-const keyFor = (project: string, turn: string) => `openform.changes.${project}.${turn}`;
-const listeners = new Set<() => void>();
-const listen = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-const note = (key: string, change: TurnChange) => {
-  keep(key, JSON.stringify(change));
-  for (const listener of listeners) listener();
-};
+type Opened = NonNullable<ReturnType<Session["getState"]>["opened"]>;
+
+/** Reads the folder, also when the session is busy just now. */
+async function readProject(session: Session) {
+  for (let tries = 0; tries < 60 && !(await session.refresh()); tries++) {
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  return session.getState().opened;
+}
 
 /** Notes the project as each turn starts, and what differs when it ends. */
 export function useTurnChanges(session: Session, projectId: ProjectId | undefined, onBatch: OnBatch) {
   useEffect(() => {
     if (!projectId) return;
     let gone = false;
-    const before = new Map<string, NonNullable<ReturnType<Session["getState"]>["opened"]>>();
+    const running = new Map<string, { was: Opened; together: Set<string> }>();
     const take = ({ stream, events }: Batch) => {
       if (stream.stream !== "project" || stream.project_id !== projectId) return;
       for (const event of events) {
         if (!isKnown(event) || !event.turn_id) continue;
         const turn = event.turn_id;
         const { opened } = session.getState();
-        if (event.kind === "turn.started" && opened) before.set(turn, opened);
+        if (event.kind === "turn.started" && opened) {
+          const together = new Set(running.keys());
+          for (const other of running.values()) other.together.add(turn);
+          running.set(turn, { was: opened, together });
+        }
         if (event.kind !== "turn.ended") continue;
-        const was = before.get(turn);
-        if (!was) continue;
-        before.delete(turn);
+        const at = running.get(turn);
+        if (!at) continue;
         // Read the folder once more: the last files can have been written just now.
-        void session.refresh().then(() => {
-          const now = session.getState().opened;
+        // The turn counts as at work until then, as what starts meanwhile can be in what is read.
+        void readProject(session).then((now) => {
+          running.delete(turn);
           if (gone || !now || now.project.manifest.id !== projectId) return;
-          const change = turnChange(was, now);
-          if (change) note(keyFor(projectId, turn), change);
+          const change = turnChange(at.was, now);
+          if (!change) return;
+          if (at.together.size) change.together = [...at.together];
+          keepChange(changeKey(projectId, turn), change);
         });
       }
     };
@@ -59,18 +64,15 @@ export function useTurnChanges(session: Session, projectId: ProjectId | undefine
 
 export function TurnChanges({ turn }: { turn: string }) {
   const { session, opened } = useProject();
-  const key = keyFor(opened.project.manifest.id, turn);
-  const kept = useSyncExternalStore(listen, () => read(key));
+  const project = opened.project.manifest.id;
+  const key = changeKey(project, turn);
+  useSyncExternalStore(listenChanges, () => changeText(key));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<CommandError>();
-  /** What was changed again since, while openform asks whether to undo all the same. */
-  const [since, setSince] = useState<string[]>();
-  let change: TurnChange;
-  try {
-    change = JSON.parse(kept) as TurnChange;
-  } catch {
-    return null;
-  }
+  /** What an undo would take along, while openform asks whether to do it all the same. */
+  const [asked, setAsked] = useState<{ since: string[]; shared: string[] }>();
+  const change = changeAt(key);
+  if (!change) return null;
   const lines = [
     ...change.added.map((one) => ["Added", one] as const),
     ...change.changed.map((one) => ["Changed", one] as const),
@@ -85,8 +87,11 @@ export function TurnChanges({ turn }: { turn: string }) {
     const now = session.getState().opened;
     if (!now) return;
     const back = undoOf(change, now);
-    if (back.since.length && !anyway) return setSince(back.since);
-    setSince(undefined);
+    if ((back.since.length || change.together) && !anyway) {
+      const others = (change.together ?? []).flatMap((other) => changeAt(changeKey(project, other)) ?? []);
+      return setAsked({ since: back.since, shared: listedToo(change, others) });
+    }
+    setAsked(undefined);
     setProblem(undefined);
     setBusy(true);
     let refused = await session.write(back.write, back.gone);
@@ -97,9 +102,16 @@ export function TurnChanges({ turn }: { turn: string }) {
     }
     setBusy(false);
     if (refused) return setProblem(refused);
-    note(key, { ...change, undone: true });
+    keepChange(key, { ...(change as TurnChange), undone: true });
   };
-  const cannot = undoOf(change, opened).cannot;
+  const cannot = change.unkept ? [] : undoOf(change, opened).cannot;
+  const named = (names: string[]) => (
+    <ul className="list-disc pl-5 wrap-anywhere">
+      {names.map((what) => (
+        <li key={what}>{visible(what)}</li>
+      ))}
+    </ul>
+  );
   return (
     <div className="grid min-w-0 gap-2 text-sm">
       <details>
@@ -115,7 +127,15 @@ export function TurnChanges({ turn }: { turn: string }) {
           ))}
         </ul>
       </details>
-      {!change.undone && !since && (
+      {change.together && !change.undone && (
+        <p className="text-muted-foreground">
+          Another answer was being given at the same time, so this lists its changes too.
+        </p>
+      )}
+      {change.unkept && (
+        <p className="text-muted-foreground">openform had no room to keep how it was, so this cannot be undone here.</p>
+      )}
+      {!change.undone && !change.unkept && !asked && (
         <Button
           variant="ghost"
           size="sm"
@@ -129,16 +149,27 @@ export function TurnChanges({ turn }: { turn: string }) {
       {!change.undone && cannot.length > 0 && (
         <p className="text-muted-foreground">Undo cannot bring back: {visible(cannot.join(", "))}.</p>
       )}
-      {since && (
+      {asked && (
         <div role="alert" className="grid gap-2 text-status-warn">
-          <p>These were changed again since. Undoing loses that too:</p>
-          <ul className="list-disc pl-5 wrap-anywhere">
-            {since.map((what) => (
-              <li key={what}>{visible(what)}</li>
-            ))}
-          </ul>
+          {change.together && (
+            <>
+              <p>Undo can take out work of the other answer too.</p>
+              {asked.shared.length > 0 && (
+                <>
+                  <p>Both list:</p>
+                  {named(asked.shared)}
+                </>
+              )}
+            </>
+          )}
+          {asked.since.length > 0 && (
+            <>
+              <p>These were changed or removed since. Undoing loses that:</p>
+              {named(asked.since)}
+            </>
+          )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setSince(undefined)}>
+            <Button variant="outline" onClick={() => setAsked(undefined)}>
               Keep it
             </Button>
             <Button variant="destructive" onClick={() => void undo(true)}>
