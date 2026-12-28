@@ -7,6 +7,7 @@
 //   no @, model menu or hint bar where there is nothing to point at, pick or add
 // - the model menu can be driven from outside, take more items and say why one cannot be picked;
 //   `tools` stands beside it
+// - the keys under the text wrap in a narrow column
 // - `value`, `readOnly`, `inputRef` and `stopping` added, so that the chat keeps the text
 // - Esc no longer stops the agent, and typing while it works does not say that it does
 // - palette classes and hex colours replaced by theme tokens
@@ -1818,7 +1819,7 @@ export default function AIComposer({
               </div>
             </div>
 
-            <div className="flex items-center gap-0.5 px-2 pt-1 pb-2">
+            <div className="flex flex-wrap items-center gap-0.5 px-2 pt-1 pb-2">
               {canAttach && (
               <label
                 className={cn(

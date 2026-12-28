@@ -676,3 +676,17 @@ test("coming back to the chat brings the first question into view, with Deny foc
   await expect(questions.first().getByRole("button", { name: "Deny" })).toBeFocused();
   await expect(questions.first().getByRole("heading", { level: 2 })).toBeInViewport();
 });
+
+test("in the smallest window the message box stays inside the chat", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  await open(page);
+  const chat = await page.locator("#panel-session").boundingBox();
+  const inside = async (name: string | RegExp) => {
+    const box = await page.getByRole("button", { name }).boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual((chat?.x ?? 0) + (chat?.width ?? 0));
+    expect(box?.width).toBeGreaterThan(20);
+  };
+  await inside("Send message");
+  await inside("Start a session");
+  await inside(/^Agent program/);
+});
