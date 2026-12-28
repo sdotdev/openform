@@ -37,5 +37,7 @@ if not any(h.get("command") == cmd for m in hooks for h in m.get("hooks", [])):
 json.dump(s, open(path, "w"), indent=2)
 EOF
 }
-(setup) || echo "rtk was not installed; carrying on without it"
+# Not `(setup) || ...`: bash ignores set -e there.
+(setup)
+[ $? -eq 0 ] || echo "rtk was not installed; carrying on without it"
 exit 0
