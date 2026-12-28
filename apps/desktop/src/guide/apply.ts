@@ -130,7 +130,7 @@ export function planned(
         pins,
         joined_pins: [],
         shared_limits: [],
-        settings: {},
+        settings: part.bought ? { bought: { kind: "yes", value: true } } : {},
       };
       records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
     }

@@ -20,6 +20,7 @@ import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
 import { Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
+import { FixRun } from "./FixRun";
 import { Issue } from "./Issue";
 import { Shown, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
@@ -296,6 +297,14 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
           <Yourself twin={store} project={project} state={state} />
           <Applied twin={store} project={project} frame={frame} finished={finished} />
+          <FixRun
+            problems={[
+              ...problems.map((p) => p.text),
+              ...(frame?.touches ?? []).map((t) => `${t.pieces.map(piece).join(" and ")} touch.`),
+              ...stops.map((stop) => stop.text),
+            ]}
+            seconds={simulation.seconds}
+          />
           <section aria-labelledby="problems">
             {found === 0 ? (
               <p className="text-muted-foreground">

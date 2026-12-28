@@ -38,6 +38,7 @@ import { colourOf } from "./colours";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
+import { Undrawn } from "./Undrawn";
 import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
@@ -480,6 +481,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   </Status>
                 ))}
               </div>
+              {!preview && !only && <Undrawn />}
             </div>
             <div className="ml-auto grid justify-items-end gap-1.5">
               <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">

@@ -4,6 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use openform_contracts::artifact::ArtifactKind;
+use openform_contracts::assembly::Place;
+use openform_contracts::project::Project;
+use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
 use openform_core::asks::{self, Unanswered};
 use openform_core::{look, mass};
@@ -282,6 +286,44 @@ fn in_the_window(
     })
 }
 
+/// The pieces that the 3D model leaves out, and why. A piece is drawn only with
+/// a shape and a place.
+fn not_drawn(project: &Project) -> Vec<Value> {
+    project
+        .instances
+        .iter()
+        .filter_map(|piece| {
+            let shaped = project.artifacts.iter().any(|a| {
+                a.kind == ArtifactKind::Shape
+                    && a.about == Some(RecordRef::Part(piece.part_id.clone()))
+            });
+            let why = match (shaped, &piece.place) {
+                (false, _) => "its part has no shape",
+                (true, Place::Known { .. }) => return None,
+                (true, _) => "it has no place",
+            };
+            Some(json!({ "piece": piece.name, "why": why }))
+        })
+        .collect()
+}
+
+/// What the brief says the product is made of, and no part is called.
+fn in_brief_only(project: &Project) -> Vec<&str> {
+    let there: Vec<String> = project
+        .parts
+        .iter()
+        .map(|p| p.name.trim().to_lowercase())
+        .collect();
+    project
+        .dossier
+        .iter()
+        .flat_map(|d| &d.areas)
+        .flat_map(|a| &a.parts)
+        .filter(|name| !there.contains(&name.trim().to_lowercase()))
+        .map(String::as_str)
+        .collect()
+}
+
 /// What a tool says.
 pub(crate) struct Answered {
     pub text: String,
@@ -380,6 +422,8 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
             }
             return Ok(data(&json!({
                 "problems": problems,
+                "not_drawn": not_drawn(project),
+                "in_brief_only": in_brief_only(project),
                 "checked": "That openform can read each record, and that the records fit together.",
                 "not_checked": [
                     "The electrical rules of the wiring, which the tool \"wiring\" checks",

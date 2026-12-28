@@ -275,3 +275,25 @@ fn show_takes_only_what_the_project_has_and_writes_nothing() {
     }
     assert_eq!(all_files(folder.path()), before);
 }
+
+#[test]
+fn the_check_names_what_the_model_cannot_draw() {
+    let folder = project();
+    let unknown = json!({ "state": "unknown", "reason": "not said" });
+    write(
+        folder.path(),
+        "parts/head.json",
+        &json!({ "id": "head", "name": "Lamp head", "count": 1, "mass": { "from": "supplied", "mass": unknown, "centre_of_gravity": unknown, "inertia": unknown }, "pins": [], "joined_pins": [], "shared_limits": [], "settings": {} }).to_string(),
+    );
+    write(
+        folder.path(),
+        "instances/head1.json",
+        &json!({ "id": "head1", "part_id": "head", "name": "Lamp head", "place": unknown, "held": false }).to_string(),
+    );
+    let report = answered(folder.path(), "check");
+    assert_eq!(report["problems"], json!([]));
+    assert_eq!(
+        report["not_drawn"],
+        json!([{ "piece": "Lamp head", "why": "its part has no shape" }])
+    );
+}
