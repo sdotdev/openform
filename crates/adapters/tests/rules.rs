@@ -1717,7 +1717,7 @@ impl Talk {
 
 const THROUGH_ONE: [Provider; 2] = [Provider::Gemini, Provider::Grok];
 
-/// openform says yes for its own five, once each time, and nobody is asked.
+/// openform says yes for its own tools, once each time, and nobody is asked.
 #[test]
 fn openforms_tools_run_unasked_through_a_programs_one_tool() {
     for provider in THROUGH_ONE {
@@ -3273,4 +3273,35 @@ fn a_program_that_can_only_load_a_session_says_it_again_unheard() {
     assert!(old.is_empty(), "{old:?}");
     talk.reply("session/load", &Value::Null);
     assert!(talk.is_ready());
+}
+
+/// `show` moves the screen for these programs too: what it is asked lies inside the
+/// input of their one tool, or is all of the input of a program that openform does
+/// not know.
+#[test]
+fn show_moves_the_screen_for_programs_that_name_the_tools_their_own_way() {
+    let done = json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+    });
+    let shown = |outputs: &[Output]| format!("{outputs:?}").contains("show: Some(");
+    for provider in THROUGH_ONE {
+        let (mut talk, server) = Talk::with_tools(provider);
+        let mut uses = uses_server(provider, &server, "show");
+        let inner = match provider {
+            Provider::Gemini => "Arguments",
+            _ => "tool_input",
+        };
+        uses["rawInput"][inner] = json!({ "view": "model" });
+        talk.uses("tool_call", &uses);
+        talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+        assert!(shown(&talk.update(&done)), "{provider:?}");
+    }
+    let (mut talk, called) = unknown(true);
+    let mut uses = step("c1", "openform app: show");
+    uses["rawInput"] = json!({ "view": "model" });
+    talk.uses("tool_call", &uses);
+    called.add("show");
+    assert!(shown(
+        &talk.uses("tool_call_update", &ends("c1", "completed"))
+    ));
 }

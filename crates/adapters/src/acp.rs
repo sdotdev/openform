@@ -111,7 +111,7 @@ pub enum OwnTools {
         answer: &'static str,
     },
     /// Nobody knows how. When it asks, the user answers. When it does not ask, a step
-    /// that names one of the five is let through only if openform's own server noted
+    /// that names one of openform's tools is let through only if openform's own server noted
     /// such a call, once for each call.
     Noted,
 }
@@ -1544,6 +1544,7 @@ impl Acp {
             return false;
         };
         self.matched.insert(at);
+        known.shows = noted[at].1 == "show";
         (known.own, known.must_ask) = (true, false);
         self.turn.tool_is(call, ToolKind::Other, false);
         true

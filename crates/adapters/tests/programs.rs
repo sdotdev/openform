@@ -1796,7 +1796,7 @@ fn through(provider: Provider, server: &str, tool: &str) -> Value {
     }
 }
 
-/// openform answers for its own five tools and for nothing else that comes the same
+/// openform answers for its own tools and for nothing else that comes the same
 /// way. A project's or the user's own server of the same name does not take its place.
 #[test]
 #[ignore = "needs the real programs"]
