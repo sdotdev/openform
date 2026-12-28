@@ -172,3 +172,44 @@ test("a run takes the newest firmware when the user says so", async ({ page }) =
     boards: [{ instance_id: "uno", firmware: { ...run1, version: 2 } }],
   });
 });
+
+test("a sketch built from the chat is run with one press", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  const saved = { result: { artifact_id: "program", version: 1 } };
+  await open(page, design([program(1)]), {
+    events: "live",
+    build: { mistakes: [], saved, flash_bytes: 924, ram_bytes: 9 } as never,
+  });
+  await startSession(page);
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      fake: { tell: (batch: unknown) => void };
+      sent: { command: string; args?: { stream?: { project_id: string } } }[];
+    };
+    const project = w.sent.find((s) => s.command === "read_events" && s.args?.stream?.project_id)?.args?.stream
+      ?.project_id;
+    const events = [
+      ["session.ready", { provider: "opencode", resumed: false }],
+      ["turn.started", { prompt: "Write it", asked_by: { who: "user" } }],
+      ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text: '```openform\n{"kind":"build"}\n```' }],
+      ["turn.ended", { outcome: "completed", interrupted: false }],
+    ].map(([kind, payload], at) => ({
+      event_id: `ev-${at + 1}`,
+      sequence: at + 1,
+      timestamp: "2026-01-01T00:00:00Z",
+      source: "test",
+      schema_version: 1,
+      project_id: project,
+      session_id: "ses-1",
+      ...(at > 0 && { turn_id: "t1" }),
+      kind,
+      payload,
+    }));
+    w.fake.tell({ stream: { stream: "project", project_id: project }, events, previews: [], head: events.length });
+  });
+  const chat = page.getByRole("region", { name: "Chat" });
+  await chat.getByRole("button", { name: "Build firmware" }).press("Enter");
+  await chat.getByRole("button", { name: "Run it in 3D" }).press("Enter");
+  await expect(page.getByTestId("time")).toContainText("5.00 of 5 s", { timeout: 60_000 });
+  expect(await written(page)).toHaveLength(1);
+});

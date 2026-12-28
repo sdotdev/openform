@@ -1,10 +1,13 @@
 import type { FirmwareBuild, Project, Simulation } from "@openform/contracts";
 import { firstRun, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useState } from "react";
 import { useProject } from "../context";
+import { Details } from "../engines/Details";
 import { link as engines } from "../engines/manager";
 import { useEngines } from "../engines/use";
+import { size } from "../engines/words";
+import { KeptContext } from "../kept";
 import { visible } from "../sessions/visible";
 import { send } from "../transport";
 
@@ -25,12 +28,20 @@ function nextStep(project: Project, simulation: Simulation | undefined) {
     : "The list above says what is still missing before it can run.";
 }
 
-/** A build of the sketch in the project's `firmware` folder, at the user's press. */
-export function useBuild() {
+/**
+ * A build of the sketch in the project's `firmware` folder, at the user's press.
+ * `place` keeps a press that waits for the compiler, also while that place is off screen.
+ */
+export function useBuild(place: "chat" | "run") {
   const { opened, session } = useProject();
   const [state, setState] = useState<State>({});
 
-  const compiler = useEngines().list.find((e) => e.id === "arduino-uno")?.state;
+  const kept = useContext(KeptContext);
+  const due = `build.due.${place}`;
+  const engine = useEngines().list.find((e) => e.id === "arduino-uno");
+  const compiler = engine?.state;
+  /** The compiler is known not to be here, so the press downloads it first. */
+  const needs = engine !== undefined && compiler !== "installed" ? engine : undefined;
   /** `again` is the build that openform starts by itself, which waits no second time. */
   async function build(again = false) {
     setState({ busy: true });
@@ -54,14 +65,40 @@ export function useBuild() {
 
   // The press said what the user wants, so they need not press again.
   const goOn = useEffectEvent(() => void build(true));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `kept` is one map for as long as the project is open.
   useEffect(() => {
-    if (state.waiting && compiler === "installed") goOn();
+    if (compiler !== "installed" || !(state.waiting || kept.get(due))) return;
+    kept.delete(due);
+    goOn();
   }, [state.waiting, compiler]);
+
+  /** One press: the download that it names, and then the build. */
+  const press = async () => {
+    if (!needs) return build();
+    setState({});
+    kept.set(due, true);
+    try {
+      await engines.install(needs.id);
+    } catch (error) {
+      kept.delete(due);
+      setState({ problem: error instanceof Error ? error.message : String(error) });
+    }
+  };
 
   /** The build then says itself that it was stopped. */
   const stop = () => void send({ command: "stop_build" }).catch(() => {});
 
-  return { ...state, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
+  const downloading = compiler === "downloading";
+  const label = downloading
+    ? "Downloading, then it builds…"
+    : needs
+      ? `Download and build (${size(needs.downloadBytes)})`
+      : state.busy
+        ? "Building…"
+        : "Build firmware";
+  const locked = state.busy || downloading || opened.access.mode !== "read_write";
+
+  return { ...state, needs: downloading ? undefined : needs, label, press, stop, locked };
 }
 
 export const sizesInWords = ({ flash_bytes, ram_bytes }: FirmwareBuild) =>
@@ -90,7 +127,7 @@ export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
 /** The button under the run, and what came of it. */
 export function Firmware({ simulation }: { simulation?: Simulation }) {
   const { opened } = useProject();
-  const { built, busy, problem, build, stop, locked } = useBuild();
+  const { built, busy, problem, needs, label, press, stop, locked } = useBuild("run");
 
   return (
     <section aria-labelledby="firmware" className="grid justify-items-start gap-2">
@@ -98,9 +135,10 @@ export function Firmware({ simulation }: { simulation?: Simulation }) {
         Firmware
       </h2>
       <p className="text-muted-foreground">Built for an Arduino Uno from the files in the project's firmware folder.</p>
-      <Button variant="outline" onClick={() => void build()} disabled={locked}>
-        {busy ? "Building…" : "Build firmware"}
+      <Button variant="outline" onClick={() => void press()} disabled={locked}>
+        {label}
       </Button>
+      {needs && <Details engine={needs} />}
       {busy && (
         <Button variant="outline" onClick={stop}>
           Stop the build
