@@ -368,7 +368,8 @@ async function check([name, file, find, replace, browser], port) {
     let text = readFileSync(path, "utf8");
     if (text.split(find).length !== 2) throw new Error(`"${name}" no longer matches ${file}`);
     text = text.replace(find, () => replace);
-    if (replace.includes("useEffect(")) text = text.replace("{ memo, useId }", "{ memo, useEffect, useId, useState }");
+    if (replace.includes("useEffect("))
+      text = text.replace("{ memo, useId, useRef }", "{ memo, useEffect, useId, useRef, useState }");
     writeFileSync(path, text);
     const opts = {
       cwd: dir,
