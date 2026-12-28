@@ -877,14 +877,17 @@ fn rules_hold_in_their_own_folder_and_below() {
     );
     // The same for those that a run begins with: a rule can hide a folder of rules.
     write(".gitignore", "a.txt\nthree/\n");
-    write("one/.gitignore", "deep/\n");
-    write("one/deep/.gitignore", "z\n");
-    write("two/deep/.gitignore", "z\n");
     write("three/.gitignore", "z\n");
+    // Whichever is read first, its rule must not reach the other.
+    for (folder, hidden, seen) in [("one", "left", "right"), ("two", "right", "left")] {
+        write(&format!("{folder}/.gitignore"), &format!("{hidden}/\n"));
+        write(&format!("{folder}/{hidden}/.gitignore"), "z\n");
+        write(&format!("{folder}/{seen}/.gitignore"), "z\n");
+    }
     let rules = crate::leave_out::Rules::of(dir.path()).now().unwrap();
     let mut folders: Vec<_> = rules.into_iter().map(|file| file.folder).collect();
     folders.sort();
-    assert_eq!(folders, ["", "one", "two", "two/deep"]);
+    assert_eq!(folders, ["", "one", "one/right", "two", "two/left"]);
 }
 
 /// A folder can be deeper than the stack of a thread.
