@@ -261,6 +261,71 @@ function main(cad) {
 `,
 };
 
+const PEC = maker("Bourns PEC11R datasheet, rev. 04/26", "https://www.bourns.com/docs/product-datasheets/pec11r.pdf");
+const pecAmps = is(0.01, "A", PEC, "Contact Rating 10 mA @ 5 VDC, switch 10 mA at 5 VDC");
+const pecPin = (id: string, label: string, x: number, y: number) =>
+  pin(
+    id,
+    label,
+    "passive",
+    IN_CIRCUIT,
+    pecAmps,
+    at([x, y, 0], PEC, "holes 7.5 and 7.0 from the shaft, 5.0 between the outer ones"),
+  );
+
+const endless: Known = {
+  id: "knob-endless",
+  name: "Endless knob",
+  kind: "input",
+  about:
+    "A knob that turns without end, in 24 clicks a turn, and that can be pressed. The program counts the clicks, for example to set the volume.",
+  words: ["knob", "rotary", "encoder", "endless", "dial", "volume", "scroll", "wheel", "ec11", "macropad", "push"],
+  product: "Bourns PEC11R-4215F-S0024",
+  notes: [
+    "Wire C and 2 to ground, and A, B and 1 each to a pin whose pull-up the program turns on.",
+    "If it counts the wrong way round, swap the wires of A and B.",
+    "The cap to hold is a part of its own.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "rotary-encoder",
+    mass: weighs(unknown("The maker gives only the most that it can be, which is 5 g.")),
+    pins: [
+      pecPin("a", "A", -2.5, -7.5),
+      pecPin("common", "C", 0, -7.5),
+      pecPin("b", "B", 2.5, -7.5),
+      pecPin("press_1", "1", -2.5, 7),
+      pecPin("press_2", "2", 2.5, 7),
+    ],
+    joined_pins: [],
+    shared_limits: [],
+    settings: { pulses_per_turn: whole(24), clicks_per_turn: whole(24) },
+  },
+  sizes: { from: [PEC], estimates: "How thick the pins are, and how far the two side clips reach down." },
+  box_mm: { min: [-7, -7.7, -3.7], max: [7, 7.2, 21.5] },
+  shape: `// A knob that turns without end, Bourns PEC11R-4215F-S0024, drawn simply. All sizes are in mm.
+// It stands on a circuit board at z = 0, with its pins below. The case of 12.5 by 13.4, 6.5 high,
+// the neck of 7 and the shaft of 6 that ends 15 above the case are the maker's.
+function main(cad) {
+  let knob = cad
+    .makeBox([-6.25, -6.7, 0], [6.25, 6.7, 6.5])
+    .fuse(cad.makeCylinder(3.5, 5.5, [0, 0, 6]))
+    .fuse(cad.makeCylinder(3, 15.5, [0, 0, 6]).cut(cad.makeBox([-4, -4, 14.5], [4, -1.5, 22])));
+  for (const [x, y] of [[-2.5, -7.5], [0, -7.5], [2.5, -7.5], [-2.5, 7], [2.5, 7]]) {
+    const out = Math.sign(y);
+    knob = knob
+      .fuse(cad.makeBox([x - 0.4, Math.min(out * 6, y + out * 0.2), 0.3], [x + 0.4, Math.max(out * 6, y + out * 0.2), 0.7]))
+      .fuse(cad.makeBox([x - 0.4, y - 0.2, -3.7], [x + 0.4, y + 0.2, 0.7]));
+  }
+  // The clips that hold it on the circuit board.
+  for (const side of [-1, 1]) {
+    knob = knob.fuse(cad.makeBox([Math.min(side * 6, side * 7), -1.25, -2.5], [Math.max(side * 6, side * 7), 1.25, 3]));
+  }
+  return knob;
+}
+`,
+};
+
 const OLED = maker("DFRobot DFR0486, SSD1306 OLED display module", "https://wiki.dfrobot.com/dfr0486/");
 const OLED_CIRCUIT = maker(
   "DFRobot DFR0486 schematics, V1.0",
@@ -482,7 +547,7 @@ function main(cad) {
 `,
 };
 
-export const parts: Known[] = [button, key, knob, led, screen, letters, servo, resistor];
+export const parts: Known[] = [button, key, knob, endless, led, screen, letters, servo, resistor];
 
 /** What a chosen figure says of itself. */
 export const chosenFrom = (id: string) =>
