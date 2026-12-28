@@ -1,0 +1,81 @@
+{
+  "id": "resistor",
+  "name": "Resistor 220 Ω",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "Not weighed yet."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "pins": [
+    {
+      "id": "a",
+      "label": "A",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "b",
+      "label": "B",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "resistance": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 220.0,
+        "unit": "ohm",
+        "range": {
+          "low": 209.0,
+          "high": 231.0
+        },
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "A 220 Ω resistor with 5% tolerance. Chosen for this example.",
+          "date": "2026-12-27"
+        }
+      }
+    }
+  },
+  "twin_model": "resistor"
+}

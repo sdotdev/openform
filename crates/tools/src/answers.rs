@@ -107,6 +107,12 @@ fn data(value: &Value) -> String {
     format!("{DATA}{text}")
 }
 
+/// An error names files and fields, which are the project's words.
+fn unreadable(what: &str, why: &dyn std::fmt::Display) -> String {
+    let why = data(&json!({ "error": why.to_string() }));
+    format!("openform cannot read {what}. {why}")
+}
+
 pub(crate) fn call(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
     if name == "skill" {
         let wanted = arguments["name"].as_str().unwrap_or_default();
@@ -121,8 +127,7 @@ pub(crate) fn call(root: &Path, name: &str, arguments: &Value) -> Result<String,
     if !TOOLS.iter().any(|(tool, _)| *tool == name) {
         return Err("openform has no such tool.".into());
     }
-    let seen =
-        look::project(root).map_err(|why| format!("openform cannot read the project: {why}"))?;
+    let seen = look::project(root).map_err(|why| unreadable("the project", &why))?;
     let project = &seen.project;
     let left_out: Vec<_> = seen
         .left_out
@@ -172,7 +177,8 @@ pub(crate) fn call(root: &Path, name: &str, arguments: &Value) -> Result<String,
         }
         "weight" => json!({ "weight": mass::of_project(project) }),
         "costs" => {
-            let (list, tally) = look::costs(root, project).map_err(|why| why.to_string())?;
+            let (list, tally) =
+                look::costs(root, project).map_err(|why| unreadable("the shopping list", &why))?;
             json!({ "currency": list.map(|l| l.currency), "costs": tally })
         }
         _ => unreachable!("every tool is named above"),

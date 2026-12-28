@@ -264,6 +264,7 @@ impl Agent {
 }
 
 pub struct Desk {
+    folder: &'static str,
     dir: TempDir,
     pub memory: Arc<Memory>,
     pub starts: Arc<Starts>,
@@ -318,14 +319,20 @@ fn supervisor() -> PathBuf {
 
 impl Desk {
     pub fn new() -> Self {
+        Self::in_folder("work")
+    }
+
+    /// The same, with a folder of this name for the agent.
+    pub fn in_folder(folder: &'static str) -> Self {
         let dir = TempDir::new().unwrap();
-        fs::create_dir(dir.path().join("work")).unwrap();
+        fs::create_dir(dir.path().join(folder)).unwrap();
         let context = Context {
             project_id: Some(ProjectId::new()),
             session_id: Some(SessionId::new()),
             ..Context::default()
         };
         Self {
+            folder,
             dir,
             memory: Arc::default(),
             starts: Starts::new(),
@@ -345,7 +352,7 @@ impl Desk {
     /// Where the agent works. On a Mac, the folder for temporary files is itself
     /// behind a link, and on GitHub's Windows it has a short name.
     pub fn work(&self) -> PathBuf {
-        let real = fs::canonicalize(self.dir.path().join("work")).unwrap();
+        let real = fs::canonicalize(self.dir.path().join(self.folder)).unwrap();
         match real.to_str().unwrap().strip_prefix(r"\\?\") {
             Some(name) => name.into(),
             None => real,
@@ -364,7 +371,7 @@ impl Desk {
             link
         }
         #[cfg(not(unix))]
-        self.dir.path().join("work")
+        self.dir.path().join(self.folder)
     }
 
     pub fn has(&self, file: &str) -> bool {

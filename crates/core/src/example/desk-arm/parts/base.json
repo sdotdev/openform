@@ -1,0 +1,63 @@
+{
+  "id": "base",
+  "name": "Base",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "al-6061",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 36000,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-27"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          -5.336472005031586e-16,
+          5,
+          0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-27"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          11100000,
+          21600000,
+          11100000
+        ],
+        "products": [
+          3.725290298461914e-09,
+          1.862645149230957e-09,
+          3.725290298461914e-09
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-27"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

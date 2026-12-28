@@ -13,6 +13,9 @@ use openform_contracts::project::{Notice, PROJECT_SCHEMA_VERSION, Project};
 use crate::error::{At as _, ProjectError};
 use crate::{buying, folder, upgrade};
 
+/// Far more than a project by hand holds. An agent can make files without end.
+const MOST_BYTES: u64 = 64_000_000;
+
 pub struct Seen {
     pub project: Project,
     /// Files that openform passes over, and why.
@@ -24,7 +27,7 @@ pub struct Seen {
 
 pub fn project(root: &Path) -> Result<Seen, ProjectError> {
     let root = std::path::absolute(root).at(root)?;
-    let (mut files, mut notices) = folder::read_all(&root)?;
+    let (mut files, mut notices) = folder::read_within(&root, MOST_BYTES)?;
     // As the app opens it: an older format is brought up to date, here only in
     // memory, one that nobody knows fails, and a newer one is only shown.
     let found = folder::version(&files)?;

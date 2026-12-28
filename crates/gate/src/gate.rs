@@ -279,7 +279,7 @@ impl Gate {
             .filter(|_| what.wide.as_ref().map(is_copy) == Some(Ok(true)));
         what.wide = what.wide.filter(|_| wide.is_some());
         // Limits for a run cannot name the hosts of an install.
-        if run.is_some() && what.hosts.is_empty() && !by_hand {
+        if run.is_some() && what.hosts.is_empty() && !what.once && !by_hand {
             request.choices.push(Decision::AllowForRun);
             request.for_run = Some(RunLimits {
                 allows: wide.unwrap_or(allows),
@@ -545,6 +545,7 @@ impl Allowed {
             && self.behind == what.behind
             && self.contents == what.contents
             && what.hosts.is_empty()
+            && !what.once
     }
 }
 

@@ -5,12 +5,12 @@
 //! from the program and write to it, because either can take for ever.
 
 use std::collections::VecDeque;
-use std::io::{self, BufRead as _, BufReader, Read as _};
+use std::io::{self, BufRead as _, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::ChildStdout;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -182,6 +182,8 @@ pub struct Connection {
     opening: Mutex<Receiver<Opened>>,
     opened: OnceLock<Opened>,
     ready: Arc<AtomicBool>,
+    /// The program's name for the session.
+    name: Arc<Mutex<Option<String>>>,
 }
 
 fn closed() -> CommandError {
@@ -198,8 +200,12 @@ impl Connection {
     pub fn open(start: Start) -> Result<Self, CommandError> {
         let (calls, input) = sync_channel(LINES_WAITING);
         let (tell, opening) = channel();
+        let mut start = start;
+        if start.open.tools.is_some() {
+            start.program = start.provider.with_tools(start.program);
+        }
         let mut worker = Worker::new(start, calls.clone(), input, tell);
-        let ready = worker.ready.clone();
+        let (ready, name) = (worker.ready.clone(), worker.name.clone());
         let worker = spawn("agent", move || worker.run())?;
         Ok(Self {
             calls,
@@ -207,6 +213,7 @@ impl Connection {
             opening: Mutex::new(opening),
             opened: OnceLock::new(),
             ready,
+            name,
         })
     }
 
@@ -221,6 +228,13 @@ impl Connection {
             opening.recv().unwrap_or_else(|_| Err(closed()))
         });
         opened.as_deref().map_err(Clone::clone)
+    }
+
+    /// The name that it has now. After a Stop the program may have had nothing to go on
+    /// with, and then it is another one than [`Connection::session`] gave.
+    pub fn name(&self) -> Option<String> {
+        let name = self.name.lock();
+        name.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn call<T>(&self, call: impl FnOnce(Done<T>) -> Call) -> Result<T, CommandError> {
@@ -311,6 +325,96 @@ struct Live {
     program: Arc<Running>,
     /// What to write to it. Dropping it lets the writer end.
     lines: Sender<Vec<u8>>,
+    log: Log,
+}
+
+/// The end of what a program wrote in its log, kept in memory alone.
+#[derive(Clone, Default)]
+struct Log(Arc<(Mutex<LogEnd>, Condvar)>);
+
+#[derive(Default)]
+struct LogEnd {
+    text: VecDeque<u8>,
+    is_over: bool,
+}
+
+impl Log {
+    /// Enough for a reason, and far too little to fill the memory.
+    const KEPT: usize = 4096;
+
+    fn hold(&self) -> MutexGuard<'_, LogEnd> {
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn read(&self, mut from: impl Read) {
+        let mut piece = [0; 1024];
+        loop {
+            match from.read(&mut piece) {
+                Ok(0) => break,
+                Ok(read) => {
+                    let mut end = self.hold();
+                    end.text.extend(&piece[..read]);
+                    let over = end.text.len().saturating_sub(Self::KEPT);
+                    end.text.drain(..over);
+                }
+                Err(why) if why.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        self.hold().is_over = true;
+        self.0.1.notify_all();
+    }
+
+    /// What it said last, once it has ended. In one line, and without what looks like a
+    /// key.
+    fn reason(&self) -> Option<String> {
+        let wait = Duration::from_secs(1);
+        let ended = self
+            .0
+            .1
+            .wait_timeout_while(self.hold(), wait, |end| !end.is_over);
+        let (end, _) = ended.unwrap_or_else(PoisonError::into_inner);
+        reason_in(&String::from_utf8_lossy(&Vec::from(end.text.clone())))
+    }
+}
+
+/// From the last line that begins with an error, or else the last lines.
+fn reason_in(log: &str) -> Option<String> {
+    const LINES: usize = 3;
+    const LETTERS: usize = 300;
+    // Colours: ESC, [, numbers, and one letter.
+    let mut plain = String::new();
+    let mut letters = log.chars();
+    while let Some(letter) = letters.next() {
+        if letter == '\u{1b}' {
+            letters.find(char::is_ascii_alphabetic);
+        } else {
+            plain.push(letter);
+        }
+    }
+    let plain = limits::clean(&plain);
+    let lines: Vec<_> = plain
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let error = lines.iter().rposition(|line| {
+        let line = line.to_lowercase();
+        line.starts_with("error") || line.starts_with("fatal")
+    });
+    let from = error.unwrap_or(lines.len().saturating_sub(LINES));
+    let said = lines[from..]
+        .iter()
+        .take(LINES)
+        .copied()
+        .collect::<Vec<_>>();
+    let said = said.join(" ");
+    let cut: String = said
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(LETTERS)
+        .collect();
+    (!cut.is_empty()).then_some(cut)
 }
 
 fn read_lines(from: ChildStdout, number: u32, to: &SyncSender<Numbered>) {
@@ -487,11 +591,11 @@ fn attach(
     let program = Arc::new(program);
     let to = to.clone();
     spawn("agent-reads", move || read_lines(stdout, number, &to))?;
-    // Its log can hold anything, keys as well, so nothing of it is kept. It has to
-    // be read, or the program would wait for ever.
-    spawn("agent-log", move || {
-        let _ = io::copy(&mut { stderr }, &mut io::sink());
-    })?;
+    // Its log can hold anything, keys as well, so only the end is kept, and only to say
+    // why a start failed. It has to be read, or the program would wait for ever.
+    let log = Log::default();
+    let reads = log.clone();
+    spawn("agent-log", move || reads.read(stderr))?;
     let (lines, waiting) = channel::<Vec<u8>>();
     let writes = program.clone();
     spawn("agent-writes", move || {
@@ -502,7 +606,11 @@ fn attach(
             }
         }
     })?;
-    Ok(Live { program, lines })
+    Ok(Live {
+        program,
+        lines,
+        log,
+    })
 }
 
 /// A start that nobody has heard of yet.
@@ -541,6 +649,8 @@ struct Worker {
     state: State,
     /// Whether the state is `Ready`, for others to see.
     ready: Arc<AtomicBool>,
+    /// The program's name for the session, for others to see.
+    name: Arc<Mutex<Option<String>>>,
     turn: Option<TurnId>,
     stopping: Option<Stopping>,
     /// Until when the program must have stopped a turn that it began by itself.
@@ -588,6 +698,7 @@ impl Worker {
             live: None,
             state: State::Closed,
             ready: Arc::default(),
+            name: Arc::default(),
             turn: None,
             stopping: None,
             unwanted: None,
@@ -1004,10 +1115,16 @@ impl Worker {
             resumed,
             model,
         });
-        self.save(vec![(ready, None)])?;
-        self.state = State::Ready;
-        self.ready.store(true, Ordering::Release);
         self.start.open.resume = Some(session.clone());
+        *self.name.lock().unwrap_or_else(PoisonError::into_inner) = Some(session.clone());
+        // First, because whoever reads that it is ready may send at once. What comes
+        // before this has returned waits for it.
+        self.ready.store(true, Ordering::Release);
+        if let Err(why) = self.save(vec![(ready, None)]) {
+            self.ready.store(false, Ordering::Release);
+            return Err(why);
+        }
+        self.state = State::Ready;
         if let Some(tell) = self.tell.take() {
             let _ = tell.send(Ok(session));
         }
@@ -1088,6 +1205,7 @@ impl Worker {
         if self.stopping.is_some() {
             return self.cut_off();
         }
+        let log = self.live.as_ref().map(|live| live.log.clone());
         let ended = self.end_program();
         let name = self.start.provider.title();
         let how = match ended.as_ref().and_then(|e| e.code) {
@@ -1095,8 +1213,17 @@ impl Worker {
             None => format!("{name} ended by itself."),
         };
         if matches!(self.state, State::Opening(_)) {
-            let next = "Start the program by itself to see what it says, then try again.";
-            return self.not_opened(&error(ErrorCode::Internal, &how, next), ProblemKind::Other);
+            let (how, next) = match log.and_then(|log| log.reason()) {
+                Some(said) => (
+                    format!("{how} It said: “{said}”"),
+                    format!("Repair that in {name}, then try again. Or use another agent program."),
+                ),
+                None => (
+                    how,
+                    format!("Install {name} again, or use another agent program."),
+                ),
+            };
+            return self.not_opened(&error(ErrorCode::Internal, &how, &next), ProblemKind::Other);
         }
         let problem = Problem {
             kind: ProblemKind::Other,
@@ -1206,6 +1333,30 @@ fn refuse(call: Call) {
 mod tests {
     use super::*;
     use openform_processes::Environment;
+
+    #[test]
+    fn why_a_program_ended_is_found_in_its_log() {
+        // OpenCode 1.4.11 with settings that it cannot read, and with a store that a
+        // newer one wrote.
+        let settings = "Performing one time database migration...\nDatabase migration complete.\n\u{1b}[91m\u{1b}[1mError: \u{1b}[0mConfiguration is invalid at /home/x/opencode.json\n↳ Unrecognized key: \"nonsense\" \n";
+        let expected = "Error: Configuration is invalid at /home/x/opencode.json ↳ Unrecognized key: \"nonsense\"";
+        assert_eq!(reason_in(settings).as_deref(), Some(expected));
+        let last = reason_in("one\ntwo\n\nthree\nfour\n");
+        assert_eq!(last.as_deref(), Some("two three four"));
+        assert_eq!(reason_in(" \n\u{1b}[0m\n"), None);
+        let key = reason_in("Error: no such key sk-proj-0123456789abcdefghijklmnop").unwrap();
+        assert!(!key.contains("0123456789"), "{key}");
+        assert_eq!(reason_in(&"é".repeat(9000)).unwrap().chars().count(), 300);
+    }
+
+    #[test]
+    fn only_the_end_of_a_log_is_kept() {
+        let log = Log::default();
+        let text = format!("{}\nError: the end", "x".repeat(20_000));
+        log.read(text.as_bytes());
+        assert_eq!(log.hold().text.len(), Log::KEPT);
+        assert_eq!(log.reason().as_deref(), Some("Error: the end"));
+    }
 
     struct Nothing;
     impl Record for Nothing {

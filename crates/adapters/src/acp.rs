@@ -693,6 +693,11 @@ impl Acp {
         let result = match result {
             Ok(result) => result,
             Err(error) => {
+                if matches!(to, Pending::Open) && self.has_nothing(&error) {
+                    // With the same rules, model and payer as before.
+                    (self.open.resume, self.session) = (None, None);
+                    return self.open_session();
+                }
                 let found = problem(&error);
                 return match to {
                     Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
@@ -787,6 +792,15 @@ impl Acp {
         );
     }
 
+    /// Whether the program keeps nothing of the session to go on with. Claude Code
+    /// writes one down at its first turn. This is ACP's code for what is not there, and
+    /// the program has to name the session. Any other refusal stays one.
+    fn has_nothing(&self, error: &Json) -> bool {
+        self.open.resume.as_ref().is_some_and(|session| {
+            error["code"] == -32002 && error["data"]["sessionId"] == **session
+        })
+    }
+
     fn open_session(&mut self) {
         let program = self
             .open
@@ -794,7 +808,7 @@ impl Acp {
             .as_ref()
             .filter(|_| self.habits.own_tools.is_some());
         let tools = program.map(|program| {
-            let args = [crate::TOOLS_FLAG, &self.open.folder];
+            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
             json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": [] })
         });
         let servers: Vec<_> = tools.into_iter().collect();

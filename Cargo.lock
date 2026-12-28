@@ -3266,6 +3266,8 @@ name = "openform-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "cap-fs-ext",
+ "cap-std",
  "flate2",
  "jiff 1.1.1",
  "openform-adapters",
@@ -3275,6 +3277,7 @@ dependencies = [
  "openform-gate",
  "openform-processes",
  "rusqlite",
+ "rustix",
  "same-file",
  "serde",
  "serde_json",
@@ -3293,8 +3296,12 @@ dependencies = [
  "ignore",
  "jiff 1.1.1",
  "libc",
+ "openform-adapters",
  "openform-contracts",
  "openform-core",
+ "openform-fake-agent",
+ "openform-gate",
+ "openform-processes",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3322,8 +3329,10 @@ dependencies = [
 name = "openform-desktop"
 version = "0.1.0"
 dependencies = [
+ "openform-adapters",
  "openform-contracts",
  "openform-core",
+ "openform-crew",
  "openform-tools",
  "serde_json",
  "tauri",

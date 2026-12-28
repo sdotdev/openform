@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -601,6 +601,17 @@ fn a_full_disk_is_said_plainly_and_installs_nothing() {
     install(&engines, &engine).unwrap();
 }
 
+/// The downloaded program runs on this computer and is the version listed.
+#[allow(clippy::disallowed_methods)]
+fn starts(program: &std::path::Path, says: &str) {
+    let ran = std::process::Command::new(program)
+        .arg("--version")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success() && said.contains(says), "{ran:?}");
+}
+
 /// The real download. Run with `--ignored`; it needs the internet.
 #[test]
 #[ignore = "downloads about 40 MB from nodejs.org and npmjs.org"]
@@ -620,13 +631,7 @@ fn the_real_node_engine_installs_and_is_removed() {
     let _ = std::io::stdout().write_all(
         format!("installed size: {} bytes\n", engines.usage("node").unwrap()).as_bytes(),
     );
-    // Starting programs is package 1.3's work; here only that it really is Node.
-    let mut start = [0; 2];
-    std::fs::File::open(&node)
-        .unwrap()
-        .read_exact(&mut start)
-        .unwrap();
-    assert_ne!(start, *b"<!");
+    starts(&node, &format!("v{}", engine.parts[0].version));
     engines.remove(&engine).unwrap();
     assert_eq!(engines.usage("node").unwrap(), 0);
 }
@@ -643,6 +648,10 @@ fn the_real_ripgrep_installs_alone_in_its_folder() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(bin, [if cfg!(windows) { "rg.exe" } else { "rg" }]);
+    starts(
+        &installed.folder.join("bin").join(&bin[0]),
+        &format!("ripgrep {}", engine.version),
+    );
 }
 
 /// As a virus scanner does: a file is held open, and nobody else may move it.

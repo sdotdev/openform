@@ -31,7 +31,8 @@ use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
 pub use connection::{Connection, IN_PROJECT, Limits, Record, Start};
-pub use installed::Installed;
+pub use installed::{Installed, NEEDS_RIPGREP, USUAL, find};
+pub use limits::clean;
 pub use paths::{Disk, Files, NoFiles, Now};
 pub use provider::{Access, Asks, Provider};
 pub use turn::Turn;
@@ -79,8 +80,15 @@ pub struct Open {
 
 /// The name of openform's tool server, and the argument that starts it. They are
 /// those of `openform-tools`, which a test holds to these.
-pub const TOOLS_SERVER: &str = "openform";
+pub const TOOLS_SERVER: &str = "openform_app";
 pub const TOOLS_FLAG: &str = "--tools";
+/// The folder as the server is given it. A program may read the text of an argument:
+/// Claude Code puts the value of a variable in the place of `${NAME}`, and a
+/// folder can have any name. Letters that stand for bytes have none of that.
+pub fn tools_folder(folder: &str) -> String {
+    folder.bytes().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// The tools that it has, all of which only read.
 pub const TOOLS: [&str; 5] = ["skill", "overview", "check", "weight", "costs"];
 

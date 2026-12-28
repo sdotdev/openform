@@ -1,8 +1,9 @@
 //! The little of MCP that a server with a few tools needs: JSON-RPC, one message
 //! on each line.
 
+use std::ffi::OsStr;
 use std::io::{self, BufRead, Read as _, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -17,8 +18,11 @@ const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 /// Serves on this process's input and output until the program that started it
 /// closes them.
-pub fn run(root: &Path) -> ExitCode {
-    match serve(root, io::stdin().lock(), io::stdout().lock()) {
+pub fn run(folder: &OsStr) -> ExitCode {
+    let Some(root) = decoded(folder) else {
+        return ExitCode::from(2);
+    };
+    match serve(&root, io::stdin().lock(), io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
@@ -91,4 +95,18 @@ fn answer(root: &Path, message: &Value) -> Option<Value> {
         }
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+/// The folder from the argument: two letters of a number for each byte.
+pub fn decoded(folder: &OsStr) -> Option<PathBuf> {
+    let text = folder.to_str()?.as_bytes();
+    if text.is_empty() || text.len() % 2 != 0 || !text.iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    let digit = |d: u8| char::from(d).to_digit(16);
+    let bytes = text
+        .chunks(2)
+        .map(|two| u8::try_from(digit(two[0])? * 16 + digit(two[1])?).ok())
+        .collect::<Option<Vec<u8>>>()?;
+    String::from_utf8(bytes).ok().map(PathBuf::from)
 }

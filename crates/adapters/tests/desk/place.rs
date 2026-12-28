@@ -18,7 +18,11 @@ pub struct Place {
     pub desk: Desk,
     pub model: Model,
     pub provider: Provider,
+    /// The npm package of Codex. The older one is what users still have.
+    pub codex: &'static str,
 }
+
+pub const OLDER_CODEX: &str = "codex-0.167";
 
 pub fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -130,10 +134,16 @@ impl Place {
     /// A computer whose user lets their agent do everything, in the program's own
     /// settings and in the project's. openform has to ask all the same.
     pub fn new(provider: Provider) -> Self {
+        Self::in_folder(provider, "work")
+    }
+
+    /// The same, with a folder of this name for the agent.
+    pub fn in_folder(provider: Provider, folder: &'static str) -> Self {
         let this = Self {
-            desk: Desk::new(),
+            desk: Desk::in_folder(folder),
             model: Model::start(),
             provider,
+            codex: "@openai/codex",
         };
         let (home, work) = (this.desk.home(), this.desk.work());
         match provider {
@@ -303,7 +313,7 @@ impl Place {
         };
         let (path, before, model) = match self.provider {
             Provider::Codex => {
-                let script = modules.join("@openai/codex/bin/codex.js");
+                let script = modules.join(self.codex).join("bin/codex.js");
                 (node(), vec![script.into()], None)
             }
             Provider::Claude => {
