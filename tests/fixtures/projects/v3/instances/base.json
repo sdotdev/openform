@@ -1,0 +1,20 @@
+{
+  "id": "base",
+  "part_id": "base",
+  "name": "Base",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "turn": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  },
+  "held": true
+}

@@ -1,7 +1,7 @@
 // The panels of an open project. Each shows what the core read from the folder.
 
-import type { Priority, TaskState } from "@openform/contracts";
-import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
+import type { Priority } from "@openform/contracts";
+import { Button, Input, Label, Status, Textarea } from "@openform/ui";
 import { lazy, type ReactNode, Suspense, useContext, useEffect } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
@@ -11,7 +11,7 @@ import { CrewContext } from "./crew";
 import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
-import { taskStateText } from "./words";
+import { taskStateText, taskTone } from "./words";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -273,37 +273,17 @@ function Requirements() {
   );
 }
 
-const tone: Record<TaskState, Tone> = {
-  queued: "idle",
-  running: "info",
-  blocked: "warn",
-  awaiting_approval: "warn",
-  interrupted: "warn",
-  submitted: "info",
-  accepted: "ok",
-  failed: "clash",
-  cancelled: "idle",
-};
-
-function Tasks({ team }: { team: boolean }) {
+/** The list alone, for a core that keeps no history and so has no agents. */
+function Tasks() {
   const { opened } = useProject();
   const { tasks } = opened.project;
   return (
-    <section
-      id="panel-tasks"
-      tabIndex={-1}
-      aria-label="Tasks"
-      className={team ? "max-h-48 shrink-0 overflow-auto border-b pb-2" : undefined}
-    >
+    <section id="panel-tasks" tabIndex={-1} aria-label="Tasks">
       <h2 className="font-medium">Tasks</h2>
       {tasks.length === 0 ? (
         <>
-          <Empty>
-            No tasks yet. Agents add them when they plan the work.
-            {team ? "" : " Until then, say what the product must be."}
-          </Empty>
-          {/* Beside the agents, their view already offers the way. */}
-          {!team && <ToBrief />}
+          <Empty>No tasks yet. Say what the product must be.</Empty>
+          <ToBrief />
         </>
       ) : (
         <ul className="divide-y">
@@ -311,7 +291,7 @@ function Tasks({ team }: { team: boolean }) {
             <li key={task.id} className="py-2">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{task.title}</span>
-                <Status tone={tone[task.state] ?? "idle"}>{taskStateText[task.state] ?? task.state}</Status>
+                <Status tone={taskTone[task.state] ?? "idle"}>{taskStateText[task.state] ?? task.state}</Status>
               </p>
               {task.detail && <p className="text-muted-foreground">{task.detail}</p>}
             </li>
@@ -336,22 +316,19 @@ function MaterialsPanel() {
 }
 
 // The map brings a graph library, so it loads when the panel is first shown.
-const AgentsView = lazy(async () => ({ default: (await import("./AgentsPanel")).AgentsView }));
+const Team = lazy(async () => ({ default: (await import("./team/Team")).Team }));
 
 function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
     <Panel id="agents" title="Team">
-      <div className="flex h-full min-h-0 flex-col gap-3">
-        <Tasks team={feed !== undefined} />
-        {feed && (
-          <div className="min-h-[28rem] flex-1">
-            <Suspense fallback={<Empty>Loading the agents…</Empty>}>
-              <AgentsView feed={feed} />
-            </Suspense>
-          </div>
-        )}
-      </div>
+      {feed ? (
+        <Suspense fallback={<Empty>Loading the agents…</Empty>}>
+          <Team feed={feed} />
+        </Suspense>
+      ) : (
+        <Tasks />
+      )}
     </Panel>
   );
 }

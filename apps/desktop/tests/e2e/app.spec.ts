@@ -41,7 +41,7 @@ test("the first screen does not load the panels or the map", async ({ page }) =>
   await start(page);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("What do you want to make?");
   expect(await loaded(page, "Workspace-")).toBe(false);
-  expect(await loaded(page, "AgentsPanel-")).toBe(false);
+  expect(await loaded(page, "Team-")).toBe(false);
   // They are files of their own, so that the check above means something.
   await create(page);
   expect(await loaded(page, "Workspace-")).toBe(true);
@@ -73,12 +73,12 @@ test("the agent map loads when first shown, and leaves the page when hidden", as
   await start(page, { events: "all" });
   await create(page);
   await expect(page.getByRole("tab", { name: "Team", exact: true })).toBeVisible();
-  expect(await loaded(page, "AgentsPanel-")).toBe(false);
+  expect(await loaded(page, "Team-")).toBe(false);
   await command(page, "Show Team");
   await expect(page.locator("#panel-agents")).toBeFocused();
   await page.getByRole("button", { name: "Map" }).press("Enter");
   await expect(page.locator(".react-flow")).toBeVisible();
-  expect(await loaded(page, "AgentsPanel-")).toBe(true);
+  expect(await loaded(page, "Team-")).toBe(true);
   await command(page, "Show Brief");
   await expect(page.locator(".react-flow")).toHaveCount(0);
 });

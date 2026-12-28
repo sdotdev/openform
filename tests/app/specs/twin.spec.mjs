@@ -15,7 +15,7 @@ describe("a project with parts", () => {
   before(async () => {
     folder = join(projects(), "arm");
     // The example, and then the shapes for it on top.
-    for (const from of ["v2", "v2-shapes"])
+    for (const from of ["v3", "v3-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
   });

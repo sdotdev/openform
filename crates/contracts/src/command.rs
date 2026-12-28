@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::artifact::{
-    ArtifactRef, Comparison, Content, Links, NewResult, OutOfDate, PartShape, SourceAt, SourceRef,
+    ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
+    SourceAt, SourceRef,
 };
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
@@ -86,6 +87,15 @@ pub enum Command {
         project_id: ProjectId,
         result: ArtifactRef,
         path: ProjectPath,
+    },
+    /// Reads what is noted of the versions of a result, newest first. `before` leaves
+    /// out that version and all that came later. At most 100 come at once.
+    ReadVersions {
+        project_id: ProjectId,
+        artifact_id: ArtifactId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<u32>,
+        most: u32,
     },
     /// What was written while an agent was at work, and not taken over.
     ListSetAside {
@@ -355,6 +365,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("convert", 5_000),
     // Large files take a while.
     ("read_result", 60_000),
+    ("read_versions", 15_000),
     ("read_shapes", 60_000),
     ("list_set_aside", 15_000),
     ("take_set_aside", 15_000),
@@ -430,6 +441,7 @@ pub enum Answer {
     Saved(SavedResult),
     Comparison(Comparison),
     Links(Links),
+    Versions(Vec<ArtifactVersion>),
     OutOfDate(Vec<OutOfDate>),
     Weight(Box<MassReport>),
     Number(f64),

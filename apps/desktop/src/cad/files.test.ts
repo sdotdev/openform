@@ -145,7 +145,7 @@ describe("the results of a part", () => {
     name: id,
     kind: "shape",
     about: { record: "part", id: part },
-    versions: [{ files: paths.map((path) => ({ path, bytes: 1, sha256: "a" })) }],
+    latest: { version: 1, files: paths.map((path) => ({ path, bytes: 1, sha256: "a" })) },
   });
   const project = {
     artifacts: [

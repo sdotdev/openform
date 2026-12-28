@@ -195,21 +195,21 @@ describe("what an agent waits for", () => {
 });
 
 describe("where a cursor goes", () => {
-  const artifact = (id: string, ...files: string[][]) => ({
+  const artifact = (id: string, ...files: string[]) => ({
     about: { record: "part", id } as const,
-    versions: files.map((paths, i) => ({
-      version: i + 1,
+    latest: {
+      version: 1,
       made_at: "2026-12-27T09:00:00Z",
       made_by: { who: "user" } as const,
       sources: [],
-      files: paths.map((path) => ({ path, bytes: 1, sha256: "0" })),
-    })),
+      files: files.map((path) => ({ path, bytes: 1, sha256: "0" })),
+    },
   });
   const find = partOfFileIn([
-    artifact("lid", ["parts/old.step"], ["parts/lid.step"]),
-    artifact("arm", ["parts/arm.step", "parts/both.step"]),
-    artifact("base", ["parts/both.step"]),
-    { versions: artifact("x", ["notes.md"]).versions },
+    artifact("lid", "parts/lid.step"),
+    artifact("arm", "parts/arm.step", "parts/both.step"),
+    artifact("base", "parts/both.step"),
+    { latest: artifact("x", "notes.md").latest },
   ]);
   const at = (r: Run) => partAt(r.agent(), find);
   const wrote =

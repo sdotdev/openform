@@ -54,21 +54,45 @@ pub fn keep_results(target: &RecordRef, by: &ChangedBy) -> Result<(), ProjectErr
     }
 }
 
-/// Lets versions be added to a result, never changed, and says who made the new
-/// ones and when. Those are the last ones, from the number that is given back.
+/// A result as it may be saved, and the versions that became older ones by it.
+#[derive(Debug, Clone)]
+pub struct Added {
+    pub result: Artifact,
+    /// From old to new. The first one was the newest until now.
+    pub older: Vec<ArtifactVersion>,
+    /// How many versions are new.
+    pub new: usize,
+}
+
+/// Lets versions be added to a result, never changed, and says who made the new ones
+/// and when. `between` are those after `before` and before the newest, from old to new.
+/// Whoever calls this has made sure that they follow each other. `past` reads those
+/// before `before`, and is asked only when they matter.
 pub fn add_versions(
     new: &Artifact,
+    between: Vec<ArtifactVersion>,
     before: Option<&Artifact>,
+    past: impl Fn() -> Result<Vec<ArtifactVersion>, ProjectError>,
     by: &ChangedBy,
     now: jiff::Timestamp,
-) -> Result<(Artifact, usize), ProjectError> {
+) -> Result<Added, ProjectError> {
     let bad = |why: String| Err(ProjectError::Invalid(why));
-    let old = before.map_or(&[][..], |b| &b.versions);
-    if !new.versions.starts_with(old) {
-        return bad(format!(
+    let old = before.map(|b| &b.latest);
+    let mut added = between;
+    if old != Some(&new.latest) {
+        added.push(new.latest.clone());
+    }
+    let changed = || {
+        bad(format!(
             "it changes an earlier version of \"{}\", and those are kept as they were",
             new.name
-        ));
+        ))
+    };
+    let next = old.map_or(1, |o| o.version + 1);
+    for (version, next) in added.iter().zip(next..) {
+        if version.version != next {
+            return changed();
+        }
     }
     let unknown = *by == ChangedBy::Outside;
     let agent = unknown || matches!(by, ChangedBy::Agent { .. });
@@ -79,21 +103,24 @@ pub fn add_versions(
                 before.name
             ));
         }
-        let its_own = !unknown && old.iter().all(|v| v.made_by == *by);
-        if agent && !its_own && (&before.name, &before.about) != (&new.name, &new.about) {
+        let its_own = || {
+            let is_its = |v: &ArtifactVersion| !unknown && v.made_by == *by;
+            Ok::<_, ProjectError>(is_its(&before.latest) && past()?.iter().all(is_its))
+        };
+        if agent && (&before.name, &before.about) != (&new.name, &new.about) && !its_own()? {
             return Err(ProjectError::NotForAgents(
                 "change the name of a result that others worked on too, or what it is about",
             ));
         }
     }
-    for version in &new.versions[old.len()..] {
+    for version in &added {
         if let Some(older) = version.restored_from {
             let same = |v: &ArtifactVersion| {
                 v.version == older
                     && (&v.files, &v.sources, &v.tool)
                         == (&version.files, &version.sources, &version.tool)
             };
-            if !new.versions.iter().any(same) {
+            if !old.into_iter().chain(&added).any(same) && !past()?.iter().any(same) {
                 return bad(format!(
                     "version {} of \"{}\" is no copy of version {older}, though it says so",
                     version.version, new.name
@@ -105,27 +132,26 @@ pub fn add_versions(
             ));
         }
     }
-    // Only what is new is signed. There can be thousands of older ones.
-    let without = |a: &Artifact, versions: &[ArtifactVersion]| Artifact {
-        id: a.id.clone(),
-        name: a.name.clone(),
-        kind: a.kind,
-        about: a.about.clone(),
-        versions: versions.to_vec(),
-    };
-    let added = ProjectRecord::Artifact(without(new, &new.versions[old.len()..]));
-    let before = before.map(|b| ProjectRecord::Artifact(without(b, &[])));
-    let ProjectRecord::Artifact(mut signed) = sign(&added, before.as_ref(), by)? else {
-        return bad("it is no result".into());
-    };
-    for version in &mut signed.versions {
+    let count = added.len();
+    let mut all: Vec<ArtifactVersion> = Vec::new();
+    all.extend(old.cloned());
+    for mut version in added {
+        version.follows = all.last().map(revision_of_version).transpose()?;
         version.made_by = by.clone();
         if !unknown {
             version.made_at = now;
         }
+        all.push(version);
     }
-    signed.versions.splice(0..0, old.iter().cloned());
-    Ok((signed, old.len()))
+    let mut result = new.clone();
+    if let Some(latest) = all.pop() {
+        result.latest = latest;
+    }
+    Ok(Added {
+        result,
+        older: all,
+        new: count,
+    })
 }
 
 /// Whether a tool goes by the name of openform's own.
@@ -298,6 +324,12 @@ pub fn revision_of(
         picked.insert(name, sorted(value));
     }
     Ok(Revision(fingerprint(&folder::json(&picked)?)))
+}
+
+/// The revision of a version of a result, however its file is laid out.
+pub fn revision_of_version(version: &ArtifactVersion) -> Result<Revision, ProjectError> {
+    let whole = serde_json::to_value(version).map_err(|e| ProjectError::Invalid(e.to_string()))?;
+    Ok(Revision(fingerprint(&folder::json(&sorted(whole))?)))
 }
 
 /// Says what each new mass was made for, once every edit is in.

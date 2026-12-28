@@ -11,7 +11,7 @@ import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
 
-const folder = new URL("../../../../tests/fixtures/projects/v2-shapes/", import.meta.url);
+const folder = new URL("../../../../tests/fixtures/projects/v3-shapes/", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, folder), "utf8");
 const artifacts = readdirSync(new URL("artifacts/", folder))
   .filter((name) => name.endsWith(".json"))
@@ -47,11 +47,13 @@ afterAll(() => checks.close());
 /** The shapes have a folder of their own. The rest of the desk arm is in the one beside it. */
 const read: Context["read"] = async (_, path) => {
   const own = new URL(path, folder);
-  return new Uint8Array(readFileSync(existsSync(own) ? own : new URL(`../v2/${path}`, folder)));
+  return new Uint8Array(readFileSync(existsSync(own) ? own : new URL(`../v3/${path}`, folder)));
 };
 const context = (more: Partial<Context> = {}): Context => ({
   project: arm,
   read,
+  versionOf: async ({ artifact_id, version }) =>
+    arm.artifacts.map((a) => (a.id === artifact_id ? a.latest : undefined)).find((v) => v?.version === version),
   stop: new AbortController().signal,
   ...more,
 });
@@ -262,13 +264,11 @@ describe("run", () => {
       ...(arm.artifacts.find((a) => a.kind === "firmware") as Artifact),
       about: undefined,
     } as unknown as Artifact;
-    const versions = firmware.versions.map((v) => ({
-      ...v,
-      files: [{ path: "firmware/macropad.bin", bytes: 1, sha256: "0".repeat(64) }],
-    }));
-    const design = { ...project, artifacts: [{ ...firmware, versions }], simulations: [] };
+    const files = [{ path: "firmware/macropad.bin", bytes: 1, sha256: "0".repeat(64) }];
+    const latest = { ...firmware.latest, files };
+    const design = { ...project, artifacts: [{ ...firmware, latest }], simulations: [] };
     const read = async () => new Uint8Array(gunzipSync(twinFile("tests/firmware/macropad.bin.gz")));
-    const reply = await ask({ check: "run" }, { project: design, read });
+    const reply = await ask({ check: "run" }, { project: design, read, versionOf: async () => latest });
     const said = good(reply);
     expect(said.what_it_does.join(" ")).toContain("k1 and k2");
     expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
@@ -288,6 +288,26 @@ describe("run", () => {
     const reply = await ask({ check: "run" }, { read: fails(".solids.json") });
     expect(good(reply).clashes).toEqual([]);
     expect(reply.not_checked.join(" ")).toContain("What Lid touches, because its shape could not be read.");
+  });
+
+  test("runs the version of the firmware that the simulation names, and not the newest", async () => {
+    const used = arm.artifacts.find((a) => a.id === "firmware")?.latest;
+    if (!used) throw new Error("no firmware");
+    const newer = { ...used, version: 2, files: [{ path: "firmware/gone.hex", bytes: 1, sha256: "0".repeat(64) }] };
+    const artifacts = arm.artifacts.map((a) => (a.id === "firmware" ? { ...a, latest: newer } : a));
+    const project = { ...arm, artifacts };
+    const asked: unknown[] = [];
+    const versionOf: Context["versionOf"] = async (ref) => {
+      asked.push(ref);
+      return used;
+    };
+    expect(good(await ask({ check: "run" }, { project, versionOf }))).toMatchObject({ can_run: true });
+    expect(asked).toEqual([{ artifact_id: "firmware", version: 1 }]);
+    const fails = async () => Promise.reject(new Error("Version 1 is missing."));
+    expect(await ask({ check: "run" }, { project, versionOf: fails })).toHaveProperty(
+      "problem",
+      'The firmware "firmware", version 1, could not be read. Version 1 is missing.',
+    );
   });
 
   test("ends when it is stopped", async () => {

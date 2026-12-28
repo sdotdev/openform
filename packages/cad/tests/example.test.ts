@@ -6,7 +6,7 @@ import { thread } from "./thread.ts";
 const client = new CadClient(() => thread());
 afterAll(() => client.close());
 const read = (path: string) =>
-  readFileSync(new URL(`../../../tests/fixtures/projects/v2-shapes/cad/${path}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../../../tests/fixtures/projects/v3-shapes/cad/${path}`, import.meta.url), "utf8");
 
 // When this fails after a change to the engine, the example's shapes have to be made again.
 test.each(["Arm", "Base", "Lid"])("the example's %s is what its code gives", async (name) => {

@@ -31,7 +31,8 @@ test("a project that turns read-only keeps the typed text, to copy or discard", 
   await expect(brief(page)).toHaveValue("Typed before the lock");
   await expect(page.locator("#panel-brief").getByText("Not saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Copy the text" }).press("Enter");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
+  // The browser copies on its own time.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("What do you want to make?");

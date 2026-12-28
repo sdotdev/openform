@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{At, ProjectError};
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, PRIVATE, is_ours, locate, read_file};
+use crate::older;
 
 const FOLDER: &str = ".openform/journal";
 const PLAN: &str = ".openform/journal/plan.json";
@@ -156,7 +157,7 @@ pub fn read_plan(root: &Path) -> Result<Option<Plan>, ProjectError> {
         .iter()
         .map(|w| &w.file)
         .chain(plan.removes.iter().map(|r| &r.file));
-    match paths.find(|p| !is_ours(p)) {
+    match paths.find(|p| !is_ours(p) && older::at(p).is_none()) {
         Some(path) => Err(ProjectError::damaged(
             PLAN,
             format!("it names {path}, which is not part of a project"),
@@ -238,7 +239,7 @@ pub fn finish(root: &Path, plan: &Plan, kept: &mut Vec<KeptAside>) -> Result<(),
         kept.extend(keep_aside(root, file, &known).map_err(late(file))?);
         let path = locate(root, file);
         if let Some(parent) = path.parent() {
-            if let Some((list, _)) = file.split_once('/') {
+            if let Some((list, _)) = file.rsplit_once('/') {
                 folder::no_link(root, list)?;
             }
             files::make_folder(parent).at(file).map_err(late(file))?;
@@ -290,14 +291,26 @@ pub fn keep_aside(
     }))
 }
 
+/// What an unfinished save is about to put at a path.
+pub fn brings(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+    let Some(plan) = read_plan(root)? else {
+        return Ok(None);
+    };
+    match plan.writes.iter().enumerate().find(|(_, w)| w.file == path) {
+        Some((n, write)) => incoming(root, n, write),
+        None => Ok(None),
+    }
+}
+
 /// Shows `files` as they will be once the plan is finished, for someone who may
-/// only read.
+/// only read. Older versions of results are not among them, and are read by path.
 pub fn overlay(root: &Path, plan: &Plan, files: &mut Files) -> Result<(), ProjectError> {
     for remove in &plan.removes {
         files.remove(&remove.file);
     }
     for (n, write) in plan.writes.iter().enumerate() {
         match incoming(root, n, write)? {
+            _ if older::at(&write.file).is_some() => {}
             Some(bytes) => {
                 files.insert(write.file.clone(), bytes);
             }

@@ -33,7 +33,7 @@ export const resultOf = (project: Project, simulation: Simulation): Artifact | u
       a.kind === "motion" &&
       a.about?.record === "simulation" &&
       a.about.id === simulation.id &&
-      a.versions.at(-1)?.tool?.name === TOOL.name,
+      a.latest.tool?.name === TOOL.name,
   );
 
 export class SavedRuns {
@@ -84,7 +84,7 @@ export class SavedRuns {
       sources: tested.sources,
       files: [
         {
-          path: old?.versions.at(-1)?.files[0]?.path ?? `runs/${simulation.id}.json`,
+          path: old?.latest.files[0]?.path ?? `runs/${simulation.id}.json`,
           content: { as: "text", content: `${JSON.stringify({ ...frame, clashes: said }, null, 2)}\n` },
         },
       ],
@@ -112,7 +112,7 @@ export class SavedRuns {
     const { late } = this.#state;
     if (!late) return undefined;
     const sources: SourceRef[] = (late.get(result.id) ?? []).map((c) => (c.cause === "behind" ? c.first : c.source));
-    sources.push(...added(project, simulation, result.versions.at(-1)?.sources ?? []));
+    sources.push(...added(project, simulation, result.latest.sources));
     return [...new Set(sources.map((source) => sourceName(project, source)))];
   }
 }

@@ -13,7 +13,7 @@ describe("the first run of a new design", () => {
   let folder;
   /** What an agent would write. The records are those of the tests' own project, without its arm. */
   const add = (files) => {
-    const from = join(root, "tests/fixtures/projects/v2");
+    const from = join(root, "tests/fixtures/projects/v3");
     for (const file of files) {
       mkdirSync(join(folder, file, ".."), { recursive: true });
       cpSync(join(from, file), join(folder, file));
@@ -48,8 +48,8 @@ describe("the first run of a new design", () => {
     this.timeout(180_000);
     // The program as a build leaves it: its record, and its bytes under their own hash.
     add(["firmware/arm.ino", "firmware/arm.hex", "artifacts/sketch.json", "artifacts/firmware.json"]);
-    const { versions } = JSON.parse(onDisk(folder, "artifacts/firmware.json"));
-    add(versions[0].files.map((file) => `artifacts/files/${file.sha256}`));
+    const { latest } = JSON.parse(onDisk(folder, "artifacts/firmware.json"));
+    add(latest.files.map((file) => `artifacts/files/${file.sha256}`));
     await again();
     await says("This design can run");
     await button("Set up the run and start it").click();

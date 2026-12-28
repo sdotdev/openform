@@ -25,10 +25,11 @@ use crate::obeyed;
 use crate::path::ProjectPath;
 use crate::record::{RecordField, RecordRef, Revision};
 
-/// A result, such as a drawing, and every version of it.
+/// A result, such as a drawing, as it is now.
 ///
 /// Versions are only ever added, and the core refuses a change to an older one.
-/// Restoring one adds a copy of it.
+/// Restoring one adds a copy of it. The older ones are in files of their own, one for
+/// each at `artifacts/older/<id>/<number>.json`, and are read when asked for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct Artifact {
@@ -39,8 +40,9 @@ pub struct Artifact {
     /// point back, because each would then make the other out of date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<RecordRef>,
-    /// Numbered 1, 2, 3. The last is the current one.
-    pub versions: Vec<ArtifactVersion>,
+    /// The current version. They are numbered 1, 2, 3, so this also says how many
+    /// there are.
+    pub latest: ArtifactVersion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -81,6 +83,10 @@ pub struct ArtifactVersion {
     /// The version that this one is a copy of, with the same files, sources and tool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored_from: Option<u32>,
+    /// The revision of the version before this one, so that a change to an older one
+    /// shows. Only the first has none. The core fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Revision>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -454,7 +460,9 @@ fn sizes(points: &[[f64; 3]]) -> [f64; 3] {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BadArtifact {
-    #[error("its versions must be numbered 1, 2, 3 and so on, and there must be at least one")]
+    #[error(
+        "its versions must be numbered 1, 2, 3 and so on, and each but the first must say which one it follows"
+    )]
     Versions,
     #[error("version {0} says it restores a version that came later")]
     Restored(u32),
@@ -479,64 +487,59 @@ pub enum BadArtifact {
 
 impl Artifact {
     pub fn check(&self) -> Result<(), BadArtifact> {
-        if self.versions.is_empty() {
+        self.latest.check()
+    }
+}
+
+impl ArtifactVersion {
+    pub fn check(&self) -> Result<(), BadArtifact> {
+        let version = self.version;
+        if version == 0 || self.follows.is_some() != (version > 1) {
             return Err(BadArtifact::Versions);
         }
-        for (version, expected) in self.versions.iter().zip(1..) {
-            if version.version != expected {
-                return Err(BadArtifact::Versions);
+        if self.restored_from.is_some_and(|n| n == 0 || n >= version) {
+            return Err(BadArtifact::Restored(version));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for SourceAt { source, .. } in &self.sources {
+            if !seen.insert(source) {
+                return Err(BadArtifact::SameSource(version));
             }
-            if version
-                .restored_from
-                .is_some_and(|n| n == 0 || n >= expected)
-            {
-                return Err(BadArtifact::Restored(expected));
-            }
-            let mut seen = std::collections::BTreeSet::new();
-            for SourceAt { source, .. } in &version.sources {
-                if !seen.insert(source) {
-                    return Err(BadArtifact::SameSource(expected));
+            if let SourceRef::Record { target, fields } = source {
+                if matches!(target, RecordRef::Artifact(_)) {
+                    return Err(BadArtifact::ArtifactAsRecord(version));
                 }
-                if let SourceRef::Record { target, fields } = source {
-                    if matches!(target, RecordRef::Artifact(_)) {
-                        return Err(BadArtifact::ArtifactAsRecord(expected));
-                    }
-                    if let Some(field) = fields.iter().find(|f| !target.fields().contains(f)) {
-                        return Err(BadArtifact::Field {
-                            version: expected,
-                            field: field.name(),
-                        });
-                    }
-                }
-            }
-            let mut paths = std::collections::BTreeSet::new();
-            for StoredFile { path, sha256, .. } in &version.files {
-                if path.is_a_records() {
-                    return Err(BadArtifact::RecordPath(path.clone()));
-                }
-                if let Some(why) = obeyed::why(path.as_str()) {
-                    return Err(BadArtifact::Obeyed {
-                        path: path.clone(),
-                        why,
+                if let Some(field) = fields.iter().find(|f| !target.fields().contains(f)) {
+                    return Err(BadArtifact::Field {
+                        version,
+                        field: field.name(),
                     });
                 }
-                if !paths.insert(path.folded()) {
-                    return Err(BadArtifact::SamePath {
-                        version: expected,
-                        path: path.clone(),
-                    });
-                }
-                let digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-                if sha256.len() != 64 || !sha256.bytes().all(digit) {
-                    return Err(BadArtifact::Fingerprint(sha256.clone()));
-                }
+            }
+        }
+        let mut paths = std::collections::BTreeSet::new();
+        for StoredFile { path, sha256, .. } in &self.files {
+            if path.is_a_records() {
+                return Err(BadArtifact::RecordPath(path.clone()));
+            }
+            if let Some(why) = obeyed::why(path.as_str()) {
+                return Err(BadArtifact::Obeyed {
+                    path: path.clone(),
+                    why,
+                });
+            }
+            if !paths.insert(path.folded()) {
+                return Err(BadArtifact::SamePath {
+                    version,
+                    path: path.clone(),
+                });
+            }
+            let digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+            if sha256.len() != 64 || !sha256.bytes().all(digit) {
+                return Err(BadArtifact::Fingerprint(sha256.clone()));
             }
         }
         Ok(())
-    }
-
-    pub fn current(&self) -> Option<&ArtifactVersion> {
-        self.versions.last()
     }
 }
 

@@ -9,6 +9,7 @@ import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { ProductViews } from "./features/shell/ProductViews";
 import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
+import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
 import { Problem } from "./Problem";
 import { Split } from "./Split";
@@ -39,6 +40,7 @@ export function Workspace({
   const title = useRef<HTMLHeadingElement>(null);
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
+  useFollow(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
   const agentsOf = (ids: string[]) => {
