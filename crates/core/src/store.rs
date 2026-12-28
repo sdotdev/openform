@@ -638,7 +638,7 @@ impl ProjectStore {
         Ok(id)
     }
 
-    fn may_write(&self) -> Result<(), ProjectError> {
+    pub(crate) fn may_write(&self) -> Result<(), ProjectError> {
         match (&self.lock, &self.access) {
             (None, Access::ReadOnly { why }) => Err(ProjectError::ReadOnly(why.clone())),
             _ => Ok(()),

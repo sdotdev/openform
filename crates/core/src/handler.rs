@@ -898,6 +898,16 @@ impl Core {
             Command::ReadFile { project_id, path } => self.with(&project_id, |store| {
                 Ok(Answer::ProjectFile(browse::read(store.root(), &path)?))
             }),
+            Command::WriteFile {
+                project_id,
+                path,
+                text,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .write_file(&path, &text, based_on.as_ref())
+                    .map(Answer::ProjectFile)
+            }),
             Command::CompareResults {
                 project_id,
                 artifact_id,
