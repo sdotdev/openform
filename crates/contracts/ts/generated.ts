@@ -1108,13 +1108,13 @@ size?: number, withheld?: Withheld, };
  */
 export type FirmwareBuild = { mistakes: Array<Mistake>, saved?: SavedResult, 
 /**
- * Of the 32,256 bytes an Uno has for programs.
+ * The program's size, and the most that the board takes.
  */
-flash_bytes: number, 
+flash_bytes: number, flash_most: number, 
 /**
- * Of its 2,048 bytes of memory, before the program runs.
+ * The memory it needs before it runs, and what the board has.
  */
-ram_bytes: number, };
+ram_bytes: number, ram_most: number, };
 
 /**
  * What one folder of a project holds.

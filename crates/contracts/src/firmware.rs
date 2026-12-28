@@ -27,10 +27,12 @@ pub struct FirmwareBuild {
     pub mistakes: Vec<Mistake>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<SavedResult>,
-    /// Of the 32,256 bytes an Uno has for programs.
+    /// The program's size, and the most that the board takes.
     pub flash_bytes: u32,
-    /// Of its 2,048 bytes of memory, before the program runs.
+    pub flash_most: u32,
+    /// The memory it needs before it runs, and what the board has.
     pub ram_bytes: u32,
+    pub ram_most: u32,
 }
 
 /// What a running build is at.

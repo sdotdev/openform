@@ -2,7 +2,7 @@ name: Engine downloads
 
 # Fetches the real engines from their makers, unpacks them and removes them
 # again, on each system, and builds firmware with the compiler. It needs
-# nodejs.org, downloads.arduino.cc and GitHub to be up, so it runs
+# nodejs.org, downloads.arduino.cc, dl.espressif.com and GitHub to be up, so it runs
 # only when the engine code changes, and once a night. A pull request leaves the Mac
 # to the night.
 on:
@@ -34,7 +34,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

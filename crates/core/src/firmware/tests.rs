@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
 use openform_contracts::artifact::Content;
 use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request,
@@ -12,6 +14,7 @@ use openform_contracts::engine::EngineState;
 use openform_contracts::event::Source;
 use openform_contracts::firmware::{FirmwareBuild, Mistake};
 use openform_contracts::id::{CommandId, ProjectId};
+use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
 use tempfile::TempDir;
 
 use super::*;
@@ -88,11 +91,34 @@ impl Bench {
         built.mistakes[0].clone()
     }
 
+    /// Puts an ESP32-S3 board into the design.
+    fn hold_an_esp32(&self) {
+        let part = include_str!("../../../../tests/fixtures/projects/v3/parts/board.json")
+            .replace("uno-r3", "esp32-s3");
+        let instance = include_str!("../../../../tests/fixtures/projects/v3/instances/board.json");
+        let records = [
+            ProjectRecord::Part(serde_json::from_str(&part).unwrap()),
+            ProjectRecord::Instance(serde_json::from_str(instance).unwrap()),
+        ];
+        let edits = records
+            .map(|record| Edit::Write {
+                record: Box::new(record),
+                based_on: None,
+            })
+            .into();
+        let project_id = self.project.clone();
+        ask(&self.core, Command::ChangeProject { project_id, edits }).unwrap();
+    }
+
     fn compiler(&self) -> EngineState {
+        self.state_of("arduino-uno")
+    }
+
+    fn state_of(&self, id: &str) -> EngineState {
         let Ok(Answer::Engines(engines)) = ask(&self.core, Command::ReadEngines) else {
             panic!("no engines");
         };
-        let found = engines.list.into_iter().find(|e| e.id == "arduino-uno");
+        let found = engines.list.into_iter().find(|e| e.id == id);
         found.unwrap().state
     }
 }
@@ -104,6 +130,41 @@ fn without_the_compiler_the_user_is_asked_for_it() {
     assert_eq!(bench.compiler(), EngineState::Absent);
     assert_eq!(bench.build().unwrap_err().code, ErrorCode::NotFound);
     assert_eq!(bench.compiler(), EngineState::Wanted);
+    // With an ESP32-S3 in the design, it is the other compiler that is needed.
+    assert_eq!(bench.state_of("esp32-s3"), EngineState::Absent);
+    bench.hold_an_esp32();
+    assert_eq!(bench.build().unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(bench.state_of("esp32-s3"), EngineState::Wanted);
+}
+
+#[test]
+fn what_only_the_linker_says_is_passed_on_without_the_compilers_folder() {
+    let dir = TempDir::new().unwrap();
+    let engine = dir.path().join("engine");
+    let launcher = Launcher {
+        supervisor: supervisor(),
+        notes: dir.path().join("notes"),
+    };
+    let allow =
+        |_: &Path, _: &Program| -> Result<EnginePermit, Refused> { Err(Refused::Withdrawn) };
+    let build = Build {
+        board: Board::Esp32S3,
+        allow: &allow,
+        launcher: &launcher,
+        engine: engine.clone(),
+        work: dir.path().join("work"),
+        tell: &|_| {},
+        stopped: &|| false,
+        begun: Instant::now(),
+    };
+    let said = format!(
+        "{0}/gcc/bin/ld.exe: cannot find {0}/sdk/lib/libx.a: No such file\ncollect2.exe: error: ld returned 1 exit status\n",
+        engine.to_str().unwrap()
+    );
+    assert_eq!(
+        build.said(&said)[0].text,
+        "cannot find sdk/lib/libx.a: No such file\nld returned 1 exit status"
+    );
 }
 
 #[test]
@@ -242,12 +303,31 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
     #[cfg(unix)]
     another_file_than_was_checked(&bench, &secret);
 
+    stop_ends_a_running_build(&bench);
+
     assert!(
         !Path::new(&bench.dir.path().join("data/builds"))
             .read_dir()
             .unwrap()
             .any(|_| true)
     );
+}
+
+/// The Stop button, pressed while the compiler is at its own files.
+fn stop_ends_a_running_build(bench: &Bench) {
+    bench.sketch(&[("main.ino", "void setup() {}\nvoid loop() {}\n")]);
+    let work = bench.dir.path().join("data/builds");
+    let work = work.join(std::process::id().to_string());
+    let mistake = thread::scope(|scope| {
+        let build = scope.spawn(|| bench.refused());
+        while !work.join("core0.o").exists() {
+            assert!(!build.is_finished(), "it ended before Stop was pressed");
+            thread::sleep(Duration::from_millis(2));
+        }
+        ask(&bench.core, Command::StopBuild).unwrap();
+        build.join().unwrap()
+    });
+    assert_eq!(mistake.text, "The build was stopped.");
 }
 
 /// What the security read of 28 December tried. `secret` holds
@@ -467,6 +547,7 @@ fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
         panic!("nothing is run for a sketch that is too large");
     };
     let build = Build {
+        board: Board::Uno,
         allow: &allow,
         launcher: &launcher,
         engine,
@@ -482,6 +563,38 @@ fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
     assert!(found[0].text.contains("larger than"), "{found:?}");
 }
 
+#[test]
+fn a_config_file_of_the_project_does_not_reach_the_work_folder() {
+    let dir = TempDir::new().unwrap();
+    let work = dir.path().join("work");
+    let launcher = Launcher {
+        supervisor: supervisor(),
+        notes: dir.path().join("notes"),
+    };
+    // Asked once the sketch is written, and before anything is run.
+    let allow = |_: &Path, _: &Program| -> Result<EnginePermit, Refused> {
+        assert!(work.join("firmware/a.cpp").is_file());
+        for name in ["esptool.cfg", "setup.cfg", "tox.ini"] {
+            assert!(!work.join("firmware").join(name).exists(), "{name}");
+            assert!(!work.join(name).exists(), "{name}");
+        }
+        Err(Refused::Withdrawn)
+    };
+    let build = Build {
+        board: Board::Esp32S3,
+        allow: &allow,
+        launcher: &launcher,
+        engine: dir.path().join("engine"),
+        work: work.clone(),
+        tell: &|_| {},
+        stopped: &|| false,
+        begun: Instant::now(),
+    };
+    let sources = ["a.cpp", "esptool.cfg", "setup.cfg", "tox.ini"]
+        .map(|name| (format!("firmware/{name}"), "[esptool]\n".to_owned()));
+    assert!(matches!(build.run(&sources), Err(Failed::Other(_))));
+}
+
 /// `Arduino.h` of the installed compiler, wherever it was unpacked to.
 #[cfg(unix)]
 fn header_of_the_compiler(folder: &Path) -> PathBuf {
@@ -495,4 +608,140 @@ fn header_of_the_compiler(folder: &Path) -> PathBuf {
         })
     }
     find(folder).expect("the compiler holds Arduino.h")
+}
+
+const KEYBOARD: &str = r#"#include <USB.h>
+#include <USBHIDKeyboard.h>
+#include <Wire.h>
+USBHIDKeyboard keyboard;
+const int key = 4;
+void setup() {
+  Serial.begin(115200);
+  pinMode(key, INPUT_PULLUP);
+  Wire.begin(8, 9);
+  keyboard.begin();
+  USB.begin();
+  say("ready");
+}
+void loop() {
+  if (digitalRead(key) == LOW) {
+    keyboard.write('a');
+    say(__FILE__);
+    delay(200);
+  }
+}
+void say(const char *words) { Serial.println(words); }
+"#;
+
+/// The same for an ESP32-S3, through a design that holds that board.
+#[test]
+#[ignore = "downloads about 370 MB from dl.espressif.com"]
+fn the_real_esp32_compiler_builds_a_keyboard() {
+    let bench = Bench::new();
+    bench.hold_an_esp32();
+    let engine_id = "esp32-s3".to_owned();
+    bench.sketch(&[("main.ino", KEYBOARD)]);
+    ask(&bench.core, Command::InstallEngine { engine_id }).unwrap();
+    while bench.state_of("esp32-s3") == EngineState::Downloading {
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(bench.state_of("esp32-s3"), EngineState::Installed);
+
+    let firmware = || {
+        let begun = std::time::Instant::now();
+        let built = bench.build().unwrap();
+        let _ = std::io::stdout()
+            .write_all(format!("a build took {:.1?}\n", begun.elapsed()).as_bytes());
+        assert_eq!(built.mistakes, []);
+        assert_eq!((built.flash_most, built.ram_most), (1_310_720, 327_680));
+        assert!(
+            built.flash_bytes > 100_000 && built.ram_bytes > 1_000,
+            "{built:?}"
+        );
+        let saved = built.saved.unwrap();
+        let read = Command::ReadResult {
+            project_id: bench.project.clone(),
+            result: saved.result.clone(),
+            path: "firmware.bin".parse().unwrap(),
+        };
+        let Ok(Answer::File(Content::Base64(bin))) = ask(&bench.core, read) else {
+            panic!("no firmware");
+        };
+        (saved.result.version, BASE64_STANDARD.decode(bin).unwrap())
+    };
+    // esptool would stop at this, if it saw it.
+    fs::write(bench.folder().join("esptool.cfg"), "not a config file").unwrap();
+    let (version, flash) = firmware();
+    assert_eq!(version, 1);
+    assert_eq!(
+        (flash[0], flash[0x8000], flash[0x10000]),
+        (0xe9, 0xaa, 0xe9)
+    );
+    let holds = |words: &str| flash.windows(words.len()).any(|at| at == words.as_bytes());
+    // No folder of this computer is in the firmware.
+    let home = bench.dir.path().file_name().unwrap().to_str().unwrap();
+    assert!(holds("firmware/main.ino") && !holds(home));
+    if let Ok(to) = std::env::var("OPENFORM_KEEP_FIRMWARE") {
+        fs::write(to, &flash).unwrap();
+    }
+    // The same again is the same version.
+    let (again, second) = firmware();
+    if let Ok(to) = std::env::var("OPENFORM_KEEP_FIRMWARE") {
+        fs::write(format!("{to}.2"), &second).unwrap();
+    }
+    assert_eq!(again, 1);
+
+    // Libraries that ask for further libraries.
+    bench.sketch(&[(
+        "main.ino",
+        "#include <WiFi.h>\n#include <WebServer.h>\n#include <Preferences.h>\nWebServer server(80);\n\
+         void setup() { WiFi.softAP(\"x\"); server.begin(); }\nvoid loop() { server.handleClient(); }\n",
+    )]);
+    assert_eq!(firmware().0, 2);
+
+    bench.sketch(&[("main.ino", "void setup() {}\nvoid loop() {\n  nope();\n}\n")]);
+    let wrong = bench.refused();
+    assert_eq!(
+        (wrong.file.as_deref(), wrong.line),
+        (Some("firmware/main.ino"), Some(3)),
+        "{wrong:?}"
+    );
+
+    // Nothing else of this computer gets into the firmware.
+    let outside = bench.dir.path().join("secret.h");
+    fs::write(&outside, "const char secret[] = \"hidden\";\n").unwrap();
+    let outside = outside.to_str().unwrap().replace('\\', "/");
+    let main = "void setup() {}\nvoid loop() {}\n";
+    let include = format!("#define P \"{outside}\"\n#include P\n{main}");
+    bench.sketch(&[("main.ino", &include)]);
+    assert!(bench.refused().text.contains("includes a file"));
+    let asm = format!("asm(\".incbin \\\"{outside}\\\"\");\n{main}");
+    bench.sketch(&[("main.ino", &asm)]);
+    assert!(bench.refused().text.contains("assembler's"));
+
+    // Without the board in the design, what was built for it is out of date.
+    let folder = bench.dir.path().join("arm").to_str().unwrap().to_owned();
+    let Ok(Answer::Project(opened)) = ask(&bench.core, Command::OpenProject { folder }) else {
+        panic!("no project");
+    };
+    let records = opened.revisions.iter();
+    let (target, based_on) = records
+        .filter_map(|r| Some((r.target.clone(), r.revision.clone()?)))
+        .find(|(target, _)| matches!(target, RecordRef::Instance(_)))
+        .unwrap();
+    bench.sketch(&[("main.ino", KEYBOARD)]);
+    let out_of_date = || {
+        let project_id = bench.project.clone();
+        let Ok(Answer::OutOfDate(all)) = ask(&bench.core, Command::ListOutOfDate { project_id })
+        else {
+            panic!("no list");
+        };
+        all.iter().any(|a| a.artifact_id.as_str() == "firmware")
+    };
+    firmware();
+    assert!(!out_of_date());
+    let edits = vec![Edit::Remove { target, based_on }];
+    let project_id = bench.project.clone();
+    ask(&bench.core, Command::ChangeProject { project_id, edits }).unwrap();
+    assert!(out_of_date());
 }

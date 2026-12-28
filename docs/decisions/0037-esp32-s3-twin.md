@@ -1,6 +1,6 @@
 # 0037: The ESP32-S3 twin
 
-28 December 2026. **Status:** accepted, steps 1 to 3 are built. It is package 2.12.
+28 December 2026. **Status:** accepted, steps 1 to 4 are built. It is package 2.12.
 
 ## What trial 0.4 proved
 
@@ -36,9 +36,7 @@ If S later lets openform host the trimmed set, the Windows download falls from 4
 1. **The chip** (built): button, light, knob, a grid of keys, servo and serial, from real firmware in the worker, in the browser tests.
 2. **The macropad** (built): keys, the SSD1306 screen on pins of the sketch's own choice, and the USB block. From a new project, one press runs it and shows "Hi!", "Cmd/Win + C", "Volume up" and "Shift + F13".
 3. **The parts** (built): the rotary encoder, whose clicks turn the volume up and down in the USB block, and the ST7789.
-4. **The compiler,** by the owner of 2.11.
-
-Until step 4, only firmware that somebody has built elsewhere can run, and the list of what is missing says so.
+4. **The compiler** (built): see [0036](0036-firmware-from-source.md). The table above is what trial 0.7 measured.
 
 ## What it will not show
 
