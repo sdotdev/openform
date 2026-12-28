@@ -6,7 +6,7 @@ import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts"
 import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
-import { MODELS } from "./parts/index.ts";
+import { BOARD, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
 import type { Turn, Vector } from "./space.ts";
@@ -163,7 +163,7 @@ export class Twin {
     if (this.#board !== undefined) {
       const board = wiring.pieces.get(this.#board);
       if (!board) throw new Error(`This run names a board "${this.#board}", and the project has no such piece.`);
-      if (board.part.twin_model !== "uno-r3") {
+      if (board.part.twin_model !== BOARD) {
         throw new Error(
           `The twin can only run an Arduino Uno for now, and ${board.instance.name} is not marked as one.`,
         );
@@ -195,9 +195,8 @@ export class Twin {
     const elements: Parameters<typeof islands>[0][number][] = [];
     const starting: { id: InstanceId; run: PartRun }[] = [];
     for (const { instance, part } of wiring.pieces.values()) {
-      const model = instance.id === this.#board ? undefined : MODELS.get(part.twin_model ?? "");
-      if (!model?.pins.every((id) => part.pins.some((p) => p.id === id))) continue;
-      if (model.outputs?.some((id) => part.pins.some((p) => p.id === id && p.role !== "output"))) continue;
+      const model = instance.id === this.#board ? undefined : modelOf(part);
+      if (!model) continue;
       const run = model.start(this.#surroundings(instance.id, elements));
       starting.push({ id: instance.id, run });
       for (const text of model.leavesOut) this.#limits.add(`${part.name}: ${text}`);

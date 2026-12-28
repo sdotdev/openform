@@ -10,7 +10,9 @@ export type Question =
   | { check: "wiring" }
   | ({ check: "shape" } & PartCode)
   /** `shapes` puts new code in the place of what a part has, only for this check. */
-  | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] };
+  | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
+  /** Without an id it is the first run of the project, or the one that openform would set up. */
+  | { check: "run"; simulation_id?: string };
 
 /** The question is not one that can be answered. The text says what to do. */
 export class BadQuestion extends Error {}
@@ -49,7 +51,13 @@ export function readQuestion(asked: unknown): Question {
         throw new BadQuestion('A part is in "shapes" twice. Give its code once.');
       return { check: "fit", shapes: read };
     }
+    case "run": {
+      const { simulation_id } = asked;
+      if (simulation_id === undefined) return { check: "run" };
+      if (typeof simulation_id !== "string") throw new BadQuestion('"simulation_id" has to be text.');
+      return { check: "run", simulation_id };
+    }
     default:
-      throw new BadQuestion("There is no such check. There are: wiring, shape, fit.");
+      throw new BadQuestion("There is no such check. There are: wiring, shape, fit, run.");
   }
 }

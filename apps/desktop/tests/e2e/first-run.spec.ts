@@ -1,0 +1,163 @@
+// From a new design to its first run. The project is not the desk arm, and has no run in it.
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import type { Artifact, Project } from "../../../../crates/contracts/ts/generated";
+import * as b from "../../../../packages/twin/tests/build";
+import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
+
+const hex = readFileSync(new URL("../../../../packages/twin/tests/firmware/dial.hex", import.meta.url), "utf8");
+const program = (version: number): Artifact => ({
+  id: "program",
+  name: "Dimmer",
+  kind: "firmware",
+  latest: {
+    version,
+    made_at: `2026-12-2${version}T10:00:00Z`,
+    made_by: { who: "openform" },
+    sources: [],
+    files: [{ path: "firmware/dimmer.hex", bytes: 1, sha256: "0".repeat(64) }],
+  },
+});
+const wires = "uno.5v knob.end_1,uno.gnd-1 knob.end_2,uno.a0 knob.wiper,uno.d6 r.a,r.b lamp.plus,lamp.minus uno.gnd-2";
+const design = (artifacts: Artifact[], board = b.uno): Project => ({
+  ...b.plan({ pieces: { uno: board, knob: b.dial, r: b.resistor(220), lamp: b.light }, wires: wires.split(",") })
+    .project,
+  simulations: [],
+  requirements: [],
+  tasks: [],
+  artifacts,
+});
+
+async function open(page: Page, project: Project, core: Core = {}) {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(e.message));
+  await fakeCore(page, { example: true, change: () => project, ...core });
+  await page.addInitScript((hex) => Object.assign(window, { openformSupply: { hex, shapes: {} } }), hex);
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Dimmer");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/dimmer");
+  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await tab(page, "Model");
+  return problems;
+}
+/** The edits of each change that was sent. */
+const written = async (page: Page) =>
+  (await sent(page, "change_project")).map(
+    (c) => (c.args as { edits: { edit: string; record: { record: string; value: unknown } }[] }).edits,
+  );
+const run = (page: Page) => page.locator("#panel-run");
+const set = (page: Page) => page.getByRole("button", { name: "Set up the run and start it" });
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .include("#panel-run")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+test("a new design runs with one press, to its end", async ({ page }) => {
+  const problems = await open(page, design([program(1)]));
+  await expect(run(page)).toContainText("This design can run");
+  await expect(run(page)).toContainText('uno runs "Dimmer", version 1.');
+  await expect(run(page)).toContainText("It turns knob from one end to the other.");
+  await accessible(page);
+  await set(page).press("Enter");
+  await expect(page.getByTestId("time")).toContainText("5.00 of 5 s", { timeout: 60_000 });
+  // The program put the lamp out, as the knob ended at its other end.
+  await expect(run(page)).toContainText("Turned 100%");
+  await expect(run(page).locator("dl")).toContainText("lampOff");
+  const [command, ...more] = await written(page);
+  expect(more).toEqual([]);
+  expect(command).toMatchObject([{ edit: "write", record: { record: "simulation", value: { id: "first-run" } } }]);
+  expect(problems).toEqual([]);
+});
+
+test("a run that could not be saved says why, and can be set up again", async ({ page }) => {
+  await open(page, design([program(1)]));
+  await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await set(page).click();
+  await expect(run(page).getByRole("alert")).toContainText("The disk is full. Free some space.");
+  await page.evaluate(() => Object.assign(window, { refuseChange: false }));
+  await set(page).click();
+  await expect(page.getByTestId("time")).toBeVisible();
+});
+
+test("nothing is set up in a project that is open for reading only", async ({ page }) => {
+  await open(page, design([program(1)]), { readOnly: { reason: "open_elsewhere" } });
+  await expect(set(page)).toBeDisabled();
+  await expect(run(page)).toContainText("open for reading only");
+});
+
+test("a design that cannot run says all that is missing, and the user can send it to the agent", async ({ page }) => {
+  const esp = b.part(
+    "esp32-s3",
+    undefined,
+    ["io1", "io2", "io3"].map((id) => b.pin(id, "input_or_output")),
+  );
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  const problems = await open(page, { ...design([], esp), wires: [] }, { events: "live" });
+  await expect(run(page)).toContainText("This design cannot run yet");
+  await expect(run(page).getByRole("listitem")).toHaveText([
+    /openform can only simulate an Arduino Uno for now, and uno is not one\. .* make a version of the design with an Arduino Uno/,
+  ]);
+  await expect(run(page)).toContainText("Start one in the chat.");
+  await expect(set(page)).toHaveCount(0);
+  await accessible(page);
+  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      fake: { tell: (batch: unknown) => void };
+      sent: { args?: { project_id?: string } }[];
+    };
+    const project_id = w.sent.map((s) => s.args?.project_id).find(Boolean);
+    const event = { sequence: 1, event_id: "e1", timestamp: "2026-01-01T00:00:00Z", source: "test", schema_version: 1 };
+    const events = [
+      {
+        ...event,
+        project_id,
+        session_id: "ses-1",
+        kind: "session.ready",
+        payload: { provider: "opencode", resumed: false },
+      },
+    ];
+    w.fake.tell({ stream: { stream: "project", project_id }, events, previews: [], head: 1 });
+  });
+  const request = page.getByRole("textbox", { name: "Request" });
+  await request.fill("Make it blue.");
+  const ask = page.getByRole("button", { name: "Ask OpenCode for this" });
+  await ask.press("Enter");
+  await expect(request).toBeFocused();
+  await expect(request).toHaveValue(
+    /^Make it blue\.\n\nI want to run this design .*\n1\. openform can only simulate an Arduino Uno/,
+  );
+  const once = await request.inputValue();
+  await ask.click();
+  await expect(request).toHaveValue(once);
+  // The user reads it first. Nothing goes to the agent by itself.
+  expect(await sent(page, "prompt")).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("a run takes the newest firmware when the user says so", async ({ page }) => {
+  const project = design([program(2)]);
+  const run1 = { artifact_id: "program", version: 1 };
+  const old = { id: "mine", name: "Mine", start: [], contact: "is_reported" as const, inputs: [], seconds: 2 };
+  await open(page, { ...project, simulations: [{ ...old, boards: [{ instance_id: "uno", firmware: run1 }] }] });
+  await expect(run(page)).toContainText('This run uses version 1 of "Dimmer", and version 2 is there.');
+  await accessible(page);
+  await page.getByRole("button", { name: "Use the newest version" }).click();
+  await expect(run(page)).not.toContainText("is there.");
+  const [command] = await written(page);
+  expect(command?.[0]?.record.value).toEqual({
+    ...old,
+    boards: [{ instance_id: "uno", firmware: { ...run1, version: 2 } }],
+  });
+});
