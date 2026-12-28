@@ -7,6 +7,7 @@ import { closeAndRestart } from "../running.mjs";
 const other = (name) => $(`//ul[@aria-label="Open projects"]//button[normalize-space()="${name}"]`);
 const home = () => $('button[aria-label="Home"]').click();
 const chat = () => $("#panel-session");
+const toBrief = () => $('//*[@role="tab"][normalize-space()="Brief"]').click();
 
 /** A new question takes a yes only after a moment. */
 async function allow() {
@@ -47,8 +48,11 @@ describe("two projects at once", () => {
   });
 
   it("saves the text of both when the window is closed", async () => {
+    // Each went to the file that its agent wrote.
+    await toBrief();
     await brief().setValue("It lifts a cup.");
     await other("Lamp").click();
+    await toBrief();
     await brief().setValue("It shines.");
     await closeAndRestart();
     expect(onDisk(arm)).toBe("It lifts a cup.");

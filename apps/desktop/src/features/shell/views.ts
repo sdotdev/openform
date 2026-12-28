@@ -45,7 +45,8 @@ export class Views {
     // The user went elsewhere, by a tab, a key or the command menu.
     if (!byAgent) this.shown.touched();
     this.#current = view;
-    keep(TAB, view);
+    // Only where the user went is come back to: not where the agent's work led.
+    if (!byAgent) keep(TAB, view);
     for (const changed of this.#listeners) changed();
     return true;
   };
