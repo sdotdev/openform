@@ -11,8 +11,9 @@ const WEEK: u64 = 7 * 24 * 60;
 const MONTH: u64 = 30 * 24 * 60;
 
 fn percent(of_hundred: f64) -> Option<u8> {
-    // The cast is in range after the clamp.
-    (of_hundred.is_finite() && of_hundred >= 0.0).then(|| of_hundred.min(100.0).round() as u8)
+    // Down, never to the nearest: 100 means used up, and 99.6 is not. The cast is
+    // in range after the clamp.
+    (of_hundred.is_finite() && of_hundred >= 0.0).then(|| of_hundred.min(100.0).floor() as u8)
 }
 
 fn window(name: &str, used: Option<f64>, resets: &Json) -> PlanWindow {
@@ -126,6 +127,12 @@ mod tests {
             read(claude("claude", &sent)),
             [("5 hours".into(), Some(50)), ("week".into(), Some(17))]
         );
+    }
+
+    #[test]
+    fn a_plan_that_is_nearly_used_up_is_not_said_to_be_used_up() {
+        let sent = json!({ "rateLimitType": "five_hour", "utilization": 0.996 });
+        assert_eq!(read(claude("claude", &sent)), [("5 hours".into(), Some(99))]);
     }
 
     #[test]
