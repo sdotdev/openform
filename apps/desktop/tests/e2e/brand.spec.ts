@@ -27,6 +27,17 @@ test("branding is added at a press, changed and saved", async ({ page }) => {
   const last = (await sent(page, "save_brand")).at(-1);
   expect(last).toMatchObject({ args: { file: { shape: "circle", tagline: "Lifts its flag when you press" } } });
 
+  // Another program changes the file while something is typed: the words stay.
+  await page.getByLabel("Line under the name").fill("Typed, not saved");
+  await page.evaluate(() => {
+    (window as unknown as { fake: { theirBrand?: string } }).fake.theirBrand = "Theirs";
+    dispatchEvent(new Event("focus"));
+  });
+  await expect(page.getByText("The file changed in the folder.")).toBeVisible();
+  await expect(page.getByLabel("Line under the name")).toHaveValue("Typed, not saved");
+  await page.getByRole("button", { name: "Use the file's" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Theirs");
+
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
