@@ -145,6 +145,7 @@ try {
       await tab.goto(`http://localhost:${port}/`);
       await wait(1);
       const report = { browser: name, empty_mb: memory(name) };
+      assert.deepEqual(await tab.evaluate(() => window.stoppedEarly()), ["The script was stopped.", 0]);
       const script = (...given) => tab.evaluate((all) => window.script(...all), given);
       const first = await script(PLATE);
       assert.equal(first.problem, undefined, `${first.problem} ${errors.join(" ")}`);

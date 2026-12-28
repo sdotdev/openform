@@ -211,3 +211,18 @@ test("a build123d script is measured and compared like part code, and its mistak
     problem: "The script of this part has an error in line 2.",
   });
 });
+
+test("many pieces that were not compared are shortened, and still said with their reason", async () => {
+  const [first] = arm.instances as [Project["instances"][number]];
+  const many = Array.from({ length: 400 }, (_, i) => ({
+    ...first,
+    id: `more-${i}`,
+    name: `A piece with a long name ${i}`,
+    place: { state: "unknown" as const, reason: "Nobody placed it." },
+  }));
+  const { not_checked } = await ask({ check: "fit" }, { project: { ...arm, instances: [...arm.instances, ...many] } });
+  const said = not_checked.find((text) => text.includes("letters left out"));
+  expect(said).toContain("A piece with a long name 0");
+  expect(said).toMatch(/No place in the product yet\.|No 3D shape yet\.|Only a simpler shape/);
+  expect(said?.length).toBeLessThan(1500);
+});

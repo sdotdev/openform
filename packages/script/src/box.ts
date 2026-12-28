@@ -141,6 +141,8 @@ export class ScriptBox {
     const { port1: port, port2 } = new MessageChannel();
     const ready = (async () => {
       const { frame: address, worker, files } = await this.#load();
+      // It may have been stopped meanwhile. A frame that nobody knows would hold its memory for good.
+      if (this.#open?.frame !== frame) throw new Error("it was stopped");
       const loaded = new Promise<void>((done) => {
         const hear = ({ source, data }: MessageEvent) => {
           if (source !== frame.contentWindow || data !== "ready") return;

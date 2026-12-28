@@ -53,6 +53,17 @@ function within<T>(list: T[], most: number): { kept: T[]; left: number } {
   return end < 0 ? { kept: list, left: 0 } : { kept: list.slice(0, end), left: list.length - end };
 }
 
+/** Sentences on what was not looked at. One with many names is shortened between them and its reason, never dropped. */
+function openPoints(list: string[]): string[] {
+  const short = list.map((text) =>
+    text.length > 1500
+      ? `${text.slice(0, 1000)} … (${text.length - 1400} letters left out) … ${text.slice(-400)}`
+      : text,
+  );
+  const { kept, left } = within(short, MOST / 10);
+  return left ? [...kept, `${left} more points that were not checked were left out here.`] : kept;
+}
+
 export class Checks {
   readonly #client: CadClient;
   readonly #scripts: Scripts;
@@ -170,7 +181,7 @@ export class Checks {
     return {
       answer: { summary: summary(report), pairs: kept, ...(left && { pairs_left_out: left }) },
       not_checked: [
-        ...within(leftOpen(project, report), MOST / 10).kept,
+        ...openPoints(leftOpen(project, report)),
         ...NOT_CHECKED.fit,
         ...(tried.size ? ["The code that you gave was only tried. The project does not have it yet."] : []),
         'Code of a part that was changed in its file, and that openform has not made into a shape yet. Give it in "shapes" to try it.',

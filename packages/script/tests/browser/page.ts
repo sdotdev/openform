@@ -31,4 +31,17 @@ Object.assign(window, {
       (error: Error) => error.message,
     ),
   running: () => box.running,
+  /** How many frames are left when a script is stopped while its files are still on the way. */
+  async stoppedEarly() {
+    const files = await load();
+    let arrive = () => {};
+    const early = new ScriptBox(() => new Promise((done) => (arrive = () => done(files))));
+    const stop = new AbortController();
+    const said = early.run({ code: "part = 1" }, 5, stop.signal).catch((error: Error) => error.message);
+    await new Promise((done) => setTimeout(done, 50));
+    stop.abort();
+    arrive();
+    await new Promise((done) => setTimeout(done, 500));
+    return [await said, document.querySelectorAll("iframe").length];
+  },
 });
