@@ -263,15 +263,18 @@ export function Wiring() {
     );
   }
   const found = check.problems.length;
-  // The drawing has the room, and what is said of it stands beside it where there is width for both.
+  // The drawing has the room. What is said of it stands under it, or beside it on a very wide screen.
   return (
-    <div className="@container h-full">
-      <div className="flex flex-col gap-4 @3xl:h-full @3xl:flex-row">
-        <section aria-labelledby="wiring-drawing" className="flex min-w-0 flex-col @3xl:flex-1 @3xl:overflow-auto">
+    <div className="@container h-full overflow-auto">
+      <div className="flex h-full flex-col gap-3 @6xl:flex-row">
+        <section aria-labelledby="wiring-drawing" className="flex min-h-96 min-w-0 flex-1 flex-col overflow-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="wiring-drawing" className="font-medium">
+            <h2 id="wiring-drawing" className="sr-only">
               Drawing
             </h2>
+            <p className="min-w-0 flex-1 truncate text-muted-foreground" title={editable ? HOW : undefined}>
+              {editable && HOW}
+            </p>
             <div className="flex flex-wrap gap-2">
               {useScript}
               {mayChange && !adding && (
@@ -305,7 +308,6 @@ export function Wiring() {
               }}
             />
           )}
-          {editable && <p className="mt-1 text-muted-foreground">{HOW}</p>}
           <Canvas width={picture.width} height={picture.height} holder={drawing}>
             {(zoom) => (
               <Drawing
@@ -323,7 +325,7 @@ export function Wiring() {
             )}
           </Canvas>
         </section>
-        <div className="flex flex-col gap-4 @3xl:w-72 @3xl:shrink-0 @3xl:overflow-auto">
+        <div className="grid max-h-56 shrink-0 content-start gap-x-6 gap-y-3 overflow-auto @2xl:grid-cols-2 @6xl:block @6xl:max-h-none @6xl:w-80 @6xl:space-y-4">
           {undo}
           <section aria-labelledby="wiring-check">
             <h2 id="wiring-check" className="font-medium">
@@ -400,7 +402,7 @@ export function Wiring() {
                       type="button"
                       aria-pressed={on}
                       onClick={() => setPicked(on ? undefined : { net: n.id })}
-                      className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
+                      className={`flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
                     >
                       <span className="grid shrink-0 gap-1.5">
                         {each.map((look) => (
@@ -414,11 +416,11 @@ export function Wiring() {
                             {each.map((look) => look.words).join(", ")}
                           </span>
                         </span>
-                        <span className="flex flex-wrap gap-1 text-xs">
+                        <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                           {n.pins
                             .filter((p) => !p.inside)
                             .map((p) => (
-                              <span key={pinKey(p.at)} className="rounded border px-1.5 py-0.5">
+                              <span key={pinKey(p.at)}>
                                 {p.piece.name} {p.pin.label}{" "}
                               </span>
                             ))}

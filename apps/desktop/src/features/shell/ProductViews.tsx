@@ -5,7 +5,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/component
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
 import { AgentCursor } from "./AgentCursor";
-import { NextBar } from "./NextBar";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
@@ -118,7 +117,6 @@ export function ProductViews({ views }: { views: Views }) {
               ))}
             </Tabs>
           )}
-          {g.id !== "team" && <NextBar at={g.id} views={views} />}
         </TabsContent>
       ))}
     </Tabs>

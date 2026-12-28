@@ -165,21 +165,23 @@ function faults({ pieces, wires, width, height }: Picture): string[] {
 }
 
 describe("the picture", () => {
-  test("of the example has every wire and every wired piece, and the board first", () => {
+  test("of the example has every wire and every wired piece, and the board in the middle", () => {
     const picture = drawWiring(example);
     expect(faults(picture)).toEqual([]);
     expect(picture.wires.map((w) => w.id)).toEqual(example.wires.map((w) => w.id));
     expect(picture.pieces.map((p) => p.name)).toMatchInlineSnapshot(`
       [
+        "Button",
+        "Shoulder servo",
         "Uno",
         "Resistor",
-        "Shoulder servo",
-        "Button",
         "Light",
       ]
     `);
     const board = picture.pieces.find((p) => p.id === "board");
-    expect(board?.x).toBe(0);
+    // Parts stand on both sides of the board.
+    const sides = picture.pieces.filter((p) => p.id !== "board").map((p) => Math.sign(p.x - (board?.x ?? 0)));
+    expect(new Set(sides)).toEqual(new Set([-1, 1]));
     expect(drawWiring(example)).toEqual(picture);
   });
 
@@ -228,17 +230,15 @@ describe("the picture", () => {
       expect(drawn.sort()).toEqual([...every].sort());
       expect(picture.pieces.every((b) => b.spare === 0)).toBe(true);
     }
-    // Those with a wire are above the others.
-    const board = drawWiring(example, true).pieces.find((b) => b.id === "board");
-    const wired = drawWiring(example)
-      .pieces.find((b) => b.id === "board")
-      ?.pins.map((p) => p.id);
-    expect(
-      board?.pins
-        .slice(0, wired?.length)
-        .map((p) => p.id)
-        .sort(),
-    ).toEqual([...(wired ?? [])].sort());
+    // On each side of a piece, those with a wire are above the others.
+    const wired = new Set(example.wires.flatMap((w) => [pinKey(w.from), pinKey(w.to)]));
+    for (const piece of drawWiring(example, true).pieces)
+      for (const side of ["left", "right"]) {
+        const has = piece.pins
+          .filter((p) => p.side === side)
+          .map((p) => wired.has(pinKey({ instance_id: piece.id, pin_id: p.id })));
+        expect(has).toEqual([...has].sort((a, b) => Number(b) - Number(a)));
+      }
   });
 
   test("of nothing is empty", () => {

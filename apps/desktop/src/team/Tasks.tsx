@@ -97,7 +97,6 @@ export function Tasks({ tries, going, can }: { tries: ReadonlyMap<TaskId, Try>; 
     >
       <div className="flex items-center gap-2">
         <h2 className="font-medium">Tasks</h2>
-        <Blocks tasks={tasks} />
         {writable && (
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setAdding(true)}>
             Add a task
@@ -150,37 +149,6 @@ export function Tasks({ tries, going, can }: { tries: ReadonlyMap<TaskId, Try>; 
         />
       )}
     </section>
-  );
-}
-
-const BLOCK = {
-  idle: "bg-muted",
-  info: "bg-primary",
-  warn: "bg-status-warn",
-  ok: "bg-status-ok",
-  clash: "bg-status-clash",
-  locked: "bg-muted",
-};
-
-/** One square for each task, in the colour of how it stands. The list below says the same in words. */
-function Blocks({ tasks }: { tasks: readonly Task[] }) {
-  const counted = tasks.filter((t) => t.state !== "cancelled");
-  if (!counted.length) return null;
-  return (
-    <>
-      <span aria-hidden="true" className="flex max-w-64 flex-wrap gap-0.5">
-        {counted.map((t) => (
-          <span
-            key={t.id}
-            title={`${visible(t.title)}: ${taskStateText[t.state] ?? t.state}`}
-            className={`size-2.5 ${BLOCK[taskTone[t.state] ?? "idle"]} ${t.state === "running" ? "animate-pulse motion-reduce:animate-none" : ""}`}
-          />
-        ))}
-      </span>
-      <span className="text-muted-foreground">
-        {counted.filter((t) => t.state === "accepted").length} of {counted.length} accepted
-      </span>
-    </>
   );
 }
 
@@ -250,7 +218,7 @@ function Row({
           {writable && !last && canDrop(task.state) && button("Remove it", onRemove)}
         </span>
       </div>
-      {task.detail && <p className="line-clamp-3 break-words text-muted-foreground">{visible(task.detail)}</p>}
+      {task.detail && <p className="line-clamp-1 break-words text-muted-foreground">{visible(task.detail)}</p>}
       {forUser.length > 0 && <p>For you: {forUser.join(", ")}.</p>}
       {forChecks > 0 && !forUser.length && (
         <p className="text-muted-foreground">

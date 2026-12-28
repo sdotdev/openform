@@ -6,7 +6,7 @@ import { MaximizeIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 
 /** How small and how large "fit" goes: the words stay readable, and a small circuit is not blown up. */
-const FIT = [0.8, 1.5] as const;
+const FIT = [0.75, 1.6] as const;
 const ALL = [0.6, 2] as const;
 const within = (n: number, [least, most]: readonly [number, number]) => Math.min(most, Math.max(least, n));
 
@@ -30,7 +30,7 @@ export function Canvas({
     const measure = () => {
       if (!box.clientWidth || !box.clientHeight) return;
       // The margin around the sheet and around the drawing.
-      setFit(within(Math.min((box.clientWidth - 40) / (width + 16), (box.clientHeight - 40) / (height + 16)), FIT));
+      setFit(within(Math.min((box.clientWidth - 40) / (width + 16), (box.clientHeight - 80) / (height + 16)), FIT));
     };
     measure();
     const resized = new ResizeObserver(measure);
@@ -49,9 +49,9 @@ export function Canvas({
         data-show="drawing"
         className="paper absolute inset-0 flex overflow-auto rounded-lg border p-3"
       >
-        <div className="m-auto">{children(zoom)}</div>
+        <div className="m-auto pb-9">{children(zoom)}</div>
       </section>
-      <div className="absolute bottom-3 left-3 flex gap-0.5 rounded-lg border bg-popover p-0.5 shadow-md">
+      <div className="absolute right-3 bottom-3 flex gap-0.5 rounded-lg border bg-popover p-0.5 shadow-md">
         <Button variant="ghost" size="icon-sm" aria-label="Zoom out" title="Zoom out" onClick={() => step(1 / 1.2)}>
           <ZoomOutIcon />
         </Button>

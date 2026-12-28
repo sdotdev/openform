@@ -146,11 +146,11 @@ export function SettingsPage({
           {groups.length === 0 && <p className="px-3 text-muted-foreground">Nothing matches.</p>}
         </nav>
         <div className="min-w-0 flex-1 max-sm:w-full">
-          <div aria-hidden="true" className="relative mb-6 h-28 overflow-hidden rounded-2xl bg-card">
+          <div aria-hidden="true" className="relative mb-4 h-14 overflow-hidden rounded-2xl bg-card">
             <div className="absolute inset-0 text-primary/70 dark:text-primary">
               <PixelField density={SKY} cell={4} solid />
             </div>
-            <div key={part} className="absolute top-2 right-6 size-24 text-primary-ink">
+            <div key={part} className="absolute top-1 right-6 size-12 text-primary-ink">
               <PixelField density={HEAD[part]!} cell={3} arrive={600} />
             </div>
           </div>
@@ -161,7 +161,7 @@ export function SettingsPage({
             </Suspense>
           </TabsContent>
           <TabsContent value="appearance">
-            <Title note="How openform looks on this computer.">Appearance</Title>
+            <Title>Appearance</Title>
             <Rows>
               <Row title="Theme">
                 <fieldset className="flex flex-wrap gap-0.5 rounded-full bg-muted p-0.5">
@@ -232,10 +232,10 @@ export function SettingsPage({
   );
 }
 
-const Title = ({ children, note }: { children: ReactNode; note: string }) => (
+const Title = ({ children, note }: { children: ReactNode; note?: string }) => (
   <div className="mb-5">
     <h2 className="font-semibold text-base">{children}</h2>
-    <p className="mt-1 text-muted-foreground">{note}</p>
+    {note && <p className="mt-1 text-muted-foreground">{note}</p>}
   </div>
 );
 

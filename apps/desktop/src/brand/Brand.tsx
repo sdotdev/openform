@@ -116,7 +116,6 @@ export function Brand() {
       <div className="mx-auto flex max-w-[560px] flex-col gap-3">
         {alert}
         <EmptyState
-          label="Brand"
           title="No branding yet"
           description="For a product you want to sell: a logo, a box and a label."
           actions={

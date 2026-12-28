@@ -1,4 +1,5 @@
 // @ts-nocheck: from a component registry, which does not use our stricter options.
+// openform: the header bar is left out where no label is given.
 "use client";
 
 /**
@@ -27,7 +28,7 @@ export interface EmptyStateProps extends Omit<ComponentProps<"div">, "title"> {
   title: string;
   description: string;
   /** What the header counts, such as "Projects". */
-  label: string;
+  label?: string;
   count?: number;
   /** The buttons under the words. */
   actions?: ReactNode;
@@ -57,10 +58,12 @@ export default function EmptyState({
           className,
         )}
       >
-        <div className="flex h-14 items-center gap-1.5 border-border border-b px-4 font-medium text-[14px]">
-          {label}
-          {count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
-        </div>
+        {label && (
+          <div className="flex h-14 items-center gap-1.5 border-border border-b px-4 font-medium text-[14px]">
+            {label}
+            {count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
+          </div>
+        )}
         <div className="flex flex-col items-center justify-center px-8 py-8 text-center">
           <Drawing primed={primed} />
           <motion.div animate="shown" initial="hidden" transition={{ staggerChildren: 0.05, delayChildren: 0.1 }}>

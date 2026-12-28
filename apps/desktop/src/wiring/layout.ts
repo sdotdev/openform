@@ -1,7 +1,7 @@
 // Where the pieces and wires go in the picture of the wiring.
 //
-// The piece with the most wires stands on the left. Those wired to it stand in
-// the next column, those wired to them in the one after, and so on. Between two
+// The piece with the most wires stands in the middle. Those wired to it stand in
+// the columns beside it, those wired to them further out, and so on. Between two
 // columns is a space in which every wire has an upright line of its own. A wire
 // that has to pass a column goes over the top of everything.
 import type { Project, Wire } from "@openform/contracts";
@@ -65,6 +65,55 @@ const wide = (text: string) => [...short(text)].length * LETTER;
 const middle = (all: number[], otherwise: number) =>
   all.length ? all.reduce((a, b) => a + b, 0) / all.length : otherwise;
 
+/**
+ * Which column each piece stands in. The piece with the most wires, mostly the board,
+ * stands in the middle, and what is wired to it on either side of it, so that wires are
+ * short and seldom cross. Pieces that are wired to each other stay on the same side.
+ */
+function arrange(order: string[], near: ReadonlyMap<string, string[]>, size: (id: string) => number) {
+  const busiest = [...order].sort((a, b) => (near.get(b)?.length ?? 0) - (near.get(a)?.length ?? 0));
+  const hub = busiest[0];
+  /** How many columns from the middle, and on which side. */
+  const at = new Map<string, number>(hub === undefined ? [] : [[hub, 0]]);
+  const load = { "-1": 0, "1": 0 };
+  const groups: string[][] = [];
+  const seen = new Set(at.keys());
+  // Each circuit, taken without the piece in the middle.
+  for (const start of busiest) {
+    if (seen.has(start)) continue;
+    seen.add(start);
+    const group = [start];
+    for (const id of group)
+      for (const other of near.get(id) ?? []) {
+        if (seen.has(other)) continue;
+        seen.add(other);
+        group.push(other);
+      }
+    groups.push(group);
+  }
+  // The largest first, each to the side that holds less so far.
+  const weight = (group: string[]) => group.reduce((sum, id) => sum + size(id) + 2, 0);
+  for (const group of groups.sort((a, b) => weight(b) - weight(a))) {
+    const side = load["1"] <= load["-1"] ? 1 : -1;
+    load[`${side}`] += weight(group);
+    // Outwards from those that are wired to the middle.
+    const first = group.filter((id) => near.get(id)?.includes(hub as string));
+    const met = first.length ? first : [group[0] as string];
+    for (const id of met) at.set(id, side);
+    for (const id of met)
+      for (const other of near.get(id) ?? []) {
+        if (at.has(other)) continue;
+        at.set(other, (at.get(id) as number) + side);
+        met.push(other);
+      }
+  }
+  const least = Math.min(0, ...at.values());
+  const column = new Map([...at].map(([id, n]) => [id, n - least]));
+  const columns: string[][] = Array.from({ length: Math.max(-1, ...column.values()) + 1 }, () => []);
+  for (const id of at.keys()) columns[column.get(id) as number]?.push(id);
+  return { column, columns };
+}
+
 /** With `all`, the pins and pieces without a wire are there too, so that one can be joined to them. */
 export function drawWiring(project: Project, all = false): Picture {
   const parts = new Map(project.parts.map((p) => [p.id, p]));
@@ -80,32 +129,9 @@ export function drawWiring(project: Project, all = false): Picture {
       near.set(a.instance_id, [...(near.get(a.instance_id) ?? []), b.instance_id]);
   }
 
-  const column = new Map<string, number>();
-  const columns: string[][] = [];
   const pinned = (id: string) => (parts.get(names.get(id)?.part_id ?? "")?.pins.length ?? 0) > 0;
   const order = project.instances.map((i) => i.id).filter((id) => near.has(id) || (all && pinned(id)));
-  const busiest = [...order].sort((a, b) => (near.get(b)?.length ?? 0) - (near.get(a)?.length ?? 0));
-  // Each circuit that nothing joins to the others begins in the first column again.
-  for (const start of busiest) {
-    if (column.has(start)) continue;
-    if (!near.has(start) && columns.length) {
-      // Nothing is wired to it, so it stands beside the first ones, ready to be joined.
-      column.set(start, 1);
-      columns[1] = [...(columns[1] ?? []), start];
-      continue;
-    }
-    column.set(start, 0);
-    const met = [start];
-    for (const id of met) {
-      const at = column.get(id) as number;
-      columns[at] = [...(columns[at] ?? []), id];
-      for (const other of near.get(id) ?? []) {
-        if (column.has(other)) continue;
-        column.set(other, at + 1);
-        met.push(other);
-      }
-    }
-  }
+  const { column, columns } = arrange(order, near, (id) => parts.get(names.get(id)?.part_id ?? "")?.pins.length ?? 0);
   const columnOf = (id: string) => column.get(id) as number;
   const partOf = (id: string) => parts.get(names.get(id)?.part_id ?? "");
   const looks = new Map(order.map((id) => [id, partOf(id) && lookOf(partOf(id) as Project["parts"][number])]));

@@ -26,7 +26,7 @@ function NoAgents() {
       )}
       <div className="m-auto grid justify-items-center gap-3 text-center text-muted-foreground">
         <AgentCharacter discipline="chat" status="ready" size={56} />
-        <p>Agents do not run in this version. Your idea is kept in the Brief.</p>
+        <p>Agents do not run in this version.</p>
       </div>
     </section>
   );

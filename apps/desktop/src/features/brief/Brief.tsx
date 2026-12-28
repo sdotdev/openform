@@ -101,7 +101,7 @@ export function BriefPanel() {
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <p className="flex flex-wrap items-center gap-2">
-              <span className="font-medium break-words text-muted-foreground">{name}</span>
+              {dossier && <span className="font-medium break-words text-muted-foreground">{name}</span>}
               <span className="rounded-full bg-card px-2 py-0.5 text-xs">{drawn ? "In design" : "Concept"}</span>
             </p>
             <h2 className="text-3xl font-semibold tracking-tight break-words">{dossier?.tagline ?? name}</h2>
@@ -222,9 +222,6 @@ export function BriefPanel() {
               </Button>
             )}
           </div>
-        )}
-        {!readOnly && !editing && (
-          <p className="text-muted-foreground">To change something, mark it or ask in the chat.</p>
         )}
         <AddToChat within={page} />
       </article>

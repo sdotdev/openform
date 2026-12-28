@@ -299,9 +299,7 @@ function Text({ text, path }: { text: string; path: string }) {
         ) : (
           plain
         )}
-        <div className="ml-auto flex">
-          <Shape text={lines} />
-        </div>
+        <div className="ml-auto flex">{lines.split("\n").length > 40 && <Shape text={lines} />}</div>
       </div>
     </div>
   );
