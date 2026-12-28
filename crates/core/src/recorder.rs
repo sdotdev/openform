@@ -103,6 +103,8 @@ pub struct Recorder {
     waiting: Vec<Draft>,
     untold: Vec<Notice>,
     failure: Option<HistoryError>,
+    /// See [`Self::crew_tells`].
+    to_come: Vec<RecordChange>,
 }
 
 /// Which records the project has, as far as the history says.
@@ -115,15 +117,19 @@ struct Known {
     all: bool,
     /// Whether the history holds a full list to start from.
     saved: bool,
+    /// The last event that it counts.
+    at: u64,
 }
 
 impl Recorder {
+    /// `to_come` is as in [`Self::crew_tells`].
     pub fn new(
         histories: &Histories,
         id: ProjectId,
         mode: Mode,
         now: Vec<RecordChange>,
         meanwhile: Meanwhile,
+        to_come: Vec<RecordChange>,
     ) -> Self {
         let mut recorder = Self {
             id,
@@ -133,6 +139,7 @@ impl Recorder {
             waiting: vec![],
             untold: vec![],
             failure: None,
+            to_come,
         };
         recorder.changed(histories, now, vec![], meanwhile);
         recorder
@@ -189,6 +196,33 @@ impl Recorder {
         }
     }
 
+    /// Takes in what a crew has written into the history by itself, so that it is not
+    /// written down once more as somebody else's.
+    pub fn heed_the_crew(&mut self, histories: &Histories) {
+        // When the history cannot be read, `changed` says so.
+        let Ok(stream) = self.stream(histories) else {
+            return;
+        };
+        if self.known.catch_up(&stream).is_ok() {
+            for draft in &self.waiting {
+                if let Body::ProjectChanged(changed) = &draft.body {
+                    self.known.take(&changed.changes);
+                }
+            }
+        }
+    }
+
+    /// What a crew has changed, and will write into the history itself. Each is left out
+    /// of the comparison for as long as the project holds exactly that.
+    pub fn crew_tells(&mut self, changes: Vec<RecordChange>) {
+        self.to_come = changes;
+    }
+
+    /// The user has to know this too.
+    pub fn tell(&mut self, notices: Vec<Notice>) {
+        self.untold.extend(notices);
+    }
+
     /// Records what is different in the project's folder, which now holds `now`.
     /// All that the user did not do here was done by someone else.
     pub fn changed(
@@ -205,7 +239,7 @@ impl Recorder {
         }
         if stream.is_ok() {
             self.known.take(&by_user);
-            let outside = self.known.replace(now);
+            let outside = self.known.replace(now, &self.to_come);
             self.note(ChangedBy::Outside, &outside, &meanwhile.during);
         }
         for aside in meanwhile.set_aside {
@@ -284,23 +318,28 @@ impl Recorder {
 impl Known {
     fn load(stream: &Stream) -> Result<Self, HistoryError> {
         let mut known = Self::default();
-        let mut after = 0;
         if let Some((at, records)) = stream.snapshot(VIEW, VIEW_VERSION)?
             && let Ok(records) = serde_json::from_value::<Vec<RecordChange>>(records)
         {
             known.take(&records);
             (known.all, known.saved) = (true, true);
-            after = at;
+            known.at = at;
         }
+        known.catch_up(stream)?;
+        Ok(known)
+    }
+
+    /// Takes in what the history has beyond this.
+    fn catch_up(&mut self, stream: &Stream) -> Result<(), HistoryError> {
         loop {
-            let batch = stream.read(after)?;
+            let batch = stream.read(self.at)?;
             let Some(last) = batch.events.last() else {
-                return Ok(known);
+                return Ok(());
             };
-            after = last.sequence;
+            self.at = last.sequence;
             for event in &batch.events {
                 if let Some(Body::ProjectChanged(changed)) = event.known() {
-                    known.take(&changed.changes);
+                    self.take(&changed.changes);
                 }
             }
         }
@@ -330,9 +369,19 @@ impl Known {
         }
     }
 
-    /// Takes the whole list as it is now, and says what was different.
-    fn replace(&mut self, now: Vec<RecordChange>) -> Vec<RecordChange> {
+    /// Takes the whole list as it is now, and says what was different. What is `to_come`
+    /// stays as it was known, so that it is found later if nobody tells it.
+    fn replace(&mut self, now: Vec<RecordChange>, to_come: &[RecordChange]) -> Vec<RecordChange> {
         let mut now: BTreeMap<_, _> = now.into_iter().map(|c| (c.target, c.revision)).collect();
+        for change in to_come {
+            if now.get(&change.target).cloned().flatten() != change.revision {
+                continue;
+            }
+            match self.records.get(&change.target) {
+                Some(known) => now.insert(change.target.clone(), known.clone()),
+                None => now.remove(&change.target),
+            };
+        }
         for target in self.records.keys() {
             now.entry(target.clone()).or_insert(None);
         }

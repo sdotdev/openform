@@ -33,7 +33,7 @@ use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate, InCrew, Sandbox};
+use openform_gate::{BadAnswer, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
 use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
@@ -43,8 +43,9 @@ use crate::history::Stream;
 use crate::recorder::Histories;
 use crate::{files, folder, hold, registry};
 pub use book::Heard;
-use book::{Book, Books};
+use book::{Book, Books, Question};
 use keys::Keys;
+pub use keys::Opening;
 use setups::{Checked, Setups};
 
 fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
@@ -97,6 +98,8 @@ struct Live {
     run: Option<RunId>,
     /// See [`Agents::is_apart`].
     apart: bool,
+    /// It works for a crew, which alone gives it work.
+    by_crew: bool,
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
@@ -381,6 +384,21 @@ impl Agents {
         self.end_those(|live| live.project == *project && live.run.as_ref() == Some(run));
     }
 
+    /// Asks for something that openform does in a project without an agent, and waits
+    /// for the answer.
+    pub fn ask(&self, place: &Place, context: &Context, wanted: Wanted) -> Result<Permit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate.ask(context, wanted)
+    }
+
+    /// Waits until a session is open, or says why it never will be. It returns when
+    /// the session is ended meanwhile.
+    pub fn wait(&self, project: &ProjectId, session: &SessionId) -> Result<(), CommandError> {
+        let live = self.live(project, session).ok_or_else(closed)?;
+        live.connection.session().map(drop)
+    }
+
     /// Ends one session, and returns when its program is gone.
     pub fn end_session(&self, project: &ProjectId, session: &SessionId) {
         if let Some(live) = self.live(project, session) {
@@ -459,6 +477,7 @@ impl Agents {
         kept: Kept,
         OfCrew { heard, in_crew }: OfCrew,
     ) -> Result<(), CommandError> {
+        let by_crew = heard.is_some();
         let root = kept.folder.clone().unwrap_or(place.root);
         let (program, own) = self.program(provider, access, &root)?;
         let folder = root.to_str().ok_or_else(|| {
@@ -519,6 +538,7 @@ impl Agents {
             access,
             run: context.run_id.clone(),
             apart,
+            by_crew,
             connection,
             closing: AtomicBool::new(false),
             watch: Mutex::default(),
@@ -859,6 +879,13 @@ impl Agents {
         if live.connection.is_closed() {
             return Err(closed());
         }
+        if live.by_crew && matches!(asked_by, Asker::User) {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                "This agent works on a task of a run, so only the run gives it work. Your request was not sent.",
+                "Change the task, or stop the run. Then look at its work and send it back with what you want.",
+            ));
+        }
         if !live.connection.is_ready() {
             // It would wait for the user's answer, for as long as that takes.
             return Err(error(
@@ -872,9 +899,9 @@ impl Agents {
 
     /// The project of an open question. None when it is of no project.
     pub fn asked_in(&self, approval: &ApprovalId) -> Result<Option<ProjectId>, CommandError> {
-        let (session, _) = self.books.asked(approval).ok_or_else(answered)?;
-        let Some(session) = session else {
-            return Ok(None);
+        let of = self.books.asked(approval).ok_or_else(answered)?;
+        let Some(session) = of.session else {
+            return Ok(of.project);
         };
         let live = hold(&self.live);
         let live = live.get(&session).ok_or_else(answered)?;
@@ -882,7 +909,7 @@ impl Agents {
     }
 
     pub fn answer(&self, approval: &ApprovalId, decision: Decision) -> Result<(), CommandError> {
-        let (session, by) = self.books.asked(approval).ok_or_else(answered)?;
+        let Question { session, by, .. } = self.books.asked(approval).ok_or_else(answered)?;
         if by == ApprovalAsker::Openform {
             return self
                 .gate
@@ -932,6 +959,7 @@ impl Agents {
     /// Ends every agent of one project, and returns when nothing of them is left.
     pub fn close_project(&self, project: &ProjectId) {
         self.gate.close_project(project);
+        self.books.close_project(project);
         self.end_those(|live| live.project == *project);
     }
 

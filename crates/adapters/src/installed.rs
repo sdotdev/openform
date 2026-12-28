@@ -116,7 +116,7 @@ pub const USUAL: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// The first of these programs that is there. `places` are more folders in the user's
 /// own.
-pub(crate) fn find(path: &OsStr, home: &Path, names: &[&str], places: &[&str]) -> Option<PathBuf> {
+pub fn find(path: &OsStr, home: &Path, names: &[&str], places: &[&str]) -> Option<PathBuf> {
     find_in(path, home, names, places, USUAL)
 }
 

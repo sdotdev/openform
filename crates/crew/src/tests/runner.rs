@@ -9,12 +9,12 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::Context;
-use openform_contracts::id::{AttemptId, RunId, TurnId};
+use openform_contracts::id::{AttemptId, ProjectId, RunId, TurnId};
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, Body, CloseReason, ConnectionClosed, Problem, ProblemKind,
     ReplyText, SessionReady, TaskState, TurnEnded, TurnOutcome,
 };
-use openform_contracts::project::{Checker, PassCondition};
+use openform_contracts::project::{Checker, Notice, PassCondition};
 use openform_contracts::run::{AttemptState, Budget};
 use openform_core::ProjectStore;
 
@@ -292,9 +292,19 @@ struct World {
     commands: Mutex<Vec<(String, Arc<Running>)>>,
     goes: Mutex<BTreeMap<String, Goes>>,
     problems: Mutex<Vec<String>>,
+    /// The runs that are over.
+    over: Mutex<Vec<RunId>>,
+    notices: Mutex<Vec<Notice>>,
 }
 
 impl Programs for World {
+    fn over(&self, _: &ProjectId, run: &RunId) {
+        let mut all = self.agents.lock().unwrap().clone();
+        all.retain(|one| !one.ended.has_come());
+        assert!(all.is_empty(), "an agent is left");
+        self.over.lock().unwrap().push(run.clone());
+    }
+
     fn open(&self, seat: Seat, heard: Heard) -> Result<Arc<dyn Program>, CommandError> {
         assert!(seat.folder.join("openform.json").is_file());
         let context = &seat.context;

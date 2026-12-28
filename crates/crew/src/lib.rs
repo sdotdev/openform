@@ -19,6 +19,7 @@ mod fit;
 mod git;
 mod graph;
 mod leave_out;
+mod live;
 mod merge;
 mod models;
 mod records;
@@ -33,7 +34,7 @@ mod text;
 mod tree;
 mod work;
 
-pub use book::{AttemptRow, CheckResult, Limits, Passed, RunRow};
+pub use book::{Agreed, AttemptRow, CheckResult, Limits, Passed, RunRow};
 pub use budget::{Day, Price, Reached, Used};
 pub use choice::{Doing, Next, Silent, Spending, Standing};
 pub use crew::{
@@ -42,6 +43,7 @@ pub use crew::{
 pub use drive::{Do, Drive, News, Step, Turn};
 pub use error::CrewError;
 pub use leave_out::{LeftOut, Why};
+pub use live::join;
 pub use merge::Answer;
 pub use models::{
     Account, Approved, Model, Most, Rate, Refusal, Refused, Rule, Usage, Wait, Window, limit_in_log,
