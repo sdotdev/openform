@@ -7,7 +7,12 @@
 //! -- --ignored`. The workflow `agent-programs.yml` does that. `OPENFORM_AGENTS`
 //! names another folder like `programs`.
 
-#![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::print_stdout
+)]
 
 mod desk;
 
@@ -1307,5 +1312,138 @@ fn setup_finds_every_program_ready_and_answering() {
         let found = setup::try_out(start, &[], Duration::from_secs(60));
         assert_eq!(found.state, State::Ready, "{provider:?}: {found:?}");
         assert_eq!(found.reply.as_deref(), Some("Ready."), "{provider:?}");
+    }
+}
+
+/// openform's tool server, as `openform --tools` runs it in the app.
+fn tool_server() -> String {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let done = Command::new(cargo)
+        .args(["build", "--quiet", "--locked", "-p", "openform-tools"])
+        .args(["--message-format", "json"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    String::from_utf8_lossy(&done.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|m| m["target"]["kind"][0] == "bin")
+        .find_map(|m| m["executable"].as_str().map(str::to_owned))
+        .unwrap()
+}
+
+/// Each program starts openform's tools, shows them to the model, and runs one.
+#[test]
+#[ignore = "needs the real programs"]
+fn openforms_tools_answer_in_every_program() {
+    let server = tool_server();
+    for provider in [Provider::Codex, Provider::Claude, Provider::OpenCode] {
+        let place = Place::new(provider);
+        let manifest = json!({ "schema_version": 2, "id": "pad", "name": "Macropad from the test", "created_at": "2026-12-28T00:00:00Z", "up": [0.0, 1.0, 0.0] });
+        fs::write(
+            place.desk.work().join("openform.json"),
+            manifest.to_string(),
+        )
+        .unwrap();
+        let mut wanted = place.wanted(None);
+        wanted.tools = Some(server.clone());
+        let agent = place.desk.open(wanted);
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        let offered = place.tools().join(" ");
+        assert!(
+            offered.contains("mcp__openform") || offered.contains("openform_overview"),
+            "{}: {offered}",
+            place.name()
+        );
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["overview", {}, "mcp__openform"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform__overview", {}] }),
+            _ => json!({ "use": ["openform_overview", {}] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        let (asked, end) = place.desk.wait_for(&turn, |seen| {
+            seen.end.clone().map(|end| (seen.asked.len(), end))
+        });
+        assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
+        assert_eq!(
+            end.outcome,
+            TurnOutcome::Completed,
+            "{}",
+            place.desk.timeline()
+        );
+        assert!(
+            place.model_was_told("Macropad from the test"),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
+        // The user can read what was answered.
+        assert!(
+            place
+                .desk
+                .bodies()
+                .iter()
+                .any(|body| matches!(body, Body::ToolEnded(ended)
+                if ended.summary.as_ref().is_some_and(|s| s.contains("Macropad from the test")))),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
+    }
+}
+
+/// A chat goes on when the tools cannot start, and the user is told once.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_chat_goes_on_without_the_tools() {
+    for provider in [Provider::Codex, Provider::Claude, Provider::OpenCode] {
+        let place = Place::new(provider);
+        let mut wanted = place.wanted(None);
+        wanted.tools = Some(
+            place
+                .desk
+                .work()
+                .join("no-such-program")
+                .display()
+                .to_string(),
+        );
+        let agent = place.desk.open(wanted);
+        for _ in 0..2 {
+            let turn = agent
+                .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+                .unwrap();
+            let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(
+                end.outcome,
+                TurnOutcome::Completed,
+                "{}",
+                place.desk.timeline()
+            );
+        }
+        let told = place
+            .desk
+            .bodies()
+            .iter()
+            .filter(|body| {
+                matches!(body, Body::ProblemReported(p)
+            if p.problem.message.contains("tools did not start"))
+            })
+            .count();
+        let expected = usize::from(provider == Provider::Codex);
+        assert_eq!(
+            told,
+            expected,
+            "{}: {}",
+            place.name(),
+            place.desk.timeline()
+        );
     }
 }

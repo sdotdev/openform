@@ -298,6 +298,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     tool_name: acp::TITLE,
     // Its list of steps, and its answer to a model that names no real tool.
     harmless: &["todowrite", "invalid"],
+    own_tools: Some("openform_"),
     // It calls the kind of its web search "other".
     web: &["websearch"],
     must_ask: &[],
@@ -409,6 +410,12 @@ fn opencode_settings() -> serde_json::Value {
         "webfetch": "ask",
         "websearch": "ask",
         "skill": "ask",
+        // openform's own tools only read the project (decision 0035).
+        "openform_skill": "allow",
+        "openform_overview": "allow",
+        "openform_check": "allow",
+        "openform_weight": "allow",
+        "openform_costs": "allow",
         "doom_loop": "ask",
         // For everything outside the session's folder, reading as well.
         "external_directory": "ask",

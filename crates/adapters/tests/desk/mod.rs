@@ -192,6 +192,7 @@ pub struct Wanted {
     pub real: Option<Real>,
     pub limits: Limits,
     pub access: Access,
+    pub tools: Option<String>,
 }
 
 impl Wanted {
@@ -203,6 +204,7 @@ impl Wanted {
             ..Limits::default()
         };
         Self {
+            tools: None,
             provider,
             args: vec![],
             resume: None,
@@ -437,6 +439,7 @@ impl Desk {
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
+                tools: wanted.tools,
             },
             sandbox: provider.sandbox(),
             context: self.context.clone(),

@@ -17,6 +17,7 @@ pub const HABITS: Habits = Habits {
     provider: "claude",
     tool_name: "/_meta/claudeCode/toolName",
     harmless: &[],
+    own_tools: Some("mcp__openform__"),
     must_ask: &[],
     web: &[],
     // It offers this only for reading outside the folder, and some of its kinds are
@@ -56,7 +57,10 @@ fn session() -> Json {
     // nor anything that a later version adds.
     let tools = [STEPS, READS, ACTS].concat();
     // A rule to ask counts for more than any way of working that does not.
-    let ask = [ACTS, &["Skill", "Agent", "Monitor", "mcp__*"]].concat();
+    // No rule to ask for "mcp__*": it would win over the one that allows openform's
+    // own tools, which only read. Every other tool server still asks by default, and
+    // none is loaded but those that openform names (`strictMcpConfig`).
+    let ask = [ACTS, &["Skill", "Agent", "Monitor"]].concat();
     let settings = json!({
         "disableAutoMode": "disable",
         // The adapter would shorten the conversation by itself when the user is away.
@@ -65,6 +69,7 @@ fn session() -> Json {
             "defaultMode": "default",
             "disableBypassPermissionsMode": "disable",
             "ask": ask,
+            "allow": crate::TOOLS.map(|tool| format!("mcp__openform__{tool}")),
         },
     });
     json!({ "claudeCode": { "options": {

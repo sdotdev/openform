@@ -35,7 +35,14 @@ fn store_of(data: &std::path::Path) -> [u8; 16] {
     name
 }
 
-fn main() -> Result<(), tauri::Error> {
+fn main() -> Result<std::process::ExitCode, tauri::Error> {
+    // An agent program runs openform this way for its tools. No window opens.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|flag| flag == openform_tools::FLAG)
+        && let Some(folder) = args.next()
+    {
+        return Ok(openform_tools::run(folder.as_ref()));
+    }
     // Before the window: the web view reads the switch when it starts.
     #[cfg(target_os = "linux")]
     no_gpu::restart_if_needed();
@@ -92,5 +99,5 @@ fn main() -> Result<(), tauri::Error> {
         window.profile_identifier = Some(store_of(&test_data::data_folder().unwrap_or_default()));
     }
     shell.build(context)?.run(close::on_run_event);
-    Ok(())
+    Ok(std::process::ExitCode::SUCCESS)
 }

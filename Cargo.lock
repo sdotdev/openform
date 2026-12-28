@@ -3324,6 +3324,7 @@ version = "0.1.0"
 dependencies = [
  "openform-contracts",
  "openform-core",
+ "openform-tools",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -3399,6 +3400,18 @@ dependencies = [
  "thiserror 2.0.24",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "openform-tools"
+version = "0.1.0"
+dependencies = [
+ "openform-adapters",
+ "openform-contracts",
+ "openform-core",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

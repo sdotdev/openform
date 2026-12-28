@@ -132,6 +132,8 @@ pub struct Computer {
     pub supervisor: PathBuf,
     /// What keeps the commands of each program in check here.
     pub sandbox: fn(Provider) -> Sandbox,
+    /// openform's own program, which agents run for openform's tools.
+    pub tools: Option<String>,
 }
 
 impl Computer {
@@ -143,6 +145,7 @@ impl Computer {
             // It is beside openform. Windows needs none.
             supervisor: openform.with_file_name("openform-supervisor"),
             sandbox: Provider::sandbox,
+            tools: openform.to_str().map(str::to_owned),
         }
     }
 }
@@ -152,6 +155,7 @@ pub struct Agents {
     path: OsString,
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
+    tools: Option<String>,
     launcher: Launcher,
     gate: Arc<Gate>,
     books: Arc<Books>,
@@ -179,6 +183,7 @@ impl Agents {
             path: computer.path,
             home: computer.home,
             sandbox: computer.sandbox,
+            tools: computer.tools,
             launcher: Launcher {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
@@ -484,6 +489,7 @@ impl Agents {
                 model: kept.model.clone(),
                 access,
                 resume: kept.name.clone(),
+                tools: self.tools.clone(),
             },
             sandbox: (self.sandbox)(provider),
             context: context.clone(),
@@ -713,6 +719,7 @@ impl Agents {
                 model: None,
                 access,
                 resume: None,
+                tools: None,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),

@@ -17,6 +17,7 @@ tauri-build = { version = "2.8", features = [] }
 [dependencies]
 openform-contracts.workspace = true
 openform-core.workspace = true
+openform-tools = { path = "../../../crates/tools" }
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
 # Opens a shop's link in the user's own browser. Not registered as a plugin, so

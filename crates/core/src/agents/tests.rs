@@ -125,6 +125,7 @@ impl Bench {
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
             sandbox: self.sandbox,
+            tools: None,
         };
         Core::on(self.data(), Source::Test, computer)
     }
@@ -1696,6 +1697,7 @@ fn the_question_says_what_the_agent_can_do_and_holds_for_that_program_only() {
         home: bench.dir.path().join("home"),
         supervisor: supervisor(),
         sandbox: bench.sandbox,
+        tools: None,
     };
     let core = Core::on(bench.data(), Source::Test, computer);
     let project = bench.project(&core);

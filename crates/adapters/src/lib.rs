@@ -72,7 +72,17 @@ pub struct Open {
     pub access: Access,
     /// The program's own name of an earlier session to go on with.
     pub resume: Option<String>,
+    /// openform's own program, which the agent runs as its tool server, when it
+    /// has one. See `openform-tools`.
+    pub tools: Option<String>,
 }
+
+/// The name of openform's tool server, and the argument that starts it. They are
+/// those of `openform-tools`, which a test holds to these.
+pub const TOOLS_SERVER: &str = "openform";
+pub const TOOLS_FLAG: &str = "--tools";
+/// The tools that it has, all of which only read.
+pub const TOOLS: [&str; 5] = ["skill", "overview", "check", "weight", "costs"];
 
 /// Translates between one kind of program and openform. It never touches a
 /// process, a clock or a file.

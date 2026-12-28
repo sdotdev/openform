@@ -1,0 +1,94 @@
+//! The little of MCP that a server with a few tools needs: JSON-RPC, one message
+//! on each line.
+
+use std::io::{self, BufRead, Read as _, Write};
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::answers;
+
+/// A call to these tools is a few hundred letters.
+const LONGEST: u64 = 1024 * 1024;
+
+/// The protocol's versions that have tools in the form used here.
+const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+
+/// Serves on this process's input and output until the program that started it
+/// closes them.
+pub fn run(root: &Path) -> ExitCode {
+    match serve(root, io::stdin().lock(), io::stdout().lock()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+pub fn serve(root: &Path, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = (&mut input).take(LONGEST).read_until(b'\n', &mut line)?;
+        if read == 0 {
+            return Ok(());
+        }
+        // The rest of a line that is too long cannot be told apart from a new one.
+        if read as u64 == LONGEST && !line.ends_with(b"\n") {
+            return Err(io::Error::other("a message was too long"));
+        }
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        let reply = match serde_json::from_slice::<Value>(&line) {
+            Ok(message) => answer(root, &message),
+            Err(_) => Some(failed(&Value::Null, -32700, "This is not JSON.")),
+        };
+        if let Some(reply) = reply {
+            writeln!(output, "{reply}")?;
+            output.flush()?;
+        }
+    }
+}
+
+fn failed(id: &Value, code: i32, message: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+}
+
+/// Nothing for a notification, or for an answer to a question that was never asked.
+fn answer(root: &Path, message: &Value) -> Option<Value> {
+    let id = message.get("id")?;
+    let method = message["method"].as_str()?;
+    let params = &message["params"];
+    let result = match method {
+        "initialize" => {
+            let asked = params["protocolVersion"].as_str().unwrap_or_default();
+            let version = VERSIONS.into_iter().find(|v| *v == asked);
+            json!({
+                "protocolVersion": version.unwrap_or(VERSIONS[0]),
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": crate::SERVER, "version": env!("CARGO_PKG_VERSION") },
+                "instructions": answers::instructions(),
+            })
+        }
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": answers::list() }),
+        "tools/call" => {
+            let Some(name) = params["name"].as_str() else {
+                return Some(failed(id, -32602, "The call names no tool."));
+            };
+            let (text, is_error) = match answers::call(root, name, &params["arguments"]) {
+                Ok(text) => (text, false),
+                Err(why) => (why, true),
+            };
+            json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
+        }
+        _ => {
+            return Some(failed(
+                id,
+                -32601,
+                "openform's tool server does not know this.",
+            ));
+        }
+    };
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
