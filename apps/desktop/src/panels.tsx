@@ -340,7 +340,7 @@ function ModelPanel() {
         >
           Go to the run
         </Button>
-        <div className="min-h-[28rem] flex-1 peer has-data-picked:min-h-[42rem] has-data-empty:min-h-0 has-data-empty:flex-none">
+        <div className="min-h-[28rem] flex-1 peer has-data-under:min-h-[42rem] has-data-empty:min-h-0 has-data-empty:flex-none">
           <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
             <View3d />
           </Suspense>

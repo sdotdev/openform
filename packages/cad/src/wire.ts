@@ -15,6 +15,19 @@ export interface Jobs {
    * `sizes` are the values that differ from those in the code.
    */
   build: { ask: { code: string; sizes?: Record<string, number>; date: string }; answer: Built };
+  /**
+   * Says how pieces fit, by their exact solids and at the places that are given.
+   * Parts are given once, and `part` of a piece is the place in that list.
+   */
+  fit: {
+    ask: {
+      parts: { bytes: Uint8Array; unit_mm?: number; bodies?: number[] }[];
+      pieces: { id: string; part: number; at_mm: Point; turn: number[] }[];
+      /** Pieces whose boxes are further apart than this, in mm, are only counted. */
+      near_mm?: number;
+    };
+    answer: Fit;
+  };
   /** Turns a STEP or STL file into a binary STL file in mm, for a printer. */
   to_stl: {
     ask: { bytes: Uint8Array; unit_mm?: number; bodies?: number[]; mesh_mm?: number };
@@ -103,6 +116,33 @@ export interface View {
   /** How far they may be from the true surface. Null when the file does not say, as with STL. */
   mesh_mm: number | null;
 }
+
+export interface Fit {
+  tool: { name: string; version: string };
+  pairs: FitPair[];
+  /** How many pairs are so far apart that only their boxes were compared. */
+  far: number;
+  near_mm: number;
+  /** Closer than this counts as touching. */
+  touch_mm: number;
+  /** Pieces that were in no comparison, and why, ready to show. */
+  not_checked: { piece: string; why: string }[];
+}
+
+/** Everything in mm and in the space of the product. */
+export type FitPair = { pieces: [string, string] } & (
+  | {
+      fit: "overlap";
+      shared_mm3: number;
+      /** How thick what they share is, on average. */
+      thick_mm: number;
+      box_mm: { min: Point; max: Point };
+    }
+  | { fit: "touch"; at_mm: Point }
+  /** `at_mm` is on the one and on the other, where they are closest. */
+  | { fit: "apart"; gap_mm: number; at_mm: [Point, Point] }
+  | { fit: "not_checked"; why: string }
+);
 
 export interface Unit {
   name: string;

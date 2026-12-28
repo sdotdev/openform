@@ -295,6 +295,8 @@ pub enum ToolKindName {
     Command,
     Edit,
     Network,
+    /// A look through local files.
+    Search,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -385,6 +387,8 @@ built_in!(
     "ready",
     "left_running",
     "still_running",
+    "offers",
+    "offers_local",
 );
 
 /// The script a session runs when the prompt names none.

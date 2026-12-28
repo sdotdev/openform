@@ -490,7 +490,7 @@ impl Codex {
                 let label = format!("{}: {}", text(item, "server"), text(item, "tool"));
                 (ToolKind::Other, label, false)
             }
-            "webSearch" => (ToolKind::Search, text(item, "query").to_owned(), false),
+            "webSearch" => (ToolKind::Web, text(item, "query").to_owned(), false),
             other => return self.turn.unknown(&format!("item {other}"), item.clone()),
         };
         let Some(call) = &name(&item["id"]) else {

@@ -278,6 +278,162 @@ test("pieces are moved apart in the picture alone, and not while a run has them"
   expect(problems).toEqual([]);
 });
 
+/** The part of the core's answer that `move` needs. */
+interface Got {
+  answer: { value: { project: { instances: { name: string }[] } } };
+}
+
+/** Puts a piece somewhere else, as an agent or another program would. The app sees it when it reads the project again. */
+const move = (page: Page, name: string, at_mm: [number, number, number]) =>
+  page.evaluate(
+    async ({ name, at_mm }) => {
+      const { invoke } = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (n: string, a: object) => Promise<Got> } }
+      ).__TAURI_INTERNALS__;
+      const ask = (command: string, args: object) =>
+        invoke("request", { request: { command_id: "test", command, args } });
+      const { answer } = await ask("open_project", {});
+      const piece = answer.value.project.instances.find((i) => i.name === name);
+      const value = { ...piece, place: { state: "known", at_mm, turn: [0, 0, 0, 1] } };
+      await ask("change_project", { edits: [{ edit: "put", record: { record: "instance", value } }] });
+    },
+    { name, at_mm },
+  );
+
+/** Two plates of 60 × 40 × 5 mm made by code, the second to the right of the first. */
+async function plates(page: Page, core: Core = {}) {
+  const problems = await open(page, { empty: true, ...core });
+  await tab(page, "Parts");
+  const list = page.getByRole("list", { name: "Parts" });
+  for (const name of ["Plate", "Plate 2"]) {
+    await page.getByRole("button", { name: "Make a part from code" }).click();
+    const one = list.getByRole("listitem").filter({ hasText: `${name} × 1` });
+    await expect(one).toContainText("60 × 40 × 5 mm", { timeout: 20_000 });
+  }
+  return problems;
+}
+
+const fit = (page: Page) => page.getByRole("region", { name: "How the pieces fit" });
+const pairs = (page: Page) => fit(page).getByRole("list", { name: "Pairs of pieces" }).getByRole("listitem");
+
+/** Changes the height of the picked plate, which also makes the app read the project again. */
+async function height(page: Page, plate: string, mm: number) {
+  await pieces(page).getByRole("button", { name: plate, exact: true }).click();
+  const picked = page.getByRole("region", { name: `Picked: ${plate}` });
+  await picked.getByLabel("Height").fill(String(mm));
+  await expect(picked).toContainText(`60 × 40 × ${mm} mm`, { timeout: 20_000 });
+}
+
+test("the fit is checked on the exact shapes, and says what it did not check", async ({ page }) => {
+  const problems = await plates(page);
+  await tab(page, "Model");
+  const button = page.getByRole("button", { name: "Check fit" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await fit(page).getByRole("button", { name: "Check now" }).press("Enter");
+  await expect(fit(page)).toContainText("1 is apart.", { timeout: 30_000 });
+  await expect(fit(page)).toContainText("1 pair is more than 5 mm apart, so the gap was not measured.");
+  await expect(fit(page)).toContainText("How far a printer or a cutter is off.");
+  await expect(fit(page)).toContainText(
+    "Pieces less than 0.001 mm apart, or in each other by less, count as touching.",
+  );
+  await expect(fit(page)).toContainText("saved as version 1");
+
+  // One on the other, and 0.1 mm into it. The plate is 60 × 40 mm with round corners of 3 mm and four holes of 4 mm.
+  await move(page, "Plate 2", [0, 0, 4.9]);
+  await height(page, "Plate 2", 6);
+  // Only one of the two is under the picture.
+  await expect(fit(page)).toHaveCount(0);
+  await button.click();
+  await expect(page.getByRole("region", { name: "Picked: Plate 2" })).toHaveCount(0);
+  await expect(fit(page)).toContainText(
+    "This is about an earlier design. Changed since: where Plate 2 is, Plate 2, the shape.",
+  );
+  await fit(page).getByRole("button", { name: "Check again" }).click();
+  await expect(pairs(page)).toContainText(["OverlapPlate and Plate 2"], { timeout: 30_000 });
+  const area = 60 * 40 - (4 - Math.PI) * 9 - 4 * Math.PI * 4;
+  await expect(pairs(page)).toContainText(
+    `They share ${Math.round(area / 10)} mm³, about 0.099 mm thick, around 0, 0, 4.95 mm.`,
+  );
+  await expect(fit(page)).toContainText("1 pair of pieces overlaps.");
+  await expect(fit(page)).toContainText("An overlap can be meant");
+  await expect(fit(page)).not.toContainText("earlier design");
+  await accessible(page);
+
+  // The pair is lit in the model, until it is pressed again or a piece is picked.
+  const pair = pairs(page).getByRole("button", { name: "Plate and Plate 2" });
+  await pair.press("Enter");
+  await expect(pair).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await lit(page))?.split(" ").length).toBe(2);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fit.png` });
+  await pair.press("Enter");
+  await expect.poll(() => lit(page)).toBe("");
+  await pair.press("Enter");
+  await pieces(page).getByRole("button", { name: "Plate", exact: true }).click();
+  await expect(fit(page)).toHaveCount(0);
+  await expect.poll(async () => (await lit(page))?.split(" ").length).toBe(1);
+
+  // Saved with what it was made from, so that it can say when it is out of date.
+  const saved = (await sent(page, "save_result")).map(
+    (s) => (s.args as { result: { kind: string; sources: object[]; files: { path: string }[] } }).result,
+  );
+  const reports = saved.filter((s) => s.kind === "test_report");
+  expect(reports.map((r) => r.files.map((f) => f.path))).toEqual([["checks/fit.json"], ["checks/fit.json"]]);
+  expect(reports[0]?.sources).toHaveLength(4);
+  expect(problems).toEqual([]);
+});
+
+test("plates that touch, and plates with a gap that no eye sees", async ({ page }) => {
+  await plates(page);
+  await move(page, "Plate 2", [0, 0, 5]);
+  await tab(page, "Model");
+  await height(page, "Plate 2", 6);
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(pairs(page)).toContainText(["TouchPlate and Plate 2They touch."], { timeout: 30_000 });
+  await expect(fit(page)).not.toContainText("An overlap can be meant");
+  await move(page, "Plate 2", [0, 0, 5.05]);
+  await height(page, "Plate 2", 7);
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await fit(page).getByRole("button", { name: "Check again" }).click();
+  await expect(pairs(page)).toContainText(["ApartPlate and Plate 20.05 mm apart."], { timeout: 30_000 });
+});
+
+test("pieces without an exact shape are named, and a check that is not saved says so", async ({ page }) => {
+  await open(page, { example: true }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await page.evaluate(() => Object.assign(window, { refuseResult: "How the pieces fit" }));
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(fit(page).getByRole("alert")).toHaveText("The fit was not checked. The disk is full. Free some space.", {
+    timeout: 30_000,
+  });
+  // A damaged file is not believed.
+  await page.evaluate(() => Object.assign(window, { refuseResult: undefined, damage: "fit.json" }));
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(fit(page)).toContainText("The file of the last check is damaged. Check again.", { timeout: 30_000 });
+  await page.evaluate(() => Object.assign(window, { damage: undefined }));
+  await fit(page).getByRole("button", { name: "Check again" }).click();
+  await expect(fit(page)).toContainText("No two pieces could be compared.", { timeout: 30_000 });
+  await expect(fit(page)).toContainText(/Base, .*Uno.*: No 3D shape yet\./);
+  await expect(fit(page)).toContainText("Joints were looked at only as they are drawn, and not at any other angle.");
+  await accessible(page);
+});
+
+test("in a project that is only read, the fit is checked and not saved", async ({ page }) => {
+  await open(page, { example: true, readOnly: { reason: "open_elsewhere" } }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Check fit" }).click();
+  await fit(page).getByRole("button", { name: "Check now" }).click();
+  await expect(fit(page)).toContainText("Not saved, because this project is open for reading only.", {
+    timeout: 30_000,
+  });
+  expect(await sent(page, "save_result")).toEqual([]);
+  await fit(page).getByRole("button", { name: "Close" }).click();
+  await expect(fit(page)).toHaveCount(0);
+});
+
 test("a click on the face of a cut picks the piece that fills it, not one hidden behind it", async ({ page }) => {
   // The small block is within the large one, all of it behind the cut.
   await open(page, { example: true }, { base: box(800, 800, 800), arm: box(600, 600, 300, [0, 0, -210]) });
