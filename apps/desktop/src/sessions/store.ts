@@ -17,6 +17,7 @@ import {
   type Reply,
   type RunLimits,
   type SessionId,
+  type Show,
   StreamReader,
   type ToolOutcome,
   type TurnEnded,
@@ -28,6 +29,8 @@ import type { Ask } from "../session";
 
 /** How much of a tool's output is kept for the screen. The history holds all of it. */
 export const OUTPUT_KEPT = 4000;
+/** Older than this, a request to show something is history. */
+const SHOW_MS = 15_000;
 
 export type Item =
   | { kind: "reply"; block: string; text: string; lastPiece: number }
@@ -51,6 +54,8 @@ export interface Turn {
   ended: TurnEnded | undefined;
   /** The program had nothing kept of the session after this, and began it anew. */
   forgotten?: boolean;
+  /** openform gives the new one what was said, with the next request. */
+  given?: boolean;
 }
 
 export interface AgentSession {
@@ -93,6 +98,8 @@ export interface SessionsState {
   chosen: SessionId | undefined;
   /** Text typed and not yet sent, for each session. */
   drafts: Record<string, string>;
+  /** Text typed before there is a session. Undefined until something was typed. */
+  unsent: string | undefined;
   /** Questions whose answer is on its way. */
   answering: ReadonlySet<ApprovalId>;
   /** Sessions that were asked to stop, and have not ended their turn. */
@@ -123,6 +130,7 @@ const empty: SessionsState = {
   approvals: [],
   chosen: undefined,
   drafts: {},
+  unsent: undefined,
   answering: new Set(),
   stopping: new Set(),
   starting: new Set(),
@@ -149,6 +157,10 @@ export class SessionStore {
   /** What happened before this screen was there has been read. */
   #loaded = false;
   readonly #stop: () => void;
+  /** Told what the agent on screen asks to show, as it happens. Never of what is read back. */
+  onShow: ((show: Show) => void) | undefined;
+  /** Told when another chat is chosen or a new request starts. */
+  onNewRequest: (() => void) | undefined;
 
   constructor(
     readonly projectId: ProjectId,
@@ -228,7 +240,10 @@ export class SessionStore {
     return reply.result === "done" ? reply.answer : undefined;
   }
 
-  choose = (chosen: SessionId) => this.#set({ chosen, problem: undefined });
+  choose = (chosen: SessionId) => {
+    this.onNewRequest?.();
+    this.#set({ chosen, problem: undefined });
+  };
 
   /** The session on screen: the chosen one, or the newest. */
   current() {
@@ -238,7 +253,7 @@ export class SessionStore {
 
   type(draft: string) {
     const id = this.current()?.id;
-    if (!id) return;
+    if (!id) return this.#set({ unsent: draft });
     this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
     // Only what the user pressed Send for goes out by itself.
     this.#waits(id, false);
@@ -255,12 +270,13 @@ export class SessionStore {
     if (!answer) engines.look();
     if (answer?.answer !== "session") return;
     const id = answer.value;
+    this.onNewRequest?.();
     this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
     this.#begun(id, 0);
     const { drafts, sessions } = this.#state;
-    const typed = from && from !== id ? (drafts[from] ?? "") : "";
+    const typed = from ? (from !== id ? (drafts[from] ?? "") : "") : (this.#state.unsent ?? "");
     const text = drafts[id] || typed || (sessions.some((s) => s.turns.length) ? "" : first);
-    this.#set({ drafts: { ...drafts, ...(typed && from && { [from]: "" }), [id]: text } });
+    this.#set({ unsent: undefined, drafts: { ...drafts, ...(typed && from && { [from]: "" }), [id]: text } });
     if (from) this.#waits(from, false);
   }
 
@@ -473,7 +489,11 @@ export class SessionStore {
             told: false,
             turns: e.payload.resumed
               ? s.turns
-              : s.turns.map((t, at) => (at === s.turns.length - 1 ? { ...t, forgotten: true } : t)),
+              : s.turns.map((t, at) =>
+                  at === s.turns.length - 1
+                    ? { ...t, forgotten: true, ...(e.payload.given_earlier && { given: true }) }
+                    : t,
+                ),
           })),
         });
         this.#opened(sid);
@@ -482,6 +502,7 @@ export class SessionStore {
         return;
       case "turn.started":
         if (!sid || !tid) return;
+        if (this.#loaded && sid === this.current()?.id) this.onNewRequest?.();
         this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt })) });
         this.#set({
           sessions: this.#with(sid, (s) => ({
@@ -540,7 +561,9 @@ export class SessionStore {
           output: (tool.output + e.payload.text).slice(-OUTPUT_KEPT),
         }));
       case "tool.ended": {
-        const { outcome, summary, interrupted, files } = e.payload;
+        const { outcome, summary, interrupted, files, show } = e.payload;
+        const news = this.#loaded && Date.now() - at < SHOW_MS;
+        if (show && outcome === "completed" && news && sid === this.current()?.id) this.onShow?.(show);
         return item(e.payload.call, (tool) => ({
           ...tool,
           outcome,

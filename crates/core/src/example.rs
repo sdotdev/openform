@@ -67,6 +67,7 @@ pub const FILES: &[(&str, &[u8])] = files![
     "artifacts/sketch.json",
     "brand.json",
     "brief.md",
+    "dossier.json",
     "friction/al-on-pla.json",
     "instances/arm.json",
     "instances/base.json",

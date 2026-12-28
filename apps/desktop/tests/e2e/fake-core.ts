@@ -11,6 +11,7 @@ import type {
   CommandError,
   ConnectionSetup,
   DescribedAgent,
+  Dossier,
   Event,
   FirmwareBuild,
   Notice,
@@ -35,6 +36,7 @@ export interface Extra {
   artifacts: Artifact[];
   /** What is in the files, by SHA-256. */
   contents: Record<string, { as: "text" | "base64"; content: string }>;
+  dossier?: Dossier;
 }
 
 export interface Core {
@@ -58,6 +60,8 @@ export interface Core {
   buying?: Buying;
   /** Why the shell would not open a link. */
   notOpened?: string;
+  /** The programs on this computer that a file can be opened in. */
+  programs?: string[];
   /** No piece has a place yet, whatever is saved. */
   unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
@@ -69,10 +73,12 @@ export interface Core {
   replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
-  /** The computer does not say where projects go. */
-  noPlace?: boolean;
+  /** The computer does not say where projects go, or says it a second later. */
+  noPlace?: boolean | "late";
   /** The screen that asks who helps, as on a first start. */
   firstRun?: boolean;
+  /** Each folder has a project of its own, named after it. Without it all have the same. */
+  many?: boolean;
 }
 
 /** What a test has the core say to a command: answers one after the other, and the last one from then on. */
@@ -130,6 +136,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       ...opened.project,
       parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
       artifacts: [...opened.project.artifacts, ...artifacts],
+      ...(core.extra.dossier && { dossier: core.extra.dossier }),
     };
   }
   if (core.change) opened.project = core.change(opened.project);
@@ -166,6 +173,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       unplaced,
       noPlace,
       firstRun,
+      programs,
+      many,
       build,
       noCompiler,
     }) => {
@@ -196,6 +205,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
+      const first = many && structuredClone(opened);
+      const all = new Map([[opened.project.manifest.id, { opened, revision }]]);
+      /** The project that a request is about is the one that is answered for. */
+      const turnTo = (id: string) => {
+        const next = all.get(id);
+        if (!next || next.opened === opened) return;
+        all.set(opened.project.manifest.id, { opened, revision });
+        ({ opened, revision } = next);
+      };
       const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
       // A record holds the newest version only.
       const older = new Map<string, (typeof opened.project.artifacts)[number]["latest"][]>();
@@ -225,8 +243,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
-        if (name === "projects_folder" && noPlace) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace === true) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace) await new Promise((done) => setTimeout(done, 1000));
         if (name === "projects_folder") return "/home/me/openform";
+        // No agent asks anything of the fake core.
+        if (name === "next_question") return new Promise(() => {});
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
           const heard = callbacks.get(args.batches.id);
@@ -245,10 +266,23 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name !== "request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
+          if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);
+          if (name === "open_in") return "Sent to the program.";
           return null;
         }
         const request = args.request;
         sent.push({ command: request.command, args: request.args });
+        if (first) {
+          const { folder, project_id, stream } = request.args ?? {};
+          const id = folder ? `project-${folder}` : (project_id ?? stream?.project_id);
+          if (folder && !all.has(id)) {
+            const made = structuredClone(first);
+            const name = request.args.name ?? folder;
+            made.project.manifest = { ...made.project.manifest, id, name };
+            all.set(id, { opened: { ...made, folder }, revision: 1 });
+          }
+          if (id) turnTo(id);
+        }
         const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
         const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
         const project = () => {
@@ -713,7 +747,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
       build: core.build,
       noCompiler: core.noCompiler,
       firstRun: core.firstRun,
-      noPlace: core.noPlace === true,
+      programs: core.programs,
+      many: core.many === true,
+      noPlace: core.noPlace ?? false,
     },
   );
 }

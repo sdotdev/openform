@@ -26,6 +26,7 @@ pub mod preview;
 pub mod project;
 pub mod record;
 pub mod run;
+pub mod show;
 pub mod simulation;
 pub mod stream;
 pub mod typescript;

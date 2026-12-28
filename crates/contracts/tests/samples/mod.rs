@@ -69,6 +69,7 @@ pub fn bodies() -> Vec<Body> {
             provider: "codex".into(),
         }),
         Body::SessionReady(SessionReady {
+            given_earlier: false,
             provider: "codex".into(),
             resumed: false,
             model: None,
@@ -109,6 +110,7 @@ pub fn bodies() -> Vec<Body> {
                 left_out_bytes: None,
             }]),
             interrupted: false,
+            show: None,
         }),
         Body::ApprovalRequested(ApprovalRequested {
             approval_id: id("approval-1"),
@@ -742,6 +744,25 @@ pub fn project() -> Project {
             up: [0.0, 1.0, 0.0],
         },
         brief: "# Desk arm\n\nHolds a lamp – and *moves*.\n".into(),
+        dossier: Some(Dossier {
+            tagline: "A small desk lamp arm".into(),
+            summary: "Moves a light lamp over the desk.".into(),
+            concepts: vec![Concept {
+                name: "Minimal".into(),
+                idea: "One joint and a straight arm.".into(),
+                sketch: String::new(),
+            }],
+            areas: vec![Area {
+                name: "Base".into(),
+                what: "Stands on the desk.".into(),
+                parts: vec!["Base".into()],
+                open: String::new(),
+            }],
+            constraints: vec!["Under 30 €".into()],
+            assumptions: vec![],
+            questions: vec!["How far must it turn?".into()],
+            by: "the user".into(),
+        }),
         parts: vec![
             Part {
                 id: id("lid"),
@@ -1032,6 +1053,7 @@ pub fn records() -> Vec<ProjectRecord> {
     vec![
         ProjectRecord::Name(p.manifest.name),
         ProjectRecord::Brief(p.brief),
+        ProjectRecord::Dossier(p.dossier.clone().expect("the sample has one")),
         ProjectRecord::Part(p.parts[0].clone()),
         ProjectRecord::Material(p.materials[0].clone()),
         ProjectRecord::Requirement(p.requirements[0].clone()),
@@ -1209,6 +1231,7 @@ pub fn requests() -> Vec<Request> {
             provider: "other/my-agent".into(),
         },
         Command::StartSession {
+            continues: None,
             project_id: project_id(),
             provider: "codex".into(),
             model: None,

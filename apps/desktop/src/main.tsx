@@ -7,16 +7,19 @@ import "@fontsource/ibm-plex-mono";
 import "./app.css";
 import { App } from "./App";
 import { Boundary } from "./Boundary";
+import { Projects } from "./projects";
 import { Session } from "./session";
-import { listen, onBatch, onWindowClosing, pickFolder, projectsFolder, send } from "./transport";
+import { desk, listen, onBatch, onWindowClosing, pickFolder, projectsFolder, send } from "./transport";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has lost its root element");
 
-const session = new Session(send);
-void onWindowClosing(() => session.mayClose());
+const projects = new Projects(() => new Session(send));
+void onWindowClosing(() => projects.mayClose());
 // Before anything can be opened, so that no event comes too early to be heard.
 void listen();
+// Loaded on its own, because it brings the engines' code.
+void import("./checks/serve").then(({ serveQuestions, windowChecks }) => serveQuestions(desk, send, windowChecks()));
 
 // The component page is for development and the browser tests. Release builds
 // leave it out.
@@ -34,9 +37,9 @@ createRoot(root).render(
             <UiPage />
           </Suspense>
         ) : (
-          <Boundary session={session}>
+          <Boundary projects={projects}>
             <App
-              session={session}
+              projects={projects}
               ask={send}
               onBatch={onBatch}
               pickFolder={pickFolder}

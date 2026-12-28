@@ -1,18 +1,23 @@
 import type { AgentId } from "@openform/contracts";
+import type { Draw } from "@openform/ui/components/step";
 import { useMemo } from "react";
-import { type ArtifactName, type Crew, clock, LOG_LIMIT, lineText, nameOf } from "./crew";
+import { TimedLine } from "./CrewLine";
+import { type ArtifactName, type Crew, LOG_LIMIT, lineText, nameOf } from "./crew";
 
 /**
  * What happened, newest first, for the whole crew or one agent. Every line is
- * one recorded event.
+ * from a recorded event, and an action has one line from its start to its end.
  */
 export function CrewTimeline({
   crew,
   agentId,
   onAgent,
   artifactName,
+  draw,
 }: {
   crew: Crew;
+  /** How Markdown is drawn. Without it, words are shown as they were written. */
+  draw?: Draw | undefined;
   /** Shows only this agent's events. */
   agentId?: AgentId | undefined;
   /** Called with nothing for the whole crew. */
@@ -29,11 +34,10 @@ export function CrewTimeline({
         .reverse()
         .map((line) => (
           <li key={line.id} data-discipline={line.agentId && crew.agents.get(line.agentId)?.discipline}>
-            <time dateTime={line.at}>{clock.format(new Date(line.at))}</time>
-            <span>{lineText(line, artifactName)}</span>
+            <TimedLine line={line} artifactName={artifactName} draw={draw} />
           </li>
         )),
-    [crew.log, only, artifactName],
+    [crew.log, only, artifactName, draw],
   );
   return (
     <section className="crew crew-timeline" aria-label="Timeline">

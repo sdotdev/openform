@@ -8,7 +8,7 @@ import {
   useAuiState,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
-import { Button, type Draw, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
+import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
 import {
   createContext,
   lazy,
@@ -26,10 +26,12 @@ import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
-import { Reply } from "../../sessions/Reply";
+import { Writing } from "../../guide/Writing";
+import { DRAW, Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { toolState, turnEndText } from "../../sessions/words";
+import { Handed } from "../../wiring/FromScript";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
@@ -100,6 +102,8 @@ function Words({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "brief" && <Writing block={block} by={by} />}
       {block?.kind === "fix" && (
         <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
           <Proposal block={block} />
@@ -140,8 +144,6 @@ function Answered() {
   return <Answer turn={turn} store={store} by={by} onAnswer={onAnswer?.turn === turn.id ? onAnswer.send : undefined} />;
 }
 
-const DRAW: Draw = { words: (text) => <Reply text={text} />, plain: visible };
-
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
   const { name, own } = stepName(item.label);
@@ -160,11 +162,11 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
       {more ? (
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
-          {item.summary && <ToolAnswer text={item.summary} draw={DRAW} />}
+          {item.summary && <ToolAnswer text={item.summary} draw={DRAW} own={own} />}
           {item.files.length > 0 && <p className="text-muted-foreground">{visible(item.files.join(", "))}</p>}
           {item.output &&
             (own || readable(item.output) ? (
-              <ToolAnswer text={item.output} draw={DRAW} />
+              <ToolAnswer text={item.output} draw={DRAW} own={own} />
             ) : (
               // What a program printed is shown as it printed it.
               <pre
@@ -213,7 +215,9 @@ const Answer = memo(function Answer({
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.forgotten && (
         <p className="border-t pt-2 text-muted-foreground">
-          The agent began anew here. It does not remember what is above.
+          {turn.given
+            ? "A new session started here. The agent gets what was said above with your next request."
+            : "The agent began anew here. It does not remember what is above."}
         </p>
       )}
     </MessagePrimitive.Root>

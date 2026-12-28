@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -26,6 +26,12 @@ const show = async (page: Page) => {
 /** Opens one of the folded tools. */
 const unfold = (page: Page, title: string) => page.getByRole("heading", { name: title }).click();
 
+/** A card shows its buttons and figures while it is picked. */
+const pick = async (card: Locator) => {
+  const tile = card.locator("button[aria-expanded]");
+  if ((await tile.getAttribute("aria-expanded")) === "false") await tile.click();
+};
+
 const written = async (page: Page) => {
   const all = await sent(page, "change_project");
   return (all.at(-1)?.args as { edits: Edit[] } | undefined)?.edits ?? [];
@@ -47,15 +53,18 @@ test("a material is found by another name, compared, and added with its source",
   await page.getByLabel(/^Search \d+ materials/).fill("perspex");
   const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
   await expect(found.first()).toContainText("g/cm³");
+  await pick(found.first());
   await found.first().getByText("Figures and sources").click();
   await expect(found.first()).toContainText("Source:");
   await expect(found.first()).toContainText("Licence:");
 
   await page.getByLabel(/^Search \d+ materials/).fill("aluminium");
+  await pick(found.nth(0));
   await found
     .nth(0)
     .getByRole("button", { name: /^Compare/ })
     .press("Enter");
+  await pick(found.nth(1));
   await found
     .nth(1)
     .getByRole("button", { name: /^Compare/ })
@@ -63,6 +72,7 @@ test("a material is found by another name, compared, and added with its source",
   await expect(page.getByRole("table", { name: "Compared" }).getByRole("columnheader")).toHaveCount(3);
 
   await page.getByLabel(/^Search \d+ materials/).fill("perspex");
+  await pick(found.first());
   await found.first().getByRole("button", { name: /^Add/ }).press("Enter");
   await expect(found.first().getByRole("button", { name: /^Added/ })).toBeDisabled();
   const [edit] = await written(page);
@@ -110,6 +120,7 @@ test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
   await unfold(page, "Correct by weighing");
   await page.getByLabel(/^Search \d+ materials/).fill("oak");
   const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
+  await pick(found.first());
   await found.first().getByRole("button", { name: /^Add/ }).click();
   const made = page.getByRole("region", { name: "What the parts are made of" });
   const wood = await made.getByLabel("Base").locator("option").last().textContent();
@@ -203,10 +214,12 @@ for (const scheme of ["dark", "light"] as const) {
     await page.getByLabel("Text copied from the datasheet").fill("Density: 1.24 g/cm3");
     await page.getByRole("button", { name: "Find figures" }).click();
     const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
+    await pick(found.nth(0));
     await found
       .nth(0)
       .getByRole("button", { name: /^Compare/ })
       .click();
+    await pick(found.nth(1));
     await found
       .nth(1)
       .getByRole("button", { name: /^Compare/ })

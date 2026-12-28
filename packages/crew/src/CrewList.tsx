@@ -1,7 +1,7 @@
 import type { AgentId, Asker } from "@openform/contracts";
 import { useRef, useState } from "react";
 import { AgentCharacter } from "./AgentCharacter";
-import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf } from "./crew";
+import { type Agent, type ArtifactName, activityOf, artifactWords, type Crew, nameOf, oneLine } from "./crew";
 import { StatusMark } from "./StatusMark";
 
 /** Lead first, then each discipline with its helpers underneath. */
@@ -132,9 +132,9 @@ export function CrewList({
                 </td>
                 <td>
                   {activityOf(crew, a)}
-                  {said && (
+                  {said && oneLine(said.text) && (
                     <small>
-                      Says{said.to && ` to ${who(said.to)}`}: <q>{said.text}</q>
+                      Says{said.to && ` to ${who(said.to)}`}: <q>{oneLine(said.text)}</q>
                     </small>
                   )}
                 </td>

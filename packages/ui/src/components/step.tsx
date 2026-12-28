@@ -1,7 +1,7 @@
 // One thing that an agent did: a single line, which opens to what came of it.
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { readable } from "../readable";
+import { readable, unescaped } from "../readable";
 
 export type StepTone = "done" | "failed" | "warning" | "quiet";
 const TONES: Record<Exclude<StepTone, "done">, string> = {
@@ -94,14 +94,14 @@ function Value({ value, draw, depth }: { value: unknown; draw: Draw; depth: numb
 }
 
 /** An answer of openform's own, or any JSON one: as words and lists, never as JSON. */
-export function Answer({ text, draw }: { text: string; draw: Draw }) {
-  const found = readable(text);
+export function Answer({ text, draw, own = false }: { text: string; draw: Draw; own?: boolean }) {
+  const found = readable(text, own);
   // A skill's words can arrive with their line breaks written out.
-  if (!found) return draw.words(text.includes("\n") ? text : text.replaceAll("\\n", "\n"));
+  if (!found) return draw.words(text.includes("\n") ? text : unescaped(text));
   return (
     <>
       {/* What openform tells the agent about its own answers is not for the user. */}
-      {found.before && !found.before.startsWith("Text in this comes from") && draw.words(found.before)}
+      {found.before && !(own && found.before.startsWith("Text in this comes from")) && draw.words(found.before)}
       <Value value={found.data} draw={draw} depth={0} />
       {found.cut && <p className="text-muted-foreground">The rest was too long to keep.</p>}
     </>

@@ -116,6 +116,7 @@ fn example() -> Project {
     let mut project = Project {
         manifest: read(root.join("openform.json")),
         brief: std::fs::read_to_string(root.join("brief.md")).unwrap(),
+        dossier: None,
         parts: list(&root, "parts"),
         materials: list(&root, "materials"),
         requirements: list(&root, "requirements"),

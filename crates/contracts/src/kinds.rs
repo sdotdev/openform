@@ -20,6 +20,7 @@ use crate::id::{
 };
 use crate::record::{RecordChange, RecordRef};
 use crate::run::{AttemptState, Cost, MergeConflict, Resolution, Tokens};
+use crate::show::Show;
 
 /// An envelope field that a kind can require.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -217,6 +218,11 @@ pub struct ConnectionChanged {
 pub struct SessionReady {
     pub provider: String,
     pub resumed: bool,
+    /// The program began anew, and openform gives it what was said before with the
+    /// next request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub given_earlier: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
 }
@@ -322,6 +328,9 @@ pub struct ToolEnded {
     pub files: Option<Vec<FileChange>>,
     #[serde(default)]
     pub interrupted: bool,
+    /// What openform's tool `show` was asked to bring on screen, when it went well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<Show>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -8,6 +8,7 @@ const OWN: Record<string, string> = {
   check: "Checked the project's files",
   weight: "Worked out the weight",
   costs: "Added up the costs",
+  show: "Showed it on screen",
 };
 // As the AI programs name them: "openform_app: skill", "mcp__openform_app__skill".
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
@@ -58,8 +59,12 @@ function mended(text: string): object | undefined {
   return undefined;
 }
 
-/** The words before a JSON answer and the data in it, or nothing for plain words. */
-export function readable(text: string): { before: string; data: object; cut: boolean } | undefined {
+/**
+ * The words before a JSON answer and the data in it, or nothing for plain words.
+ * `own` is for openform's own tools: some programs cut those answers short and
+ * leave no mark.
+ */
+export function readable(text: string, own = false): { before: string; data: object; cut: boolean } | undefined {
   const trimmed = text.trim();
   const start = /(?:^|\s)(?=\{\s*["}]|\[\s*[{["\]])/.exec(trimmed);
   if (!start) return undefined;
@@ -68,7 +73,18 @@ export function readable(text: string): { before: string; data: object; cut: boo
   const before = trimmed.slice(0, at).trim();
   const data = parsed(json);
   if (data) return { before, data, cut: false };
-  if (!CUT.test(json)) return undefined;
+  if (!own && !CUT.test(json)) return undefined;
   const rest = mended(json.replace(CUT, ""));
   return rest && { before, data: rest, cut: true };
 }
+
+// A Windows path, where a backslash before an n starts a folder or a file.
+// A dot at the end of a sentence is not the start of `.\`.
+const PATH = /((?:\b[A-Za-z]:|(?<![^\s"'`(])\.{1,2}|\\)\\[^\s"'`]*)/;
+
+/** Line breaks that arrived written out, as `\n`, made into line breaks. Paths are left alone. */
+export const unescaped = (text: string): string =>
+  text
+    .split(PATH)
+    .map((piece, at) => (at % 2 ? piece : piece.replaceAll("\\n", "\n")))
+    .join("");

@@ -1,0 +1,70 @@
+{
+  "tagline": "A small arm that lifts while you hold a button",
+  "summary": "A desk arm on a base. An Arduino Uno turns it up with one servo and lights a red lamp.",
+  "concepts": [
+    {
+      "name": "Boxed base",
+      "idea": "The board hides in a closed base and the arm turns on a short tower.",
+      "sketch": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 260\" fill=\"none\" stroke=\"#222\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"170\" cy=\"214\" rx=\"128\" ry=\"26\" fill=\"#d8d6d1\" stroke=\"none\"/><path d=\"M70 168 170 138 264 164 162 198Z\" fill=\"#f4f3ef\"/><path d=\"M70 168v28l92 32v-30Z\" fill=\"#dcdad5\"/><path d=\"M162 198v30l102-36v-28Z\" fill=\"#c9c7c2\"/><path d=\"M128 112l30-9 26 8-30 10Z\" fill=\"#f4f3ef\"/><path d=\"M128 112v52l26 9v-52Z\" fill=\"#dcdad5\"/><path d=\"M154 121v52l30-10v-52Z\" fill=\"#c9c7c2\"/><path d=\"M168 112 318 44l12 14-148 72Z\" fill=\"#f4f3ef\"/><path d=\"M182 130l148-72v10l-146 72Z\" fill=\"#c9c7c2\"/><circle cx=\"173\" cy=\"121\" r=\"11\" fill=\"#f4f3ef\"/><circle cx=\"173\" cy=\"121\" r=\"3\"/><circle cx=\"324\" cy=\"55\" r=\"8\" fill=\"#fff\"/><path d=\"M340 40l10-8M344 56l13-1M326 36l2-12\" stroke-width=\"1.5\"/><ellipse cx=\"220\" cy=\"166\" rx=\"12\" ry=\"6\" fill=\"#dcdad5\"/><path d=\"M212 162v-5c0-7 16-7 16 0v5\" fill=\"#f4f3ef\"/><path d=\"M300 128c22-16 34-36 38-52\" stroke-dasharray=\"4 6\" stroke-width=\"1.5\"/><path d=\"M330 84l9-10 4 14\" stroke-width=\"1.5\"/></svg>"
+    },
+    {
+      "name": "Puck",
+      "idea": "A round, heavy base with one curved arm. Softer on a desk.",
+      "sketch": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 260\" fill=\"none\" stroke=\"#222\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"176\" cy=\"212\" rx=\"108\" ry=\"24\" fill=\"#d8d6d1\" stroke=\"none\"/><ellipse cx=\"170\" cy=\"170\" rx=\"92\" ry=\"34\" fill=\"#f4f3ef\"/><path d=\"M78 170v26c0 46 184 46 184 0v-26c0 46-184 46-184 0Z\" fill=\"#d5d3ce\"/><path d=\"M146 162v-42c0-20 48-20 48 0v42c-6 10-42 10-48 0Z\" fill=\"#e6e4df\"/><ellipse cx=\"170\" cy=\"112\" rx=\"20\" ry=\"9\" fill=\"#f4f3ef\"/><path d=\"M176 118c40-52 92-72 150-62 12 2 12 18-1 18-50-3-88 14-122 58-10 12-34-2-27-14Z\" fill=\"#f4f3ef\"/><circle cx=\"188\" cy=\"128\" r=\"6\"/><circle cx=\"324\" cy=\"65\" r=\"6\" fill=\"#fff\"/><ellipse cx=\"122\" cy=\"180\" rx=\"14\" ry=\"6\" fill=\"#c9c7c2\"/><path d=\"M342 52l10-6M346 68h12\" stroke-width=\"1.5\"/></svg>"
+    },
+    {
+      "name": "Open frame",
+      "idea": "Two struts and a lattice arm. Less plastic, and the wiring shows.",
+      "sketch": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 260\" fill=\"none\" stroke=\"#222\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"182\" cy=\"220\" rx=\"132\" ry=\"22\" fill=\"#d8d6d1\" stroke=\"none\"/><path d=\"M62 196 196 160l124 28-138 40Z\" fill=\"#e6e4df\"/><path d=\"M62 196v8l120 32v-8ZM182 228v8l138-40v-8Z\" fill=\"#c9c7c2\"/><path d=\"M112 190 150 86l14 4-32 104ZM176 196l-12-106 14-4 16 108Z\" fill=\"#f4f3ef\"/><path d=\"M122 164l66 2M134 132l46 4\"/><circle cx=\"163\" cy=\"88\" r=\"13\" fill=\"#dcdad5\"/><circle cx=\"163\" cy=\"88\" r=\"4\"/><path d=\"M170 78 330 62M174 96l156-22\" /><path d=\"M330 62v12M222 73l8 18M230 72l-8 19M274 68l8 16M282 67l-8 18\"/><circle cx=\"340\" cy=\"68\" r=\"10\" fill=\"#fff\"/><path d=\"M354 56l10-7M356 72h12\" stroke-width=\"1.5\"/><path d=\"M212 196l40-11 30 8-40 12Z\" fill=\"#f4f3ef\"/><ellipse cx=\"248\" cy=\"194\" rx=\"9\" ry=\"5\" fill=\"#c9c7c2\"/><path d=\"M150 90c-30 40-16 80 58 112\" stroke-width=\"1.5\" stroke-dasharray=\"2 5\"/></svg>"
+    }
+  ],
+  "areas": [
+    {
+      "name": "Base",
+      "what": "Holds the board and keeps the arm steady.",
+      "parts": [
+        "Base",
+        "Lid"
+      ],
+      "open": "How low may the lid be?"
+    },
+    {
+      "name": "Arm and joint",
+      "what": "One arm turned by a small servo.",
+      "parts": [
+        "Arm",
+        "Servo"
+      ],
+      "open": ""
+    },
+    {
+      "name": "Electronics",
+      "what": "An Uno with a button and a red light.",
+      "parts": [
+        "Uno",
+        "Push button",
+        "Red light",
+        "Resistor 220 Ω"
+      ],
+      "open": ""
+    },
+    {
+      "name": "Software",
+      "what": "Lifts the arm while the button is held.",
+      "parts": [],
+      "open": ""
+    }
+  ],
+  "constraints": [
+    "Stands on a desk",
+    "Powered over USB"
+  ],
+  "assumptions": [
+    "The servo, board and light figures are typical ones, not from datasheets"
+  ],
+  "questions": [
+    "How far up should the arm go?",
+    "Should the base be weighted or clamped?"
+  ],
+  "by": "openform, for this example"
+}

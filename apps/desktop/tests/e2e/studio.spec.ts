@@ -664,3 +664,25 @@ test("the printable parts are looked at alone, without the bought ones", async (
   expect((await sent(page, "write")).length).toBe(0);
   expect(problems).toEqual([]);
 });
+
+test("the printable parts and the sketch open in the programs that are there", async ({ page }) => {
+  const problems = await open(page, { example: true, extra: deskArm(), programs: ["bambu", "arduino"] });
+  await tab(page, "Model");
+  const other = page.getByRole("group", { name: "Open in another program" });
+  const said = page.locator("#panel-view3d p[role=status]").filter({ hasText: "Sent" });
+  await expect(other.getByRole("button", { name: "Open in Fusion" })).toHaveCount(0);
+
+  await other.getByRole("button", { name: "Open in Bambu Studio" }).click();
+  await expect(said).toHaveText("Sent to the program.", { timeout: 30_000 });
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/open-in.png` });
+  const [made] = await written(page);
+  expect(made?.files.map((f) => f.path)).toEqual([expect.stringMatching(/^exports\/printable\/.+\.3mf$/)]);
+  await other.getByRole("button", { name: "Open in Arduino IDE" }).click();
+  await expect.poll(async () => (await sent(page, "open_in")).length).toBe(2);
+  expect((await sent(page, "open_in")).map((c) => (c.args as { program: string }).program)).toEqual([
+    "bambu",
+    "arduino",
+  ]);
+  expect(problems).toEqual([]);
+});

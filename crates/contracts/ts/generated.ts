@@ -255,6 +255,19 @@ choices: Array<Decision>,
 for_run?: RunLimits, };
 
 /**
+ * One area of the product, such as its base or its electronics.
+ */
+export type Area = { name: string, what: string, 
+/**
+ * The names of the parts that make it up. How far it is, is worked out from these.
+ */
+parts: Array<string>, 
+/**
+ * What still has to be decided about it, or nothing.
+ */
+open: string, };
+
+/**
  * A result, such as a drawing, as it is now.
  *
  * Versions are only ever added, and the core refuses a change to an older one.
@@ -545,7 +558,12 @@ unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: Stre
 /**
  * The names of the keys that it may have, and never a key.
  */
-keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
+/**
+ * A session of this project that the new one goes on from, such as one with
+ * another program. What was said in it goes with the first request.
+ */
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -584,6 +602,15 @@ sources: Array<SourceChange>,
  * The tool of each, when that differs.
  */
 tools?: ToolChange, };
+
+/**
+ * One direction the product could take, with a rough sketch of it.
+ */
+export type Concept = { name: string, idea: string, 
+/**
+ * An SVG drawing, or nothing. It is only ever shown as a picture.
+ */
+sketch: string, };
 
 export type ConditionNow = { condition: PassCondition, 
 /**
@@ -792,6 +819,8 @@ export type CursorLeft = Record<symbol, never>;
 
 export type CursorPointed = { part_id: PartId, };
 
+export type CutAcross = "width" | "height" | "depth";
+
 export type Decision = "allow_once" | "allow_for_session" | "allow_for_run" | "refuse";
 
 /**
@@ -834,6 +863,33 @@ cannot_add?: string, };
 export type Direction = "along_grain" | "across_grain" | "along_layers" | "across_layers";
 
 export type Discipline = "lead" | "mechanical" | "electronics" | "firmware" | "software" | "brand" | "packaging" | "tester";
+
+/**
+ * What the product is meant to be, in parts that can be read one at a time.
+ * All of it is someone's proposal. What has been designed is in the other records,
+ * and nothing here says that anything was checked.
+ */
+export type Dossier = { 
+/**
+ * The product in a few words.
+ */
+tagline: string, summary: string, 
+/**
+ * Directions it could take.
+ */
+concepts: Array<Concept>, 
+/**
+ * What it is made of, in the large.
+ */
+areas: Array<Area>, constraints: Array<string>, 
+/**
+ * What was taken to be so without anyone saying it.
+ */
+assumptions: Array<string>, questions: Array<string>, 
+/**
+ * Who wrote it, in words to show.
+ */
+by: string, };
 
 export type Drawing = { part_id: PartId, shape: DrawingShape, text?: string, tone: Tone, };
 
@@ -1763,7 +1819,11 @@ export type Project = { manifest: Manifest,
 /**
  * Markdown.
  */
-brief: string, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
+brief: string, 
+/**
+ * The product written up to be read. Absent until someone has made it.
+ */
+dossier?: Dossier, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
 
 export type ProjectChanged = { by: ChangedBy, changes: Array<RecordChange>, 
 /**
@@ -1805,7 +1865,7 @@ export type ProjectPath = string;
  * Everything in a project that can change. The project's id, start date and
  * schema version are not here, so no command can alter them.
  */
-export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
+export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "dossier", "value": Dossier } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
 
 export type Property = "density" | "stiffness" | "tensile_strength" | "yield_strength" | "compressive_strength" | "bending_strength" | "stretch_at_break" | "poissons_ratio" | "friction" | "thermal_expansion" | "softening_temperature";
 
@@ -1889,7 +1949,7 @@ revision?: Revision, };
  */
 export type RecordField = "count" | "mass" | "pins" | "joined_pins" | "actuator" | "shared_limits" | "settings" | "surface" | "twin_model" | "part_id" | "place" | "held" | "parent" | "child" | "moves" | "driven_by" | "from" | "to" | "properties";
 
-export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
+export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "dossier" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
 
 export type Reply = { command_id: CommandId, } & ({ "result": "done", answer: Answer, } | { "result": "failed", error: CommandError, });
 
@@ -1920,7 +1980,12 @@ unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: Stre
 /**
  * The names of the keys that it may have, and never a key.
  */
-keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
+/**
+ * A session of this project that the new one goes on from, such as one with
+ * another program. What was said in it goes with the first request.
+ */
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -2081,7 +2146,12 @@ once_each: number, delivery_unknown: Array<string>, tax_on_top: boolean, tax_unk
  */
 export type SessionId = string;
 
-export type SessionReady = { provider: string, resumed: boolean, model?: string, };
+export type SessionReady = { provider: string, resumed: boolean, 
+/**
+ * The program began anew, and openform gives it what was said before with the
+ * next request.
+ */
+given_earlier?: boolean, model?: string, };
 
 /**
  * One change that openform did not take over as it was written.
@@ -2135,6 +2205,60 @@ name: string, pins: Array<PinId>,
  * For all of them together.
  */
 max_amps: Quantity, };
+
+/**
+ * One thing, or several at once. What is left out stays as it is.
+ */
+export type Show = { view?: ShowView, 
+/**
+ * Picks and lights one piece in the 3D model.
+ */
+piece?: InstanceId, 
+/**
+ * Frames the whole product again.
+ */
+fit?: boolean, 
+/**
+ * Turns the model, in degrees. Positive goes to the right.
+ */
+turn_degrees?: number, 
+/**
+ * Looks from higher, in degrees. Negative looks from lower.
+ */
+tip_degrees?: number, 
+/**
+ * Steps of zoom. Positive comes closer.
+ */
+zoom?: number, 
+/**
+ * How far the pieces are moved apart, 0 to 100. 0 puts them together.
+ */
+explode?: number, cut?: ShowCut, 
+/**
+ * Lights all that is joined to this wire in the circuit.
+ */
+wire?: WireId, material?: MaterialId, 
+/**
+ * The simulated run under the model.
+ */
+run?: ShowRun, };
+
+/**
+ * Cuts the picture open.
+ */
+export type ShowCut = { across: CutAcross, 
+/**
+ * How far along, 0 to 100.
+ */
+at: number, 
+/**
+ * Keeps the other side.
+ */
+other_side?: boolean, };
+
+export type ShowRun = "play" | "pause" | "reset";
+
+export type ShowView = "brief" | "model" | "materials" | "circuit" | "files" | "parts" | "buy" | "team";
 
 export type Side = { "side": "record", now: CurrentRecord, } | { "side": "text", text: string, } | { "side": "file", file: StoredFile, } | { "side": "gone" };
 
@@ -2343,7 +2467,11 @@ export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string,
 /**
  * Files it changed. Absent when the agent did not say.
  */
-files?: Array<FileChange>, interrupted: boolean, };
+files?: Array<FileChange>, interrupted: boolean, 
+/**
+ * What openform's tool `show` was asked to bring on screen, when it went well.
+ */
+show?: Show, };
 
 export type ToolKind = "command" | "edit" | "read" | "search" | "web" | "other";
 

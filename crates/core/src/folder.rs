@@ -26,6 +26,7 @@ use crate::error::{At, ProjectError};
 
 pub const MANIFEST: &str = "openform.json";
 pub const BRIEF: &str = "brief.md";
+pub const DOSSIER: &str = "dossier.json";
 /// openform's own corner of the folder: the lock, the journal and backups.
 pub const PRIVATE: &str = ".openform";
 /// The rule beside what results hold. Git on Windows would otherwise change line endings.
@@ -39,7 +40,7 @@ pub type Files = BTreeMap<String, Vec<u8>>;
 /// Whether openform may write this path. Every path read from a journal passes
 /// here first, because the folder may have come from anywhere.
 pub fn is_ours(path: &str) -> bool {
-    if path == MANIFEST || path == BRIEF {
+    if path == MANIFEST || path == BRIEF || path == DOSSIER {
         return true;
     }
     let Some((list, file)) = path.split_once('/') else {
@@ -163,7 +164,7 @@ pub fn read_within(root: &Path, most: u64) -> Result<(Files, Vec<Notice>), Proje
     let mut all = 0_u64;
     let mut files = Files::new();
     let mut notices = Vec::new();
-    let mut paths = vec![MANIFEST.to_owned(), BRIEF.to_owned()];
+    let mut paths = vec![MANIFEST.to_owned(), BRIEF.to_owned(), DOSSIER.to_owned()];
     for list in RECORD_FOLDERS {
         for name in names(root, list)? {
             let path = format!("{list}/{name}");
@@ -204,7 +205,7 @@ pub fn read_within(root: &Path, most: u64) -> Result<(Files, Vec<Notice>), Proje
         notices.push(notice);
     }
     for name in names(root, "")? {
-        for original in [MANIFEST, BRIEF] {
+        for original in [MANIFEST, BRIEF, DOSSIER] {
             let (stem, end) = original.split_once('.').unwrap_or((original, ""));
             let middle = name.strip_prefix(stem).and_then(|n| n.strip_suffix(end));
             if middle
@@ -294,6 +295,9 @@ pub fn encode(project: &Project) -> Result<Files, ProjectError> {
         (MANIFEST.into(), json(&project.manifest)?),
         (BRIEF.into(), project.brief.clone().into_bytes()),
     ]);
+    if let Some(dossier) = &project.dossier {
+        files.insert(DOSSIER.into(), json(dossier)?);
+    }
     for x in &project.parts {
         files.insert(format!("parts/{}.json", x.id), json(x)?);
     }
@@ -414,6 +418,7 @@ fn decode_with(files: &Files, complain: Complain) -> Result<Project, ProjectErro
     Ok(Project {
         manifest,
         brief,
+        dossier: read(files, DOSSIER, complain)?,
         parts: read_list(files, "parts/", |x: &Part| x.id.as_str(), complain)?,
         materials: read_list(files, "materials/", |x: &Material| x.id.as_str(), complain)?,
         requirements: read_list(
@@ -597,6 +602,7 @@ pub fn new_project(name: &str, now: jiff::Timestamp) -> Project {
             up: [0.0, 0.0, 1.0],
         },
         brief: String::new(),
+        dossier: None,
         parts: vec![],
         materials: vec![],
         requirements: vec![],

@@ -7,10 +7,12 @@ import { killAndRestart } from "../running.mjs";
 const panel = () => $("#panel-session");
 const asks = (who) => $(`//h2[starts-with(., "${who}")]`);
 const said = (text) => expect(panel()).toHaveText(expect.stringContaining(text));
-/** What the focus is on: a button by its words, a field by its id. */
+/** What the focus is on: a button or a tab by its words, a field by its id. */
 const focused = () =>
   browser.execute(() => {
     const el = document.activeElement;
+    // A tab has an id that says nothing.
+    if (el?.getAttribute("role") === "tab") return el.textContent?.trim() || "";
     return el?.id || el?.getAttribute("aria-label") || el?.textContent?.trim() || "";
   });
 
@@ -40,14 +42,25 @@ describe("by keyboard alone", () => {
 
   it("answers openform's question and the agent's, with Deny first", async () => {
     folder = await createProject("By keyboard");
-    await press("Start a session");
+    // The box gets the keyboard by itself.
+    await browser.waitUntil(async () => (await focused()) === "prompt", {
+      timeoutMsg: "The request did not take the focus.",
+    });
+    // Send is on once openform knows which programs there are.
+    await browser.keys("fake:approve".split(""));
+    await $('button[aria-label="Send message"]').waitForEnabled();
+    await browser.keys("Enter");
     await expect(asks("openform asks")).toExist();
-    await browser.waitUntil(async () => (await focused()) === "Deny", { timeoutMsg: "Deny did not take the focus." });
-    await press("Allow once");
+    // The box still has the keyboard, and a question does not take it from someone who types. Deny comes before Allow.
+    expect(await focused()).toBe("prompt");
+    await $("button=Allow once").waitForEnabled();
+    await tabTo("Deny");
+    await browser.keys("Tab");
+    expect(await focused()).toBe("Allow once");
+    await browser.keys("Enter");
     await expect(asks("openform asks")).not.toExist();
     await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
 
-    await send("fake:approve");
     await expect(asks("The agent asks")).toExist();
     await press("Deny");
     await said("Refused");
@@ -90,7 +103,12 @@ describe("by keyboard alone", () => {
     await $(settings).waitForExist();
     await tabTo("Settings");
     await browser.keys("Enter");
-    await expect($('//h3[.="Engines and storage"]')).toExist();
+    // The parts of the settings are one stop, and the arrow keys move among them.
+    await tabTo("AI connections");
+    await browser.keys("ArrowDown");
+    await browser.keys("ArrowDown");
+    await browser.keys("Enter");
+    await expect($('//h2[.="Engines and storage"]')).toExist();
     await press("Download File search (ripgrep)");
     await expect($("body")).toHaveText(expect.stringContaining("File search (ripgrep) was not downloaded."));
 

@@ -31,6 +31,15 @@ async function command(page: Page, name: string) {
 }
 
 async function accessible(page: Page) {
+  // While a button fades in, its colours are too weak for the check.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -50,6 +59,7 @@ test("the first screen does not load the panels or the map", async ({ page }) =>
 test("a project is created by keyboard, and the brief saves itself", async ({ page }) => {
   await start(page);
   await create(page);
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
   const brief = page.getByRole("textbox", { name: "What the product is, in your words" });
   await brief.fill("A flag that lifts");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -123,7 +133,8 @@ test("a read-only project says why, and cannot be typed in", async ({ page }) =>
   await create(page);
   await expect(page.getByText("Read only").first()).toBeVisible();
   await expect(page.getByText("parts.toml")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "What the product is, in your words" })).not.toBeEditable();
+  await expect(page.getByRole("textbox", { name: "What the product is, in your words" })).toHaveCount(0);
+  await expect(page.locator("#panel-brief").getByRole("button", { name: "Edit" })).toHaveCount(0);
   expect(await sent(page, "change_project")).toEqual([]);
 });
 
@@ -148,17 +159,21 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("the settings window passes the automated rules", async ({ page }) => {
+test("the settings page passes the automated rules", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await accessible(page);
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+  for (const part of ["AI connections", "Appearance", "About"]) {
+    await page.getByRole("tab", { name: part }).click();
+    await accessible(page);
+  }
 });
 
 test("the licence texts of what openform ships can be read in settings", async ({ page }) => {
   await start(page);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await page.getByRole("tab", { name: "About" }).press("Enter");
   await page.getByRole("button", { name: "Licences" }).press("Enter");
   const texts = page.getByRole("dialog", { name: "Licences" }).locator("pre");
   await expect(texts).toContainText(/react \d+\.\d+\.\d+ \(MIT\)/);
@@ -180,18 +195,20 @@ test("a narrow panel gets the list of agents, and the map is one press away", as
   await expect(page.locator(".react-flow")).toBeVisible();
 });
 
-test("a requirement is added by keyboard", async ({ page }) => {
-  await start(page);
+test("the brief is read as a page, and Edit opens the words", async ({ page }) => {
+  await start(page, { example: true });
   await create(page);
-  await command(page, "Show Requirements");
-  await page.getByLabel("New requirement").fill("Folds flat");
-  await page.getByLabel("New requirement").press("Enter");
-  await expect(page.getByLabel("New requirement")).toHaveValue("");
-  const [change] = await sent(page, "change_project");
-  expect((change?.args as { edits: { record: unknown }[] } | undefined)?.edits[0]?.record).toMatchObject({
-    record: "requirement",
-    value: { text: "Folds flat", priority: "must" },
-  });
+  const brief = page.locator("#panel-brief");
+  await expect(brief.getByRole("heading", { name: "What it must do" })).toBeVisible();
+  await expect(brief.locator("em")).toHaveText("moves");
+  await expect(brief.getByRole("textbox")).toHaveCount(0);
+  await expect(brief.getByLabel("New requirement")).toHaveCount(0);
+  await accessible(page);
+  await brief.getByRole("button", { name: "Edit" }).press("Enter");
+  await expect(brief.getByRole("textbox", { name: "What the product is, in your words" })).toHaveValue(/\*moves\*/);
+  await expect(brief.getByLabel("New requirement")).toBeVisible();
+  await brief.getByRole("button", { name: "Done" }).press("Enter");
+  await expect(brief.getByRole("textbox")).toHaveCount(0);
 });
 
 test("settings opened from the palette keeps focus, so Enter does nothing behind it", async ({ page }) => {
@@ -201,9 +218,10 @@ test("settings opened from the palette keeps focus, so Enter does nothing behind
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Settings");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings.getByRole("button", { name: "Back to app" })).toBeFocused();
   await page.waitForTimeout(600);
-  expect(await page.evaluate(() => document.activeElement?.closest("[role=dialog]") !== null)).toBe(true);
+  await expect(settings.getByRole("button", { name: "Back to app" })).toBeFocused();
   expect(await sent(page, "close_project")).toEqual([]);
 });
 
@@ -242,6 +260,7 @@ test("in a very small window the panels keep their room and settings can be reac
   const panel = await page.locator("#panel-brief").boundingBox();
   expect(panel?.height ?? 0).toBeGreaterThan(60);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await page.getByRole("tab", { name: "Appearance" }).press("Enter");
   const reset = page.getByRole("button", { name: "Reset the layout" });
   await reset.focus();
   await expect(reset).toBeInViewport();
@@ -258,7 +277,7 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   const at = (await divider.boundingBox()) as { x: number; y: number; width: number; height: number };
   await page.getByRole("button", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   // Down the whole of the divider, what is on top is the window over it, never the divider.
   const over = await page.evaluate(
     ({ x, top, height }) =>
@@ -284,8 +303,8 @@ test("the chat stands beside the views of the product, and its width is remember
   ]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
-  await expect(chat).toContainText("cannot run an agent yet");
-  await expect(chat.getByRole("textbox", { name: "Request" })).toBeDisabled();
+  await expect(chat).toContainText("Agents do not run in this version.");
+  await expect(chat.getByRole("textbox")).toHaveCount(0);
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   await divider.press("ArrowRight");
   await expect(divider).toHaveAttribute("aria-valuenow", "32");
@@ -337,6 +356,13 @@ test("the example goes where the user says when no folder for projects is known"
   await page.getByRole("button", { name: "Open an example" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
+});
+
+test("a quick press on the example waits for the folder for projects, and asks for none", async ({ page }) => {
+  await start(page, { example: true, noPlace: "late" });
+  await page.getByRole("button", { name: "Open an example" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/home/me/openform" }]);
 });
 
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {
@@ -466,6 +492,7 @@ test("a narrow window has the chat after the product, and a reset gives the chat
   await width.press("ArrowRight");
   await expect(width).toHaveAttribute("aria-valuenow", "32");
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByRole("button", { name: "Reset the layout" }).click();
   await page.keyboard.press("Escape");
   await expect(width).toHaveAttribute("aria-valuenow", "30");

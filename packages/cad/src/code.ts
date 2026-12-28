@@ -9,6 +9,7 @@ import { INSIDE } from "./code-inside.ts";
 import type { Engine } from "./engine.ts";
 import { inspect, openStep } from "./open-step.ts";
 import { Refused } from "./refused.ts";
+import { steady } from "./steady.ts";
 import type { Built, Jobs, Size } from "./wire.ts";
 
 /*
@@ -441,7 +442,7 @@ async function exportStep({ cad }: Engine, shapes: Shaped[], date: string): Prom
   return new TextEncoder().encode(
     tidy(
       withoutColour(
-        file,
+        steady(file),
         shapes.map((s) => s.colour === undefined),
       ),
       date,

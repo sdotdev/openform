@@ -3,6 +3,7 @@
 
 mod agents;
 mod aside;
+pub mod asks;
 mod browse;
 mod buying;
 pub mod copies;
@@ -23,6 +24,7 @@ pub mod look;
 pub mod mass;
 mod offers;
 mod older;
+pub mod open_in;
 mod owner;
 mod preview;
 mod recorder;
@@ -35,6 +37,7 @@ mod upgrade;
 mod watch;
 
 pub use agents::{Computer, Heard, Opening, Seat};
+pub use asks::Next;
 pub use crews::Crews;
 pub use error::ProjectError;
 pub use handler::Core;
