@@ -87,8 +87,8 @@ export function BriefPanel() {
         {requirements.map((r) => (
           <li key={r.id} className="flex gap-4 py-1.5">
             <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-            <div className="min-w-0 flex-1 space-y-1 break-words">
-              <p>{r.text}</p>
+            <div className="min-w-0 flex-1 break-words">
+              {r.text}
               <LineLinks line={r.text} />
             </div>
             <AskAbout subject={{ record: "requirement", id: r.id }} />

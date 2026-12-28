@@ -29,7 +29,9 @@ export function Breakdown({ areas }: { areas: Area[] }) {
                     {what}
                   </p>
                 ))}
-                <PartLinks names={area.parts} />
+                <div className="-ml-2">
+                  <PartLinks names={area.parts} />
+                </div>
               </div>
             </details>
           </li>

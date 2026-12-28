@@ -31,7 +31,7 @@ function Row({ parts, also = [] }: { parts: PartLink[]; also?: DossierPlace[] })
   const [, pick] = usePicked(useTwinStore());
   if (!views || (!parts.length && !also.length)) return null;
   return (
-    <span className="flex flex-wrap gap-1.5">
+    <span className="ml-2 inline-flex flex-wrap gap-1.5 align-middle">
       {parts.map(({ name, piece }) => (
         <Button
           key={name}
