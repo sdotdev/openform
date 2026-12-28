@@ -383,7 +383,22 @@ impl Codex {
         });
     }
 
+    /// Whether Codex keeps nothing of the session to go on with. It writes a session
+    /// down at its first turn, so that is so for one that nobody has used. The words are
+    /// those of 0.167.0 and 0.180.0, and any other refusal stays one.
+    fn has_nothing(&self, error: &Json) -> bool {
+        self.open.resume.as_ref().is_some_and(|thread| {
+            error["code"] == -32600
+                && error["message"] == format!("no rollout found for thread id {thread}")
+        })
+    }
+
     fn refused(&mut self, to: Pending, error: &Json) {
+        if matches!(to, Pending::Open) && self.has_nothing(error) {
+            // With the same limits, model and payer as before.
+            self.open.resume = None;
+            return self.open();
+        }
         let found = problem(error);
         match to {
             Pending::Initialize | Pending::Open => self.turn.push(Output::Unusable(found)),

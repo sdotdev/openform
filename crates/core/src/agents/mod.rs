@@ -98,8 +98,28 @@ struct Live {
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
+    /// What `resume` needs, with the program's name for the session as it was saved last.
+    kept: Mutex<Kept>,
     /// Waits for the session to open.
     watch: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Live {
+    /// Saves the program's name for the session, when it has another one now.
+    fn save_name(&self, note: &Path) -> Result<(), CommandError> {
+        let mut kept = hold(&self.kept);
+        let name = self.connection.name();
+        if name.is_none() || name == kept.name {
+            return Ok(());
+        }
+        let now = Kept {
+            name,
+            ..kept.clone()
+        };
+        save(note, &now)?;
+        *kept = now;
+        Ok(())
+    }
 }
 
 /// One agent of a crew, and where it works.
@@ -511,6 +531,7 @@ impl Agents {
             apart,
             connection,
             closing: AtomicBool::new(false),
+            kept: Mutex::new(kept),
             watch: Mutex::default(),
         });
         live.insert(session.clone(), agent.clone());
@@ -521,15 +542,12 @@ impl Agents {
             .name("session".into())
             .spawn(move || {
                 let told = match watched.connection.session() {
-                    Ok(name) => {
-                        let name = Some(name.to_owned());
-                        save(&note, &Kept { name, ..kept }).err().map(|why| {
-                            format!(
-                                "openform cannot go on with this session after a restart. {}",
-                                why.message
-                            )
-                        })
-                    }
+                    Ok(_) => watched.save_name(&note).err().map(|why| {
+                        format!(
+                            "openform cannot go on with this session after a restart. {}",
+                            why.message
+                        )
+                    }),
                     Err(_) if watched.closing.load(Ordering::Acquire) => None,
                     // Whoever asked for the start had their reply long ago.
                     Err(why) => Some(format!("{} {}", why.message, why.next_step)),
@@ -836,6 +854,9 @@ impl Agents {
                 "If openform asks whether it may start, answer that first. Then send your request again.",
             ));
         }
+        // After a Stop it can have begun anew. What it is asked now is kept under that
+        // name alone.
+        live.save_name(&self.note(session))?;
         live.connection.prompt(text, asked_by)
     }
 

@@ -74,10 +74,7 @@ describe("by keyboard alone", () => {
     await said("Cut off: openform ended while the agent was working.");
 
     await send("Note it down. fake:edit");
-    await press("Resume this session");
     await press("Allow once");
-    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
-    await send("");
     await expect(asks("The agent asks")).toExist();
     await press("Allow once");
     await said("Done.");

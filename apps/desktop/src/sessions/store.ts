@@ -47,6 +47,8 @@ export interface Turn {
   items: Item[];
   /** Undefined while it runs. */
   ended: TurnEnded | undefined;
+  /** The program had nothing kept of the session after this, and began it anew. */
+  forgotten?: boolean;
 }
 
 export interface AgentSession {
@@ -89,6 +91,10 @@ export interface SessionsState {
   stopping: ReadonlySet<SessionId>;
   /** Sessions whose agent program has yet to open them. */
   starting: ReadonlySet<SessionId>;
+  /** Sessions that opened since this screen reads along. The others may have ended. */
+  open: ReadonlySet<SessionId>;
+  /** Sessions whose text the user sent, and that have yet to open for it. */
+  waiting: ReadonlySet<SessionId>;
   /** A session is being started, resumed or given a request. */
   busy: boolean;
   /** Why the last command or reading failed. */
@@ -112,6 +118,8 @@ const empty: SessionsState = {
   answering: new Set(),
   stopping: new Set(),
   starting: new Set(),
+  open: new Set(),
+  waiting: new Set(),
   busy: false,
   problem: undefined,
 };
@@ -128,6 +136,8 @@ export class SessionStore {
   #changed = false;
   /** A `read_events` is on its way. Its reply tells what is still missing. */
   #reading = false;
+  /** What happened before this screen was there has been read. */
+  #loaded = false;
   readonly #stop: () => void;
 
   constructor(
@@ -137,7 +147,12 @@ export class SessionStore {
   ) {
     this.#reader = new StreamReader({ stream: "project", project_id: projectId });
     this.#stop = batches((batch) => this.take(batch));
-    void this.#read(0);
+    void this.#read(0).then(() => {
+      this.#loaded = true;
+      // The newest, and it stays while others come.
+      const chosen = this.#state.chosen ?? this.#state.sessions.at(-1)?.id;
+      if (chosen && !this.#closed) this.#set({ chosen });
+    });
   }
 
   getState = () => this.#state;
@@ -215,7 +230,9 @@ export class SessionStore {
     if (id) this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
   }
 
-  async start(provider: string) {
+  /** What was typed and not sent goes along. `first` is for a project where nothing was asked yet. */
+  async start(provider: string, first = "") {
+    const from = this.current()?.id;
     const answer = await this.#command({
       command: "start_session",
       args: { project_id: this.projectId, provider },
@@ -224,18 +241,67 @@ export class SessionStore {
     const id = answer.value;
     this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
     this.#begun(id, 0);
+    const { drafts, sessions } = this.#state;
+    const typed = from && from !== id ? (drafts[from] ?? "") : "";
+    const text = drafts[id] || typed || (sessions.some((s) => s.turns.length) ? "" : first);
+    this.#set({ drafts: { ...drafts, ...(typed && from && { [from]: "" }), [id]: text } });
+    if (from) this.#waits(from, false);
   }
 
+  /** Sends the text of the session on screen. One that is not open is opened for it first. */
   async prompt() {
     const id = this.current()?.id;
-    const text = id && this.#state.drafts[id];
-    if (!id || this.#state.busy || !text?.trim()) return;
-    const answer = await this.#command({
-      command: "prompt",
-      args: { project_id: this.projectId, session_id: id, text },
-    });
-    // Text typed while it was being sent stays.
-    if (answer && this.#state.drafts[id] === text) this.#set({ drafts: { ...this.#state.drafts, [id]: "" } });
+    if (!id || this.#state.busy || !this.#state.drafts[id]?.trim()) return;
+    if (this.#state.starting.has(id)) this.#waits(id, true);
+    else await this.#deliver(id);
+  }
+
+  async #deliver(id: SessionId, again = false): Promise<void> {
+    this.#waits(id, false);
+    const text = this.#state.drafts[id];
+    if (!text?.trim()) return;
+    const args = { project_id: this.projectId, session_id: id };
+    this.#set({ busy: true, problem: undefined });
+    const sent = await this.#send({ command: "prompt", args: { ...args, text } });
+    if (sent.result !== "failed") {
+      // Text typed while it was being sent stays.
+      const { drafts } = this.#state;
+      this.#set({ busy: false, ...(drafts[id] === text && { drafts: { ...drafts, [id]: "" } }) });
+      return;
+    }
+    // The core says this of a session that has ended, and only then.
+    if (sent.error.code !== "not_found" || again) return this.#set({ busy: false, problem: sent.error });
+    const openings = this.#openings(id);
+    this.#opens(id, false);
+    this.#waits(id, true);
+    const opening = await this.#send({ command: "resume_session", args });
+    this.#set({ busy: false });
+    if (opening.result === "failed") {
+      this.#waits(id, false);
+      return this.#set({ problem: opening.error });
+    }
+    this.#begun(id, openings);
+    // It opened before the command was answered.
+    if (this.#state.waiting.has(id) && this.#state.open.has(id)) await this.#deliver(id, true);
+  }
+
+  #openings(id: SessionId) {
+    return this.#state.sessions.find((s) => s.id === id)?.openings ?? 0;
+  }
+
+  #waits(id: SessionId, now: boolean) {
+    if (this.#state.waiting.has(id) === now) return;
+    const waiting = new Set(this.#state.waiting);
+    if (now) waiting.add(id);
+    else waiting.delete(id);
+    this.#set({ waiting });
+  }
+
+  #opens(id: SessionId, now: boolean) {
+    const open = new Set(this.#state.open);
+    if (now) open.add(id);
+    else open.delete(id);
+    this.#set({ open });
   }
 
   async resume() {
@@ -251,7 +317,7 @@ export class SessionStore {
 
   /** Its opening may have been told before the command was answered. */
   #begun(id: SessionId, openings: number) {
-    if (this.#state.sessions.find((s) => s.id === id)?.openings !== openings) return;
+    if (this.#openings(id) !== openings) return;
     this.#starts(id, true);
   }
 
@@ -365,10 +431,14 @@ export class SessionStore {
             provider: e.payload.provider,
             model: e.payload.model,
             trouble: undefined,
+            turns: e.payload.resumed
+              ? s.turns
+              : s.turns.map((t, at) => (at === s.turns.length - 1 ? { ...t, forgotten: true } : t)),
           })),
-          chosen: this.#state.chosen ?? sid,
         });
         this.#opened(sid);
+        if (this.#loaded) this.#opens(sid, true);
+        if (this.#state.waiting.has(sid) && !this.#state.busy) void this.#deliver(sid, true);
         return;
       case "turn.started":
         if (!sid || !tid) return;
@@ -460,7 +530,10 @@ export class SessionStore {
         if (!sid) return;
         this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: e.payload.problem.message })) });
         // The program goes on trying, so the session may still open.
-        if (!e.payload.retrying) this.#opened(sid);
+        if (e.payload.retrying) return;
+        this.#opened(sid);
+        // What was typed stays in the box.
+        this.#waits(sid, false);
         return;
       case "connection.closed": {
         const { provider, problem } = e.payload;
