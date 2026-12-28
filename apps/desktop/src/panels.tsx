@@ -48,6 +48,17 @@ function WiringPanel() {
   );
 }
 
+// The picture brings the 3D view, so it loads when first shown.
+const Steps = preloadable(async () => (await import("./features/build-guide/BuildGuide")).BuildGuide);
+
+function GuidePanel() {
+  return (
+    <Panel id="guide" title="Guide">
+      <Steps fallback={<Empty>Loading the steps…</Empty>} />
+    </Panel>
+  );
+}
+
 const Brand = preloadable(async () => (await import("./brand/Brand")).Brand);
 
 function BrandPanel() {
@@ -151,6 +162,7 @@ export const PANELS = [
   { id: "files", title: "Code and files", view: FilesPanel },
   { id: "parts", title: "Parts", view: PartsPanel },
   { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "guide", title: "Guide", view: GuidePanel },
   { id: "brand", title: "Brand", view: BrandPanel },
   { id: "agents", title: "Team", view: TeamPanel },
 ] as const;
