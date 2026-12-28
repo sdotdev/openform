@@ -143,12 +143,13 @@ test("without wires, every pin is there to add the first one", async ({ page }) 
   await expect(page.locator("[data-wire]")).toHaveCount(1);
 });
 
-test("without parts, it leads to the brief", async ({ page }) => {
+test("without parts, it leads to the known parts", async ({ page }) => {
   await open(page, { example: true, empty: true });
   await expect(panel(page)).toContainText("No wires yet.");
   await accessible(page);
-  await panel(page).getByRole("button", { name: "Go to the Brief" }).click();
-  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+  await panel(page).getByRole("button", { name: "Add a known part" }).click();
+  await expect(page.getByRole("tab", { name: "Parts" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#add-known-part")).toHaveAttribute("aria-expanded", "true");
 });
 
 test("in a narrow window the drawing scrolls to the problem", async ({ page }) => {
