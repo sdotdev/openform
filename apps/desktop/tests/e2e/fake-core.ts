@@ -205,6 +205,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
+      const firstRead = new Map<string, string>();
       const first = many && structuredClone(opened);
       const all = new Map([[opened.project.manifest.id, { opened, revision }]]);
       /** The project that a request is about is the one that is answered for. */
@@ -285,6 +286,13 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
         const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
+        /** Its name while it is as it was first read, and another one once it is not. */
+        const revisionOf = (record: string, value: { id: string }) => {
+          const [name, now] = [`${record}-${value.id}`, JSON.stringify(value)];
+          const first = firstRead.get(name) ?? now;
+          firstRead.set(name, first);
+          return now === first ? name : `${name}-${now}`;
+        };
         const project = () => {
           if (unplaced)
             for (const piece of opened.project.instances) piece.place = { state: "unknown", reason: "Not placed yet." };
@@ -299,7 +307,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   revision: `q-${r.text}`,
                 })),
                 ...Object.entries(lists).flatMap(([record, list]) =>
-                  opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
+                  opened.project[list].map((value) => ({
+                    target: { record, id: value.id },
+                    revision: revisionOf(record, value),
+                  })),
                 ),
               ],
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
@@ -318,10 +329,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           const { target, fields } = source;
           if (!("id" in target)) return target.record;
-          if (!fields.length) return `${target.record}-${target.id}`;
           const list = lists[target.record];
           // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
           const now = (list ? (opened.project[list] as any[]) : []).find((r) => r.id === target.id);
+          if (!fields.length) return now ? revisionOf(target.record, now) : `${target.record}-${target.id}`;
           return JSON.stringify(fields.map((field) => now?.[field]));
         };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });

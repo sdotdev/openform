@@ -26,6 +26,7 @@ import {
   without,
 } from "./apply";
 import type { Design, Questions } from "./blocks";
+import { Changed } from "./Changed";
 import { ShowTab } from "./context";
 
 export function Speaker({ children }: { children: ReactNode }) {
@@ -465,22 +466,13 @@ export function Plan({
             </Button>
           </div>
           {changed && (
-            <div role="alert" className="grid gap-2 text-status-warn">
-              <p>You changed some of this since it was added. Taking it out deletes those changes:</p>
-              <ul className="list-disc pl-5 wrap-anywhere">
-                {changed.map((what) => (
-                  <li key={what}>{what}</li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setChanged(undefined)}>
-                  Keep it
-                </Button>
-                <Button variant="destructive" onClick={() => void undo(true)}>
-                  Take it out anyway
-                </Button>
-              </div>
-            </div>
+            <Changed
+              why="You changed some of this since it was added. Taking it out deletes those changes:"
+              what={changed}
+              anyway="Take it out anyway"
+              keep={() => setChanged(undefined)}
+              go={() => void undo(true)}
+            />
           )}
           {added.failed && (
             <div role="alert" className="text-status-warn">

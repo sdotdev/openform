@@ -89,6 +89,50 @@ test("the wiring is a script to go on from, and only a press changes the project
   expect(problems).toEqual([]);
 });
 
+test("Undo asks before it deletes what was changed since", async ({ page }) => {
+  const problems = await open(page);
+  await page.getByRole("button", { name: "Use a script" }).click();
+  await code(page).fill(
+    'from skidl import *\nuno = Part("project", "Uno")\nr = Part("Device", "R", value="330", ref="R2")\nd = Part("Device", "LED", ref="D2")\nuno["13"] += r[1]\nr[2] += d["A"]',
+  );
+  await readIt(page);
+  await found(page).getByRole("button", { name: "Add to my project" }).click(SLOW);
+  await expect(wires(page)).toHaveCount(example.wires.length + 2);
+  const colour = async (net: RegExp, wire: string, to: string) => {
+    await page.getByRole("region", { name: "What is joined" }).getByRole("button", { name: net }).click();
+    await page.getByRole("listitem", { name: wire }).getByLabel("Colour").selectOption(to);
+  };
+  await colour(/R2 1/, "Uno 13 to R2 1", "White");
+  await expect(page.getByRole("listitem", { name: "Uno 13 to R2 1" }).getByLabel("Colour")).toHaveValue("white");
+
+  const undo = form(page).getByRole("button", { name: "Undo", exact: true });
+  const asks = form(page).getByRole("alert");
+  const changes = (await sent(page, "change_project")).length;
+  await undo.click();
+  await expect(asks).toContainText("Undo deletes those changes:");
+  await expect(asks.getByRole("listitem")).toHaveText(["the wire from Uno 13 to R2 1"]);
+  await shot(page, "circuit-undo");
+  await accessible(page);
+  await asks.getByRole("button", { name: "Keep it" }).press("Enter");
+  await expect(asks).toHaveCount(0);
+  expect((await sent(page, "change_project")).length).toBe(changes);
+  await expect(wires(page)).toHaveCount(example.wires.length + 2);
+
+  // A yes is for what was on screen. What is changed after the question is asked about as well.
+  await undo.click();
+  await expect(asks.getByRole("listitem")).toHaveCount(1);
+  await colour(/D2 A/, "R2 2 to D2 A", "Black");
+  await expect(page.getByRole("listitem", { name: "R2 2 to D2 A" }).getByLabel("Colour")).toHaveValue("black");
+  await asks.getByRole("button", { name: "Undo anyway" }).click();
+  await expect(asks.getByRole("listitem")).toHaveText(["the wire from Uno 13 to R2 1", "the wire from R2 2 to D2 A"]);
+  expect((await sent(page, "change_project")).length).toBe(changes + 1);
+  await asks.getByRole("button", { name: "Undo anyway" }).click();
+  await expect(wires(page)).toHaveCount(example.wires.length);
+  await expect(asks).toHaveCount(0);
+  await expect(undo).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
 test("a mistake has its line, and an endless script can be stopped", async ({ page }) => {
   const problems = await open(page);
   await page.getByRole("button", { name: "Use a script" }).click();
