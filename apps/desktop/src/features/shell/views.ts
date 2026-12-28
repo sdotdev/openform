@@ -4,7 +4,7 @@ import { createContext } from "react";
 import { keep, read, TAB } from "../../own";
 
 /** A view has its own section, `panel-<id>`. */
-export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "agents";
+export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "brand" | "agents";
 
 /** The tabs over the views, and the views under each. A project starts with words. */
 export const GROUPS = [
@@ -13,6 +13,7 @@ export const GROUPS = [
   { id: "circuit", title: "Circuit", views: ["wiring"] },
   { id: "code", title: "Code and files", views: ["files"] },
   { id: "build", title: "Build", views: ["parts", "buy"] },
+  { id: "brand", title: "Brand", views: ["brand"] },
   { id: "team", title: "Team", views: ["agents"] },
 ] as const satisfies readonly { id: string; title: string; views: readonly ViewId[] }[];
 

@@ -1,13 +1,13 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, CodeXml, FileText, Package } from "lucide-react";
+import { Box, CircuitBoard, CodeXml, FileText, Package, Tag } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
-const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package };
+const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, brand: Tag };
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
 const DRAWN = new Set<ViewId>(["brief", "view3d"]);
 const PILL =

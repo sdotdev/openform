@@ -934,6 +934,18 @@ impl Core {
                     .save_buying(&list, based_on.as_ref(), today())
                     .map(|buying| Answer::Buying(Box::new(buying)))
             }),
+            Command::ReadBrand { project_id } => {
+                self.with(&project_id, |store| store.read_brand().map(Answer::Brand))
+            }
+            Command::SaveBrand {
+                project_id,
+                file,
+                based_on,
+            } => self.with(&project_id, |store| {
+                store
+                    .save_brand(&file, based_on.as_ref())
+                    .map(Answer::Brand)
+            }),
             Command::ReadShapes { project_id } => {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }

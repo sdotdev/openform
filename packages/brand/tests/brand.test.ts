@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { type Brand, boxProblem, boxSvg, brandProblem, insideFor, labelSvg, markSvg, tuckBox } from "../src/index.ts";
+import {
+  type Brand,
+  boxPictureSvg,
+  boxProblem,
+  boxSvg,
+  brandProblem,
+  insideFor,
+  labelSvg,
+  markSvg,
+  tuckBox,
+} from "../src/index.ts";
 
 const brand: Brand = {
   name: "Desk arm",
@@ -117,5 +127,13 @@ describe("what a person typed", () => {
     expect(brandProblem({ ...brand, paper: '#000000" onload="x' })).toBeDefined();
     expect(brandProblem({ ...brand, name: " " })).toBeDefined();
     expect(brandProblem({ ...brand, letters: "ABCD" })).toBeDefined();
+  });
+});
+
+describe("the picture of the box", () => {
+  it("has the three sides that are seen, and the name", () => {
+    const svg = boxPictureSvg({ length: 100, width: 80, height: 60 }, brand);
+    expect(svg).toContain('viewBox="0 0 136 84"');
+    expect(svg).toContain("Desk arm");
   });
 });

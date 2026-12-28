@@ -30,6 +30,7 @@ use crate::older;
 use crate::rules;
 use crate::upgrade;
 
+mod brand;
 mod buying;
 mod outside;
 mod results;

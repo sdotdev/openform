@@ -35,6 +35,9 @@ importers:
       '@fontsource/ibm-plex-mono':
         specifier: 6.0.1
         version: 6.0.1
+      '@openform/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@openform/cad':
         specifier: workspace:*
         version: link:../../packages/cad
