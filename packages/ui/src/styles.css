@@ -133,8 +133,8 @@ progress::-moz-progress-bar {
 /* A drawing sheet: blue ground, a fine grid with a stronger line every fifth, and pale ink. */
 .blueprint {
   --blueprint-ink: color-mix(in oklab, var(--primary-ink) 30%, var(--foreground));
-  --fine: color-mix(in oklab, var(--primary-ink) 9%, transparent);
-  --bold: color-mix(in oklab, var(--primary-ink) 20%, transparent);
+  --fine: color-mix(in oklab, var(--primary-ink) 7%, transparent);
+  --bold: color-mix(in oklab, var(--primary-ink) 13%, transparent);
   color: var(--blueprint-ink);
   background-color: color-mix(in oklab, var(--primary) 9%, var(--card));
   background-image:
