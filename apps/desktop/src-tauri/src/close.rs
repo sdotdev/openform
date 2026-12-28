@@ -24,6 +24,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
     };
+    // Only openform's own window has text to save. Any other just closes: its
+    // page could not answer, having no commands.
+    if window.label() != "main" {
+        return;
+    }
     let closing = window.state::<Closing>();
     // Before the page listens there is nothing typed to lose.
     if !closing.page_listens.load(SeqCst) {

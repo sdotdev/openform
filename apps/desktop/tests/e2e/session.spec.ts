@@ -488,3 +488,22 @@ for (const { width, height } of [
     await expect(question.getByRole("heading", { level: 2 })).toBeInViewport();
     await accessible(page);
   });
+
+test("coming back to the chat brings the first question into view, with Deny focused", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const long = { command: "run it\n".repeat(60), reason: "To start again. ".repeat(40), raw: {} };
+  await events(
+    page,
+    ["a1", "a2", "a3"].map((id) => {
+      const [kind, payload] = approval(id, `Question ${id}`);
+      return [kind, { ...payload, details: long }];
+    }),
+  );
+  const questions = page.getByRole("region", { name: /The agent asks/ });
+  await questions.last().scrollIntoViewIfNeeded();
+  await expect(questions.first().getByRole("heading", { level: 2 })).not.toBeInViewport();
+  await page.locator("#panel-session").focus();
+  await expect(questions.first().getByRole("button", { name: "Deny" })).toBeFocused();
+  await expect(questions.first().getByRole("heading", { level: 2 })).toBeInViewport();
+});
