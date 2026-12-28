@@ -1,6 +1,6 @@
 import type { Project } from "@openform/contracts";
 import { Button, Status, Vector } from "@openform/ui";
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Layers, MinusIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
 import { exactOf } from "../cad/fit";
@@ -221,10 +221,6 @@ export function View3d() {
           {cut && ` ${cutText(cut)}`}
         </span>
       </div>
-      {/* Its line is kept while the sizes are unknown, so that the picture does not jump. */}
-      <p className="min-h-lh shrink-0 text-muted-foreground">
-        {sizes && `${drawn < project.instances.length ? "The pieces drawn are" : "The product is"} ${sizes}.`}
-      </p>
       {/* With nothing to draw, the box is only as tall as its words, so that the
           pieces and the run below stay in sight. */}
       <div
@@ -269,19 +265,48 @@ export function View3d() {
         />
         {/* Gravity points down the screen, as the camera is always upright. */}
         {drawn > 0 && (
-          <svg aria-hidden="true" viewBox="0 0 24 40" className="pointer-events-none absolute top-2 right-2 h-10 w-6">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 40"
+            className="pointer-events-none absolute right-2 bottom-2 h-10 w-6"
+          >
             <Vector from={[6, 2]} to={[6, 32]} label="g" />
           </svg>
         )}
         {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
-        {/* Named in words too, so that the tint is not the only sign. */}
-        <div role="status" className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
-          {clashes.map((text) => (
-            <Status key={text} tone="clash">
-              {text}
-            </Status>
-          ))}
+        <div className="pointer-events-none absolute top-2 left-2 grid justify-items-start gap-1">
+          {sizes && (
+            <p className="rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <span aria-hidden="true">
+                {drawn < project.instances.length && "Drawn pieces: "}
+                {sizes.match(/[\d.]+/g)?.join(" × ")} mm
+              </span>
+              <span className="sr-only">
+                {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
+              </span>
+            </p>
+          )}
+          {/* Named in words too, so that the tint is not the only sign. */}
+          <div role="status" className="grid justify-items-start gap-1">
+            {clashes.map((text) => (
+              <Status key={text} tone="clash">
+                {text}
+              </Status>
+            ))}
+          </div>
         </div>
+        {!failed && drawn > 0 && (
+          <Button
+            variant={looking.way === "apart" ? "default" : "secondary"}
+            size="sm"
+            className="absolute top-2 right-2"
+            aria-pressed={looking.way === "apart"}
+            onClick={() => look({ ...looking, way: looking.way === "apart" ? "whole" : "apart" })}
+          >
+            <Layers aria-hidden />
+            Explode
+          </Button>
+        )}
         {(failed || lost || drawn === 0) && (
           <p className="pointer-events-none relative p-3 text-muted-foreground">
             {failed
