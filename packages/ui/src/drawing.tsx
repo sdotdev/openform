@@ -21,33 +21,3 @@ export function Vector({ from, to, label }: { from: Point; to: Point; label: str
     </g>
   );
 }
-
-/** A level length with arrows at both ends, and its name above it. */
-export function Dimension({ x1, x2, y, label }: { x1: number; x2: number; y: number; label: string }) {
-  return (
-    <g className="text-line">
-      <path d={`M${x1},${y - 7}V${y + 7}M${x2},${y - 7}V${y + 7}M${x1},${y}H${x2}`} stroke="currentColor" />
-      <path d={`${head(x1, y, Math.PI)} ${head(x2, y, 0)}`} fill="currentColor" />
-      <text
-        x={(x1 + x2) / 2}
-        y={y - 8}
-        textAnchor="middle"
-        className="fill-muted-foreground font-serif text-[15px] italic"
-      >
-        {label}
-      </text>
-    </g>
-  );
-}
-
-/** The ground: a line with hatching under it. */
-export function Ground({ x1, x2, y }: { x1: number; x2: number; y: number }) {
-  const strokes = [];
-  for (let x = x1 + 10; x <= x2; x += 14) strokes.push(`M${x},${y}l-9,10`);
-  return (
-    <g stroke="currentColor" fill="none">
-      <path d={`M${x1},${y}H${x2}`} className="text-ink" />
-      <path d={strokes.join("")} className="text-line" />
-    </g>
-  );
-}

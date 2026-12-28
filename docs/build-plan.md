@@ -276,6 +276,12 @@ A full audit of the interface, the experience and the animation, asked for by th
 
 Each row is one brief for one agent. Together they cover every workspace in the vision document.
 
+**One product, not a set of studios.** Packages 2.9 to 2.16 come before any further studio. A package is done only when a user can reach it in the app, an agent in the chat can see and use what it adds, and it leads the user to the next step.
+
+**Every phase ends with an audit,** by a thread that built none of it. It uses the app as a newcomer would, reads the code, and compares both with what the owner asked for. What it finds goes into this plan, and the phase counts as done only when the audit finds it fully there (package A of each phase after the trials). Smaller pieces get a quick look after they are merged, which holds up nothing.
+
+**The order from here:** 2.9 to 2.16, then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
+
 | ID | Package | Agent | Done when |
 | --- | --- | --- | --- |
 | 0.1 | Tauri trial on three systems | Foundation | A 3D scene and a fast event stream are measured on Windows, macOS and Linux |
@@ -297,18 +303,29 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.0 | Phase 2 contracts | Foundation | Pins, joints, artifacts, tasks and budgets have one shared format, tested on one example project |
 | 2.1 | Five AI connections | AI connections | ChatGPT, Claude, Gemini, Grok and OpenCode pass on real accounts |
 | 2.2 | Any other ACP agent | AI connections | A user adds one from the registry without new code |
-| 2.3 | Task graph and work copies | Crew engine | Three agents work at once and a deliberate conflict is caught |
+| 2.3 | Task graph and work copies | Crew engine | A user starts a crew in the app, three agents work at once, and a deliberate conflict is caught |
 | 2.4 | Model choice and limits | Crew engine | A limited provider hands over only to an approved fallback |
-| 2.5 | Crew on screen | Crew visuals | Map, timeline and cursors match the recorded events |
+| 2.5 | Crew on screen | Crew visuals | Map, timeline and cursors match the recorded events of real work in the app, an agent of a single chat among them |
 | 2.6 | Uno twin | Living twin | Servo, button, light, dial, screen and motor models pass known answers, and a servo with too much weight stalls at the calculated load |
 | 2.7 | Artifacts and versions | Foundation, App shell | Changing a source marks everything that depends on it as out of date |
 | 2.8 | Materials and real weight | CAD, Living twin | Known shapes in at least 40 sourced materials give the calculated mass, centre of gravity and inertia, and a printed part's estimate is checked against a slicer |
+| 2.9 | openform's tools and skills for every AI | AI tools | An AI in the chat reads the project, its parts, wiring, clashes and runs through openform's own tools, knows how to write each kind of record, and sees what its change did. It works with every connected AI, and the user can see which tools were used |
+| 2.10 | From an idea to a design | Guide | From one sentence in an empty project to a run of that design, or a plain statement of why it cannot run, with no file written by hand. openform asks a few questions first, and there is one clear next step at every moment |
+| 2.11 | Firmware from source | Release and docs, Living twin | An Uno sketch in the project is built inside the app by a press or by an agent, a mistake leads to its line, and the result runs in the twin |
+| 2.12 | ESP32-S3 twin | Living twin | A sketch for an ESP32-S3 with keys and a screen is built and runs in the app, and what is not simulated is said on the screen |
+| 2.13 | Point at it and ask | Guide, AI tools | A part, a wire, a clash, a price or a requirement is selected and handed to the AI with what to change. The AI gets exactly that, and its change is seen where it was asked for. A clash that is handed over is fixed by the agent, and the retest is clean |
+| 2.14 | Electronics and motion by hand | Living twin, CAD | Someone who brings only a CAD file adds an Uno, a servo and a button from openform's parts, places them, says what turns, wires them, and sees it move. No file is written by hand, and no AI is needed |
+| 2.15 | An AI with one press | AI connections, Release and docs | On a computer without any AI program, one press in openform fetches the chosen one from its maker, checks it and leads to the sign-in. No command line and no unzipping |
+| 2.16 | See the files | App shell | Code, text and what an agent changed can be read inside the app, with each change beside what was there. A sketch can be edited and saved |
 | 2.17 | Shapes and circuits by a script | CAD | A script in a widely known language makes a part with sizes to change, and an agent can check it before it saves it |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
-| 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean |
+| 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean. An agent that is handed the clash does the same |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |
 | 3.4 | First launch and desk arm | Onboarding and demos | It runs with no account connected |
 | 3.5 | Learning mode | Onboarding and demos | Arrows and labels land on the right part or pin, and a user’s step is checked |
+| 3.6 | Memory and kinds of project | Crew engine, App shell | What was decided and why is kept in the project, the user can read and change it, and a new session with any AI knows it. A project of software alone shows no CAD or hardware |
+| 3.7 | The project's own Git history | Foundation | With one press a project is kept in Git, and its versions are commits that another program can read |
+| 3.8 | More to explore | Onboarding and demos | A second finished product opens beside the desk arm, and how it was built can be played back step by step |
 | 4.1 | Software studio | Software studio | Click a button in the preview, ask for a change, and the source changes |
 | 4.2 | Electronics studio | Electronics and firmware | Wiring, parts list and KiCad checks agree |
 | 4.3 | Firmware studio | Electronics and firmware | Build, serial monitor and approved flash work on a real Uno |
@@ -366,13 +383,16 @@ Every feature is tested at the lowest level that can prove it, then again inside
 4. A test that passes and fails at random is treated as a bug. Tests are never skipped to turn a build green.
 5. After two failed attempts, the job moves to Opus with the evidence. After a third, the lead changes the approach.
 
-### The five journeys that must always pass
+### The six journeys that must always pass
 
 1. Open the desk arm demo offline with no account, see the clash, apply the fix, and run it clean.
 2. Connect an AI, approve one action, refuse another, stop it, then resume.
 3. Import a CAD case, add electronics, and see its parts move.
 4. Run three agents together, force-quit the app, reopen it, and carry on.
 5. On a clean computer with nothing else installed, build a software-only app and export it.
+6. In a new, empty project, say "I want to make a macropad" and answer the questions. Get to parts, wiring, a shape, built firmware, a run, a price list and an export, with no file written by hand and the next step always on the screen.
+
+Journey 6 runs in the real app with a scripted agent, on every pull request that touches it. Tests that start from a finished sample project do not replace it.
 
 ## What production ready means
 
@@ -380,7 +400,7 @@ Version 1.0 ships when every line here is true. The speed figures are proposed t
 
 | Area | Bar for 1.0 |
 | --- | --- |
-| Reliability | All five journeys pass on Windows and macOS for 20 builds in a row |
+| Reliability | All six journeys pass on Windows and macOS for 20 builds in a row |
 | Recovery | Ten forced quits at random moments lose no saved work |
 | Speed | Opens in under 3 seconds; the demo twin holds 60 frames a second on a mid-range laptop |
 | Security | No open critical or high findings; previews cannot reach the app; secrets live in the system keychain |

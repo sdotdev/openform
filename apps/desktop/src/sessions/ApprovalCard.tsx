@@ -1,15 +1,16 @@
-// One question from an agent, or from openform. Deny comes first, holds the
-// focus when the question appears, and is always offered.
+// One question from an agent, or from openform: what will happen, what can go
+// wrong, Deny and Allow. The full command, folder and changes are one press away.
+// Deny comes first, holds the focus when the question appears, and is always offered.
 
 import { Button } from "@openform/ui";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Approval } from "./store";
 import { visible } from "./visible";
-import { allowText, runText } from "./words";
+import { allowText, beginning, risks, runText } from "./words";
 
 /** How long Allow stays off after a card appears or moves, so that no press meant for another lands on it. */
 export const ALLOW_AFTER_MS = 700;
-/** How much of a title is shown large. The rest is inside the card. */
+/** How much of a title is shown large. The rest is in the details. */
 export const TITLE_LENGTH = 200;
 
 /** Focus is not taken from typed text, or from a window over the app. */
@@ -87,91 +88,126 @@ export function ApprovalCard({
     };
   }, [at]);
 
+  const [opened, setOpened] = useState(false);
+  const more = useId();
   const { details, forRun } = approval;
+  const own = approval.askedBy === "openform";
   const title = visible(approval.title);
+  const command = details.command && visible(details.command);
+  // An agent's title for a command is mostly the command itself, which is shown below it.
+  const named = !own && command?.startsWith(title);
+  const head = beginning(named ? "Run a command" : title, 1, TITLE_LENGTH);
+  // openform's own command is the way it starts a program, and the title says which.
+  const start = !own && command ? beginning(command, 3, 240) : undefined;
+  const dangers = risks(approval).map((risk) => beginning(visible(risk), 4, 400));
+  const cut = head.cut || start?.cut || dangers.some((d) => d.cut);
   const facts: [string, string | undefined][] = [
     ["Folder", details.folder],
-    ["Why", details.reason],
+    [own ? "Why" : "Why, says the agent", details.reason],
     ["Network", details.hosts?.join(", ")],
-    ["Wider access", details.extra_access?.join(", ")],
-    ["For this run", forRun && runText(forRun)],
+    ["Access", details.extra_access?.join("\n")],
   ];
+  const allow = (choice: Exclude<Approval["choices"][number], "refuse">) => (
+    <Button key={choice} variant="outline" disabled={answering || settled !== at} onClick={() => onAnswer(choice)}>
+      {allowText(choice, forRun)}
+    </Button>
+  );
   const id = `approval-${approval.id}`;
   return (
-    <section ref={card} aria-labelledby={id} className="rounded-lg border-2 border-status-warn p-3">
+    <section
+      ref={card}
+      aria-labelledby={id}
+      className="rounded-lg border border-status-warn bg-background px-3 py-2 text-sm"
+    >
       <h2 id={id} className="font-semibold break-words">
-        {approval.askedBy === "openform" ? "openform asks" : "The agent asks"}:{" "}
-        {title.length > TITLE_LENGTH ? `${title.slice(0, TITLE_LENGTH)}…` : title}
+        {own ? "openform asks" : "The agent asks"}: {head.text}
       </h2>
-      {title.length > TITLE_LENGTH && (
-        <div className="my-2">
-          <p className="text-muted-foreground">The whole title:</p>
-          <Sent text={title} />
-        </div>
+      {start && <pre className="my-1 font-mono text-xs break-all whitespace-pre-wrap">{start.text}</pre>}
+      {cut && (
+        <p className="text-status-warn">
+          Only the beginning is shown. Read all of it under Details before you allow it.
+        </p>
       )}
-      {details.command && (
-        <div className="my-2">
-          <Sent text={visible(details.command)} />
-        </div>
-      )}
-      <dl className="my-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {facts.map(
-          ([name, value]) =>
-            value && (
-              <div key={name} className="contents">
-                <dt className="text-muted-foreground">{name}</dt>
-                <dd className="break-all">{visible(value)}</dd>
-              </div>
-            ),
-        )}
-      </dl>
-      {details.files?.map((file) => (
-        <details key={file.path} className="my-1">
-          <summary className="cursor-pointer break-all">Change to {visible(file.path)}</summary>
-          <Sent
-            text={visible(
-              file.diff ??
-                (file.left_out_bytes
-                  ? `The change was too long to keep (${file.left_out_bytes} bytes).`
-                  : "No text given."),
-            )}
-          />
-        </details>
+      {own && details.reason && <p className="break-words">{visible(details.reason)}</p>}
+      {dangers.map((danger) => (
+        <p key={danger.text} className="break-words text-status-warn">
+          {danger.text}
+        </p>
       ))}
-      <details className="my-1">
-        <summary className="cursor-pointer text-muted-foreground">What was sent, as it came</summary>
-        <Sent
-          text={visible(
-            `${JSON.stringify(details.raw, null, 2)}${details.raw_left_out_bytes ? `\n${details.raw_left_out_bytes} bytes more were left out.` : ""}`,
-          )}
-        />
-      </details>
-      <div className="sticky bottom-0 mt-2 flex flex-wrap gap-2 bg-background py-1">
+      {forRun && approval.choices.includes("allow_for_run") && (
+        <p className="break-all">
+          “{allowText("allow_for_run", forRun)}” means: {visible(runText(forRun))}
+        </p>
+      )}
+      {/* Above the details, so that opening them moves no button. */}
+      <div className="sticky top-0 mt-1 flex flex-wrap gap-2 bg-background py-1">
         {/* Never off and never ignored: saying no must always work. */}
         <Button ref={deny} onClick={() => onAnswer("refuse")}>
           Deny
         </Button>
-        {!stopping &&
-          approval.choices.map(
-            (choice) =>
-              choice !== "refuse" && (
-                <Button
-                  key={choice}
-                  variant="outline"
-                  disabled={answering || settled !== at}
-                  onClick={() => onAnswer(choice)}
-                >
-                  {allowText(choice, forRun)}
-                </Button>
-              ),
-          )}
+        {!stopping && approval.choices.map((c) => c !== "refuse" && c !== "allow_for_session" && allow(c))}
+        <Button variant="ghost" aria-expanded={opened} aria-controls={more} onClick={() => setOpened(!opened)}>
+          Details
+        </Button>
         {stopping && <p className="self-center text-muted-foreground">Stopping, so nothing more can be allowed.</p>}
       </div>
-      {!stopping && approval.choices.includes("allow_for_session") && (
-        <p className="mt-1 text-muted-foreground">
-          “Allow for this session” lets the agent program do this kind of thing again without asking, until the session
-          ends. The program decides what counts as the same kind.
-        </p>
+      {opened && (
+        <div id={more}>
+          {head.cut && (
+            <div className="my-2">
+              <p className="text-muted-foreground">The whole title:</p>
+              <Sent text={title} />
+            </div>
+          )}
+          {command && (own || start?.cut) && (
+            <div className="my-2">
+              <Sent text={command} />
+            </div>
+          )}
+          <dl className="my-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            {facts.map(
+              ([name, value]) =>
+                value && (
+                  <div key={name} className="contents">
+                    <dt className="text-muted-foreground">{name}</dt>
+                    <dd className="whitespace-pre-line [overflow-wrap:anywhere]">{visible(value)}</dd>
+                  </div>
+                ),
+            )}
+          </dl>
+          {details.files?.map((file) => (
+            <details key={file.path} className="my-1">
+              <summary className="cursor-pointer break-all">Change to {visible(file.path)}</summary>
+              <Sent
+                text={visible(
+                  file.diff ??
+                    (file.left_out_bytes
+                      ? `The change was too long to keep (${file.left_out_bytes} bytes).`
+                      : "No text given."),
+                )}
+              />
+            </details>
+          ))}
+          {(details.raw != null || details.raw_left_out_bytes) && (
+            <details className="my-1">
+              <summary className="cursor-pointer text-muted-foreground">What was sent, as it came</summary>
+              <Sent
+                text={visible(
+                  `${JSON.stringify(details.raw, null, 2)}${details.raw_left_out_bytes ? `\n${details.raw_left_out_bytes} bytes more were left out.` : ""}`,
+                )}
+              />
+            </details>
+          )}
+          {!stopping && approval.choices.includes("allow_for_session") && (
+            <div className="my-2 flex flex-wrap items-center gap-2 text-muted-foreground">
+              {allow("allow_for_session")}
+              <p className="flex-1 basis-60">
+                This lets the agent program do this kind of thing again without asking, until the session ends. The
+                program decides what counts as the same kind.
+              </p>
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

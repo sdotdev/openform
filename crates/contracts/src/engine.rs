@@ -30,6 +30,9 @@ pub struct Engine {
     /// How much has arrived, while it downloads or after it was stopped.
     #[ts(type = "number")]
     pub received_bytes: u64,
+    /// What older versions and cut-off removals left on disk.
+    #[ts(type = "number")]
+    pub leftover_bytes: u64,
     /// Why it failed, and what to do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -39,6 +42,8 @@ pub struct Engine {
 #[serde(rename_all = "snake_case")]
 pub enum EngineState {
     Absent,
+    /// Something the user started needs it, and they were not asked yet.
+    Wanted,
     Downloading,
     Installed,
     Failed,

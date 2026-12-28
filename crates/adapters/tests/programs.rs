@@ -907,6 +907,29 @@ fn the_question_shows_the_folder_that_the_command_runs_in() {
     }
 }
 
+/// The key is for Claude Code itself. A command that it runs has no use for it, and
+/// what a page or a file talks the model into could send it away.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_command_of_claude_code_does_not_get_the_key() {
+    let place = Place::new(Provider::Claude);
+    let agent = place.open(None);
+    // The same in every shell, because on Windows Claude Code can have two.
+    let names = r#"node -e "console.log(Object.keys(process.env).join())" > names.txt"#;
+    let (turn, question) = asked(&place, &agent, &json!({ "run": names }));
+    agent
+        .answer(&question.approval_id, Decision::AllowOnce)
+        .unwrap();
+    let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+    assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+    let names = fs::read(place.desk.work().join("names.txt")).unwrap();
+    // PowerShell can write two bytes for each letter.
+    let names: Vec<u8> = names.into_iter().filter(|&b| b != 0).collect();
+    let names = String::from_utf8_lossy(&names).to_uppercase();
+    assert!(names.contains("PATH"), "{names}");
+    assert!(!names.contains("ANTHROPIC_API_KEY"), "{names}");
+}
+
 /// The strict comparison of a change with what was asked must not end an agent that
 /// keeps its word, and the question must say what kind of change it is.
 #[test]
@@ -1153,6 +1176,12 @@ fn a_usage_limit_does_not_hold_the_user() {
     }
 }
 
+fn older() -> Place {
+    let mut place = Place::new(Provider::Codex);
+    place.codex = OLDER_CODEX;
+    place
+}
+
 #[test]
 #[ignore = "needs the real programs"]
 fn a_session_goes_on_after_a_restart() {
@@ -1174,6 +1203,72 @@ fn a_session_goes_on_after_a_restart() {
         let bodies = place.desk.bodies();
         let resumed = |b: &Body| matches!(b, Body::SessionReady(r) if r.resumed);
         assert!(bodies.iter().any(resumed));
+    }
+}
+
+/// The user starts a session, closes the project before asking for anything, and comes
+/// back. Not every program keeps a session that nobody has used.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_session_that_nobody_used_can_be_gone_on_with() {
+    for place in Provider::ALL.map(Place::new).into_iter().chain([older()]) {
+        println!("{} {}", place.name(), place.codex);
+        let agent = place.open(None);
+        let session = agent.session().to_owned();
+        agent.close();
+        let agent = place.open(Some(session));
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Here I am." }])))
+            .unwrap();
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+        // From then on it is kept.
+        let session = agent.session().to_owned();
+        agent.close();
+        let agent = place.open(Some(session));
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Yes." }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert!(place.model_was_told("Here I am."));
+        let bodies = place.desk.bodies();
+        let last = bodies.iter().rev().find_map(|b| match b {
+            Body::SessionReady(ready) => Some(ready.resumed),
+            _ => None,
+        });
+        assert_eq!(last, Some(true));
+    }
+}
+
+/// The app closes in the middle of the first turn, before or after the model was asked.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_session_cut_off_in_its_first_turn_can_be_gone_on_with() {
+    for at_once in [true, false] {
+        for place in Provider::ALL.map(Place::new).into_iter().chain([older()]) {
+            println!("{} {} {at_once}", place.name(), place.codex);
+            let agent = place.open(None);
+            let session = agent.session().to_owned();
+            let step = json!({ "run": "echo yes > ran.txt" });
+            if at_once {
+                agent.prompt(&model::steps(&json!([step]))).unwrap();
+            } else {
+                asked(&place, &agent, &step);
+            }
+            agent.close();
+            let agent = place.open(Some(session));
+            let turn = agent
+                .prompt(&model::steps(&json!([{ "say": "Here I am." }])))
+                .unwrap();
+            let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+            assert!(!place.desk.has("ran.txt"));
+            let kept = place.desk.bodies().into_iter().rev().find_map(|b| match b {
+                Body::SessionReady(ready) => Some(ready.resumed),
+                _ => None,
+            });
+            println!("resumed: {kept:?}");
+        }
     }
 }
 

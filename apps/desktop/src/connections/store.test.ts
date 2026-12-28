@@ -1,5 +1,6 @@
 import type { Command, Reply } from "@openform/contracts";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { link as engines } from "../engines/manager";
 import { ConnectionsStore } from "./store";
 
 test("a command is not done until a reading made after it, however many were on their way", async () => {
@@ -33,4 +34,21 @@ test("a command is not done until a reading made after it, however many were on 
   await next();
   expect(done).toBe(true);
   expect(store.getState().list).toEqual([{ provider: "1" }]);
+});
+
+test("a check that failed may have found that an engine is missing, so the engines are read again", async () => {
+  const look = vi.spyOn(engines, "look").mockImplementation(() => {});
+  const error = { code: "not_supported", message: "OpenCode needs ripgrep.", next_step: "", conflicts: [] };
+  const ask = (command: Command) =>
+    Promise.resolve(
+      (command.command === "check_connection"
+        ? { command_id: "", result: "failed", error }
+        : { command_id: "", result: "done", answer: { answer: "connections", value: [] } }) as unknown as Reply,
+    );
+  const store = new ConnectionsStore(ask, () => () => {});
+  await store.act({ command: "sign_in", args: { provider: "opencode" } });
+  expect(look).not.toHaveBeenCalled();
+  await store.act({ command: "check_connection", args: { provider: "opencode", ask_ai: false } });
+  expect(look).toHaveBeenCalledOnce();
+  look.mockRestore();
 });

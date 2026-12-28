@@ -18,7 +18,7 @@ export const WHOLE: Looking = {
 };
 
 // Orange is for the main action, and this is none.
-const PRESSED = "aria-pressed:border-status-info aria-pressed:text-status-info";
+export const PRESSED = "aria-pressed:border-status-info aria-pressed:text-status-info";
 
 const ACROSS = { width: "the width", height: "the height", depth: "the depth" };
 

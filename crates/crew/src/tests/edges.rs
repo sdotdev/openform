@@ -102,6 +102,13 @@ fn turned_down(user_changes_the_part: bool) {
             assert_eq!(bench.state("a"), TaskState::Failed);
         }
         assert_eq!(bench.crew.placed(attempt).unwrap(), placed);
+        // The history knows whose change it is that is there, and has it once.
+        let part = RecordRef::Part("arm".parse().unwrap());
+        let told = bench.history.count(|_, b| {
+            matches!(b, Body::ProjectChanged(c) if matches!(c.by, ChangedBy::Agent { .. })
+                && c.changes.iter().any(|c| c.target == part))
+        });
+        assert_eq!(told, usize::from(placed.contains(&"part arm".to_owned())));
 
         // And what is there can go again, apart from what the user changed since.
         let new = bench.root().join("code/new.h");

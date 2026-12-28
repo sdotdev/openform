@@ -1,0 +1,270 @@
+{
+  "id": "servo",
+  "name": "Servo",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.009,
+      "unit": "kg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+        "date": "2026-12-27"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "pins": [
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0.0,
+        "unit": "V",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "power",
+      "label": "5V",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5.0,
+        "unit": "V",
+        "range": {
+          "low": 4.8,
+          "high": 6.0
+        },
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "signal",
+      "label": "Signal",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5.0,
+        "unit": "V",
+        "range": {
+          "low": 3.0,
+          "high": 6.0
+        },
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "actuator": {
+    "moves": "turns",
+    "control": {
+      "control": "pulse",
+      "shortest": {
+        "state": "known",
+        "number": 0.000544,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "position_at_shortest": {
+        "state": "known",
+        "number": 0.0,
+        "unit": "deg",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "longest": {
+        "state": "known",
+        "number": 0.0024,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "position_at_longest": {
+        "state": "known",
+        "number": 180.0,
+        "unit": "deg",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "shortest_accepted": {
+        "state": "known",
+        "number": 0.0004,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "longest_accepted": {
+        "state": "known",
+        "number": 0.0026,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      },
+      "longest_gap": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "dead_band": {
+        "state": "known",
+        "number": 5e-06,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+          "date": "2026-12-27"
+        }
+      }
+    },
+    "ratings": [
+      {
+        "volts": {
+          "state": "known",
+          "number": 5.0,
+          "unit": "V",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+            "date": "2026-12-27"
+          }
+        },
+        "stall_strength": {
+          "state": "known",
+          "number": 150.0,
+          "unit": "N*mm",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+            "date": "2026-12-27"
+          }
+        },
+        "free_speed": {
+          "state": "known",
+          "number": 600.0,
+          "unit": "deg/s",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+            "date": "2026-12-27"
+          }
+        },
+        "free_amps": {
+          "state": "known",
+          "number": 0.12,
+          "unit": "A",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+            "date": "2026-12-27"
+          }
+        },
+        "stall_amps": {
+          "state": "known",
+          "number": 0.7,
+          "unit": "A",
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "Typical for a small 9 g servo. Chosen for this example, not from the datasheet of one.",
+            "date": "2026-12-27"
+          }
+        },
+        "idle_amps": {
+          "state": "unknown",
+          "reason": "Not looked up for this example."
+        }
+      }
+    ],
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not looked up for this example."
+    }
+  },
+  "twin_model": "servo"
+}

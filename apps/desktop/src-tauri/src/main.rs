@@ -17,6 +17,7 @@ mod update_test;
 
 use std::sync::Arc;
 
+use openform_contracts::event::Source;
 use openform_core::Core;
 use tauri::http::header::{CONTENT_SECURITY_POLICY, HeaderValue};
 use tauri::{Manager, WebviewWindowBuilder};
@@ -60,10 +61,12 @@ fn main() -> Result<(), tauri::Error> {
             #[cfg(any(feature = "smoke", feature = "e2e"))]
             let data = test_data::data_folder()?;
             #[cfg(not(any(feature = "smoke", feature = "e2e")))]
-            let core = Core::new(data);
+            let (core, source) = (Core::new(data.clone()), Source::Live);
             #[cfg(any(feature = "smoke", feature = "e2e"))]
-            let core = Core::for_tests(data);
-            app.manage(Arc::new(core));
+            let (core, source) = (Core::for_tests(data.clone()), Source::Test);
+            let core = Arc::new(core);
+            openform_crew::join(&core, data, source);
+            app.manage(core);
             // The windows of the configuration are opened here and not by Tauri, which gives every file one policy.
             for window in &app.config().app.windows {
                 WebviewWindowBuilder::from_config(app, window)?

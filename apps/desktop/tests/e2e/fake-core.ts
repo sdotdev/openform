@@ -10,6 +10,7 @@ import type {
   Notice,
   OpenedProject,
   Part,
+  Project,
   ReadOnlyReason,
   SourceRef,
   Wire,
@@ -43,6 +44,8 @@ export interface Core {
   readOnly?: ReadOnlyReason;
   /** Records and files that the example has besides. A part takes the place of the one with its id. */
   extra?: Extra;
+  /** Changes the project before it is opened. */
+  change?: (project: Project) => Project;
   /** The wires of the example, in place of its own: the ids of piece and pin at both ends. */
   wires?: Wire[];
   /** What the core answers about buying. */
@@ -55,6 +58,8 @@ export interface Core {
   empty?: boolean;
   /** Which way is up in the project. */
   up?: [number, number, number];
+  /** The computer does not say where projects go. */
+  noPlace?: boolean;
 }
 
 /** What a test can change while the app runs, as `window.fake`. */
@@ -99,6 +104,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       artifacts: [...opened.project.artifacts, ...artifacts],
     };
   }
+  if (core.change) opened.project = core.change(opened.project);
   if (core.wires) opened.project = { ...opened.project, wires: core.wires };
   if (core.empty) {
     opened.project = {
@@ -118,7 +124,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra, unplaced }) => {
+    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra, unplaced, noPlace }) => {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -155,6 +161,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
+        if (name === "projects_folder" && noPlace) throw "There is no such folder.";
         if (name === "projects_folder") return "/home/me/openform";
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
@@ -189,6 +196,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
               ...structuredClone(opened),
               revisions: [
                 { target: { record: "brief" }, revision: `r${revision}` },
+                ...opened.project.requirements.map((r) => ({
+                  target: { record: "requirement", id: r.id },
+                  revision: `q-${r.text}`,
+                })),
                 ...Object.entries(lists).flatMap(([record, list]) =>
                   opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
                 ),
@@ -220,6 +231,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
           case "create_project":
+          case "create_example":
           case "open_project":
             return project();
           case "change_project": {
@@ -264,14 +276,15 @@ export async function fakeCore(page: Page, core: Core = {}) {
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
             }
-            if (lists[edit.record.record]) {
-              for (const { record } of request.args.edits) {
-                // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
-                const list = opened.project[lists[record.record] as "parts"] as any[];
-                const at = list.findIndex((r) => r.id === record.value.id);
-                if (at < 0) list.push(record.value);
-                else list[at] = record.value;
-              }
+            // One change may hold records of several kinds.
+            for (const { record } of request.args.edits.filter(
+              (e: { record?: { record: string } }) => e.record && lists[e.record.record],
+            )) {
+              // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
+              const list = opened.project[lists[record.record] as "parts"] as any[];
+              const at = list.findIndex((r) => r.id === record.value.id);
+              if (at < 0) list.push(record.value);
+              else list[at] = record.value;
             }
             if (edit.record.record === "brief") {
               if (edit.based_on !== undefined && edit.based_on !== `r${revision}`)
@@ -456,6 +469,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 const saved = contentOf(result, (p) => p.endsWith(".solids.json"));
                 if (!saved || about?.record !== "part") continue;
                 const { why_none, ...solids } = JSON.parse(saved.content);
+                if (given?.rough?.includes(about.id)) delete solids.past_mm;
                 const shape = why_none ? { read: "failed", why: why_none } : { read: "done", result, ...solids };
                 shapes.push({ part_id: about.id, shape });
               }
@@ -472,6 +486,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "check_connection":
           case "sign_in":
           case "sign_out":
+          case "keep_key":
+          case "forget_key":
           case "choose_connection": {
             if (ai.refuse === request.command)
               return failed({ code: "internal", message: "The program did not start.", next_step: "Try again." });
@@ -482,6 +498,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
               one.state = one.choice.on ? "not_checked" : "off";
               delete one.check;
               delete one.busy;
+            } else if (request.command === "keep_key") {
+              one.key_since = "2026-12-27T14:00:00Z";
+              delete one.check;
+            } else if (request.command === "forget_key") {
+              delete one.key_since;
+              delete one.check;
             } else if (request.command === "sign_out") {
               one.state = "not_checked";
               delete one.check;
@@ -540,6 +562,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       usual,
       notOpened: core.notOpened,
       unplaced: core.unplaced === true,
+      noPlace: core.noPlace === true,
     },
   );
 }
