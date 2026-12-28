@@ -345,6 +345,90 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the close_answer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-answer",
+          "markdownDescription": "Enables the close_answer command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the listen command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-listen",
+          "markdownDescription": "Enables the listen command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_offer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-offer",
+          "markdownDescription": "Enables the open_offer command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the page_listens command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-page-listens",
+          "markdownDescription": "Enables the page_listens command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pick_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-folder",
+          "markdownDescription": "Enables the pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the projects_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-projects-folder",
+          "markdownDescription": "Enables the projects_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request",
+          "markdownDescription": "Enables the request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_answer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-answer",
+          "markdownDescription": "Denies the close_answer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the listen command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-listen",
+          "markdownDescription": "Denies the listen command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_offer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-offer",
+          "markdownDescription": "Denies the open_offer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the page_listens command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-page-listens",
+          "markdownDescription": "Denies the page_listens command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-folder",
+          "markdownDescription": "Denies the pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the projects_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-projects-folder",
+          "markdownDescription": "Denies the projects_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request",
+          "markdownDescription": "Denies the request command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",
