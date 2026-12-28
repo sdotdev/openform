@@ -56,10 +56,20 @@ const allowed = (setup: ConnectionSetup) => {
 export function autoModels(setups: readonly ConnectionSetup[]): { setup: ConnectionSetup; model: string }[] {
   const able = setups.filter((s) => canWork(s) && s.choice.on && allowed(s));
   const plans = able.filter((s) => paidOf(s) === "plan");
-  return (plans.length ? plans : able).flatMap((setup) =>
-    // Claude Code takes these two names as they stand. Others use their usual model.
-    (setup.provider === "claude" ? ["sonnet", "opus"] : [""]).map((model) => ({ setup, model })),
-  );
+  return (plans.length ? plans : able).flatMap((setup) => usable(setup).map((model) => ({ setup, model })));
+}
+
+/**
+ * The names to give a program's agents, without those the user switched off.
+ * Claude Code takes these two names as they stand. Others use their usual model,
+ * and the core keeps a switched-off one out of that.
+ */
+function usable({ provider, models }: ConnectionSetup): string[] {
+  if (models?.length && !models.some((m) => m.on)) return [];
+  if (provider !== "claude") return [""];
+  const off = (id: string) => models?.some((m) => m.id === id && !m.on);
+  const usual = ["sonnet", "opus"].filter((id) => !off(id));
+  return usual.length ? usual : (models?.filter((m) => m.on).map((m) => m.id) ?? []).slice(0, 1);
 }
 
 /**

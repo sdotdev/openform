@@ -576,6 +576,10 @@ export class SessionStore {
           files: files?.map((f) => f.path) ?? [],
         }));
       }
+      case "model.picked":
+        if (!sid) return;
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, model: e.payload.model })) });
+        return;
       case "turn.ended":
         if (!sid || !tid) return;
         // Not this turn's own yet: the screen can still draw it once more as it was before it ended.

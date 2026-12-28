@@ -11,7 +11,7 @@ use openform_contracts::command::CommandError;
 use openform_contracts::id::ApprovalId;
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
-    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+    IgnoredReason, ModelsListed, OfferedModel, Problem, ProblemKind, ToolKind, TurnOutcome,
 };
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
@@ -760,6 +760,23 @@ fn model_in(options: &Json) -> Option<&Json> {
         .find(|o| o["category"] == "model")
 }
 
+/// The models in the option, which may be in groups. "default" is no model of its own.
+fn offered(option: &Json) -> Vec<OfferedModel> {
+    let all = option["options"].as_array().into_iter().flatten();
+    all.flat_map(|one| match one["options"].as_array() {
+        Some(group) => group.iter().collect(),
+        None => vec![one],
+    })
+    .filter_map(|one| {
+        let id = one["value"].as_str().filter(|&id| id != "default")?;
+        Some(OfferedModel {
+            id: id.into(),
+            name: one["name"].as_str().unwrap_or(id).into(),
+        })
+    })
+    .collect()
+}
+
 impl Acp {
     pub fn new(habits: Habits, open: Open, files: Arc<dyn Files>) -> Self {
         let mut server = crate::TOOLS_SERVER.to_owned();
@@ -982,6 +999,35 @@ impl Acp {
     fn choose_model(&mut self, options: &Json) {
         let option = model_in(options);
         let now = option.and_then(|m| owned(&m["currentValue"]));
+        let offered = option.map(offered).unwrap_or_default();
+        if !offered.is_empty() {
+            self.turn.event(Body::ModelsListed(ModelsListed {
+                provider: self.habits.provider.into(),
+                models: offered.clone(),
+            }));
+        }
+        let off = self.open.models_off.clone().unwrap_or_default();
+        let is_off = |id: &str| off.iter().any(|one| one == id);
+        // "default" can stand for a model that is off, so it is not trusted then.
+        let held = !off.is_empty()
+            && !offered.is_empty()
+            && now
+                .as_deref()
+                .is_none_or(|now| now == "default" || is_off(now));
+        match &self.open.model {
+            Some(model) if is_off(model) => {}
+            None if held => {}
+            _ => return self.choose(option, now),
+        }
+        let Some(other) = offered.iter().find(|m| !is_off(&m.id)) else {
+            let message = "Every model of this agent is switched off. Switch one on where it is set up in openform.";
+            return self.unusable(ProblemKind::Other, message);
+        };
+        self.open.model = Some(other.id.clone());
+        self.choose(option, now);
+    }
+
+    fn choose(&mut self, option: Option<&Json>, now: Option<String>) {
         let Some(wanted) = self.open.model.clone().filter(|w| Some(w) != now.as_ref()) else {
             return self.ready(now);
         };

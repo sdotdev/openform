@@ -115,6 +115,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::ChooseConnection { .. }
+        | Command::SwitchModel { .. }
         | Command::KeepKey { .. }
         | Command::ForgetKey { .. }
         | Command::ReadAgentList { .. }
