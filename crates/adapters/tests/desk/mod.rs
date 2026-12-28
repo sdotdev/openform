@@ -490,6 +490,8 @@ impl Desk {
                 called: wanted.tools.as_ref().and(called),
                 tools: wanted.tools,
                 asks: wanted.asks,
+                pick_models: false,
+                models_off: None,
             },
             sandbox: provider.sandbox(),
             context: self.context.clone(),

@@ -1330,6 +1330,15 @@ impl Core {
                 self.agents.forget_key(&provider)?;
                 Ok(Answer::Done)
             }
+            Command::SwitchModel {
+                provider,
+                model,
+                on,
+            } => {
+                // Agents do not come this way, so this is the user.
+                self.agents.switch_model(&provider, &model, on)?;
+                Ok(Answer::Done)
+            }
             Command::ChooseConnection { provider, choice } => {
                 // Agents do not come this way, so this is the user.
                 self.agents.choose(&provider, choice)?;

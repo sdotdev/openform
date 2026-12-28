@@ -1,6 +1,6 @@
 import type { ConnectionSetup } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
-import { canWork, limitsText, millionths, type Plan, paidOf, plan, toRun } from "./start";
+import { autoModels, canWork, limitsText, millionths, type Plan, paidOf, plan, toRun } from "./start";
 
 const setup = (provider: string, more: Partial<ConnectionSetup> = {}, facts = {}, choice = {}): ConnectionSetup => ({
   provider,
@@ -182,5 +182,17 @@ describe("Auto", () => {
 
   it("says so when no agent may work", () => {
     expect(problems(form("auto"), [setup("codex")])).toMatch(/Auto finds no agent/);
+  });
+
+  it("leaves out what the user switched off", () => {
+    const off = (id: string) => ({ id, name: id, on: false });
+    const claude = setup(
+      "claude",
+      { models: [off("opus"), { id: "sonnet", name: "Sonnet", on: true }] },
+      {},
+      { pays: "plan" },
+    );
+    const codex = setup("codex", { models: [off("gpt")] }, {}, { pays: "plan" });
+    expect(autoModels([claude, codex]).map((a) => a.model)).toEqual(["sonnet"]);
   });
 });

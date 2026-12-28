@@ -22,6 +22,7 @@ mod limits;
 pub mod other;
 mod own;
 mod paths;
+mod pick;
 mod provider;
 pub mod registry;
 mod rpc;
@@ -82,6 +83,12 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// openform may pick the model for each request, because the user named none
+    /// for this chat (0047).
+    pub pick_models: bool,
+    /// The models that the user switched off. With it the program is asked for its
+    /// list, and none of these is used. None only in tests of other things.
+    pub models_off: Option<Vec<String>>,
     /// The file in which that server notes the name of each tool that is called, for
     /// a program whose names for them openform does not know.
     pub called: Option<String>,
