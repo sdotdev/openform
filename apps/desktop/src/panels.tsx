@@ -2,9 +2,7 @@
 
 import { Status } from "@openform/ui";
 import { lazy, type ReactNode, Suspense, useContext } from "react";
-import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
-import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
 import { BriefPanel } from "./features/brief/Brief";
