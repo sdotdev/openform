@@ -15,7 +15,9 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use openform_processes::{Environment, LIMIT, Launcher, Program, Rest, Running, StartError, Swept};
+use openform_processes::{
+    Caps, Environment, LIMIT, Launcher, Program, Rest, Running, StartError, Swept,
+};
 use tempfile::TempDir;
 
 const PART: &str = "OPENFORM_TEST_PART";
@@ -133,6 +135,19 @@ fn part() {
             std::io::stdin().read_to_string(&mut text).unwrap();
             fs::write(place.join("said"), text).unwrap();
         }
+        // What it starts itself has the caps too.
+        "has another take memory" => {
+            again("takes memory", &place).status().unwrap();
+        }
+        "takes memory" => {
+            let mut much = Vec::<u8>::new();
+            let got = much.try_reserve_exact(1 << 30).is_ok();
+            fs::write(place.join("memory"), if got { "got" } else { "refused" }).unwrap();
+        }
+        #[cfg(unix)]
+        "writes much" => {
+            let _ = fs::write(place.join("much"), vec![0; 4 << 20]);
+        }
         "asks what it knows" => {
             let names: Vec<String> = std::env::vars().map(|(n, _)| n).collect();
             fs::write(place.join("names"), names.join("\n")).unwrap();
@@ -185,6 +200,43 @@ const ALL: Rest = if cfg!(target_os = "macos") {
 } else {
     Rest::Gone
 };
+
+// Caps -----------------------------------------------------------------------
+
+/// What the program got of the 1 GB that it asked for.
+#[cfg(any(windows, target_os = "linux"))]
+fn memory_under(memory: u64) -> String {
+    let dir = TempDir::new().unwrap();
+    let program = program(dir.path(), "has another take memory");
+    let caps = Caps { memory, file: 0 };
+    let running = launcher(dir.path()).start_capped(&program, caps).unwrap();
+    running.close_input();
+    running.wait();
+    fs::read_to_string(dir.path().join("memory")).unwrap()
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn a_cap_on_memory_holds_for_what_the_program_starts() {
+    assert_eq!(memory_under(0), "got");
+    assert_eq!(memory_under(512 << 20), "refused");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cap_on_files_holds_from_the_start() {
+    let dir = TempDir::new().unwrap();
+    let program = program(dir.path(), "writes much");
+    let caps = Caps {
+        memory: 0,
+        file: 1 << 20,
+    };
+    let running = launcher(dir.path()).start_capped(&program, caps).unwrap();
+    running.close_input();
+    running.wait();
+    let written = fs::metadata(dir.path().join("much")).unwrap().len();
+    assert!(written <= 1 << 20, "{written}");
+}
 
 // Helpers --------------------------------------------------------------------
 

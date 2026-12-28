@@ -242,12 +242,31 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
     #[cfg(unix)]
     another_file_than_was_checked(&bench, &secret);
 
+    stop_ends_a_running_build(&bench);
+
     assert!(
         !Path::new(&bench.dir.path().join("data/builds"))
             .read_dir()
             .unwrap()
             .any(|_| true)
     );
+}
+
+/// The Stop button, pressed while the compiler is at its own files.
+fn stop_ends_a_running_build(bench: &Bench) {
+    bench.sketch(&[("main.ino", "void setup() {}\nvoid loop() {}\n")]);
+    let work = bench.dir.path().join("data/builds");
+    let work = work.join(std::process::id().to_string());
+    let mistake = thread::scope(|scope| {
+        let build = scope.spawn(|| bench.refused());
+        while !work.join("core0.o").exists() {
+            assert!(!build.is_finished(), "it ended before Stop was pressed");
+            thread::sleep(Duration::from_millis(2));
+        }
+        ask(&bench.core, Command::StopBuild).unwrap();
+        build.join().unwrap()
+    });
+    assert_eq!(mistake.text, "The build was stopped.");
 }
 
 /// What the security read of 28 December tried. `secret` holds
