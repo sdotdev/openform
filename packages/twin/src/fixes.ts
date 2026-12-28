@@ -1,5 +1,5 @@
 // Looks for the smallest change to the project that keeps two pieces apart, and tries each one in a whole new run.
-import type { Evidence, InstanceId, JointId, Part, PartId, Project, ProjectRecord } from "@openform/contracts";
+import type { Evidence, InstanceId, Joint, JointId, Part, PartId, Project, ProjectRecord } from "@openform/contracts";
 import { type Clash, carriedBy, clashes, inMm, inUnit, jointOf, pieceName, samePieces } from "./clash.ts";
 import { body, type Closeness, measure, type Outline, outline, type Remembered, type Solid } from "./contact.ts";
 import { Mechanism } from "./motion.ts";
@@ -70,16 +70,16 @@ const NICE_MM = 0.5;
 /** The same for a joint, in degrees or mm. */
 const NICE_STOP = 0.5;
 /** A piece that has to go further than this, in mm, is in the wrong place altogether. */
-const FURTHEST = 500;
+export const FURTHEST = 500;
 /** How many moves are tried in a run of their own. Each takes as long as the run that found the clash. */
 const TRIES = 3;
 const TICK = 0.001;
 /** The two pieces are looked at this often on the way, in degrees or mm of a joint. The new run looks everywhere. */
 const BETWEEN = 0.25;
 /** Pieces that touch by design may end up this much further into each other after a move, in mm. */
-const PRESSED = 0.1;
+export const PRESSED = 0.1;
 /** Distances are a hair off, so a gap this much smaller than the room is the same, in mm. */
-const NOISE = 1e-3;
+export const NOISE = 1e-3;
 
 const WAYS: { way: Vector; axis: "x" | "y" | "z" }[] = (["x", "y", "z"] as const).flatMap((axis, n) =>
   [1, -1].map((sign) => ({ way: [0, 1, 2].map((m) => (m === n ? sign : 0)) as Vector, axis })),
@@ -105,10 +105,10 @@ export interface Search {
   reached: Map<JointId, Set<number>>;
 }
 
-const partOf = (project: Project, id: InstanceId) => project.instances.find((i) => i.id === id)?.part_id ?? "";
-const outlineOf = (part: PartId, solids: Solid[] = []) => outline(solids.map((solid) => body(solid, part)));
+export const partOf = (project: Project, id: InstanceId) => project.instances.find((i) => i.id === id)?.part_id ?? "";
+export const outlineOf = (part: PartId, solids: Solid[] = []) => outline(solids.map((solid) => body(solid, part)));
 /** Where a part's surface lies outside its solids, the room has to be that much more. */
-const roomFor = ({ project, closeness = {} }: Setup, pieces: readonly InstanceId[]) =>
+export const roomFor = ({ project, closeness = {} }: Setup, pieces: readonly InstanceId[]) =>
   pieces.reduce((room, id) => room + (closeness[partOf(project, id)]?.mesh_mm ?? 0), ROOM);
 
 /** Runs the whole run once. Call `loadContact` before. */
@@ -127,7 +127,11 @@ export function search(setup: Setup, pieces: readonly [InstanceId, InstanceId]):
 }
 
 /** Tries a change in a run of its own. */
-function judge({ setup, pieces, before }: Search, fix: Omit<Fix, "works" | "why_not" | "tried">, changed: Setup): Fix {
+export function judge(
+  { setup, pieces, before }: Search,
+  fix: Omit<Fix, "works" | "why_not" | "tried">,
+  changed: Setup,
+): Fix {
   const after = found(changed, new Twin(changed));
   const old = new Set(before.problems.map(problemKey));
   const tried = {
@@ -202,7 +206,7 @@ export function findFixes(from: Search, today: string, tell: (text: string) => v
 }
 
 /** The setup with the part as it would be. */
-const withSize = (setup: Setup, { part, solids, closeness }: Resized): Setup => {
+export const withSize = (setup: Setup, { part, solids, closeness }: Resized): Setup => {
   const { [part.id]: _, ...close } = setup.closeness ?? {};
   // Weights that somebody worked out for the old shape are not those of the new one.
   const { [part.id]: _old, ...weights } = setup.weights ?? {};
@@ -238,7 +242,7 @@ export function lookAtSize(from: Search, resized: Resized): Fit {
  * does not look at pieces that are joined, so those are looked at in every
  * position that their joint had in it. All others are looked at as they start.
  */
-function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolean {
+export function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolean {
   const { instances, joints } = setup.project;
   const mechanism = new Mechanism(setup.project, setup.simulation.start, new Set());
   const outlines = (from: Setup) =>
@@ -282,9 +286,6 @@ function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolea
 /** Tries another size in a whole run. */
 export function trySize(from: Search, resized: Resized): Fix {
   const { part, size, before, after } = resized;
-  const { project } = from.setup;
-  const pieces = project.instances.filter((i) => i.part_id === part.id);
-  const moves = pieces.some(({ id, held }) => !held && !standsStill(project, id));
   const { unsure } = from.clash ?? {};
   return judge(
     from,
@@ -293,17 +294,21 @@ export function trySize(from: Search, resized: Resized): Fix {
       text: sizeText(resized),
       changes: [{ what: `${size} of ${part.name}`, before, after }],
       records: [],
-      look_at: [
-        `${part.name} gets another shape. openform looked at how it moves and at whether it goes into another part, and not at how it looks or how it is held.`,
-        ...(moves
-          ? [`${part.name} moves when the product is used, so check that it still reaches what it has to.`]
-          : []),
-        ...(pieces.length > 1 ? [`All ${pieces.length} pieces of ${part.name} change.`] : []),
-        ...(unsure ? [unsure] : []),
-      ],
+      look_at: [...aboutShape(from.setup.project, part), ...(unsure ? [unsure] : [])],
     },
     withSize(from.setup, resized),
   );
+}
+
+/** What nobody checks of another shape. */
+export function aboutShape(project: Project, part: Part): string[] {
+  const pieces = project.instances.filter((i) => i.part_id === part.id);
+  const moves = pieces.some(({ id, held }) => !held && !standsStill(project, id));
+  return [
+    `${part.name} gets another shape. openform looked at how it moves and at whether it goes into another part, and not at how it looks or how it is held.`,
+    ...(moves ? [`${part.name} moves when the product is used, so check that it still reaches what it has to.`] : []),
+    ...(pieces.length > 1 ? [`All ${pieces.length} pieces of ${part.name} change.`] : []),
+  ];
 }
 
 export const sizeText = ({ part, size, before, after }: Pick<Resized, "part" | "size" | "before" | "after">) =>
@@ -431,10 +436,10 @@ function endsInside(
 
 const at = (place: Vector) => place.map((n) => Number(n.toFixed(2)) + 0) as Vector;
 
-function moved(project: Project, id: InstanceId, way: Vector, axis: "x" | "y" | "z", by: number) {
+/** A piece with all that hangs on it, this far from where it was. */
+export function shifted(project: Project, id: InstanceId, by: Vector): Pick<Fix, "changes" | "records"> {
   const all = carriedBy(project, id);
-  const name = pieceName(project, id);
-  const shift = (from: Vector) => at(add(from, scale(way, by)));
+  const shift = (from: Vector) => at(add(from, by));
   const records: ProjectRecord[] = [];
   const changes: Fix["changes"] = [];
   for (const instance of project.instances) {
@@ -452,16 +457,19 @@ function moved(project: Project, id: InstanceId, way: Vector, axis: "x" | "y" | 
       value: { ...joint, moves: { ...joint.moves, about_mm: shift(joint.moves.about_mm) } },
     });
   }
+  return { changes, records };
+}
+
+function moved(project: Project, id: InstanceId, way: Vector, axis: "x" | "y" | "z", by: number) {
   const sign = way.some((n) => n < 0) ? "-" : "+";
   return {
     kind: "move_piece" as const,
-    text: `Move ${name} ${inMm(by)} in the ${sign}${axis} direction.`,
-    changes,
-    records,
+    text: `Move ${pieceName(project, id)} ${inMm(by)} in the ${sign}${axis} direction.`,
+    ...shifted(project, id, scale(way, by)),
   };
 }
 
-function lookAtMove(project: Project, id: InstanceId): string[] {
+export function lookAtMove(project: Project, id: InstanceId): string[] {
   const joint = project.joints.find((j) => j.child === id);
   const name = pieceName(project, id);
   return joint
@@ -496,10 +504,22 @@ function stopped(
   if (good === undefined) return undefined;
   const stop = (up ? Math.floor(good / NICE_STOP + 1e-6) : Math.ceil(good / NICE_STOP - 1e-6)) * NICE_STOP + 0;
   if (up ? stop < start : stop > start) return undefined;
-  const { moves } = joint;
-  const turns = moves.motion === "turns";
   const evidence: Evidence = { supplied_by: "openform", obtained: "calculated", source: "openform twin", date: today };
-  const now = up ? moves.highest : moves.lowest;
+  return { kind: "stop_joint", ...withStop(project, joint, up ? "highest" : "lowest", stop, evidence) };
+}
+
+/** Another end for a joint that moves. */
+export function withStop(
+  project: Project,
+  joint: Joint,
+  end: "lowest" | "highest",
+  stop: number,
+  evidence: Evidence,
+): Pick<Fix, "text" | "changes" | "records" | "look_at"> {
+  const { moves } = joint;
+  if (moves.motion === "fixed") throw new Error(`${joint.name} does not move.`);
+  const turns = moves.motion === "turns";
+  const now = moves[end];
   const limit = { state: "known" as const, number: stop, unit: turns ? ("deg" as const) : ("mm" as const), evidence };
   const where = inUnit(stop, turns);
   const motor = joint.driven_by && pieceName(project, joint.driven_by.motor);
@@ -507,16 +527,15 @@ function stopped(
   const motorPart = project.instances.find((i) => i.id === joint.driven_by?.motor)?.part_id;
   const motorTurns = project.parts.find((p) => p.id === motorPart)?.actuator?.moves !== "slides";
   return {
-    kind: "stop_joint",
     text: `Stop ${joint.name} at ${where}.`,
     changes: [
       {
-        what: `${up ? "Highest" : "Lowest"} position of ${joint.name}`,
+        what: `${end === "highest" ? "Highest" : "Lowest"} position of ${joint.name}`,
         before: now.state === "known" ? inUnit(now.number, turns) : "Not known",
         after: where,
       },
     ],
-    records: [{ record: "joint", value: { ...joint, moves: { ...moves, [up ? "highest" : "lowest"]: limit } } }],
+    records: [{ record: "joint", value: { ...joint, moves: { ...moves, [end]: limit } } }],
     look_at: [
       `This figure stops nothing in the real product. Give the part a stop there${
         motor && joint.driven_by

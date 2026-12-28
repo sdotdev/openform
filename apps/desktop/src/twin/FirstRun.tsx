@@ -3,13 +3,10 @@
 import type { Simulation } from "@openform/contracts";
 import { firstRun, type Missing, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useProject } from "../context";
-import { focusWhenDrawn } from "../features/shell/views";
-import { SessionsContext, useSessions } from "../sessions/context";
-import type { SessionStore } from "../sessions/store";
+import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
-import { providerName } from "../sessions/words";
 import type { TwinStore } from "./store";
 
 /** Names of parts can come from anywhere, and these words go to an agent. So hidden letters are seen, and no name makes a line of its own. */
@@ -85,7 +82,6 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
 }
 
 function StillMissing({ missing }: { missing: Missing[] }) {
-  const sessions = useContext(SessionsContext);
   return (
     <section aria-labelledby="first-run" className="grid content-start justify-items-start gap-2">
       <h2 id="first-run" className="font-medium">
@@ -98,7 +94,7 @@ function StillMissing({ missing }: { missing: Missing[] }) {
           </li>
         ))}
       </ol>
-      {sessions && <AskForIt store={sessions} missing={missing} />}
+      <PutInChat label={(agent) => `Ask ${agent} for this`} text={() => request(missing)} />
     </section>
   );
 }
@@ -110,27 +106,6 @@ export const request = (missing: Missing[]) =>
     ...missing.map(({ text, todo }, n) => `${n + 1}. ${plain(text)} ${plain(todo)}`),
     "Please do what you can of this in the project, and tell me what is left for me.",
   ].join("\n");
-
-function AskForIt({ store, missing }: { store: SessionStore; missing: Missing[] }) {
-  const { drafts } = useSessions(store);
-  const session = store.current();
-  if (!session) return <p className="text-muted-foreground">An agent can help with this. Start one in the chat.</p>;
-  const ask = () => {
-    const text = request(missing);
-    const typed = drafts[session.id] ?? "";
-    // What the user was writing stays, and a second press adds nothing.
-    if (!typed.includes(text)) store.type(typed.trim() ? `${typed}\n\n${text}` : text);
-    focusWhenDrawn("prompt");
-  };
-  return (
-    <>
-      <Button variant="outline" onClick={ask}>
-        Ask {providerName(session.provider) || "the agent"} for this
-      </Button>
-      <p className="text-muted-foreground">It puts the request in the chat. You read it and send it.</p>
-    </>
-  );
-}
 
 /** A run keeps the firmware that it was made with, so a newer build is offered. */
 export function NewerFirmware({ twin, simulation }: { twin: TwinStore; simulation: Simulation }) {
