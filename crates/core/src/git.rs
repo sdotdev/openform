@@ -19,7 +19,7 @@ use std::time::UNIX_EPOCH;
 
 use openform_contracts::command::ErrorCode;
 
-use index::{Entries, Entry, FILE, INNER, KIND, ORDINARY, PROGRAM};
+use index::{Entries, Entry, FILE, INNER, KIND, ORDINARY};
 use objects::{Objects, Pack};
 use place::Place;
 
@@ -900,7 +900,7 @@ impl Repository {
         if self.settings.knows_programs {
             use std::os::unix::fs::PermissionsExt as _;
             let is_program = found.permissions().mode() & 0o100 != 0;
-            return if is_program { PROGRAM } else { FILE };
+            return if is_program { index::PROGRAM } else { FILE };
         }
         let _ = found;
         before.map_or(FILE, |b| b.mode)

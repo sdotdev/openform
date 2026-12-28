@@ -27,6 +27,7 @@ pub struct Entry {
 pub const KIND: u32 = 0o170_000;
 pub const ORDINARY: u32 = 0o100_000;
 pub const FILE: u32 = 0o100_644;
+#[cfg(unix)]
 pub const PROGRAM: u32 = 0o100_755;
 /// Another repository inside this one.
 pub const INNER: u32 = 0o160_000;

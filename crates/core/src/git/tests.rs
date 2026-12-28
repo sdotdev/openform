@@ -153,8 +153,8 @@ fn a_new_repository_and_its_commits_are_what_git_expects() {
     bench.is_sound();
     assert_eq!(Some(bench.git(&["rev-parse", "main"])), first);
     assert_eq!(
-        bench.git(&["log", "--format=%an|%ae|%cn|%aI|%B"]),
-        "openform|openform@openform.invalid|openform|2026-12-28T04:00:00+00:00|Begun\n\nWith a second line"
+        bench.git(&["log", "--format=%an|%ae|%cn|%ai|%B"]),
+        "openform|openform@openform.invalid|openform|2026-12-28 04:00:00 +0000|Begun\n\nWith a second line"
     );
     // Git gives back what was put in.
     fs::remove_file(bench.at("large")).unwrap();

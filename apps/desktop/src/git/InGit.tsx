@@ -92,7 +92,7 @@ export default function InGit({
           className="grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void isSaved().then((yes) => yes && keep(true, name.trim()));
+            void isSaved().then((yes) => (yes ? keep(true, name.trim()) : undefined));
           }}
         >
           <p>

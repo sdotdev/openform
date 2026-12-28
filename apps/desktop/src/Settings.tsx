@@ -36,7 +36,7 @@ export function Settings({
   ask: Ask;
   onBatch: OnBatch;
   /** The open project, and how to put what is typed in it on the disk. */
-  project: { id: string; save: () => Promise<void> } | undefined;
+  project: { id: string; save: () => Promise<boolean> } | undefined;
 }) {
   const { theme, setTheme } = useTheme();
   return (
