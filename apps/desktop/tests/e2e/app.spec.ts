@@ -31,6 +31,15 @@ async function command(page: Page, name: string) {
 }
 
 async function accessible(page: Page) {
+  // While a button fades in, its colours are too weak for the check.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -283,11 +292,19 @@ test("no divider draws over Settings, and a narrow agent list is not cut off", a
 test("the chat stands beside the views of the product, and its width is remembered", async ({ page }) => {
   await start(page);
   await create(page);
-  await expect(page.getByRole("tab")).toHaveText(["Brief", "3D model", "Circuit", "Code and files", "Build", "Team"]);
+  await expect(page.getByRole("tab")).toHaveText([
+    "Brief",
+    "3D model",
+    "Circuit",
+    "Code and files",
+    "Build",
+    "Brand",
+    "Team",
+  ]);
   const chat = page.getByRole("region", { name: "Chat" });
   // There is no agent to talk to, and it says so.
-  await expect(chat).toContainText("cannot run an agent yet");
-  await expect(chat.getByRole("textbox", { name: "Request" })).toBeDisabled();
+  await expect(chat).toContainText("Agents do not run in this version.");
+  await expect(chat.getByRole("textbox")).toHaveCount(0);
   const divider = page.getByRole("separator", { name: "Width of the chat" });
   await divider.press("ArrowRight");
   await expect(divider).toHaveAttribute("aria-valuenow", "32");
@@ -317,12 +334,12 @@ test("what the user says they want becomes the project's name and brief", async 
 });
 
 test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
+  // The last project was left in its Team view.
+  await page.addInitScript(() => localStorage.setItem("openform.tab", "agents"));
   await start(page, { example: true });
-  // The empty state fades in, and a half-faded word has too little contrast.
-  await expect(page.getByText("Describe something above")).toHaveCSS("opacity", "1");
   await accessible(page);
   await page.getByRole("button", { name: "Open an example" }).click();
-  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true");
   expect(await sent(page, "create_example")).toEqual([
     { command: "create_example", args: { parent: "/home/me/openform" } },
   ]);
@@ -337,8 +354,15 @@ test("the example opens with one click, as a copy in the folder for projects", a
 test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
   await start(page, { example: true, noPlace: true });
   await page.getByRole("button", { name: "Open an example" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
   expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
+});
+
+test("a quick press on the example waits for the folder for projects, and asks for none", async ({ page }) => {
+  await start(page, { example: true, noPlace: "late" });
+  await page.getByRole("button", { name: "Open an example" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
+  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/home/me/openform" }]);
 });
 
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {

@@ -24,16 +24,18 @@ use crate::example;
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
+use crate::keep::Saves;
 use crate::mass;
 use crate::older;
 use crate::rules;
 use crate::upgrade;
 
+mod brand;
 mod buying;
 mod outside;
 mod results;
 mod versions;
-pub use buying::{Judged, join_buying};
+pub use buying::{Judged, NAME as BUYING, join_buying};
 pub use outside::Apart;
 pub use results::Figures;
 
@@ -61,6 +63,8 @@ pub struct ProjectStore {
     /// See [`Self::crew_tells`].
     crew_tells: Vec<RecordChange>,
     known_files: results::Known,
+    /// Says when files are being put in place.
+    saves: Saves,
     /// Whose figures count as openform's, when this is a copy for trying things on.
     signs_like: Option<Figures>,
     guard: outside::Guard,
@@ -363,6 +367,7 @@ impl ProjectStore {
             crew_tells: vec![],
             known_files: results::Known::default(),
             signs_like: None,
+            saves: Saves::default(),
             guard: outside::Guard::default(),
             moves_noted: false,
             unfiled,
@@ -370,6 +375,10 @@ impl ProjectStore {
             past: versions::PastOf::default(),
             saved_late: vec![],
         })
+    }
+
+    pub fn saves(&self) -> Saves {
+        self.saves.clone()
     }
 
     pub fn root(&self) -> &Path {
@@ -668,6 +677,7 @@ impl ProjectStore {
         }
         let mut kept = Vec::new();
         let new_records = records(&new)?;
+        let _saving = self.saves.begin();
         self.guard.next(&self.files, &files)?;
         let saved = if filing.is_empty() {
             journal::change(&self.root, there, &files, Reason::Save, &mut kept)

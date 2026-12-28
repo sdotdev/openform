@@ -1,9 +1,11 @@
 // The directions the product could take. The one looked at is large.
 import type { Concept } from "@openform/contracts";
 import { useState } from "react";
+import { MOST_CONCEPTS } from "../../guide/blocks";
 import { Picture } from "./Picture";
 
-export function Concepts({ concepts, by }: { concepts: Concept[]; by: string }) {
+export function Concepts({ concepts: all, by }: { concepts: Concept[]; by: string }) {
+  const concepts = all.slice(0, MOST_CONCEPTS);
   const [at, setAt] = useState(0);
   const chosen = concepts[at] ?? concepts[0];
   if (!chosen) return null;

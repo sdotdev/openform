@@ -8,7 +8,7 @@
   },
   "latest": {
     "version": 1,
-    "made_at": "2026-12-28T00:00:00Z",
+    "made_at": "2026-12-28T12:00:00Z",
     "made_by": {
       "who": "openform"
     },
@@ -22,29 +22,29 @@
           "from": "artifact",
           "artifact_id": "base-code"
         },
-        "revision": "1a1936fe4465bccc851ac5beaf2f997e916f74c393ff0733f9ca8b99dbd50603"
+        "revision": "f195108ed65e889bf40ef35b227c3fd0c0ca5c40bf38dde4551e45c78ce0b580"
       }
     ],
     "files": [
       {
         "path": "cad/Base/made/view.bin",
-        "bytes": 720,
-        "sha256": "067803fe5aca0fcd156cd88c8239ec19e61e2d58fbf7255744c504620e3c1e2e"
+        "bytes": 28608,
+        "sha256": "29627e37e5843b31f0ce379452aeb79360782dedb1a186c157043538887e833b"
       },
       {
         "path": "cad/Base/made/part.solids.json",
-        "bytes": 187,
-        "sha256": "4b848c37296f42ab033c07422ed1defe8ddec9a254190bd21461e628a30e1e62"
+        "bytes": 17059,
+        "sha256": "c5e065c600388887b94e7144f2041f0b26bc9b41579efedb963f850d00b03c61"
       },
       {
         "path": "cad/Base/made/shape.json",
-        "bytes": 1378,
-        "sha256": "985138b8b9571d912c7e1963272880163b22c1cf6085bd0856d0761bd44366f5"
+        "bytes": 1450,
+        "sha256": "1b6bfb59fee53adac19885af01ef4237d0484d041d4b9b3e5445eae7fa306ba6"
       },
       {
         "path": "cad/Base/made/part.step",
-        "bytes": 15770,
-        "sha256": "a58b42c7f40205c88622939adc20713339bdde7f064ef378ba3426963dd850a8"
+        "bytes": 99354,
+        "sha256": "795f3f8eb3fc7d4772fea35a5d483ca7d4521e7016a5d8e43a9a754392c1a1d0"
       }
     ]
   }

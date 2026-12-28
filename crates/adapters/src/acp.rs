@@ -18,6 +18,7 @@ use serde_json::{Value as Json, json};
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn};
+use crate::usage;
 use crate::{Access, Adapter, Open, Output, limits};
 
 const VERSION: u64 = 1;
@@ -41,6 +42,8 @@ struct Known {
     called: Option<String>,
     /// One of openform's own tools, whose answer the user can read.
     own: bool,
+    /// openform's `show`, whose input the screen acts on.
+    shows: bool,
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
@@ -132,6 +135,27 @@ pub struct Habits {
     pub too_new: Option<u64>,
 }
 
+/// A program that openform knows nothing more about.
+pub const PLAIN: Habits = Habits {
+    provider: "other",
+    tool_name: TITLE,
+    harmless: &[],
+    must_ask: &[],
+    web: &[],
+    always_is_for_session: false,
+    signs_in: None,
+    tells_account: false,
+    error_in_reply: None,
+    own_notices: None,
+    title_ends_at: None,
+    session: None,
+    own_tools: None,
+    wakes: false,
+    // Nobody has looked whether it does.
+    sends_named_files: true,
+    too_new: None,
+};
+
 /// The place of a tool's name in programs that give it no other.
 pub const TITLE: &str = "/title";
 
@@ -144,6 +168,10 @@ pub struct Acp {
     session: Option<String>,
     account: Option<AccountStatus>,
     can_resume: bool,
+    /// The other way to go on, which first says the whole old conversation again.
+    can_load: bool,
+    /// It is saying it again now, and all of it is in the history already.
+    loading: bool,
     tools: BTreeMap<String, Known>,
     /// The agent's names for its messages, in this turn and in earlier ones. ACP
     /// does not name turns, so only these show that a piece of text came late.
@@ -173,7 +201,6 @@ const SKIPPED: &[&str] = &[
     "current_mode_update",
     "plan",
     "session_info_update",
-    "usage_update",
     "user_message_chunk",
 ];
 
@@ -388,6 +415,7 @@ impl Known {
             certain: false,
             web: false,
             own: false,
+            shows: false,
             input: Json::Null,
             edits: vec![],
             places: vec![],
@@ -675,6 +703,8 @@ impl Acp {
             session: None,
             account: None,
             can_resume: false,
+            can_load: false,
+            loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
             past: BTreeSet::new(),
@@ -700,12 +730,20 @@ impl Acp {
         let result = match result {
             Ok(result) => result,
             Err(error) => {
-                if matches!(to, Pending::Open) && self.has_nothing(&error) {
-                    // With the same rules, model and payer as before.
-                    (self.open.resume, self.session) = (None, None);
-                    return self.open_session();
-                }
                 let found = problem(&error);
+                if matches!(to, Pending::Open) {
+                    self.loading = false;
+                    // A missing sign-in, a limit or an overload passes, and the session
+                    // may still be there. Anything else is taken to mean that the
+                    // program cannot give it back. What was said is in the history, and
+                    // the new one is given it.
+                    let gone = self.has_nothing(&error) || found.kind == ProblemKind::Other;
+                    if gone && self.open.resume.is_some() {
+                        // With the same rules, model and payer as before.
+                        (self.open.resume, self.session) = (None, None);
+                        return self.open_session();
+                    }
+                }
                 return match to {
                     Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
                     _ => self.turn.push(Output::Unusable(found)),
@@ -717,6 +755,7 @@ impl Acp {
             Pending::SignIn => self.open_session(),
             Pending::Account => self.first_account(&result),
             Pending::Open => {
+                self.loading = false;
                 if self.session.is_none() {
                     self.session = owned(&result["sessionId"]);
                 }
@@ -753,6 +792,8 @@ impl Acp {
         let agent = &result["agentInfo"];
         let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
         self.can_resume = can_resume;
+        self.can_load = result["agentCapabilities"]["loadSession"] == true;
+        let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
             provider: self.habits.provider.into(),
             program: owned(&agent["name"]).unwrap_or_else(|| "ACP agent".into()),
@@ -803,9 +844,8 @@ impl Acp {
         );
     }
 
-    /// Whether the program keeps nothing of the session to go on with. Claude Code
-    /// writes one down at its first turn. This is ACP's code for what is not there, and
-    /// the program has to name the session. Any other refusal stays one.
+    /// Whether the program names the session as not there, with ACP's code for that.
+    /// Claude Code writes one down at its first turn only.
     fn has_nothing(&self, error: &Json) -> bool {
         self.open.resume.as_ref().is_some_and(|session| {
             error["code"] == -32002 && error["data"]["sessionId"] == **session
@@ -820,25 +860,39 @@ impl Acp {
             .filter(|_| self.habits.own_tools.is_some());
         let tools = program.map(|program| {
             let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
-            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": [] })
+            let env: Vec<_> = self
+                .open
+                .asks
+                .iter()
+                .flat_map(|at| {
+                    [
+                        json!({ "name": crate::TOOLS_ASKS, "value": at.folder }),
+                        json!({ "name": crate::TOOLS_ASKS_KEY, "value": at.key }),
+                    ]
+                })
+                .collect();
+            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": env })
         });
         let servers: Vec<_> = tools.into_iter().collect();
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
         if let Some(session) = self.habits.session {
             params["_meta"] = session();
         }
-        match self.open.resume.clone() {
-            None => self.request("session/new", params, Pending::Open),
-            Some(_) if !self.can_resume => self.unusable(
-                ProblemKind::Other,
-                "This agent cannot go on with an earlier session. Start a new one.",
-            ),
-            Some(session) => {
-                params["sessionId"] = json!(session);
-                self.session = Some(session);
-                self.request("session/resume", params, Pending::Open);
-            }
+        if !self.can_resume && !self.can_load {
+            // It can never give a session back, so this is a new one.
+            self.open.resume = None;
         }
+        let Some(session) = self.open.resume.clone() else {
+            return self.request("session/new", params, Pending::Open);
+        };
+        params["sessionId"] = json!(session);
+        self.session = Some(session);
+        self.loading = !self.can_resume;
+        let method = match self.loading {
+            true => "session/load",
+            false => "session/resume",
+        };
+        self.request(method, params, Pending::Open);
     }
 
     fn choose_model(&mut self, options: &Json) {
@@ -910,6 +964,9 @@ impl Acp {
             }
             return self.turn.unknown(method, params.clone());
         }
+        if self.loading && self.is_mine(params) {
+            return;
+        }
         if !self.is_mine(params) {
             let works = matches!(
                 text(&params["update"], "sessionUpdate"),
@@ -931,6 +988,15 @@ impl Acp {
             "agent_thought_chunk" => self.piece(PreviewOf::Thinking, update),
             "tool_call" => self.tool(update, true),
             "tool_call_update" => self.tool(update, false),
+            // Claude's adapter says here how much of the plan is used.
+            "usage_update" => {
+                let sent = &update["_meta"]["_claude/rateLimit"];
+                if self.open.access == Access::Account
+                    && let Some(used) = usage::claude(self.habits.provider, sent)
+                {
+                    self.turn.event(Body::UsageReported(used));
+                }
+            }
             skipped if SKIPPED.contains(&skipped) => {}
             other => self
                 .turn
@@ -1197,6 +1263,7 @@ impl Acp {
         let own = real.filter(|_| is_name).zip(own);
         let own = own.and_then(|(name, before)| name.strip_prefix(before));
         known.own |= own.is_some_and(|tool| crate::TOOLS.contains(&tool));
+        known.shows |= own == Some("show");
         let is_own = known.own;
         let named = real.filter(|_| is_name).and_then(|name| {
             let is_in = |all: &[&str]| all.contains(&name);
@@ -1298,6 +1365,9 @@ impl Acp {
             "in_progress" => self.turn.tool_works(call),
             "completed" => {
                 let known = self.tools.remove(call);
+                if let Some(known) = known.as_ref().filter(|k| k.shows) {
+                    self.turn.tool_shows(call, &known.input);
+                }
                 let answer = known.as_ref().filter(|k| k.own).map(|_| &said);
                 let answer = answer.filter(|s| !s.is_empty());
                 let answer = answer.map(|s| s.chars().take(2000).collect());

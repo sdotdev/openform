@@ -26,19 +26,21 @@
   --muted-foreground: #66666e;
   --accent: #e9e9eb;
   --accent-foreground: #18181b;
-  --primary: #f2914a;
-  --primary-foreground: #18181b;
-  /* The accent as words: the fill's orange is too light to read on white. */
-  --primary-ink: #a8480a;
+  --primary: #1e40af;
+  --primary-foreground: #ffffff;
+  /* The accent as words. In the dark theme it is lighter than the fill, to be read. */
+  --primary-ink: #1e40af;
   --secondary: #f0f0f1;
   --secondary-foreground: #18181b;
-  --border: rgb(0 0 0 / 9%);
+  --border: rgb(0 0 0 / 7%);
   --input: #85858d;
-  --ring: #a8480a;
+  --ring: #1e40af;
 
   /* Lines of the drawing: what is shown, and what measures it. */
   --ink: #2a2a30;
   --line: #85858d;
+  /* The thumb of a scrollbar, seen only under the pointer. */
+  --scroll-thumb: rgb(0 0 0 / 25%);
 
   --destructive: #b42318;
   --status-ok: #1d6b3f;
@@ -65,18 +67,19 @@
   --muted-foreground: #98989f;
   --accent: #27272b;
   --accent-foreground: #f4f4f5;
-  --primary: #f2914a;
-  --primary-foreground: #18181b;
-  --primary-ink: #f2914a;
+  --primary: #2b59c3;
+  --primary-foreground: #ffffff;
+  --primary-ink: #8fb0ff;
   --secondary: #1f1f22;
   --secondary-foreground: #f4f4f5;
-  --border: rgb(255 255 255 / 9%);
+  --border: rgb(255 255 255 / 5%);
   --input: #6c6c74;
-  --ring: #f2914a;
+  --ring: #6c93f0;
 
   /* Lines of the drawing: what is shown, and what measures it. */
   --ink: #d8d8dd;
   --line: #70707a;
+  --scroll-thumb: rgb(255 255 255 / 22%);
 
   --destructive: #ff8585;
   --status-ok: #6fd39a;
@@ -87,4 +90,28 @@
   --status-warn-soft: #2c2415;
   --status-clash-soft: #331b1a;
   --status-info-soft: #172335;
+}
+
+/* Code, coloured by kind of word. Red, orange and green are kept for trouble and good news. */
+:root {
+  --shiki-foreground: var(--foreground);
+  --shiki-background: transparent;
+  --shiki-token-keyword: #6b3fc0;
+  --shiki-token-string: #0b6a62;
+  --shiki-token-string-expression: #0b6a62;
+  --shiki-token-constant: #0b59a8;
+  --shiki-token-function: #8c2f7a;
+  --shiki-token-parameter: var(--foreground);
+  --shiki-token-punctuation: var(--muted-foreground);
+  --shiki-token-comment: var(--muted-foreground);
+  --shiki-token-link: #0b59a8;
+}
+
+.dark {
+  --shiki-token-keyword: #c5a8ff;
+  --shiki-token-string: #7fd6c6;
+  --shiki-token-string-expression: #7fd6c6;
+  --shiki-token-constant: #7cc4ff;
+  --shiki-token-function: #f0a6dc;
+  --shiki-token-link: #7cc4ff;
 }

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 
 use openform_contracts::event::Context;
@@ -241,6 +241,35 @@ impl Gate {
             ));
         }
         self.by_hand(context, wanted)
+    }
+
+    /// For one text from one host that the user just pressed a button to read, such
+    /// as the public list of agents. It is recorded, and fits that host alone.
+    pub fn read_by_hand(&self, title: &str, host: (&str, u16)) -> Result<Permit, Refused> {
+        self.by_hand(&Context::default(), Wanted::network(title, &[host]))
+    }
+
+    /// For building with an engine, at the user's own press. The yes to its
+    /// download said that its programs are run later. This is recorded once for
+    /// one piece of work, and allows only programs that are inside that folder.
+    /// `first` is the one that is shown.
+    pub fn engine_by_hand(
+        &self,
+        context: &Context,
+        title: &str,
+        engine: &Path,
+        first: &Program,
+    ) -> Result<EnginePermit, Refused> {
+        let unclear = |why: std::io::Error| Refused::Unclear(why.to_string());
+        let engine = std::fs::canonicalize(engine).map_err(unclear)?;
+        if !std::fs::canonicalize(&first.path)
+            .map_err(unclear)?
+            .starts_with(&engine)
+        {
+            return Err(Refused::Unclear("it is not a program of the engine".into()));
+        }
+        let permit = self.by_hand(context, Wanted::run(title, first))?;
+        Ok(EnginePermit { permit, engine })
     }
 
     fn ask_unless(
@@ -563,6 +592,36 @@ pub struct Permit {
     asking: Asking,
 }
 
+/// A yes to run the programs of one engine for one piece of work. It ends with
+/// the gate, as every yes does.
+#[must_use = "nothing has happened yet"]
+pub struct EnginePermit {
+    permit: Permit,
+    engine: PathBuf,
+}
+
+impl EnginePermit {
+    /// Starts a program that is inside the engine's folder, behind any links.
+    #[allow(clippy::disallowed_methods)]
+    pub fn start(&self, launcher: &Launcher, program: &Program) -> Result<Running, NotAllowed> {
+        let name = || program.path.display().to_string();
+        let real =
+            std::fs::canonicalize(&program.path).map_err(|_| NotAllowed::NotCovered(name()))?;
+        if !program.path.is_absolute() || !real.starts_with(&self.engine) {
+            return Err(NotAllowed::NotCovered(name()));
+        }
+        let start = || launcher.start(program);
+        let over = || NotAllowed::Over(name());
+        let start = || self.permit.asking.0.during(start);
+        Ok(self
+            .permit
+            .live
+            .during(start)
+            .flatten()
+            .ok_or_else(over)??)
+    }
+}
+
 /// Without what was asked, because that can hold a key.
 impl fmt::Debug for Permit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -581,6 +640,20 @@ impl Permit {
     /// Starts a program, once for each time it was asked for.
     #[allow(clippy::disallowed_methods)]
     pub fn start(&mut self, launcher: &Launcher, program: &Program) -> Result<Running, NotAllowed> {
+        self.once(program, || launcher.start(program))
+    }
+
+    /// Starts a program that stays when openform ends, such as the user's own
+    /// program with a file of theirs. Once, like [`Permit::start`].
+    pub fn hand_over(&mut self, program: &Program) -> Result<(), NotAllowed> {
+        self.once(program, || openform_processes::leave_running(program))
+    }
+
+    fn once<T>(
+        &mut self,
+        program: &Program,
+        start: impl FnOnce() -> Result<T, StartError>,
+    ) -> Result<T, NotAllowed> {
         let not_covered = || NotAllowed::NotCovered(program.path.display().to_string());
         // Looked at again, because a link can change while the user thinks.
         let (command, behind) = exact(program).map_err(|_| not_covered())?;
@@ -599,14 +672,14 @@ impl Permit {
         if !self.what.contents.iter().all(same) {
             return Err(not_covered());
         }
-        let start = || {
+        let run = || {
             commands.remove(at);
             self.what.behind.remove(at);
-            launcher.start(program)
+            start()
         };
         let over = || NotAllowed::Over(program.path.display().to_string());
-        let start = || self.asking.0.during(start);
-        Ok(self.live.during(start).flatten().ok_or_else(over)??)
+        let run = || self.asking.0.during(run);
+        Ok(self.live.during(run).flatten().ok_or_else(over)??)
     }
 
     /// The folders that may be written in, in the order they were asked for. They go

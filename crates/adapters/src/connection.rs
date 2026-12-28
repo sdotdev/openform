@@ -16,10 +16,10 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, ProviderKey, Source};
-use openform_contracts::id::{ApprovalId, TurnId};
+use openform_contracts::id::{ApprovalId, SessionId, TurnId};
 use openform_contracts::kinds::{
     Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind, ProblemReported,
-    SessionReady, TurnEnded, TurnStarted,
+    SessionReady, TurnEnded, TurnOutcome, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox, Secret};
@@ -28,7 +28,7 @@ use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 use crate::hiding::{Hiding, clean};
 use crate::provider::{Asks, Provider};
 use crate::turn::error;
-use crate::{Access, Adapter, Files, Open, Output, claude, limits, paths, setup};
+use crate::{Access, Adapter, Files, Open, Output, claude, limits, other, paths, setup};
 
 /// What the user should know before an agent starts in their project.
 pub const IN_PROJECT: &str = "It works in the project's own folder, so it can also change the project's files. openform puts your goals back and shows you what was changed, also when you change them by hand meanwhile";
@@ -47,6 +47,11 @@ pub trait Record: Send + Sync + 'static {
         block: &str,
         text: &str,
     ) -> Result<(), CommandError>;
+    /// What was said in these sessions, as an agent is told it when its program does
+    /// not have it. `None` when nothing was said.
+    fn said(&self, _sessions: &[SessionId]) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -88,10 +93,16 @@ pub struct Start {
     pub speaks_for: Option<PathBuf>,
     /// See [`crate::installed::Installed::loads`].
     pub loads: Option<PathBuf>,
+    /// Of `program`, when it may only start as the file that the user agreed to. That
+    /// is looked at before every start, also of a session that goes on.
+    pub sha256: Option<String>,
     /// openform's own settings folder for this provider, the same one that the
     /// program was made with.
     pub own: PathBuf,
     pub open: Open,
+    /// Sessions that this one goes on from, oldest first, when a chat moved to
+    /// another program. What was said in them goes with the first request.
+    pub before: Vec<SessionId>,
     /// See [`Provider::sandbox`].
     pub sandbox: Sandbox,
     /// The project, the session, and whose session it is.
@@ -476,13 +487,14 @@ struct Launch {
     access: Access,
     why: String,
     asking: Asking,
+    sha256: Option<String>,
 }
 
 impl Launch {
     fn run(self) -> Result<Running, CommandError> {
         // Nobody is asked about a program that will not be started. And a file can
         // be put there while the user thinks, so it looks again after that.
-        self.check_folder()?;
+        self.check()?;
         let environment = &self.agent.program.environment;
         if let Some(why) = self.provider.refuses(self.access, environment, &self.own) {
             let name = self.provider.title();
@@ -493,7 +505,7 @@ impl Launch {
             .gate
             .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
         let mut permit = permit.map_err(|why| self.not_allowed(&why))?;
-        self.check_folder()?;
+        self.check()?;
         if let Some(own) = &self.agent.speaks_for {
             let version = setup::version_of(&mut permit, &self.launcher, own);
             let version = version.map_err(|why| self.failed(why))?;
@@ -528,15 +540,25 @@ impl Launch {
     }
 
     fn check_folder(&self) -> Result<(), CommandError> {
+        let folder = self.agent.works_in.as_deref();
+        let folder = folder.unwrap_or(&self.agent.program.folder);
         let crew = self.agent.in_crew.as_ref();
-        if crew.is_some_and(|crew| !crew.is_at(&self.agent.program.folder)) {
+        if crew.is_some_and(|crew| !crew.is_at(folder)) {
             return Err(self.not_started(
                 ErrorCode::NotAllowed,
                 "because its folder is not the copy that openform made for it any more",
                 "Start the task again, which gives it a new copy.",
             ));
         }
-        check_folder(self.provider, &self.agent.program.folder)
+        check_folder(self.provider, folder)
+    }
+
+    fn check(&self) -> Result<(), CommandError> {
+        self.check_folder()?;
+        match &self.sha256 {
+            Some(sum) => other::unchanged(self.provider, &self.agent.program.path, sum),
+            None => Ok(()),
+        }
     }
 
     fn installed(&self) -> String {
@@ -682,6 +704,10 @@ struct Worker {
     expected: bool,
     /// Whether the user was told that the program is connected.
     connected: bool,
+    /// Sessions whose words the program does not have, and is still to be given.
+    owed: Vec<SessionId>,
+    /// The turn that runs carries them.
+    giving: bool,
 }
 
 /// An event before it has its context.
@@ -694,21 +720,34 @@ impl Worker {
         input: Receiver<Numbered>,
         tell: Sender<Opened>,
     ) -> Self {
-        if let Some((folder, name)) = real_folder(&start.program.folder) {
-            start.program.folder = folder;
+        let starts_there = start.program.folder == Path::new(&start.open.folder);
+        if let Some((folder, name)) = real_folder(Path::new(&start.open.folder)) {
+            if starts_there {
+                start.program.folder = folder;
+            }
             start.open.folder = name;
         }
-        let secrets = start.provider.secrets(&start.program.environment);
+        let mut secrets = start.provider.secrets(&start.program.environment);
+        // So that the key of its tool server is not kept when a program prints it.
+        let key = start.open.asks.as_ref().map(|at| at.key.clone());
+        secrets.extend(key.map(Secret::new));
         start.record = Hiding::before(start.record, secrets.clone());
         let quiet = calls.clone();
         // It must never wait: a full queue means that the program is not quiet.
         let silence = Silence::after(start.limits.silence, move |time| {
             let _ = quiet.try_send((0, Input::Quiet(time)));
         });
+        // One that was opened before was given them then.
+        let owed = match start.open.resume {
+            None => start.before.clone(),
+            Some(_) => Vec::new(),
+        };
         Self {
             adapter: start
                 .provider
                 .adapter(start.open.clone(), start.files.clone()),
+            owed,
+            giving: false,
             start,
             secrets,
             calls,
@@ -788,6 +827,7 @@ impl Worker {
                     .as_deref()
                     .map(|own| self.version(own)),
                 loads: self.start.loads.clone(),
+                works_in: self.works_in(),
                 sandbox: self.start.sandbox,
                 asks_first: provider.asks() == Asks::Confirmed,
                 in_crew: self.start.in_crew.clone(),
@@ -796,6 +836,7 @@ impl Worker {
             },
             why,
             asking: asking.clone(),
+            sha256: self.start.sha256.clone(),
         };
         let (done, result) = channel();
         let (calls, number) = (self.calls.clone(), self.number);
@@ -807,6 +848,11 @@ impl Worker {
         if let Err(why) = spawn("agent-starts", work) {
             self.not_opened(&why, ProblemKind::Other);
         }
+    }
+
+    fn works_in(&self) -> Option<PathBuf> {
+        let folder = PathBuf::from(&self.start.open.folder);
+        (folder != self.start.program.folder).then_some(folder)
     }
 
     /// To ask it for its version. It needs neither the user's key for that nor the
@@ -916,6 +962,12 @@ impl Worker {
             Input::TooLong => {
                 let message = "The agent sent a message that is longer than 64 MB, so openform ended it. Open the session again to go on.";
                 let kind = ProblemKind::Protocol;
+                if matches!(self.state, State::Opening(_)) {
+                    let next =
+                        "Check that this program is an agent that speaks ACP or Codex's protocol.";
+                    let message = "The agent sent a message that is longer than 64 MB before its session was open, so openform ended it.";
+                    return self.not_opened(&error(ErrorCode::Internal, message, next), kind);
+                }
                 let message = message.into();
                 self.finish(CloseReason::Ended, Some(Problem { kind, message }));
             }
@@ -984,6 +1036,21 @@ impl Worker {
         }
         self.adapter.can_prompt()?;
         let asked_by_user = matches!(asked_by, Asker::User);
+        let mut sent = match asked_by_user {
+            true => text.into(),
+            false => limits::no_command(text),
+        };
+        // A command of the program has to stand first, so the record waits.
+        let command = sent.trim_start().starts_with('/');
+        let said = match command {
+            true => None,
+            // Read before this request is in it.
+            false => self.said_before(),
+        };
+        self.giving = said.is_some();
+        if let Some(said) = said {
+            sent.insert_str(0, &said);
+        }
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -994,12 +1061,27 @@ impl Worker {
             self.turn = None;
             return Err(why);
         }
-        let outputs = self.adapter.prompt(&match asked_by_user {
-            true => text.into(),
-            false => limits::no_command(text),
-        });
+        let outputs = self.adapter.prompt(&sent);
         self.perform(outputs)?;
+        // From now on the program's name for the session is worth keeping.
+        self.publish_name();
         Ok(turn)
+    }
+
+    fn said_before(&self) -> Option<String> {
+        match self.owed.is_empty() {
+            true => None,
+            false => self.start.record.said(&self.owed),
+        }
+    }
+
+    /// Lets others see the program's name for the session. Not before the program has
+    /// been given what it does not have: after a restart it would be taken to have it.
+    fn publish_name(&self) {
+        if self.owed.is_empty() || self.giving {
+            let name = self.start.open.resume.clone();
+            *self.name.lock().unwrap_or_else(PoisonError::into_inner) = name;
+        }
     }
 
     fn stop(&mut self, done: Done<()>) {
@@ -1042,6 +1124,13 @@ impl Worker {
         for output in outputs {
             let send = match output {
                 Output::Event(body, key) => {
+                    if let Body::TurnEnded(ended) = &body
+                        && std::mem::take(&mut self.giving)
+                        && ended.outcome != TurnOutcome::Failed
+                    {
+                        // Until then it is sent again with the next request.
+                        self.owed.clear();
+                    }
                     let busy = self.adapter.turn().is_busy();
                     if busy && matches!(body, Body::TurnEnded(_)) {
                         // The program says that it stopped. That its tool stopped
@@ -1155,13 +1244,25 @@ impl Worker {
         resumed: bool,
         model: Option<String>,
     ) -> Result<(), CommandError> {
+        // The program was asked for a session that it no longer has, so it began anew.
+        if !resumed
+            && self.start.open.resume.is_some()
+            && let Some(own) = self.start.context.session_id.clone()
+        {
+            self.owed.clone_from(&self.start.before);
+            self.owed.push(own);
+        }
+        if !resumed && self.said_before().is_none() {
+            self.owed.clear();
+        }
         let ready = Body::SessionReady(SessionReady {
             provider: self.start.provider.name().into(),
             resumed,
             model,
+            given_earlier: !resumed && !self.owed.is_empty(),
         });
         self.start.open.resume = Some(session.clone());
-        *self.name.lock().unwrap_or_else(PoisonError::into_inner) = Some(session.clone());
+        self.publish_name();
         // First, because whoever reads that it is ready may send at once. What comes
         // before this has returned waits for it.
         self.ready.store(true, Ordering::Release);
@@ -1442,6 +1543,7 @@ mod tests {
             Environment::default(),
         );
         let start = Start {
+            before: Vec::new(),
             provider,
             gate: Arc::new(Gate::new(Arc::new(Nothing))),
             launcher: Launcher {
@@ -1451,6 +1553,7 @@ mod tests {
             program,
             speaks_for: None,
             loads: None,
+            sha256: None,
             own: "x".into(),
             open: Open {
                 folder: "x".into(),
@@ -1458,6 +1561,7 @@ mod tests {
                 access: Access::AsSetUp,
                 resume: None,
                 tools: None,
+                asks: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),

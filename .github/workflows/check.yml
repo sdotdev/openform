@@ -44,15 +44,17 @@ jobs:
       - id: affected
         run: node packaging/affected.mjs
 
+  # Format, lint, types and the Rust tests. The TypeScript tests and the window are
+  # in `screen`, beside this one, so that neither waits for the other.
   check:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        # Windows only lints and tests what differs by system, which is all Rust.
+        os: ${{ fromJSON(needs.changes.outputs.rust == 'true' && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
-    # Windows needs the longest, about 25 minutes when the whole suite runs.
     timeout-minutes: 45
     defaults:
       run:
@@ -92,14 +94,12 @@ jobs:
       # them all. Windows only lints the code that differs by system.
       - if: runner.os == 'Linux'
         run: pnpm check
-      - if: runner.os == 'Windows' && env.RUST_CHANGED == 'true'
+      - if: runner.os == 'Windows'
         run: |
           pnpm -r run build
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - if: env.RUST_CHANGED == 'true'
-        run: pnpm test
-      - if: env.RUST_CHANGED != 'true'
-        run: pnpm -r run test
+        run: pnpm test rust
       - name: Every dependency has an approved licence
         if: runner.os == 'Linux'
         run: node packaging/licences.mjs licences.txt
@@ -109,6 +109,53 @@ jobs:
           name: licences
           path: licences.txt
           retention-days: 14
+
+  # The TypeScript tests, and the real window.
+  screen:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # What Tauri needs, from its own prerequisites page, and a screen to draw on.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev strace xvfb
+      # The tests write many small files, each flushed to the disk. On Windows the
+      # drive with the temporary folder is far slower than the one for the work.
+      - if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      # The version comes from rust-toolchain.toml.
+      - run: rustup toolchain install
+      # The cache that the app tests on main write, because the window's build is
+      # nearly the same.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: app-tests
+          save-if: false
+      # The version comes from package.json, and npm checks its signature.
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: pnpm -r run build
+      - run: pnpm test screen
       # The crew package draws in a real browser.
       - name: Crew browser tests
         if: runner.os == 'Linux' && needs.changes.outputs.packages == 'true'
@@ -151,3 +198,62 @@ jobs:
             apps/desktop/playwright-report/
             apps/desktop/test-results/
           retention-days: 14
+
+  # The real app, driven through what a user does: a first chat, a design from one
+  # sentence, parts, wiring, a run, a clash and its repair. A push to main runs it
+  # here for Linux, and on Windows and the Mac (app-tests.yml, mac.yml).
+  journey:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev xvfb
+      - run: rustup toolchain install
+      # The app tests' cache. This job writes it on main, for itself and pull requests.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: app-tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - name: Drive the app
+        run: pnpm --filter @openform/app-tests e2e
+        env:
+          OPENFORM_SCREENS: report
+      # A screenshot, the page, what the app printed, and the pictures that changed.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && (failure() || hashFiles('tests/app/results/*.now.png') != '') }}
+        with:
+          name: journey
+          path: tests/app/results/
+          retention-days: 14
+
+  # One answer for the whole of this workflow, whatever ran and whatever was left
+  # out, so that a rule on main has one name to wait for.
+  ready:
+    name: ready to merge
+    needs: [changes, check, screen, browser, journey]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Everything that ran has passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$CHANGES" = success ]
+          for result in $RESULTS; do
+            [ "$result" = success ] || [ "$result" = skipped ]
+          done

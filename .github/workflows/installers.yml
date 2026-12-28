@@ -10,6 +10,13 @@ on:
   pull_request:
     paths:
       - packaging/**
+      # Texts and lists that no installer behaves differently for. Check tests them,
+      # and the night's run on main packs them.
+      - "!packaging/**/*.md"
+      - "!packaging/*.test.mjs"
+      - "!packaging/affected.mjs"
+      - "!packaging/licences.mjs"
+      - "!packaging/notices.mjs"
       - .github/workflows/installers.yml
       - apps/desktop/src-tauri/tauri.conf.json
       - apps/desktop/src-tauri/icons/**
@@ -73,6 +80,18 @@ jobs:
       - name: Build the installers
         run: python packaging/build.py --config packaging/tauri.dev.json
 
+      # At once, for someone who is waiting. Nothing below has been checked yet, so
+      # the name says so. The checked one is uploaded under its own name later.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: openform-unchecked-${{ matrix.name }}
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+          retention-days: 5
+
       # A copy that closes itself once its first screen is up, to time the start.
       - name: Build the start timer
         run: |
@@ -112,7 +131,10 @@ jobs:
             ${{ runner.temp }}/bundle/appimage/*.AppImage
           retention-days: 5
 
+      # Windows and Linux do this in `update`, beside this job. There are too few
+      # Macs for a second one.
       - name: Update with keys made for this run
+        if: runner.os == 'macOS'
         run: |
           screen=""
           if [ "$RUNNER_OS" = Linux ]; then screen="xvfb-run -a"; fi
@@ -133,6 +155,54 @@ jobs:
           fi
           grep "installed_mb.*over the limit" oversized.log
           grep "download_mb.*over the limit" oversized.log
+
+  # Builds two versions and updates the older one (packaging/update_test.py). It
+  # needs nothing from the job above, so it does not wait for it.
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: ubuntu-24.04
+            name: linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      # What Tauri needs, what an AppImage needs to run, and a screen to draw on.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf libfuse2t64 xvfb
+      - run: rustup toolchain install
+      # The cache of the job above.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: installers
+          save-if: false
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          python -m pip install --require-hashes --only-binary=:all: -r packaging/requirements.txt
+      - name: Update with keys made for this run
+        run: |
+          screen=""
+          if [ "$RUNNER_OS" = Linux ]; then screen="xvfb-run -a"; fi
+          $screen python packaging/update_test.py
 
   # A first use of the Windows installer on a machine that has not built or run
   # openform: install, make a project, run the example, uninstall

@@ -20,6 +20,7 @@ import { Button } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "./context";
 import { ToBrief } from "./NextStep";
+import { DRAW } from "./sessions/Reply";
 
 /** Below this width the whole crew fits only as small print. */
 const MAP_NEEDS_PX = 760;
@@ -36,7 +37,8 @@ function busy(crew: Crew): string {
   return waiting ? ` (${waiting} for you)` : working ? ` (${working} at work)` : "";
 }
 
-export function AgentsView({ feed }: { feed: CrewFeed }) {
+/** `toBrief` is whether the Brief is what comes next. Otherwise the run above says it. */
+export function AgentsView({ feed, toBrief }: { feed: CrewFeed; toBrief: boolean }) {
   const { opened, session } = useProject();
   const state = useCrewFeed(feed);
   /** Undefined until the user picks. A narrow panel then gets the list, whose text does not shrink. */
@@ -81,8 +83,12 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
         !state.catchingUp && (
           <div>
             <p className="text-muted-foreground">No agent has worked on this project yet.</p>
-            <p className="text-muted-foreground">Say what the product must be, so that it is ready for them.</p>
-            <ToBrief />
+            {toBrief && (
+              <>
+                <p className="text-muted-foreground">Say what the product must be, so that it is ready for them.</p>
+                <ToBrief />
+              </>
+            )}
           </div>
         )
       ) : (
@@ -129,6 +135,7 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
                   if (id) select(id);
                 }}
                 artifactName={artifactName}
+                draw={DRAW}
               />
             )}
           </div>
@@ -142,6 +149,7 @@ export function AgentsView({ feed }: { feed: CrewFeed }) {
             agentId={chosen}
             artifactName={artifactName}
             partName={partName}
+            draw={DRAW}
             partOfFile={partOfFile}
             onStop={stop}
             readChange={(sequence, path) => feed.readChange(sequence, path)}

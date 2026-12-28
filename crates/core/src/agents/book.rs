@@ -7,10 +7,13 @@ use openform_adapters::Record;
 use openform_contracts::command::CommandError;
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{ApprovalId, ProjectId, SessionId};
-use openform_contracts::kinds::{ApprovalAsker, Body, Problem, ProblemKind, ProblemReported};
+use openform_contracts::kinds::{
+    ApprovalAsker, Body, ConnectionChanged, Problem, ProblemKind, ProblemReported,
+};
 use openform_contracts::stream::PreviewOf;
 
-use crate::history::{HistoryError, Stream, Text};
+use super::usage::Usages;
+use crate::history::{HistoryError, Stream, Text, said};
 use crate::hold;
 use crate::recorder::Histories;
 
@@ -46,6 +49,7 @@ pub struct Books {
     asked: Asked,
     histories: Arc<Histories>,
     source: Source,
+    pub usage: Usages,
 }
 
 type Asked = Arc<Mutex<HashMap<ApprovalId, Question>>>;
@@ -68,6 +72,7 @@ impl Books {
             histories,
             source,
             projects: Mutex::default(),
+            usage: Usages::default(),
         }
     }
 
@@ -77,6 +82,7 @@ impl Books {
             book,
             asked: self.asked.clone(),
             source: self.source,
+            usage: self.usage.clone(),
         })
     }
 
@@ -134,6 +140,7 @@ pub struct Pen {
     book: Book,
     asked: Asked,
     source: Source,
+    usage: Usages,
 }
 
 impl Pen {
@@ -156,7 +163,31 @@ impl Pen {
 }
 
 impl Record for Pen {
-    fn add(&self, events: Vec<Draft>) -> Result<(), CommandError> {
+    fn said(&self, sessions: &[SessionId]) -> Option<String> {
+        // Without it the agent only knows less, and the history says why itself.
+        said(&self.book.project, sessions).ok().flatten()
+    }
+
+    fn add(&self, mut events: Vec<Draft>) -> Result<(), CommandError> {
+        // The screen reads the connections again when a program's numbers changed.
+        let news: Vec<_> = events
+            .iter()
+            .filter_map(|event| match &event.body {
+                Body::UsageReported(report) if self.usage.note(report) => {
+                    let provider = report.provider.clone();
+                    let body = Body::ConnectionChanged(ConnectionChanged { provider });
+                    let context = Context::default();
+                    Some(Draft::new(
+                        self.source,
+                        jiff::Timestamp::now(),
+                        context,
+                        body,
+                    ))
+                }
+                _ => None,
+            })
+            .collect();
+        events.extend(news);
         let mut events = events.into_iter().peekable();
         while let Some(first) = events.next() {
             let of_app = first.body.is_app_only();

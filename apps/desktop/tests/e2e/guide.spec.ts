@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { BRIEFING, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import { BRIEF_EXAMPLE, BRIEFING, CIRCUIT_EXAMPLE, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -61,13 +62,6 @@ async function events(page: Page, list: [string, object, object?][], previews: o
   );
 }
 
-/** The button is off until the AIs that can be used have been read, and `press` does not wait for that. */
-async function start(page: Page) {
-  const button = page.getByRole("button", { name: "Start a session" });
-  await expect(button).toBeEnabled();
-  await button.press("Enter");
-}
-
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
@@ -90,7 +84,7 @@ const prompts = async (page: Page) =>
 test("questions one at a time, then a first design that one press adds and one takes out", async ({ page }) => {
   const problems = await open(page);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat).toContainText("ask you a few questions");
+  await expect(chat).toContainText("What do you want to make?");
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   const box = page.getByRole("textbox", { name: "Request" });
@@ -99,14 +93,16 @@ test("questions one at a time, then a first design that one press adds and one t
   const first = (await prompts(page))[0] as string;
   expect(first).toContain(BRIEFING);
   expect(first.endsWith("\n\nA macropad for my Windows computer")).toBe(true);
-  await events(page, [turn("t1", first), ...reply("t1", QUESTIONS_EXAMPLE)]);
+  await events(page, [turn("t1", first), ...reply("t1", `${BRIEF_EXAMPLE}\n\n${QUESTIONS_EXAMPLE}`)]);
   // The user sees their own words, and can read what else was sent.
   await expect(chat).toContainText("Asked: A macropad for my Windows computer");
   await chat.getByText("openform also told the agent how to help").press("Enter");
   await expect(chat).toContainText("You are working inside openform");
   await chat.getByText("openform also told the agent how to help").press("Enter");
 
+  // The first reply holds the brief and the questions, and both are cards.
   await expect(chat).toContainText("Question 1 of 2");
+  await expect(chat.getByRole("button", { name: /brief/i }).first()).toBeVisible();
   await expect(chat.getByRole("list", { name: "Requests and replies" }).getByText('"id":"keys"')).toBeHidden();
   await chat.getByRole("button", { name: "9 (suggested)" }).press("Enter");
   await chat.getByRole("button", { name: "Back" }).press("Enter");
@@ -156,12 +152,109 @@ test("questions one at a time, then a first design that one press adds and one t
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/guide-added.png" });
   await accessible(page);
+  // The same plan handed over again adds nothing, and says so.
+  await events(page, [turn("t3", "Again"), ...reply("t3", DESIGN_EXAMPLE)]);
+  const newest = chat.getByRole("button", { name: "Add to my project" });
+  await expect(newest).toBeDisabled();
+  await expect(chat).toContainText("All of this is in your project already.");
+  const another = chat.getByRole("checkbox", { name: /^Key switch/ });
+  await expect(another).not.toBeChecked();
+  await another.press("Space");
+  await expect(newest).toBeEnabled();
+  await another.press("Space");
+  await expect(newest).toBeDisabled();
+  await accessible(page);
   await chat.getByRole("button", { name: "Take it all out again" }).press("Enter");
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Add to my project" }).first()).toBeEnabled();
   await expect(chat.getByRole("alert")).toHaveCount(0);
   await tab(page, "Parts");
   await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
   expect(problems).toEqual([]);
+});
+
+test("taking a plan out asks again about what is changed after the question", async ({ page }) => {
+  const problems = await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Keys"), ...reply("t1", DESIGN_EXAMPLE)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await chat.getByRole("button", { name: "Add to my project" }).click();
+  const out = chat.getByRole("button", { name: "Take it all out again" });
+  await expect(out).toBeEnabled({ timeout: 30_000 });
+  await tab(page, "Wiring");
+  const joined = page.getByRole("region", { name: "What is joined" });
+  const colour = async (wire: RegExp, to: string) => {
+    const row = page.getByRole("listitem", { name: wire });
+    await joined.getByRole("button", { name: wire }).click();
+    await row.getByLabel("Colour").selectOption(to);
+    await expect(row.getByLabel("Colour")).toHaveValue(to.toLowerCase());
+  };
+  await colour(/Key switch 1/, "White");
+  const changes = (await sent(page, "change_project")).length;
+  await out.click();
+  const asks = chat.getByRole("alert");
+  await expect(asks.getByRole("listitem")).toHaveCount(1);
+  await expect(asks).toContainText("Key switch 1");
+  await expect(out).toBeDisabled();
+  await asks.getByRole("button", { name: "Keep it" }).click();
+  await expect(asks).toHaveCount(0);
+  expect((await sent(page, "change_project")).length).toBe(changes);
+
+  // A yes is for what was on screen.
+  await out.click();
+  await expect(asks.getByRole("listitem")).toHaveCount(1);
+  await colour(/Key switch 2/, "Black");
+  await asks.getByRole("button", { name: "Take it out anyway" }).click();
+  await expect(asks.getByRole("listitem")).toHaveCount(2);
+  await expect(asks).toContainText("Key switch 2");
+  expect((await sent(page, "change_project")).length).toBe(changes + 1);
+  await accessible(page);
+  await asks.getByRole("button", { name: "Take it out anyway" }).click();
+  await expect(asks).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
+  expect((await sent(page, "change_project")).length).toBeGreaterThan(changes + 1);
+  expect(problems).toEqual([]);
+});
+
+test("wiring as a script: what would change is shown, added by one press, and taken back", async ({ page }) => {
+  const problems = await open(page, { example: true });
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Three lights"), ...reply("t1", `Here it is.\n${CIRCUIT_EXAMPLE}`)]);
+  const card = page.getByRole("region", { name: "Wiring from the agent" });
+  await expect(card).toContainText("Three lights, each with a resistor of its own.");
+  await card.getByText("The script for it").press("Enter");
+  await expect(card.getByText("from skidl import")).toBeVisible();
+  await accessible(page);
+  await card.getByText("The script for it").press("Enter");
+  await card.getByRole("button", { name: "See what it would change" }).press("Enter");
+  await expect(card).toContainText("6 new pieces", { timeout: 40_000 });
+  await expect(card).toContainText("9 new wires");
+  expect(await sent(page, "change_project")).toEqual([]);
+  await accessible(page);
+  await page.screenshot({ path: "test-results/guide-circuit.png" });
+  await card.getByRole("button", { name: "Add to my project" }).press("Enter");
+  await expect(card).toContainText("The wiring was changed.");
+  await expect(card.getByRole("button", { name: "See what it would change" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Look at the wiring" }).press("Enter");
+  await expect(page.locator("#panel-wiring")).toContainText("R3");
+  await card.getByRole("button", { name: "Undo" }).press("Enter");
+  await expect(page.locator("#panel-wiring")).not.toContainText("R3");
+  expect(problems).toEqual([]);
+});
+
+test("a script that does not work goes back to the agent with one press", async ({ page }) => {
+  await open(page, { example: true });
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  const code = 'from skidl import *\nuno = Part("project", "Mega")';
+  const block = `\`\`\`openform\n${JSON.stringify({ kind: "circuit", summary: "A light.", code })}\n\`\`\``;
+  await events(page, [turn("t1", "A light"), ...reply("t1", block)]);
+  const card = page.getByRole("region", { name: "Wiring from the agent" });
+  await card.getByRole("button", { name: "See what it would change" }).press("Enter");
+  await expect(card.getByRole("alert")).toContainText("error in line 2", { timeout: 40_000 });
+  await card.getByRole("button", { name: "Ask it to repair the script" }).press("Enter");
+  await expect.poll(async () => (await prompts(page)).at(-1)).toContain("error in line 2");
 });
 
 test("a plan stays on screen while its turn ends, so that a press on it is not lost", async ({ page }) => {
@@ -230,6 +323,26 @@ test("a shape that cannot be made stays said, also when a later one works", asyn
   await expect(chat.getByRole("alert")).toContainText("Lid plate:");
 });
 
+test("an agent's sketch is built from the chat, and its mistakes go back to it", async ({ page }) => {
+  await open(page, {
+    build: {
+      mistakes: [{ file: "firmware/main.ino", line: 3, text: "'nope' was not declared in this scope" }],
+      flash_bytes: 0,
+      ram_bytes: 0,
+    },
+  });
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Write it"), ...reply("t1", '```openform\n{"kind":"build"}\n```')]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  expect(await sent(page, "build_firmware")).toHaveLength(0);
+  await chat.getByRole("button", { name: "Build firmware" }).press("Enter");
+  await expect(chat).toContainText("The sketch did not build, so nothing was saved.");
+  await expect(chat).toContainText("firmware/main.ino, line 3");
+  await chat.getByRole("button", { name: "Send the mistakes to the agent" }).press("Enter");
+  await expect.poll(async () => (await prompts(page))[0]).toContain("'nope' was not declared");
+});
+
 test("long unbroken words leave the chat as wide as it is, so the plan's button keeps its words", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 700 });
   const problems = await open(page);
@@ -262,4 +375,54 @@ test("long unbroken words leave the chat as wide as it is, so the plan's button 
   expect(over.rows).toEqual([]);
   await page.screenshot({ path: "test-results/guide-narrow.png" });
   expect(problems).toEqual([]);
+});
+
+test("what changes while an answer is given is listed under it, and one press undoes it", async ({ page }) => {
+  const problems = await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Hi"), ...reply("t1", DESIGN_EXAMPLE)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  await expect(chat.getByText("Changed in your project")).toHaveCount(0);
+
+  // The next turn is at work while the project changes.
+  await events(page, [turn("t2", "Go on")]);
+  await add.press("Enter");
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
+  await events(page, reply("t2", "Done."));
+  const summary = chat.getByText(/^Changed in your project: \d+ added/);
+  await summary.press("Enter");
+  await expect(chat).toContainText("Added part Key switch");
+  await expect(chat).not.toContainText("Another answer was being given");
+  await accessible(page);
+  await page.screenshot({ path: "test-results/guide-changes.png" });
+  await chat.getByRole("button", { name: "Undo these changes" }).press("Enter");
+  await expect(chat).toContainText("Undone: ");
+  await tab(page, "Parts");
+  await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
+  expect(problems).toEqual([]);
+});
+
+test("two answers at once say that they list each other's changes, and undo asks first", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Hi"), ...reply("t1", DESIGN_EXAMPLE)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  await events(page, [turn("t2", "Go on"), turn("t3", "And this")]);
+  await add.press("Enter");
+  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
+  await events(page, [...reply("t2", "Done."), ...reply("t3", "Done too.")]);
+  await expect(chat.getByText("Another answer was being given")).toHaveCount(2);
+  await chat.getByRole("button", { name: "Undo these changes" }).first().press("Enter");
+  const question = chat.getByRole("alert");
+  await expect(question).toContainText("Undo can take out work of the other answer too.");
+  await expect(question).toContainText("part Key switch");
+  await accessible(page);
+  await question.getByRole("button", { name: "Keep it" }).press("Enter");
+  await expect(chat).not.toContainText("Undone: ");
 });

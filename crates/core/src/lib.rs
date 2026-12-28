@@ -3,20 +3,29 @@
 
 mod agents;
 mod aside;
+pub mod asks;
+mod browse;
 mod buying;
+pub mod copies;
 mod crews;
 mod engines;
 mod error;
 mod example;
 mod files;
+mod firmware;
 mod folder;
+mod git;
 mod handler;
 pub mod history;
 mod journal;
+mod keep;
+pub mod leave_out;
 pub mod look;
 pub mod mass;
 mod offers;
 mod older;
+pub mod open_in;
+mod owner;
 mod preview;
 mod recorder;
 mod registry;
@@ -28,9 +37,11 @@ mod upgrade;
 mod watch;
 
 pub use agents::{Computer, Heard, Opening, Seat};
+pub use asks::Next;
 pub use crews::Crews;
 pub use error::ProjectError;
 pub use handler::Core;
+pub use preview::preview_keeps;
 pub use store::{Figures, Judged, ProjectStore, join_buying, revision};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};

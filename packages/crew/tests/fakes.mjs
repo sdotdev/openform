@@ -155,8 +155,8 @@ const fakes = [
   [
     "long text: the bubble grows",
     "src/map.css",
-    "-webkit-line-clamp: 6;",
-    "-webkit-line-clamp: 600;",
+    "-webkit-line-clamp: 3;",
+    "-webkit-line-clamp: 300;",
     "very long text",
   ],
   ["task: old work shown as the new result", "src/crew.ts", "tool && tool.attemptId === a.task?.attemptId", "tool"],
@@ -368,7 +368,8 @@ async function check([name, file, find, replace, browser], port) {
     let text = readFileSync(path, "utf8");
     if (text.split(find).length !== 2) throw new Error(`"${name}" no longer matches ${file}`);
     text = text.replace(find, () => replace);
-    if (replace.includes("useEffect(")) text = text.replace("{ memo, useId }", "{ memo, useEffect, useId, useState }");
+    if (replace.includes("useEffect("))
+      text = text.replace("{ memo, useId, useRef }", "{ memo, useEffect, useId, useRef, useState }");
     writeFileSync(path, text);
     const opts = {
       cwd: dir,

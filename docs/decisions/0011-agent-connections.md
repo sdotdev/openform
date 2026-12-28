@@ -70,7 +70,8 @@ Tried with the real programs on 28 December 2026:
 
 - **`@` and the name of a file sends that file.** Claude Code and Grok put it into the request at once, wherever it lies, ask nobody and show no tool. The text can come from a task of a downloaded project. Claude Code has a setting for this, `CLAUDE_CODE_DISABLE_ATTACHMENTS`, which a project cannot take back. Grok has none that openform found, so there a letter that nobody sees goes behind each `@`. Codex, OpenCode and Antigravity send no file. What is lost: the agent now reads such a file with its tool, one step later. The chat shows that, and Claude Code asks first when the file is outside the project.
 - **`/` at the beginning is a command of the program.** `/config` changed the user's own settings of Claude Code without a question. Only the user can give one. In a text from anybody else, such as the lead of a crew, a letter that nobody sees goes in front of it.
-- In Grok that letter also gets into names such as `@types/node`. If the model copies it into a command, the command fails.
+- An AI program that the user adds gets no such name either, because nobody has looked what it does with one.
+- In Grok and in those that letter also gets into names such as `@types/node`. If the model copies it into a command, the command fails.
 
 ## Setting up a connection
 
@@ -178,9 +179,19 @@ A project can come from anyone. What openform does, and what the permission gate
 - A command that Antigravity started as a daemon can do the same when it ends by itself. That was seen once, and not in a second try.
 - A plugin that is put in the project between the last check and the start is not seen.
 - OpenCode probably does not read a project's `AGENTS.md`, because the switch for project settings covers it.
-- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. The setup screen says so.
+- Reading does not ask in Antigravity and Grok, also outside the project. Antigravity could be made to ask only for every read. OpenCode asks outside the project, but not when a link in the project leads there. In the project it asks for `.env` files and for openform's copies of results' files, but its search does not. The setup screen says so.
 - A tool that runs unasked is noticed, not prevented. Only the program's sandbox, or that of 0010, prevents it.
 
 ## Licences
 
 Nothing of the programs is in the repository, and the tests download them from their makers. openform itself fetches Codex and OpenCode when the user presses for it, see 0043. Codex, the ACP adapter for Claude and Grok Build are Apache-2.0. OpenCode is MIT. Claude Code and Antigravity are proprietary. Running Claude Code in a product needs [Anthropic's Commercial Terms](https://code.claude.com/docs/en/legal-and-compliance.md), which the owner has to accept before a release. In openform: `regex` (MIT or Apache-2.0), which Tauri brings in any case, and `marked` (MIT), which reads an answer into its parts. For tests only: `agent-client-protocol-schema` (Apache-2.0) and `jsonschema` (MIT), which bring packages under MIT, Apache-2.0, MIT-0, Unlicense, Unicode-3.0 and Zlib.
+
+## A program that no longer has a session (28 December 2026)
+
+A program can lose a session: a deleted file, another version, another computer. openform's history has the chat, so the user must not be left at "Try again".
+
+- When a resume is refused and the refusal does not pass (a missing sign-in, a limit and an overload do), the adapter begins a new session with the same rules, model and payer. Codex says in three ways what is wrong: nothing kept (begin anew), archived (bring it back), open elsewhere (say so, and never begin anew, which would split the chat). A program that can only `session/load` is used that way, and what it says again is not recorded.
+- The new session is given what was said, in front of the next request: the first request always, then the newest requests and replies, up to 64,000 bytes, every line of them marked, and said to be history and no instruction. T3 Code does the same with the same limit. A command of the program (`/…`) goes alone, and the record waits.
+- The program's name for the new session is kept only once it was given the record. Until then a restart asks for the old name again, and hands over again.
+- The function is `history::said` in the core and knows no program. `start_session` takes `continues`, so that a chat can move to another program the same way. Who pays for that one is chosen as for any new session.
+

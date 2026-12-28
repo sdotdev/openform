@@ -141,11 +141,14 @@ export function AddTask({
               onChange={(e) => change({ work: e.target.value as Discipline | "" })}
             >
               <option value="">Any</option>
-              {Object.entries(disciplineLabel).map(([key, words]) => (
-                <option key={key} value={key}>
-                  {words}
-                </option>
-              ))}
+              {Object.entries(disciplineLabel)
+                // Planning has a button of its own, because its agent does nothing else.
+                .filter(([key]) => key !== "lead")
+                .map(([key, words]) => (
+                  <option key={key} value={key}>
+                    {words}
+                  </option>
+                ))}
             </select>
           </div>
           <div className="grid gap-1">

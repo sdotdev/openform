@@ -181,3 +181,7 @@ export function leftOpen(project: Project, { not_checked, far, near_mm }: FitRep
     "How far a printer or a cutter is off. Real pieces need room for that.",
   ];
 }
+
+/** A part that is made for this product: it has an exact shape, and it is no bought board or motor. */
+export const printable = (project: Project, partId: string) =>
+  !project.parts.find((p) => p.id === partId)?.twin_model && exactOf(project, partId) !== undefined;

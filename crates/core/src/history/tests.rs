@@ -72,6 +72,7 @@ pub fn tool_ended(call: &str) -> Body {
         summary: None,
         files: None,
         interrupted: false,
+        show: None,
     })
 }
 
@@ -471,6 +472,7 @@ fn a_session_says_whom_its_events_are_for() {
     let place = Place::new();
     let ready = |resumed| {
         Body::SessionReady(SessionReady {
+            given_earlier: false,
             provider: "codex".into(),
             resumed,
             model: None,
@@ -1032,6 +1034,7 @@ fn a_repeat_from_an_earlier_attempt_is_left_out_like_any_other() {
     };
     let ready = |context: &Context| {
         let body = Body::SessionReady(SessionReady {
+            given_earlier: false,
             provider: "codex".into(),
             resumed: false,
             model: None,
@@ -1184,6 +1187,7 @@ fn an_old_ready_that_arrives_again_changes_nothing() {
             ..plain.clone()
         };
         let body = Body::SessionReady(SessionReady {
+            given_earlier: false,
             provider: "codex".into(),
             resumed: false,
             model: None,

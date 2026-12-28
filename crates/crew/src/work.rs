@@ -18,7 +18,7 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::obeyed;
 use openform_contracts::path::ProjectPath;
-use openform_contracts::project::{Checker, PassCondition};
+use openform_contracts::project::{Checker, PassCondition, Task};
 use openform_contracts::record::{Edit, ProjectRecord, RecordChange, RecordRef, Revision};
 use openform_contracts::run::{AttemptState, Kept, MergeConflict, Resolution, Side};
 use openform_core::{Figures, ProjectError, ProjectStore};
@@ -30,10 +30,12 @@ use crate::crew::{Crew, helpers};
 use crate::disk;
 use crate::error::{At as _, CrewError};
 use crate::git;
-use crate::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
+use crate::propose;
 use crate::records::{Batch, Records, Rehearsal, Wish, agent, contents_of, edits, wishes};
 use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
+use openform_core::copies;
+use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
 
 /// A diff in an event is a help for the reader. The whole is in the files.
 const LONGEST_DIFF: usize = 8 * 1024;
@@ -75,10 +77,22 @@ pub struct Fits {
     /// Nothing is checked or merged until the user agrees to the new conditions, or an
     /// agent could take away the check of its own work.
     pub conditions_before: Option<Vec<PassCondition>>,
+    /// Tasks that this work proposes. The user says which of them count.
+    pub proposed: Vec<Task>,
     /// The fingerprint of all this. Whoever checks it asks [`Crew::to_check`] for a
     /// folder with it, and passes it back with the result, so that nothing passes for
     /// what was checked before.
     pub seen: String,
+}
+
+impl Fits {
+    /// Whether nothing holds the work up, apart from tasks that it proposes.
+    pub(crate) fn settled(&self) -> bool {
+        self.unmet.is_empty()
+            && self.obeyed.is_empty()
+            && self.left_out.is_empty()
+            && self.conditions_before.is_none()
+    }
 }
 
 /// A change to a file that makes another program do things, such as an agent's own
@@ -345,6 +359,7 @@ impl Crew {
                 row.left_out.clone_from(&from.left_out);
                 row.vetted.clone_from(&from.vetted);
                 row.decided.clone_from(&from.decided);
+                row.proposal.clone_from(&from.proposal);
                 row.made.clone_from(&from.made);
                 row.made_records.clone_from(&from.made_records);
                 (
@@ -362,6 +377,7 @@ impl Crew {
                         rules: &self.rules(row)?,
                         allowed: &allowed,
                         known: None,
+                        names: Some(&copies::Names::of(&self.root)),
                         keep: Some((&self.store, Keep::All)),
                     },
                 )?;
@@ -414,9 +430,10 @@ impl Crew {
             .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(p))
             .map(|(p, e)| (p.clone(), e.clone()))
             .collect();
-        let secret = self.secrets_in(&all)?;
-        let is_secret = |path: &ProjectPath, entry: Option<&Entry>| {
-            entry.is_some_and(|e| secret.contains(&(path.clone(), e.clone())))
+        let copies = self.names_in(&[&*files, &*base])?;
+        let secret = self.secrets_in(&all, &copies, &allowed)?;
+        let why_secret = |path: &ProjectPath, entry: Option<&Entry>| {
+            entry.and_then(|e| secret.get(&(path.clone(), e.clone())))
         };
         let names = Names::of(files.keys().chain(base.keys()));
         let paths: BTreeSet<&ProjectPath> = all.iter().map(|(p, _)| p).collect();
@@ -426,12 +443,14 @@ impl Crew {
                 why,
             };
             let (was, is) = (base.get(path).cloned(), files.get(path).cloned());
-            let was_secret = is_secret(path, was.as_ref());
+            let why_was = why_secret(path, was.as_ref());
+            let was_secret = why_was.is_some();
             if was_secret {
                 base.remove(path);
             }
-            if is_secret(path, is.as_ref()) || (was_secret && is.is_none()) {
-                row.left_out.push(told(Why::LooksSecret));
+            let why = why_secret(path, is.as_ref()).or(why_was.filter(|_| is.is_none()));
+            if let Some(why) = why {
+                row.left_out.extend(why.iter().cloned());
                 files.remove(path);
                 base.remove(path);
                 row.withheld.push((path.clone(), is));
@@ -455,15 +474,44 @@ impl Crew {
         Ok(())
     }
 
+    /// What openform's copies of files are called, in the project and in these.
+    fn names_in(&self, trees: &[&Tree]) -> Result<copies::Names, CrewError> {
+        let mut names = copies::Names::of(&self.root);
+        for (path, entry) in trees.iter().flat_map(|tree| tree.iter()) {
+            if copies::is_record(path.as_str()) {
+                names.add(path.as_str(), &self.store.read(entry)?);
+            }
+        }
+        Ok(names)
+    }
+
+    /// Those that hold a secret, with what the user is told of each.
     fn secrets_in<'a>(
         &self,
         all: &'a [(ProjectPath, Entry)],
-    ) -> Result<BTreeSet<&'a (ProjectPath, Entry)>, CrewError> {
+        names: &copies::Names,
+        allowed: &[ProjectPath],
+    ) -> Result<BTreeMap<&'a (ProjectPath, Entry), Vec<LeftOut>>, CrewError> {
         let found = disk::each(all, |(path, entry)| {
-            looks_secret(path.as_str(), &self.store.path(&entry.sha256))
+            let at = self.store.path(&entry.sha256);
+            let why = |name: &str| -> Result<Option<Why>, CrewError> {
+                let is_secret = !allowed.iter().any(|a| a.as_str() == name);
+                let is_secret = is_secret && looks_secret(name, &at)?;
+                Ok(is_secret.then_some(Why::LooksSecret))
+            };
+            let path = path.as_str();
+            if let Some(sha256) = copies::is_copy(path) {
+                return names.left_out(path, sha256, why);
+            }
+            let why = why(path)?.into_iter();
+            let told = why.map(|why| LeftOut {
+                path: path.into(),
+                why,
+            });
+            Ok(told.collect())
         })?;
         let secret = all.iter().zip(found);
-        Ok(secret.filter_map(|(one, is)| is.then_some(one)).collect())
+        Ok(secret.filter(|(_, why)| !why.is_empty()).collect())
     }
 
     /// Which program obeys a file, and how, in a project that holds these names. The
@@ -512,6 +560,7 @@ impl Crew {
                 rules: &self.rules(row)?,
                 allowed: &allowed,
                 known: Some(&shown),
+                names: None,
                 keep: Some((&self.store, Keep::ChangedFrom(&base))),
             },
         )?;
@@ -655,10 +704,12 @@ impl Crew {
         self.note(project.read(&[])?.notices);
         let figures = project.figures()?;
         let conditions = std::cell::Cell::new(false);
+        let plans = std::cell::Cell::new(false);
         let ready = |page: &crate::book::Page| {
             let row = self.holder(page, attempt)?;
             let task = self.wanted(project, &row.attempt.task_id)?;
             conditions.set(!task.done_when.is_empty());
+            plans.set(propose::plans(&task));
             if row.attempt.helps.is_some() {
                 return Err(CrewError::NotNow(
                     "A helper hands nothing in. The agent that it helps does.".into(),
@@ -680,7 +731,36 @@ impl Crew {
         let same_as_given;
         {
             let _files = self.hold_files();
-            let (base, tree, left_out) = self.collect(&row)?;
+            let (base, mut tree, mut left_out) = self.collect(&row)?;
+            if plans.get() {
+                let text = propose::read(&self.copy_folder(attempt))?;
+                // The project can have a file of that name, and it stays as it is there.
+                let is_it = |tree: &Tree| {
+                    let mut all = tree.iter();
+                    all.find(|(path, _)| path.as_str() == propose::FILE)
+                        .map(|(_, entry)| entry.clone())
+                };
+                let before = is_it(&base);
+                if before.is_some() && before == is_it(&tree) {
+                    return Err(CrewError::Proposal(format!(
+                        "{} is still the one that was in the project before. Write your own tasks into it.",
+                        propose::FILE
+                    )));
+                }
+                tree.retain(|path, _| path.as_str() != propose::FILE);
+                let mut rest = base.clone();
+                rest.retain(|path, _| path.as_str() != propose::FILE);
+                if tree != rest {
+                    return Err(CrewError::NotForAgents(
+                        "change anything while it plans. Put the files back as they were, and write only proposed-tasks.json",
+                    ));
+                }
+                tree.clone_from(&base);
+                row.proposed = propose::tasks(&text, project.project())?;
+                row.proposal = Some(text);
+                // The copy goes with all that lies in it, and nobody needs to ask.
+                left_out.clear();
+            }
             same_as_given = row.given.is_some() && tree == self.tree(row.given.as_ref())?;
             let vetted = match &row.vetted {
                 Some(_) => &self.tree(row.vetted.as_ref())?,
@@ -730,7 +810,7 @@ impl Crew {
             row.attempt.ended_at = Some(now);
             row.carry_on = false;
             row.nothing_done =
-                (handed_in.files.is_empty() || same_as_given) && !conditions.get();
+                (handed_in.files.is_empty() || same_as_given) && !conditions.get() && !plans.get();
             row.passed.clear();
             row.unwanted.clear();
             row.prepared = None;
@@ -819,6 +899,7 @@ impl Crew {
                 rules: &self.rules(&row)?,
                 allowed: &self.allowed(&row)?,
                 known: Some(&base),
+                names: Some(&copies::Names::of(&self.root)),
                 keep: Some((&self.store, Keep::ChangedFrom(&base))),
             },
         )?;
@@ -932,6 +1013,7 @@ impl Crew {
             steers,
             left_out,
             conditions_before,
+            proposed: row.proposed.clone(),
             seen,
         };
         Ok((Fit::Fits { fits, plan }, row))
@@ -979,7 +1061,7 @@ impl Crew {
     ///
     /// Whatever is in the way has to be known before the first file is placed.
     fn check_places(&self, today: &Tree, work: &Tree) -> Result<(), CrewError> {
-        for path in work.keys() {
+        for (path, entry) in work {
             if today.contains_key(path) || is_record_file(path.as_str()) {
                 continue;
             }
@@ -995,6 +1077,13 @@ impl Crew {
             // is a conflict like any other.
             let name = path.folded();
             if today.keys().any(|p| p.folded() == name) {
+                continue;
+            }
+            // openform's copy of a file of a result is named after what is in it, so an
+            // agent can make the same one without having seen it.
+            if copies::is_copy(path.as_str()).is_some()
+                && matches!(self.there(path)?, There::File(found) if found == *entry)
+            {
                 continue;
             }
             let at = disk::locate(&self.root, path.as_str());
@@ -1168,7 +1257,10 @@ impl Crew {
                 .filter(|(p, _)| !is_record_file(p.as_str()) && !allowed.contains(*p))
                 .map(|(p, e)| (p.clone(), e.clone()))
                 .collect();
-            for (path, _) in self.secrets_in(&all)? {
+            for (path, _) in self
+                .secrets_in(&all, &self.names_in(&[&tree])?, &allowed)?
+                .into_keys()
+            {
                 tree.remove(path);
                 left_out.push(path.clone());
             }
@@ -1363,6 +1455,7 @@ impl Crew {
                         rules: &self.rules(&row)?,
                         allowed: &self.allowed(&row)?,
                         known: None,
+                        names: None,
                         keep: Some((&self.store, Keep::All)),
                     };
                     let (taken, left) = look_in(&copy, place, &how)?;
@@ -1409,14 +1502,7 @@ impl Crew {
         for _ in 0..TRIES {
             let (fit, mut row) = self.fit(project, attempt, now)?;
             let plan = match fit {
-                Fit::Fits { fits, plan }
-                    if fits.unmet.is_empty()
-                        && fits.obeyed.is_empty()
-                        && fits.left_out.is_empty()
-                        && fits.conditions_before.is_none() =>
-                {
-                    plan
-                }
+                Fit::Fits { fits, plan } if fits.settled() && fits.proposed.is_empty() => plan,
                 fit => {
                     self.deliver(project)?;
                     return Ok(Outcome::NotYet(Self::prepared(fit)));

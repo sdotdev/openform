@@ -6,6 +6,7 @@ import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "../context";
+import { useShown } from "../features/shell/shown";
 import { focusWhenDrawn } from "../features/shell/views";
 import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
@@ -14,9 +15,11 @@ import { Problem } from "../Problem";
 import { CLOSING } from "../session";
 import { AddWire, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
+import { FromScript } from "./FromScript";
 import { drawWiring, type Picture, short } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
+import { pictureOf } from "./pictures";
 
 /** What was picked: a net, or a problem by its text. */
 type Picked = { net: Net["id"] } | { problem: string };
@@ -48,6 +51,7 @@ export function Wiring() {
   const mayChange = opened.access.mode === "read_write" && state.busy !== CLOSING;
   const [open, setOpen] = useKept("wiring:adding", false);
   const [draft, setDraft] = useKept("wiring:draft", NO_DRAFT);
+  const [scripting, setScripting] = useKept("wiring:scripting", false);
   const [taken, setTaken] = useState<Wire>();
   const back = useRef<HTMLDivElement>(null);
   const pinned = useMemo(() => {
@@ -75,6 +79,11 @@ export function Wiring() {
         netOf,
         false,
       );
+
+  useShown("wiring", true, ({ wire }) => {
+    const joined = nets.find((n) => n.wires.some((w) => w.id === wire));
+    if (joined) setPicked({ net: joined.id });
+  });
 
   // On a narrow screen the drawing scrolls, and a problem can be about something outside of what shows.
   useEffect(() => {
@@ -117,6 +126,19 @@ export function Wiring() {
       />
     </div>
   );
+  const script = mayChange && scripting && (
+    <FromScript
+      close={() => {
+        setScripting(false);
+        focusWhenDrawn("wire-script");
+      }}
+    />
+  );
+  const useScript = mayChange && !scripting && (
+    <Button id="wire-script" variant="outline" size="sm" onClick={() => setScripting(true)}>
+      Use a script
+    </Button>
+  );
   if (project.wires.length === 0 && !adding) {
     return (
       <div data-empty>
@@ -127,6 +149,8 @@ export function Wiring() {
             : "When the product has parts with pins and wires between them, they are drawn and checked here."}
         </p>
         <ToBrief />
+        {useScript && <div className="mt-2">{useScript}</div>}
+        {script}
       </div>
     );
   }
@@ -187,20 +211,24 @@ export function Wiring() {
           <h2 id="wiring-drawing" className="font-medium">
             Drawing
           </h2>
-          {mayChange && !adding && (
-            <Button
-              id="add-wire"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setOpen(true);
-                focusWhenDrawn("wire-from");
-              }}
-            >
-              Add a wire
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {useScript}
+            {mayChange && !adding && (
+              <Button
+                id="add-wire"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOpen(true);
+                  focusWhenDrawn("wire-from");
+                }}
+              >
+                Add a wire
+              </Button>
+            )}
+          </div>
         </div>
+        {script}
         {adding && (
           <AddWire
             project={project}
@@ -226,6 +254,7 @@ export function Wiring() {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
           tabIndex={0}
           aria-label="Drawing of the wiring"
+          data-show="drawing"
           className="paper mt-2 max-h-[36rem] overflow-auto rounded-lg border p-3"
         >
           <Drawing
@@ -255,7 +284,7 @@ export function Wiring() {
         <h2 id="wiring-nets" className="font-medium">
           What is joined
         </h2>
-        <ul className="mt-1 divide-y">
+        <ul className="mt-1 max-w-2xl divide-y">
           {nets.map((n) => {
             const all = n.wires.map((w) => looks.get(w.id) as Look);
             const each = all.filter((look, i) => all.findIndex((l) => l.words === look.words) === i);
@@ -266,23 +295,26 @@ export function Wiring() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setPicked(on ? undefined : { net: n.id })}
-                  className={`flex w-full items-start gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
+                  className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
                 >
-                  <span className="grid w-36 shrink-0 text-muted-foreground">
+                  <span className="grid shrink-0 gap-1.5">
                     {each.map((look) => (
-                      <span key={look.words} className="flex items-center gap-2">
-                        <Swatch look={look} />
-                        <span className="min-w-0 break-words">{look.words}</span>
-                      </span>
+                      <Swatch key={look.words} look={look} />
                     ))}
                   </span>
-                  <span className="min-w-0 break-words">
-                    <span className="block font-medium">{n.name}</span>
-                    <span className="block text-muted-foreground">
+                  <span className="grid min-w-0 gap-1 break-words">
+                    <span>
+                      <span className="font-medium">{n.name}</span>{" "}
+                      <span className="text-xs text-muted-foreground">{each.map((look) => look.words).join(", ")}</span>
+                    </span>
+                    <span className="flex flex-wrap gap-1 text-xs">
                       {n.pins
                         .filter((p) => !p.inside)
-                        .map((p) => `${p.piece.name} ${p.pin.label}`)
-                        .join(" · ")}
+                        .map((p) => (
+                          <span key={pinKey(p.at)} className="rounded border px-1.5 py-0.5">
+                            {p.piece.name} {p.pin.label}{" "}
+                          </span>
+                        ))}
                     </span>
                   </span>
                 </button>
@@ -344,6 +376,11 @@ function Drawing({
   choose?: (pin: PinKey) => void;
 }) {
   const { width, height } = picture;
+  // A piece in the picture is always one of the project's, with its part.
+  const partOf = (piece: string) => {
+    const of = project.instances.find((i) => i.id === piece)?.part_id;
+    return project.parts.find((p) => p.id === of) as Project["parts"][number];
+  };
   // Those that are lit go on top.
   const wires = picture.wires
     .map((line) => ({ ...line, net: netOf.get(pinKey(line.wire.from)) ?? "" }))
@@ -389,19 +426,19 @@ function Drawing({
       {picture.pieces.map((piece) => (
         <g key={piece.id} data-piece={piece.id} opacity={dim(lit?.pieces.has(piece.id))}>
           <title>{piece.name}</title>
-          <rect
-            x={piece.x}
-            y={piece.y}
-            width={piece.width}
-            height={piece.height}
-            rx={6}
-            fill="var(--card)"
-            stroke="var(--ink)"
-            strokeWidth={1.5}
-          />
+          <rect x={piece.x} y={piece.y} width={piece.width} height={piece.height} rx={12} fill="var(--muted)" />
           <text x={piece.x + piece.width / 2} y={piece.y + 19} textAnchor="middle" fill="var(--ink)" fontWeight={600}>
             {short(piece.name)}
           </text>
+          {piece.look && (
+            <image
+              href={pictureOf(piece.look.drawn, partOf(piece.id))}
+              x={piece.look.x}
+              y={piece.look.y}
+              width={piece.look.width}
+              height={piece.look.height}
+            />
+          )}
           {piece.pins.map((pin) => {
             const key = pinKey({ instance_id: piece.id, pin_id: pin.id });
             const net = netOf.get(key) ?? "";

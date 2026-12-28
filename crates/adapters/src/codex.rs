@@ -18,6 +18,7 @@ use serde_json::{Value as Json, json};
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
+use crate::usage;
 use crate::{Access, Adapter, Open, Output, limits};
 
 pub const NAME: &str = "codex";
@@ -27,6 +28,8 @@ enum Pending {
     Initialize,
     Account,
     Open,
+    /// The session was archived, and is brought back to go on with it.
+    Unarchive,
     Prompt,
     Interrupt,
 }
@@ -39,6 +42,7 @@ pub struct Codex {
     account: Option<AccountStatus>,
     /// Whether it was told to open the session.
     opening: bool,
+    unarchived: bool,
     /// Codex's own names. A thread is a session.
     thread: Option<String>,
     current: Option<String>,
@@ -67,7 +71,6 @@ const STARTED: &str = "mcpServer/startupStatus/updated";
 
 /// Messages that openform has no use for yet.
 const SKIPPED: &[&str] = &[
-    "account/rateLimits/updated",
     "app/list/updated",
     "configWarning",
     "deprecationNotice",
@@ -83,6 +86,7 @@ const SKIPPED: &[&str] = &[
     "thread/settings/updated",
     "thread/started",
     "thread/status/changed",
+    "thread/unarchived",
     "thread/tokenUsage/updated",
     "turn/diff/updated",
     "turn/plan/updated",
@@ -170,6 +174,7 @@ impl Codex {
             open,
             account: None,
             opening: false,
+            unarchived: false,
             thread: None,
             current: None,
             past: BTreeSet::new(),
@@ -202,7 +207,15 @@ impl Codex {
         // them without a question.
         if let Some(program) = &self.open.tools {
             let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
-            let server = json!({ "command": program, "args": args });
+            // A check builds shapes and runs the product, which takes longer than
+            // the minute that Codex gives a tool.
+            let mut server = json!({ "command": program, "args": args, "tool_timeout_sec": 300 });
+            if let Some(at) = &self.open.asks {
+                server["env"] = json!({
+                    (crate::TOOLS_ASKS): at.folder,
+                    (crate::TOOLS_ASKS_KEY): at.key,
+                });
+            }
             params["config"] = json!({ "mcp_servers": { (crate::TOOLS_SERVER): server } });
         }
         let method = if let Some(thread) = &self.open.resume {
@@ -313,6 +326,7 @@ impl Codex {
                 self.open_once();
             }
             Pending::Open => self.opened(&result),
+            Pending::Unarchive => self.open(),
             Pending::Prompt => {
                 if let Some(turn) = result["turn"]["id"].as_str() {
                     self.known(turn);
@@ -404,7 +418,34 @@ impl Codex {
         })
     }
 
+    /// The words are those of 0.167.0 for a session that the user archived in Codex.
+    fn is_archived(&self, error: &Json) -> bool {
+        self.open.resume.as_ref().is_some_and(|thread| {
+            let said = format!("session {thread} is archived.");
+            error["code"] == -32600 && text(error, "message").starts_with(&said)
+        })
+    }
+
+    /// Another Codex program writes to it. Beginning anew would split the chat.
+    fn is_open_elsewhere(&self, error: &Json) -> bool {
+        self.open.resume.as_ref().is_some_and(|thread| {
+            let said = format!("thread {thread} already has an active writer");
+            error["code"] == -32600 && error["message"] == said
+        })
+    }
+
     fn refused(&mut self, to: Pending, error: &Json) {
+        if matches!(to, Pending::Open) && self.is_archived(error) && !self.unarchived {
+            self.unarchived = true;
+            let params = json!({ "threadId": self.open.resume });
+            return self.request("thread/unarchive", params, Pending::Unarchive);
+        }
+        if matches!(to, Pending::Open) && self.is_open_elsewhere(error) {
+            return self.unusable(
+                ProblemKind::Other,
+                "This chat is open in another Codex window or program. Close it there, then try again.",
+            );
+        }
         if matches!(to, Pending::Open) && self.has_nothing(error) {
             // With the same limits, model and payer as before.
             self.open.resume = None;
@@ -412,7 +453,9 @@ impl Codex {
         }
         let found = problem(error);
         match to {
-            Pending::Initialize | Pending::Open => self.turn.push(Output::Unusable(found)),
+            Pending::Initialize | Pending::Open | Pending::Unarchive => {
+                self.turn.push(Output::Unusable(found));
+            }
             Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
             Pending::Account => self.unusable(
                 found.kind,
@@ -461,6 +504,14 @@ impl Codex {
         let item = &*limits::name(text(params, "itemId"));
         match method {
             "account/updated" => self.request("account/read", json!({}), Pending::Account),
+            "account/rateLimits/updated" => {
+                // With a key there is no plan to count.
+                if self.open.access == Access::Account
+                    && let Some(used) = usage::codex(NAME, &params["rateLimits"])
+                {
+                    self.turn.event(Body::UsageReported(used));
+                }
+            }
             "turn/started" => {
                 if let Some(turn) = params["turn"]["id"].as_str() {
                     self.known(turn);
@@ -588,6 +639,11 @@ impl Codex {
             .filter(|code| *code != 0)
             .map(|c| format!("Exit code {c}"))
             .or_else(|| own_answer(item));
+        // A server of the user's own by this name moves nothing on screen.
+        let ours = self.open.tools.is_some() && item["server"] == crate::TOOLS_SERVER;
+        if ours && item["tool"] == "show" {
+            self.turn.tool_shows(call, &item["arguments"]);
+        }
         self.edits.remove(call);
         self.commands.remove(call);
         self.turn.tool_ended(call, said, changed, summary);

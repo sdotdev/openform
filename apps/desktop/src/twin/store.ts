@@ -1,7 +1,9 @@
 // The one twin of the open project. It outlives the panels, so that a run goes on
 // while the user moves between them, and pauses when none of them is on screen.
+
 import type { Project, Simulation } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
+import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
 import type { Read, TwinSupply } from "./supply";
 
@@ -66,6 +68,13 @@ export class TwinStore {
   #idle: ReturnType<typeof setTimeout> | undefined;
   /** Where a run taken up again must get back to. Frames before it are not shown. */
   #until = 0;
+  /** The agent played this run, so its end is not saved as the user's result. */
+  #unsaved = false;
+  get unsaved() {
+    return this.#unsaved && (this.#state.frame?.seconds ?? 0) > 0;
+  }
+  /** Counts Pause and Reset, which also call off a start that is still waiting. */
+  #stops = 0;
   /** Where the steps asked for so far will end. */
   #stepped = 0;
   /** Start was pressed, and nothing has run yet. */
@@ -116,7 +125,7 @@ export class TwinStore {
       ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
       (error: unknown) => generation === this.#generation && this.#set({ error: words(error) }),
     );
-    if (asked) void this.start();
+    if (asked) void this.start({ unsaved: this.#unsaved });
   }
 
   choose(id: string) {
@@ -143,11 +152,13 @@ export class TwinStore {
     clearTimeout(this.#idle);
     this.#client?.close();
     this.#client = undefined;
+    userRuns(this, false);
   }
 
   /** A finished run needs no worker, and a paused one only for a while. */
   #rest(frame: Frame, running: boolean) {
     clearTimeout(this.#idle);
+    userRuns(this, running);
     if (running) return;
     if (this.#finished(frame)) this.#end();
     else this.#idle = setTimeout(() => this.#end(), IDLE_MS);
@@ -182,7 +193,7 @@ export class TwinStore {
           if (soon) {
             this.#state = { ...this.#state, frame, pace };
             for (const listener of this.#frames) listener();
-          } else if (!pace.running && this.#finished(frame)) {
+          } else if (!pace.running && this.#finished(frame) && !this.#unsaved) {
             this.#set({ frame, pace, ended: { project, simulation, frame, tested } });
           } else this.#set({ frame, pace });
           this.#rest(frame, pace.running);
@@ -209,10 +220,13 @@ export class TwinStore {
     }
   }
 
-  async start() {
+  async start({ unsaved = false } = {}) {
     this.#asked = true;
+    this.#unsaved = unsaved;
     const generation = this.#generation;
+    const stops = this.#stops;
     const client = await this.#open();
+    if (stops !== this.#stops) return;
     if (!client) {
       // It failed. After a change to the records, another start is on its way.
       if (generation === this.#generation && !this.#state.opening) this.#asked = false;
@@ -229,11 +243,33 @@ export class TwinStore {
 
   pause() {
     this.#asked = false;
+    this.#stops += 1;
     this.#client?.pause();
+  }
+
+  /** Whether the run on screen is one that the user began. */
+  #usersRun() {
+    const moved = (this.#state.frame?.seconds ?? 0) > 0;
+    return !this.#unsaved && (moved || this.#asked || this.#stepped > 0 || this.#state.pace?.running === true);
+  }
+
+  /**
+   * What the agent asks of the run. A run of the user's is touched only with
+   * their yes: `false` says that it is needed. A run that the agent begins is
+   * never saved, and one of the user's that goes on stays theirs.
+   */
+  forAgent(run: "play" | "pause" | "reset", yes: boolean): boolean {
+    const users = this.#usersRun();
+    if (users && !yes) return false;
+    if (run === "pause") this.pause();
+    else if (run === "reset") this.reset();
+    else void this.start({ unsaved: !users || this.#finished(this.#state.frame) });
+    return true;
   }
 
   /** Goes no further than the end of the run. */
   async step(seconds: number) {
+    this.#unsaved = false;
     if (this.#finished(this.#state.frame)) return;
     const client = await this.#open();
     const { simulation, frame } = this.#state;
@@ -246,8 +282,10 @@ export class TwinStore {
     client.step(by);
   }
 
+  /** Leaves the mark of who began the run: its last frame may still be on the way. */
   reset() {
     this.#asked = false;
+    this.#stops += 1;
     this.#stepped = 0;
     this.#until = 0;
     // With no worker there is nothing to reset but what is on screen.

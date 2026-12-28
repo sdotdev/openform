@@ -30,14 +30,15 @@ function Key({ store, quiet, label, about, text, look }: Asking & { store: Sessi
   const [busy, setBusy] = useState(false);
   const session = store.current();
   if (!session && quiet) return null;
-  if (!session) return <p className="text-muted-foreground">An agent can help with this. Start one in the chat.</p>;
-  const says = label(providerName(session.provider) || "the agent");
+  const says = label((session && providerName(session.provider)) || "the agent");
   const ask = async () => {
     setBusy(true);
     try {
       const words = await text();
       // What the user was writing stays, also what they typed meanwhile, and a second press adds nothing.
-      const typed = store.getState().drafts[store.current()?.id ?? ""] ?? "";
+      const { drafts, unsent } = store.getState();
+      const id = store.current()?.id;
+      const typed = (id ? drafts[id] : unsent) ?? "";
       if (!typed.includes(words)) store.type(typed.trim() ? `${typed}\n\n${words}` : words);
       focusWhenDrawn("prompt");
     } finally {

@@ -3,6 +3,7 @@
 // events passes through here, so that the shell can be replaced.
 import { type Batch, type Send, sendWith } from "@openform/contracts";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { Asked, Desk, Stopped } from "./checks/serve";
 
 const overTauri: Send = (request) => invoke("request", { request });
 
@@ -42,6 +43,12 @@ export function listen(): Promise<void> {
   return listening;
 }
 
+/** The questions that agents' tools put to this window (checks/serve.ts). */
+export const desk: Desk = {
+  next: () => invoke<Asked | Stopped | null>("next_question"),
+  answer: (id, reply) => invoke("answer_question", { id, reply }),
+};
+
 /** The system's own folder chooser. Gives nothing back when the user cancels it. */
 export const pickFolder = () => invoke<string | null>("pick_folder");
 
@@ -54,6 +61,16 @@ export const projectsFolder = () => invoke<string>("projects_folder");
  */
 export const openOffer = (projectId: string, offer: string, shown: string) =>
   invoke<null>("open_offer", { projectId, offer, shown });
+
+/** Programs on this computer that openform can open a file in, each with its own icon where the system gives one. */
+export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: string | null][]>("programs_here");
+
+/** Asks the user, then opens a result of the project in that program. */
+export const openIn = (projectId: string, program: string, artifact: string) =>
+  invoke<string>("open_in", { projectId, program, artifact });
+
+/** Opens the window of a preview that is on. The shell takes its address from the core. */
+export const openPreview = (projectId: string) => invoke<null>("open_preview", { projectId });
 
 /**
  * Asks `mayClose` when the user closes the window, and keeps it open on a no.

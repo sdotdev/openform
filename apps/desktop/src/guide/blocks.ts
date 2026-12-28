@@ -1,6 +1,6 @@
 // What an agent may hand openform in a reply: questions for the user, a first
-// design, the brief written up, or a change against a clash that it was asked about. The text is
-// untrusted, so everything is checked, and anything that is
+// design, the brief written up, a change against a clash that it was asked about, or a sketch that
+// is ready to build. The text is untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
 import type { Dossier, DossierPlace, PinRole, Priority } from "@openform/contracts";
@@ -82,6 +82,13 @@ export interface Design {
   next?: string;
 }
 
+/** Wiring for the parts that are there, as a script in SKiDL (record 0042). */
+export interface Circuit {
+  kind: "circuit";
+  summary: string;
+  code: string;
+}
+
 /** The brief written up to be read. See `Dossier`; `by` is filled in by openform. */
 export interface Writeup extends Omit<Dossier, "by"> {
   kind: "brief";
@@ -99,7 +106,12 @@ export interface Remedy {
   stops: { joint: string; lowest?: number; highest?: number }[];
 }
 
-export type Block = Questions | Design | Writeup | Remedy;
+/** The sketch is written, and the user may build it. It says nothing else. */
+export interface BuildAsk {
+  kind: "build";
+}
+
+export type Block = Questions | Design | Circuit | Writeup | Remedy | BuildAsk;
 
 export interface Reply {
   before: string;
@@ -373,6 +385,10 @@ const lines = (value: unknown, at: string, most: number, long: number) =>
 const optional = (value: unknown, at: string, long: number) =>
   value === undefined || value === "" ? "" : text(value, at, long);
 
+/** How long one sketch may be, and how many a brief may have. */
+export const MOST_SKETCH = 12_000;
+export const MOST_CONCEPTS = 3;
+
 /** A drawing that is one SVG and small enough to keep. It is only ever shown as a picture. */
 const drawing = (value: unknown, at: string): string => {
   const svg = optional(value, at, MOST_SKETCH);
@@ -381,11 +397,10 @@ const drawing = (value: unknown, at: string): string => {
   // A picture without this is not drawn at all.
   return svg && !/\sxmlns\s*=/.test(svg) ? svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"') : svg;
 };
-const MOST_SKETCH = 12_000;
 const PLACES: DossierPlace[] = ["buy", "circuit", "code"];
 
 function writeup(raw: Json): Writeup {
-  const concepts = list(raw.concepts ?? [], "concepts", 0, 3).map((entry, n) => {
+  const concepts = list(raw.concepts ?? [], "concepts", 0, MOST_CONCEPTS).map((entry, n) => {
     const at = `concepts[${n}]`;
     const c = object(entry, at, ["name", "idea", "sketch"]);
     return {
@@ -500,6 +515,10 @@ function read(source: string): Block | { wrong: string } {
     if (kind === "design") {
       return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "joints", "next"]));
     }
+    if (kind === "circuit") {
+      const { summary, code } = object(raw, "the block", ["kind", "summary", "code"]);
+      return { kind, summary: text(summary, "summary", 800), code: text(code, "code", 50_000) };
+    }
     if (kind === "brief") {
       const fields = ["kind", "tagline", "summary", "concepts", "areas"];
       return writeup(
@@ -508,7 +527,11 @@ function read(source: string): Block | { wrong: string } {
     }
     if (kind === "fix")
       return remedy(object(raw, "the block", ["kind", "pieces", "summary", "sizes", "moves", "stops"]));
-    return { wrong: 'the block: "kind" must be "questions", "design", "brief" or "fix"' };
+    if (kind === "build") {
+      object(raw, "the block", ["kind"]);
+      return { kind: "build" };
+    }
+    return { wrong: 'the block: "kind" must be "questions", "design", "circuit", "brief", "fix" or "build"' };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message };
     if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };
@@ -533,6 +556,20 @@ export function readReply(reply: string): Reply {
   return { before, block, after };
 }
 
+/** The whole reply, a part for each block in it. Only the last part has words after it. */
+export function readParts(reply: string): Reply[] {
+  const parts: Reply[] = [];
+  let rest = reply;
+  do {
+    const part = readReply(rest);
+    rest = part.after;
+    parts.push({ ...part, after: "" });
+  } while (OPENS.test(rest));
+  const last = parts.at(-1);
+  if (last) last.after = rest;
+  return parts;
+}
+
 /**
  * The same reply with every text that goes on screen, or into a record, passed
  * through `safe`. Code and drawings are left as they are: code is only run, in a box
@@ -540,7 +577,7 @@ export function readReply(reply: string): Reply {
  */
 export function shownReply(reply: Reply, safe: (text: string) => string): Reply {
   const walk = (value: unknown, key: string): unknown => {
-    if (typeof value === "string") return key === "shape" || key === "sketch" ? value : safe(value);
+    if (typeof value === "string") return ["shape", "code", "sketch"].includes(key) ? value : safe(value);
     if (Array.isArray(value)) return value.map((each) => walk(each, key));
     if (value === null || typeof value !== "object") return value;
     return Object.fromEntries(Object.entries(value).map(([name, each]) => [name, walk(each, name)]));

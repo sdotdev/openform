@@ -23,18 +23,20 @@ export function SavedRun({ twin, simulation }: { twin: TwinStore; simulation: Si
   const when = version && new Date(version.made_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
   return (
     <section aria-label="Saved result">
-      <p role="status" className="text-muted-foreground">
+      <p role="status" className="text-xs text-muted-foreground">
         {saving
           ? "Saving the result…"
-          : !result
-            ? access.mode === "read_write"
-              ? "A run that reaches its end is saved, with the version of the project that it tested."
-              : "The result is not saved, because this project is open for reading only."
-            : since === undefined
-              ? `Result saved as version ${version?.version}, ${when}.`
-              : since.length === 0
-                ? `Result saved as version ${version?.version}, ${when}. It is about the project as it is now.`
-                : null}
+          : twin.unsaved
+            ? "The agent played this run, so it is not saved. Press Start to make your own."
+            : !result
+              ? access.mode === "read_write"
+                ? "A run that reaches its end is saved, with the version of the project that it tested."
+                : "The result is not saved, because this project is open for reading only."
+              : since === undefined
+                ? `Result saved as version ${version?.version}, ${when}.`
+                : since.length === 0
+                  ? `Result saved as version ${version?.version}, ${when}. It is about the project as it is now.`
+                  : null}
       </p>
       {!saving && since && since.length > 0 && (
         <p className="text-status-warn">

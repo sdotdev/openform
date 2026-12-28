@@ -336,6 +336,12 @@ pub enum Notice {
         count: u32,
         not_kept: u32,
     },
+    /// A commit that openform makes by itself could not be made. The project's own files
+    /// are not affected.
+    NotInGit {
+        why: String,
+        next_step: String,
+    },
     /// The history cannot be read or added to at the moment. The project's own
     /// files are not affected, and openform keeps trying. `why` also says what to do.
     HistoryFailed {

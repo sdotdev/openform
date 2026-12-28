@@ -17,13 +17,13 @@ use crate::book::{AttemptRow, Page, UseState};
 use crate::budget::{Day, Price, Sums, Used};
 use crate::crew::{Crew, Cut, EndNow, running};
 use crate::error::CrewError;
-use crate::leave_out::hide_keys;
 use crate::models::{
     Account, Approved, Model, NO_WORD, Rate, Refusal, Refused, Since, Usage, Wait, after,
     limit_in_log, price,
 };
 use crate::tree::Tree;
 use crate::{Paid, RunState};
+use openform_core::leave_out::hide_keys;
 
 /// How much of what agents said is handed on.
 const SAID: usize = 40;
@@ -357,6 +357,13 @@ impl Crew {
     pub fn usage_reported(&self, account: &Account, usage: Usage) -> Result<(), CrewError> {
         self.book.change(|page| {
             let mut row = page.account(account)?;
+            // A report names only the windows that it has news of.
+            let mut usage = usage;
+            for old in row.usage.take().into_iter().flat_map(|u| u.windows) {
+                if !usage.windows.iter().any(|w| w.name == old.name) {
+                    usage.windows.push(old);
+                }
+            }
             row.usage = Some(usage);
             page.save_account(&row)
         })

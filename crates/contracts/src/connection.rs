@@ -9,7 +9,8 @@ use crate::kinds::AccountStatus;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct ConnectionSetup {
-    /// The short name, as in `start_session`.
+    /// The short name, as in `start_session`. One that openform does not know begins
+    /// with `other/`.
     pub provider: String,
     pub title: String,
     pub state: ConnectionState,
@@ -36,6 +37,9 @@ pub struct ConnectionSetup {
     #[serde(default)]
     pub gets: Vec<String>,
     pub choice: ConnectionChoice,
+    /// What it last reported of its plan since openform started. Absent: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<crate::kinds::UsageReported>,
     pub facts: ConnectionFacts,
 }
 

@@ -50,14 +50,33 @@ export const events: Event[] = [
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
+    "kind": "usage.reported",
+    "payload": {
+      "provider": "codex",
+      "plan": "plus",
+      "windows": [
+        {
+          "name": "5 hours",
+          "used_percent": 42,
+          "resets": "1970-01-01T00:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "event_id": "e5",
+    "sequence": 5,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
     "kind": "connection.changed",
     "payload": {
       "provider": "codex"
     }
   },
   {
-    "event_id": "e5",
-    "sequence": 5,
+    "event_id": "e6",
+    "sequence": 6,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -70,8 +89,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e6",
-    "sequence": 6,
+    "event_id": "e7",
+    "sequence": 7,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -87,8 +106,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e7",
-    "sequence": 7,
+    "event_id": "e8",
+    "sequence": 8,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -104,8 +123,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e8",
-    "sequence": 8,
+    "event_id": "e9",
+    "sequence": 9,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -121,8 +140,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e9",
-    "sequence": 9,
+    "event_id": "e10",
+    "sequence": 10,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -136,8 +155,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e10",
-    "sequence": 10,
+    "event_id": "e11",
+    "sequence": 11,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -153,8 +172,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e11",
-    "sequence": 11,
+    "event_id": "e12",
+    "sequence": 12,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -175,8 +194,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e12",
-    "sequence": 12,
+    "event_id": "e13",
+    "sequence": 13,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -204,8 +223,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e13",
-    "sequence": 13,
+    "event_id": "e14",
+    "sequence": 14,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -243,8 +262,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e14",
-    "sequence": 14,
+    "event_id": "e15",
+    "sequence": 15,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -275,8 +294,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e15",
-    "sequence": 15,
+    "event_id": "e16",
+    "sequence": 16,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -299,8 +318,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e16",
-    "sequence": 16,
+    "event_id": "e17",
+    "sequence": 17,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -316,8 +335,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e17",
-    "sequence": 17,
+    "event_id": "e18",
+    "sequence": 18,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -335,8 +354,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e18",
-    "sequence": 18,
+    "event_id": "e19",
+    "sequence": 19,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -351,8 +370,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e19",
-    "sequence": 19,
+    "event_id": "e20",
+    "sequence": 20,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -369,8 +388,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e20",
-    "sequence": 20,
+    "event_id": "e21",
+    "sequence": 21,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -387,8 +406,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e21",
-    "sequence": 21,
+    "event_id": "e22",
+    "sequence": 22,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -408,8 +427,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e22",
-    "sequence": 22,
+    "event_id": "e23",
+    "sequence": 23,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -432,8 +451,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e23",
-    "sequence": 23,
+    "event_id": "e24",
+    "sequence": 24,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -462,8 +481,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e24",
-    "sequence": 24,
+    "event_id": "e25",
+    "sequence": 25,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -517,8 +536,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e25",
-    "sequence": 25,
+    "event_id": "e26",
+    "sequence": 26,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -539,8 +558,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e26",
-    "sequence": 26,
+    "event_id": "e27",
+    "sequence": 27,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -555,8 +574,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e27",
-    "sequence": 27,
+    "event_id": "e28",
+    "sequence": 28,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -572,8 +591,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e28",
-    "sequence": 28,
+    "event_id": "e29",
+    "sequence": 29,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -591,8 +610,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e29",
-    "sequence": 29,
+    "event_id": "e30",
+    "sequence": 30,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -605,8 +624,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e30",
-    "sequence": 30,
+    "event_id": "e31",
+    "sequence": 31,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -617,8 +636,8 @@ export const events: Event[] = [
     "payload": {}
   },
   {
-    "event_id": "e31",
-    "sequence": 31,
+    "event_id": "e32",
+    "sequence": 32,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -633,8 +652,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e32",
-    "sequence": 32,
+    "event_id": "e33",
+    "sequence": 33,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -648,8 +667,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e33",
-    "sequence": 33,
+    "event_id": "e34",
+    "sequence": 34,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -692,8 +711,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e34",
-    "sequence": 34,
+    "event_id": "e35",
+    "sequence": 35,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -707,8 +726,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e35",
-    "sequence": 35,
+    "event_id": "e36",
+    "sequence": 36,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -720,8 +739,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e36",
-    "sequence": 36,
+    "event_id": "e37",
+    "sequence": 37,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -738,8 +757,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e37",
-    "sequence": 37,
+    "event_id": "e38",
+    "sequence": 38,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -760,8 +779,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e38",
-    "sequence": 38,
+    "event_id": "e39",
+    "sequence": 39,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -786,8 +805,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e39",
-    "sequence": 39,
+    "event_id": "e40",
+    "sequence": 40,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -817,8 +836,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e40",
-    "sequence": 40,
+    "event_id": "e41",
+    "sequence": 41,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -848,8 +867,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e41",
-    "sequence": 41,
+    "event_id": "e42",
+    "sequence": 42,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -2358,6 +2377,49 @@ export const requests: Request[] = [
   },
   {
     "command_id": "c17",
+    "command": "read_agent_list",
+    "args": {
+      "refresh": true
+    }
+  },
+  {
+    "command_id": "c18",
+    "command": "describe_agent",
+    "args": {
+      "agent": {
+        "from": "list",
+        "id": "sample",
+        "way": "npx"
+      }
+    }
+  },
+  {
+    "command_id": "c19",
+    "command": "add_agent",
+    "args": {
+      "agent": {
+        "from": "program",
+        "name": "My agent",
+        "path": "/opt/my-agent",
+        "args": [
+          "acp"
+        ]
+      },
+      "fingerprint": "abababababababababababababababababababababababababababababababab",
+      "keys": [
+        "SAMPLE_KEY"
+      ]
+    }
+  },
+  {
+    "command_id": "c20",
+    "command": "remove_agent",
+    "args": {
+      "provider": "other/my-agent"
+    }
+  },
+  {
+    "command_id": "c21",
     "command": "start_session",
     "args": {
       "project_id": "desk-arm",
@@ -2366,7 +2428,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c22",
     "command": "resume_session",
     "args": {
       "project_id": "desk-arm",
@@ -2374,7 +2436,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c19",
+    "command_id": "c23",
     "command": "prompt",
     "args": {
       "project_id": "desk-arm",
@@ -2383,7 +2445,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c20",
+    "command_id": "c24",
     "command": "answer",
     "args": {
       "approval_id": "approval-1",
@@ -2391,7 +2453,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c21",
+    "command_id": "c25",
     "command": "stop",
     "args": {
       "project_id": "desk-arm",
@@ -2399,7 +2461,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c22",
+    "command_id": "c26",
     "command": "start_run",
     "args": {
       "project_id": "desk-arm",
@@ -2435,12 +2497,15 @@ export const requests: Request[] = [
           }
         },
         "without_cap": false,
-        "at_once": 2
+        "at_once": 2,
+        "only": [
+          "t1"
+        ]
       }
     }
   },
   {
-    "command_id": "c23",
+    "command_id": "c27",
     "command": "pause_run",
     "args": {
       "project_id": "desk-arm",
@@ -2448,7 +2513,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c24",
+    "command_id": "c28",
     "command": "resume_run",
     "args": {
       "project_id": "desk-arm",
@@ -2456,7 +2521,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c25",
+    "command_id": "c29",
     "command": "stop_run",
     "args": {
       "project_id": "desk-arm",
@@ -2464,14 +2529,39 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c26",
+    "command_id": "c30",
     "command": "read_run",
     "args": {
       "project_id": "desk-arm"
     }
   },
   {
-    "command_id": "c27",
+    "command_id": "c31",
+    "command": "read_git",
+    "args": {
+      "project_id": "desk-arm"
+    }
+  },
+  {
+    "command_id": "c32",
+    "command": "keep_in_git",
+    "args": {
+      "project_id": "desk-arm",
+      "on": true,
+      "name": "Arm works"
+    }
+  },
+  {
+    "command_id": "c33",
+    "command": "save_state",
+    "args": {
+      "project_id": "desk-arm",
+      "message": "The first one that holds a cup",
+      "branch": "main"
+    }
+  },
+  {
+    "command_id": "c34",
     "command": "read_work",
     "args": {
       "project_id": "desk-arm",
@@ -2479,7 +2569,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c28",
+    "command_id": "c35",
     "command": "decide_task",
     "args": {
       "project_id": "desk-arm",
@@ -2488,7 +2578,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c29",
+    "command_id": "c36",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2503,7 +2593,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c30",
+    "command_id": "c37",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2518,7 +2608,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c31",
+    "command_id": "c38",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2533,7 +2623,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c32",
+    "command_id": "c39",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2549,7 +2639,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c33",
+    "command_id": "c40",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2572,7 +2662,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c34",
+    "command_id": "c41",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2584,7 +2674,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c35",
+    "command_id": "c42",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2603,7 +2693,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c36",
+    "command_id": "c43",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2616,7 +2706,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c37",
+    "command_id": "c44",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2629,7 +2719,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c38",
+    "command_id": "c45",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2641,7 +2731,42 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c39",
+    "command_id": "c46",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "take_tasks",
+        "seen": "5f8d",
+        "tasks": [
+          {
+            "id": "t9",
+            "title": "Print the lid",
+            "detail": "2 mm thick.",
+            "state": "queued",
+            "waits_for": [
+              "t1"
+            ],
+            "requirements": [
+              "r1"
+            ],
+            "discipline": "mechanical",
+            "done_when": [
+              {
+                "text": "It looks right",
+                "checked_by": {
+                  "by": "user"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "command_id": "c47",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2652,7 +2777,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c40",
+    "command_id": "c48",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2665,7 +2790,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c41",
+    "command_id": "c49",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -3769,6 +3894,11 @@ export const replies: Reply[] = [
             "notice": "set_aside",
             "count": 2,
             "not_kept": 1
+          },
+          {
+            "notice": "not_in_git",
+            "why": "A merge has begun in this Git repository and is not finished.",
+            "next_step": "Finish it with the program that you use for Git, then try again."
           },
           {
             "notice": "history_failed",
@@ -9821,6 +9951,17 @@ export const replies: Reply[] = [
             "accepts_plan_risk": false,
             "crew_on_plan": false
           },
+          "usage": {
+            "provider": "codex",
+            "plan": "plus",
+            "windows": [
+              {
+                "name": "5 hours",
+                "used_percent": 42,
+                "resets": "1970-01-01T00:00:00Z"
+              }
+            ]
+          },
           "facts": {
             "needs": "An account",
             "costs": "Counts towards your plan",
@@ -9855,6 +9996,17 @@ export const replies: Reply[] = [
             "accepts_plan_risk": false,
             "crew_on_plan": false
           },
+          "usage": {
+            "provider": "codex",
+            "plan": "plus",
+            "windows": [
+              {
+                "name": "5 hours",
+                "used_percent": 42,
+                "resets": "1970-01-01T00:00:00Z"
+              }
+            ]
+          },
           "facts": {
             "needs": "An account",
             "costs": "Counts towards your plan",
@@ -9879,12 +10031,135 @@ export const replies: Reply[] = [
     "command_id": "c15",
     "result": "done",
     "answer": {
+      "answer": "agent_list",
+      "value": {
+        "source": "https://example.com/agents.json",
+        "agents": [],
+        "left_out": []
+      }
+    }
+  },
+  {
+    "command_id": "c16",
+    "result": "done",
+    "answer": {
+      "answer": "agent_list",
+      "value": {
+        "source": "https://example.com/agents.json",
+        "fetched": "2026-12-27T04:00:00Z",
+        "agents": [
+          {
+            "id": "sample",
+            "name": "Sample",
+            "version": "1.2.3",
+            "about": "Does things.",
+            "publishers": [
+              "Some One"
+            ],
+            "licence": "MIT",
+            "licence_page": "https://example.com/licence",
+            "ways": [
+              "archive",
+              "uvx"
+            ],
+            "added": true
+          }
+        ],
+        "left_out": [
+          "other: it is there twice"
+        ]
+      }
+    }
+  },
+  {
+    "command_id": "c17",
+    "result": "done",
+    "answer": {
+      "answer": "agent",
+      "value": {
+        "fingerprint": "abababababababababababababababababababababababababababababababab",
+        "provider": "other/sample",
+        "name": "Sample",
+        "version": "1.2.3",
+        "publishers": [
+          "Some One"
+        ],
+        "licence": "MIT",
+        "download": "https://example.com/sample.zip",
+        "command": [
+          "sample",
+          "acp"
+        ],
+        "settings": {
+          "SAMPLE_UPDATES": "off"
+        },
+        "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "warnings": [
+          "openform has not tried it."
+        ],
+        "changes": [
+          "The version was 1.2.2, and is now 1.2.3."
+        ],
+        "cannot_add": "It comes as an archive."
+      }
+    }
+  },
+  {
+    "command_id": "c18",
+    "result": "done",
+    "answer": {
+      "answer": "git",
+      "value": {
+        "kept": {
+          "how": "by_openform",
+          "on": true,
+          "name": "openform"
+        },
+        "newest": {
+          "id": "9a1f0c5d2be7a6c4d1e3f5a7b9c0d2e4f6a8b0c2",
+          "subject": "Lid: height 60 to 80 mm",
+          "at": "1970-01-01T00:00:00Z"
+        },
+        "left_out": [
+          {
+            "path": "notes/.env",
+            "why": "It looks like a password or a key."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "command_id": "c19",
+    "result": "done",
+    "answer": {
+      "answer": "git",
+      "value": {
+        "kept": {
+          "how": "cannot",
+          "trouble": {
+            "message": "The history is somewhere else.",
+            "next_step": "Commit with the program that you use for Git."
+          }
+        },
+        "left_out": [],
+        "trouble": {
+          "message": "Another program is working on this Git repository.",
+          "next_step": "Wait until it is done, then try again."
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c20",
+    "result": "done",
+    "answer": {
       "answer": "run",
       "value": null
     }
   },
   {
-    "command_id": "c16",
+    "command_id": "c21",
     "result": "done",
     "answer": {
       "answer": "removed",
@@ -9892,7 +10167,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c17",
+    "command_id": "c22",
     "result": "done",
     "answer": {
       "answer": "removed",
@@ -9900,7 +10175,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c23",
     "result": "done",
     "answer": {
       "answer": "run",
@@ -9923,7 +10198,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c19",
+    "command_id": "c24",
     "result": "done",
     "answer": {
       "answer": "work",
@@ -9943,7 +10218,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c20",
+    "command_id": "c25",
     "result": "done",
     "answer": {
       "answer": "work",
@@ -10016,13 +10291,14 @@ export const replies: Reply[] = [
               "can_take": true
             }
           ],
+          "proposed": [],
           "changed_nothing": false
         }
       }
     }
   },
   {
-    "command_id": "c21",
+    "command_id": "c26",
     "result": "done",
     "answer": {
       "answer": "work",
@@ -10136,13 +10412,36 @@ export const replies: Reply[] = [
           "obeyed": [],
           "steers": [],
           "left_out": [],
+          "proposed": [
+            {
+              "id": "t9",
+              "title": "Print the lid",
+              "detail": "2 mm thick.",
+              "state": "queued",
+              "waits_for": [
+                "t1"
+              ],
+              "requirements": [
+                "r1"
+              ],
+              "discipline": "mechanical",
+              "done_when": [
+                {
+                  "text": "It looks right",
+                  "checked_by": {
+                    "by": "user"
+                  }
+                }
+              ]
+            }
+          ],
           "changed_nothing": true
         }
       }
     }
   },
   {
-    "command_id": "c22",
+    "command_id": "c27",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -10151,7 +10450,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c23",
+    "command_id": "c28",
     "result": "failed",
     "error": {
       "code": "conflict",

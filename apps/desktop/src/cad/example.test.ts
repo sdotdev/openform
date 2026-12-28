@@ -15,12 +15,9 @@ import { madeFiles, readShape, sourceFiles, unpackView } from "./files";
 const root = fileURLToPath(new URL("../../../../tests/fixtures/projects/", import.meta.url));
 const [plain, shapes] = [join(root, "v3"), join(root, "v3-shapes")];
 const again = process.env.MAKE_EXAMPLE === "1";
-/**
- * The part, its folder, and the day its shape was made. The arm's amount of material is
- * the one the plain project has, because the tests of the motion were worked out from it.
- */
+/** The part, its folder, and the day its shape was made. */
 const PARTS = [
-  ["arm", "Arm", "2026-12-27"],
+  ["arm", "Arm", "2026-12-28"],
   ["base", "Base", "2026-12-28"],
   ["lid", "Lid", "2026-12-28"],
   ["board", "Uno", "2026-12-28"],
@@ -102,7 +99,7 @@ describe("the shapes of the example", () => {
         const same = existsSync(path) && isDeepStrictEqual(timeless(readJson(path)), timeless(record));
         if (!same) save(path, `${JSON.stringify(record, null, 2)}\n`);
       }
-      if (part.mass.from === "calculated" && id !== "arm")
+      if (part.mass.from === "calculated")
         save(
           join(shapes, `parts/${id}.json`),
           `${JSON.stringify({ ...part, mass: { ...part.mass, geometry: made.geometry } }, null, 2)}\n`,
@@ -117,7 +114,7 @@ describe("the shapes of the example", () => {
       expect(timeless(readJson(join(shapes, `artifacts/${record.id}.json`)))).toEqual(timeless(record));
     // The weight and the amount of material are worked out from the shape.
     const { mass } = partOf(id);
-    if (mass.from === "calculated" && id !== "arm") expect(mass.geometry).toEqual(made.geometry);
+    if (mass.from === "calculated") expect(mass.geometry).toEqual(made.geometry);
   });
 
   it("has the Uno's pins at the top of its sockets, and none for a plug on a loose lead", () => {

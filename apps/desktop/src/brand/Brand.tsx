@@ -1,0 +1,284 @@
+// The look of a product that is to be sold: its mark, its box and its label. The
+// choices are `brand.json`. Everything shown is drawn from them and the parts.
+
+import {
+  boxPictureSvg,
+  boxProblem,
+  boxSvg,
+  brandProblem,
+  insideFor,
+  type Brand as Look,
+  labelSvg,
+  markSvg,
+  SHAPES,
+  tuckBox,
+} from "@openform/brand";
+import type { BrandFile, Brand as Found } from "@openform/contracts";
+import { Button, Input, Label } from "@openform/ui";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import EmptyState from "@/components/kokonutui/empty-state";
+import { useMeshes } from "../cad/use-meshes";
+import { useProject } from "../context";
+import { send } from "../transport";
+import { drawnSize } from "./size";
+
+function useBrand() {
+  const { opened } = useProject();
+  const id = opened.project.manifest.id;
+  const [found, setFound] = useState<Found>();
+  const [problem, setProblem] = useState("");
+  const read = useCallback(async () => {
+    const result = await send({ command: "read_brand", args: { project_id: id } });
+    if (result.result === "failed") return setProblem(result.error.message);
+    if (result.answer.answer !== "brand") return;
+    setFound(result.answer.value);
+    setProblem("");
+  }, [id]);
+  // The file may have been changed by another program.
+  useEffect(() => {
+    void read();
+    const look = () => void read();
+    addEventListener("focus", look);
+    return () => removeEventListener("focus", look);
+  }, [read]);
+  const save = async (file: BrandFile) => {
+    const based_on = found?.revision;
+    const result = await send({
+      command: "save_brand",
+      args: { project_id: id, file, ...(based_on !== undefined && { based_on }) },
+    });
+    if (result.result === "done" && result.answer.answer === "brand") {
+      setFound(result.answer.value);
+      setProblem("");
+      return true;
+    }
+    if (result.result === "failed") {
+      const moved = result.error.code === "conflict";
+      if (moved) await read();
+      setProblem(moved ? "brand.json changed in the folder, so your change was not saved." : result.error.message);
+    }
+    return false;
+  };
+  return { found, problem, save };
+}
+
+/** A first look, made from the project's name. Everything in it can be changed. */
+export function firstLook(name: string): BrandFile {
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const letters = words
+    .slice(0, 2)
+    .map((word) => [...word][0]?.toUpperCase() ?? "")
+    .join("");
+  return {
+    format: 1,
+    name: [...name].slice(0, 60).join(""),
+    tagline: "",
+    shape: "hexagon",
+    letters,
+    ink: "#14285a",
+    paper: "#f4f1ea",
+    gap_mm: 4,
+    card_um: 500,
+  };
+}
+
+/** A drawing shown as a picture, so that nothing in it can run or load. */
+const Drawing = ({ svg, alt, className }: { svg: string; alt: string; className: string }) => (
+  <img src={`data:image/svg+xml,${encodeURIComponent(svg)}`} alt={alt} className={className} />
+);
+
+const Card = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
+  <section aria-label={title} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+    <div className="flex items-baseline justify-between gap-2">
+      <h3 className="font-medium">{title}</h3>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </div>
+    {children}
+  </section>
+);
+
+export function Brand() {
+  const { opened } = useProject();
+  const { project } = opened;
+  const readOnly = opened.access.mode === "read_only";
+  const { found, problem, save } = useBrand();
+  const meshes = useMeshes();
+
+  const alert = problem && (
+    <p role="alert" className="text-destructive">
+      {problem}
+    </p>
+  );
+  if (!found) return alert || <p className="text-muted-foreground">Loading the branding…</p>;
+  const { file } = found;
+  if (!file) {
+    return (
+      <div className="mx-auto flex max-w-[560px] flex-col gap-3">
+        {alert}
+        <EmptyState
+          label="Brand"
+          title="No branding yet"
+          description="For a product you want to sell: a logo, a box and a label."
+          actions={
+            !readOnly && <Button onClick={() => void save(firstLook(project.manifest.name))}>Add branding</Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const look: Look = file;
+  // Only the person's own words go on the box: nothing is claimed about the product.
+  const facts = file.tagline ? [file.tagline] : [];
+  const { size, missing } = drawnSize(project, meshes);
+  const card = file.card_um / 1000;
+  const inside = size && insideFor(size, file.gap_mm);
+  const unfit = inside && boxProblem(inside, card);
+  const box = inside && !unfit ? tuckBox(inside, card) : undefined;
+
+  return (
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+      {alert}
+      <Card title="Logo">
+        <div className="flex items-end gap-4">
+          <Drawing svg={markSvg(look)} alt={`Logo of ${look.name}`} className="size-28" />
+          <Drawing svg={markSvg(look, 48)} alt="Icon at 48 pixels" className="size-12" />
+          <Drawing svg={markSvg(look, 16)} alt="Icon at 16 pixels" className="size-4" />
+          <div className="ml-auto flex gap-2">
+            {[look.ink, look.paper].map((colour) => (
+              <span key={colour} className="flex flex-col items-center gap-1 font-mono text-xs">
+                <span className="size-10 rounded-lg border" style={{ background: colour }} />
+                {colour}
+              </span>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Box"
+        {...(box && { note: `${box.inside.length} × ${box.inside.width} × ${box.inside.height} mm inside` })}
+      >
+        {box ? (
+          <>
+            <div className="grid items-center gap-4 sm:grid-cols-[2fr_3fr]">
+              <Drawing svg={boxPictureSvg(box.inside, look)} alt="The closed box" className="max-h-48 w-full" />
+              <Drawing
+                svg={boxSvg(box, look, facts)}
+                alt="The box laid flat, with its cut and fold lines"
+                className="max-h-56 w-full"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Not tested by folding.
+              {missing.length > 0 && ` May be too small: ${missing.join(", ")} not drawn.`}
+            </p>
+          </>
+        ) : (
+          <p className="text-muted-foreground">{unfit ?? "Draw the parts to get a box."}</p>
+        )}
+      </Card>
+
+      <Card title="Label" note="80 × 50 mm">
+        <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
+      </Card>
+
+      {!readOnly && <Change file={file} save={save} />}
+    </div>
+  );
+}
+
+function Change({ file, save }: { file: BrandFile; save: (file: BrandFile) => Promise<boolean> }) {
+  const [typed, setTyped] = useState(file);
+  const [gap, setGap] = useState(String(file.gap_mm));
+  const [wrong, setWrong] = useState("");
+  // What the draft started from. The file in the folder may move on under it.
+  const [from, setFrom] = useState(file);
+  const start = (next: BrandFile) => {
+    setFrom(next);
+    setTyped(next);
+    setGap(String(next.gap_mm));
+  };
+  const same = (one: BrandFile, two: BrandFile) =>
+    (Object.keys(one) as (keyof BrandFile)[]).every((key) => one[key] === two[key]);
+  const changed = !same(typed, from) || gap !== String(from.gap_mm);
+  // Nothing typed, or the file now holds what was typed: there is nothing to keep.
+  const moved = !same(file, from);
+  if (moved && (!changed || same({ ...typed, gap_mm: Number(gap) }, file))) start(file);
+  const set = (change: Partial<BrandFile>) => setTyped((now) => ({ ...now, ...change }));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const gap_mm = Number(gap);
+    const problem =
+      brandProblem(typed) ??
+      (Number.isInteger(gap_mm) && gap_mm >= 0 && gap_mm <= 100
+        ? undefined
+        : "The space round the product is a whole number from 0 to 100 mm.");
+    setWrong(problem ?? "");
+    if (!problem) void save({ ...typed, gap_mm });
+  };
+  return (
+    <details className="rounded-2xl border bg-card p-4">
+      <summary className="cursor-pointer font-medium">Change</summary>
+      <form aria-label="Branding" onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Field label="Name" value={typed.name} onChange={(name) => set({ name })} />
+        <Field label="Line under the name" value={typed.tagline} onChange={(tagline) => set({ tagline })} />
+        <Field label="Letters in the logo" value={typed.letters} onChange={(letters) => set({ letters })} />
+        <Field label="Space round the product (mm)" value={gap} onChange={setGap} />
+        <Field label="Logo colour" type="color" value={typed.ink} onChange={(ink) => set({ ink })} />
+        <Field label="Box colour" type="color" value={typed.paper} onChange={(paper) => set({ paper })} />
+        <fieldset className="flex gap-2 sm:col-span-2">
+          <legend className="mb-1 text-sm font-medium">Logo shape</legend>
+          {SHAPES.map((shape) => (
+            <Button
+              key={shape}
+              type="button"
+              size="sm"
+              variant={typed.shape === shape ? "default" : "outline"}
+              aria-pressed={typed.shape === shape}
+              onClick={() => set({ shape })}
+            >
+              {shape[0]?.toUpperCase() + shape.slice(1)}
+            </Button>
+          ))}
+        </fieldset>
+        {moved && changed && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <p>The file changed in the folder. Saving replaces it with what you typed.</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => start(file)}>
+              Use the file's
+            </Button>
+          </div>
+        )}
+        {wrong && (
+          <p role="alert" className="text-destructive sm:col-span-2">
+            {wrong}
+          </p>
+        )}
+        <Button type="submit" className="justify-self-start">
+          Save
+        </Button>
+      </form>
+    </details>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: "text" | "color";
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}

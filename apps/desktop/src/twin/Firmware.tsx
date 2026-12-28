@@ -1,0 +1,126 @@
+import type { FirmwareBuild, Project, Simulation } from "@openform/contracts";
+import { firstRun, withNewest } from "@openform/twin";
+import { Button } from "@openform/ui";
+import { useEffect, useEffectEvent, useState } from "react";
+import { useProject } from "../context";
+import { link as engines } from "../engines/manager";
+import { useEngines } from "../engines/use";
+import { visible } from "../sessions/visible";
+import { send } from "../transport";
+
+/** `waiting` is for the compiler, after a press that found none. */
+type State = { busy?: boolean; waiting?: boolean; built?: FirmwareBuild; problem?: string };
+
+const count = (n: number) => n.toLocaleString("en");
+
+/** Where to press to run what was just built. */
+function nextStep(project: Project, simulation: Simulation | undefined) {
+  if (simulation) {
+    return withNewest(project, simulation)
+      ? "To run it, press “Use the newest version” above, and then Start."
+      : "The run uses it.";
+  }
+  return firstRun(project).ready
+    ? "To run it, press “Set up the run and start it” above."
+    : "The list above says what is still missing before it can run.";
+}
+
+/** A build of the sketch in the project's `firmware` folder, at the user's press. */
+export function useBuild() {
+  const { opened, session } = useProject();
+  const [state, setState] = useState<State>({});
+
+  const compiler = useEngines().list.find((e) => e.id === "arduino-uno")?.state;
+  /** `again` is the build that openform starts by itself, which waits no second time. */
+  async function build(again = false) {
+    setState({ busy: true });
+    try {
+      const reply = await send({ command: "build_firmware", args: { project_id: opened.project.manifest.id } });
+      if (reply.result === "failed") {
+        // Without the compiler the engines now want it, and openform asks once.
+        engines.look();
+        const waiting = !again && reply.error.code === "not_found";
+        const then = waiting ? " openform builds as soon as it is there." : "";
+        setState({ waiting, problem: `${reply.error.message} ${reply.error.next_step}${then}` });
+      } else if (reply.answer.answer === "built") {
+        setState({ built: reply.answer.value });
+        // What is on screen does not have the new firmware yet.
+        if (reply.answer.value.saved) await session.refresh();
+      }
+    } catch (error) {
+      setState({ problem: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  // The press said what the user wants, so they need not press again.
+  const goOn = useEffectEvent(() => void build(true));
+  useEffect(() => {
+    if (state.waiting && compiler === "installed") goOn();
+  }, [state.waiting, compiler]);
+
+  /** The build then says itself that it was stopped. */
+  const stop = () => void send({ command: "stop_build" }).catch(() => {});
+
+  return { ...state, build, stop, locked: state.busy || opened.access.mode !== "read_write" };
+}
+
+export const sizesInWords = ({ flash_bytes, ram_bytes }: FirmwareBuild) =>
+  `${count(flash_bytes)} of 32,256 bytes of program, ${count(ram_bytes)} of 2,048 bytes of memory.`;
+
+/** Where the sketch is wrong. */
+export function Mistakes({ built }: { built: FirmwareBuild | undefined }) {
+  if (!built?.mistakes.length) return null;
+  return (
+    <ul className="grid gap-2">
+      {built.mistakes.map((m) => (
+        <li key={`${m.file}:${m.line}:${m.column}:${m.text}`} className="border-l-2 border-status-clash pl-3">
+          {m.file && (
+            <span className="block text-xs text-muted-foreground">
+              {visible(m.file)}
+              {m.line !== undefined && `, line ${m.line}`}
+            </span>
+          )}
+          <span className="break-words whitespace-pre-wrap">{visible(m.text)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The button under the run, and what came of it. */
+export function Firmware({ simulation }: { simulation?: Simulation }) {
+  const { opened } = useProject();
+  const { built, busy, problem, build, stop, locked } = useBuild();
+
+  return (
+    <section aria-labelledby="firmware" className="grid justify-items-start gap-2">
+      <h2 id="firmware" className="font-medium">
+        Firmware
+      </h2>
+      <p className="text-muted-foreground">Built for an Arduino Uno from the files in the project's firmware folder.</p>
+      <Button variant="outline" onClick={() => void build()} disabled={locked}>
+        {busy ? "Building…" : "Build firmware"}
+      </Button>
+      {busy && (
+        <Button variant="outline" onClick={stop}>
+          Stop the build
+        </Button>
+      )}
+      {problem && (
+        <p role="alert" className="rounded-md border-2 border-status-clash p-2">
+          {problem}
+        </p>
+      )}
+      <div role="status">
+        {built?.saved && (
+          <p>
+            Built and saved as version {built.saved.result.version}: {sizesInWords(built)}{" "}
+            {nextStep(opened.project, simulation)}
+          </p>
+        )}
+        {built && !built.saved && <p>The sketch did not build, so nothing was saved.</p>}
+      </div>
+      <Mistakes built={built} />
+    </section>
+  );
+}

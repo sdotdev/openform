@@ -94,6 +94,163 @@
   stroke-linejoin: round;
 }
 
+/* Small movements. life.ts says when, and each plays once. */
+/* The whole drawing moves as one layer, which costs far less than a part of it. */
+.crew-character {
+  transform-origin: 50% 90%;
+}
+.crew-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+/* A part of a drawing is laid out again for every step it takes, so the eyes
+   jump instead of glide. */
+.crew-character[data-act="look-left"] .crew-eyes {
+  translate: -8px 0;
+}
+.crew-character[data-act="look-right"] .crew-eyes {
+  translate: 8px 0;
+}
+.crew-character[data-act="look-up"] .crew-eyes {
+  translate: 3px -7px;
+}
+.crew-character[data-act="blink"] .crew-eyes {
+  scale: 1 0.12;
+}
+.crew-character[data-act="blink-twice"] .crew-eyes {
+  animation: crew-blink 0.26s steps(1) 2;
+}
+.crew-character[data-act="tilt"] {
+  animation: crew-tilt 1s ease-in-out;
+}
+.crew-character[data-act="stretch"] {
+  animation: crew-stretch 0.9s ease-in-out;
+}
+.crew-character[data-act="hop"] {
+  animation: crew-hop 0.7s ease-in-out;
+}
+.crew-character[data-act="doze"] {
+  animation: crew-doze 2.6s ease-in-out;
+}
+.crew-character[data-act="sigh"] {
+  animation: crew-sigh 2.2s ease-in-out;
+}
+.crew-character[data-act="read"] .crew-eyes {
+  animation: crew-read 1.5s steps(2);
+}
+.crew-character[data-act="nod"] {
+  animation: crew-nod 0.65s ease-in-out;
+}
+.crew-character[data-act="perk"] {
+  animation: crew-stretch 0.6s ease-out;
+}
+.crew-character[data-act="call"] {
+  animation: crew-hop 0.45s ease-in-out 2;
+}
+.crew-character[data-act="cheer"] {
+  animation: crew-cheer 1.2s ease-in-out;
+}
+.crew-character[data-act="shake"] {
+  animation: crew-shake 0.7s ease-in-out;
+}
+.crew-character[data-act="droop"] {
+  animation: crew-doze 1.6s ease-in-out;
+}
+@keyframes crew-blink {
+  50% {
+    scale: 1 0.12;
+  }
+}
+@keyframes crew-tilt {
+  30%,
+  70% {
+    rotate: -8deg;
+  }
+}
+@keyframes crew-stretch {
+  40% {
+    scale: 0.93 1.09;
+  }
+  70% {
+    scale: 1.04 0.97;
+  }
+}
+@keyframes crew-hop {
+  25% {
+    scale: 1.08 0.9;
+  }
+  55% {
+    translate: 0 -11px;
+    scale: 0.95 1.06;
+  }
+  80% {
+    scale: 1.06 0.94;
+  }
+}
+@keyframes crew-doze {
+  50% {
+    scale: 1.04 0.93;
+  }
+}
+@keyframes crew-sigh {
+  35% {
+    scale: 0.97 1.05;
+  }
+  70% {
+    scale: 1.04 0.94;
+  }
+}
+@keyframes crew-read {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  20% {
+    translate: -5px 4px;
+  }
+  70% {
+    translate: 5px 4px;
+  }
+}
+@keyframes crew-nod {
+  50% {
+    translate: 0 4px;
+    scale: 1.02 0.96;
+  }
+}
+@keyframes crew-cheer {
+  15% {
+    scale: 1.1 0.88;
+  }
+  35% {
+    translate: 0 -16px;
+    rotate: -10deg;
+  }
+  55% {
+    scale: 1.08 0.92;
+  }
+  75% {
+    translate: 0 -9px;
+    rotate: 9deg;
+  }
+}
+@keyframes crew-shake {
+  20%,
+  60% {
+    translate: -6px 0;
+  }
+  40%,
+  80% {
+    translate: 6px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crew-character[data-act],
+  .crew-character[data-act] .crew-eyes {
+    animation: none;
+  }
+}
+
 /* Status */
 .crew-status {
   display: inline-flex;
@@ -339,6 +496,50 @@
   gap: 10px;
   height: 100%;
   font-size: 13px;
+}
+.crew-lines li > :not(time) {
+  min-width: 0;
+}
+/* Lines that do not open stand level with those that do. */
+.crew-lines time + :is(p, span) {
+  padding-inline-start: 20px;
+}
+.crew-lines li > :is(details, p) {
+  font-size: 13px;
+}
+.crew-lines details ul {
+  padding-inline-start: 16px;
+  list-style: disc;
+}
+.crew-lines details ol {
+  padding-inline-start: 20px;
+  list-style: decimal;
+}
+.crew-words {
+  white-space: pre-wrap;
+}
+.crew-more summary {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+.crew-more summary svg {
+  flex: none;
+  align-self: center;
+}
+.crew-more[open] summary svg {
+  rotate: 90deg;
+}
+.crew-more > div {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 4px;
+  padding-inline-start: 20px;
+}
+.crew-timeline {
+  max-width: 720px;
 }
 .crew-timeline select {
   min-height: 30px;

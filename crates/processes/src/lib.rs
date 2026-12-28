@@ -40,6 +40,21 @@ use serde::{Deserialize, Serialize};
 pub use environment::Environment;
 pub use silence::Silence;
 
+/// The same folder by a path that older Windows programs can read. They read
+/// their own path in the system's code page, which holds few of the letters that
+/// a user's name can have. Windows's short names hold only plain ones. The path
+/// is given back as it is when it is plain already, on other systems, and where
+/// short names are turned off.
+pub fn plain_path(folder: &std::path::Path) -> std::path::PathBuf {
+    #[cfg(windows)]
+    if !folder.to_string_lossy().is_ascii()
+        && let Some(short) = system::short(folder)
+    {
+        return short;
+    }
+    folder.to_owned()
+}
+
 /// The longest that a program and everything it started may take to end.
 pub const LIMIT: Duration = Duration::from_secs(5);
 /// How long a program may take to end by itself once it is asked.
@@ -205,6 +220,42 @@ impl Launcher {
     }
 }
 
+/// Starts a program that is the user's own from then on: openform does not watch
+/// it, does not read what it says, and does not end it. For opening a file of the
+/// user's in a program of theirs.
+pub fn leave_running(program: &Program) -> Result<(), StartError> {
+    if !program.path.is_absolute() {
+        return Err(StartError::NotAFullPath(program.path.clone()));
+    }
+    let mut command = std::process::Command::new(&program.path);
+    command
+        .args(&program.args)
+        .current_dir(&program.folder)
+        .env_clear()
+        .envs(program.environment.iter())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // Apart from openform, so that what ends openform's terminal does not end it.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS};
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS,
+        );
+    }
+    let mut child = command.spawn().map_err(|why| StartError::NotStarted {
+        program: program.path.clone(),
+        why: why.to_string(),
+    })?;
+    // So that nothing of it stays behind here when it ends.
+    std::thread::spawn(move || drop(child.wait()));
+    Ok(())
+}
+
 impl Running {
     /// The program's own process id.
     pub fn pid(&self) -> u32 {
@@ -242,6 +293,33 @@ impl Running {
             Some(stdin) => stdin.write_all(bytes).and_then(|()| stdin.flush()),
             None => Err(io::ErrorKind::BrokenPipe.into()),
         }
+    }
+
+    /// Caps the memory that the program may take, and the size of each file that
+    /// it writes. Call it at once, so that what it starts has the caps too. Where
+    /// the system cannot do it, nothing happens: macOS holds no cap on memory,
+    /// and Windows none on a file.
+    pub fn limit(&self, memory: u64, file: u64) {
+        #[cfg(target_os = "linux")]
+        {
+            use rustix::process::{Pid, Resource, Rlimit, prlimit};
+            let pid = i32::try_from(self.pid).ok().and_then(Pid::from_raw);
+            for (what, most) in [(Resource::As, memory), (Resource::Fsize, file)] {
+                let cap = Rlimit {
+                    current: Some(most),
+                    maximum: Some(most),
+                };
+                // It fails when the program is over already.
+                let _ = prlimit(pid, what, cap);
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = file;
+            self.system.limit_memory(memory);
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        let _ = (memory, file);
     }
 
     /// Tells the program that no more input comes.

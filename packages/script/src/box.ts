@@ -1,6 +1,7 @@
-import type { BoxFiles, FromBox, ToBox } from "./wire.ts";
+import type { BoxFiles, FromBox, Kind, ToBox } from "./wire.ts";
 
 export interface Loaded {
+  kind: Kind;
   /** The address of `frame.html`. */
   frame: string;
   worker: string;
@@ -14,12 +15,6 @@ export interface ScriptOptions {
   load_s?: number;
 }
 
-/** What a script left. All of it comes from the script, so whoever uses it checks it. */
-export interface Scripted {
-  sizes: unknown;
-  shapes: { brep: string; name: string; colour?: string }[];
-}
-
 /** A script that did not work out, in plain words that are ready to show. */
 export class ScriptProblem extends Error {
   override name = "ScriptProblem";
@@ -30,11 +25,19 @@ export class ScriptProblem extends Error {
   }
 }
 
-/** The longest script, and the most that it may leave, in letters. A body of 1000 faces takes about 2 million. */
+/** The longest script, in letters. */
 const MOST_CODE = 1_000_000;
-const MOST_ANSWER = 50_000_000;
-/** What stands before the shapes: their names, the sizes, or what went wrong. */
-const MOST_ABOUT = 200_000;
+/** The longest text of an answer that is ever taken apart. One of nothing but brackets would take gigabytes. */
+export const MOST_ABOUT = 200_000;
+
+/**
+ * How long after a box was taken away the next one starts, in seconds. A worker that is in the middle of a script ends
+ * a little later than it is told to. On a Mac, WebKit kept 1.3 GB for good when a new box started meanwhile.
+ */
+const SETTLE_S = 1;
+/** The last box that was taken away, of any kind, is gone. */
+let gone: Promise<unknown> = Promise.resolve();
+const after = (seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000));
 
 interface Open {
   frame: HTMLIFrameElement;
@@ -51,14 +54,26 @@ interface Turn {
   failed(problem: ScriptProblem): void;
 }
 
+/** What a kind of script is for, in words. */
+export interface Words {
+  /** Such as "part". */
+  what: string;
+  /** Why it may have failed when Python itself does. */
+  fault: string;
+}
+
 /**
- * Runs build123d scripts, one after another.
+ * Runs scripts of one kind, one after another.
  *
  * A script runs in Python, in a worker, in a frame that has no origin and whose policy allows no network. So it
  * reaches neither the app nor the project, and its one way out is the text of its answer. The box starts with the
- * first script and goes after a while without any. It takes about 500 MB.
+ * first script and goes after a while without any.
+ *
+ * A script can change the Python that the next one gets. So each `owner`, such as a project, gets a box that no script
+ * of another has touched, one after another.
  */
-export class ScriptBox {
+export class Box {
+  readonly #words: Words;
   readonly #load: () => Promise<Loaded>;
   readonly #options: Required<ScriptOptions>;
   #open: Open | undefined;
@@ -66,10 +81,13 @@ export class ScriptBox {
   #queue: Promise<unknown> = Promise.resolve();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #count = 0;
-  /** Goes up when all that waits is given up. */
-  #round = 0;
+  /** Whose scripts the box that is there has run. */
+  #owner: object | undefined;
+  /** How often each owner gave up all that waits. */
+  readonly #rounds = new WeakMap<object, number>();
 
-  constructor(load: () => Promise<Loaded>, options: ScriptOptions = {}) {
+  constructor(words: Words, load: () => Promise<Loaded>, options: ScriptOptions = {}) {
+    this.#words = words;
     this.#load = load;
     this.#options = { idle_s: 15, load_s: 90, ...options };
   }
@@ -78,22 +96,26 @@ export class ScriptBox {
     return this.#open !== undefined;
   }
 
-  /** `seconds` counts from when the script begins, and `slow` is what to say after that. */
-  run(
-    { code, sizes = {} }: { code: string; sizes?: Record<string, number> },
+  /** The answer is the script's, so whoever reads it checks it. `given` goes in beside the code. `seconds` counts from when the script begins, and `slow` is what to say then. */
+  ask(
+    { code, given }: { code: string; given: object },
     seconds = 60,
     stop?: AbortSignal,
     slow = `The script took longer than ${seconds} seconds and was stopped. It may never end.`,
-  ): Promise<Scripted> {
-    const round = this.#round;
+    owner: object = this,
+  ): Promise<string> {
+    const { what } = this.#words;
+    const round = this.#rounds.get(owner);
     const turn = this.#queue.then(async () => {
-      if (stop?.aborted || round !== this.#round) throw new ScriptProblem("stopped", STOPPED);
-      if (code.length > MOST_CODE) throw new ScriptProblem("refused", "The script of this part is too long.");
+      if (stop?.aborted || round !== this.#rounds.get(owner)) throw new ScriptProblem("stopped", STOPPED);
+      if (code.length > MOST_CODE) throw new ScriptProblem("refused", `The script of this ${what} is too long.`);
       clearTimeout(this.#timer);
+      if (this.#owner !== owner) this.#end();
+      this.#owner = owner;
       const cancel = () => this.#end(new ScriptProblem("stopped", STOPPED));
       stop?.addEventListener("abort", cancel, { once: true });
       try {
-        return read(await this.#answer({ code, sizes }, seconds, slow));
+        return await this.#answer({ code, given }, seconds, slow);
       } finally {
         stop?.removeEventListener("abort", cancel);
         clearTimeout(this.#timer);
@@ -108,20 +130,20 @@ export class ScriptBox {
     return Promise.race([turn, stopped]);
   }
 
-  /** Takes the box away with the script that it is on, and gives up all that wait. The next one gets a new box, which no script has touched. */
-  end() {
-    this.#round++;
-    this.#end(new ScriptProblem("stopped", STOPPED));
+  /** Takes the owner's box away with the script that it is on, and gives up all of the owner's that wait. The next one gets a new box, which no script has touched. */
+  end(owner: object = this) {
+    this.#rounds.set(owner, (this.#rounds.get(owner) ?? 0) + 1);
+    if (this.#owner === owner) this.#end(new ScriptProblem("stopped", STOPPED));
   }
 
-  #answer(asked: { code: string; sizes: Record<string, number> }, seconds: number, slow: string): Promise<string> {
+  #answer(asked: { code: string; given: object }, seconds: number, slow: string): Promise<string> {
     const id = ++this.#count;
     return new Promise<string>((done, failed) => {
       this.#turn = { id, done, failed };
       const { load_s } = this.#options;
-      const late = (after: number, text: string) => {
+      const late = (in_s: number, text: string) => {
         clearTimeout(this.#timer);
-        this.#timer = setTimeout(() => this.#end(new ScriptProblem("too_slow", text)), after * 1000);
+        this.#timer = setTimeout(() => this.#end(new ScriptProblem("too_slow", text)), in_s * 1000);
       };
       late(load_s, `Python did not start within ${load_s} seconds. Try again.`);
       this.#open ??= this.#start();
@@ -149,7 +171,7 @@ export class ScriptBox {
     const { port1: port, port2 } = new MessageChannel();
     let deafen = () => {};
     const ready = (async () => {
-      const { frame: address, worker, files } = await this.#load();
+      const [{ frame: address, kind, worker, files }] = await Promise.all([this.#load(), gone]);
       // It may have been stopped meanwhile. A frame that nobody knows would hold its memory for good.
       if (this.#open?.frame !== frame) throw new Error("it was stopped");
       const loaded = new Promise<void>((done) => {
@@ -170,7 +192,7 @@ export class ScriptBox {
           else failed(new Error(data?.say === "ended" ? data.why : "it gave no answer"));
         };
         frame.contentWindow?.postMessage(worker, "*", [port2]);
-        port.postMessage({ files } satisfies ToBox, Object.values(files));
+        port.postMessage({ files, kind } satisfies ToBox, Object.values(files));
       });
       port.onmessage = ({ data }: MessageEvent<FromBox>) => this.#hear(data);
     })();
@@ -184,10 +206,11 @@ export class ScriptBox {
         deafen();
         port.postMessage({ end: true } satisfies ToBox);
         // The frame needs a moment to hear it.
-        setTimeout(() => {
+        const removed = after(0.1).then(() => {
           port.close();
           frame.remove();
-        }, 100);
+        });
+        gone = Promise.all([gone, removed.then(() => after(SETTLE_S))]);
       },
     };
   }
@@ -199,7 +222,7 @@ export class ScriptBox {
       this.#turn = undefined;
       turn.done(data.answer);
     } else {
-      this.#end(new ScriptProblem("crashed", FAULT));
+      this.#end(new ScriptProblem("crashed", this.#words.fault));
     }
   }
 
@@ -214,13 +237,11 @@ export class ScriptBox {
 }
 
 const STOPPED = "The script was stopped.";
-const FAULT =
-  "Python stopped while it ran the script of this part. Try simpler shapes, or build the part up one step at a time.";
-
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+export const isObject = (x: unknown): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** The script's own words, on one line and without characters that hide or turn text. */
-const plain = (text: string, most: number) => {
+export const plain = (text: string, most: number) => {
   const line = text
     .slice(0, 5000)
     .replace(/[\p{C}\p{Z}]+/gu, " ")
@@ -228,63 +249,23 @@ const plain = (text: string, most: number) => {
   return line.length > most ? `${line.slice(0, most)} …` : line;
 };
 
-const TEXTS = ["id", "label", "unit"];
-const NUMBERS = ["value", "min", "max"];
+export const tooMuch = (what: string) =>
+  new ScriptProblem("refused", `The ${what} of this script has too much detail to take over. Simplify it.`);
 
-/** Only flat texts and numbers go on. Whether they make sense is checked where the sizes are used. */
-function sizesOf(given: unknown): Record<string, string | number>[] {
-  if (!Array.isArray(given) || given.length > 1000) throw new ScriptProblem("crashed", FAULT);
-  return given.map((size: unknown) =>
-    Object.fromEntries(
-      Object.entries(isObject(size) ? size : {}).filter(
-        (entry): entry is [string, string | number] =>
-          (TEXTS.includes(entry[0]) && typeof entry[1] === "string") ||
-          (NUMBERS.includes(entry[0]) && typeof entry[1] === "number"),
-      ),
-    ),
-  );
-}
-
-/**
- * Reads the answer, or throws what the script did wrong. It is a line of JSON, and behind it the shapes, whose
- * lengths are in that line. The script can write all of it, so only a short text is ever taken apart: a long one of
- * nothing but brackets would take gigabytes.
- */
-export function read(answer: string): Scripted {
-  const end = answer.indexOf("\n");
-  const line = end < 0 ? answer : answer.slice(0, end);
-  if (answer.length > MOST_ANSWER || line.length > MOST_ABOUT) {
-    throw new ScriptProblem("refused", "The part of this script has too much detail to take over. Simplify it.");
-  }
+/** The first line of an answer, or the text of a mistake that the script made, which is thrown. */
+export function taken(line: string, what: string): Record<string, unknown> | undefined {
+  if (line.length > MOST_ABOUT) throw tooMuch(what);
   let given: unknown;
   try {
     given = JSON.parse(line);
   } catch {
-    // Said below.
+    return undefined;
   }
-  if (isObject(given) && typeof given.problem === "string") {
+  if (!isObject(given)) return undefined;
+  if (typeof given.problem === "string") {
     const where = Number.isInteger(given.line) ? ` in line ${given.line}` : "";
     const said = plain(given.problem, 500).replace(/[.\s]+$/, "");
-    throw new ScriptProblem("refused", `The script of this part has an error${where}. Python says: “${said}”.`);
+    throw new ScriptProblem("refused", `The script of this ${what} has an error${where}. Python says: “${said}”.`);
   }
-  const bodies = isObject(given) && Array.isArray(given.bodies) ? given.bodies : undefined;
-  if (!bodies) throw new ScriptProblem("crashed", FAULT);
-  let at = end + 1;
-  const shapes = bodies.map((body: unknown) => {
-    if (
-      !isObject(body) ||
-      typeof body.letters !== "number" ||
-      !Number.isInteger(body.letters) ||
-      body.letters < 0 ||
-      typeof body.name !== "string" ||
-      (body.colour !== undefined && typeof body.colour !== "string")
-    ) {
-      throw new ScriptProblem("crashed", FAULT);
-    }
-    const brep = answer.slice(at, at + body.letters);
-    at += body.letters;
-    return { brep, name: body.name, ...(body.colour !== undefined && { colour: body.colour }) };
-  });
-  if (end < 0 || at !== answer.length) throw new ScriptProblem("crashed", FAULT);
-  return { sizes: sizesOf((given as Record<string, unknown>).sizes), shapes };
+  return given;
 }

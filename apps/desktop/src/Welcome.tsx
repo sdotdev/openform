@@ -8,12 +8,11 @@ import {
   Input,
   Label,
 } from "@openform/ui";
-import { Box, ChevronRight, FolderOpen, Plus } from "lucide-react";
+import { Box, ChevronRight, FolderOpen, FolderPen, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
-import EmptyState from "@/components/kokonutui/empty-state";
 import { folderName } from "./names";
-import { forget, IDEA, keep, onForgotten, read } from "./own";
+import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
@@ -22,8 +21,7 @@ import { readPicture } from "./twin/picture";
 export type PickFolder = () => Promise<string | null>;
 
 /** A project's card on this screen. */
-const CARD =
-  "h-full w-full flex-col items-start justify-start gap-1 rounded-2xl border-border bg-card p-3 text-left whitespace-normal dark:border-border dark:bg-card";
+const CARD = "h-full w-full min-w-0 flex-col items-start justify-start gap-1 rounded-2xl p-2 pb-3 text-left";
 
 /** `name` inside `folder`, with the separator that `folder` already uses. */
 const inside = (folder: string, name: string) =>
@@ -101,10 +99,7 @@ function FolderField({
 function Picture({ of }: { of?: string }) {
   const picture = of ? readPicture(of) : "";
   return (
-    <span
-      aria-hidden="true"
-      className="paper mb-1 grid aspect-[5/3] w-full place-items-center rounded-lg bg-background"
-    >
+    <span aria-hidden="true" className="mb-1 grid aspect-[5/3] w-full place-items-center rounded-xl bg-card">
       {picture ? (
         <img src={picture} alt="" className="size-full object-contain" />
       ) : (
@@ -191,13 +186,18 @@ export function Welcome({
   const example = async () => {
     setNoPlace(false);
     // The folder for projects is not known on every computer. Then the user says where.
-    const place = parent || (await pickFolder().catch(() => setNoPlace(true)));
-    if (place) await session.createExample(place);
+    // Asked again, as a quick press comes before the first answer.
+    const usual = parent || (await projectsFolder().catch(() => ""));
+    const place = usual || (await pickFolder().catch(() => setNoPlace(true)));
+    if (!place) return;
+    // It is there to be looked at, whatever view the last project was left in.
+    keep(TAB, "view3d");
+    await session.createExample(place);
   };
 
   const busy = state.busy !== undefined;
   const openFolder = (
-    <Button type="button" variant={recent.length ? "ghost" : "secondary"} onClick={() => setOpening(true)}>
+    <Button type="button" variant="ghost" onClick={() => setOpening(true)}>
       <FolderOpen aria-hidden />
       Open a folder
     </Button>
@@ -209,9 +209,9 @@ export function Welcome({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6 px-6 pt-10 pb-8">
-      <div className="mx-auto grid w-full max-w-[720px] gap-3">
-        <h1 ref={title} tabIndex={-1} className="text-center text-[22px] font-semibold tracking-tight text-balance">
+    <div className="mx-auto flex w-full max-w-[728px] flex-col gap-10 px-6 pt-[14vh] pb-8">
+      <div className="mx-auto grid w-full max-w-[680px] gap-4">
+        <h1 ref={title} tabIndex={-1} className="text-center text-3xl font-semibold tracking-tight text-balance">
           What do you want to make?
         </h1>
         <Problem error={state.error} />
@@ -226,7 +226,7 @@ export function Welcome({
         >
           <AIComposer
             key={round}
-            className="composer-glow max-w-none py-0"
+            className="max-w-none py-0 [&>div]:bg-transparent [&>div]:p-0"
             label="What do you want to make?"
             inputId="idea"
             placeholder="A macropad, a plant that asks for water, a lid that lifts itself"
@@ -249,7 +249,10 @@ export function Welcome({
               open={details}
               onToggle={(e) => setDetails(e.currentTarget.open)}
             >
-              <summary className="cursor-pointer">Name and folder</summary>
+              <summary className="flex cursor-pointer items-center gap-1.5">
+                <FolderPen aria-hidden className="size-3.5" />
+                Name and folder
+              </summary>
               <div className="grid gap-3 pt-3 text-sm text-foreground">
                 <div className="grid gap-1.5">
                   <Label htmlFor="name">Name</Label>
@@ -285,7 +288,7 @@ export function Welcome({
               </div>
             </details>
             <p className="min-w-0 truncate" title={newFolder}>
-              {newFolder ? `Send makes a new project. Saves to ${newFolder}` : "Your files stay on this computer."}
+              {newFolder ? `Saves to ${newFolder}` : "Your files stay on this computer."}
             </p>
           </div>
         </form>
@@ -299,50 +302,45 @@ export function Welcome({
             {openFolder}
           </div>
           {noPlaceSays}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+          <ul className="-mx-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
             {recent.map((r) => (
               <li key={r.folder} className="grid">
-                <Button type="button" variant="outline" className={CARD} onClick={() => void session.open(r.folder)}>
+                <Button type="button" variant="ghost" className={CARD} onClick={() => void session.open(r.folder)}>
                   <Picture of={r.folder} />
-                  <span className="font-medium">{r.name}</span>
-                  <span className="text-xs break-all text-muted-foreground">{r.folder}</span>
+                  <span className="max-w-full truncate px-1 font-medium">{r.name}</span>
+                  <span className="max-w-full truncate px-1 text-xs text-muted-foreground" title={r.folder}>
+                    {r.folder}
+                  </span>
                 </Button>
               </li>
             ))}
             <li className="grid">
-              <Button type="button" variant="outline" className={CARD} disabled={busy} onClick={() => void example()}>
+              <Button type="button" variant="ghost" className={CARD} disabled={busy} onClick={() => void example()}>
                 <Picture />
-                <span className="font-medium">Example desk arm</span>
-                <span className="flex items-center gap-0.5 text-xs text-primary-ink">
+                <span className="px-1 font-medium">Example desk arm</span>
+                <span className="flex items-center gap-0.5 px-1 text-xs text-primary-ink">
                   It hits its own lid
                   <ChevronRight aria-hidden className="size-3" />
                 </span>
-                <span className="text-xs text-muted-foreground">No account or internet needed</span>
               </Button>
             </li>
           </ul>
         </section>
       ) : (
-        <div className="mx-auto grid w-full max-w-[720px] gap-2">
-          <EmptyState
-            label="Projects"
-            count={0}
-            title="No projects yet"
-            description="Describe something above, or start from one of these."
-            className="max-w-none"
-            actions={
-              <>
-                <Button type="button" variant="inverse" disabled={busy} onClick={() => void example()}>
-                  <Plus aria-hidden />
-                  Open an example
-                </Button>
-                {openFolder}
-              </>
-            }
-          />
-          <p className="text-center text-xs text-muted-foreground">
-            The example is a desk arm that hits its own lid. It needs no account and no internet.
-          </p>
+        <div className="-mt-4 grid justify-items-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              title="A desk arm that hits its own lid. No account or internet needed."
+              onClick={() => void example()}
+            >
+              <Play aria-hidden />
+              Open an example
+            </Button>
+            {openFolder}
+          </div>
           {noPlaceSays}
         </div>
       )}

@@ -27,8 +27,24 @@ tauri-plugin-opener = "2.7"
 tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 # Only in the builds the update test makes. openform has no updates of its own yet.
 tauri-plugin-updater = { version = "2.14", optional = true }
-# Tauri needs it to read the test configuration that names the update server.
-serde_json = { version = "1", optional = true }
+# For an answer to an agent's question, and for the update test's configuration.
+serde_json = "1"
+
+# The system's own web view, for what Tauri has no hook for in the preview's
+# window (`preview_guards.rs`). Tauri depends on the same versions.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
+# The icon of a program on this computer, as the system shows it. Not on Linux,
+# where it would bring a second GTK.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+file_icon_provider = "1.0.3"
+png = "0.18"
+base64 = "0.23"
 
 [dev-dependencies]
 openform-adapters = { path = "../../../crates/adapters" }
@@ -39,7 +55,7 @@ smoke = []
 # A WebDriver server inside the app, for the whole-app tests. Test builds only.
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
 # Installs an update from a local test server. Test builds only.
-update-test = ["dep:tauri-plugin-updater", "dep:serde_json"]
+update-test = ["dep:tauri-plugin-updater"]
 
 [lints]
 workspace = true

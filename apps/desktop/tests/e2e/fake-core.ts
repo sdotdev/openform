@@ -3,14 +3,17 @@
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
+  AgentList,
   Answer,
   Artifact,
   Buying,
   Command,
   CommandError,
   ConnectionSetup,
+  DescribedAgent,
   Dossier,
   Event,
+  FirmwareBuild,
   Notice,
   OpenedProject,
   Part,
@@ -57,17 +60,25 @@ export interface Core {
   buying?: Buying;
   /** Why the shell would not open a link. */
   notOpened?: string;
+  /** The programs on this computer that a file can be opened in. */
+  programs?: string[];
   /** No piece has a place yet, whatever is saved. */
   unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  /** What the core answers to a build of the firmware. */
+  build?: FirmwareBuild;
+  /** The first build finds no compiler. */
+  noCompiler?: boolean;
   replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
-  /** The computer does not say where projects go. */
-  noPlace?: boolean;
+  /** The computer does not say where projects go, or says it a second later. */
+  noPlace?: boolean | "late";
   /** The screen that asks who helps, as on a first start. */
   firstRun?: boolean;
+  /** Each folder has a project of its own, named after it. Without it all have the same. */
+  many?: boolean;
 }
 
 /** What a test has the core say to a command: answers one after the other, and the last one from then on. */
@@ -90,6 +101,15 @@ export interface Switches {
 
 declare global {
   interface Window {
+    /** Agents that openform does not know: the list, and what is said of each. */
+    openformAgents?: {
+      list: AgentList;
+      about: Record<string, DescribedAgent>;
+      /** The list was fetched before. */
+      open?: boolean;
+      /** What the user read is no longer so. */
+      refuse?: boolean;
+    };
     openformConnections?: {
       list: ConnectionSetup[];
       /** The events of openform's own stream. */
@@ -153,6 +173,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
       unplaced,
       noPlace,
       firstRun,
+      programs,
+      many,
+      build,
+      noCompiler,
     }) => {
       // Tests begin after the first screen, unless they are about it.
       try {
@@ -163,6 +187,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
+      const others = window.openformAgents ?? { list: { source: "", agents: [], left_out: [] }, about: {} };
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -180,6 +205,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
+      const firstRead = new Map<string, string>();
+      const first = many && structuredClone(opened);
+      const all = new Map([[opened.project.manifest.id, { opened, revision }]]);
+      /** The project that a request is about is the one that is answered for. */
+      const turnTo = (id: string) => {
+        const next = all.get(id);
+        if (!next || next.opened === opened) return;
+        all.set(opened.project.manifest.id, { opened, revision });
+        ({ opened, revision } = next);
+      };
       const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
       // A record holds the newest version only.
       const older = new Map<string, (typeof opened.project.artifacts)[number]["latest"][]>();
@@ -193,7 +228,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       };
       const lists: Record<
         string,
-        "materials" | "parts" | "instances" | "joints" | "wires" | "simulations" | "artifacts"
+        "materials" | "parts" | "instances" | "joints" | "wires" | "simulations" | "artifacts" | "tasks"
       > = {
         material: "materials",
         part: "parts",
@@ -202,13 +237,18 @@ export async function fakeCore(page: Page, core: Core = {}) {
         wire: "wires",
         simulation: "simulations",
         artifact: "artifacts",
+        task: "tasks",
       };
+      let kept_brand: { file?: unknown; revision?: string } = {};
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
-        if (name === "projects_folder" && noPlace) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace === true) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace) await new Promise((done) => setTimeout(done, 1000));
         if (name === "projects_folder") return "/home/me/openform";
+        // No agent asks anything of the fake core.
+        if (name === "next_question") return new Promise(() => {});
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
           const heard = callbacks.get(args.batches.id);
@@ -227,12 +267,32 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name !== "request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
+          if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);
+          if (name === "open_in") return "Sent to the program.";
           return null;
         }
         const request = args.request;
         sent.push({ command: request.command, args: request.args });
+        if (first) {
+          const { folder, project_id, stream } = request.args ?? {};
+          const id = folder ? `project-${folder}` : (project_id ?? stream?.project_id);
+          if (folder && !all.has(id)) {
+            const made = structuredClone(first);
+            const name = request.args.name ?? folder;
+            made.project.manifest = { ...made.project.manifest, id, name };
+            all.set(id, { opened: { ...made, folder }, revision: 1 });
+          }
+          if (id) turnTo(id);
+        }
         const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
         const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
+        /** Its name while it is as it was first read, and another one once it is not. */
+        const revisionOf = (record: string, value: { id: string }) => {
+          const [name, now] = [`${record}-${value.id}`, JSON.stringify(value)];
+          const first = firstRead.get(name) ?? now;
+          firstRead.set(name, first);
+          return now === first ? name : `${name}-${now}`;
+        };
         const project = () => {
           if (unplaced)
             for (const piece of opened.project.instances) piece.place = { state: "unknown", reason: "Not placed yet." };
@@ -247,7 +307,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   revision: `q-${r.text}`,
                 })),
                 ...Object.entries(lists).flatMap(([record, list]) =>
-                  opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
+                  opened.project[list].map((value) => ({
+                    target: { record, id: value.id },
+                    revision: revisionOf(record, value),
+                  })),
                 ),
               ],
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
@@ -266,10 +329,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           const { target, fields } = source;
           if (!("id" in target)) return target.record;
-          if (!fields.length) return `${target.record}-${target.id}`;
           const list = lists[target.record];
           // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
           const now = (list ? (opened.project[list] as any[]) : []).find((r) => r.id === target.id);
+          if (!fields.length) return now ? revisionOf(target.record, now) : `${target.record}-${target.id}`;
           return JSON.stringify(fields.map((field) => now?.[field]));
         };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
@@ -277,6 +340,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const next = given && given.length > 1 ? given.shift() : given?.[0];
         if (next) return "code" in next ? failed(next) : done(next);
         switch (request.command) {
+          case "build_firmware":
+            if (noCompiler) {
+              noCompiler = false;
+              return failed({ code: "not_found", message: "The compiler is not here.", next_step: "Download it." });
+            }
+            return done({ answer: "built", value: build });
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
           case "create_project":
@@ -447,6 +516,25 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (request.command === "prompt") return done({ answer: "turn", value: "turn-1" });
             return done({ answer: "done" });
           }
+          case "read_git":
+          case "keep_in_git":
+          case "save_state": {
+            // biome-ignore lint/suspicious/noExplicitAny: set by the test that starts from another state.
+            const w = window as any;
+            if (w.gitRefuses && request.command !== "read_git") return failed(w.gitRefuses);
+            w.git ??= { kept: { how: "no" }, left_out: [] };
+            const commit = (subject: string) => ({ id: `c${++revision}`, subject, at: "2026-12-28T04:00:00Z" });
+            if (request.command === "keep_in_git") {
+              const name = request.args.name ?? w.git.kept.name ?? "openform";
+              w.git = {
+                newest: commit("Begin the history of Desk arm"),
+                ...w.git,
+                kept: { how: "by_openform", on: request.args.on, name },
+              };
+            } else if (request.command === "save_state" && !w.gitIsSame)
+              w.git = { ...w.git, newest: commit(request.args.message), trouble: undefined };
+            return done({ answer: "git", value: w.git });
+          }
           case "list_set_aside":
           case "read_records":
           case "take_set_aside":
@@ -481,6 +569,17 @@ export async function fakeCore(page: Page, core: Core = {}) {
               answer: "offers",
               value: { buying: kept_buying, added: 1, left_out: ["Example shop: its price could not be read."] },
             });
+          case "read_brand": {
+            // Set by a test to what another program wrote.
+            const theirs = (fake as { theirBrand?: string }).theirBrand;
+            if (theirs && kept_brand.file) {
+              kept_brand = { file: { ...kept_brand.file, name: theirs }, revision: "theirs" };
+            }
+            return done({ answer: "brand", value: kept_brand });
+          }
+          case "save_brand":
+            kept_brand = { file: request.args.file, revision: `r${++revision}` };
+            return done({ answer: "brand", value: kept_brand });
           case "read_buying":
             // Set by a test to what another program wrote.
             kept_buying = (fake as { bought?: typeof kept_buying }).bought ?? kept_buying;
@@ -493,6 +592,35 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const { artifact_id, before = Number.POSITIVE_INFINITY, most } = request.args;
             const all = versionsOf(artifact_id).filter((v) => v.version < before);
             return done({ answer: "versions", value: all.reverse().slice(0, most) });
+          }
+          case "list_files": {
+            const top = [
+              { name: "firmware", path: "firmware", kind: "folder" },
+              { name: "parts", path: "parts", kind: "folder" },
+              { name: ".git", kind: "folder", withheld: "private" },
+              { name: "README.md", path: "README.md", kind: "file", size: 74 },
+              { name: "openform.json", path: "openform.json", kind: "file", size: 310 },
+            ];
+            const inside: Record<string, object[]> = {
+              firmware: [
+                { name: "arm.hex", path: "firmware/arm.hex", kind: "file", size: 2600 },
+                { name: "arm.ino", path: "firmware/arm.ino", kind: "file", size: 180 },
+              ],
+              parts: [],
+            };
+            const folder = (request.args as { folder?: string }).folder;
+            return done({ answer: "folder", value: { entries: folder ? (inside[folder] ?? []) : top, left_out: 0 } });
+          }
+          case "read_file": {
+            const { path } = request.args as { path: string };
+            const text = path.endsWith(".ino")
+              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const binary = path.endsWith(".hex");
+            return done({
+              answer: "project_file",
+              value: { path, size: text.length, ...(binary ? {} : { text }), binary, cut: false, cap: 1048576 },
+            });
           }
           case "read_result":
           case "read_shapes": {
@@ -540,9 +668,48 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           case "close_project":
             return done({ answer: "done" });
+          case "read_preview":
+          case "start_preview":
+          case "stop_preview": {
+            // biome-ignore lint/suspicious/noExplicitAny: a test sets it.
+            const preview = (window as any).openformPreview as { available: boolean; state: object } | undefined;
+            if (!preview) break;
+            if (request.command === "start_preview") preview.state = { state: "asking" };
+            if (request.command === "stop_preview") preview.state = { state: "off" };
+            const project_id = opened.project.manifest.id;
+            return done({ answer: "preview", value: { project_id, ...structuredClone(preview) } });
+          }
           case "read_connections":
             if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });
+          case "read_agent_list": {
+            const { fetched, ...never } = others.list;
+            const known = request.args.refresh || others.open;
+            if (request.args.refresh) others.open = true;
+            return done({ answer: "agent_list", value: known ? others.list : { ...never, agents: [] } });
+          }
+          case "describe_agent": {
+            const { agent } = request.args;
+            const told = others.about[agent.from === "list" ? agent.id : agent.name];
+            if (!told) return failed({ code: "invalid", message: "It cannot be read.", next_step: "Check the path." });
+            return done({ answer: "agent", value: told });
+          }
+          case "add_agent": {
+            const told = Object.values(others.about).find((a) => a.fingerprint === request.args.fingerprint);
+            if (!told || others.refuse)
+              return failed({
+                code: "not_allowed",
+                message: "It is no longer as you read it.",
+                next_step: "Read again.",
+              });
+            const facts = { ...ai.list[0]?.facts, asks_who_pays: false, can_sign_in: false, can_sign_out: false };
+            const one = { ...ai.list[0], provider: told.provider, title: told.name, state: "not_checked", facts };
+            ai.list.push(one as (typeof ai.list)[number]);
+            return done({ answer: "done" });
+          }
+          case "remove_agent":
+            ai.list = ai.list.filter((c) => c.provider !== request.args.provider);
+            return done({ answer: "done" });
           case "check_connection":
           case "sign_in":
           case "sign_out":
@@ -623,8 +790,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
       notOpened: core.notOpened,
       replies: core.replies ?? {},
       unplaced: core.unplaced === true,
+      build: core.build,
+      noCompiler: core.noCompiler,
       firstRun: core.firstRun,
-      noPlace: core.noPlace === true,
+      programs: core.programs,
+      many: core.many === true,
+      noPlace: core.noPlace ?? false,
     },
   );
 }

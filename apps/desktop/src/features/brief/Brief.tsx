@@ -39,7 +39,7 @@ export function BriefPanel() {
   }, [session, brief.text, brief.theirs, brief.problem, unsaved, readOnly]);
 
   const page = useRef<HTMLElement>(null);
-  const chat = useToChat();
+  const toChat = useToChat();
   const [writing, setWriting] = useState(false);
   // The box stands where there is something to type or to settle; otherwise the page is read.
   const editing =
@@ -227,7 +227,7 @@ export function BriefPanel() {
               <Button
                 variant="secondary"
                 className="self-start"
-                onClick={() => chat.put("Write up the brief for this product.")}
+                onClick={() => toChat("Write up the brief for this product.")}
               >
                 <SparklesIcon aria-hidden />
                 Write it up with concept sketches

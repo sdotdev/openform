@@ -1,6 +1,7 @@
-// The one open project, as the screen knows it. The core holds the truth: this
+// An open project, as the screen knows it. The core holds the truth: this
 // holds what it last answered, and the text being typed until it is saved.
 import type {
+  ArtifactRef,
   Command,
   CommandError,
   Edit,
@@ -79,8 +80,10 @@ const strange: CommandError = {
 const revisionOf = (changes: RecordChange[], record: "brief") =>
   changes.find((change) => change.target.record === record)?.revision;
 
+/** Without an `id`, for what a project has one of, such as its name. */
 const revisionIn = (opened: OpenedProject, record: RecordRef["record"], id: string | undefined) =>
-  opened.revisions.find((r) => r.target.record === record && "id" in r.target && r.target.id === id)?.revision;
+  opened.revisions.find((r) => r.target.record === record && ("id" in r.target ? r.target.id : undefined) === id)
+    ?.revision;
 
 const withNew = (have: Notice[], more: Notice[]) => {
   const known = new Set(have.map((n) => JSON.stringify(n)));
@@ -186,13 +189,16 @@ export class Session {
     if (folder) await this.#show("Reading the folder again…", { command: "open_project", args: { folder } });
   }
 
-  /** The same, after agents or another program changed records. It does not show that it is busy. */
-  async refresh() {
+  /**
+   * The same, after agents or another program changed records. It does not show
+   * that it is busy. It says whether the folder was read: not when it gave way.
+   */
+  async refresh(): Promise<boolean> {
     const folder = this.#state.opened?.folder;
-    if (!folder) return;
+    if (!folder) return false;
     const reading = this.#show(undefined, { command: "open_project", args: { folder } });
     this.#quiet = Promise.all([this.#quiet, reading]);
-    await reading;
+    return reading;
   }
 
   async makeIndependent() {
@@ -358,6 +364,11 @@ export class Session {
     return this.write([], targets);
   }
 
+  /** Adds a copy of an older version of a result as its newest one. */
+  async restoreResult(result: ArtifactRef): Promise<CommandError | undefined> {
+    return this.#send((project_id) => ({ command: "restore_result", args: { project_id, result } }));
+  }
+
   /** Saves something that was made, and reads the project again. */
   async saveResult(result: NewResult): Promise<CommandError | undefined> {
     return this.#send((project_id) => ({ command: "save_result", args: { project_id, result } }));
@@ -443,6 +454,17 @@ export class Session {
     if (!this.#unsaved()) return true;
     this.#refuse(notSaved);
     return false;
+  }
+
+  /** Saves the brief, and says whether all of it is on the disk now. */
+  async saved() {
+    await this.save();
+    return this.#state.brief.text === this.#state.brief.saved;
+  }
+
+  /** Takes text again, because the window stays open after all. */
+  goOn() {
+    if (this.#state.busy === CLOSING) this.#set({ busy: undefined });
   }
 
   /** Typed text that is not on disk, whether or not it can be saved now. */

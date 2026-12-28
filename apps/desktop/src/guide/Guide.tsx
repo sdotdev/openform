@@ -3,7 +3,7 @@
 
 import "@openform/crew/tokens.css";
 import "@openform/crew/crew.css";
-import type { CommandError, RecordRef } from "@openform/contracts";
+import type { CommandError, ProjectRecord, RecordRef } from "@openform/contracts";
 import { AgentCharacter } from "@openform/crew";
 import { known } from "@openform/library";
 import { Button, Input, Label } from "@openform/ui";
@@ -14,8 +14,19 @@ import { useProject } from "../context";
 import { keep, read } from "../own";
 import { Problem } from "../Problem";
 import { visible } from "../sessions/visible";
-import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
+import {
+  changedSince,
+  hasShape,
+  jointWords,
+  partsThere,
+  planned,
+  revisionsOf,
+  takingBack,
+  wireWords,
+  without,
+} from "./apply";
 import type { Design, Questions } from "./blocks";
+import { Changed } from "./Changed";
 import { ShowTab } from "./context";
 
 export function Speaker({ children }: { children: ReactNode }) {
@@ -140,6 +151,10 @@ export function Asking({
 
 interface Added {
   records: RecordRef[];
+  /** Records that were there already and were written again, as they were. */
+  before?: ProjectRecord[];
+  /** Parts that were there already and got their shape now. */
+  shaped?: string[];
   /** The brief as it was, and as openform left it. */
   brief: [string, string];
   /** The revision of each record as openform left it. */
@@ -147,6 +162,11 @@ interface Added {
   /** Shapes that could not be made, each with why. */
   failed?: string[];
 }
+
+const refsOf = (records: ProjectRecord[]) =>
+  records.flatMap((r): RecordRef[] =>
+    typeof r.value === "object" && "id" in r.value ? [{ record: r.record, id: r.value.id } as RecordRef] : [],
+  );
 
 const readAdded = (key: string): Added | undefined => {
   try {
@@ -213,8 +233,22 @@ export function Plan({
   /** Parts that the user does not want. */
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   /** What was changed since it was added, while openform asks whether to take it out all the same. */
-  const [changed, setChanged] = useState<string[]>();
+  const [changed, setChanged] = useState<{ what: string[]; now: string }>();
+  /** Parts that are there already, of which the user wants a second one all the same. */
+  const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
+  const there = partsThere(block, opened.project);
   const wanted = without(block, left);
+  // What a press would do now, to say so when it would do nothing.
+  const nothing = () => {
+    try {
+      const plan = planned(wanted, by, opened.project, () => crypto.randomUUID(), again);
+      return !plan.records.length && !plan.shapes.length;
+    } catch {
+      // The press says what is wrong.
+      return false;
+    }
+  };
+  const allThere = !added && there.size > 0 && wanted.parts.length > 0 && nothing();
   const readOnly = opened.access.mode !== "read_write";
   const saveBrief = async (words: string) => {
     session.type(words);
@@ -244,7 +278,7 @@ export function Plan({
     }
   };
   const addWith = async (cad: Cad, wrote: () => void) => {
-    const plan = planned(wanted, by, opened.project, () => crypto.randomUUID());
+    const plan = planned(wanted, by, opened.project, () => crypto.randomUUID(), again);
     const refused = await session.write(plan.records);
     if (refused) {
       setProblem(refused);
@@ -252,24 +286,35 @@ export function Plan({
     }
     wrote();
     const before = session.getState().brief.text;
-    const after = before.trim() ? `${before.trimEnd()}\n\n${plan.note}` : plan.note;
+    const after = before.includes(plan.note)
+      ? before
+      : before.trim()
+        ? `${before.trimEnd()}\n\n${plan.note}`
+        : plan.note;
     await saveBrief(after);
-    const records = plan.records.flatMap((r): RecordRef[] =>
-      typeof r.value === "object" && "id" in r.value ? [{ record: r.record, id: r.value.id } as RecordRef] : [],
-    );
+    const rewritten = new Set(refsOf(plan.before).map((r) => JSON.stringify(r)));
+    const records = refsOf(plan.records).filter((r) => !rewritten.has(JSON.stringify(r)));
+    const made = new Set(refsOf(plan.records).flatMap((r) => (r.record === "part" ? [r.id] : [])));
+    const shapedOld = plan.shapes
+      .map((shape) => shape.partId)
+      .filter((id) => !made.has(id) || rewritten.has(JSON.stringify({ record: "part", id })));
     const snapshot = () => {
       const now = session.getState().opened;
-      return now ? revisionsOf(takingBack(records, now.project), now.revisions) : {};
+      if (!now) return {};
+      return revisionsOf(
+        [...takingBack(records, now.project, shapedOld, plan.before), ...refsOf(plan.before)],
+        now.revisions,
+      );
     };
-    const done: Added = { records, brief: [before, after], was: snapshot() };
+    const done: Added = { records, before: plan.before, shaped: shapedOld, brief: [before, after], was: snapshot() };
     keep(key, JSON.stringify(done));
     setAdded(done);
-    const made = plan.shapes.map(async ({ partId, name, code }) => {
+    const making = plan.shapes.map(async ({ partId, name, code }) => {
       const why = await cad.shape(partId, code);
       return why && `${name}: ${why}`;
     });
     setBusy(false);
-    const failed = (await Promise.all(made)).filter((why) => why !== undefined);
+    const failed = (await Promise.all(making)).filter((why) => why !== undefined);
     // Not when everything was taken out meanwhile.
     if (!plan.shapes.length || !read(key)) return;
     // Making a shape writes to its part, so that is noted again. The rest stays as it was noted.
@@ -283,17 +328,21 @@ export function Plan({
     keep(key, JSON.stringify(next));
     setAdded(next);
   };
-  const undo = async (anyway: boolean) => {
+  const undo = async () => {
     if (!added) return;
     setProblem(undefined);
     const now = session.getState().opened;
     if (!now) return;
-    const targets = takingBack(added.records, now.project);
-    const differ = changedSince(added.was ?? {}, revisionsOf(targets, now.revisions), now.project);
-    if (differ.length && !anyway) return setChanged(differ);
+    const back = added.before ?? [];
+    const targets = takingBack(added.records, now.project, added.shaped, back);
+    const revisions = revisionsOf([...targets, ...refsOf(back)], now.revisions);
+    const what = changedSince(added.was ?? {}, revisions, now.project);
+    // A yes is for the changes that were on screen, and not for later ones.
+    const seen = JSON.stringify(revisions);
+    if (what.length && changed?.now !== seen) return setChanged({ what, now: seen });
     setChanged(undefined);
     setBusy(true);
-    const refused = await session.remove(targets);
+    const refused = await session.write(back, targets);
     if (refused) setProblem(refused);
     else {
       // Words that were changed since are the user's, and stay.
@@ -329,12 +378,14 @@ export function Plan({
                     type="checkbox"
                     id={`${turn}-${p.id}`}
                     className="mt-1"
-                    checked={!left.has(p.id)}
+                    // One that is there already is off until a second one is asked for.
+                    checked={there.has(p.id) ? again.has(p.id) : !left.has(p.id)}
                     onChange={(e) => {
-                      const next = new Set(left);
-                      if (e.target.checked) next.delete(p.id);
-                      else next.add(p.id);
-                      setLeft(next);
+                      const [set, keep] = there.has(p.id) ? [again, setAgain] : [left, setLeft];
+                      const next = new Set(set);
+                      if (e.target.checked === there.has(p.id)) next.add(p.id);
+                      else next.delete(p.id);
+                      keep(next);
                     }}
                   />
                 )}
@@ -342,6 +393,12 @@ export function Plan({
                   {p.count > 1 ? `${p.count} × ` : ""}
                   {p.name}
                   {p.shape ? " (with a shape, made from code)" : ""}
+                  {!added && there.has(p.id) && (
+                    <span className="block text-muted-foreground">
+                      Already in your project, so it is not added again. Tick to add a second one.
+                      {hasShape(opened.project, there.get(p.id)?.id ?? "") && " Its shape stays as it is."}
+                    </span>
+                  )}
                   {p.known && (
                     <span className="block text-muted-foreground">
                       openform knows it, with its pins, figures and shape: {known(p.known)?.product}
@@ -403,27 +460,22 @@ export function Plan({
                 See the parts
               </Button>
             )}
-            <Button variant="ghost" disabled={busy || working || readOnly} onClick={() => void undo(false)}>
+            <Button
+              variant="ghost"
+              disabled={busy || working || readOnly || changed !== undefined}
+              onClick={() => void undo()}
+            >
               Take it all out again
             </Button>
           </div>
           {changed && (
-            <div role="alert" className="grid gap-2 text-status-warn">
-              <p>You changed some of this since it was added. Taking it out deletes those changes:</p>
-              <ul className="list-disc pl-5 wrap-anywhere">
-                {changed.map((what) => (
-                  <li key={what}>{what}</li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setChanged(undefined)}>
-                  Keep it
-                </Button>
-                <Button variant="destructive" onClick={() => void undo(true)}>
-                  Take it out anyway
-                </Button>
-              </div>
-            </div>
+            <Changed
+              why="You changed some of this since it was added. Taking it out deletes those changes:"
+              what={changed.what}
+              anyway="Take it out anyway"
+              keep={() => setChanged(undefined)}
+              go={() => void undo()}
+            />
           )}
           {added.failed && (
             <div role="alert" className="text-status-warn">
@@ -434,19 +486,16 @@ export function Plan({
                 ))}
               </ul>
               {onSend && (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      onSend(
-                        `openform could not make these shapes.\n${added.failed?.join("\n")}\nPlease write the whole design again with that code repaired.`,
-                      )
-                    }
-                  >
-                    Ask it to write it again
-                  </Button>
-                  <p>Take this plan out before you add the new one.</p>
-                </>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    onSend(
+                      `openform could not make these shapes.\n${added.failed?.join("\n")}\nPlease write the whole design again with that code repaired.`,
+                    )
+                  }
+                >
+                  Ask it to write it again
+                </Button>
               )}
             </div>
           )}
@@ -457,12 +506,20 @@ export function Plan({
           )}
         </>
       ) : (
-        <Button
-          disabled={busy || readOnly || !cad || state.brief.theirs !== undefined || !wanted.parts.length}
-          onClick={() => void add()}
-        >
-          Add to my project
-        </Button>
+        <>
+          {allThere && (
+            <p className="text-muted-foreground" role="status">
+              All of this is in your project already. This plan only adds: to change or remove something, say so in the
+              chat.
+            </p>
+          )}
+          <Button
+            disabled={busy || readOnly || !cad || state.brief.theirs !== undefined || !wanted.parts.length || allThere}
+            onClick={() => void add()}
+          >
+            Add to my project
+          </Button>
+        </>
       )}
     </div>
   );

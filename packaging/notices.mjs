@@ -24,7 +24,7 @@ const sources = {
   "replicad-opencascadejs": `This is Open CASCADE Technology, built as a WebAssembly file of its own, which you may
 replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and
 the files that build it at https://github.com/sgenoud/replicad (packages/replicad-opencascadejs).`,
-  nanocct: `This holds Open CASCADE Technology 8.0.2, unchanged, as WebAssembly libraries of their own, in site.zip, which you
+  nanocct: `This holds Open CASCADE Technology 8.0.2, unchanged, as WebAssembly libraries of their own, in shapes.zip, which you
 may replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and the
 files that build it at https://github.com/build123d/nanocct. The parts for pictures, documents and
 files are left out, so FreeImage and FreeType are not in openform.`,
@@ -242,9 +242,15 @@ function chip() {
   ];
 }
 
+/** The drawings of parts in the picture of the wiring, copied from a package that is not installed. */
+function drawings() {
+  const texts = read(join(root, "apps/desktop/src/wiring/pictures/LICENSE.txt"));
+  return [{ name: "Wokwi Elements (drawings of parts)", version: "1.9.2", licence: "MIT", texts }];
+}
+
 export function collect() {
   const packages = scripts();
-  return notices([...crates(), ...packages, ...example(packages), ...python(), ...chip()]);
+  return notices([...crates(), ...packages, ...example(packages), ...drawings(), ...python(), ...chip()]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

@@ -89,6 +89,7 @@ fn closing(event: &Event) -> Option<(u8, Body)> {
                 ),
                 files: None,
                 interrupted: true,
+                show: None,
             }),
         ),
         Body::TurnStarted(_) => (
@@ -208,6 +209,7 @@ pub fn left_in_turn(db: &Connection, end: &Event) -> Result<Vec<db::Ready>, Hist
                     ),
                     files: None,
                     interrupted: turn_ended.interrupted,
+                    show: None,
                 }),
             ),
             _ => continue,

@@ -19,12 +19,15 @@ mod grok;
 mod hiding;
 pub mod installed;
 mod limits;
+pub mod other;
 mod own;
 mod paths;
 mod provider;
+pub mod registry;
 mod rpc;
 pub mod setup;
 mod turn;
+mod usage;
 
 use openform_contracts::kinds::{Body, Problem};
 use openform_contracts::stream::PreviewOf;
@@ -32,7 +35,7 @@ use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
 pub use connection::{Connection, IN_PROJECT, Limits, Record, Start};
-pub use installed::find;
+pub use installed::{Installed, Launch, find};
 pub use limits::clean;
 pub use paths::{Disk, Files, NoFiles, Now};
 pub use provider::{Access, Asks, Provider};
@@ -77,12 +80,34 @@ pub struct Open {
     /// openform's own program, which the agent runs as its tool server, when it
     /// has one. See `openform-tools`.
     pub tools: Option<String>,
+    /// Where that server puts the questions that openform's window answers.
+    pub asks: Option<AsksAt>,
+}
+
+/// Where a session's tool server asks, and the key that only it is told.
+#[derive(Clone, PartialEq)]
+pub struct AsksAt {
+    pub folder: String,
+    pub key: String,
+}
+
+impl std::fmt::Debug for AsksAt {
+    /// Without the key, so that no log holds it.
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("AsksAt")
+            .field("folder", &self.folder)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The name of openform's tool server, and the argument that starts it. They are
 /// those of `openform-tools`, which a test holds to these.
 pub const TOOLS_SERVER: &str = "openform_app";
 pub const TOOLS_FLAG: &str = "--tools";
+/// The variable that tells the server where to put its questions. Not an
+/// argument, which others on the computer can read.
+pub const TOOLS_ASKS: &str = "OPENFORM_ASKS";
+pub const TOOLS_ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
 /// The folder as the server is given it. A program may read the text of an argument:
 /// Claude Code puts the value of a variable in the place of `${NAME}`, and a
 /// folder can have any name. Letters that stand for bytes have none of that.
@@ -91,7 +116,9 @@ pub fn tools_folder(folder: &str) -> String {
 }
 
 /// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 5] = ["skill", "overview", "check", "weight", "costs"];
+pub const TOOLS: [&str; 10] = [
+    "skill", "overview", "check", "weight", "costs", "wiring", "fit", "shape", "run", "show",
+];
 
 /// Translates between one kind of program and openform. It never touches a
 /// process, a clock or a file.

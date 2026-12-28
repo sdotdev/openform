@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
-import type { Project } from "@openform/contracts";
+import type { OpenedProject, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { LIBRARY, recordOf } from "@openform/library";
 import { firstRun, Twin } from "@openform/twin";
-import { describe, expect, test } from "vitest";
-import { changedSince, jointWords, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
-import { type Design, readReply, shownReply } from "./blocks";
-import { asked, BRIEF_EXAMPLE, BRIEFING, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
+import { describe, expect, test, vi } from "vitest";
+import { changedSince, jointWords, partsThere, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
+import { type Design, readParts, readReply, shownReply } from "./blocks";
+import { asked, BRIEF_EXAMPLE, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
+import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
+import { changeAt, changeKey, keepChange, MOST_KEPT } from "./kept-changes";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
 const block = (value: unknown) => `Here.\n\`\`\`openform\n${JSON.stringify(value)}\n\`\`\`\nDone.`;
@@ -27,6 +29,21 @@ test("words around a block are kept", () => {
   expect([reply.before, reply.block?.kind, reply.after]).toEqual(["Here.", "questions", "Done."]);
 });
 
+test("every block of a reply is read, with the words between them", () => {
+  const parts = readParts(`One.\n${BRIEF_EXAMPLE}\nTwo.\n${QUESTIONS_EXAMPLE}\nThree.`);
+  expect(parts.map((p) => [p.before, p.block?.kind, p.after])).toEqual([
+    ["One.", "brief", ""],
+    ["Two.", "questions", "Three."],
+  ]);
+  // The next one while it is still being written, and a reply with none.
+  expect(readParts(`${BRIEF_EXAMPLE}\n\`\`\`openform\n{"kind"`)[1]).toEqual({
+    before: "",
+    after: "",
+    unfinished: true,
+  });
+  expect(readParts("Words.")).toEqual([{ before: "Words.", after: "" }]);
+});
+
 test("a block that has not ended is not shown as code", () => {
   expect(readReply('One moment.\n```openform\n{"kind":')).toEqual({
     before: "One moment.",
@@ -39,6 +56,7 @@ describe("a block that is not exactly right says where and why", () => {
   const good = JSON.parse(DESIGN_EXAMPLE.split("\n").slice(1, -1).join("\n"));
   const wire = (from: object) => block({ ...good, wires: [{ from, to: { part: "switch", pin: "a" } }] });
   test.each([
+    ["a script without its code", block({ kind: "circuit", summary: "Lights." }), "code: must be"],
     ["not JSON", "```openform\n{oops\n```", "not valid JSON"],
     ["another kind", block({ kind: "other" }), '"kind" must be'],
     [
@@ -151,7 +169,9 @@ test("names that are taken get a number, and nothing is measured or priced", () 
   const first = planned(design, "Codex", example, counter());
   const parts = first.records.flatMap((r) => (r.record === "part" ? [r.value] : []));
   const project = { ...example, parts: [...example.parts, ...parts] };
-  const names = planned(design, "Codex", project, counter()).records.flatMap((r) =>
+  // Asked for, a second one of each.
+  const all = new Set(design.parts.map((p) => p.id));
+  const names = planned(design, "Codex", project, counter(), all).records.flatMap((r) =>
     r.record === "part" ? [r.value.name] : [],
   );
   expect(names).toContain("Case 2");
@@ -409,6 +429,113 @@ test("hidden characters that the JSON spells out are made safe too, but not the 
   const shown = shownReply(readReply(hidden), (t) => t.replaceAll("\u202E", "?")).block as Design;
   expect([shown.summary, shown.requirements[0]?.text, shown.parts[0]?.name]).toEqual(["a?b", "c?d", "e?f"]);
   expect(shown.parts[0]?.shape).toBe("// \u202E");
+  const script = block({ kind: "circuit", summary: "a\u202Eb", code: "# \u202E" });
+  expect(shownReply(readReply(script), (t) => t.replaceAll("\u202E", "?")).block).toMatchObject({
+    summary: "a?b",
+    code: "# \u202E",
+  });
+});
+
+describe("a design that is applied again", () => {
+  const empty: Project = {
+    ...example,
+    requirements: [],
+    parts: [],
+    instances: [],
+    wires: [],
+    joints: [],
+    artifacts: [],
+  };
+  const after = (project: Project, { records }: ReturnType<typeof planned>): Project => {
+    const next = { ...project };
+    for (const { record, value } of records) {
+      const list = `${record}s` as "requirements" | "parts" | "instances" | "wires" | "joints";
+      const id = (value as { id: string }).id;
+      next[list] = [...(next[list] as { id: string }[]).filter((r) => r.id !== id), value] as never;
+    }
+    return next;
+  };
+  const first = planned(design, "Codex", empty, counter());
+  const once = after(empty, first);
+  // With the shapes that openform made for it.
+  const shaped: Project = {
+    ...once,
+    artifacts: first.shapes.map(({ partId }) => ({
+      ...(example.artifacts[0] as Project["artifacts"][number]),
+      id: `shape-${partId}`,
+      kind: "shape" as const,
+      about: { record: "part" as const, id: partId },
+    })),
+  };
+
+  test("adds nothing", () => {
+    expect(planned(design, "Codex", shaped, counter())).toMatchObject({ records: [], before: [], shapes: [] });
+  });
+
+  test("makes the shapes that could not be made last time", () => {
+    expect(planned(design, "Codex", once, counter()).shapes.map((s) => s.name)).toEqual(
+      first.shapes.map((s) => s.name),
+    );
+  });
+
+  test("adds only the pieces that are lacking, and their wires and joints", () => {
+    const more: Design = {
+      ...design,
+      parts: design.parts.map((p) => (p.id === "switch" ? { ...p, count: 2 } : p)),
+      wires: [
+        ...design.wires,
+        { from: { part: "board", piece: 1, pin: "io6" }, to: { part: "switch", piece: 2, pin: "a" } },
+      ],
+      joints: [...design.joints, { piece: { part: "switch", piece: 2 }, on: { part: "case", piece: 1 }, how: "fixed" }],
+    };
+    let n = 0;
+    const plan = planned(more, "Codex", shaped, () => `more-${++n}`);
+    expect(plan.records.map((r) => r.record)).toEqual(["part", "instance", "wire", "joint"]);
+    expect(plan.before).toEqual([
+      expect.objectContaining({ record: "part", value: expect.objectContaining({ count: 1 }) }),
+    ]);
+    expect(plan.shapes).toEqual([]);
+  });
+
+  test("adds a second one of a part when that is asked for", () => {
+    const plan = planned(design, "Codex", shaped, () => crypto.randomUUID(), new Set(["switch"]));
+    expect(plan.records.flatMap((r) => (r.record === "part" ? [r.value.name] : []))).toEqual(["Key switch 2"]);
+  });
+
+  test("a part of the same name that is made from another one is not taken for it", () => {
+    const own = {
+      ...shaped,
+      parts: shaped.parts.map((p) => (p.name === "Key switch" ? { ...p, twin_model: "x" } : p)),
+    };
+    expect([...partsThere(design, own).keys()]).toEqual(["board", "buzzer", "case"]);
+  });
+
+  test("leaves a piece that something outside holds as it is", () => {
+    const held = {
+      ...shaped,
+      joints: [],
+      instances: shaped.instances.map((i) => ({ ...i, held: true })),
+    };
+    expect(planned(design, "Codex", held, counter()).records).toEqual([]);
+  });
+
+  test("taking it out takes along a wire on a pin that it gave to a part", () => {
+    const part = once.parts.find((p) => p.name === "Small buzzer") as Project["parts"][number];
+    const old = { ...part, pins: part.pins.slice(0, 1) };
+    const added = once.instances.find((i) => i.part_id === part.id)?.id as string;
+    const on = (w: Project["wires"][number]) =>
+      [w.from, w.to].some((end) => end.instance_id === added && end.pin_id === part.pins[1]?.id);
+    const wire = once.wires.find(on) as Project["wires"][number];
+    const before = [{ record: "part" as const, value: old }];
+    expect(takingBack([], once, [], before)).toEqual([{ record: "wire", id: wire.id }]);
+  });
+
+  test("taking a plan out takes along what was joined to its pieces since", () => {
+    const refs = first.records.map((r) => ({ record: r.record, id: (r.value as { id: string }).id }));
+    const later = { record: "wire" as const, value: { id: "later", from: once.wires[0]?.from, to: once.wires[1]?.to } };
+    const project = { ...once, wires: [...once.wires, later.value as Project["wires"][number]] };
+    expect(takingBack(refs as never, project)).toContainEqual({ record: "wire", id: "later" });
+  });
 });
 
 describe("a sketch in a brief", () => {
@@ -458,5 +585,88 @@ describe("a change against a clash", () => {
     const read = readReply(block({ ...good, ...more }));
     expect(read.block).toBeUndefined();
     expect(read.broken?.why).toContain(why);
+  });
+});
+
+test("a build block is read, and holds nothing but its kind", () => {
+  expect(readReply(BUILD_EXAMPLE).block).toEqual({ kind: "build" });
+  expect(readReply('```openform\n{"kind":"build","run":"x"}\n```').broken?.why).toContain('"run"');
+});
+
+describe("what a turn changed", () => {
+  const at = (project: Project, revisions: Record<string, string>): OpenedProject =>
+    ({
+      project,
+      revisions: Object.entries(revisions).map(([key, revision]) => {
+        const [record, id] = key.split("/");
+        return { target: id ? { record, id } : { record }, revision };
+      }),
+    }) as unknown as OpenedProject;
+  const part = (id: string, name: string) => ({ ...(example.parts[0] as Project["parts"][number]), id, name });
+  const bare: Project = {
+    ...example,
+    requirements: [],
+    parts: [],
+    instances: [],
+    wires: [],
+    joints: [],
+    artifacts: [],
+  };
+  const before = at({ ...bare, parts: [part("a", "Lid"), part("b", "Arm")] }, { "part/a": "1", "part/b": "1" });
+  const after = at({ ...bare, parts: [part("a", "Cover"), part("c", "Knob")] }, { "part/a": "2", "part/c": "1" });
+  const change = turnChange(before, after) as TurnChange;
+
+  test("is named", () => {
+    expect([change.added, change.changed, change.removed].map((all) => all.map((one) => one.name))).toEqual([
+      ["part Knob"],
+      ["part Cover"],
+      ["part Arm"],
+    ]);
+    expect(turnChange(before, before)).toBeUndefined();
+  });
+
+  test("is put back as it was", () => {
+    const undo = undoOf(change, after);
+    expect(undo.since).toEqual([]);
+    expect(undo.gone).toEqual([{ record: "part", id: "c" }]);
+    expect(undo.write.map((r) => (r.value as { name: string }).name).sort()).toEqual(["Arm", "Lid"]);
+  });
+
+  test("names what was changed and is gone since, which would come back", () => {
+    const later = at({ ...bare, parts: [part("c", "Knob")] }, { "part/c": "1" });
+    expect(undoOf(change, later).since).toEqual(["part Cover"]);
+  });
+
+  test("names what another turn lists too", () => {
+    const other = turnChange(before, at({ ...bare, parts: [part("a", "Lid 2")] }, { "part/a": "9" })) as TurnChange;
+    expect(listedToo(change, [other])).toEqual(["part Cover", "part Arm"]);
+  });
+
+  test("is kept within bounds, and listed without how it was when there is no room", () => {
+    const store = new Map<string, string>();
+    let full = false;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (full) throw new Error("full");
+        store.set(key, value);
+      },
+      removeItem: (key: string) => store.delete(key),
+    });
+    for (let n = 0; n <= MOST_KEPT; n++) keepChange(changeKey("p", `t${n}`), change);
+    expect(changeAt(changeKey("p", "t0"))).toBeUndefined();
+    expect(changeAt(changeKey("p", `t${MOST_KEPT}`))).toEqual(change);
+    expect(store.size).toBeLessThanOrEqual(MOST_KEPT + 1);
+    full = true;
+    keepChange(changeKey("p", "late"), change);
+    const listed = changeAt(changeKey("p", "late"));
+    expect(listed?.unkept).toBe(true);
+    expect(listed?.removed).toEqual([{ target: { record: "part", id: "b" }, name: "part Arm" }]);
+    vi.unstubAllGlobals();
+  });
+
+  test("names what was changed again since", () => {
+    const later = at(after.project, { "part/a": "3", "part/c": "1" });
+    expect(undoOf(change, later).since).toEqual(["part Cover"]);
   });
 });
