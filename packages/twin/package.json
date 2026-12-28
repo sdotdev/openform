@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run --testTimeout 60000",
+    "esp32-s3": "node esp32-s3/build.mjs",
+    "test": "node esp32-s3/build.mjs && vitest run --testTimeout 60000",
     "hour": "node --expose-gc tests/hour.ts"
   },
   "dependencies": {

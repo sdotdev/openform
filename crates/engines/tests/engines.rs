@@ -690,6 +690,70 @@ fn the_real_uno_compiler_installs_and_starts() {
     engines.remove(&engine).unwrap();
 }
 
+/// Fetches an agent program, starts it, and compares what it takes on disk with what the
+/// user is told before the download. `beside` has to be there as well.
+fn the_real_program(engine: &Engine, program: &str, beside: &[&str]) {
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, engine).unwrap();
+    starts(&installed.folder.join(program), &engine.version);
+    for file in beside {
+        assert!(installed.folder.join(file).is_file(), "{file}");
+    }
+    let real = engines.usage(&engine.id).unwrap();
+    assert!(real.abs_diff(engine.installed_bytes) < 200_000, "{real}");
+}
+
+#[test]
+#[ignore = "downloads about 170 MB from npmjs.org"]
+fn the_real_codex_installs_and_starts() {
+    let platform = openform_engines::Platform::current().unwrap();
+    let program = openform_engines::codex_program(platform);
+    let (folder, _) = program.split_once("/bin/").unwrap();
+    // What Codex keeps commands in the project with, and searches with.
+    let beside: &[&str] = if cfg!(windows) {
+        &[
+            "codex-resources/codex-windows-sandbox-setup.exe",
+            "codex-resources/codex-command-runner.exe",
+            "codex-path/rg.exe",
+        ]
+    } else if cfg!(target_os = "linux") {
+        &["codex-resources/bwrap", "codex-path/rg"]
+    } else {
+        &["codex-path/rg"]
+    };
+    let beside: Vec<_> = beside.iter().map(|b| format!("{folder}/{b}")).collect();
+    let beside: Vec<_> = beside.iter().map(String::as_str).collect();
+    the_real_program(&openform_engines::codex(platform), &program, &beside);
+}
+
+#[test]
+#[ignore = "downloads about 80 MB from npmjs.org"]
+fn the_real_opencode_installs_and_starts() {
+    let platform = openform_engines::Platform::current().unwrap();
+    let program = openform_engines::opencode_program(platform);
+    the_real_program(&openform_engines::opencode(platform), &program, &[]);
+}
+
+/// The programs that openform fetches are those that it is tested with, and they are the
+/// same files that npm has.
+#[test]
+fn the_agent_programs_are_those_that_are_tested() {
+    use openform_engines::Platform::{LinuxX64, MacosArm64, MacosX64, WindowsX64};
+    let list = include_str!("../../adapters/programs/package-lock.json");
+    let list: serde_json::Value = serde_json::from_str(list).unwrap();
+    for platform in [WindowsX64, MacosArm64, MacosX64, LinuxX64] {
+        for engine in [
+            openform_engines::codex(platform),
+            openform_engines::opencode(platform),
+        ] {
+            let url = engine.parts[0].url.as_str();
+            let packages = list["packages"].as_object().unwrap();
+            assert!(packages.values().any(|p| p["resolved"] == *url), "{url}");
+        }
+    }
+}
+
 /// As a virus scanner does: a file is held open, and nobody else may move it.
 #[cfg(windows)]
 #[test]

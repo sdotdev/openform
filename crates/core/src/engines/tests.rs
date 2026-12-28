@@ -284,3 +284,25 @@ fn older_versions_are_shown_with_their_size_and_removed_alone() {
     assert_eq!(after.leftover_bytes, 0);
     assert!(!older.exists() && !cut_off.exists());
 }
+
+/// The names in the list and in the messages about them are the same, and so are the
+/// places of the files.
+#[test]
+fn agent_programs_find_their_engines() {
+    if store::Platform::current().is_none() {
+        return;
+    }
+    use openform_adapters::installed as agents;
+    for (id, name) in [
+        (agents::RIPGREP, "File search (ripgrep)"),
+        (agents::CODEX, "Codex"),
+        (agents::OPENCODE, "OpenCode"),
+    ] {
+        let listed = super::catalog().into_iter().find(|e| e.id == id).unwrap();
+        assert_eq!(listed.name, name);
+    }
+    let data = tempfile::tempdir().unwrap();
+    let folder = super::folder(data.path());
+    let none = super::for_agents(&folder);
+    assert!(none.ripgrep.is_none() && none.codex.is_none() && none.opencode.is_none());
+}

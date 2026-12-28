@@ -200,6 +200,10 @@ impl Connection {
     pub fn open(start: Start) -> Result<Self, CommandError> {
         let (calls, input) = sync_channel(LINES_WAITING);
         let (tell, opening) = channel();
+        let mut start = start;
+        if start.open.tools.is_some() {
+            start.program = start.provider.with_tools(start.program);
+        }
         let mut worker = Worker::new(start, calls.clone(), input, tell);
         let (ready, name) = (worker.ready.clone(), worker.name.clone());
         let worker = spawn("agent", move || worker.run())?;
@@ -938,6 +942,7 @@ impl Worker {
             ));
         }
         self.adapter.can_prompt()?;
+        let asked_by_user = matches!(asked_by, Asker::User);
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -948,7 +953,10 @@ impl Worker {
             self.turn = None;
             return Err(why);
         }
-        let outputs = self.adapter.prompt(text);
+        let outputs = self.adapter.prompt(&match asked_by_user {
+            true => text.into(),
+            false => limits::no_command(text),
+        });
         self.perform(outputs)?;
         Ok(turn)
     }
@@ -1401,6 +1409,7 @@ mod tests {
                 model: None,
                 access: Access::AsSetUp,
                 resume: None,
+                tools: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),

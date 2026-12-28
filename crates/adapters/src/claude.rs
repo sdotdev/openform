@@ -20,6 +20,7 @@ pub const HABITS: Habits = Habits {
     provider: "claude",
     tool_name: "/_meta/claudeCode/toolName",
     harmless: &[],
+    own_tools: Some("mcp__openform_app__"),
     must_ask: &[],
     web: &[],
     // It offers this only for reading outside the folder, and some of its kinds are
@@ -31,6 +32,7 @@ pub const HABITS: Habits = Habits {
     title_ends_at: None,
     session: Some(session),
     wakes: false,
+    sends_named_files: false,
     too_new: None,
 };
 
@@ -59,7 +61,10 @@ fn session() -> Json {
     // nor anything that a later version adds.
     let tools = [STEPS, READS, ACTS].concat();
     // A rule to ask counts for more than any way of working that does not.
-    let ask = [ACTS, &["Skill", "Agent", "Monitor", "mcp__*"]].concat();
+    // No rule to ask for "mcp__*": it would win over the one that allows openform's
+    // own tools, which only read. Every other tool server still asks by default, and
+    // none is loaded but those that openform names (`strictMcpConfig`).
+    let ask = [ACTS, &["Skill", "Agent", "Monitor"]].concat();
     let settings = json!({
         "disableAutoMode": "disable",
         // The adapter would shorten the conversation by itself when the user is away.
@@ -68,6 +73,7 @@ fn session() -> Json {
             "defaultMode": "default",
             "disableBypassPermissionsMode": "disable",
             "ask": ask,
+            "allow": crate::TOOLS.map(|tool| format!("mcp__{}__{tool}", crate::TOOLS_SERVER)),
         },
     });
     json!({ "claudeCode": { "options": {
@@ -92,6 +98,9 @@ pub fn environment(environment: Environment, own: &Path) -> Environment {
         // Commands that go on after the turn. openform could not say when they end.
         .with("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")
         .with("CLAUDE_CODE_DISABLE_CRON", "1")
+        // A file that a text names with "@" would go to the model with nobody asked. So
+        // the name goes as it is, and Claude Code reads the file with its tool.
+        .with("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1")
         // The tool servers of the user's account.
         .with("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
         // Usage reports, and changing itself in the middle of a session.

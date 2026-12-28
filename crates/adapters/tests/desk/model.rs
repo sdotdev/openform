@@ -362,10 +362,15 @@ fn responses(out: &mut TcpStream, body: &Value) -> Result<()> {
     } else {
         let (name, input) = tool(body, &step);
         let call = call_name(body);
-        json!({
+        let mut item = json!({
             "type": "function_call", "id": "fc_scripted", "call_id": call,
             "name": name, "arguments": input.to_string(),
-        })
+        });
+        // Codex files the tools of a server under a name of their own.
+        if let Some(namespace) = step["use"][2].as_str() {
+            item["namespace"] = json!(namespace);
+        }
+        item
     };
     send(
         out,

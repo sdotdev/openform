@@ -54,6 +54,16 @@ export type AgentStatus =
   | "done"
   | "failed";
 
+/** What an agent is for. An agent that the user talks to in a chat has no discipline. */
+export type Trade = Discipline | "chat";
+
+/**
+ * Stands for a run in the crew that holds the chats. No event has it: `applyChat`
+ * puts it on what the user’s own chats did, so that everything else reads a chat
+ * as it reads an agent of a run.
+ */
+export const CHATS: RunId = "chats";
+
 /** What an agent is trying, or tried last. */
 export interface AgentTask {
   id: TaskId;
@@ -61,7 +71,7 @@ export interface AgentTask {
   title: string;
   from: Asker;
   /** The task's own state while the attempt runs, and how the attempt went after that. */
-  state: TaskState | "rejected" | "stopped";
+  state: TaskState | "rejected" | "stopped" | "answered";
   /** True once the attempt has ended, so the agent no longer holds the task. */
   over: boolean;
   reason: string | undefined;
@@ -80,7 +90,7 @@ export interface RunningTool {
 export interface Agent {
   id: AgentId;
   name: string;
-  discipline: Discipline;
+  discipline: Trade;
   tier: Tier;
   reportsTo: AgentId | undefined;
   provider: string;
@@ -362,7 +372,8 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
   if (e.run_id !== undefined && e.run_id !== crew.runId) return crew;
   // Without a run, it is this run's only if one of its agents did it. Otherwise it may be a chat outside any run.
   if (e.run_id === undefined && !here) return crew;
-  if (isKnown(e) && needsAgent(e) && e.kind !== "agent.joined" && !(here && e.run_id !== undefined))
+  const joins = e.kind === "agent.joined" || (e.kind === "session.ready" && crew.runId === CHATS);
+  if (isKnown(e) && needsAgent(e) && !joins && !(here && e.run_id !== undefined))
     return { ...crew, unmatched: crew.unmatched + 1, sequence: e.sequence, source: lessReal(crew.source, e.source) };
   if (e.run_id === undefined) return crew;
   const source = lessReal(crew.source, e.source);
@@ -388,8 +399,82 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
   return { ...after, sequence: e.sequence, log: line ? [...crew.log.slice(1 - LOG_LIMIT), line] : crew.log };
 }
 
+/**
+ * Adds what one of the user’s own chats did to the crew of the chats, which is
+ * `emptyCrew(CHATS)` at first. An event of a run, or one that is about no session,
+ * changes nothing. `run` says which sessions belong to runs, also when an event leaves that out.
+ */
+export function applyChat(chats: Crew, e: ReceivedEvent, run: Crew, program = (provider: string) => provider): Crew {
+  const id = e.session_id;
+  if (id === undefined || e.run_id !== undefined || e.agent_id !== undefined || run.sessions.get(id)) return chats;
+  const ready = isKnown(e) && e.kind === "session.ready";
+  // Until its program has opened it, there is nobody who could do anything.
+  if (!ready && !chats.agents.has(id)) return chats;
+  const named = ready ? { ...e, payload: { ...e.payload, provider: program(e.payload.provider) } } : e;
+  return applyEvent(chats, { ...named, run_id: CHATS, agent_id: id });
+}
+
+/** The crew and the chats together, for a view of what they work on. */
+export const withChats = (crew: Crew, chats: Crew): Crew =>
+  chats.agents.size === 0
+    ? crew
+    : {
+        ...crew,
+        agents: new Map([...crew.agents, ...chats.agents]),
+        source: chats.source === undefined ? crew.source : lessReal(crew.source, chats.source),
+        unreadable: crew.unreadable + chats.unreadable,
+        unmatched: crew.unmatched + chats.unmatched,
+      };
+
+/**
+ * The chats that were asked something last. They stand by when they were opened,
+ * newest first, so that nobody changes places when a chat is asked something.
+ */
+export function lastChats(chats: Crew, count: number): Crew {
+  const last = new Set([...chats.agents.keys()].slice(-count));
+  const byOpening = chats.sessions.newest(chats.sessions.size).reverse();
+  const agents = byOpening.flatMap((id) => {
+    const a = last.has(id) ? chats.agents.get(id) : undefined;
+    return a ? [[id, a] as const] : [];
+  });
+  return { ...chats, agents: new Map(agents) };
+}
+
 /** Work in a turn shows that it is open, even when its start was not heard of. */
 const opened = (a: Agent, e: Event) => [...(a.turns ?? []).filter((t) => t !== turnKey(e)), turnKey(e)];
+
+const fresh: Omit<Agent, "id" | "name" | "discipline" | "tier" | "reportsTo" | "provider" | "model"> = {
+  status: "ready",
+  task: undefined,
+  tools: [],
+  lastTool: undefined,
+  questions: [],
+  turns: undefined,
+  answered: [],
+  trouble: undefined,
+  pointing: undefined,
+  files: new Grow(),
+  changes: new Grow(),
+  artifacts: new Grow(),
+  usage: undefined,
+  spent: { known: {}, included: 0, unknown: 0 },
+};
+
+/** How much of a request stands for it as a title. The chat shows all of it. */
+const TITLE = 120;
+function titleOf(prompt: string): string {
+  const line = prompt.trim().split("\n", 1)[0] ?? "";
+  const letters = [...line];
+  return letters.length > TITLE ? `${letters.slice(0, TITLE - 1).join("")}\u2026` : line;
+}
+
+/** How one request in a chat went. Nobody checks an answer, so it is never "done". */
+const afterTurn: Record<TurnOutcome, AgentTask["state"]> = {
+  completed: "answered",
+  stopped: "stopped",
+  model_refused: "failed",
+  failed: "failed",
+};
 
 function change(crew: Crew, e: Event): Crew {
   const put = (a: Agent, more: Partial<Crew> = {}, agents = crew.agents): Crew => ({
@@ -399,22 +484,6 @@ function change(crew: Crew, e: Event): Crew {
   });
   if (e.kind === "agent.joined" && e.agent_id) {
     const p = e.payload;
-    const fresh: Omit<Agent, "id" | "name" | "discipline" | "tier" | "reportsTo" | "provider" | "model"> = {
-      status: "ready",
-      task: undefined,
-      tools: [],
-      lastTool: undefined,
-      questions: [],
-      turns: undefined,
-      answered: [],
-      trouble: undefined,
-      pointing: undefined,
-      files: new Grow(),
-      changes: new Grow(),
-      artifacts: new Grow(),
-      usage: undefined,
-      spent: { known: {}, included: 0, unknown: 0 },
-    };
     return put({
       ...(crew.agents.get(e.agent_id) ?? fresh),
       id: e.agent_id,
@@ -429,6 +498,12 @@ function change(crew: Crew, e: Event): Crew {
   if (e.kind === "run.started") return { ...crew, runName: e.payload.name };
   if (e.kind === "run.ended") return endRun(crew, runEnd(e.payload));
   const a = e.agent_id ? crew.agents.get(e.agent_id) : undefined;
+  if (e.kind === "session.ready" && crew.runId === CHATS && e.agent_id) {
+    const { provider, model } = e.payload;
+    const name = a?.name ?? `Chat ${crew.agents.size + 1}`;
+    const same = { id: e.agent_id, name, discipline: "chat", tier: "discipline", reportsTo: undefined } as const;
+    return put({ ...(a ?? fresh), ...same, provider, model });
+  }
   if (!a) return crew;
 
   switch (e.kind) {
@@ -502,8 +577,24 @@ function change(crew: Crew, e: Event): Crew {
       // Open actions and questions stay. Only their own closing events, or the end of the turn, close them.
       return put({ ...a, task, trouble: undefined });
     }
-    case "turn.started":
-      return put({ ...a, trouble: undefined, turns: opened(a, e) });
+    case "turn.started": {
+      const next = { ...a, trouble: undefined, turns: opened(a, e) };
+      if (crew.runId !== CHATS || e.turn_id === undefined) return put(next);
+      // A request is the task of a chat. The chat that was asked last stands last.
+      const agents = new Map(crew.agents);
+      agents.delete(a.id);
+      const task: AgentTask = {
+        id: e.turn_id,
+        attemptId: e.turn_id,
+        title: titleOf(e.payload.prompt),
+        from: e.payload.asked_by,
+        state: "running",
+        over: false,
+        reason: undefined,
+        waitsFor: [],
+      };
+      return put({ ...next, task, lastTool: undefined, pointing: byItself(a) }, {}, agents);
+    }
     case "turn.ended": {
       const turn = turnKey(e);
       const tools = a.tools.filter((t) => !t.key.startsWith(`${turn}/`));
@@ -512,6 +603,18 @@ function change(crew: Crew, e: Event): Crew {
       // Another turn is still going, so nothing has stopped.
       if (turns.length) return put({ ...a, tools, questions, turns });
       const { outcome, problem, interrupted } = e.payload;
+      if (crew.runId === CHATS && a.task) {
+        const limited = outcome === "failed" && (problem?.kind === "usage_limit" || (!problem && !!a.trouble?.limit));
+        const reason = problem?.message ?? (interrupted ? cutOff : (a.trouble?.message ?? turnTrouble[outcome]));
+        const task: AgentTask = {
+          ...a.task,
+          state: interrupted ? "interrupted" : afterTurn[outcome],
+          over: true,
+          reason: outcome === "completed" ? undefined : reason,
+        };
+        const trouble = limited && reason ? { message: reason, stopped: true, limit: true } : undefined;
+        return put({ ...a, task, tools, questions, turns, trouble, pointing: byItself(a) });
+      }
       const message =
         outcome === "failed"
           ? (problem?.message ?? a.trouble?.message ?? (interrupted ? cutOff : undefined))
@@ -773,7 +876,8 @@ function doing(crew: Crew, a: Agent): string {
   }
   if (a.task?.state === "cancelled") return "Task cancelled";
   if (a.task?.state === "stopped") return a.task.reason ?? "Stopped by you";
-  return title ?? "No task yet";
+  if (a.task?.state === "answered") return "Answered in the chat";
+  return title ?? (a.discipline === "chat" ? "Nothing asked yet" : "No task yet");
 }
 
 /** In the time zone of this computer. */
@@ -865,7 +969,14 @@ function describe(crew: Crew, e: ReceivedEvent, artifact: (a: ArtifactRef) => st
       };
       return `${one} settled a clash and ${what[kept]}`;
     }
+    case "session.ready":
+      return e.run_id === CHATS && !e.payload.resumed ? `${who} opened with ${e.payload.provider}` : undefined;
+    case "turn.started":
+      return e.run_id === CHATS
+        ? `${askerName(crew, e.payload.asked_by, "You")} asked ${who}: ${titleOf(e.payload.prompt)}`
+        : undefined;
     case "turn.ended": {
+      if (e.run_id === CHATS && e.payload.outcome === "completed") return `${who} answered`;
       const words = e.payload.interrupted ? cutOff : turnTrouble[e.payload.outcome];
       return words && `${who}: ${e.payload.problem?.message ?? words}`;
     }

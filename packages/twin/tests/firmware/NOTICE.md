@@ -1,10 +1,24 @@
 # Test firmware
 
-Each `.hex` file is the `.ino` beside it, built for an Arduino Uno. The builds hold code from:
+Each `.hex` file is the `.ino` beside it, built for an Arduino Uno. Those builds hold code from:
 
 | Library | Version | Licence | Source |
 | --- | --- | --- | --- |
 | Arduino AVR core, with Wire | 1.8.6 | LGPL-2.1 or later | https://github.com/arduino/ArduinoCore-avr/tree/1.8.6 |
 | avr-libc | with avr-gcc 7.3.0-atmel3.6.1-arduino7 | Modified BSD | https://github.com/avrdudes/avr-libc |
 
-To build one again, also with a changed library, compile it for `arduino:avr:uno` with those versions.
+`controls.bin.gz` and `macropad.bin.gz` are the sketches of those names, built for an ESP32-S3: the merged file of the
+whole flash, without the empty end, compressed. The builds hold code from:
+
+| Library | Version | Licence | Source |
+| --- | --- | --- | --- |
+| Arduino core for the ESP32 | 4.0.0 | LGPL-2.1 or later | https://github.com/espressif/arduino-esp32/tree/4.0.0 |
+| ESP-IDF, with FreeRTOS (MIT), in `esp32s3-libs` | of that core | Apache-2.0 | https://github.com/espressif/esp-idf |
+| newlib, libgcc and libstdc++ | with xtensa-esp-elf 15.2.0_20251204 | BSD and others; GPL-3.0 with the runtime exception | https://github.com/espressif/crosstool-NG |
+| TinyUSB (macropad) | in `esp32s3-libs` | MIT | https://github.com/hathach/tinyusb |
+| Adafruit GFX, SSD1306 and BusIO (macropad) | 2.0.1, 2.5.18, 1.17.4 | BSD, BSD, MIT | https://github.com/adafruit |
+
+`trials/0.4-esp32/scripts` fetches those versions and builds a sketch that is copied into the `firmware` folder there. The
+macropad needs "USB Mode: USB-OTG (TinyUSB)" and CDC on boot off, as that script sets for `usb-keyboard`.
+
+To build an Uno one again, also with a changed library, compile it for `arduino:avr:uno` with those versions.

@@ -272,3 +272,170 @@ pub fn ripgrep(platform: Platform) -> Engine {
         most_bytes: 20_000_000,
     }
 }
+
+const CODEX: &str = "0.180.0";
+const OPENCODE: &str = "1.19.6";
+
+/// The folder of OpenAI's package for each system.
+fn codex_folder(platform: Platform) -> &'static str {
+    match platform {
+        Platform::WindowsX64 => "x86_64-pc-windows-msvc",
+        Platform::MacosArm64 => "aarch64-apple-darwin",
+        Platform::MacosX64 => "x86_64-apple-darwin",
+        Platform::LinuxX64 => "x86_64-unknown-linux-musl",
+    }
+}
+
+/// Where the program is in the installed [`codex`].
+pub fn codex_program(platform: Platform) -> String {
+    let ending = if platform == Platform::WindowsX64 {
+        ".exe"
+    } else {
+        ""
+    };
+    format!("codex/vendor/{}/bin/codex{ending}", codex_folder(platform))
+}
+
+/// OpenAI's Codex, for a computer without one: the package that OpenAI publishes for
+/// `npm`, whose program needs no Node. The programs stay in the folders that OpenAI
+/// put them in, because Codex finds its sandbox and its ripgrep from there. Its parts
+/// for speaking with a microphone, which openform has no use for, are left out.
+/// Decision 0043.
+pub fn codex(platform: Platform) -> Engine {
+    use Platform::{LinuxX64, MacosArm64, MacosX64, WindowsX64};
+    let (file, bytes, sha256, installed_bytes) = match platform {
+        WindowsX64 => (
+            "win32-x64",
+            173_135_347,
+            "a268036769577a16341c3adfa83671ad659d18e955f8293ef803ef8ada7774ed",
+            495_530_131,
+        ),
+        MacosArm64 => (
+            "darwin-arm64",
+            147_801_584,
+            "d1aceda1320d5ef95be559d97745e5d3c9034989377f0840efa3bd6b3c5c0e94",
+            366_488_947,
+        ),
+        MacosX64 => (
+            "darwin-x64",
+            159_255_419,
+            "d02fed5ece3dce52df303440474dc1a747327a5c7e490541ed13a5652902daa7",
+            390_533_342,
+        ),
+        LinuxX64 => (
+            "linux-x64",
+            163_489_578,
+            "237ce4730665925c4d49d870daf3a26605a24fdc60987abc939c47085ab44571",
+            382_090_242,
+        ),
+    };
+    let voice = format!("vendor/{}/codex-resources/voice/", codex_folder(platform));
+    Engine {
+        id: "codex".into(),
+        name: "Codex".into(),
+        version: CODEX.into(),
+        licence: "Apache-2.0".into(),
+        source: "https://github.com/openai/codex".into(),
+        redirects: Vec::new(),
+        installed_bytes,
+        parts: vec![Part {
+            name: "Codex".into(),
+            version: CODEX.into(),
+            url: format!("https://registry.npmjs.org/@openai/codex/-/codex-{CODEX}-{file}.tgz"),
+            bytes,
+            sha256: sha256.into(),
+            format: Format::TarGz,
+            keep: Keep::AllBut {
+                into: "codex".into(),
+                skip: vec![voice],
+            },
+        }],
+        licence_files: vec!["LICENSES/Apache-2.0.txt".into()],
+        // The package names this licence, and holds no text of it.
+        added: vec![(
+            "LICENSES/Apache-2.0.txt".into(),
+            include_str!("../licences/Apache-2.0.txt").into(),
+            false,
+        )],
+        most_bytes: 700_000_000,
+    }
+}
+
+/// Where the program is in the installed [`opencode`].
+pub fn opencode_program(platform: Platform) -> String {
+    let ending = if platform == Platform::WindowsX64 {
+        ".exe"
+    } else {
+        ""
+    };
+    format!("bin/opencode{ending}")
+}
+
+/// OpenCode, for a computer without one, as its makers publish it for `npm`. The
+/// program needs no Node. It works with [`ripgrep`] beside it. Decision 0043.
+pub fn opencode(platform: Platform) -> Engine {
+    use Platform::{LinuxX64, MacosArm64, MacosX64, WindowsX64};
+    let (file, bytes, sha256, installed_bytes) = match platform {
+        WindowsX64 => (
+            "opencode-windows-x64",
+            79_835_475,
+            "193569560a6e3fbb2977737ac3a7b7a05b7f262dec9bef29974967ffdacb1d7a",
+            213_026_184,
+        ),
+        MacosArm64 => (
+            "opencode-darwin-arm64",
+            64_025_014,
+            "7abf8124df8dcb4c8dc08811fdc686acc4bbed6417869e5fe7982420836b3cd8",
+            182_133_568,
+        ),
+        MacosX64 => (
+            "opencode-darwin-x64",
+            68_832_741,
+            "e278a37fee89eacbc830b11e9626df476aa66cf1b1e6ee2427da8d639164df3e",
+            195_440_480,
+        ),
+        LinuxX64 => (
+            "opencode-linux-x64",
+            79_341_276,
+            "378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff",
+            215_845_040,
+        ),
+    };
+    let program = opencode_program(platform);
+    Engine {
+        id: "opencode".into(),
+        name: "OpenCode".into(),
+        version: OPENCODE.into(),
+        licence: "MIT".into(),
+        source: "https://github.com/anomalyco/opencode".into(),
+        redirects: Vec::new(),
+        installed_bytes,
+        parts: vec![
+            Part {
+                name: "OpenCode".into(),
+                version: OPENCODE.into(),
+                url: format!("https://registry.npmjs.org/{file}/-/{file}-{OPENCODE}.tgz"),
+                bytes,
+                sha256: sha256.into(),
+                format: Format::TarGz,
+                keep: Keep::Only(vec![(program.clone(), program)]),
+            },
+            // The package for each system holds the program alone.
+            Part {
+                name: "OpenCode's licence".into(),
+                version: OPENCODE.into(),
+                url: format!("https://registry.npmjs.org/opencode-ai/-/opencode-ai-{OPENCODE}.tgz"),
+                bytes: 3_045,
+                sha256: "ef5c2a900b41cdcddcd0009a535c8a9f34e536f91240d0156be4e2d0b0287d13".into(),
+                format: Format::TarGz,
+                keep: Keep::Only(vec![(
+                    "LICENSE".into(),
+                    "LICENSES/opencode-LICENSE.txt".into(),
+                )]),
+            },
+        ],
+        licence_files: vec!["LICENSES/opencode-LICENSE.txt".into()],
+        added: Vec::new(),
+        most_bytes: 300_000_000,
+    }
+}

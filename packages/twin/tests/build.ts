@@ -88,6 +88,21 @@ export const uno = part(
   { joined_pins: [["gnd-1", "gnd-2"]] },
 );
 
+const three = is(3.3, "V");
+export const esp = part("esp", "esp32-s3", [
+  ...[...Array.from({ length: 22 }, (_, n) => n), ...Array.from({ length: 16 }, (_, n) => n + 33)].map((n) =>
+    pin(`io${n}`, "input_or_output", three, is(0.04, "A"), [
+      "pwm" as const,
+      "i2c_data" as const,
+      "i2c_clock" as const,
+      ...(n >= 1 && n <= 20 ? ["analog_in" as const] : []),
+    ]),
+  ),
+  pin("3v3", "source", three, is(0.5, "A")),
+  pin("5v", "source", five, is(0.5, "A")),
+  pin("gnd-1", "ground", is(0, "V")),
+]);
+
 export const resistor = (ohms: number) =>
   part(`r${ohms}`, "resistor", [pin("a", "passive"), pin("b", "passive")], {
     settings: { resistance: measured(is(ohms, "ohm")) },
@@ -122,6 +137,19 @@ export const letters = part("letters", "character-screen", i2c, {
 export const pixels = part("pixels", "ssd1306", i2c, {
   settings: { address: whole(0x3c), width: whole(128), height: whole(64) },
 });
+
+/** The same screen for a chip of 3.3 V. */
+export const pixels3: Part = {
+  ...pixels,
+  id: "pixels3",
+  name: "pixels3",
+  pins: [
+    pin("data", "input_or_output", is(3.3, "V", 2.3, 3.6), nobodyKnows, ["i2c_data"]),
+    pin("clock", "input", is(3.3, "V", 2.3, 3.6), nobodyKnows, ["i2c_clock"]),
+    pin("power", "supply", is(3.3, "V", 3, 3.6), is(0.03, "A")),
+    pin("ground", "ground", is(0, "V")),
+  ],
+};
 
 export const servoActuator = (rating: Partial<Actuator["ratings"][number]> = {}): Actuator => ({
   moves: "turns",
@@ -232,7 +260,7 @@ export interface Plan {
   at?: Record<string, Vector>;
   held?: string[];
   run?: Partial<Simulation>;
-  hex?: string;
+  hex?: string | Uint8Array;
   shapes?: Shapes;
   closeness?: Setup["closeness"];
   weights?: Weights;
@@ -275,7 +303,9 @@ export function plan({
       return { id: `w${n}`, from: end(from), to: end(to) };
     }),
   };
-  const board = Object.entries(pieces).find(([, p]) => p.twin_model === "uno-r3" && hex !== undefined)?.[0];
+  const board = Object.entries(pieces).find(
+    ([, p]) => ["uno-r3", "esp32-s3"].includes(p.twin_model ?? "") && hex !== undefined,
+  )?.[0];
   const simulation: Simulation = {
     id: "test",
     name: "Test",

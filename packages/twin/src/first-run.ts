@@ -1,7 +1,7 @@
 // From a design to its first run: the record that a run needs, or all that is still missing for it.
 import type { Artifact, ArtifactVersion, Project, Simulation, TimedInput } from "@openform/contracts";
 import { checkFigures } from "./figures.ts";
-import { BOARD, MODELS, modelOf } from "./parts/index.ts";
+import { BOARDS, boardOf, MODELS, modelOf } from "./parts/index.ts";
 import { type Piece, pieces } from "./values.ts";
 import { list } from "./wiring.ts";
 
@@ -25,8 +25,6 @@ export type FirstRun =
     }
   | { ready: false; missing: Missing[] };
 
-/** When the first thing is pressed, so that the start of the program is seen as well. */
-const BEFORE = 0.5;
 /** How long a button is held, and the pause after it. */
 const [HELD, PAUSE] = [1, 0.5];
 /** The same with many buttons, such as those of a keyboard, so that the run stays short. */
@@ -36,12 +34,15 @@ const DIAL_STEPS = 10;
 /** Long enough for a light that goes on and off each second to do so a few times. */
 const SHORTEST = 5;
 
+const ANY_BOARD = [...BOARDS.values()].map((board) => `an ${board.name}`).join(" or ");
+
 const round = (seconds: number) => Number(seconds.toFixed(3));
 
-/** The newest build, if the twin can run it: exactly one file, and a `.hex`. */
-function built({ versions }: Artifact): ArtifactVersion | undefined {
+/** The newest build, if this board can run it: exactly one file, of the kind that it takes. */
+function built({ versions }: Artifact, { part }: Piece): ArtifactVersion | undefined {
   const last = versions.at(-1);
-  return last?.files.length === 1 && last.files[0]?.path.endsWith(".hex") ? last : undefined;
+  const kind = boardOf(part);
+  return kind && last?.files.length === 1 && last.files[0]?.path.endsWith(kind.file) ? last : undefined;
 }
 
 /** Whether a build is for this board. One that does not say is for any. */
@@ -56,7 +57,7 @@ function firmwareFor(project: Project, board: Piece, alone: boolean) {
   // With two boards, a build that does not say for which could be the wrong one.
   const mine = own.length > 0 ? own : alone ? all : [];
   const found = mine.flatMap((artifact) => {
-    const version = built(artifact);
+    const version = built(artifact, board);
     return version ? [{ artifact, version }] : [];
   });
   const at = ({ version }: (typeof found)[number]) => Date.parse(version.made_at);
@@ -66,19 +67,20 @@ function firmwareFor(project: Project, board: Piece, alone: boolean) {
 
 function noFirmware(project: Project, board: Piece, all: Artifact[], mine: Artifact[]): Missing {
   const { name } = board.instance;
-  const todo = "Build the sketch for the Arduino Uno. openform runs the built file, which ends in .hex.";
+  const kind = boardOf(board.part);
+  const todo = kind?.todo ?? "";
   const [broken] = mine;
   if (broken) {
     return {
       what: "firmware",
-      text: `The newest version of "${broken.name}" is not one single .hex file, so ${name} cannot run it.`,
-      todo: "Build the sketch again.",
+      text: `The newest version of "${broken.name}" is not one single ${kind?.file} file, so ${name} cannot run it.`,
+      todo,
     };
   }
   if (all.length > 0) {
     return {
       what: "firmware",
-      text: `The product has more than one Arduino Uno, and "${all[0]?.name}" does not say which of them it is for.`,
+      text: `The product has more than one board, and "${all[0]?.name}" does not say which of them it is for.`,
       todo: "Say in the record of the firmware which board it is about.",
     };
   }
@@ -90,6 +92,21 @@ function noFirmware(project: Project, board: Piece, all: Artifact[], mine: Artif
         text: `There is no program for ${name} yet, so it would do nothing.`,
         todo: `Write a sketch for it. ${todo}`,
       };
+}
+
+/** Without this, the program would drive pins that nothing is joined to, and nobody would see why. */
+function strangePins(project: Project, { instance, part }: Piece): Missing | undefined {
+  const kind = boardOf(part);
+  const ends = project.wires.flatMap(({ from, to }) => [from, to]).filter((at) => at.instance_id === instance.id);
+  const wired = new Set(ends.map((at) => at.pin_id));
+  const signals = ["input", "output", "input_or_output"];
+  const strange = part.pins.filter((p) => wired.has(p.id) && signals.includes(p.role) && !kind?.pins.includes(p.id));
+  if (!kind || strange.length === 0) return undefined;
+  return {
+    what: "board",
+    text: `The simulation of an ${kind.name} does not know ${list(strange.map((p) => `"${p.id}"`))} of ${instance.name}, so nothing would reach what is wired there.`,
+    todo: `Give the pins in the part of ${instance.name} the ids ${kind.called}. The label can stay as it is.`,
+  };
 }
 
 /** A piece that looks like the board of the product, though the twin cannot run it. */
@@ -104,11 +121,11 @@ function otherBoard(project: Project, all: Piece[]): Piece | undefined {
   );
 }
 
-function inputsFor(all: Piece[]): { inputs: TimedInput[]; does: string[]; until: number } {
+function inputsFor(all: Piece[], before: number): { inputs: TimedInput[]; does: string[]; until: number } {
   const [buttons, dials] = ["push-button", "dial"].map((model) => all.filter((p) => p.part.twin_model === model));
   const inputs: TimedInput[] = [];
   const does: string[] = [];
-  let at = BEFORE;
+  let at = before;
   const many = (buttons?.length ?? 0) >= MANY;
   const [held, pause] = many ? [HELD_OF_MANY, PAUSE_OF_MANY] : [HELD, PAUSE];
   for (const { instance } of buttons ?? []) {
@@ -144,13 +161,13 @@ function without(project: Project, all: Piece[], board: Piece): string[] {
   const is = (n: number) => (n === 1 ? "is" : "are");
   const loose = others.filter(({ instance, part }) => MODELS.has(part.twin_model ?? "") && !wired.has(instance.id));
   if (loose.length > 0) out.push(`${name(loose)} ${is(loose.length)} not wired to anything.`);
-  const second = others.filter(({ part }) => part.twin_model === BOARD);
+  const second = others.filter(({ part }) => boardOf(part));
   if (second.length > 0)
     out.push(`${name(second)} ${is(second.length)} not run, because openform runs one board at a time.`);
   // A battery or a breadboard needs no model, because the wiring alone says what it does.
   const works = ["supply", "input", "output", "input_or_output"];
   const shown = others.filter(
-    ({ part }) => part.twin_model !== BOARD && !modelOf(part) && part.pins.some((p) => works.includes(p.role)),
+    ({ part }) => !boardOf(part) && !modelOf(part) && part.pins.some((p) => works.includes(p.role)),
   );
   if (shown.length > 0) out.push(`openform cannot simulate ${name(shown)}, and only shows it.`);
   const stuck = project.joints.filter((j) => j.moves.motion !== "fixed" && !j.driven_by).map((j) => j.name);
@@ -166,11 +183,11 @@ export function firstRun(project: Project): FirstRun {
     missing.push({
       what: "pieces",
       text: "Nothing is placed in the product yet.",
-      todo: "Add the parts that it is made of, with an Arduino Uno among them.",
+      todo: `Add the parts that it is made of, with ${ANY_BOARD} among them.`,
     });
     return { ready: false, missing };
   }
-  const boards = all.filter((p) => p.part.twin_model === BOARD);
+  const boards = all.filter((p) => boardOf(p.part));
   const candidates = boards.map((board) => ({ board, ...firmwareFor(project, board, boards.length === 1) }));
   const chosen = candidates.find((c) => c.newest) ?? candidates[0];
   if (!chosen) {
@@ -178,13 +195,17 @@ export function firstRun(project: Project): FirstRun {
     missing.push({
       what: "board",
       text: other
-        ? `openform can only simulate an Arduino Uno for now, and ${other.instance.name} is not one.`
-        : "The product has no board that openform can simulate. That is only the Arduino Uno for now.",
+        ? `openform can only simulate ${ANY_BOARD}, and ${other.instance.name} is not marked as one.`
+        : `The product has no board that openform can simulate. It needs ${ANY_BOARD}.`,
       todo: other
-        ? "To see it run, make a version of the design with an Arduino Uno. Its shape and wiring can be checked without a run."
-        : "Add an Arduino Uno, and wire the parts to it.",
+        ? `If it is one, say so in its part: twin_model ${[...BOARDS.keys()].map((id) => `"${id}"`).join(" or ")}. If not, make a version of the design with ${ANY_BOARD} to see it run. Its shape and wiring can be checked without a run.`
+        : `Add ${ANY_BOARD}, and wire the parts to it.`,
     });
-  } else if (!chosen.newest) {
+  } else {
+    const unknown = strangePins(project, chosen.board);
+    if (unknown) missing.push(unknown);
+  }
+  if (chosen && !chosen.newest) {
     missing.push(noFirmware(project, chosen.board, chosen.all, chosen.mine));
   }
   try {
@@ -200,7 +221,10 @@ export function firstRun(project: Project): FirstRun {
   const { board, newest, others } = chosen;
   const { artifact, version } = newest;
   const wired = new Set(project.wires.flatMap(({ from, to }) => [from.instance_id, to.instance_id]));
-  const { inputs, does, until } = inputsFor(all.filter((p) => wired.has(p.instance.id) && modelOf(p.part)));
+  const { inputs, does, until } = inputsFor(
+    all.filter((p) => wired.has(p.instance.id) && modelOf(p.part)),
+    boardOf(board.part)?.before ?? 0,
+  );
   const taken = new Set(project.simulations.map((s) => s.id));
   let id = "first-run";
   for (let n = 2; taken.has(id); n++) id = `first-run-${n}`;
@@ -227,7 +251,8 @@ export function withNewest(project: Project, simulation: Simulation): Simulation
   let changed = false;
   const boards = simulation.boards.map((board) => {
     const artifact = project.artifacts.find((a) => a.id === board.firmware.artifact_id);
-    const newest = artifact && built(artifact);
+    const piece = pieces(project).get(board.instance_id);
+    const newest = artifact && piece && built(artifact, piece);
     if (!newest || newest.version <= board.firmware.version) return board;
     changed = true;
     return { ...board, firmware: { ...board.firmware, version: newest.version } };

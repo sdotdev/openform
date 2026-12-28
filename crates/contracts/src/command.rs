@@ -26,6 +26,7 @@ use crate::id::{
 use crate::kinds::{Decision, NotTaken};
 use crate::material::MassReport;
 use crate::path::ProjectPath;
+use crate::preview::PreviewNow;
 use crate::project::{Notice, OpenedProject};
 use crate::record::{
     Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
@@ -296,6 +297,18 @@ pub enum Command {
         session_id: SessionId,
         text: String,
     },
+    /// Serves the project's pages with its own development server. openform asks
+    /// the user first, as an approval in the project's stream, so it replies at once.
+    StartPreview {
+        project_id: ProjectId,
+    },
+    StopPreview {
+        project_id: ProjectId,
+    },
+    /// How the preview is. Ask again while it is on screen.
+    ReadPreview {
+        project_id: ProjectId,
+    },
     /// To an approval from an agent or from openform itself.
     Answer {
         approval_id: ApprovalId,
@@ -365,6 +378,10 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("resume_run", 15_000),
     ("stop_run", 15_000),
     ("read_run", 15_000),
+    ("start_preview", 15_000),
+    // openform ends a program that has not stopped after 10 seconds.
+    ("stop_preview", 20_000),
+    ("read_preview", 15_000),
     ("prompt", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
@@ -417,6 +434,8 @@ pub enum Answer {
     Turn(TurnId),
     /// To every command about a run. Empty only when none goes on.
     Run(Option<Box<RunNow>>),
+    /// To every command about a preview.
+    Preview(PreviewNow),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
