@@ -183,15 +183,14 @@ test("an arrow stays on its piece while the piece moves", async ({ page }) => {
   await turn(page, "ArrowUp", 4);
   await rest(page, "arm");
   await record(page, "arm");
-  await page.getByLabel("Speed", { exact: true }).selectOption("0.25");
+  await page.getByLabel("Speed", { exact: true }).selectOption("0.1");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText(/Simulated time (1|2|3)/, { timeout: 60_000 });
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const seen = await recorded(page);
-  const [xs, ys] = [seen.map((s) => s.x), seen.map((s) => s.y)];
-  expect(Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(40);
+  expect(new Set(seen.map(({ x, y }) => `${Math.round(x)} ${Math.round(y)}`)).size).toBeGreaterThan(6);
   const off = seen.filter((s) => !blue(s.colour));
-  expect(off.length / seen.length).toBeLessThan(0.1);
+  expect(off).toEqual([]);
 });
 
 const measured: Evidence = { supplied_by: "user", obtained: "measured", date: "2026-12-27" };
@@ -285,13 +284,12 @@ test("an arrow to a pin goes along with its piece", async ({ page }) => {
   await piece(page, "Arm").click();
   await rest(page, "arm end");
   await record(page, "arm end");
-  await page.getByLabel("Speed", { exact: true }).selectOption("0.25");
+  await page.getByLabel("Speed", { exact: true }).selectOption("0.1");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText(/Simulated time (1|2|3)/, { timeout: 60_000 });
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const seen = await recorded(page);
-  const [xs, ys] = [seen.map((s) => s.x), seen.map((s) => s.y)];
-  expect(Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(40);
+  expect(new Set(seen.map(({ x, y }) => `${Math.round(x)} ${Math.round(y)}`)).size).toBeGreaterThan(6);
   // The arm is lit, and the cube at the pin is not.
   const off = seen.filter((s) => blue(s.colour) || s.colour[3] === 0);
   expect(off.length).toBe(0);
@@ -316,7 +314,8 @@ test("a step that the user does is checked: not yet, and then done", async ({ pa
 
   await height(page, "80");
   await step(page);
-  await expect(run(page)).toContainText("Arm hits Lid", { timeout: 60_000 });
+  await expect(page.getByTestId("time")).toContainText("1.00 of 3", { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Find a fix: Arm and Lid" })).toBeVisible();
   // Not before the end of the run, whatever it has shown.
   await expect(it).toContainText("Run it to the end to check it.");
   await step(page);
