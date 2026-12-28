@@ -68,9 +68,14 @@ export function ApprovalCard({
 }) {
   const deny = useRef<HTMLButtonElement>(null);
   useImperativeHandle(denyRef, () => deny.current as HTMLButtonElement);
+  const card = useRef<HTMLElement>(null);
   const first = at === 0;
   useEffect(() => {
-    if (first && !busyElsewhere()) deny.current?.focus();
+    if (!first || busyElsewhere()) return;
+    // A long question opens at its top, so that what is asked is read before
+    // it is answered. The buttons stay in view by themselves, below.
+    card.current?.scrollIntoView({ block: "start" });
+    deny.current?.focus({ preventScroll: true });
   }, [first]);
   // The place at which Allow has been still for long enough.
   const [settled, setSettled] = useState<number>();
@@ -93,7 +98,7 @@ export function ApprovalCard({
   ];
   const id = `approval-${approval.id}`;
   return (
-    <section aria-labelledby={id} className="rounded-lg border-2 border-status-warn p-3">
+    <section ref={card} aria-labelledby={id} className="rounded-lg border-2 border-status-warn p-3">
       <h2 id={id} className="font-semibold break-words">
         {approval.askedBy === "openform" ? "openform asks" : "The agent asks"}:{" "}
         {title.length > TITLE_LENGTH ? `${title.slice(0, TITLE_LENGTH)}…` : title}
@@ -141,7 +146,7 @@ export function ApprovalCard({
           )}
         />
       </details>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="sticky bottom-0 mt-2 flex flex-wrap gap-2 bg-background py-1">
         {/* Never off and never ignored: saying no must always work. */}
         <Button ref={deny} onClick={() => onAnswer("refuse")}>
           Deny

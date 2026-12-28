@@ -40,15 +40,22 @@ function Facts({ of }: { of: ConnectionSetup }) {
 function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<CommandError>();
+  /** The choice just pressed, shown until the core's answer has been read. */
+  const [pressed, setPressed] = useState<ConnectionChoice>();
   const run = async (command: Command) => {
     setSending(true);
     setProblem(undefined);
     setProblem(await store.act(command));
+    setPressed(undefined);
     setSending(false);
   };
   const { provider, facts, choice, check } = of;
-  const choose = (change: Partial<ConnectionChoice>) =>
-    void run({ command: "choose_connection", args: { provider, choice: { ...choice, ...change } } });
+  const shown = pressed ?? choice;
+  const choose = (change: Partial<ConnectionChoice>) => {
+    const next = { ...choice, ...change };
+    setPressed(next);
+    void run({ command: "choose_connection", args: { provider, choice: next } });
+  };
   const busy = sending || of.busy !== undefined;
   const supported = of.state !== "not_supported";
   const installed = supported && of.state !== "not_installed";
@@ -96,7 +103,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                     <input
                       type="radio"
                       name={`pays-${provider}`}
-                      checked={choice.pays === pays}
+                      checked={shown.pays === pays}
                       disabled={sending || !can}
                       onChange={() => choose({ pays })}
                     />
@@ -104,7 +111,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                   </label>
                 ))}
               </div>
-              {!choice.pays && <p className="text-status-warn">Choose how it is paid for.</p>}
+              {!shown.pays && <p className="text-status-warn">Choose how it is paid for.</p>}
               {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
             </fieldset>
           ) : (
@@ -117,7 +124,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
               <input
                 type="checkbox"
                 className="mt-1"
-                checked={choice.crew_on_plan}
+                checked={shown.crew_on_plan}
                 disabled={sending}
                 onChange={(e) => choose({ crew_on_plan: e.target.checked })}
               />
@@ -171,9 +178,12 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
   const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
   const deny = useRef<HTMLButtonElement>(null);
   const first = questions[0]?.id;
-  // The question blocks what was just pressed, so it takes the focus, on Deny.
+  // The question blocks what was just pressed, so it takes the focus, on Deny,
+  // and is shown from its top.
   useEffect(() => {
-    if (first) deny.current?.focus();
+    if (!first) return;
+    deny.current?.closest("section")?.scrollIntoView({ block: "start" });
+    deny.current?.focus({ preventScroll: true });
   }, [first]);
   return (
     <section aria-labelledby="connections" className="border-t pt-4">

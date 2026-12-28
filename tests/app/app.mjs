@@ -48,6 +48,9 @@ function environment(profile, port) {
     ...others,
     PATH: [join(profile, "bin"), PATH ?? Path].join(delimiter),
     OPENFORM_TEST_DATA: join(profile, "data"),
+    // The tests fetch nothing: a download finds no one at this address.
+    HTTPS_PROXY: "http://127.0.0.1:9",
+    https_proxy: "http://127.0.0.1:9",
     TAURI_WEBDRIVER_PORT: String(port),
     RUST_BACKTRACE: "1",
     XDG_DATA_HOME: web,
