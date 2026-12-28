@@ -12,10 +12,10 @@ import { Problem } from "../Problem";
 import { CLOSING } from "../session";
 import { AddWire, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
+import { FromScript } from "./FromScript";
 import { drawWiring, type Picture, short } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
-import { FromScript } from "./Script";
 
 /** What was picked: a net, or a problem by its text. */
 type Picked = { net: Net["id"] } | { problem: string };

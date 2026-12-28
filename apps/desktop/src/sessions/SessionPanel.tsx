@@ -12,7 +12,7 @@ import { asked } from "../guide/briefing";
 import { Asking, Broken, Plan, Speaker } from "../guide/Guide";
 import { Told } from "../guide/Told";
 import { Problem } from "../Problem";
-import { Handed } from "../wiring/Script";
+import { Handed } from "../wiring/FromScript";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
 import { Reply } from "./Reply";
