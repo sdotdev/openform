@@ -1349,6 +1349,24 @@ fn a_copy_of_what_is_private_is_no_agents_either() {
     }
 }
 
+/// An agent can make the same file without having seen the one that is there.
+#[test]
+fn a_copy_that_is_there_already_is_not_in_the_way() {
+    let mut kept = vec![];
+    let mut bench = Bench::with(|root| {
+        let (mut store, _) = ProjectStore::open(root).unwrap();
+        kept = save(&mut store, "wifi", &[("arduino_secrets.h", PASSWORD)]);
+    });
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    assert!(!begun.folder.join(&kept[0]).exists());
+    put(&begun.folder, &kept[0], PASSWORD);
+    bench.hand_in(&begun);
+    assert_eq!(bench.merge(&begun.attempt.id), Outcome::Merged);
+    let after = fs::read_to_string(bench.root().join(&kept[0])).unwrap();
+    assert_eq!(after, PASSWORD);
+}
+
 /// It was saved while the work went on.
 #[test]
 fn a_reviewer_gets_no_copy_of_what_is_private() {

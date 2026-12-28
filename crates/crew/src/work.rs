@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use openform_contracts::artifact::Artifact;
 use openform_contracts::event::Context;
 use openform_contracts::id::{AttemptId, ConflictId};
 use openform_contracts::kinds::{
@@ -30,7 +31,7 @@ use crate::disk;
 use crate::error::{At as _, CrewError};
 use crate::git;
 use crate::merge::{Answer, Clash, Merge, Merged, Version, fits};
-use crate::records::{Batch, Records, Rehearsal, agent, edits, wishes};
+use crate::records::{Batch, Records, Rehearsal, Wish, agent, contents_of, edits, wishes};
 use crate::tree::{Entry, Keep, Look, Tree, fingerprint, is_record_file, look, look_in};
 use openform_core::copies;
 use openform_core::leave_out::{LeftOut, Rules, Why, looks_secret, shows_more};
@@ -141,6 +142,33 @@ struct FileStep {
     path: ProjectPath,
     before: Option<Entry>,
     after: Option<Entry>,
+}
+
+/// Two agents made the same version of a result, or the user did, and the user chose this
+/// one. No version is ever replaced, so it becomes the one after those that are there.
+fn comes_next(mut wish: Wish, today: &Records) -> Wish {
+    let now = today.get(&wish.target).map(|now| &now.record);
+    if let (Some(ProjectRecord::Artifact(new)), Some(ProjectRecord::Artifact(now))) =
+        (wish.record.as_deref_mut(), now)
+        && new.latest != now.latest
+        && new.latest.version <= now.latest.version
+    {
+        new.latest.version = now.latest.version + 1;
+    }
+    wish
+}
+
+/// What to write so that a record is again as it was. No version of a result is ever taken
+/// away while the result stays, so there it is a new one that is a copy of the old.
+fn as_it_was(mut before: ProjectRecord, now: Option<&ProjectRecord>) -> ProjectRecord {
+    if let (ProjectRecord::Artifact(before), Some(ProjectRecord::Artifact(now))) =
+        (&mut before, now)
+        && now.latest.version > before.latest.version
+    {
+        before.latest.restored_from = Some(before.latest.version);
+        before.latest.version = now.latest.version + 1;
+    }
+    before
 }
 
 /// What a merge that was stopped has already done.
@@ -566,12 +594,60 @@ impl Crew {
                 Some(entry) => tree.insert(path.clone(), entry.clone()),
                 None => tree.remove(&path),
             };
+            if self.files_itself(&path, &base)? {
+                continue;
+            }
             left_out.push(LeftOut {
                 path: path.to_string(),
                 why: Why::OnlyOpenform,
             });
         }
         Ok((base, tree, left_out))
+    }
+
+    /// Whether this is where openform files the version that is the newest now, once a
+    /// newer one comes. An agent that adds one may have filed it as well, and there is
+    /// nothing in that to ask the user about.
+    fn files_itself(&self, path: &ProjectPath, base: &Tree) -> Result<bool, CrewError> {
+        let Some((id, version)) = path
+            .as_str()
+            .strip_prefix("artifacts/older/")
+            .and_then(|rest| rest.strip_suffix(".json")?.split_once('/'))
+        else {
+            return Ok(false);
+        };
+        let record = format!("artifacts/{id}.json").parse::<ProjectPath>().ok();
+        let Some(entry) = record.and_then(|record| base.get(&record)) else {
+            return Ok(false);
+        };
+        let result: Option<Artifact> = serde_json::from_slice(&self.store.read(entry)?).ok();
+        Ok(result.is_some_and(|result| result.latest.version.to_string() == version))
+    }
+
+    /// Says why a new result cannot be taken when one of its files was left out. The
+    /// core only sees that it is not there.
+    fn may_have_its_files(wishes: &[Wish], left_out: &[LeftOut]) -> Result<(), CrewError> {
+        let results = wishes
+            .iter()
+            .filter_map(|wish| match wish.record.as_deref() {
+                Some(ProjectRecord::Artifact(result)) => Some(result),
+                _ => None,
+            });
+        for (result, file) in results.flat_map(|r| r.latest.files.iter().map(move |f| (r, f))) {
+            let kept = contents_of(&file.sha256);
+            let left = left_out
+                .iter()
+                .find(|l| kept.as_ref().is_some_and(|kept| l.path == kept.as_str()));
+            if let Some(left) = left {
+                return Err(CrewError::NotNow(format!(
+                    "openform does not take {} of the result \u{201C}{}\u{201D}. {}",
+                    file.path,
+                    result.name,
+                    left.why.in_words()
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// Keeps what an attempt has done so far, whatever it is worth.
@@ -664,7 +740,9 @@ impl Crew {
             let wishes = wishes(&was, &new.records()?);
             row.decided
                 .retain(|target| !wishes.iter().any(|w| w.target == *target));
-            old.change(edits(&wishes, &was), agent(&row.attempt.agent_id))?;
+            Self::may_have_its_files(&wishes, &left_out)?;
+            let author = agent(&row.attempt.agent_id);
+            old.change(edits(&wishes, &was), author, now, (&tree, &self.store))?;
             let tree = old.into_tree(&tree, &self.store)?;
             row.work = Some(self.store.put_json(&tree)?);
             row.vetted.clone_from(&row.work);
@@ -914,17 +992,20 @@ impl Crew {
         let (users, own): (Vec<_>, Vec<_>) = merged
             .wishes
             .into_iter()
-            .chain(merged.decided)
+            .chain(merged.decided.into_iter().map(|w| comes_next(w, today)))
             .partition(|w| row.decided.contains(&w.target));
         let mut batches = Vec::new();
+        // Looking at the work again must not make it other work.
+        let made_at = row.attempt.ended_at.unwrap_or(row.attempt.started_at);
+        let held = (&merged.files, &self.store);
         let first = edits(&own, today);
         if !first.is_empty() {
-            batches.push(trial.change(first, agent(&row.attempt.agent_id))?);
+            batches.push(trial.change(first, agent(&row.attempt.agent_id), made_at, held)?);
         }
         let then = trial.records()?;
         let second = edits(&users, &then);
         if !second.is_empty() {
-            batches.push(trial.change(second, ChangedBy::User)?);
+            batches.push(trial.change(second, ChangedBy::User, made_at, held)?);
         }
         let tree = trial.into_tree(&merged.files, &self.store)?;
         Ok((batches, tree))
@@ -934,7 +1015,7 @@ impl Crew {
     ///
     /// Whatever is in the way has to be known before the first file is placed.
     fn check_places(&self, today: &Tree, work: &Tree) -> Result<(), CrewError> {
-        for path in work.keys() {
+        for (path, entry) in work {
             if today.contains_key(path) || is_record_file(path.as_str()) {
                 continue;
             }
@@ -950,6 +1031,13 @@ impl Crew {
             // is a conflict like any other.
             let name = path.folded();
             if today.keys().any(|p| p.folded() == name) {
+                continue;
+            }
+            // openform's copy of a file of a result is named after what is in it, so an
+            // agent can make the same one without having seen it.
+            if copies::is_copy(path.as_str()).is_some()
+                && matches!(self.there(path)?, There::File(found) if found == *entry)
+            {
                 continue;
             }
             let at = disk::locate(&self.root, path.as_str());
@@ -1722,6 +1810,40 @@ impl Crew {
         }
     }
 
+    /// Which of these contents an older version of some result names. One that cannot be
+    /// read may name them all.
+    fn in_older_versions(&self, paths: Vec<ProjectPath>) -> Result<Vec<ProjectPath>, CrewError> {
+        let sha256 = |path: &ProjectPath| {
+            let name = path.as_str().strip_prefix("artifacts/files/")?;
+            Some(name.to_owned())
+        };
+        let mut open = paths;
+        open.retain(|path| sha256(path).is_some());
+        let mut found: Vec<ProjectPath> = Vec::new();
+        let mut folders = vec![disk::locate(&self.root, "artifacts/older")];
+        while let Some(folder) = folders.pop().filter(|_| !open.is_empty()) {
+            let entries = match fs::read_dir(&folder) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                entries => entries.at(&folder)?,
+            };
+            for entry in entries {
+                let entry = entry.at(&folder)?;
+                if entry.file_type().at(&folder)?.is_dir() {
+                    folders.push(entry.path());
+                    continue;
+                }
+                let text = fs::read_to_string(entry.path());
+                let (named, rest) = open.into_iter().partition(|path| {
+                    let sha256 = sha256(path).unwrap_or_default();
+                    text.as_ref().map_or(true, |text| text.contains(&sha256))
+                });
+                found.extend(named);
+                open = rest;
+            }
+        }
+        Ok(found)
+    }
+
     /// Lets go of a plan, and writes down what of it is in the project already. Hold
     /// the files.
     fn look_back(&self, project: &mut ProjectStore, row: &mut AttemptRow) -> Result<(), CrewError> {
@@ -1864,20 +1986,24 @@ impl Crew {
             self.note(read.notices);
             let mut edits = Vec::new();
             for old in placed.records {
-                let now = read
+                let found = read
                     .records
                     .iter()
                     .find(|r| r.record.reference() == old.target);
-                if now.map(|n| &n.record) == old.before.as_deref() {
+                if found.map(|n| &n.record) == old.before.as_deref() {
                     continue;
                 }
-                let now = now.map(|n| n.revision.clone());
+                let now = found.map(|n| n.revision.clone());
                 if now != old.after {
                     stays.push(record_name(&old.target));
                     continue;
                 }
+                let is_there = found.map(|n| &n.record);
                 match (old.before, now) {
-                    (Some(record), based_on) => edits.push(Edit::Write { record, based_on }),
+                    (Some(record), based_on) => {
+                        let record = Box::new(as_it_was(*record, is_there));
+                        edits.push(Edit::Write { record, based_on });
+                    }
                     (None, Some(based_on)) => edits.push(Edit::Remove {
                         target: old.target,
                         based_on,
@@ -1898,9 +2024,16 @@ impl Crew {
                     self.say(page, about, body, now)
                 })?;
             }
+            // A result that is still there needs the contents of all its versions.
+            let results = &project.project().artifacts;
+            let files = results.iter().flat_map(|a| &a.latest.files);
+            let mut used: BTreeSet<_> = files.filter_map(|f| contents_of(&f.sha256)).collect();
+            let contents = placed.files.iter().map(|f| f.path.clone());
+            used.extend(self.in_older_versions(contents.collect())?);
             let steps: Vec<FileStep> = placed
                 .files
                 .into_iter()
+                .filter(|f| !used.contains(&f.path))
                 .map(|f| FileStep {
                     path: f.path,
                     before: f.after,
@@ -1944,7 +2077,8 @@ impl Crew {
             return Ok(false);
         }
         disk::step();
-        match project.change(&batch.edits, &batch.by) {
+        let made_at = batch.made_at.unwrap_or_else(jiff::Timestamp::now);
+        match project.change_at(&batch.edits, &batch.by, made_at) {
             Ok(done) => {
                 self.note(done.notices);
                 outside.extend(done.outside);

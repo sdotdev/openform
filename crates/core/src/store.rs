@@ -448,7 +448,9 @@ impl ProjectStore {
         self.change_at(edits, by, jiff::Timestamp::now())
     }
 
-    fn change_at(
+    /// The same, for work that was done at another time. New versions of results say
+    /// that they were made at `now`.
+    pub fn change_at(
         &mut self,
         edits: &[Edit],
         by: &ChangedBy,
@@ -507,6 +509,7 @@ impl ProjectStore {
         let mut new = self.project.clone();
         let mut results = Vec::new();
         let mut filing = Vec::new();
+        let mut keeps = false;
         for edit in edits {
             let before = self.records.get(&edit.target()).map(|now| &now.record);
             if !sets_goals {
@@ -521,6 +524,7 @@ impl ProjectStore {
                         };
                         let added = self.add_versions(result, before, by, now)?;
                         self.has_files(&added)?;
+                        keeps |= added.new > 0;
                         filing.push(added.clone());
                         let result = added.result;
                         results.push(result.id.clone());
@@ -545,6 +549,10 @@ impl ProjectStore {
             new.check()?;
         }
         self.may_copy_out(&new, &results)?;
+        if keeps {
+            // Whoever put the contents there may not know of it.
+            self.keep_as_they_are()?;
+        }
         self.note_copies(&new, &results)?;
         self.filing.clear();
         for added in &filing {
