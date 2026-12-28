@@ -30,6 +30,15 @@ const MOST_CODE = 1_000_000;
 /** The longest text of an answer that is ever taken apart. One of nothing but brackets would take gigabytes. */
 export const MOST_ABOUT = 200_000;
 
+/**
+ * How long after a box was taken away the next one starts, in seconds. A worker that is in the middle of a script ends
+ * a little later than it is told to. On a Mac, WebKit kept 1.3 GB for good when a new box started meanwhile.
+ */
+const SETTLE_S = 1;
+/** The last box that was taken away, of any kind, is gone. */
+let gone: Promise<unknown> = Promise.resolve();
+const after = (seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000));
+
 interface Open {
   frame: HTMLIFrameElement;
   send(message: ToBox, move?: Transferable[]): void;
@@ -124,9 +133,9 @@ export class Box {
     return new Promise<string>((done, failed) => {
       this.#turn = { id, done, failed };
       const { load_s } = this.#options;
-      const late = (after: number, text: string) => {
+      const late = (in_s: number, text: string) => {
         clearTimeout(this.#timer);
-        this.#timer = setTimeout(() => this.#end(new ScriptProblem("too_slow", text)), after * 1000);
+        this.#timer = setTimeout(() => this.#end(new ScriptProblem("too_slow", text)), in_s * 1000);
       };
       late(load_s, `Python did not start within ${load_s} seconds. Try again.`);
       this.#open ??= this.#start();
@@ -154,7 +163,7 @@ export class Box {
     const { port1: port, port2 } = new MessageChannel();
     let deafen = () => {};
     const ready = (async () => {
-      const { frame: address, kind, worker, files } = await this.#load();
+      const [{ frame: address, kind, worker, files }] = await Promise.all([this.#load(), gone]);
       // It may have been stopped meanwhile. A frame that nobody knows would hold its memory for good.
       if (this.#open?.frame !== frame) throw new Error("it was stopped");
       const loaded = new Promise<void>((done) => {
@@ -189,10 +198,11 @@ export class Box {
         deafen();
         port.postMessage({ end: true } satisfies ToBox);
         // The frame needs a moment to hear it.
-        setTimeout(() => {
+        const removed = after(0.1).then(() => {
           port.close();
           frame.remove();
-        }, 100);
+        });
+        gone = Promise.all([gone, removed.then(() => after(SETTLE_S))]);
       },
     };
   }

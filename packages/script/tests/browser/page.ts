@@ -76,6 +76,27 @@ Object.assign(window, {
       .run({ code: "" }, 20)
       .then(({ shapes }) => `${shapes.length} shapes`, said("")),
   running: () => box.running,
+  /** How long no box is there between one that is stopped and the next one, which is of another kind. */
+  async betweenTwo() {
+    const honest = `onmessage = ({ data }) => postMessage(data.files ? { say: "ready" } : { say: "done", id: data.id, answer: "{}" })`;
+    const [one, two] = [taken("onmessage = ({ data }) => data.files && postMessage({ say: 'ready' })"), taken(honest)];
+    const frames = () => document.querySelectorAll("iframe").length;
+    const until = async (n: number) => {
+      const end = performance.now() + 10_000;
+      while (frames() !== n && performance.now() < end) await new Promise((done) => setTimeout(done, 5));
+      return performance.now();
+    };
+    await until(0);
+    const first = one.run({ code: "" }).catch(() => {});
+    await until(1);
+    one.end();
+    const second = two.run({ code: "" }).catch(() => {});
+    const left = await until(0);
+    const came = await until(1);
+    two.end();
+    await Promise.all([first, second]);
+    return came - left;
+  },
   /** How many frames are left when a script is stopped while its files are still on the way. */
   async stoppedEarly() {
     const files = await load("shapes");

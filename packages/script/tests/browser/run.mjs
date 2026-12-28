@@ -166,6 +166,8 @@ try {
         assert.ok(still < 1000, `${text}: the page stood still for ${still} ms.`);
       }
       assert.deepEqual(await tab.evaluate(() => window.waiting()), ["The script was stopped.", false, 0]);
+      const between = await tab.evaluate(() => window.betweenTwo());
+      assert.ok(between >= 900 && between < 5000, `The next box came ${between} ms after the last one was taken away.`);
       await wait(1);
       assert.deepEqual(
         asked.filter((address) => address.startsWith("/out")),
