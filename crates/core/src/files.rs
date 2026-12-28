@@ -18,6 +18,13 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     flush(&file, path)
 }
 
+/// Reads a file that another program may take away at any moment.
+pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+    fault::before("read", path);
+    // While a file goes, Windows says for a moment that it may not be opened.
+    patiently(|| fs::read(path))
+}
+
 /// Adds to a file, which counts up to `size` until now, and waits until it is on the
 /// disk. What an earlier one left behind that, when it was cut short, goes.
 pub fn append(path: &Path, size: u64, bytes: &[u8]) -> io::Result<()> {
@@ -192,6 +199,8 @@ mod fault {
         Ok(())
     }
     #[inline(always)]
+    pub fn before(_: &str, _: &Path) {}
+    #[inline(always)]
     pub fn flushed(_: &Path) {}
     #[inline(always)]
     pub fn renamed(_: &Path, _: &Path) {}
@@ -259,7 +268,8 @@ pub mod fault {
         WATCH.with(|w| std::mem::take(&mut *w.borrow_mut()))
     }
 
-    pub fn step(what: &str, path: &Path) -> io::Result<()> {
+    /// Lets another program act here. It is no change to the disk, so nothing stops at it.
+    pub fn before(what: &str, path: &Path) {
         let act = MEANWHILE.with(|m| {
             let mut all = m.borrow_mut();
             let found = all.iter().position(|m| m.0 == what && path.ends_with(m.1));
@@ -268,6 +278,10 @@ pub mod fault {
         if let Some(act) = act {
             act();
         }
+    }
+
+    pub fn step(what: &str, path: &Path) -> io::Result<()> {
+        before(what, path);
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
             w.count += 1;

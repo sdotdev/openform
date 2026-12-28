@@ -780,6 +780,34 @@ fn what_the_old_store_knows_is_enough_to_judge() {
     assert!(store.untold().iter().any(is_it));
 }
 
+/// It goes after the folder was listed and before it is read or moved.
+#[test]
+fn a_copy_that_goes_while_it_is_looked_at_is_a_missing_one() {
+    for (is_damaged, step) in [(false, "read"), (true, "replace")] {
+        let (dir, mut old) = begun();
+        save_brief(&mut old, "Mine").unwrap();
+        fs::write(dir.path().join("brief.md"), "Easier").unwrap();
+        let log = log(dir.path());
+        let at = if is_damaged {
+            fs::write(&log, "nonsense\n").unwrap();
+            log.with_extension("damaged")
+        } else {
+            log.clone()
+        };
+        old.let_go();
+        let at = at.file_name().unwrap().to_str().unwrap().to_owned();
+        fault::meanwhile(step, at.leak(), move || fs::remove_file(log).unwrap());
+        let mut store = opened(dir.path()).unwrap();
+        // Of a damaged one the user is told, and a new one is made at once.
+        assert_eq!(store.is_watched(), is_damaged);
+        if !is_damaged {
+            store.judge_from(&old).unwrap();
+            assert_eq!(store.project().brief, "Mine");
+            assert_eq!(aside(&store).len(), 1);
+        }
+    }
+}
+
 #[test]
 fn a_goal_that_others_need_is_put_back() {
     for is_open in [true, false] {
