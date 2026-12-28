@@ -59,6 +59,8 @@ export interface Core {
   empty?: boolean;
   /** What the core answers to a build of the firmware. */
   build?: FirmwareBuild;
+  /** The first build finds no compiler. */
+  noCompiler?: boolean;
   /** Which way is up in the project. */
   up?: [number, number, number];
   /** The computer does not say where projects go. */
@@ -127,7 +129,21 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra, unplaced, noPlace, build }) => {
+    ({
+      opened,
+      events,
+      live,
+      stops,
+      diskFull,
+      buying,
+      usual,
+      notOpened,
+      extra,
+      unplaced,
+      noPlace,
+      build,
+      noCompiler,
+    }) => {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -236,6 +252,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
         switch (request.command) {
           case "build_firmware":
+            if (noCompiler) {
+              noCompiler = false;
+              return failed({ code: "not_found", message: "The compiler is not here.", next_step: "Download it." });
+            }
             return done({ answer: "built", value: build });
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
@@ -574,6 +594,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       notOpened: core.notOpened,
       unplaced: core.unplaced === true,
       build: core.build,
+      noCompiler: core.noCompiler,
       noPlace: core.noPlace === true,
     },
   );

@@ -317,6 +317,28 @@ test("a sketch that does not build says where, and nothing is saved", async ({ p
   expect(problems).toEqual([]);
 });
 
+test("a build that waits for the compiler goes on by itself, and says how to run it", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.assign(window, {
+      openformEngines: { list: [{ id: "arduino-uno", state: "absent" }], cacheBytes: 0, done: [] },
+    }),
+  );
+  const saved = { result: { artifact_id: "firmware", version: 2 } };
+  const problems = await open(page, undefined, {
+    noCompiler: true,
+    build: { mistakes: [], saved, flash_bytes: 924, ram_bytes: 9 } as never,
+  });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Build firmware" }).click();
+  const said = page.getByRole("alert").filter({ hasText: "The compiler is not here." });
+  await expect(said).toContainText("openform builds as soon as it is there.");
+  await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
+  await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run above|still missing/);
+  await expect(said).toHaveCount(0);
+  await accessible(page);
+  expect(problems).toEqual([]);
+});
+
 test("in the smallest window there is a way down to the run", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await open(page, { shapes: true });

@@ -9,7 +9,13 @@
 - **The libraries are those that come with it:** Servo, Wire, SPI, EEPROM and SoftwareSerial.
 - **`build_firmware` builds and saves.** A good build is the next version of the result `firmware`, with the sketch's files as its sources, so it shows as out of date when one changes. A bad build saves nothing and lists each mistake.
 - **One record for one build.** The gate records the press once and allows only programs inside the engine's folder (`Gate::engine_by_hand`). The yes to the download said that they are run later.
-- **A build copies no other file of the computer into the project.** A sketch that includes a file outside its own folder and the compiler's, or whose assembler text could copy a file (`.incbin` and what can spell it), is not built. Agents write sketches, and can read what is built.
+- **A build copies no other file of the computer into the project, and shows none.** Agents write sketches, and can read what is built.
+  - Each file of the sketch is compiled to assembler text, that text is checked (`.incbin` and what can spell it, in any case), and exactly that text is assembled. So the sketch gets no link-time optimisation, and hand-written code for it is refused. The compiler's own files keep it.
+  - Every file that the sketch includes is in its folder or the compiler's, and a list of them that is cut off refuses the build.
+  - The compiler's own files cannot include from the sketch's folder.
+  - A mistake is the compiler's words only, never a line of a file.
+- **The word list is not a sandbox.** Running the compiler where it can read only its own folder and the build folder would be stronger, and is not built. `__has_include` can still tell a sketch whether a file exists, though not what it holds.
+- **No agent can start a build yet.** `engine_by_hand` records the user's own press, so an agent's build needs its own way through the gate, and its mistakes marked as the project's text.
 
 ## Limits
 

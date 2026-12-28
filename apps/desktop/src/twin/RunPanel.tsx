@@ -169,7 +169,7 @@ export function Run() {
       <Yourself twin={store} project={project} state={state} />
       <Applied twin={store} project={project} frame={frame} finished={finished} />
       <SavedRun twin={store} simulation={simulation} />
-      <Firmware />
+      <Firmware simulation={simulation} />
       <section aria-labelledby="problems">
         <h2 ref={heading} id="problems" tabIndex={-1} className="font-medium">
           Problems
