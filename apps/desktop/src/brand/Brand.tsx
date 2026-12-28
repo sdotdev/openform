@@ -88,7 +88,7 @@ const Drawing = ({ svg, alt, className }: { svg: string; alt: string; className:
 );
 
 const Card = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
-  <section aria-label={title} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+  <section aria-label={title} className="pixel-card flex flex-col gap-3 rounded-2xl border bg-card p-4">
     <div className="flex items-baseline justify-between gap-2">
       <h3 className="font-medium">{title}</h3>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}

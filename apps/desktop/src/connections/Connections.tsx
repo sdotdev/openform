@@ -326,7 +326,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
       )}
       {!list && !problem && <p role="status">Looking…</p>}
       {list && store && (
-        <ul aria-label="Connections" className="divide-y divide-border rounded-2xl bg-card px-5">
+        <ul aria-label="Connections" className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">
           {list.map((c) => (
             <Card key={c.provider} of={c} store={store} />
           ))}

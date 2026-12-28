@@ -258,6 +258,79 @@ button[data-slot="button"].bg-primary::after,
   mask-image: linear-gradient(black, transparent);
 }
 
+/* The same dots on a card, quiet: they gather in one corner behind its words. */
+.pixel-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.pixel-card::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(14rem, 60%);
+  height: min(7rem, 100%);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    repeating-conic-gradient(color-mix(in oklab, var(--primary) 55%, transparent) 0 25%, transparent 0 50%) 0 0 / 4px
+    4px;
+  mask-image: radial-gradient(100% 100% at 100% 100%, black, transparent 75%);
+}
+
+/* The Send key of the first message: dots slide in once there is something to send, and a band of them runs across. */
+.pixel-key {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.pixel-key::after,
+.aui-composer-root:has(textarea:not(:placeholder-shown)) .aui-composer-send::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-conic-gradient(var(--primary) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+  mask-image:
+    linear-gradient(105deg, transparent 35%, black 50%, transparent 65%),
+    linear-gradient(105deg, transparent 45%, black);
+  mask-size:
+    250% 100%,
+    100% 100%;
+  transition:
+    opacity 300ms,
+    translate 450ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pixel-key:not([data-on])::after {
+  opacity: 0;
+  translate: -40% 0;
+}
+.pixel-key[data-on]::after,
+.aui-composer-root:has(textarea:not(:placeholder-shown)) .aui-composer-send::after {
+  animation: pixel-sweep 1.4s steps(14) 2;
+}
+@keyframes pixel-sweep {
+  from {
+    mask-position:
+      100% 0,
+      0 0;
+  }
+  to {
+    mask-position:
+      -67% 0,
+      0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pixel-key::after,
+  .aui-composer-send::after {
+    animation: none !important;
+    transition: none;
+  }
+}
+
 .pixel-loader {
   display: inline-grid;
   flex: none;

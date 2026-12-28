@@ -240,7 +240,7 @@ const Title = ({ children, note }: { children: ReactNode; note?: string }) => (
 );
 
 const Rows = ({ children }: { children: ReactNode }) => (
-  <div className="divide-y divide-border rounded-2xl bg-card px-5">{children}</div>
+  <div className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">{children}</div>
 );
 
 function Row({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {

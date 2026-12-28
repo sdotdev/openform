@@ -104,7 +104,7 @@ function Graph({ limit, ink }: { limit: Limit; ink: string }) {
   const shown = at === undefined ? limit.past - 1 : at;
   const day = limit.days[Math.floor((shown / limit.left.length) * limit.days.length)];
   return (
-    <section aria-label={limit.name} className="grid gap-2 rounded-2xl bg-card p-4">
+    <section aria-label={limit.name} className="pixel-card grid gap-2 rounded-2xl bg-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 className="font-medium">{limit.name}</h3>
         <p className="text-muted-foreground text-xs">{limit.resets}</p>

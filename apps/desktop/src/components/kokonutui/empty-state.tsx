@@ -54,7 +54,7 @@ export default function EmptyState({
       <div
         {...props}
         className={cn(
-          "flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground",
+          "pixel-card flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground",
           className,
         )}
       >

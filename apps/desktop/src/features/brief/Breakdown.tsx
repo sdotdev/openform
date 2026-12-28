@@ -9,7 +9,7 @@ const TONE = { none: "text-muted-foreground", listed: "text-status-warn", modell
 export function Breakdown({ areas }: { areas: Area[] }) {
   const { project } = useProject().opened;
   return (
-    <ul className="rounded-2xl bg-card p-2">
+    <ul className="pixel-card rounded-2xl bg-card p-2">
       {areas.map((area) => {
         const { stage, missing } = stageOf(area, project);
         return (

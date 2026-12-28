@@ -15,6 +15,7 @@
 // - no grey outline round the box; with the keyboard in it, one thin edge
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
+// - the Send key takes openform's dots once there is something to send (`pixel-key`)
 
 /**
  * @author: @kokonutui
@@ -779,7 +780,7 @@ function SendKey({
       aria-keyshortcuts={face === "stop" ? undefined : "Enter"}
       aria-label={face === "stop" ? "Stop" : "Send message"}
       className={cn(
-        "relative h-8 shrink-0 rounded-full pr-1 pl-3 font-medium text-xs outline-hidden [@media(pointer:coarse)]:px-3.5",
+        "pixel-key relative h-8 shrink-0 rounded-full pr-1 pl-3 font-medium text-xs outline-hidden [@media(pointer:coarse)]:px-3.5",
   "focus-visible:ring-2 focus-visible:ring-ring/50",
         "transition-[background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
         enabled
@@ -789,6 +790,7 @@ function SendKey({
           pressed &&
   "bg-foreground hover:bg-foreground/90 "
       )}
+      data-on={enabled && face === "send" ? "" : undefined}
       disabled={!enabled}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}

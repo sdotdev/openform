@@ -26,7 +26,7 @@ export function Running() {
   if (!found) return null;
   const { totals, unpriced } = found.tally;
   return (
-    <section aria-label="Cost so far" className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-3">
+    <section aria-label="Cost so far" className="pixel-card flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-3">
       <Sprite name="coin" className="size-6 shrink-0 text-primary-ink" />
       <p className="min-w-0 flex-1">
         {totals.length === 0 ? (
