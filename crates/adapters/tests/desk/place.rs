@@ -134,8 +134,13 @@ impl Place {
     /// A computer whose user lets their agent do everything, in the program's own
     /// settings and in the project's. openform has to ask all the same.
     pub fn new(provider: Provider) -> Self {
+        Self::in_folder(provider, "work")
+    }
+
+    /// The same, with a folder of this name for the agent.
+    pub fn in_folder(provider: Provider, folder: &'static str) -> Self {
         let this = Self {
-            desk: Desk::new(),
+            desk: Desk::in_folder(folder),
             model: Model::start(),
             provider,
             codex: "@openai/codex",

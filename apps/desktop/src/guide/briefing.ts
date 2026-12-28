@@ -81,7 +81,7 @@ Rules for a design:
 - shape: only for what is made, not bought. It is JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]); then sketchOnPlane, extrude, cut, fuse, fillet, translate, translateZ. Nothing else is there: no imports.
 - at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape.
 - Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
-- openform cannot try every board in its simulation. It can for an Arduino Uno with simple parts. For anything else, such as a USB keyboard board, say that it cannot be tried in openform yet.
+- openform cannot try every board in its simulation. It can for an Arduino Uno and for an ESP32-S3 with simple parts, and for an ESP32-S3 it also shows what the board would type on a computer as a USB keyboard. For any other board, say that it cannot be tried in openform yet.
 
 Keep the words around a block to a few short sentences, and end with the one thing the user should do next.`;
 

@@ -1,10 +1,12 @@
+import type { UsbComputer } from "./usb.ts";
+
 /** What a pin of a chip does to its wire. A pull-up is a weak pull to the chip's own supply. */
-export type Drive = "high" | "low" | "off" | "pulled_up";
+export type Drive = "high" | "low" | "off" | "pulled_up" | "pulled_down";
 
 /** Answers a chip that talks on an I2C bus. Bytes, because the chip models work in bytes too. */
 export interface I2cBus {
-  /** True when a device answers to the address. */
-  connect(address: number, write: boolean): boolean;
+  /** The chip calls an address on the wires at these two of its pins. True when a device answers. */
+  connect(address: number, write: boolean, wires: { data: string; clock: string }): boolean;
   write(byte: number): boolean;
   read(): number;
   stop(): void;
@@ -19,8 +21,15 @@ export interface Chip {
   /** The pins that firmware can set or read. */
   readonly pins: readonly string[];
   /** What the chip's own datasheet says about its inputs. */
-  readonly levels: { lowBelow: number; highAbove: number; mostVolts: number; pullUpOhms: number; supply: number };
-  readonly i2c: { data: string; clock: string };
+  readonly levels: {
+    lowBelow: number;
+    highAbove: number;
+    mostVolts: number;
+    pullUpOhms: number;
+    /** Absent when the chip has none. */
+    pullDownOhms?: number;
+    supply: number;
+  };
   readonly seconds: number;
   runTo(seconds: number): void;
   drive(pin: string): Drive;
@@ -33,6 +42,10 @@ export interface Chip {
   bus: I2cBus | undefined;
   onSerial: (byte: number) => void;
   sendSerial(text: string): void;
+  /** The computer at the other end of the USB cable, for a chip that is a USB device by itself. */
+  readonly usb?: UsbComputer;
+  /** What this chip does and its simulation does not, in plain words. It can grow during a run. */
+  leavesOut(): readonly string[];
   /** Called every simulated millisecond, for work that must not depend on how a run is cut into pieces. */
   tick(): void;
 }

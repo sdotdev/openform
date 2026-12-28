@@ -51,6 +51,17 @@ pub fn name(text: &str) -> String {
     format!("{}{:x}", cut(text, NAME / 4), hash.finish())
 }
 
+/// A text that the user did not type. One that begins with `/` can be a command of the
+/// program itself, which changes the user's settings without asking.
+pub fn no_command(text: &str) -> String {
+    let begins = text.trim_start();
+    if !begins.starts_with('/') {
+        return text.into();
+    }
+    let before = &text[..text.len() - begins.len()];
+    format!("{before}\u{200b}{begins}")
+}
+
 /// A prompt as it is recorded. It is always sent whole.
 pub fn prompt(text: &str) -> String {
     if size(&text) > DETAILS_BYTES {

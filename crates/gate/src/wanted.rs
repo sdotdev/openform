@@ -175,6 +175,16 @@ impl Wanted {
         Self::new(title, what)
     }
 
+    /// To serve a project's pages with its own development server. That runs the
+    /// project's code, so the question says what that means.
+    pub fn preview(title: &str, program: &Program) -> Self {
+        Self::run(title, program).only_once().with_these_contents().on_terms(vec![
+            "It runs the project's own config and plugins, which can do anything that you can do on this computer. openform has no sandbox for them.".into(),
+            "While it runs, files that they read are run again as they change, so an agent that may only edit files can get code run with your rights.".into(),
+            "The page can use the network, and other programs on this computer can open it. A plugin of the project's can open it to your whole network on its own.".into(),
+        ])
+    }
+
     /// To write anywhere inside these folders. They must exist already.
     pub fn write(title: &str, folders: &[&Path]) -> Self {
         let open = || {
@@ -501,7 +511,7 @@ fn visible(name: &str) -> Result<String, String> {
 }
 
 /// Writes out what cannot be seen, so that no text can hide a part of itself.
-pub(crate) fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if hidden(c) {

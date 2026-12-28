@@ -30,6 +30,11 @@ pub struct ConnectionSetup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "string")]
     pub key_since: Option<jiff::Timestamp>,
+    /// The engines that openform can download that this program needs and that are missing. Show
+    /// each with all of its facts beside the button, because the press is the user's yes.
+    /// Empty when nothing is missing, or when only the maker's own installer helps.
+    #[serde(default)]
+    pub gets: Vec<String>,
     pub choice: ConnectionChoice,
     pub facts: ConnectionFacts,
 }
