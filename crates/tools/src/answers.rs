@@ -112,7 +112,7 @@ fn shown() -> Value {
         "turn_degrees": whole(-360, 360, "Turns the model. Positive goes right."),
         "tip_degrees": whole(-90, 90, "Looks from higher, or with a negative number from lower."),
         "zoom": whole(-10, 10, "Steps closer, or with a negative number farther."),
-        "explode": whole(0, 100, "How far the pieces are moved apart. 0 puts them together."),
+        "explode": whole(0, 100, "How far the pieces are moved apart. 0 puts them together. Does nothing once the simulated run has started."),
         "cut": {
             "type": "object",
             "description": "Cuts the model open. Not together with explode.",

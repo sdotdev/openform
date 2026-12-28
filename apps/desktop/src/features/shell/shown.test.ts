@@ -7,7 +7,12 @@ afterEach(() => void vi.useRealTimers());
 
 function made() {
   const went: string[] = [];
-  return { went, shown: new Shown({ go: (view) => void went.push(view) }) };
+  const go = (view: string) => {
+    const changed = went.at(-1) !== view;
+    went.push(view);
+    return changed;
+  };
+  return { went, shown: new Shown({ go }) };
 }
 const shows = (shown: Shown, view: "view3d" | "wiring") => shown.take(view, view).map((a) => a.show);
 
@@ -49,7 +54,7 @@ test("nothing is moved while the user is busy, and what waits ends after a while
   expect(went).toEqual([]);
   shown.showHeld();
   expect(went).toEqual(["buy"]);
-  expect(shown.guarded()).toBe(false);
+  expect(shown.takePress()).toBe(false);
   expect(stopsOf(shown.state().asked)).toEqual(["tab-build"]);
 
   vi.advanceTimersByTime(10_000);
@@ -61,7 +66,12 @@ test("nothing is moved while the user is busy, and what waits ends after a while
 
   shown.atWork = () => false;
   shown.ask({ view: "team" });
-  expect(shown.guarded()).toBe(true);
+  // One press after a change is not acted on, and never the one after it.
+  expect(shown.takePress()).toBe(true);
+  expect(shown.takePress()).toBe(false);
+  // A request that changes no view guards nothing.
+  shown.ask({ view: "team" });
+  expect(shown.takePress()).toBe(false);
   shown.ask({ explode: 255 });
-  expect(went).toEqual(["buy", "agents"]);
+  expect(went).toEqual(["buy", "agents", "agents"]);
 });

@@ -275,13 +275,7 @@ export function View3d() {
         apart: explode > 0 ? explode / 100 : now.apart,
       }));
     }
-    if (show.run === "play") store.playForAgent();
-    if (show.run === "pause" || show.run === "reset") {
-      // The user's own run is stopped or thrown away only with their yes.
-      if (!confirmed && store.usersRun()) shown.hold({ run: show.run });
-      else if (show.run === "pause") store.pause();
-      else store.reset();
-    }
+    if (show.run && !store.forAgent(show.run, confirmed)) shown.hold({ run: show.run });
     moveCamera(view, show, shown.interrupted());
   });
 

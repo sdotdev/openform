@@ -43,11 +43,11 @@ export function ProductViews({ views }: { views: Views }) {
       removeEventListener("pointercancel", up);
     };
   }, [views]);
-  const guard = (e: SyntheticEvent) => {
-    if (!views.shown.guarded()) return false;
+  /** The press under way is one that is not to be acted on. */
+  const lost = useRef(false);
+  const swallow = (e: SyntheticEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    return true;
   };
   return (
     <Tabs
@@ -60,11 +60,15 @@ export function ProductViews({ views }: { views: Views }) {
       ref={side}
       // While the user is busy here, the agent does not move the screen.
       onPointerDownCapture={(e) => {
-        if (guard(e)) return;
         down.current = true;
+        lost.current = views.shown.takePress();
         views.shown.touched();
+        if (lost.current) swallow(e);
       }}
-      onClickCapture={guard}
+      onClickCapture={(e) => {
+        if (lost.current) swallow(e);
+        lost.current = false;
+      }}
       onPointerMoveCapture={views.shown.moved}
       onKeyDownCapture={views.shown.touched}
       onWheelCapture={views.shown.touched}

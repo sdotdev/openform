@@ -32,12 +32,13 @@ export class Views {
   current = () => this.#current;
 
   go = (view: ViewId, byAgent = false) => {
-    if (view === this.#current) return;
+    if (view === this.#current) return false;
     // The user went elsewhere, by a tab, a key or the command menu.
     if (!byAgent) this.shown.touched();
     this.#current = view;
     keep(TAB, view);
     for (const changed of this.#listeners) changed();
+    return true;
   };
 
   /** Brings a view to the front, and moves the keyboard to it or to a part of it. */

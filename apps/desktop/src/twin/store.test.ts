@@ -184,27 +184,36 @@ it("pauses a run that nobody sees, even before its first running frame", async (
 
 it("lets the agent play where there is no run, and saves nothing of it", async () => {
   const twin = store();
-  twin.playForAgent();
+  expect(twin.forAgent("play", false)).toBe(true);
   await vi.advanceTimersByTimeAsync(0);
   latest().frame(3);
   expect(twin.getState().frame?.seconds).toBe(3);
   expect(twin.getState().ended).toBeUndefined();
-  expect(twin.usersRun()).toBe(false);
+  expect(twin.unsaved).toBe(true);
+  expect(twin.forAgent("reset", false)).toBe(true);
+  expect(twin.unsaved).toBe(false);
 });
 
-it("lets the agent only go on with a run of the user's, which stays theirs and is saved", async () => {
+it("calls off the agent's start at a reset, and keeps its mark for a frame on the way", async () => {
+  const twin = store();
+  twin.forAgent("play", false);
+  twin.forAgent("reset", false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(latest().told.map((t) => t.say)).not.toContain("run");
+  latest().frame(3);
+  expect(twin.getState().ended).toBeUndefined();
+});
+
+it("waits for the user's yes before the agent touches a run of theirs", async () => {
   const twin = store();
   await twin.start();
   latest().frame(1.5);
-  expect(twin.usersRun()).toBe(true);
-  twin.playForAgent();
+  const told = latest().told.length;
+  for (const run of ["play", "pause", "reset"] as const) expect(twin.forAgent(run, false)).toBe(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(latest().told).toHaveLength(told);
+  expect(twin.forAgent("play", true)).toBe(true);
   await vi.advanceTimersByTimeAsync(0);
   latest().frame(3);
   expect(twin.getState().ended).toBeDefined();
-  // Finished, it is left as it is.
-  const before = workers.length;
-  twin.playForAgent();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(workers).toHaveLength(before);
-  expect(twin.getState().frame?.seconds).toBe(3);
 });

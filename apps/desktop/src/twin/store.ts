@@ -69,8 +69,10 @@ export class TwinStore {
   /** The agent played this run, so its end is not saved as the user's result. */
   #unsaved = false;
   get unsaved() {
-    return this.#unsaved;
+    return this.#unsaved && (this.#state.frame?.seconds ?? 0) > 0;
   }
+  /** Counts Pause and Reset, which also call off a start that is still waiting. */
+  #stops = 0;
   /** Where the steps asked for so far will end. */
   #stepped = 0;
   /** Start was pressed, and nothing has run yet. */
@@ -218,7 +220,9 @@ export class TwinStore {
     this.#asked = true;
     this.#unsaved = unsaved;
     const generation = this.#generation;
+    const stops = this.#stops;
     const client = await this.#open();
+    if (stops !== this.#stops) return;
     if (!client) {
       // It failed. After a change to the records, another start is on its way.
       if (generation === this.#generation && !this.#state.opening) this.#asked = false;
@@ -235,22 +239,31 @@ export class TwinStore {
 
   pause() {
     this.#asked = false;
+    this.#stops += 1;
     this.#client?.pause();
   }
 
-  /** Goes no further than the end of the run. */
   /** Whether the run on screen is one that the user began. */
-  usersRun() {
+  #usersRun() {
     const moved = (this.#state.frame?.seconds ?? 0) > 0;
     return !this.#unsaved && (moved || this.#asked || this.#stepped > 0 || this.#state.pace?.running === true);
   }
 
-  /** A run of the user's is only gone on with, and stays theirs. A finished one is left alone. */
-  playForAgent() {
-    if (!this.usersRun()) void this.start({ unsaved: true });
-    else if (!this.#finished(this.#state.frame)) void this.start();
+  /**
+   * What the agent asks of the run. A run of the user's is touched only with
+   * their yes: `false` says that it is needed. A run that the agent begins is
+   * never saved, and one of the user's that goes on stays theirs.
+   */
+  forAgent(run: "play" | "pause" | "reset", yes: boolean): boolean {
+    const users = this.#usersRun();
+    if (users && !yes) return false;
+    if (run === "pause") this.pause();
+    else if (run === "reset") this.reset();
+    else void this.start({ unsaved: !users || this.#finished(this.#state.frame) });
+    return true;
   }
 
+  /** Goes no further than the end of the run. */
   async step(seconds: number) {
     this.#unsaved = false;
     if (this.#finished(this.#state.frame)) return;
@@ -265,10 +278,10 @@ export class TwinStore {
     client.step(by);
   }
 
+  /** Leaves the mark of who began the run: its last frame may still be on the way. */
   reset() {
     this.#asked = false;
-    // What comes next is the user's again, until the agent plays it.
-    this.#unsaved = false;
+    this.#stops += 1;
     this.#stepped = 0;
     this.#until = 0;
     // With no worker there is nothing to reset but what is on screen.

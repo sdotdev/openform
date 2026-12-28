@@ -73,7 +73,8 @@ export class Shown {
   /** Whether something on screen says that the user is at work: a dialog, a field, a held button. */
   atWork: () => boolean = () => false;
 
-  constructor(readonly views: { go: (view: ViewId, byAgent: true) => void }) {}
+  /** `go` says whether the view changed. */
+  constructor(readonly views: { go: (view: ViewId, byAgent: true) => boolean }) {}
 
   subscribe = (changed: () => void) => {
     this.#listeners.add(changed);
@@ -99,8 +100,15 @@ export class Shown {
     return () => this.#touches !== before;
   };
 
-  /** Whether a press now was meant for the view that the agent just took away. */
-  guarded = () => Date.now() - this.#switched < GUARD_MS;
+  /**
+   * Whether this press was meant for the view that the agent just took away. It
+   * is asked once for each press, and never says so twice for one change.
+   */
+  takePress = () => {
+    const meant = Date.now() - this.#switched < GUARD_MS;
+    this.#switched = Number.NEGATIVE_INFINITY;
+    return meant;
+  };
 
   ask = (show: Show) => {
     if (!inRange(show)) return;
@@ -131,9 +139,8 @@ export class Shown {
   #begin(show: Show, confirmed: boolean) {
     const view = viewOf(show);
     if (view) {
-      // A press by the user's own hand needs no guard.
-      if (!confirmed) this.#switched = Date.now();
-      this.views.go(view, true);
+      // A press by the user's own hand needs no guard, nor does a view that stays.
+      if (this.views.go(view, true) && !confirmed) this.#switched = Date.now();
     }
     const asked = { number: ++this.#number, show, at: Date.now(), confirmed };
     this.#open = [...this.#open, asked].slice(-KEPT);
