@@ -13,6 +13,7 @@ use tauri::WebviewWindow;
 /// How often each was refused since openform started. The smoke test reads them.
 pub static NEW_WINDOWS: AtomicU64 = AtomicU64::new(0);
 pub static DOWNLOADS: AtomicU64 = AtomicU64::new(0);
+#[cfg(target_os = "linux")]
 pub static PRINTS: AtomicU64 = AtomicU64::new(0);
 /// openform's own files, asked for by the preview's window (Windows only).
 pub static OWN_FILES: AtomicU64 = AtomicU64::new(0);
