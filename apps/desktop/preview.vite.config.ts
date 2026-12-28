@@ -4,6 +4,8 @@
 import { execSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { defineConfig, mergeConfig, type Plugin } from "vite";
+import { sampleEvents } from "../../packages/crew/demo/sample-events";
+import { recordedChat } from "./preview.chat";
 import { deskArm } from "./tests/e2e/desk-arm";
 import { fakeCore } from "./tests/e2e/fake-core";
 import app from "./vite.config";
@@ -34,7 +36,8 @@ async function standInCore(): Promise<string> {
   await fakeCore(page, {
     example: true,
     extra: deskArm(),
-    events: "all",
+    // Without their sessions, so that the story fills Team and leaves the chat to the recorded one.
+    events: sampleEvents.map(({ session_id, turn_id, ...event }) => event) as Partial<(typeof sampleEvents)[number]>[],
     // The samples' own name has letters that test the text handling.
     change: (project) => ({ ...project, manifest: { ...project.manifest, name: "Desk arm" } }),
   });
@@ -45,6 +48,7 @@ async function standInCore(): Promise<string> {
     `try { localStorage.setItem("openform.recent", ${JSON.stringify(recent)}) } catch {}`,
     script,
     `(${label})(${JSON.stringify(text)})`,
+    `(${recordedChat})(${sampleEvents.length})`,
   ]
     .join(";\n")
     .replaceAll("</", "<\\/");
