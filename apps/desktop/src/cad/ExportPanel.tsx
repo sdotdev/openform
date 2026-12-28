@@ -100,7 +100,7 @@ export function ExportPanel({ close }: { close: () => void }) {
               const since = state?.since[file.id];
               return (
                 <li key={file.id} className="py-1.5">
-                  <span className="break-all font-mono text-xs">{file.versions.at(-1)?.files[0]?.path}</span>{" "}
+                  <span className="break-all font-mono text-xs">{file.latest.files[0]?.path}</span>{" "}
                   <span className="text-muted-foreground">{file.name}</span>
                   {since && since.length > 0 && (
                     <p className="text-status-warn">

@@ -577,7 +577,7 @@ export class Cad {
       ...made.left_out,
     ];
     const old = exportOf(this.#project(), partId, format);
-    const path = old?.versions.at(-1)?.files[0]?.path ?? exportPath(this.#project(), name, format);
+    const path = old?.latest.files[0]?.path ?? exportPath(this.#project(), name, format);
     const without = left.length ? `, without ${left.length} ${left.length === 1 ? "piece" : "pieces"}` : "";
     this.#must(
       await this.session.saveResult({
@@ -602,7 +602,7 @@ export class Cad {
   #since(project: Project, artifact: Artifact, now: SourceRef[], late: Map<string, Cause[]>): string[] {
     const changed = [
       ...(late.get(artifact.id) ?? []).map((c) => (c.cause === "behind" ? c.first : c.source)),
-      ...addedTo(artifact.versions.at(-1)?.sources ?? [], now),
+      ...addedTo(artifact.latest.sources, now),
     ];
     return [...new Set(changed.map((source) => sourceName(project, source)))];
   }

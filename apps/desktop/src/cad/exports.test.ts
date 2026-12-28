@@ -9,22 +9,20 @@ const file = (id: string, path: string, about?: string, tool = "openform export"
   name: id,
   kind: "other",
   ...(about !== undefined && { about: { record: "part", id: about } }),
-  versions: [
-    {
-      version: 1,
-      made_at,
-      made_by: { who: "user" },
-      tool: { name: tool, version: "1" },
-      sources: [],
-      files: [{ path, bytes: 1, sha256: path }],
-    },
-  ],
+  latest: {
+    version: 1,
+    made_at,
+    made_by: { who: "user" },
+    tool: { name: tool, version: "1" },
+    sources: [],
+    files: [{ path, bytes: 1, sha256: path }],
+  },
 });
 const source: Artifact = {
   ...file("source", "cad/a.step", one, "none"),
   kind: "shape",
 };
-source.versions[0]?.files.push({ path: "cad/source.json", bytes: 1, sha256: "s" });
+source.latest.files.push({ path: "cad/source.json", bytes: 1, sha256: "s" });
 
 const project: Project = {
   ...example,
