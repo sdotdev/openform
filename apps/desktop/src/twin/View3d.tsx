@@ -1,7 +1,9 @@
+import type { Project } from "@openform/contracts";
 import { Button, Status, Vector } from "@openform/ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useMeshes } from "../cad/use-meshes";
+import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
 import { CrewContext } from "../crew";
 import { Cursors } from "./Cursors";
@@ -36,6 +38,10 @@ const MOVES = [
   ["Zoom in", "+", PlusIcon],
   ["Zoom out", "-", MinusIcon],
 ] as const;
+
+/** The pieces that a change moves, or gives another shape. */
+const changedPieces = (project: Project, { places, meshes }: NonNullable<FixState["preview"]>) =>
+  project.instances.filter((i) => places[i.id] || meshes[i.part_id]).map((i) => i.id);
 
 export function View3d() {
   const { store, state, project } = useTwin();
@@ -92,7 +98,7 @@ export function View3d() {
     };
     view.show(
       project.instances.flatMap((i) => {
-        const [solids, mesh] = [shapes[i.part_id], meshes[i.part_id]];
+        const [solids, mesh] = [shapes[i.part_id], preview?.meshes[i.part_id] ?? meshes[i.part_id]];
         return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, colour: colour(i.part_id) }] : [];
       }),
     );
@@ -137,8 +143,10 @@ export function View3d() {
   const run = state.frame !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
-    () => view?.light(new Set(preview ? Object.keys(preview.places) : [...(run ? chosen : []), ...(lit ? [lit] : [])])),
-    [view, chosen, run, lit, shapes, meshes, preview],
+    () =>
+      // A change that is only looked at is lit alone. Else the problem and the piece that were picked are, both.
+      view?.light(new Set(preview ? changedPieces(project, preview) : [...(run ? chosen : []), ...(lit ? [lit] : [])])),
+    [view, chosen, run, lit, shapes, meshes, preview, project],
   );
 
   const press = (key: string) => {

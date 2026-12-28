@@ -244,6 +244,20 @@ describe("behind messages", () => {
       "Trying in a run: Move Lid 44 mm in the +z direction.",
       expect.stringMatching(/^Trying in a run: Stop Shoulder at /),
     ]);
+    // Another size of the lid, by the geometry alone and then in a run.
+    const { project } = b.exampleSetup();
+    const part = project.parts.find((p) => p.id === "lid") ?? b.plain("lid");
+    const solids = b.box(100, 4, 70, [0, 140, 0]);
+    const closeness = { past_mm: 0, mesh_mm: 0 };
+    const resized = { part, solids, closeness, size: "Height", before: "20 mm", after: "140 mm" };
+    const pieces = ["arm", "lid"] as [string, string];
+    await worker.say({ say: "size", pieces, resized, in_a_run: false, answer: 6 });
+    expect(worker.sent.at(-1)).toEqual({ say: "fits", fit: { enough: true, inside: false }, answer: 6 });
+    await worker.say({ say: "size", pieces, resized, in_a_run: true, answer: 7 });
+    expect(worker.sent.at(-1)).toMatchObject({ say: "tried", fix: { kind: "resize_part", works: true }, answer: 7 });
+    // The two are the ones that were asked for, and not those of the question before.
+    await worker.say({ say: "size", pieces: ["arm", "base"], resized, in_a_run: false, answer: 8 });
+    expect(worker.sent.at(-1)).toMatchObject({ say: "fits", answer: 8 });
     // @ts-expect-error The question is broken on purpose.
     await worker.say({ say: "fix", today: "2026-12-27", answer: 5 });
     expect(worker.sent.at(-1)).toMatchObject({ say: "failed", answer: 5 });
@@ -334,6 +348,13 @@ it("the page's side settles every save, also when the worker dies", async () => 
   expect(tried).toEqual(["Moving it."]);
   worker.onmessage?.({ data: { say: "fixes", fixes: { fixes: [], none: "None." }, answer: 4 } });
   await expect(fixes).resolves.toEqual({ fixes: [], none: "None." });
+  const resized = { part: b.plain("a"), solids: [], size: "Height", before: "1 mm", after: "2 mm" };
+  const fits = client.lookAtSize(["a", "b"], resized);
+  worker.onmessage?.({ data: { say: "fits", fit: { enough: true, inside: false }, answer: 5 } });
+  await expect(fits).resolves.toEqual({ enough: true, inside: false });
+  const sized = client.trySize(["a", "b"], resized);
+  worker.onmessage?.({ data: { say: "failed", message: "Not that.", answer: 6 } });
+  await expect(sized).rejects.toThrow("Not that.");
   worker.onmessage?.({ data: { say: "saved", simulation, answer: 1 } });
   worker.onmessage?.({ data: { say: "failed", message: "No.", answer: 2 } });
   worker.onerror?.({ message: "out of memory" });
