@@ -1,0 +1,99 @@
+{
+  "id": "light",
+  "name": "Red light",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "Not weighed yet."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "pins": [
+    {
+      "id": "minus",
+      "label": "Short leg",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The datasheet does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "plus",
+      "label": "Long leg",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The datasheet does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "colour": {
+      "kind": "word",
+      "value": "red"
+    },
+    "forward_voltage": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 2.0,
+        "unit": "V",
+        "range": {
+          "low": 1.8,
+          "high": 2.2
+        },
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      }
+    },
+    "max_current": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      }
+    }
+  },
+  "twin_model": "light"
+}

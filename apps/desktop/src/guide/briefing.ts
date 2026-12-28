@@ -2,6 +2,8 @@
 // where it is and what openform can draw from its reply. The user can read all
 // of it in the chat (record 0034).
 
+import { listForAgents } from "@openform/library";
+
 const START = "<openform-guide>";
 const END = "</openform-guide>";
 
@@ -31,28 +33,28 @@ ${JSON.stringify(
     summary: "A desk button that types a shortcut when pressed.",
     requirements: [{ text: "Pressing the key sends the chosen shortcut to Windows.", priority: "must" }],
     parts: [
+      { id: "board", known: "esp32-s3-devkitc-1", at: [[-12.7, -36, 11]] },
+      { id: "switch", known: "key-switch-mx", count: 1, at: [[25, 25, 20]] },
       {
-        id: "board",
-        name: "Microcontroller board with USB",
+        id: "buzzer",
+        name: "Small buzzer",
         pins: [
-          { id: "gp2", label: "GP2", role: "input_or_output" },
-          { id: "gnd", label: "GND", role: "ground" },
-        ],
-      },
-      {
-        id: "switch",
-        name: "Key switch",
-        count: 1,
-        pins: [
-          { id: "a", label: "1", role: "passive" },
-          { id: "b", label: "2", role: "passive" },
+          { id: "plus", label: "+", role: "input" },
+          { id: "minus", label: "-", role: "ground" },
         ],
       },
       { id: "case", name: "Case", shape: SHAPE_EXAMPLE, at: [[0, 0, 0]] },
     ],
     wires: [
-      { from: { part: "board", pin: "gp2" }, to: { part: "switch", pin: "a" } },
-      { from: { part: "switch", pin: "b" }, to: { part: "board", pin: "gnd" } },
+      { from: { part: "board", pin: "io4" }, to: { part: "switch", pin: "a" } },
+      { from: { part: "switch", pin: "b" }, to: { part: "board", pin: "gnd-1" } },
+      { from: { part: "board", pin: "io5" }, to: { part: "buzzer", pin: "plus" } },
+      { from: { part: "buzzer", pin: "minus" }, to: { part: "board", pin: "gnd-2" } },
+    ],
+    joints: [
+      { piece: { part: "case" }, on: "outside", how: "fixed" },
+      { piece: { part: "board" }, on: { part: "case" }, how: "fixed" },
+      { piece: { part: "switch" }, on: { part: "case" }, how: "fixed" },
     ],
     next: "Look at the case. Is it the right size for your hand?",
   },
@@ -96,11 +98,16 @@ Rules for a design:
 - Keep within these, or openform cannot read the block: names at most 60 letters, pin labels 20, each requirement 200, the summary 800, "next" 200; at most 40 parts, 200 wires and 20 requirements. Add no fields of your own.
 - requirements: what the product must do, taken from their answers. priority is "must", "should" or "could".
 - parts: id (letters, digits, - and _), name, count (up to 64), pins with role ground, source, supply, output, input, input_or_output or passive.
+- known: use one of the known parts below whenever it does the job. openform then has its real figures and its shape, and can run it. Give "known" with the id, and "chosen" for a figure that is yours to choose, such as {"resistance": 330}. Leave out pins and shape, and name unless you want another one. Do not say that a known part is another product than the one it names.
 - wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.
+- joints: what holds what, so that the simulation can move it. "piece" is held, "on" is what holds it: another piece, or "outside" for the desk or the hand. "how" is fixed, turns or slides. What turns on a known servo needs nothing more, because its shaft gives the line and its reach gives the ends. Otherwise give "along" (x, y or z), "at" (a point of the line, in mm) for what turns, and "lowest" and "highest" in degrees or mm from how it is drawn, where you know them. Each piece is held once, and something must be "outside".
 - shape: only for what is made, not bought. It is JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]); then sketchOnPlane, extrude, cut, fuse, fillet, translate, translateZ. Nothing else is there: no imports.
-- at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape.
+- at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape and for every known part, so that nothing stands inside something else.
 - Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
-- openform cannot try every board in its simulation. It can for an Arduino Uno and for an ESP32-S3 with simple parts, and for an ESP32-S3 it also shows what the board would type on a computer as a USB keyboard. For any other board, say that it cannot be tried in openform yet.
+- openform can try a design in its simulation when its board is a known part and a program for it is built. Only known parts do something there. With the ESP32-S3 board it also shows what would be typed on a computer over USB. If the design needs another board, say that it cannot be tried in openform yet.
+
+Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:
+${listForAgents()}
 
 Keep the words around a block to a few short sentences, and end with the one thing the user should do next.`;
 

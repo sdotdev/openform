@@ -35,6 +35,9 @@ importers:
       '@openform/crew':
         specifier: workspace:*
         version: link:../../packages/crew
+      '@openform/library':
+        specifier: workspace:*
+        version: link:../../packages/library
       '@openform/materials':
         specifier: workspace:*
         version: link:../../packages/materials
@@ -193,6 +196,22 @@ importers:
       vite:
         specifier: 8.4.6
         version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)
+
+  packages/library:
+    dependencies:
+      '@openform/contracts':
+        specifier: workspace:*
+        version: link:../../crates/contracts/ts
+    devDependencies:
+      '@openform/cad':
+        specifier: workspace:*
+        version: link:../cad
+      '@openform/twin':
+        specifier: workspace:*
+        version: link:../twin
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/materials:
     dependencies:

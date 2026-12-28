@@ -31,7 +31,8 @@ test("a project that turns read-only keeps the typed text, to copy or discard", 
   await expect(brief(page)).toHaveValue("Typed before the lock");
   await expect(page.locator("#panel-brief").getByText("Not saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Copy the text" }).press("Enter");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
+  // The browser copies on its own time.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Typed before the lock");
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("What do you want to make?");
@@ -55,6 +56,8 @@ test("the window stays open while the text cannot be saved, until it is discarde
   await closeWindow(page);
   await expect(page.getByText("The window stayed open")).toBeVisible();
   expect(await answers(page)).toEqual([false]);
+  // The keyboard moves to the Brief a frame later, and would take the key away from the button.
+  await expect(page.locator("#panel-brief")).toBeFocused();
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await closeWindow(page);
   await expect.poll(() => answers(page)).toEqual([false, true]);

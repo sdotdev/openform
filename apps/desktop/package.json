@@ -18,6 +18,7 @@
     "@openform/cad": "workspace:*",
     "@openform/contracts": "workspace:*",
     "@openform/crew": "workspace:*",
+    "@openform/library": "workspace:*",
     "@openform/materials": "workspace:*",
     "@openform/script": "workspace:*",
     "@openform/twin": "workspace:*",

@@ -62,7 +62,7 @@ export function Proposed({
   const add = async () => {
     setSaving(true);
     const gone = takeAway ? found.others : [];
-    const error = await session.change(records, targets);
+    const error = await session.write(records, targets);
     setSaving(false);
     setProblem(error);
     if (!error) {
@@ -236,7 +236,7 @@ function useReading(name: string) {
             variant="outline"
             size="sm"
             onClick={async () => {
-              const error = await session.change(undo.records, undo.targets);
+              const error = await session.write(undo.records, undo.targets);
               setUndoProblem(error);
               if (!error) setUndo(undefined);
             }}

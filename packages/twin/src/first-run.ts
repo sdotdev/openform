@@ -39,10 +39,9 @@ const ANY_BOARD = [...BOARDS.values()].map((board) => `an ${board.name}`).join("
 const round = (seconds: number) => Number(seconds.toFixed(3));
 
 /** The newest build, if this board can run it: exactly one file, of the kind that it takes. */
-function built({ versions }: Artifact, { part }: Piece): ArtifactVersion | undefined {
-  const last = versions.at(-1);
+function built({ latest }: Artifact, { part }: Piece): ArtifactVersion | undefined {
   const kind = boardOf(part);
-  return kind && last?.files.length === 1 && last.files[0]?.path.endsWith(kind.file) ? last : undefined;
+  return kind && latest.files.length === 1 && latest.files[0]?.path.endsWith(kind.file) ? latest : undefined;
 }
 
 /** Whether a build is for this board. One that does not say is for any. */
@@ -122,7 +121,9 @@ function otherBoard(project: Project, all: Piece[]): Piece | undefined {
 }
 
 function inputsFor(all: Piece[], before: number): { inputs: TimedInput[]; does: string[]; until: number } {
-  const [buttons, dials] = ["push-button", "dial"].map((model) => all.filter((p) => p.part.twin_model === model));
+  const [buttons, dials] = [["push-button", "key-switch"], ["dial"]].map((models) =>
+    all.filter((p) => models.includes(p.part.twin_model ?? "")),
+  );
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;

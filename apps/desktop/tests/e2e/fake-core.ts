@@ -145,8 +145,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
       };
       let revision = 1;
       const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
+      // A record holds the newest version only.
+      const older = new Map<string, (typeof opened.project.artifacts)[number]["latest"][]>();
+      const versionsOf = (id: string) => {
+        const latest = opened.project.artifacts.find((a) => a.id === id)?.latest;
+        return latest ? [...(older.get(id) ?? []), latest] : [];
+      };
       const contentOf = (at: { artifact_id: string; version: number }, is: (path: string) => boolean) => {
-        const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
+        const version = versionsOf(at.artifact_id)[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
       };
       const lists: Record<
@@ -219,7 +225,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const revisionNow = async (source: SourceRef) => {
           if (source.from === "file") return undefined;
           if (source.from === "artifact") {
-            const files = opened.project.artifacts.find((a) => a.id === source.artifact_id)?.versions.at(-1)?.files;
+            const files = opened.project.artifacts.find((a) => a.id === source.artifact_id)?.latest.files;
             return sha256Of(new TextEncoder().encode(files?.map((f) => `${f.sha256} ${f.path}\n`).join("")));
           }
           const { target, fields } = source;
@@ -252,7 +258,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 message: "Another window has this project.",
                 next_step: "Close it there.",
               });
-            const edit = request.args.edits.find((e: { edit: string }) => e.edit !== "remove");
+            const writes = request.args.edits.filter((e: { edit: string }) => e.edit !== "remove");
+            const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
               if (kind !== "remove") continue;
               const list = lists[target.record];
@@ -261,7 +268,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   (r) => r.id !== target.id,
                 ) as never;
             }
-            if (!edit) return changed();
+            if (!writes.length) return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);
@@ -344,20 +351,20 @@ export async function fakeCore(page: Page, core: Core = {}) {
               contents.set(sha256, content);
               stored.push({ path, bytes: bytes.length, sha256 });
             }
-            let artifact = opened.project.artifacts.find((a) => a.id === id);
-            if (!artifact) {
-              artifact = { id, name, kind, about, versions: [] };
-              opened.project.artifacts.push(artifact);
-            }
-            const version = artifact.versions.length + 1;
-            artifact.versions.push({
+            const past = versionsOf(id);
+            older.set(id, past);
+            const version = past.length + 1;
+            const latest = {
               version,
               made_at: "2026-12-27T12:00:00Z",
               made_by: { by: "user" },
               tool,
               sources,
               files: stored,
-            } as never);
+            } as never;
+            const artifact = opened.project.artifacts.find((a) => a.id === id);
+            if (artifact) artifact.latest = latest;
+            else opened.project.artifacts.push({ id, name, kind, about, latest });
             return done({
               answer: "saved",
               value: { result: { artifact_id: id, version }, changed: { changes: [], outside: [], notices: [] } },
@@ -370,7 +377,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 await Promise.all(
                   opened.project.artifacts.map(async (a) => {
                     const because = [];
-                    for (const { source, revision } of a.versions.at(-1)?.sources ?? []) {
+                    for (const { source, revision } of a.latest.sources) {
                       if (source.from !== "file" && (await revisionNow(source)) !== revision)
                         because.push({ cause: "changed", source });
                     }
@@ -441,6 +448,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
             // The core does the sum. Here only the list is kept, and the sum that the test gave.
             kept_buying = { ...kept_buying, list: request.args.list, revision: `b${++revision}` };
             return done({ answer: "buying", value: kept_buying });
+          case "read_versions": {
+            const { artifact_id, before = Number.POSITIVE_INFINITY, most } = request.args;
+            const all = versionsOf(artifact_id).filter((v) => v.version < before);
+            return done({ answer: "versions", value: all.reverse().slice(0, most) });
+          }
           case "read_result":
           case "read_shapes": {
             // What the page saved itself comes first.
@@ -468,8 +480,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                         ...(!given?.rough?.includes(part_id) && { past_mm: 0.02, mesh_mm: 0.02 }),
                       },
               }));
-              for (const { id, about, versions } of opened.project.artifacts) {
-                const result = { artifact_id: id, version: versions.length };
+              for (const { id, about, latest } of opened.project.artifacts) {
+                const result = { artifact_id: id, version: latest.version };
                 const saved = contentOf(result, (p) => p.endsWith(".solids.json"));
                 if (!saved || about?.record !== "part") continue;
                 const { why_none, ...solids } = JSON.parse(saved.content);

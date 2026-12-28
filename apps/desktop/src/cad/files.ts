@@ -57,7 +57,7 @@ const VIEW = "view.bin";
 const STEP = "part.step";
 
 const last = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const file = (artifact: Artifact, name: string) => artifact.versions.at(-1)?.files.find((f) => last(f.path) === name);
+const file = (artifact: Artifact, name: string) => artifact.latest.files.find((f) => last(f.path) === name);
 
 export interface PartFiles {
   /** The user's own file. */
@@ -68,7 +68,7 @@ export interface PartFiles {
 
 export const refOf = (artifact: Artifact): ArtifactRef => ({
   artifact_id: artifact.id,
-  version: artifact.versions.length,
+  version: artifact.latest.version,
 });
 
 /** The current files of one part, among the results of the project. */
@@ -77,7 +77,7 @@ export function filesOf(project: Project, partId: string): PartFiles {
   for (const artifact of project.artifacts) {
     if (artifact.kind !== "shape" || artifact.about?.record !== "part" || artifact.about.id !== partId) continue;
     const [said, shape, view] = [file(artifact, SOURCE), file(artifact, SHAPE), file(artifact, VIEW)];
-    const cad = artifact.versions.at(-1)?.files.find((f) => last(f.path) !== SOURCE);
+    const cad = artifact.latest.files.find((f) => last(f.path) !== SOURCE);
     if (said && cad) found.source = { artifact, cad, said };
     else if (shape && view) {
       const step = file(artifact, STEP);
@@ -145,9 +145,7 @@ export const codeName = (name: string, language: Language) => `${safeName(name, 
 
 /** A folder that no other result has. */
 export function freeFolder(project: Project, name: string): string {
-  const taken = new Set(
-    project.artifacts.flatMap((a) => a.versions.flatMap((v) => v.files.map((f) => f.path.toLowerCase()))),
-  );
+  const taken = new Set(project.artifacts.flatMap((a) => a.latest.files.map((f) => f.path.toLowerCase())));
   const free = (folder: string) => ![...taken].some((path) => path.startsWith(`${folder.toLowerCase()}/`));
   const first = `cad/${safeName(name, "part")}`;
   for (let n = 1; ; n++) {

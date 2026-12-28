@@ -1,6 +1,6 @@
 // Runs the product in the simulation for an agent, on a worker of its own. It
 // answers with what the Run panel shows at the end: clashes, problems, and where all came to a stop.
-import type { ArtifactRef, Project, Simulation } from "@openform/contracts";
+import type { ArtifactRef, ArtifactVersion, Project, Simulation } from "@openform/contracts";
 import {
   type Closeness,
   clashes,
@@ -11,12 +11,23 @@ import {
   type Shapes,
   TwinClient,
   USB_WARNING,
+  type UsbNow,
   type WorkerLike,
 } from "@openform/twin";
 import { refOf } from "../cad/files";
+import { visible } from "../sessions/visible";
 import { BadQuestion } from "./question";
 
+/** The device chooses its own name, so it may hold letters that nobody sees. */
+export const typedOver = (usb: UsbNow) => ({
+  warning: USB_WARNING,
+  ...usb,
+  ...(usb.name !== undefined && { name: visible(usb.name) }),
+});
+
 type Read = (result: ArtifactRef, path: string) => Promise<Uint8Array>;
+/** A version of a result, also one that is not the newest. */
+export type VersionOf = (result: ArtifactRef) => Promise<ArtifactVersion | undefined>;
 
 /** Real seconds. A run that needs longer is ended, and its answer is for the part that it did. */
 const RUN_S = 120;
@@ -45,12 +56,13 @@ function chosen({ simulations }: Project, id: string | undefined, plan: FirstRun
   );
 }
 
-async function firmwareOf(project: Project, { boards }: Simulation, read: Read) {
+async function firmwareOf({ boards }: Simulation, read: Read, versionOf: VersionOf) {
   const all = boards.map(async ({ instance_id, firmware }) => {
-    const artifact = project.artifacts.find((a) => a.id === firmware.artifact_id);
-    const version = artifact?.versions.find((v) => v.version === firmware.version);
-    const file = version?.files.find((f) => /\.(hex|bin)$/.test(f.path));
     const name = `The firmware "${firmware.artifact_id}", version ${firmware.version},`;
+    const version = await versionOf(firmware).catch((error) => {
+      throw new BadQuestion(`${name} could not be read. ${said(error)}`);
+    });
+    const file = version?.files.find((f) => /\.(hex|bin)$/.test(f.path));
     if (!file) throw new BadQuestion(`${name} has no built file. The sketch has to be built first.`);
     try {
       const bytes = await read(firmware, file.path);
@@ -69,7 +81,7 @@ async function solidsOf(project: Project, read: Read) {
   for (const { id, name } of project.parts.filter((p) => used.has(p.id))) {
     const files = project.artifacts.flatMap((a) => {
       if (a.kind !== "shape" || a.about?.record !== "part" || a.about.id !== id) return [];
-      const file = a.versions.at(-1)?.files.find((f) => f.path.endsWith(SOLIDS));
+      const file = a.latest.files.find((f) => f.path.endsWith(SOLIDS));
       return file ? [{ ref: refOf(a), path: file.path }] : [];
     });
     const [file] = files;
@@ -135,7 +147,7 @@ function reading(name: string, now: Reading) {
 export async function run(
   project: Project,
   id: string | undefined,
-  { read, worker, stop }: { read: Read; worker: () => WorkerLike; stop: AbortSignal },
+  { read, versionOf, worker, stop }: { read: Read; versionOf: VersionOf; worker: () => WorkerLike; stop: AbortSignal },
 ): Promise<{ answer: object; not_checked: string[] }> {
   const plan = firstRun(project);
   const simulation = chosen(project, id, plan);
@@ -148,7 +160,7 @@ export async function run(
   }
   const own = project.simulations.includes(simulation);
   const [firmware, { shapes, closeness, without }] = await Promise.all([
-    firmwareOf(project, simulation, read),
+    firmwareOf(simulation, read, versionOf),
     solidsOf(project, read),
   ]);
   stop.throwIfAborted();
@@ -191,7 +203,7 @@ export async function run(
         position: round(position),
       })),
       parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
-      ...(frame.usb && { typed_over_usb: { warning: USB_WARNING, ...frame.usb } }),
+      ...(frame.usb && { typed_over_usb: typedOver(frame.usb) }),
       printed: frame.serial.text.slice(-MOST_SERIAL),
     },
     not_checked: [

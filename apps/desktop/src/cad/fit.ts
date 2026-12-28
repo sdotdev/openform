@@ -69,7 +69,7 @@ export function toCompare(
 }
 
 export const fitOf = (project: Project): Artifact | undefined =>
-  project.artifacts.find((a) => a.kind === "test_report" && a.versions.at(-1)?.tool?.name === TOOL);
+  project.artifacts.find((a) => a.kind === "test_report" && a.latest.tool?.name === TOOL);
 
 const isPoint = (p: unknown) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x));
 const isText = (t: unknown) => typeof t === "string";

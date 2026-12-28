@@ -119,16 +119,32 @@ test("questions one at a time, then a first design that one press adds and one t
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
   await expect(chat).toContainText("Nothing is added yet");
-  await expect(chat).toContainText("GP2 of Microcontroller board with USB to 1 of Key switch");
+  await expect(chat).toContainText("4 of ESP32-S3 board to 1 of Key switch");
+  await expect(chat).toContainText("Key switch is fixed to Case");
+  await expect(chat).toContainText("openform knows it, with its pins, figures and shape: Cherry MX Red");
   await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
-  await expect(chat).toContainText("2 parts, 1 shape, 0 wires");
+  await expect(chat).toContainText("3 parts, 2 shapes, 2 wires");
   await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
   await accessible(page);
   expect(await sent(page, "change_project")).toEqual([]);
   await page.screenshot({ path: "test-results/guide-plan.png" });
   // Off until the CAD engine is there.
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
-  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  // Whatever goes wrong inside, it says so and can be pressed again.
+  await page.evaluate(() => {
+    const real = crypto.randomUUID.bind(crypto);
+    crypto.randomUUID = () => {
+      crypto.randomUUID = real;
+      throw new Error("There is no number left.");
+    };
+  });
+  await add.press("Enter");
+  await expect(chat).toContainText("openform could not add this plan: There is no number left.");
+  await expect(chat).toContainText("Nothing was added.");
+  await expect(add).toBeEnabled();
+  expect(await sent(page, "change_project")).toEqual([]);
+  await add.press("Enter");
   await expect(chat).toContainText("Added to your project.");
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
   expect((await sent(page, "change_project")).length).toBeGreaterThan(0);
