@@ -242,7 +242,12 @@ impl Ask {
             None => return self.read(),
         };
         let name = name.unwrap_or(repository.name()).to_owned();
-        let mark = CommandId::new().to_string();
+        // The same one again while it is good, so that a commit that has begun is not
+        // taken for one in a stranger's repository.
+        let mark = match repository.mark() {
+            Some(mark) if self.0.is_kept(&repository) => mark.to_owned(),
+            _ => CommandId::new().to_string(),
+        };
         repository.set(on, &name, &mark)?;
         let mark = on.then_some(&*mark);
         self.0.registry.keep_in_git(&self.0.root, mark)?;
@@ -404,7 +409,12 @@ impl Shared {
             Ok(Some(found)) if found.is_on() => {
                 if !self.is_kept(&found) {
                     // Said once. After that the screen says that it is stopped.
-                    let is_new = self.registry.leaves_git(&self.root).unwrap_or(true);
+                    let mark = || {
+                        let now = Repository::find(&self.root).ok()??;
+                        now.mark().map(str::to_owned)
+                    };
+                    let is_new = self.registry.leaves_git(&self.root, mark);
+                    let is_new = is_new.unwrap_or(true);
                     return if is_new {
                         Err(GitError::Elsewhere)
                     } else {

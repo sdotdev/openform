@@ -1128,14 +1128,17 @@ fn rules_in_a_history_are_limited() {
     let said: Vec<_> = bench.find().ignored().unwrap();
     let said: Vec<_> = said.iter().map(|f| (&*f.folder, &*f.text)).collect();
     assert_eq!(said, [("", "a\n"), ("b", "*")]);
-    // The same large one, under many names.
-    let large = bench.git(&["rev-parse", "HEAD:b/.gitignore"]);
-    for n in 0..40 {
+    // The same one, just short enough, under many names.
+    bench.write("b/.gitignore", "#".repeat(1 << 20));
+    bench.git(&["add", "."]);
+    let large = bench.git(&["rev-parse", ":b/.gitignore"]);
+    for n in 0..70 {
         let one = format!("100644,{large},{n:02}/.gitignore");
         bench.git(&["update-index", "--add", "--cacheinfo", &one]);
     }
     let said = bench.find().ignored().unwrap();
-    assert!(said.iter().filter(|f| f.text == "*").count() == 41);
+    let kept: usize = said.iter().map(|f| f.text.len()).sum();
+    assert!(said.len() == 72 && kept <= 65 << 20, "{kept}");
 }
 
 #[cfg(unix)]

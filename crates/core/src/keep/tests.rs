@@ -772,7 +772,7 @@ fn a_name_cannot_change_how_a_history_is_shown() {
 /// Rules that say less than they seem to: too long to be compared, or too many to be used.
 #[test]
 fn rules_cannot_be_drowned() {
-    let long = "#".repeat(9 << 20) + "\n!/mine.txt\n";
+    let long = format!("/mine.txt\n{}\n!/mine.txt\n", "#".repeat(9 << 20));
     let many: String = (0..4000)
         .map(|n| format!("zz{n}{}q\n", "?".repeat(60)))
         .collect();
@@ -809,4 +809,28 @@ fn a_pipe_in_the_place_of_the_project_is_not_waited_on() {
             .unwrap();
     });
     assert_eq!(heard.recv_timeout(Duration::from_secs(20)), Ok(true));
+}
+
+/// The thread looked before the press, and writes down what it saw after it.
+#[test]
+fn a_press_is_not_forgotten_because_of_a_commit_that_had_begun() {
+    let bench = Bench::new();
+    bench.on();
+    let mark = || {
+        let found = Repository::find(&bench.folder).unwrap().unwrap();
+        found.mark().unwrap().to_owned()
+    };
+    let (registry, first) = (bench.registry(), mark());
+    let is_kept = || registry.is_kept_in_git(&bench.folder, Some(&mark()));
+    assert!(!registry.leaves_git(&bench.folder, || Some(mark())).unwrap());
+    assert!(is_kept());
+    // And a second press changes nothing that it could look at.
+    bench.on();
+    assert_eq!(mark(), first);
+    let other = || Some("made-up".to_owned());
+    assert!(registry.leaves_git(&bench.folder, other).unwrap());
+    assert!(!is_kept());
+    assert!(!registry.leaves_git(&bench.folder, other).unwrap());
+    bench.on();
+    assert!(is_kept() && mark() != first);
 }

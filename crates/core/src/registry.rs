@@ -119,11 +119,24 @@ impl Registry {
     }
 
     /// Notes that the user was told of a history that was begun in another place, and
-    /// says whether it is for the first time.
-    pub fn leaves_git(&self, root: &Path) -> Result<bool, ProjectError> {
+    /// says whether it is for the first time. `mark` finds what is in the repository. It
+    /// is asked again here, because the user can have pressed since it was looked at.
+    pub fn leaves_git(
+        &self,
+        root: &Path,
+        mark: impl FnOnce() -> Option<String>,
+    ) -> Result<bool, ProjectError> {
         self.with(|places| {
-            let old = places.kept_in_git.insert(whole(root), None);
-            !matches!(old, Some(None))
+            let here = whole(root);
+            let old = places.kept_in_git.get(&here);
+            if let Some(Some(kept)) = old
+                && mark().as_ref() == Some(&kept.mark)
+            {
+                return false;
+            }
+            let is_new = !matches!(old, Some(None));
+            places.kept_in_git.insert(here, None);
+            is_new
         })
     }
 
