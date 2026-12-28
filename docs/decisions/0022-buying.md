@@ -44,6 +44,16 @@ tell who wrote the file, so whatever appears in it while an agent works is a pro
 user's choices stay as they were (0024). Step 3 has to take proposals through the core and mark them
 there, and decide what a merge of an agent's work may change in `buying.json`.
 
+## Looking for offers
+
+The user asks from the Buy tab, and the agent of the open session searches. openform writes the
+request, with the names of the parts that have no current price and the country and currency, and
+reads the answer from its own history. It takes a list of offers only from a search that openform
+asked for, that ended well and in which the agent searched the web or fetched a page from it (a look through local files does
+not count), because an answer from memory
+is not a price. openform cannot tell that a price was on the page: that is why each offer stays a
+proposal, with the shop, the link and the day, until the user takes it.
+
 ## Links
 
 Only `https`, with nothing before the host, no spaces and only ASCII, so that a link cannot pass for

@@ -66,7 +66,7 @@ pub fn check(list: &BuyingList) -> Result<(), String> {
     Ok(())
 }
 
-fn check_offer(offer: &Offer) -> Result<(), String> {
+pub(crate) fn check_offer(offer: &Offer) -> Result<(), String> {
     text("an offer's id", &offer.id, 64)?;
     text("a shop", &offer.shop, 100)?;
     currency(&offer.price.currency)?;
