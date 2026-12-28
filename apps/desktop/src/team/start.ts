@@ -38,6 +38,30 @@ export const plan = (name: string, provider: string): Plan => ({
 /** Agents that can be asked to work now, or whose check is still to come. */
 export const canWork = ({ state }: ConnectionSetup) => ["ready", "not_checked", "limited"].includes(state);
 
+/** openform picks, for each task, from the programs that may work (0047). */
+export const AUTO = "auto";
+
+/** Whether a crew may use it as the user's settings stand. */
+const allowed = (setup: ConnectionSetup) => {
+  const { facts, choice } = setup;
+  const paid = paidOf(setup);
+  if (paid !== "plan") return paid === "key";
+  return !(facts.plan_warning && !choice.accepts_plan_risk) && !(facts.crew_warning && !choice.crew_on_plan);
+};
+
+/**
+ * What "Auto" may use. With a plan, only plans: a limit never moves work to a paid
+ * key. Each entry is shown to the user before the start, and nothing else is used.
+ */
+export function autoModels(setups: readonly ConnectionSetup[]): { setup: ConnectionSetup; model: string }[] {
+  const able = setups.filter((s) => canWork(s) && s.choice.on && allowed(s));
+  const plans = able.filter((s) => paidOf(s) === "plan");
+  return (plans.length ? plans : able).flatMap((setup) =>
+    // Claude Code takes these two names as they stand. Others use their usual model.
+    (setup.provider === "claude" ? ["sonnet", "opus"] : [""]).map((model) => ({ setup, model })),
+  );
+}
+
 /**
  * How its work is paid for. Undefined when the user has yet to choose. A program
  * whose models each have their own way to pay counts as a key, because openform
@@ -100,7 +124,9 @@ export function toRun(
   const at_once = wholeNumber(plan.atOnce);
   if (!at_once || at_once > 20) sayFolded("From 1 to 20 agents can work at once.");
 
+  const auto = autoModels(setups);
   const keys = plan.workers.some((w) => {
+    if (w.provider === AUTO) return auto.some(({ setup }) => paidOf(setup) === "key");
     const setup = setups.find((s) => s.provider === w.provider);
     return setup && paidOf(setup) === "key";
   });
@@ -111,6 +137,29 @@ export function toRun(
   if (!plan.workers.length) say("Choose at least one agent.");
   const models: ModelsFor[] = [];
   for (const worker of plan.workers) {
+    const discipline = worker.work === "all" ? undefined : worker.work;
+    const isAuto = worker.provider === AUTO;
+    const add = (model: WorkModel) => {
+      if (model.paid === "key" && capped) {
+        const most = money(worker.most, "The most that a prompt may cost");
+        if (most) model.most_per_prompt = most;
+      }
+      const same = models.find((m) => m.discipline === discipline);
+      if (!same) models.push({ ...(discipline && { discipline }), models: [model], ...(isAuto && { auto: true }) });
+      else {
+        same.models.push(model);
+        // Beside one that the user put in order, the order is theirs.
+        if (!isAuto) delete same.auto;
+      }
+    };
+    if (isAuto) {
+      if (!auto.length) say("Auto finds no agent that may work. Allow one in Settings, under AI connections.");
+      for (const { setup, model } of auto) {
+        const paid = paidOf(setup) as Paid;
+        add({ provider: setup.provider, paid, ...(model && { model }) });
+      }
+      continue;
+    }
     const setup = setups.find((s) => s.provider === worker.provider);
     if (!setup) {
       say(plan.workers.length > 1 ? "Choose an agent in every row." : "Choose an agent.");
@@ -129,16 +178,7 @@ export function toRun(
       say(`Allow in Settings that a crew uses your ${setup.title} plan, or take another agent.`);
       continue;
     }
-    const model: WorkModel = { provider: worker.provider, paid };
-    if (worker.model.trim()) model.model = worker.model.trim();
-    if (paid === "key" && capped) {
-      const most = money(worker.most, "The most that a prompt may cost");
-      if (most) model.most_per_prompt = most;
-    }
-    const discipline = worker.work === "all" ? undefined : worker.work;
-    const same = models.find((m) => m.discipline === discipline);
-    if (same) same.models.push(model);
-    else models.push({ ...(discipline && { discipline }), models: [model] });
+    add({ provider: worker.provider, paid, ...(worker.model.trim() && { model: worker.model.trim() }) });
   }
   if (problems.length) return { problems, folded };
   return {

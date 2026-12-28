@@ -155,3 +155,32 @@ it("says what is folded away, and unfolds it when it is wrong", () => {
   // The money is always in sight.
   expect(toRun(form("claude"), all)).toMatchObject({ folded: false });
 });
+
+describe("Auto", () => {
+  it("lists every plan that a crew may use, with the two names that Claude Code takes, and no key", () => {
+    const claude = setup("claude", {}, {}, { pays: "plan" });
+    const warned = setup("gemini", {}, { crew_warning: "A risk." }, { pays: "plan" });
+    expect(toRun(form("auto"), [onPlan, claude, warned, unknown])).toMatchObject({
+      run: {
+        models: [
+          {
+            auto: true,
+            models: [
+              { provider: "codex", paid: "plan" },
+              { provider: "claude", paid: "plan", model: "sonnet" },
+              { provider: "claude", paid: "plan", model: "opus" },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("uses a key only when there is no plan, and then asks for the limits", () => {
+    expect(problems(form("auto"), [onKey])).toMatch(/limit on money must.*prompt may cost must/);
+  });
+
+  it("says so when no agent may work", () => {
+    expect(problems(form("auto"), [setup("codex")])).toMatch(/Auto finds no agent/);
+  });
+});
