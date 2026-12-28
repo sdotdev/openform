@@ -22,6 +22,7 @@ import {
   type TurnEnded,
   type TurnId,
 } from "@openform/contracts";
+import { link as engines } from "../engines/manager";
 import type { Ask } from "../session";
 
 /** How much of a tool's output is kept for the screen. The history holds all of it. */
@@ -237,6 +238,8 @@ export class SessionStore {
       command: "start_session",
       args: { project_id: this.projectId, provider },
     });
+    // What it failed for may be an engine that openform can now ask about.
+    if (!answer) engines.look();
     if (answer?.answer !== "session") return;
     const id = answer.value;
     this.#set({ sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })), chosen: id });
@@ -313,6 +316,7 @@ export class SessionStore {
       args: { project_id: this.projectId, session_id: id },
     });
     if (answer) this.#begun(id, openings);
+    else engines.look();
   }
 
   /** Its opening may have been told before the command was answered. */

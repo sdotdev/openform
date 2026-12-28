@@ -68,6 +68,8 @@ export const TIME_LIMITS_MS = {
   drop_set_aside: 15000,
   read_buying: 15000,
   save_buying: 15000,
+  find_offers: 15000,
+  take_offers: 15000,
   read_events: 15000,
   read_connections: 15000,
   check_connection: 15000,
@@ -80,6 +82,7 @@ export const TIME_LIMITS_MS = {
   install_engine: 15000,
   cancel_engine: 15000,
   remove_engine: 60000,
+  remove_leftovers: 60000,
   remove_everything: 180000,
   start_session: 60000,
   resume_session: 60000,
@@ -144,7 +147,7 @@ export type AgentId = string;
 
 export type AgentJoined = { name: string, discipline: Discipline, tier: Tier, reports_to?: AgentId, provider: string, model?: string, };
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "buying", "value": Buying } | { "answer": "engines", "value": Engines } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "buying", "value": Buying } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -424,7 +427,7 @@ export type Command = { "command": "about" } | { "command": "create_project", "a
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -719,11 +722,15 @@ hosts: Array<string>, download_bytes: number, installed_bytes: number, state: En
  */
 received_bytes: number, 
 /**
+ * What older versions and cut-off removals left on disk.
+ */
+leftover_bytes: number, 
+/**
  * Why it failed, and what to do.
  */
 problem?: string, };
 
-export type EngineState = "absent" | "downloading" | "installed" | "failed";
+export type EngineState = "absent" | "wanted" | "downloading" | "installed" | "failed";
 
 export type Engines = { list: Array<Engine>, 
 /**
@@ -1195,6 +1202,15 @@ country?: string, seen: string, brought_by: BroughtBy,
 differs?: string, };
 
 /**
+ * What openform took from an agent's answer.
+ */
+export type OffersTaken = { buying: Buying, added: number, 
+/**
+ * Why each entry that was not added was left out, in words.
+ */
+left_out: Array<string>, };
+
+/**
  * A project as the screen gets it.
  */
 export type OpenedProject = { project: Project, 
@@ -1495,7 +1511,7 @@ export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -1834,7 +1850,7 @@ export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string,
  */
 files?: Array<FileChange>, interrupted: boolean, };
 
-export type ToolKind = "command" | "edit" | "read" | "search" | "other";
+export type ToolKind = "command" | "edit" | "read" | "search" | "web" | "other";
 
 export type ToolOutcome = "completed" | "refused" | "stopped" | "withdrawn" | "failed";
 

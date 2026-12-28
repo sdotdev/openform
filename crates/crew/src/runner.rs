@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::Context;
-use openform_contracts::id::{AgentId, AttemptId, ReservationId, RunId, TurnId};
+use openform_contracts::id::{AgentId, AttemptId, ProjectId, ReservationId, RunId, TurnId};
 use openform_contracts::kinds::{Body, ProblemKind, TurnEnded};
 use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::run::{Cost, Tokens};
@@ -46,6 +46,8 @@ pub struct Seat {
     pub folder: std::path::PathBuf,
     /// For everything that it causes: its events, and what it asks the user.
     pub context: Context,
+    /// How many agents this run may have at the same time.
+    pub at_once: u32,
 }
 
 /// How a program pays for its work, as far as openform can know.
@@ -67,6 +69,14 @@ pub trait Programs: Send + Sync + 'static {
     /// says so. Everything about it goes to `heard`, until after its
     /// `connection.closed`.
     fn open(&self, seat: Seat, heard: Heard) -> Result<Arc<dyn Program>, CommandError>;
+
+    /// Whether it can start agents of this provider at all.
+    fn knows(&self, _provider: &str) -> bool {
+        true
+    }
+
+    /// This run is over. All of its programs are gone, and none is asked for again.
+    fn over(&self, _project: &ProjectId, _run: &RunId) {}
 }
 
 /// One agent's program. Any thread can call it, also while another one waits in it.
@@ -181,7 +191,12 @@ impl Runner {
         let thread = thread::Builder::new()
             .name("crew".into())
             .spawn(move || {
+                let (crew, run, programs) =
+                    (work.crew.clone(), work.run.clone(), work.programs.clone());
                 let _ = guarded(|| work.go(&came));
+                if crew.run(&run).is_ok_and(|run| run.state == RunState::Ended) {
+                    let _ = guarded(|| programs.over(&crew.project, &run));
+                }
                 ended.store(true, Ordering::SeqCst);
             })
             .map_err(|e| CrewError::NotNow(format!("The run could not begin. {e}")))?;
@@ -440,6 +455,12 @@ impl Work {
         }
     }
 
+    /// Whether the user stopped the run. Its agents end, and its checks with them.
+    fn stops(&self) -> bool {
+        let run = self.crew.run(&self.run);
+        run.is_ok_and(|run| run.state == RunState::Stopping)
+    }
+
     fn take(&mut self, word: Word) {
         match word {
             Word::Ready(id, ready) => self.ready(&id, ready),
@@ -491,6 +512,10 @@ impl Work {
                 // Nobody waits for this one any more. The same can be asked for anew by
                 // now, and this is not its answer.
                 if slot.is_none_or(|slot| inside(&slot).closed.is_some()) {
+                    // The end of the run may have waited for it.
+                    if self.checks.is_empty() {
+                        self.tick();
+                    }
                     return;
                 }
                 if matches!(result, Err(NotRun::Because(_))) {
@@ -554,6 +579,7 @@ impl Work {
     ) {
         let (day, now) = (self.around.day(), self.around.now());
         self.drive.memory_free(self.around.memory_free());
+        self.drive.commands_out(self.checks.len());
         let (mut act, mut step) = (Some(act), None);
         let around = self.around.clone();
         around.project(&mut |project| {
@@ -617,7 +643,7 @@ impl Work {
             }
         }
         // Such as when another check of the same work failed.
-        let no_more = self.no_more();
+        let no_more = self.no_more() || self.stops();
         let drive = &self.drive;
         let awaits = |c: &Check| !no_more && drive.awaits(&c.attempt, &c.condition, &c.seen);
         self.waiting.retain(awaits);
@@ -664,12 +690,22 @@ impl Work {
         let heard: Heard = Arc::new(move |turn: Option<&TurnId>, body: &Body| {
             let _ = words.send(Word::Heard(id.clone(), turn.cloned(), Event::of(body)));
         });
-        let seat = Seat {
-            model: model.clone(),
-            folder,
-            context,
-        };
-        let opened = asked(|| self.programs.open(seat, heard));
+        let covered = self.covered(&attempt, &model);
+        if covered.is_err() {
+            // The next one would be refused as well, until the user says yes again.
+            let _ = self.crew.pause(&self.run);
+        }
+        let opened = asked(|| {
+            covered?;
+            let at_once = self.crew.run(&self.run)?.limits.at_once;
+            let seat = Seat {
+                model: model.clone(),
+                folder,
+                context,
+                at_once,
+            };
+            self.programs.open(seat, heard)
+        });
         let mut hand = Hand {
             program: None,
             model,
@@ -697,6 +733,20 @@ impl Work {
                 let _ = words.send(Word::Ready(attempt, Err(e)));
             }
         }
+    }
+
+    /// Many programs start without a question of the gate, so here is the last place that
+    /// holds them to what the user said yes to.
+    fn covered(&self, attempt: &AttemptId, model: &Model) -> Result<(), CrewError> {
+        let task = self.crew.attempt(attempt)?.attempt.task_id;
+        // Also one that is still ending.
+        let beside = self.hands.len();
+        let mut covered = Err(CrewError::NotNow("The project was closed.".into()));
+        let around = self.around.clone();
+        around.project(&mut |project| {
+            covered = self.crew.agreed(project, &self.run, &task, model, beside);
+        });
+        covered
     }
 
     fn context(&self, attempt: &AttemptId) -> Context {

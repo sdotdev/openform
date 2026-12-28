@@ -7,9 +7,9 @@ use openform_contracts::project::{Checker, PassCondition};
 use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
 use openform_contracts::run::{AttemptState, ConflictAt, Kept, Side};
 
-use super::bench::{Bench, SKETCH, at, edit, put};
+use super::bench::{Bench, SKETCH, at, edit, id, put};
 use crate::merge::Answer;
-use crate::{Begun, CrewError, Outcome, Prepared};
+use crate::{Begun, Choice, CrewError, Cut, Outcome, Prepared};
 
 fn text(side: &Side) -> &str {
     match side {
@@ -1030,4 +1030,110 @@ fn a_merge_that_was_cut_short_is_finished_at_the_next_start() {
     assert!(bench.read("parts/arm.json").contains("\"count\": 2"));
     assert_eq!(bench.state("a"), TaskState::Accepted);
     assert!(!begun.folder.exists());
+}
+
+#[test]
+fn new_conditions_count_only_when_the_user_agrees_to_them() {
+    let mut bench = Bench::new();
+    let fits_well = PassCondition {
+        text: "It fits".into(),
+        checked_by: Checker::User,
+    };
+    bench.conditions("a", vec![fits_well.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "notes/a.txt", "a");
+    bench.hand_in(&begun);
+    let attempt = &begun.attempt.id;
+    assert_eq!(bench.fits(attempt).conditions_before, None);
+    // Somebody takes the check away, and by itself nothing would be open any more.
+    bench.conditions("a", vec![]);
+    let fits = bench.fits(attempt);
+    assert_eq!(fits.conditions_before, Some(vec![fits_well]));
+    assert!(fits.unmet.is_empty());
+    let merged = bench
+        .crew
+        .merge(&mut bench.project, attempt, at(3))
+        .unwrap();
+    assert!(matches!(merged, Outcome::NotYet(_)), "{merged:?}");
+
+    let mut agree = |seen: &str, by: &ChangedBy| {
+        let Bench { crew, project, .. } = &mut bench;
+        crew.agree_to_conditions(project, attempt, seen, by, at(4))
+    };
+    let agent = ChangedBy::Agent {
+        agent_id: begun.attempt.agent_id.clone(),
+    };
+    assert!(matches!(
+        agree(&fits.seen, &agent),
+        Err(CrewError::NotForAgents(_))
+    ));
+    let e = agree("something else", &ChangedBy::User);
+    assert!(matches!(e, Err(CrewError::OutOfDate)));
+    agree(&fits.seen, &ChangedBy::User).unwrap();
+    let merged = bench
+        .crew
+        .merge(&mut bench.project, attempt, at(5))
+        .unwrap();
+    assert!(matches!(merged, Outcome::Merged), "{merged:?}");
+}
+
+/// Between the last comparison with the history and the crew's own change to the same.
+#[test]
+fn what_another_program_changed_is_told_before_the_change_that_covers_it() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "notes/a.txt", "a");
+    let told = bench.history.events().len();
+    let mut files = fs::read_dir(bench.root().join("tasks")).unwrap();
+    let file = files
+        .find_map(|file| {
+            let path = file.unwrap().path();
+            let text = fs::read_to_string(&path).unwrap();
+            text.contains("\"Task a\"").then_some((path, text))
+        })
+        .unwrap();
+    fs::write(&file.0, file.1.replace("\"Task a\"", "\"By another\"")).unwrap();
+    bench.project.read(&[]).unwrap();
+    bench.hand_in(&begun);
+    let events = bench.history.events().split_off(told);
+    let of_task = |e: &openform_contracts::event::Event| match e.known() {
+        Some(Body::ProjectChanged(c))
+            if c.changes
+                .iter()
+                .any(|c| c.target == RecordRef::Task(id("a"))) =>
+        {
+            Some(c.by.clone())
+        }
+        _ => None,
+    };
+    let by: Vec<_> = events.iter().filter_map(of_task).collect();
+    assert_eq!(by, [ChangedBy::Outside, ChangedBy::Openform]);
+}
+
+/// Otherwise an agent would get easier ones by being cut short.
+#[test]
+fn work_that_goes_on_keeps_the_question_about_its_conditions() {
+    let mut bench = Bench::new();
+    let fits_well = PassCondition {
+        text: "It fits".into(),
+        checked_by: Checker::User,
+    };
+    bench.conditions("a", vec![fits_well.clone()]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    put(&begun.folder, "notes/a.txt", "a");
+    let Bench { crew, project, .. } = &mut bench;
+    let attempt = &begun.attempt.id;
+    crew.cut(project, attempt, Cut::Stopped, "You stopped it.", at(1))
+        .unwrap();
+    bench.conditions("a", vec![]);
+    let Bench { crew, project, .. } = &mut bench;
+    crew.choose(project, &id("a"), Choice::Continue, at(2))
+        .unwrap();
+    let again = bench.begin(&run, "a");
+    bench.hand_in(&again);
+    let fits = bench.fits(&again.attempt.id);
+    assert_eq!(fits.conditions_before, Some(vec![fits_well]));
 }

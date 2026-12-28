@@ -41,6 +41,9 @@ struct Known {
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
+    /// Its real name was once that of a tool that goes to the web. A title can
+    /// change later, and this stays.
+    web: bool,
     input: Json,
     edits: Vec<Edit>,
     /// The files and folders that it names.
@@ -91,6 +94,8 @@ pub struct Habits {
     pub harmless: &'static [&'static str],
     /// Tools that have to ask, whatever kind the program calls them.
     pub must_ask: &'static [&'static str],
+    /// Tools that go to the web though the program does not call their kind `fetch`.
+    pub web: &'static [&'static str],
     /// Whether its "always allow" ends with the session. Others keep it for good, so
     /// it is not offered to the user.
     pub always_is_for_session: bool,
@@ -369,6 +374,7 @@ impl Known {
             called: None,
             must_ask: true,
             certain: false,
+            web: false,
             input: Json::Null,
             edits: vec![],
             places: vec![],
@@ -396,7 +402,7 @@ impl Known {
             (None, _) if named == Some(false) => (ToolKind::Other, true),
             (None, Some("execute")) => (ToolKind::Command, true),
             (None, Some("edit" | "delete" | "move")) => (ToolKind::Edit, true),
-            (None, Some("fetch")) => (ToolKind::Search, true),
+            (None, Some("fetch")) => (ToolKind::Web, true),
             // From here on, a later message can change it. Grok Build says what
             // kind it is only after the first one.
             (None, Some("search")) => (ToolKind::Search, false),
@@ -1143,6 +1149,12 @@ impl Acp {
             known.called = Some(called);
         }
         known.judge(update["kind"].as_str(), named);
+        if real.is_some_and(|name| is_name && self.habits.web.contains(&name)) {
+            known.web = true;
+        }
+        if known.web && matches!(known.kind, ToolKind::Other | ToolKind::Search) {
+            known.kind = ToolKind::Web;
+        }
         // The real command counts for more than what the agent calls it.
         let title = command_in(&known.input).or_else(|| title.map(str::to_owned));
         if let Some(title) = title {

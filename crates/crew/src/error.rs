@@ -49,9 +49,21 @@ pub enum CrewError {
     /// The user did not choose this model for this work.
     #[error("Nobody approved {0} for this work.")]
     NotApproved(String),
+    /// The user said yes to this run for something else.
+    #[error("Your yes to this run does not cover this agent: {0}. It was not started.")]
+    NotAgreed(String),
     /// The model takes no work now.
     #[error("{0}")]
     ModelWaits(String),
+    /// Somebody changed how a task is judged while an agent worked on it.
+    #[error(
+        "What has to be so for \u{201C}{title}\u{201D} was changed while an agent worked on it, so its work is not in your project yet. Before: {before} Now: {now}"
+    )]
+    Conditions {
+        title: String,
+        before: String,
+        now: String,
+    },
     #[error("An agent may not {0}.")]
     NotForAgents(&'static str),
 }
@@ -72,12 +84,15 @@ impl CrewError {
             Self::NewerNotes => ErrorCode::ReadOnly,
             Self::Damaged(_) | Self::Link(_) => ErrorCode::Damaged,
             Self::Unknown(_) => ErrorCode::NotFound,
-            Self::NotNow(_) | Self::OutOfDate | Self::ModelWaits(_) => ErrorCode::Invalid,
+            Self::NotNow(_) | Self::OutOfDate | Self::Conditions { .. } | Self::ModelWaits(_) => {
+                ErrorCode::Invalid
+            }
             Self::LeaseOver
             | Self::Dropped
             | Self::OverBudget(_)
             | Self::TaskLimit { .. }
             | Self::NotApproved(_)
+            | Self::NotAgreed(_)
             | Self::NotForAgents(_) => ErrorCode::NotAllowed,
         }
     }
@@ -107,6 +122,9 @@ impl CrewError {
             Self::Link(_) => "Replace the link with the real file or folder, then try again.",
             Self::NotNow(_) => "Wait for that, or change the plan, then try again.",
             Self::OutOfDate => "Look at it again.",
+            Self::Conditions { .. } => {
+                "Put them back in the task, and the run goes on. If you want the new ones, change them again once this work is in your project."
+            }
             Self::Unknown(_) => "It may have been removed. Look at the list again.",
             Self::LeaseOver => {
                 "Its work is kept. Choose whether to continue, restart or drop the task."
@@ -117,6 +135,9 @@ impl CrewError {
             }
             Self::Dropped => "Restart the task if you want it after all. Its work so far is kept.",
             Self::NotApproved(_) => "Choose the models for this kind of work, then try again.",
+            Self::NotAgreed(_) => {
+                "Stop this run, and start it again with the agents that you want."
+            }
             Self::ModelWaits(_) => "Wait for that, or approve another model for this kind of work.",
             Self::NotForAgents(_) => "Ask the user to decide.",
         }

@@ -40,8 +40,8 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
           <ul className="list-disc pl-5">
             <li>
               Engines: {installed.length ? installed.map((e) => e.name).join(", ") : "none installed"}
-              {installed.length > 0 && ` (${size(installed.reduce((sum, e) => sum + e.installedBytes, 0))})`}, and
-              unfinished downloads
+              {installed.length > 0 && ` (${size(installed.reduce((sum, e) => sum + e.installedBytes, 0))})`},
+              unfinished downloads and older files ({size(list.reduce((sum, e) => sum + e.leftoverBytes, 0))})
             </li>
             <li>API keys that you gave openform, from your system's keychain</li>
             <li>Caches ({size(cacheBytes)})</li>
@@ -119,6 +119,14 @@ export default function Storage({ onRemoved }: { onRemoved: () => void }) {
                     Remove what arrived
                   </Button>
                 )}
+              </span>
+            )}
+            {e.leftoverBytes > 0 && (
+              <span className="flex basis-full flex-wrap items-center gap-2">
+                {size(e.leftoverBytes)} of older files
+                <Button size="sm" variant="outline" onClick={() => void run(() => link.removeLeftovers(e.id))}>
+                  Remove older files of {e.name}
+                </Button>
               </span>
             )}
             {e.state !== "installed" && e.state !== "downloading" && (

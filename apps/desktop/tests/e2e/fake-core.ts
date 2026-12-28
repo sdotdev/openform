@@ -395,7 +395,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
             }
             return done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
           }
+          case "find_offers":
+            return done({ answer: "turn", value: "turn-1" });
+          case "take_offers":
+            return done({
+              answer: "offers",
+              value: { buying: kept_buying, added: 1, left_out: ["Example shop: its price could not be read."] },
+            });
           case "read_buying":
+            // Set by a test to what another program wrote.
+            kept_buying = (fake as { bought?: typeof kept_buying }).bought ?? kept_buying;
             return done({ answer: "buying", value: kept_buying });
           case "save_buying":
             // The core does the sum. Here only the list is kept, and the sum that the test gave.

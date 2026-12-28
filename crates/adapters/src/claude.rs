@@ -21,6 +21,7 @@ pub const HABITS: Habits = Habits {
     tool_name: "/_meta/claudeCode/toolName",
     harmless: &[],
     must_ask: &[],
+    web: &[],
     // It offers this only for reading outside the folder, and some of its kinds are
     // kept for good.
     always_is_for_session: false,

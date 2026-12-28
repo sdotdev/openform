@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::prelude::*;
 use openform_contracts::artifact::Content;
+use openform_contracts::buying::{Buying, OffersTaken};
 use openform_contracts::command::{
     About, Answer, Changed, Command, CommandError, CommandResult, ErrorCode, Read, Reply, Request,
     SavedResult,
@@ -19,15 +20,18 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
 use openform_contracts::record::RecordChange;
+use openform_contracts::run::RunNow;
 use openform_contracts::stream::Batch;
-use openform_gate::Gate;
+use openform_gate::{Gate, Permit, Refused, Wanted};
 use openform_processes::Launcher;
 
 use crate::agents::{Agents, Computer, Heard, Place, Seat};
+use crate::crews::Crews;
 use crate::engines::{self, Manager};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
+use crate::offers;
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
 use crate::store::{Apart, ProjectStore};
@@ -43,11 +47,17 @@ pub struct Core {
     registry: Registry,
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
-    pub(crate) engines: Manager,
+    pub(crate) engines: Arc<Manager>,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
     replies: Mutex<Replies>,
+    crews: OnceLock<Arc<dyn Crews>>,
+    /// Held while the crews hear which projects are open, so that an older list never
+    /// comes after a newer one.
+    telling: Mutex<()>,
+    /// Another window took a project over, and the crews have not heard of it.
+    taken_over: AtomicBool,
 }
 
 struct OpenProject {
@@ -65,6 +75,7 @@ impl OpenProject {
         };
         let now = self.store.revisions();
         self.recorder.changed(histories, now, by_user, meanwhile);
+        self.store.compared();
     }
 
     /// Looks at the files after agents worked here, for the last time when it is over.
@@ -88,6 +99,7 @@ impl OpenProject {
         };
         let now = self.store.revisions();
         self.recorder.changed(histories, now, vec![], meanwhile);
+        self.store.compared();
         // The next use of the project meets the same trouble, and tells the user.
         drop(looked);
     }
@@ -110,17 +122,28 @@ impl Core {
         Self::on(app_data, Source::Test, Computer::this())
     }
 
-    pub(crate) fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
+    /// With programs from somewhere else than usual, such as the ones of a test.
+    pub fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
+        let engines = Arc::new(Manager::new(app_data.join("engines"), engines::catalog()));
         let core = Self {
             registry: Registry::new(&app_data),
-            agents: Agents::new(&app_data, histories.clone(), source, computer),
-            engines: Manager::new(app_data.join("engines"), engines::catalog()),
+            agents: Agents::new(
+                &app_data,
+                histories.clone(),
+                source,
+                computer,
+                engines.clone(),
+            ),
+            engines,
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
             closed: AtomicBool::new(false),
             replies: Mutex::default(),
+            crews: OnceLock::new(),
+            telling: Mutex::default(),
+            taken_over: AtomicBool::new(false),
         };
         core.sweep(source);
         core
@@ -159,6 +182,10 @@ impl Core {
     /// It can take some seconds, and nothing can be opened or started after it.
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
+        // They keep what their agents did, so they end them themselves.
+        if let Some(crews) = self.crews.get() {
+            crews.close_all();
+        }
         self.agents.close();
         self.engines.stop();
         // Opening a big project can take long. What is cut off there is safe, as it is
@@ -246,6 +273,124 @@ impl Core {
         let agent_id = asked_by;
         self.agents
             .prompt(project, session, text, Asker::Agent { agent_id })
+    }
+
+    /// Waits until an agent of a crew can be given work, or says why it never can. That
+    /// takes as long as the user takes to allow its start. It returns when the session
+    /// is ended meanwhile.
+    pub fn wait_for_seat(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+    ) -> Result<(), CommandError> {
+        self.agents.wait(project, session)
+    }
+
+    /// Asks the user for something that openform itself wants to do in an open project,
+    /// such as running a check, and waits for the answer.
+    pub fn ask(
+        &self,
+        project: &ProjectId,
+        context: &Context,
+        wanted: Wanted,
+    ) -> Result<Permit, CommandError> {
+        let place = self.place(&mut hold(&self.open), project)?;
+        let asked = self.agents.ask(&place, context, wanted);
+        asked.map_err(|why| {
+            let (code, next_step) = match why {
+                Refused::ByTheUser => (ErrorCode::NotAllowed, "Allow it, or do it yourself."),
+                Refused::Withdrawn => (ErrorCode::NotAllowed, "Start it again if you want it."),
+                Refused::Unclear(_) => (ErrorCode::Invalid, "Change what is to be done."),
+                Refused::NotRecorded(_) => (
+                    ErrorCode::Internal,
+                    "Free some space on the disk, then try again.",
+                ),
+            };
+            CommandError {
+                code,
+                message: format!("It was not allowed: {why}."),
+                next_step: next_step.into(),
+                conflicts: vec![],
+            }
+        })
+    }
+
+    /// Puts the crews beside this core. Only the first ones count.
+    pub fn join(&self, crews: Arc<dyn Crews>) {
+        let _ = self.crews.set(crews);
+    }
+
+    /// Lets a crew change an open project. False when it is not open for changes, and
+    /// then `act` was not called. What the crew writes into the project's history
+    /// counts as told, and everything else that is different was done by somebody else.
+    pub fn with_project(&self, id: &ProjectId, act: &mut dyn FnMut(&mut ProjectStore)) -> bool {
+        let mut all = hold(&self.open);
+        let Some(project) = all.get_mut(id) else {
+            return false;
+        };
+        let writes = |store: &ProjectStore| *store.access() == Access::ReadWrite;
+        if project.store.keep_the_lock().is_err() || !writes(&project.store) {
+            self.taken_over.store(true, Ordering::Release);
+            return false;
+        }
+        // Asked before the files are read, so that nothing can come in between.
+        if project.store.is_watched() && !self.agents.at_work(id) {
+            project.settle(&self.histories, true);
+        }
+        // What others did until now is written down first. Otherwise the crew would read
+        // it and change it, and it would look like the crew's own work. When this fails,
+        // the crew meets the same and says so.
+        if let Ok(read) = project.store.read(&[]) {
+            project.recorder.tell(read.notices);
+        }
+        if writes(&project.store) {
+            project.record(&self.histories, vec![]);
+        }
+        act(&mut project.store);
+        if writes(&project.store) {
+            let told = project.store.told_by_the_crew().to_vec();
+            project.recorder.crew_tells(told);
+            project.recorder.heed_the_crew(&self.histories);
+            project.record(&self.histories, vec![]);
+        } else {
+            self.taken_over.store(true, Ordering::Release);
+        }
+        true
+    }
+
+    /// Tells the user something about an open project with the next answer about it.
+    pub fn tell(&self, id: &ProjectId, notices: Vec<Notice>) {
+        if let Some(open) = hold(&self.open).get_mut(id) {
+            open.recorder.tell(notices);
+        }
+    }
+
+    fn crews(&self) -> Result<&Arc<dyn Crews>, CommandError> {
+        self.crews.get().ok_or_else(|| CommandError {
+            code: ErrorCode::NotSupported,
+            message: "This version of openform cannot do that yet.".into(),
+            next_step: "Update openform when a newer version is out.".into(),
+            conflicts: vec![],
+        })
+    }
+
+    /// Tells the crews which projects are open for changes now.
+    fn tell_the_crews(&self) {
+        let Some(crews) = self.crews.get() else {
+            return;
+        };
+        let _telling = hold(&self.telling);
+        self.taken_over.store(false, Ordering::Release);
+        let mut open = vec![];
+        for (id, OpenProject { store, recorder }) in hold(&self.open).iter_mut() {
+            // Without its history no agent may work, and the user is told of that.
+            if *store.access() == Access::ReadWrite
+                && let Ok(history) = recorder.for_work(&self.histories)
+            {
+                open.push((id.clone(), history));
+            }
+        }
+        crews.now_open(open);
     }
 
     /// Ends all agents of one run, and what the user allowed for it. A run that ended
@@ -424,7 +569,92 @@ impl Core {
         Ok(link)
     }
 
+    fn buying(&self, project_id: &ProjectId) -> Result<Buying, CommandError> {
+        let project_id = project_id.clone();
+        let found = self.run(&CommandId::new(), Command::ReadBuying { project_id })?;
+        let Answer::Buying(buying) = found else {
+            unreachable!("read_buying answers with the list");
+        };
+        Ok(*buying)
+    }
+
+    fn offers_request(&self, project_id: &ProjectId) -> Result<String, CommandError> {
+        let buying = self.buying(project_id)?;
+        let Some(list) = &buying.list else {
+            return Err(refused(
+                "There is no buying list yet.",
+                "Say what you pay in, in the Buy tab.",
+            ));
+        };
+        offers::request(list, &buying.tally).ok_or_else(|| {
+            refused(
+                "Every line that is bought has a current price.",
+                "There is nothing to look for.",
+            )
+        })
+    }
+
+    /// The answer comes from openform's own history, never from the page.
+    fn take_offers(
+        &self,
+        project_id: &ProjectId,
+        session_id: &SessionId,
+        turn_id: &TurnId,
+    ) -> Result<Answer, CommandError> {
+        let history = self.history_for_work(project_id)?;
+        let said = offers::said(&history, session_id, turn_id)?;
+        let buying = self.buying(project_id)?;
+        let Some(list) = buying.list.clone() else {
+            return Err(refused(
+                "There is no buying list any more.",
+                "Start the list again.",
+            ));
+        };
+        let taken = offers::take(list, &buying.tally, &said.reply, &said.agent, today())
+            .ok_or_else(|| {
+                refused(
+                    "The agent's answer held no list of offers that could be read.",
+                    "Ask it again.",
+                )
+            })?;
+        let buying = if taken.added == 0 {
+            buying
+        } else {
+            let (list, based_on) = (taken.list, buying.revision);
+            let project_id = project_id.clone();
+            let save = Command::SaveBuying {
+                project_id,
+                list: Box::new(list),
+                based_on,
+            };
+            let Answer::Buying(saved) = self.run(&CommandId::new(), save)? else {
+                unreachable!("save_buying answers with the list");
+            };
+            *saved
+        };
+        Ok(Answer::Offers(Box::new(OffersTaken {
+            buying,
+            added: taken.added,
+            left_out: taken.left_out,
+        })))
+    }
+
     fn run(&self, id: &CommandId, command: Command) -> Result<Answer, CommandError> {
+        let opens = matches!(
+            command,
+            Command::CreateProject { .. }
+                | Command::OpenProject { .. }
+                | Command::MakeIndependent { .. }
+                | Command::CloseProject { .. }
+        );
+        let result = self.act(id, command);
+        if opens || self.taken_over.load(Ordering::Acquire) {
+            self.tell_the_crews();
+        }
+        result
+    }
+
+    fn act(&self, id: &CommandId, command: Command) -> Result<Answer, CommandError> {
         match command {
             Command::About => Ok(Answer::About(About {
                 version: env!("CARGO_PKG_VERSION").into(),
@@ -451,8 +681,18 @@ impl Core {
             } => self.with(&project_id, |store| {
                 store.read(&targets).map(Answer::Records)
             }),
-            Command::MakeIndependent { project_id } => self.make_independent(&project_id),
+            Command::MakeIndependent { project_id } => {
+                // While the project still has its old id, so that they can write down how
+                // far their work got.
+                if let Some(crews) = self.crews.get() {
+                    crews.close(&project_id);
+                }
+                self.make_independent(&project_id)
+            }
             Command::CloseProject { project_id } => {
+                if let Some(crews) = self.crews.get() {
+                    crews.close(&project_id);
+                }
                 let mut all = hold(&self.open);
                 let mut closed = all.remove(&project_id).ok_or_else(not_open)?;
                 self.agents.close_project(&project_id);
@@ -557,6 +797,10 @@ impl Core {
                 self.engines.remove(&engine_id)?;
                 Ok(Answer::Done)
             }
+            Command::RemoveLeftovers { engine_id } => {
+                self.engines.remove_leftovers(&engine_id)?;
+                Ok(Answer::Done)
+            }
             Command::RemoveEverything => {
                 // A keychain that is locked keeps nothing else from going.
                 let keys = self.agents.forget_keys();
@@ -580,15 +824,17 @@ impl Core {
                 run_id,
                 agent_id,
             } => {
-                // Held until the agent is known, so that closing cannot miss it.
-                let mut all = hold(&self.open);
-                let place = self.place_to_work(&mut all, &project_id)?;
-                let session = self
-                    .agents
-                    .start(place, &provider, model, run_id, agent_id)
-                    .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
-                self.work_begins(&mut all, &project_id, &session);
-                Ok(Answer::Session(session))
+                self.once(id, || {
+                    // Held until the agent is known, so that closing cannot miss it.
+                    let mut all = hold(&self.open);
+                    let place = self.place_to_work(&mut all, &project_id)?;
+                    let session = self
+                        .agents
+                        .start(place, &provider, model, run_id, agent_id)
+                        .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
+                    self.work_begins(&mut all, &project_id, &session);
+                    Ok(Answer::Session(session))
+                })
             }
             Command::ResumeSession {
                 project_id,
@@ -602,6 +848,24 @@ impl Core {
                 self.work_begins(&mut all, &project_id, &session_id);
                 Ok(Answer::Session(session_id))
             }
+            Command::FindOffers {
+                project_id,
+                session_id,
+            } => {
+                self.history_for_work(&project_id)?;
+                self.once(id, || {
+                    let text = self.offers_request(&project_id)?;
+                    let turn = self
+                        .agents
+                        .prompt(&project_id, &session_id, &text, Asker::User)?;
+                    Ok(Answer::Turn(turn))
+                })
+            }
+            Command::TakeOffers {
+                project_id,
+                session_id,
+                turn_id,
+            } => self.take_offers(&project_id, &session_id, &turn_id),
             Command::Prompt {
                 project_id,
                 session_id,
@@ -665,16 +929,23 @@ impl Core {
                 self.agents.choose(&provider, choice)?;
                 Ok(Answer::Done)
             }
-            Command::StartRun { .. }
-            | Command::PauseRun { .. }
-            | Command::ResumeRun { .. }
-            | Command::StopRun { .. }
-            | Command::ReadRun { .. } => Err(CommandError {
-                code: ErrorCode::NotSupported,
-                message: "This version of openform cannot do that yet.".into(),
-                next_step: "Update openform when a newer version is out.".into(),
-                conflicts: vec![],
-            }),
+            Command::StartRun { project_id, run } => {
+                let crews = self.crews()?;
+                self.once(id, || crews.start(&project_id, *run).map(run_now))
+            }
+            Command::PauseRun { project_id, run_id } => {
+                self.crews()?.pause(&project_id, &run_id).map(run_now)
+            }
+            Command::ResumeRun { project_id, run_id } => {
+                self.crews()?.resume(&project_id, &run_id).map(run_now)
+            }
+            Command::StopRun { project_id, run_id } => {
+                self.crews()?.stop(&project_id, &run_id).map(run_now)
+            }
+            Command::ReadRun { project_id } => {
+                let now = self.crews()?.read(&project_id)?;
+                Ok(Answer::Run(now.map(Box::new)))
+            }
         }
     }
 
@@ -799,9 +1070,16 @@ impl Core {
             during,
             set_aside: store.set_aside_now(),
         };
+        // What a crash kept a crew from telling, it tells when it opens.
+        let writes = mode == Mode::Write;
+        let crews = self.crews.get().filter(|_| writes);
+        let to_come = crews.map(|crews| crews.untold(&id));
         let recorder = match old {
             // Whatever works in this project goes on with the same history.
             Some((_, mut recorder)) if recorder.suits(&id, mode) => {
+                if let Some(to_come) = to_come {
+                    recorder.crew_tells(to_come);
+                }
                 recorder.changed(&self.histories, now, vec![], meanwhile);
                 recorder
             }
@@ -812,7 +1090,14 @@ impl Core {
                     self.agents.close_project(&was);
                     old.close();
                 }
-                Recorder::new(&self.histories, id.clone(), mode, now, meanwhile)
+                Recorder::new(
+                    &self.histories,
+                    id.clone(),
+                    mode,
+                    now,
+                    meanwhile,
+                    to_come.unwrap_or_default(),
+                )
             }
         };
         Ok(insert(all, id, store, recorder, notices))
@@ -844,6 +1129,7 @@ impl Core {
             // An agent writes in the folder that is the other window's now.
             self.agents.close_project(id);
             project.store.no_agents_left();
+            self.taken_over.store(true, Ordering::Release);
         }
         if let Ok(
             Answer::Changed(Changed { notices, .. })
@@ -881,6 +1167,7 @@ impl Core {
             Mode::Write,
             store.revisions(),
             Meanwhile::default(),
+            vec![],
         );
         Ok(insert(&mut all, new, store, recorder, notices))
     }
@@ -891,6 +1178,19 @@ impl Drop for Core {
     fn drop(&mut self) {
         self.agents.close();
     }
+}
+
+fn refused(message: &str, next_step: &str) -> CommandError {
+    CommandError {
+        code: ErrorCode::Invalid,
+        message: message.into(),
+        next_step: next_step.into(),
+        conflicts: vec![],
+    }
+}
+
+fn run_now(run: RunNow) -> Answer {
+    Answer::Run(Some(Box::new(run)))
 }
 
 /// The day by the clock of the world, which is near enough to say a price is old.

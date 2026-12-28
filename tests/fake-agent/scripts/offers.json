@@ -1,0 +1,29 @@
+{
+  "about": "A search for prices that brings one offer.",
+  "steps": [
+    {
+      "do": "tool",
+      "id": "search",
+      "kind": "network",
+      "ask": true,
+      "writes": "searched.txt",
+      "target": "shop.example"
+    },
+    {
+      "do": "say",
+      "pieces": [
+        "```json\n[{\"line\":\"screws\",\"shop\":\"Example shop\",",
+        "\"link\":\"https://shop.example/m3\",\"price\":\"3.50\",\"currency\":\"GBP\",\"pack\":10}]\n```"
+      ]
+    }
+  ],
+  "expect": {
+    "allow": {
+      "turn": "completed",
+      "approvals": ["allowed"],
+      "tools": {
+        "search": "completed"
+      }
+    }
+  }
+}

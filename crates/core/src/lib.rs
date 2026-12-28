@@ -4,6 +4,7 @@
 mod agents;
 mod aside;
 mod buying;
+mod crews;
 mod engines;
 mod error;
 mod files;
@@ -12,6 +13,7 @@ mod handler;
 pub mod history;
 mod journal;
 pub mod mass;
+mod offers;
 mod recorder;
 mod registry;
 mod rules;
@@ -20,10 +22,11 @@ pub mod units;
 mod upgrade;
 mod watch;
 
-pub use agents::{Heard, Seat};
+pub use agents::{Computer, Heard, Opening, Seat};
+pub use crews::Crews;
 pub use error::ProjectError;
 pub use handler::Core;
-pub use store::{Figures, Judged, ProjectStore, judge_buying};
+pub use store::{Figures, Judged, ProjectStore, judge_buying, revision};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

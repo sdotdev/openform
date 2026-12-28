@@ -128,6 +128,8 @@ impl Bench {
             home: self.dir.path().join("home"),
             supervisor: supervisor(),
             sandbox: self.sandbox,
+            // Nothing of the computer that runs the test is to be found.
+            usual: &[],
             keychain: opened(&self.keychain),
         }
     }
@@ -549,6 +551,37 @@ fn the_same_prompt_is_never_sent_twice() {
     assert_eq!(core.handle(request), first);
     let turns = count(&of(&core, &project), |b| matches!(b, Body::TurnStarted(_)));
     assert_eq!(turns, 1);
+}
+
+#[test]
+fn a_session_starts_once_for_one_command_also_after_a_restart() {
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let request = Request {
+        command_id: CommandId::new(),
+        command: Command::StartSession {
+            project_id: project.clone(),
+            provider: "opencode".into(),
+            model: None,
+            run_id: None,
+            agent_id: None,
+        },
+    };
+    let first = core.handle(request.clone());
+    assert!(
+        matches!(first.result, CommandResult::Done { .. }),
+        "{first:?}"
+    );
+    allow_start(&core, &project, 1);
+    assert_eq!(core.handle(request.clone()), first);
+    core.close();
+    let core = bench.core();
+    bench.project(&core);
+    assert_eq!(core.handle(request), first);
+    let asks = |b: &Body| matches!(b, Body::ApprovalRequested(_));
+    assert_eq!(count(&of(&core, &project), asks), 1);
+    assert!(notes(&bench).is_empty(), "a program was started");
 }
 
 #[test]
@@ -1451,7 +1484,8 @@ fn a_link_in_place_of_a_copy_starts_nobody() {
             allow_start(&core, &project, 1);
         }
         ready(&core, &project, 1);
-        prompt(&core, &project, &session, "fake:stop_ignored");
+        core.prompt_seat(&project, &session, "fake:stop_ignored", AgentId::new())
+            .unwrap();
         swap(&bench, &copy);
         stop(&core, &project, &session).unwrap();
         refused(&core, &project, 1);
@@ -2101,6 +2135,111 @@ fn no_agent_starts_when_the_project_cannot_be_watched() {
     assert_eq!(outcomes(&of(&core, &project)), []);
 }
 
+/// From the Buy tab: openform writes the request, the agent searches, and what
+/// it brings is a proposal under its name.
+#[test]
+fn offers_that_an_agent_looks_for_come_in_as_proposals() {
+    use openform_contracts::buying::{BUYING_FORMAT, BroughtBy, BuyingItem, BuyingList, Supply};
+    let bench = Bench::new();
+    let core = bench.core();
+    let project = bench.project(&core);
+    let list = BuyingList {
+        format: BUYING_FORMAT,
+        currency: "GBP".into(),
+        country: None,
+        units: 1,
+        items: vec![BuyingItem {
+            id: "screws".into(),
+            part: None,
+            // The fake agent picks its script by this.
+            name: "Screws fake:offers".into(),
+            each: 4,
+            supply: Supply::Bought,
+            offers: vec![],
+            chosen: None,
+        }],
+    };
+    let save = Command::SaveBuying {
+        project_id: project.clone(),
+        list: Box::new(list),
+        based_on: None,
+    };
+    ask(&core, save).unwrap();
+    let session = start(&core, &project, "opencode").unwrap();
+    allow_start(&core, &project, 1);
+
+    let find = Command::FindOffers {
+        project_id: project.clone(),
+        session_id: session.clone(),
+    };
+    let Ok(Answer::Turn(turn)) = ask(&core, find) else {
+        panic!("not sent")
+    };
+    let take = Command::TakeOffers {
+        project_id: project.clone(),
+        session_id: session.clone(),
+        turn_id: turn,
+    };
+    let asked = question(&core, &project);
+    let early = ask(&core, take.clone()).unwrap_err();
+    assert!(early.message.contains("not finished"), "{early:?}");
+    answer(&core, &asked, Decision::AllowOnce).unwrap();
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+
+    let Ok(Answer::Offers(taken)) = ask(&core, take) else {
+        panic!("not taken")
+    };
+    assert_eq!((taken.added, taken.left_out.len()), (1, 0), "{taken:?}");
+    let offer = &taken.buying.list.as_ref().unwrap().items[0].offers[0];
+    assert_eq!(
+        offer.brought_by,
+        BroughtBy::Agent {
+            name: "OpenCode".into()
+        }
+    );
+    // A proposal: the line still has no price.
+    assert_eq!(taken.buying.tally.unpriced, 1);
+    // It was written as openform writes, so while the agent is at work it keeps
+    // the agent's name and is not judged as a change from outside.
+    let project_id = project.clone();
+    let Ok(Answer::Buying(again)) = ask(&core, Command::ReadBuying { project_id }) else {
+        panic!("no list")
+    };
+    assert_eq!(again.list, taken.buying.list);
+
+    // A list of prices after a look through local files only is not one.
+    let project_id = project.clone();
+    let Ok(Answer::Buying(mut now)) = ask(&core, Command::ReadBuying { project_id }) else {
+        panic!("no list")
+    };
+    let mut list = now.list.take().unwrap();
+    list.items[0].name = "Screws fake:offers_local".into();
+    let save = Command::SaveBuying {
+        project_id: project.clone(),
+        list: Box::new(list),
+        based_on: now.revision,
+    };
+    ask(&core, save).unwrap();
+    let find = Command::FindOffers {
+        project_id: project.clone(),
+        session_id: session.clone(),
+    };
+    let Ok(Answer::Turn(turn)) = ask(&core, find) else {
+        panic!("not sent")
+    };
+    assert_eq!(end(&core, &project, 2).outcome, TurnOutcome::Completed);
+    let take = Command::TakeOffers {
+        project_id: project.clone(),
+        session_id: session,
+        turn_id: turn,
+    };
+    let refused = ask(&core, take).unwrap_err();
+    assert!(
+        refused.message.contains("did not search the web"),
+        "{refused:?}"
+    );
+}
+
 /// What an agent of a crew changes in the project is judged, like the work of any
 /// other. Only one that its sandbox keeps in a copy changes nothing there.
 #[test]
@@ -2186,6 +2325,32 @@ fn a_crew_that_does_not_start_changes_nothing_for_the_user() {
     write_brief(&bench, "By hand");
     assert_eq!(brief(&core, &project).0, "By hand");
     assert_eq!(aside(&core, &project).len(), 0);
+}
+
+/// OpenCode needs ripgrep. With none on the computer, openform asks about its own.
+#[test]
+fn a_missing_ripgrep_is_asked_about() {
+    use openform_contracts::engine::EngineState;
+
+    let bench = Bench::new();
+    let rg = if cfg!(windows) { "rg.exe" } else { "rg" };
+    fs::remove_file(bench.dir.path().join("bin").join(rg)).unwrap();
+    let core = bench.core();
+    let project = bench.project(&core);
+    // The screen must still offer to start it, or nothing ever asks.
+    let Ok(Answer::Connections(all)) = ask(&core, Command::ReadConnections) else {
+        panic!("no connections");
+    };
+    let opencode = all.iter().find(|c| c.provider == "opencode").unwrap();
+    assert_ne!(opencode.state, ConnectionState::NotInstalled);
+    assert!(opencode.says.as_deref().unwrap().contains("ripgrep"));
+    let why = start(&core, &project, "opencode").unwrap_err();
+    assert!(why.message.contains("ripgrep"), "{why:?}");
+    let Ok(Answer::Engines(engines)) = ask(&core, Command::ReadEngines) else {
+        panic!("no list");
+    };
+    let ripgrep = engines.list.iter().find(|e| e.id == "ripgrep").unwrap();
+    assert_eq!(ripgrep.state, EngineState::Wanted);
 }
 
 // Keys -------------------------------------------------------------------------
