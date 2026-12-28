@@ -40,8 +40,9 @@ function nextStep(project: Project, simulation: Simulation | undefined) {
 /**
  * A build of the sketch in the project's `firmware` folder, at the user's press.
  * `place` keeps a press that waits for the compiler, also while that place is off screen.
+ * `card` tells apart the cards of one place, so the one that was pressed goes on.
  */
-export function useBuild(place: "chat" | "run") {
+export function useBuild(place: "chat" | "run", card = "") {
   const { opened, session } = useProject();
   const [state, setState] = useState<State>({});
 
@@ -77,8 +78,9 @@ export function useBuild(place: "chat" | "run") {
   const goOn = useEffectEvent(() => void build(true));
   // biome-ignore lint/correctness/useExhaustiveDependencies: `kept` is one map for as long as the project is open.
   useEffect(() => {
-    if (compiler !== "installed" || !(state.waiting || kept.get(due))) return;
-    kept.delete(due);
+    const pressed = kept.get(due) === card;
+    if (compiler !== "installed" || !(state.waiting || pressed)) return;
+    if (pressed) kept.delete(due);
     goOn();
   }, [state.waiting, compiler]);
 
@@ -86,7 +88,7 @@ export function useBuild(place: "chat" | "run") {
   const press = async () => {
     if (!needs) return build();
     setState({});
-    kept.set(due, true);
+    kept.set(due, card);
     try {
       await engines.install(needs.id);
     } catch (error) {
