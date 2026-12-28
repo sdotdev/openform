@@ -345,12 +345,6 @@
       "description": "Permission identifier",
       "oneOf": [
         {
-          "description": "Enables the answer_question command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-answer-question",
-          "markdownDescription": "Enables the answer_question command without any pre-configured scope."
-        },
-        {
           "description": "Enables the close_answer command without any pre-configured scope.",
           "type": "string",
           "const": "allow-close-answer",
@@ -363,10 +357,10 @@
           "markdownDescription": "Enables the listen command without any pre-configured scope."
         },
         {
-          "description": "Enables the next_question command without any pre-configured scope.",
+          "description": "Enables the open_in command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-next-question",
-          "markdownDescription": "Enables the next_question command without any pre-configured scope."
+          "const": "allow-open-in",
+          "markdownDescription": "Enables the open_in command without any pre-configured scope."
         },
         {
           "description": "Enables the open_offer command without any pre-configured scope.",
@@ -393,6 +387,12 @@
           "markdownDescription": "Enables the pick_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the programs_here command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-programs-here",
+          "markdownDescription": "Enables the programs_here command without any pre-configured scope."
+        },
+        {
           "description": "Enables the projects_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-projects-folder",
@@ -403,12 +403,6 @@
           "type": "string",
           "const": "allow-request",
           "markdownDescription": "Enables the request command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the answer_question command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-answer-question",
-          "markdownDescription": "Denies the answer_question command without any pre-configured scope."
         },
         {
           "description": "Denies the close_answer command without any pre-configured scope.",
@@ -423,10 +417,10 @@
           "markdownDescription": "Denies the listen command without any pre-configured scope."
         },
         {
-          "description": "Denies the next_question command without any pre-configured scope.",
+          "description": "Denies the open_in command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-next-question",
-          "markdownDescription": "Denies the next_question command without any pre-configured scope."
+          "const": "deny-open-in",
+          "markdownDescription": "Denies the open_in command without any pre-configured scope."
         },
         {
           "description": "Denies the open_offer command without any pre-configured scope.",
@@ -451,6 +445,12 @@
           "type": "string",
           "const": "deny-pick-folder",
           "markdownDescription": "Denies the pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the programs_here command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-programs-here",
+          "markdownDescription": "Denies the programs_here command without any pre-configured scope."
         },
         {
           "description": "Denies the projects_folder command without any pre-configured scope.",

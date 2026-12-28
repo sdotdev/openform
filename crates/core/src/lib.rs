@@ -24,6 +24,7 @@ pub mod look;
 pub mod mass;
 mod offers;
 mod older;
+pub mod open_in;
 mod owner;
 mod preview;
 mod recorder;

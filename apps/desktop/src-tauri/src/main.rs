@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod close;
+mod icons;
 #[cfg(target_os = "linux")]
 mod no_gpu;
 mod preview_guards;
@@ -104,6 +105,8 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             transport::pick_folder,
             transport::projects_folder,
             transport::open_offer,
+            transport::programs_here,
+            transport::open_in,
             preview_window::open_preview,
             close::page_listens,
             close::close_answer

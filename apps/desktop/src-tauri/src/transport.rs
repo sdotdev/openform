@@ -100,3 +100,33 @@ pub async fn open_offer(
     .await
     .map_err(|error| error.to_string())?
 }
+
+/// Which programs for making things are on this computer, of those openform
+/// can open a file in, each with its own icon where the system gives one.
+#[tauri::command]
+pub async fn programs_here() -> Result<Vec<(&'static str, Option<String>)>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let found = openform_core::open_in::found().into_iter();
+        found.map(|(id, at)| (id, crate::icons::of(&at))).collect()
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Opens a result of the project in one of those programs. The page names the
+/// program and the result, never a path. The core asks the user first.
+#[tauri::command]
+pub async fn open_in(
+    core: State<'_, Arc<Core>>,
+    project_id: ProjectId,
+    program: String,
+    artifact: String,
+) -> Result<String, String> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        core.open_in(&project_id, &program, &artifact)
+            .map_err(|error| format!("{} {}", error.message, error.next_step))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}

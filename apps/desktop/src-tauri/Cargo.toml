@@ -39,6 +39,13 @@ webkit2gtk = { version = "3", features = ["v2_40"] }
 webview2-com = "0.39"
 windows-core = "0.62"
 
+# The icon of a program on this computer, as the system shows it. Not on Linux,
+# where it would bring a second GTK.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+file_icon_provider = "1.0.3"
+png = "0.18"
+base64 = "0.23"
+
 [dev-dependencies]
 openform-adapters = { path = "../../../crates/adapters" }
 
