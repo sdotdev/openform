@@ -117,6 +117,28 @@ fn another_copy_leaves_what_is_there_alone() {
     assert_eq!(folder::names(&theirs, "").unwrap(), ["notes.txt"]);
 }
 
+/// Folders named as a copy names them, with files that no copy left there.
+#[test]
+fn a_folder_with_something_of_the_users_is_never_used() {
+    let (first, _) = example::contents().next().unwrap();
+    for file in [
+        "artifacts/files/.gitattributes",
+        "artifacts/files/mine.step",
+        "artifacts/notes.txt",
+        "artifacts/older/doc/1.json",
+        first,
+    ] {
+        let dir = TempDir::new().unwrap();
+        let theirs = dir.path().join("Desk arm").join(file);
+        fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+        fs::write(&theirs, "mine").unwrap();
+        let (store, _) = copy_of_it(dir.path());
+        assert!(store.root().ends_with("Desk arm 2"), "{file}");
+        assert_eq!(fs::read(&theirs).unwrap(), b"mine", "{file}");
+        assert!(!dir.path().join("Desk arm/openform.json").exists());
+    }
+}
+
 /// Two windows, and a click in each at the same time.
 #[test]
 fn two_copies_at_once_get_a_place_each() {

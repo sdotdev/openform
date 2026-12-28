@@ -111,6 +111,32 @@ pub fn contents() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     all.filter(|(path, _)| path.starts_with(CONTENTS))
 }
 
+/// Whether a folder holds nothing but what a copy left that was cut short, or nothing
+/// at all. A copy may be put there without the user losing a byte. What cannot be read
+/// was not left by one.
+fn was_cut_short(place: &Path) -> bool {
+    let only = |folder: &str, known: &[&str]| {
+        folder::names(place, folder).is_ok_and(|names| {
+            let mut names = names.iter();
+            names.all(|name| known.contains(&&**name))
+        })
+    };
+    // Each is written from its beginning, so half of it can be there.
+    let is_ours = |name: String| {
+        let path = format!("{CONTENTS}{name}");
+        let whole = match &*name {
+            ".gitattributes" => Some(folder::NO_NEW_LINES),
+            _ => contents().find(|(known, _)| *known == path).map(|c| c.1),
+        };
+        let found = folder::read_file(place, &path).ok().flatten();
+        whole.is_some_and(|whole| found.is_some_and(|found| whole.starts_with(&found)))
+    };
+    only("", &[PRIVATE, "artifacts"])
+        && only("artifacts", &["files"])
+        && folder::names(place, CONTENTS.trim_end_matches('/'))
+            .is_ok_and(|names| names.into_iter().all(is_ours))
+}
+
 /// The first free place for a copy in `parent`, and its name. A folder that only holds
 /// what a copy left that was cut short is free as well.
 pub fn free_place(parent: &Path, after: u32) -> Result<(u32, PathBuf, String), ProjectError> {
@@ -123,13 +149,7 @@ pub fn free_place(parent: &Path, after: u32) -> Result<(u32, PathBuf, String), P
         let is_free = match place.symlink_metadata() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
             Err(e) => return Err(e).at(&place),
-            Ok(found) => {
-                let left = [PRIVATE, "artifacts"];
-                found.is_dir() && {
-                    let names = folder::names(&place, "")?;
-                    names.iter().all(|name| left.contains(&&**name))
-                }
-            }
+            Ok(found) => found.is_dir() && was_cut_short(&place),
         };
         if is_free {
             return Ok((n, place, name));
