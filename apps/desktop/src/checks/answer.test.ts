@@ -8,7 +8,7 @@ import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
 
-const folder = new URL("../../../../tests/fixtures/projects/v2-shapes/", import.meta.url);
+const folder = new URL("../../../../tests/fixtures/projects/v3-shapes/", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, folder), "utf8");
 const artifacts = readdirSync(new URL("artifacts/", folder))
   .filter((name) => name.endsWith(".json"))
