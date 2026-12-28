@@ -10,7 +10,10 @@
 - **`build_firmware` builds and saves.** A good build is the next version of the result `firmware`, with the sketch's files as its sources, so it shows as out of date when one changes. A bad build saves nothing and lists each mistake.
 - **One record for one build.** The gate records the press once and allows only programs inside the engine's folder (`Gate::engine_by_hand`). The yes to the download said that they are run later.
 - **A build copies no other file of the computer into the project, and shows none.** Agents write sketches, and can read what is built.
-  - Each file of the sketch is compiled to assembler text, that text is checked (`.incbin` and what can spell it, in any case), and exactly that text is assembled. So the sketch gets no link-time optimisation, and hand-written code for it is refused. The compiler's own files keep it.
+  - Each file of the sketch is compiled to assembler text, that text is checked (`.incbin` and the other names that could copy a file or spell that word, in any case), and exactly that text is assembled. So the sketch gets no link-time optimisation, and hand-written code for it is refused. The compiler's own files keep it.
+  - The assembler lists each file that it opened, and a build that opened another one than the sketch's or the compiler's is refused. When it fails it lists nothing, so only its mistakes about the checked text are told.
+  - openform's own empty header is included first in each file of the sketch, so that gcc loads no prepared header (`.gch`).
+  - An include that starts with `//` or `\\` is refused before the compiler opens it. One made by a macro is opened before it is refused: only a box around the compiler closes that.
   - Every file that the sketch includes is in its folder or the compiler's, and a list of them that is cut off refuses the build.
   - The compiler's own files cannot include from the sketch's folder.
   - A mistake is the compiler's words only, never a line of a file.

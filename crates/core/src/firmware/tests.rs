@@ -203,7 +203,8 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
         "#include <Arduino.h>\nconst uint8_t big[20000] PROGMEM = {1};\nconst uint8_t more[20000] PROGMEM = {1};\n\
          void setup() {}\nvoid loop() { PORTB = pgm_read_byte(&big[millis() % 20000]) + pgm_read_byte(&more[millis() % 20000]); }\n",
     )]);
-    assert!(bench.refused().text.contains("too big"));
+    let big = bench.refused();
+    assert!(big.text.contains("too big"), "{big:?}");
 
     // Nothing else of this computer gets into the firmware.
     let secret = bench.dir.path().join("secret.h");
@@ -225,6 +226,7 @@ fn the_real_compiler_builds_a_sketch_and_names_mistakes() {
     let refused = bench.refused();
     assert!(refused.text.contains("more often"), "{refused:?}");
     the_five_ways_to_read_another_file(&bench, &secret);
+    another_name_and_a_prepared_header(&bench, &secret);
 
     assert!(
         !Path::new(&bench.dir.path().join("data/builds"))
@@ -308,4 +310,62 @@ fn the_five_ways_to_read_another_file(bench: &Bench, secret: &str) {
     bench.sketch(&[("main.ino", &pointed)]);
     let found = kept_out("a mistake in another file");
     assert!(found[0].text.contains("nope"), "{found:?}");
+}
+
+/// What the second security read tried: another name for `.irp`, and a prepared
+/// header. And what else it asked for.
+fn another_name_and_a_prepared_header(bench: &Bench, secret: &str) {
+    let main = "void setup() {}\nvoid loop() {}\n";
+    // `.irep` is `.irp` by another name, and spells what follows.
+    let spelled = format!(
+        "asm(\".section .init9\\n.irep x,c\\n.in\\\\x\\\\()bin \\\"{secret}\\\"\\n.endr\\n.balign 2\\n.text\");\n{main}"
+    );
+    bench.sketch(&[("main.ino", &spelled)]);
+    let found = bench.refused();
+    assert!(found.text.contains(".irep"), "{found:?}");
+
+    // A header from outside, made ready beside the file that includes it.
+    let header = bench.dir.path().join("arm").join("h.h");
+    fs::write(&header, "int hidden(void) { return 1; }\n").unwrap();
+    let cpp = format!(
+        "#include \"{}\"\n#include <Arduino.h>\n{main}",
+        header.to_str().unwrap().replace('\\', "/")
+    );
+    bench.sketch(&[("main.cpp", &cpp)]);
+    let found = bench.refused();
+    assert!(found.text.contains("includes a file"), "{found:?}");
+
+    bench.sketch(&[(
+        "main.ino",
+        &format!("#include \"//server/share/x.h\"\n{main}"),
+    )]);
+    let found = bench.refused();
+    assert!(found.text.contains("another computer"), "{found:?}");
+    assert_eq!(found.line, Some(1));
+
+    bench.sketch(&[("main.ino", &format!("asm(\".space 40000000,1\");\n{main}"))]);
+    let found = bench.refused();
+    assert!(found.text.contains("far more"), "{found:?}");
+
+    // A letter that is no UTF-8 is not openform's failure.
+    bench.sketch(&[("main.ino", &format!("asm(\"# \\xff\");\n{main}"))]);
+    assert!(bench.build().unwrap().saved.is_some());
+
+    // The assembler's own mistakes are still told.
+    bench.sketch(&[("main.ino", &format!("asm(\"nonsense\");\n{main}"))]);
+    let found = bench.refused();
+    assert!(found.text.contains("nonsense"), "{found:?}");
+}
+
+#[test]
+fn what_the_assembler_opened_is_read() {
+    let files = |list: &str| listed(list.as_bytes()).unwrap();
+    assert_eq!(files("user0.o: user0.s\n"), ["user0.s"]);
+    assert_eq!(
+        files("user0.o: \\\n user0.s /a\\ b/x C:\\y\n"),
+        ["user0.s", "/a b/x", "C:\\y"]
+    );
+    assert!(listed(b"").is_none());
+    assert_eq!(network_include("\n#  include <\\\\s\\x.h>"), Some(2));
+    assert_eq!(network_include("#include \"a.h\" // as \"//\""), None);
 }

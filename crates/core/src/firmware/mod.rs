@@ -9,7 +9,10 @@
 //!
 //! - Each file of the sketch is compiled to assembler text, that text is checked,
 //!   and exactly that text is assembled. It gets no link-time optimisation, which
-//!   would compile it a second time, unchecked.
+//!   would compile it a second time, unchecked. The assembler says which files it
+//!   opened, and a build that opened another one is refused.
+//! - A file of the sketch never gets a prepared header (`.gch`): openform's own
+//!   empty file is included first, and gcc takes a prepared one only as the first.
 //! - The compiler's own files are compiled without the sketch's folder to include
 //!   from.
 //! - Mistakes never quote a source file.
@@ -58,7 +61,20 @@ const CPP: [&str; 5] = [
 ];
 /// Assembler directives that could copy a file into the firmware, and those that
 /// could spell one of them or write it another way. The assembler ignores case.
-const REFUSED: [&str; 6] = [".incbin", ".include", ".macro", ".irp", ".altmacro", ".mri"];
+const REFUSED: [&str; 7] = [
+    ".incbin",
+    ".include",
+    ".macro",
+    ".irp",
+    ".irep",
+    ".altmacro",
+    ".mri",
+];
+/// openform's own empty header, which every file of the sketch includes first.
+/// `+` keeps it apart from the sketch's names.
+const FIRST: &str = "openform+first.h";
+/// The largest object file of the sketch that is read. An Uno holds far less.
+const OBJECT: u64 = 16 << 20;
 /// What marks an object file that the linker compiles again.
 const LTO: [&[u8]; 2] = [b".gnu.lto", b"__gnu_lto"];
 /// How many of the compiler's own files are compiled at once.
@@ -212,6 +228,20 @@ impl Build<'_> {
             .filter(|(path, _)| path.ends_with(".ino"))
             .cloned()
             .collect();
+        // An include is opened before it can be refused, and on Windows one of
+        // another computer would make this one contact it.
+        if let Some((path, line)) = sources
+            .iter()
+            .find_map(|(path, text)| Some((path, network_include(text)?)))
+        {
+            return Err(Failed::Sketch(vec![Mistake {
+                file: Some(path.clone()),
+                line: Some(line),
+                column: None,
+                text: "An include cannot start with // or \\\\, which can name another computer."
+                    .into(),
+            }]));
+        }
         let mut units = Vec::new();
         for (path, contents) in sources {
             self.write(path, contents)?;
@@ -228,6 +258,7 @@ impl Build<'_> {
                 "There is no sketch. Write one in {FOLDER}/, such as {FOLDER}/main.ino."
             )));
         }
+        self.write(FIRST, "")?;
         let libraries = sketch::libraries(sources.iter().map(|(_, text)| text.as_str()));
 
         let first = Program {
@@ -351,6 +382,18 @@ impl Build<'_> {
             .map_err(broken)
     }
 
+    /// Whether a file, named from the work folder, is the sketch's or the
+    /// compiler's.
+    fn inside(&self, name: &str) -> bool {
+        let roots = [self.work.join(FOLDER), self.engine.clone()];
+        fs::canonicalize(self.work.join(name)).is_ok_and(|at| {
+            roots
+                .iter()
+                .filter_map(|root| fs::canonicalize(root).ok())
+                .any(|root| at.starts_with(root))
+        })
+    }
+
     /// Compiles a file of the user's to the assembler text `to`, and checks every
     /// file that it included, and that text.
     fn check(
@@ -360,21 +403,20 @@ impl Build<'_> {
         to: &str,
         includes: &[String],
     ) -> Result<Vec<Mistake>, Failed> {
-        let extra = ["-S", "-fno-lto", "-H", "-o", to];
+        let extra = ["-S", "-fno-lto", "-H", "-include", FIRST, "-o", to];
         let ran = run_compiler(compiler, unit, &extra, includes)?;
-        let inside = |name: &str| {
-            let at = self.work.join(name);
-            let roots = [self.work.join(FOLDER), self.engine.clone()];
-            fs::canonicalize(at).is_ok_and(|at| {
-                roots
-                    .iter()
-                    .filter_map(|root| fs::canonicalize(root).ok())
-                    .any(|root| at.starts_with(root))
-            })
-        };
+        // Dots and a space mark an included file, and `!` a prepared header that
+        // was loaded, which openform never takes. The list that gcc may add
+        // after them, of headers without guards, holds paths alone.
         let outside = ran.err.lines().any(|line| {
-            line.strip_prefix('.')
-                .is_some_and(|rest| !inside(rest.trim_start_matches('.').trim_start()))
+            let rest = line.trim_start_matches('.');
+            let dots = rest.len() < line.len();
+            rest.starts_with('!')
+                || (dots && rest.starts_with("x "))
+                || (dots
+                    && rest.strip_prefix(' ').is_some_and(|name| {
+                        name.trim_start_matches("./") != FIRST && !self.inside(name)
+                    }))
         });
         // What was not read could name such a file.
         if ran.cut {
@@ -396,8 +438,10 @@ impl Build<'_> {
         if !ran.ok {
             return Ok(self.said(&ran.err));
         }
-        let made = fs::read_to_string(self.work.join(to)).map_err(broken)?;
-        let made = made.to_ascii_lowercase();
+        // The sketch's own letters can make this no UTF-8. The directives are
+        // ASCII, so they are found all the same.
+        let made = fs::read(self.work.join(to)).map_err(broken)?;
+        let made = String::from_utf8_lossy(&made).to_ascii_lowercase();
         if let Some(word) = REFUSED.iter().find(|word| made.contains(*word)) {
             return Ok(vec![Mistake {
                 file: None,
@@ -419,10 +463,21 @@ impl Build<'_> {
         checked: &str,
         object: &str,
     ) -> Result<Vec<Mistake>, Failed> {
-        let args = ["-c", "-mmcu=atmega328p", "-o", object, checked];
+        let opened = format!("{object}.d");
+        let list = format!("-Wa,--MD,{opened}");
+        let args = ["-c", "-mmcu=atmega328p", &list, "-o", object, checked];
         let ran = compiler.run("gcc", args.map(String::from).into())?;
         if !ran.ok {
-            let mut found = self.said(&ran.err);
+            // The assembler lists nothing when it fails, so only what it says
+            // about the checked text is passed on: a message about another file
+            // could quote it.
+            let about = format!("{checked}:");
+            let said: Vec<&str> = ran
+                .err
+                .lines()
+                .filter(|line| line.starts_with(&about))
+                .collect();
+            let mut found = self.said(&said.join("\n"));
             for mistake in &mut found {
                 if mistake.file.is_none() {
                     mistake.text =
@@ -431,9 +486,38 @@ impl Build<'_> {
             }
             return Ok(found);
         }
+        // What it opened: the checked text, and the sources that the text names
+        // for its line numbers, the first of them by its name alone.
+        let name = unit.rsplit('/').next().unwrap_or(unit);
+        let ours = fs::read(self.work.join(opened)).ok().is_some_and(|list| {
+            listed(&list).is_some_and(|files| {
+                files.iter().all(|file| {
+                    file == checked || file == unit || file == name || self.inside(file)
+                })
+            })
+        });
+        if !ours {
+            return Ok(vec![Mistake {
+                file: None,
+                line: None,
+                column: None,
+                text: format!(
+                    "The assembler code in {unit} opens a file that is not the sketch's, so openform does not build it."
+                ),
+            }]);
+        }
         // Compiled code for link-time optimisation, written by hand, would reach
         // the linker's compiler without any check.
-        let bytes = fs::read(self.work.join(object)).map_err(broken)?;
+        let made = self.work.join(object);
+        if fs::metadata(&made).map_err(broken)?.len() > OBJECT {
+            return Ok(vec![Mistake {
+                file: None,
+                line: None,
+                column: None,
+                text: format!("The assembler code in {unit} makes far more than an Uno holds."),
+            }]);
+        }
+        let bytes = fs::read(made).map_err(broken)?;
         let holds = |mark: &[u8]| bytes.windows(mark.len()).any(|at| at == mark);
         if LTO.iter().any(|mark| holds(mark)) {
             return Ok(vec![Mistake {
@@ -490,6 +574,44 @@ impl Build<'_> {
         }
         found
     }
+}
+
+/// The first line that includes a path which starts with two slashes, either way.
+fn network_include(source: &str) -> Option<u32> {
+    let found = source.lines().position(|line| {
+        line.find(['"', '<']).is_some_and(|at| {
+            let (before, path) = line.split_at(at);
+            let before: String = before.split_whitespace().collect();
+            let slash = |c: char| c == '/' || c == '\\';
+            before.starts_with('#')
+                && (before.ends_with("include") || before.ends_with("include_next"))
+                && path.chars().skip(1).take(2).filter(|c| slash(*c)).count() == 2
+        })
+    })?;
+    u32::try_from(found + 1).ok()
+}
+
+/// The files in the assembler's list of what it opened, which is written for
+/// `make`: `object: files`, with `\ ` for a space.
+fn listed(list: &[u8]) -> Option<Vec<String>> {
+    let list = String::from_utf8_lossy(list);
+    let (_, files) = list.split_once(':')?;
+    let files = files
+        .replace("\\\r\n", " ")
+        .replace("\\\n", " ")
+        .replace("$$", "$");
+    let mut found = vec![String::new()];
+    let mut letters = files.chars().peekable();
+    while let Some(letter) = letters.next() {
+        let word = found.last_mut()?;
+        match letter {
+            '\\' if matches!(letters.peek(), Some(' ' | '#')) => word.extend(letters.next()),
+            c if c.is_whitespace() => found.push(String::new()),
+            c => word.push(c),
+        }
+    }
+    found.retain(|word| !word.is_empty());
+    Some(found)
 }
 
 /// `firmware/a.ino:3:5: error: ...`, and the linker's `firmware/a.ino:3:
