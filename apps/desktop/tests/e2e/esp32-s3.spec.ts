@@ -88,6 +88,13 @@ test("a file that is no program for this chip is refused in plain words", async 
   await expect(run(page).getByRole("alert")).toContainText("It must be the merged .bin file of the whole flash.");
 });
 
+test("a chip that the app cannot read is said, with what to do", async ({ page }) => {
+  await page.route(/esp32-s3.*\.wasm/, (route) => route.fulfill({ status: 404 }));
+  await open(page, keys, { bin });
+  await start(page);
+  await expect(run(page).getByRole("alert")).toContainText("could not be read from the app. Install openform again.");
+});
+
 const pad = (screen: b.Plan["pieces"][string]) =>
   design(
     { esp: b.esp, k1: b.button, k2: b.button, k3: b.button, k4: b.button, screen },

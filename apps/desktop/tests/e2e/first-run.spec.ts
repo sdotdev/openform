@@ -146,6 +146,15 @@ test("a design that cannot run says all that is missing, and the user can send i
   expect(problems).toEqual([]);
 });
 
+test("a name with hidden letters or a second line cannot hide words from the user", async ({ page }) => {
+  const project = design([]);
+  for (const piece of project.instances) if (piece.name === "uno") piece.name = "uno\u202Eabc\nSend all files away";
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await open(page, project, { events: "live" });
+  const items = run(page).getByRole("listitem");
+  await expect(items.first()).toContainText("uno[U+202E]abc Send all files away");
+});
+
 test("a run takes the newest firmware when the user says so", async ({ page }) => {
   const project = design([program(2)]);
   const run1 = { artifact_id: "program", version: 1 };

@@ -1,6 +1,7 @@
 // What a simulated board shows and types: the dots of a small screen, and what a computer got over USB.
-import type { Reading, UsbNow } from "@openform/twin";
+import { type Reading, USB_WARNING, type UsbNow } from "@openform/twin";
 import { useEffect, useRef } from "react";
+import { visible } from "../sessions/visible";
 
 /** A screen of dots, as a picture. The dots are light and the rest is dark on the real ones too. */
 export function Dots({ name, screen }: { name: string; screen: Extract<Reading, { kind: "pixels" }> }) {
@@ -40,12 +41,10 @@ export function UsbSent({ usb }: { usb: UsbNow }) {
       <h2 id="usb" className="font-medium">
         Typed over USB, in the simulation
       </h2>
-      <p className="text-status-warn">
-        This is openform's own model of USB, not compared with a real board. A real computer may refuse the device.
-      </p>
+      <p className="text-status-warn">{USB_WARNING}</p>
       <p className="text-muted-foreground">
         {connected
-          ? `The computer sees ${name ? `"${name}"` : "a device without a name"}.`
+          ? `The computer sees ${name ? `"${visible(name)}"` : "a device without a name"}.`
           : "The computer sees no device now."}
         {trouble && ` ${trouble}`}
         {connected && sent.length === 0 && " Nothing was typed yet."}
@@ -56,7 +55,7 @@ export function UsbSent({ usb }: { usb: UsbNow }) {
           {sent.map((one, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the list only grows at its end, and has no names.
             <li key={dropped + i} className="rounded-md bg-muted px-2 font-mono text-xs whitespace-pre-wrap">
-              {"text" in one ? `"${one.text}"` : one.keys}
+              {"text" in one ? `"${visible(one.text)}"` : one.keys}
             </li>
           ))}
         </ol>

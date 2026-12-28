@@ -15,6 +15,10 @@ export interface UsbNow {
   trouble?: string;
 }
 
+/** Stands beside whatever this model shows, always (decision 0037). */
+export const USB_WARNING =
+  "This is openform's own model of USB, not compared with a real board. A real computer may refuse the device.";
+
 const MOST_SENT = 100;
 const MOST_LETTERS = 500;
 

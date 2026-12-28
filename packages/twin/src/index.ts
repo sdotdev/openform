@@ -20,6 +20,6 @@ export { BOARDS, MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";
 export type { Problem, ProblemKind } from "./problems.ts";
 export { type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
-export type { Sent, UsbNow } from "./usb.ts";
+export { type Sent, USB_WARNING, type UsbNow } from "./usb.ts";
 export type { Pace } from "./wire.ts";
 export { checkWires, type WireCheck } from "./wires.ts";

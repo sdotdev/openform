@@ -10,6 +10,7 @@ import {
   type Reading,
   type Shapes,
   TwinClient,
+  USB_WARNING,
   type WorkerLike,
 } from "@openform/twin";
 import { refOf } from "../cad/files";
@@ -190,7 +191,7 @@ export async function run(
         position: round(position),
       })),
       parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
-      ...(frame.usb && { typed_over_usb: frame.usb }),
+      ...(frame.usb && { typed_over_usb: { warning: USB_WARNING, ...frame.usb } }),
       printed: frame.serial.text.slice(-MOST_SERIAL),
     },
     not_checked: [

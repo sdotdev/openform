@@ -1,12 +1,12 @@
 # 0037: The ESP32-S3 twin
 
-28 December 2026. **Status:** proposed, steps 1 and 2 are built. It is package 2.12.
+28 December 2026. **Status:** accepted, steps 1 and 2 are built. It is package 2.12.
 
 ## What trial 0.4 proved
 
 Real, unchanged firmware runs in [esp32sim](https://github.com/Xorlev/esp32sim) (MIT). Serial, buttons, an I2C screen and an SPI colour screen work. A USB keyboard works only with a model of the USB controller that we wrote, and nobody has compared that with a real chip. Our pinned commit 142805d is still the newest one on 28 December 2026.
 
-## Proposal
+## Decision
 
 - **One twin, two chips.** The ESP32-S3 becomes a second `Chip` in `packages/twin`, beside the Uno. The wires, buttons, screens, motors, clashes, saved runs and "Find a fix" stay as they are, because they only speak to a chip through its pins. The part record says `twin_model: "esp32-s3"`.
 - **It runs in the same web worker,** as WebAssembly. openform builds it from the pinned commit, with our USB model and a thin layer (`packages/twin/esp32-s3`) that tells the twin of each pin change and I2C byte. The app gets two files: the emulator (1.2 MB, 0.38 MB compressed) and the chip's own start-up code from Espressif (0.95 MB, 0.42 MB compressed). They are read only when a design has this chip. Their licences go into the app's list. No program of its own, no port, and nothing new for the gate.
@@ -44,7 +44,7 @@ Until step 4, only firmware that somebody has built elsewhere can run, and the l
 
 Wi-Fi, Bluetooth, sound, sleep, power use and exact timing. Each run lists them under what the simulation leaves out.
 
-## Questions for the lead
+## Asked and answered
 
-1. Is our own model of USB fit to show, with the words above beside it? **Proposed: yes.** Without it a macropad shows its screen and keys and never what it types.
-2. The module needs Rust's `wasm32-unknown-unknown` target in our checks and installers. **Proposed: build it there from the pinned commit,** and keep only our own layer and the USB model in the repository.
+1. Our own model of USB may be shown, with the words above beside it, always. That holds on the screen and in what an agent is told. Without it a macropad would show its screen and keys and never what it types.
+2. The module is built in our checks and installers, from the pinned commit, with Rust's `wasm32-unknown-unknown` target. The repository keeps only our own layer and the USB model.

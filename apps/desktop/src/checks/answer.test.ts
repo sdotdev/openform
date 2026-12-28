@@ -272,6 +272,7 @@ describe("run", () => {
     const said = good(reply);
     expect(said.what_it_does.join(" ")).toContain("k1 and k2");
     expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
+    expect(said.typed_over_usb.warning).toContain("not compared with a real board");
     expect(reply.not_checked.join(" ")).toContain("model of USB");
   });
 
