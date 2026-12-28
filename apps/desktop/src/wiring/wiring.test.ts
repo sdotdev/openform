@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { broughtBy, endsOf, refused } from "./Change";
 import { KNOWN, looksOf } from "./colours";
 import { drawWiring, type Picture, short } from "./layout";
+import { bandsOf } from "./looks";
 import { netsOf, notWired, pinKey } from "./nets";
 
 const [model] = example.parts.filter((p) => p.pins.length > 0) as [Part];
@@ -343,6 +344,61 @@ describe("the colours", () => {
       const own = light(wires.get(`wire-${colour}`) as string);
       const ratio = (Math.max(own, card) + 0.05) / (Math.min(own, card) + 0.05);
       expect(ratio, colour).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe("the drawings of parts", () => {
+  const resistor = example.parts.find((p) => p.id === "resistor") as Part;
+  const of = (number: number, high = number * 1.05): Part => ({
+    ...resistor,
+    settings: {
+      resistance: {
+        kind: "measured",
+        value: {
+          state: "known",
+          number,
+          unit: "ohm",
+          range: { low: number * 0.95, high },
+          evidence: { supplied_by: "openform", obtained: "calculated", date: "" },
+        },
+      },
+    },
+  });
+
+  test("a resistor has the bands of its value, and none that four bands cannot say", () => {
+    expect(bandsOf(of(220))).toEqual(["#fb0000", "#fb0000", "#8f4814", "#f1d863"]);
+    expect(bandsOf(of(4700))).toEqual(["#fcf800", "#a803d6", "#fb0000", "#f1d863"]);
+    expect(bandsOf(of(1))).toEqual(["#8f4814", "#111", "#f1d863", "#f1d863"]);
+    expect(bandsOf(of(4990, 5039.9))).toEqual(["none", "none", "none", "#8f4814"]);
+    expect(bandsOf({ ...resistor, settings: {} })).toEqual(["none", "none", "none", "none"]);
+  });
+
+  test("a drawing stands beside the pin names, and a part without one is a box as before", () => {
+    // The second has the light only on the resistor, which then has pins on both of its sides.
+    const chain = { ...example, wires: example.wires.filter((w) => !JSON.stringify(w).includes('"minus"')) };
+    const pieces = [example, chain].flatMap((p) => drawWiring(p).pieces);
+    expect(pieces.some((p) => new Set(p.pins.map((pin) => pin.side)).size === 2)).toBe(true);
+    for (const piece of pieces) {
+      expect(piece.look).toBeDefined();
+      const look = piece.look as NonNullable<typeof piece.look>;
+      expect(look.y).toBeGreaterThanOrEqual(piece.y + 24);
+      expect(look.y + look.height).toBeLessThanOrEqual(piece.y + piece.height);
+      // A name starts 12 in from its pin, at 7.5 for each letter, and the drawing keeps clear of it.
+      for (const pin of piece.pins) {
+        const end = 12 + [...pin.label].length * 7.5;
+        if (pin.side === "left") expect(look.x).toBeGreaterThanOrEqual(pin.x + end);
+        else expect(look.x + look.width).toBeLessThanOrEqual(pin.x - end);
+      }
+      expect(look.x).toBeGreaterThanOrEqual(piece.x);
+      expect(look.x + look.width).toBeLessThanOrEqual(piece.x + piece.width);
+    }
+    const unknown = { ...example, parts: example.parts.map((p) => ({ ...p, twin_model: "custom" })) };
+    expect(drawWiring(unknown).pieces.every((p) => !p.look)).toBe(true);
+    for (const twin_model of ["constructor", "toString", "__proto__"]) {
+      const odd = drawWiring({ ...example, parts: example.parts.map((p) => ({ ...p, twin_model })) });
+      expect(odd.pieces.every((p) => !p.look)).toBe(true);
+      expect(Number.isFinite(odd.width + odd.height)).toBe(true);
     }
   });
 });

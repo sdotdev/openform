@@ -7,8 +7,9 @@ import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
+import { Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
-import { Dots, UsbSent } from "./Shown";
+import { Shown, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -24,7 +25,14 @@ export function Run() {
   const [chosen, choose] = useChosen(store);
   const [explain] = useExplain(store);
   const heading = useRef<HTMLHeadingElement>(null);
-  if (!simulation) return <FirstRun twin={store} />;
+  if (!simulation) {
+    return (
+      <div className="grid content-start gap-3">
+        <FirstRun twin={store} />
+        <Firmware />
+      </div>
+    );
+  }
   const running = pace?.running === true;
   const finished = frame !== undefined && frame.seconds >= simulation.seconds - 1e-6;
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
@@ -161,6 +169,7 @@ export function Run() {
       <Yourself twin={store} project={project} state={state} />
       <Applied twin={store} project={project} frame={frame} finished={finished} />
       <SavedRun twin={store} simulation={simulation} />
+      <Firmware simulation={simulation} />
       <section aria-labelledby="problems">
         <h2 ref={heading} id="problems" tabIndex={-1} className="font-medium">
           Problems
@@ -209,7 +218,9 @@ export function Run() {
                 <dt>{piece(id)}</dt>
                 <dd className="text-muted-foreground">
                   {readingText(reading)}
-                  {reading.kind === "pixels" && reading.on && <Dots name={piece(id)} screen={reading} />}
+                  {(reading.kind === "pixels" || reading.kind === "colours") && reading.on && (
+                    <Shown name={piece(id)} screen={reading} />
+                  )}
                 </dd>
               </div>
             ))}

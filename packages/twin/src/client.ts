@@ -1,5 +1,6 @@
 import type { Input, InstanceId, Simulation } from "@openform/contracts";
 import type { Fit, Fix, Fixes, Resized } from "./fixes.ts";
+import type { Change } from "./proposed.ts";
 import type { Frame, Setup } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -41,6 +42,8 @@ export class TwinClient {
   readonly #worker: WorkerLike;
   readonly #answers = new Map<number, Waits>();
   readonly #page: PageLike | undefined;
+  /** What the screens showed last. The worker sends a picture only when it changed. */
+  #shown: Frame["readings"] = {};
   #count = 0;
   /** What runs, or goes on as soon as the page can be seen again. */
   #running: { speed: number; until: "its_end" | "stopped" } | undefined;
@@ -51,7 +54,7 @@ export class TwinClient {
     this.#page = page;
     page?.addEventListener("visibilitychange", this.#seen);
     worker.onmessage = ({ data }) => {
-      if (data.say === "frame") listener.frame(data.frame, data.pace);
+      if (data.say === "frame") listener.frame(this.#whole(data.frame, data.same), data.pace);
       else if (data.say === "trying") this.#answers.get(data.answer)?.trying?.(data.text);
       else if (data.say === "saved") this.#answered(data.answer, data.simulation);
       else if (data.say === "fixes") this.#answered(data.answer, data.fixes);
@@ -70,6 +73,16 @@ export class TwinClient {
       this.#answers.clear();
       listener.failed(text);
     };
+  }
+
+  /** The reading itself is used again, so that the page can see that there is nothing to draw. */
+  #whole(frame: Frame, same: InstanceId[] = []): Frame {
+    for (const id of same) {
+      const before = this.#shown[id];
+      if (before) frame.readings[id] = before;
+    }
+    this.#shown = frame.readings;
+    return frame;
   }
 
   #answered(answer: number, value: Answer) {
@@ -145,6 +158,12 @@ export class TwinClient {
   trySize(pieces: [InstanceId, InstanceId], resized: Resized): Promise<Fix> {
     this.#running = undefined;
     return this.#ask((answer) => ({ say: "size", pieces, resized, in_a_run: true, answer }));
+  }
+
+  /** Tries a change that somebody else thought of, in a whole run. */
+  tryChange(pieces: [InstanceId, InstanceId], change: Change, resized?: Resized): Promise<Fix> {
+    this.#running = undefined;
+    return this.#ask((answer) => ({ say: "change", pieces, change, ...(resized && { resized }), answer }));
   }
 
   /** The worker answers each question with its own kind of answer. */

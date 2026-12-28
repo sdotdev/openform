@@ -1,11 +1,12 @@
 // Looks for a fix for one clash, writes the one that the user said yes to, and
 // takes it back again. One for each open project's twin.
 import type { CommandError, InstanceId, Project, ProjectRecord, RecordRef } from "@openform/contracts";
-import { type Fixes, type Frame, TwinClient } from "@openform/twin";
+import { type Fix, type Fixes, type Frame, proposed, TwinClient } from "@openform/twin";
 import type { Mesh } from "../cad/files";
+import type { Remedy } from "../guide/blocks";
 import { today } from "../materials/words";
 import { made, type TwinStore } from "../twin/store";
-import { findSizes, type Offer, type Shaper, type SizeChange } from "./sizes";
+import { askedSizes, findSizes, type Offer, type Shaper, type SizeChange } from "./sizes";
 
 export interface FixState {
   /** The two pieces that this is about. */
@@ -20,6 +21,8 @@ export interface FixState {
   applied: { text: string; before: ProjectRecord[]; after: ProjectRecord[]; size?: SizeChange } | undefined;
   writing: boolean;
   problem: CommandError | string | undefined;
+  /** Why the change that an AI asked for is no use, for the AI to read. */
+  failed: string | undefined;
 }
 
 export interface Found {
@@ -45,6 +48,7 @@ const nothing: FixState = {
   applied: undefined,
   writing: false,
   problem: undefined,
+  failed: undefined,
 };
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -76,6 +80,16 @@ export const same = (one: ProjectRecord[], two: ProjectRecord[]) => {
 
 const sameSizes = (one: SizeChange["after"], two: SizeChange["after"]) =>
   Object.keys({ ...one, ...two }).every((id) => one[id] === two[id]);
+
+/** What an AI asked for does not fit this project. */
+class Refused extends Error {}
+
+interface Tools {
+  project: Project;
+  client: TwinClient;
+  tell: (text: string) => void;
+  stop: AbortSignal;
+}
 
 type SizeArgs = [Project, [InstanceId, InstanceId], TwinClient, (text: string) => void, AbortSignal];
 type Sizes = Awaited<ReturnType<typeof findSizes>> & { problem?: string };
@@ -133,8 +147,57 @@ export class FixStore {
     for (const listener of this.#listeners) listener();
   }
 
-  /** Tries changes in a worker of its own, so that the run on screen stays as it is. */
-  async look(pieces: [InstanceId, InstanceId]) {
+  /** Looks for changes that help. */
+  look(pieces: [InstanceId, InstanceId]) {
+    return this.#work(pieces, async ({ project, client, tell, stop }) => {
+      const moves = await client.findFixes(pieces, today(), tell);
+      return withSizes(moves, await this.#sizes(project, pieces, client, tell, stop));
+    });
+  }
+
+  /**
+   * Tries the change that an AI asks for. It becomes an offer like openform's
+   * own, and nothing is written before the user says yes.
+   */
+  async propose(asked: Remedy) {
+    const { pieces } = asked;
+    await this.#work(pieces, async ({ project, client, tell, stop }) => {
+      const missing = pieces.find((id) => !project.instances.some((i) => i.id === id));
+      if (missing !== undefined) throw new Refused(`There is no piece "${missing}".`);
+      let size: SizeChange | undefined;
+      let fix: Fix;
+      if (asked.sizes.length) {
+        tell("Making the part with the new sizes.");
+        const shaper = await this.shaper();
+        stop.throwIfAborted();
+        if (!shaper) throw new Error("The CAD work is not there, so openform cannot make the part.");
+        const made = await askedSizes(project, asked, shaper, stop);
+        if ("wrong" in made) throw new Refused(made.wrong);
+        size = made.size;
+        tell(`Trying in a run: ${made.change.text}`);
+        fix = await client.tryChange(pieces, made.change, made.resized);
+      } else {
+        const change = proposed(
+          project,
+          {
+            moves: asked.moves.map(({ piece, to }) => ({ id: piece, to })),
+            stops: asked.stops.map(({ joint, ...ends }) => ({ id: joint, ...ends })),
+          },
+          { supplied_by: "agent", obtained: "estimate", source: "Asked for in the chat", date: today() },
+        );
+        if ("wrong" in change) throw new Refused(change.wrong);
+        tell(`Trying in a run: ${change.text}`);
+        fix = await client.tryChange(pieces, change);
+      }
+      return { fixes: [{ ...fix, ...(size && { size }) }], sizes: "" };
+    });
+    const [fix] = this.#state.found?.fixes ?? [];
+    if (fix && !fix.works && this.#state.pieces === pieces)
+      this.#set({ failed: `${fix.text} In a run of ${fix.tried.seconds} s with it: ${fix.why_not}` });
+  }
+
+  /** Works in a worker of its own, so that the run on screen stays as it is. */
+  async #work(pieces: [InstanceId, InstanceId], find: (tools: Tools) => Promise<Found>) {
     this.stop();
     const project = this.records.read();
     const { simulation } = this.twin.getState();
@@ -161,15 +224,18 @@ export class FixStore {
         });
         this.#client = client;
         client.open({ project, simulation, firmware, shapes, closeness });
-        const all = async () => {
-          const moves = await client.findFixes(pieces, today(), tell);
-          return withSizes(moves, await this.#sizes(project, pieces, client, tell, stop.signal));
-        };
-        all().then(done, failed);
+        find({ project, client, tell, stop: stop.signal }).then(done, failed);
       });
       if (mine()) this.#set({ looking: false, doing: undefined, found });
     } catch (error) {
-      if (mine()) this.#set({ looking: false, doing: undefined, problem: words(error) });
+      const refused = error instanceof Refused;
+      if (mine())
+        this.#set({
+          looking: false,
+          doing: undefined,
+          problem: refused ? `This change cannot be tried. ${error.message}` : words(error),
+          failed: refused ? error.message : undefined,
+        });
     } finally {
       if (mine()) this.#end();
     }
@@ -242,6 +308,7 @@ export class FixStore {
       this.#set({
         found: undefined,
         preview: undefined,
+        failed: undefined,
         applied: { text: fix.text, before: [], after: [], size },
       });
       this.#again();
@@ -249,7 +316,12 @@ export class FixStore {
     }
     const before = asNow(project, fix.records.map(refOf));
     if (!(await this.#write(fix.records))) return;
-    this.#set({ found: undefined, preview: undefined, applied: { text: fix.text, before, after: fix.records } });
+    this.#set({
+      found: undefined,
+      preview: undefined,
+      failed: undefined,
+      applied: { text: fix.text, before, after: fix.records },
+    });
     this.#again();
   }
 

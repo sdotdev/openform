@@ -4,6 +4,7 @@ import type { InstanceId } from "@openform/contracts";
 import { loadContact } from "./contact.ts";
 import { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
 import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
+import { tryChange } from "./proposed.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -12,6 +13,7 @@ const WORK_MS = 8;
 const FRAME_MS = 16;
 /** The worker answers nothing during a step, so it must be short. */
 const LONGEST_STEP = 10;
+const LEFT_OUT = new Uint8ClampedArray(0);
 /** Below this share of what was asked for, it counts as behind. */
 const KEEPS_UP = 0.97;
 
@@ -41,6 +43,8 @@ export function serve(host: Host): (message: ToTwin) => void {
   let marks: { real: number; simulated: number }[] = [];
   let sent = Number.NEGATIVE_INFINITY;
   let waiting = false;
+  /** The picture of each colour screen that the page has. */
+  const pictures = new Map<InstanceId, Uint8ClampedArray>();
   /** Kept for the next question about the same two pieces, because it takes a whole run. */
   let searched: Search | undefined;
 
@@ -66,7 +70,17 @@ export function serve(host: Host): (message: ToTwin) => void {
   const show = () => {
     if (!twin) return;
     sent = host.now();
-    host.send({ say: "frame", frame: twin.frame(), pace: pace() });
+    const frame = twin.frame();
+    // Such a picture is 230,400 bytes, and a part gives the same array again until something changes in it.
+    const same: InstanceId[] = [];
+    for (const [id, reading] of Object.entries(frame.readings)) {
+      if (reading.kind !== "colours") continue;
+      if (pictures.get(id) === reading.rgba) {
+        same.push(id);
+        frame.readings[id] = { ...reading, rgba: LEFT_OUT };
+      } else pictures.set(id, reading.rgba);
+    }
+    host.send({ say: "frame", frame, pace: pace(), ...(same.length > 0 && { same }) });
   };
   const restart = () => {
     from = { real: host.now(), simulated: twin?.seconds ?? 0 };
@@ -186,6 +200,12 @@ export function serve(host: Host): (message: ToTwin) => void {
         const from = searchFor(setup, pieces);
         if (in_a_run) host.send({ say: "tried", fix: trySize(from, resized), answer });
         else host.send({ say: "fits", fit: lookAtSize(from, resized), answer });
+        break;
+      }
+      case "change": {
+        stop();
+        const { pieces, change, resized, answer } = message;
+        host.send({ say: "tried", fix: tryChange(searchFor(setup, pieces), change, resized), answer });
         break;
       }
       default:

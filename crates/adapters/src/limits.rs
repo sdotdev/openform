@@ -5,6 +5,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::LazyLock;
 
 use openform_contracts::kinds::{ApprovalDetails, FileChange};
+use openform_gate::is_hidden;
 use regex::{Captures, Regex};
 use serde_json::Value as Json;
 
@@ -33,7 +34,26 @@ fn cut(text: &str, most: usize) -> String {
 }
 
 pub fn label(text: &str) -> String {
-    cut(text, LABEL)
+    visible(&cut(text, LABEL))
+}
+
+/// Writes out letters that nobody can see, or that turn the text around them, so that
+/// no text can hide a part of itself. Lines and what joins two signs into one stay.
+fn visible(text: &str) -> String {
+    let plain =
+        |c| matches!(c, '\n' | '\r' | '\t' | '\u{200d}' | '\u{fe0e}' | '\u{fe0f}') || !is_hidden(c);
+    if text.chars().all(plain) {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    for c in text.chars() {
+        if plain(c) {
+            out.push(c);
+        } else {
+            out.extend(c.escape_unicode());
+        }
+    }
+    out
 }
 
 pub fn words(text: &str) -> String {
@@ -138,6 +158,22 @@ pub fn details(mut details: ApprovalDetails) -> Option<ApprovalDetails> {
     let hidden = |piece: &String| piece.lines().any(|line| !shown.contains(line));
     if removed.iter().any(hidden) {
         return None;
+    }
+    let texts = [
+        &mut details.command,
+        &mut details.folder,
+        &mut details.reason,
+    ];
+    let lists = [&mut details.hosts, &mut details.extra_access];
+    let files = details.files.iter_mut().flatten();
+    let files = files.flat_map(|file| [Some(&mut file.path), file.diff.as_mut()]);
+    let all = texts
+        .into_iter()
+        .map(Option::as_mut)
+        .chain(lists.into_iter().flatten().flatten().map(Some))
+        .chain(files);
+    for text in all.flatten() {
+        *text = visible(text);
     }
     hide_old(details.files.iter_mut().flatten());
     (size(&details) <= DETAILS_BYTES).then_some(details)

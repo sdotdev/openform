@@ -1,6 +1,7 @@
 // What the page and the worker say to each other.
 import type { Input, InstanceId, Simulation } from "@openform/contracts";
 import type { Fit, Fix, Fixes, Resized } from "./fixes.ts";
+import type { Change } from "./proposed.ts";
 import type { Frame, Setup } from "./twin.ts";
 
 export type ToTwin =
@@ -15,7 +16,9 @@ export type ToTwin =
   /** Looks for changes that keep two pieces apart. `today` dates the figures that it works out, as "2026-12-27". */
   | { say: "fix"; pieces: [InstanceId, InstanceId]; today: string; answer: number }
   /** Looks at a part with another size against the same two pieces. With `in_a_run` it tries it in a whole run. */
-  | { say: "size"; pieces: [InstanceId, InstanceId]; resized: Resized; in_a_run: boolean; answer: number };
+  | { say: "size"; pieces: [InstanceId, InstanceId]; resized: Resized; in_a_run: boolean; answer: number }
+  /** Tries a change that somebody else thought of, in a whole run. */
+  | { say: "change"; pieces: [InstanceId, InstanceId]; change: Change; resized?: Resized; answer: number };
 
 export interface Pace {
   running: boolean;
@@ -31,7 +34,8 @@ export interface Pace {
 
 export type FromTwin =
   | { say: "ready" }
-  | { say: "frame"; frame: Frame; pace: Pace }
+  /** `same` names the colour screens that show what they showed in the last frame. Their pictures are left out here. */
+  | { say: "frame"; frame: Frame; pace: Pace; same?: InstanceId[] }
   | { say: "saved"; simulation: Simulation; answer: number }
   /** What the search is doing now, in words. It comes between the runs that a search takes. */
   | { say: "trying"; text: string; answer: number }

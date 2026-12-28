@@ -16,6 +16,7 @@ import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
+import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore } from "./store";
@@ -24,7 +25,7 @@ import { asksBack, providerName } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
-/** The program chosen last, so that nobody has to choose it again each time. */
+/** The program chosen last, or Auto, so that nobody has to choose it again each time. */
 const lastProvider = () => {
   try {
     return localStorage.getItem(PROVIDER);
@@ -53,14 +54,12 @@ function Sessions({ store }: { store: SessionStore }) {
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
   const startable = connections.list?.filter((c) => !whyNot(c)) ?? [];
-  // The one picked before, while it can still be started. Else one that works, or that the
-  // user has set up. None of these asks who pays any more.
-  const chosen =
-    startable.find((c) => c.provider === picked) ??
-    startable.find((c) => c.state === "ready") ??
-    startable.find((c) => c.choice.pays) ??
-    startable.find((c) => c.provider === "opencode") ??
-    startable[0];
+  // The one picked before, while it can still be started. Else Auto, which is the default.
+  const named = startable.find((c) => c.provider === picked);
+  const auto = named === undefined;
+  const known = withLimits(connections.list ?? [], sessions, Date.now());
+  const best = autoPick(known);
+  const chosen = named ?? startable.find((c) => c.provider === best?.provider);
   /** Another program, picked while a session is open. It takes a new session. */
   const [other, setOther] = useState<{ session: string; provider: string }>();
   const deny = useRef<HTMLButtonElement>(null);
@@ -86,8 +85,17 @@ function Sessions({ store }: { store: SessionStore }) {
     () => (last?.kind === "reply" ? readReply(last.text.replace(/\r\n/g, "\n")).block?.kind : undefined),
     [last],
   );
-  const another =
+  const asked =
     other && other.session === session?.id ? startable.find((c) => c.provider === other.provider) : undefined;
+  /** With Auto, the program to go on with while the session's own is at its limit. */
+  const atLimit =
+    auto &&
+    session &&
+    known.find((c) => c.provider === session.provider)?.state === "limited" &&
+    best?.state !== "limited"
+      ? chosen
+      : undefined;
+  const another = asked ?? atLimit;
   /** What a new session would start with. */
   const fresh = another ?? chosen;
   /** The programs to pick from. With a session, its own comes with its model, whatever its state. */
@@ -270,8 +278,9 @@ function Sessions({ store }: { store: SessionStore }) {
         {session && another && another.provider !== session.provider && (
           <div className="grid gap-1 rounded-xl border px-3 py-2 text-xs">
             <p>
-              What you write here goes to {providerName(session.provider)}. {providerName(another.provider)} needs a new
-              session.
+              {asked
+                ? `What you write here goes to ${providerName(session.provider)}. ${providerName(another.provider)} needs a new session.`
+                : `${providerName(session.provider)} is at its limit. ${providerName(another.provider)} can go on in a new session, which does not know this conversation.`}
             </p>
             <p className="text-muted-foreground">{another.facts.at_start}</p>
             <Button
@@ -311,21 +320,42 @@ function Sessions({ store }: { store: SessionStore }) {
           stopping={halting}
           onStop={() => session && void store.stop(session.id)}
           onSubmit={() => void send()}
-          models={listed.map(({ provider, why }) => {
-            const own = provider === session?.provider;
-            const model = own && session?.model ? `, ${visible(session.model)}` : "";
-            return {
-              value: provider,
-              name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
-              disabled: why !== undefined && !own,
-            };
-          })}
+          models={[
+            // With a session, Auto's line says who gets the text while that is its choice.
+            ...(connections.list
+              ? [
+                  {
+                    value: AUTO,
+                    name: autoName(best, best ? providerName(best.provider) : ""),
+                    disabled: !best,
+                  },
+                ]
+              : []),
+            ...listed.map(({ provider, why }) => {
+              const own = provider === session?.provider;
+              const model = own && session?.model ? `, ${visible(session.model)}` : "";
+              return {
+                value: provider,
+                name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
+                disabled: why !== undefined && !own,
+              };
+            }),
+          ]}
           // With a session, this is who gets the text.
-          model={session ? session.provider : (chosen?.provider ?? "")}
+          model={
+            auto && best && (!session || session.provider === best.provider)
+              ? AUTO
+              : session
+                ? session.provider
+                : (chosen?.provider ?? "")
+          }
           onModelChange={(provider) => {
             setPicked(provider);
             keepProvider(provider);
-            if (session) setOther(provider === session.provider ? undefined : { session: session.id, provider });
+            if (session)
+              setOther(
+                provider === AUTO || provider === session.provider ? undefined : { session: session.id, provider },
+              );
           }}
           modelLabel="Agent program"
           modelEmpty={connections.list ? "None is set up" : "Looking…"}

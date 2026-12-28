@@ -7,7 +7,7 @@ import { checkWires, type WorkerLike } from "@openform/twin";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { thread } from "../../../../packages/cad/tests/thread";
 import { serve } from "../../../../packages/twin/src/serve";
-import { button, esp, plan } from "../../../../packages/twin/tests/build";
+import { button, colours, esp, plan, uno } from "../../../../packages/twin/tests/build";
 import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
@@ -363,6 +363,37 @@ describe("run", () => {
     expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
     expect(said.typed_over_usb.warning).toContain("not compared with a real board");
     expect(reply.not_checked.join(" ")).toContain("model of USB");
+  });
+
+  test("runs a colour screen and says which colours it shows, without its thousands of dots", async () => {
+    const joined = {
+      clock: "d13",
+      data: "d11",
+      select: "d10",
+      command: "d9",
+      reset: "d8",
+      power: "5v",
+      ground: "gnd-1",
+    };
+    const wires = Object.entries(joined).map(([pin, to]) => `uno.${to} screen.${pin}`);
+    const { project } = plan({ pieces: { uno, screen: colours }, wires });
+    const program = arm.artifacts.find((a) => a.kind === "firmware") as Artifact;
+    const design = { ...project, artifacts: [program], simulations: [] };
+    const read = async () => twinFile("tests/firmware/colour.hex");
+    const reply = await ask({ check: "run" }, { project: design, read, versionOf: async () => program.latest });
+    const [screen] = good(reply).parts_at_the_end;
+    expect(screen).toEqual({
+      piece: "screen",
+      kind: "colours",
+      on: true,
+      width: 240,
+      height: 240,
+      mostly: [
+        { colour: "#0000ff", percent: 99.743 },
+        { colour: "#00ff00", percent: 0.174 },
+        { colour: "#ff0000", percent: 0.083 },
+      ],
+    });
   });
 
   test("shows what a USB device hides in its name", () => {

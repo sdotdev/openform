@@ -126,6 +126,12 @@ importers:
 
   crates/contracts/ts: {}
 
+  packages/brand:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
   packages/cad:
     dependencies:
       '@jitl/quickjs-wasmfile-release-sync':

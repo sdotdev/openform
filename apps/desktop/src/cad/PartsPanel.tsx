@@ -3,6 +3,7 @@ import { massFigure } from "@openform/materials";
 import { Button, Status } from "@openform/ui";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useProject } from "../context";
+import { AskAbout, SinceAsked } from "../guide/Point";
 import { figureText, whereFrom } from "../materials/words";
 import { massText } from "../words";
 import { Ask } from "./Ask";
@@ -330,6 +331,7 @@ export function Parts() {
           <KnownParts busy={state?.work !== undefined} add={(...of) => cad.known(...of)} />
         </Suspense>
       )}
+      <SinceAsked record="part" gone />
       {project.parts.length === 0 ? (
         <p className="text-muted-foreground">No parts yet.</p>
       ) : (
@@ -341,6 +343,10 @@ export function Parts() {
                 <p className="font-medium">
                   {part.name} <span className="text-muted-foreground">× {part.count}</span>
                 </p>
+                <div className="empty:hidden">
+                  <AskAbout subject={{ record: "part", id: part.id }} />
+                </div>
+                <SinceAsked record="part" id={part.id} />
                 {(source || made) && cad && state ? (
                   <CadPart part={part} cad={cad} state={state} readOnly={readOnly} />
                 ) : (
