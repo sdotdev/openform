@@ -21,9 +21,9 @@ describe("a design from the chat", () => {
       async () => {
         const allow = button("Allow once");
         if ((await allow.isExisting()) && (await allow.isEnabled())) await allow.click();
-        return !(await $("#panel-session").getText()).includes("The agent is starting.") && !(await allow.isExisting());
+        return (await $("#panel-session").getText()).includes("Ready. Write what you want");
       },
-      { timeout: wait },
+      { timeout: wait, timeoutMsg: "The agent never said that it is ready." },
     );
     await $("#prompt").setValue("A lamp with a button. fake:design");
     await button("Send").click();
