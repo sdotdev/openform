@@ -138,6 +138,35 @@ fn without_the_compiler_the_user_is_asked_for_it() {
 }
 
 #[test]
+fn what_only_the_linker_says_is_passed_on_without_the_compilers_folder() {
+    let dir = TempDir::new().unwrap();
+    let engine = dir.path().join("engine");
+    let launcher = Launcher {
+        supervisor: supervisor(),
+        notes: dir.path().join("notes"),
+    };
+    let allow =
+        |_: &Path, _: &Program| -> Result<EnginePermit, Refused> { Err(Refused::Withdrawn) };
+    let build = Build {
+        board: Board::Esp32S3,
+        allow: &allow,
+        launcher: &launcher,
+        engine: engine.clone(),
+        work: dir.path().join("work"),
+        stopped: &|| false,
+        begun: Instant::now(),
+    };
+    let said = format!(
+        "{0}/gcc/bin/ld.exe: cannot find {0}/sdk/lib/libx.a: No such file\ncollect2.exe: error: ld returned 1 exit status\n",
+        engine.to_str().unwrap()
+    );
+    assert_eq!(
+        build.said(&said)[0].text,
+        "cannot find sdk/lib/libx.a: No such file\nld returned 1 exit status"
+    );
+}
+
+#[test]
 fn what_the_compiler_says_is_read() {
     let found = parse("firmware/a.ino:3:5: error: 'x' was not declared").unwrap();
     assert_eq!(

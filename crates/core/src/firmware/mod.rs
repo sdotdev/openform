@@ -768,6 +768,24 @@ impl Build<'_> {
                 })
                 .take(5)
                 .collect();
+            // The linker says some things without the word "error", such as a
+            // library that it cannot find.
+            let mut words: Vec<String> = words.into_iter().map(str::to_owned).collect();
+            if words.iter().all(|w| w.starts_with("ld returned")) {
+                let engine = text(&self.engine);
+                let engines = [format!("{engine}/"), format!("{engine}\\"), engine];
+                let linker = lines.iter().filter_map(|line| {
+                    let at = ["ld: ", "ld.exe: "]
+                        .iter()
+                        .find_map(|mark| line.split_once(mark).map(|(_, said)| said))?;
+                    Some(
+                        engines
+                            .iter()
+                            .fold(at.to_owned(), |line, folder| line.replace(folder, "")),
+                    )
+                });
+                words.splice(0..0, linker.take(5));
+            }
             let text = match words.is_empty() {
                 true => "The compiler stopped without saying why.".into(),
                 false => words.join("\n"),
