@@ -6,7 +6,7 @@ import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test } from "vitest";
 import { changedSince, jointWords, partsThere, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
 import { type Design, readReply, shownReply } from "./blocks";
-import { asked, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
+import { asked, BRIEF_EXAMPLE, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
 const block = (value: unknown) => `Here.\n\`\`\`openform\n${JSON.stringify(value)}\n\`\`\`\nDone.`;
@@ -18,6 +18,8 @@ const counter = () => {
 test("the examples that agents are given are read", () => {
   expect(readReply(QUESTIONS_EXAMPLE).block?.kind).toBe("questions");
   expect(design.kind).toBe("design");
+  expect(readReply(BRIEF_EXAMPLE).broken).toBeUndefined();
+  expect(readReply(BRIEF_EXAMPLE).block?.kind).toBe("brief");
 });
 
 test("words around a block are kept", () => {
@@ -517,6 +519,23 @@ describe("a design that is applied again", () => {
     const project = { ...once, wires: [...once.wires, later.value as Project["wires"][number]] };
     expect(takingBack(refs as never, project)).toContainEqual({ record: "wire", id: "later" });
   });
+});
+
+describe("a sketch in a brief", () => {
+  const brief = (sketch: string) =>
+    readReply(block({ kind: "brief", tagline: "T", summary: "S", concepts: [{ name: "A", idea: "B", sketch }] }));
+
+  test("is one svg, and gets the name space that a picture needs", () => {
+    const read = brief('<svg viewBox="0 0 4 3"><path d="M0 0h4"/></svg>').block;
+    expect(read?.kind === "brief" && read.concepts[0]?.sketch).toContain('xmlns="http://www.w3.org/2000/svg"');
+  });
+
+  test.each(["<p>no</p>", "<svg></svg>", `<svg viewBox="0 0 1 1">${"x".repeat(13_000)}</svg>`])(
+    "anything else is refused",
+    (sketch) => {
+      expect(brief(sketch).broken?.why).toMatch(/concepts\[0\]\.sketch/);
+    },
+  );
 });
 
 describe("a change against a clash", () => {

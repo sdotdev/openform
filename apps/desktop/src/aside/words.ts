@@ -13,6 +13,7 @@ export const whyText: Record<NotTaken, string> = {
 const kinds: Record<RecordRef["record"], string> = {
   name: "The project's name",
   brief: "The brief",
+  dossier: "The write-up in the brief",
   up: "The way up",
   part: "Part",
   material: "Material",

@@ -794,6 +794,7 @@ const cutOff = "Cut off before it finished";
 const recordWords: Record<RecordRef["record"], string> = {
   name: "the project\u2019s name",
   brief: "the brief",
+  dossier: "the write-up in the brief",
   up: "which way is up",
   part: "a part",
   material: "a material",

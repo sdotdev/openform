@@ -26,6 +26,7 @@ import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
+import { Writing } from "../../guide/Writing";
 import { DRAW, Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
@@ -102,6 +103,7 @@ function Words({
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
       {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "brief" && <Writing block={block} by={by} />}
       {block?.kind === "fix" && (
         <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
           <Proposal block={block} />

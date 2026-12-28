@@ -251,6 +251,7 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
 }) => {
   await open(page);
   await tab(page, "Brief");
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
   await page.locator("#panel-brief textarea").first().fill("A desk arm that lifts a lid");
   const box = page.getByRole("textbox", { name: "Request" });
   await expect(box).toHaveValue("A desk arm that lifts a lid");

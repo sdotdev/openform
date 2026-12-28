@@ -11,6 +11,7 @@ import type {
   CommandError,
   ConnectionSetup,
   DescribedAgent,
+  Dossier,
   Event,
   FirmwareBuild,
   Notice,
@@ -35,6 +36,7 @@ export interface Extra {
   artifacts: Artifact[];
   /** What is in the files, by SHA-256. */
   contents: Record<string, { as: "text" | "base64"; content: string }>;
+  dossier?: Dossier;
 }
 
 export interface Core {
@@ -134,6 +136,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       ...opened.project,
       parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
       artifacts: [...opened.project.artifacts, ...artifacts],
+      ...(core.extra.dossier && { dossier: core.extra.dossier }),
     };
   }
   if (core.change) opened.project = core.change(opened.project);
