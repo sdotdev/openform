@@ -74,9 +74,7 @@ pub fn list(root: &Path, folder: Option<&ProjectPath>) -> Result<FolderList, Pro
             entry.withheld = Some(why);
         } else if let Some(path) = is_text.then(|| path.parse::<ProjectPath>().ok()).flatten() {
             entry.path = Some(path);
-            if kind == EntryKind::Link {
-                top.follow(&mut entry);
-            } else if kind == EntryKind::Other {
+            if kind == EntryKind::Other {
                 entry.path = None;
                 entry.withheld = Some(Withheld::Other);
             }
@@ -86,24 +84,34 @@ pub fn list(root: &Path, folder: Option<&ProjectPath>) -> Result<FolderList, Pro
         found.push(entry);
     }
 
-    found.sort_by_cached_key(|entry| {
-        let after = entry.kind != EntryKind::Folder;
-        (after, entry.name.to_lowercase(), entry.name.clone())
-    });
+    sort(&mut found);
     let left_out = found.len().saturating_sub(MOST);
     found.truncate(MOST);
-    // Only for those that are listed, as each one asks the disk.
+    // Only for those that are listed, as each one asks the disk. A link is cut as a
+    // file, and then takes its place among the folders if it leads to one.
     for entry in &mut found {
+        if entry.kind == EntryKind::Link {
+            top.follow(entry);
+        }
         if entry.kind == EntryKind::File
             && let Some(path) = &entry.path
         {
             entry.size = top.dir.metadata(path.as_str()).ok().map(|m| m.len());
         }
     }
+    sort(&mut found);
     Ok(FolderList {
         entries: found,
         left_out: u32::try_from(left_out).unwrap_or(u32::MAX),
     })
+}
+
+/// Folders first, then by name.
+fn sort(entries: &mut [FileEntry]) {
+    entries.sort_by_cached_key(|entry| {
+        let after = entry.kind != EntryKind::Folder;
+        (after, entry.name.to_lowercase(), entry.name.clone())
+    });
 }
 
 pub fn read(root: &Path, path: &ProjectPath) -> Result<ProjectFile, ProjectError> {
@@ -132,16 +140,8 @@ pub fn read(root: &Path, path: &ProjectPath) -> Result<ProjectFile, ProjectError
         answer.withheld = Some(Withheld::Other);
         return Ok(answer);
     }
-    let mut options = OpenOptions::new();
-    options.read(true);
-    // Opening a named pipe would wait for ever.
-    #[cfg(unix)]
-    cap_std::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        rustix::fs::OFlags::NONBLOCK.bits().cast_signed(),
-    );
-    let file = match top.dir.open_with(at, &options) {
-        Ok(file) => file.into_std(),
+    let file = match top.open_file(at) {
+        Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
             answer.withheld = Some(top.refused(at));
             return Ok(answer);
@@ -211,6 +211,20 @@ impl Top {
         })
     }
 
+    /// Opens a file to read it. What is there can be swapped at any moment, so it is
+    /// looked at again once it is open.
+    fn open_file(&self, path: &str) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        // Opening a named pipe would wait for ever.
+        #[cfg(unix)]
+        cap_std::fs::OpenOptionsExt::custom_flags(
+            &mut options,
+            rustix::fs::OFlags::NONBLOCK.bits().cast_signed(),
+        );
+        Ok(self.dir.open_with(path, &options)?.into_std())
+    }
+
     /// Why what was opened may not be shown, by where it really is.
     fn why_not(&self, open: &File) -> io::Result<Option<Withheld>> {
         let place = openform_gate::place(open)?;
@@ -261,7 +275,11 @@ impl Top {
             let (kind, open) = if found.is_dir() {
                 (EntryKind::Folder, self.dir.open_dir(at)?.into_std_file())
             } else if found.is_file() {
-                (EntryKind::File, self.dir.open(at)?.into_std())
+                let file = self.open_file(at)?;
+                if !file.metadata()?.is_file() {
+                    return Err(io::ErrorKind::Unsupported.into());
+                }
+                (EntryKind::File, file)
             } else {
                 return Err(io::ErrorKind::Unsupported.into());
             };
@@ -407,6 +425,22 @@ mod tests {
         // A link that leads out through the folder above it, one level down.
         let inner = list(root, Some(&path("src"))).unwrap();
         assert_eq!(entry(&inner, "up").withheld, Some(Withheld::Outside));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_past_the_cut_is_not_followed() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        fs::create_dir(root.join("sub")).unwrap();
+        for n in 0..MOST - 1 {
+            fs::write(root.join(format!("{n}.txt")), "").unwrap();
+        }
+        // Were it followed first, it would be listed among the folders.
+        std::os::unix::fs::symlink("sub", root.join("zz")).unwrap();
+        let top = list(root, None).unwrap();
+        assert!(top.entries.iter().all(|e| e.name != "zz"));
+        assert_eq!((top.entries.len(), top.left_out), (MOST, 1));
     }
 
     #[cfg(unix)]
