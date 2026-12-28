@@ -1,4 +1,6 @@
 // The folders opened lately. Only a shortcut: losing it loses nothing.
+import { keepPicturesOf } from "./twin/picture";
+
 const KEY = "openform.recent";
 const KEPT = 5;
 
@@ -15,7 +17,9 @@ export function readRecent(): { folder: string; name: string }[] {
 export function noteRecent(folder: string, name: string) {
   const rest = readRecent().filter((x) => x.folder !== folder);
   try {
-    localStorage.setItem(KEY, JSON.stringify([{ folder, name }, ...rest].slice(0, KEPT)));
+    const kept = [{ folder, name }, ...rest].slice(0, KEPT);
+    localStorage.setItem(KEY, JSON.stringify(kept));
+    keepPicturesOf(kept.map((x) => x.folder));
   } catch {
     // Full or refused storage loses only this shortcut.
   }
