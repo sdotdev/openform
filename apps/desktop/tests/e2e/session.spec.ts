@@ -1004,6 +1004,8 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await expect(cursor).toContainText("Writing arm.ino");
   await selected("Code and files");
 
+  // It stays with a step that runs, and goes on when that one is over.
+  await events(page, [["tool.ended", { call: "w1", outcome: "completed", interrupted: false }, now()]]);
   await step("c1", "other", "openform_app: wiring", {});
   await expect(cursor).toContainText("Checked the wiring");
   await selected("Circuit");

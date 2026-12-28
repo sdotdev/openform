@@ -61,10 +61,10 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   const files = page.getByRole("navigation", { name: "Project files" });
   const open = page.getByRole("region", { name: "Open file" });
   // A file with characters that hide text is not typed into.
+  await files.getByRole("button", { name: "README.md" }).click();
   await expect(open).toContainText("so it cannot be edited here");
   await expect(open.getByRole("button", { name: "Edit" })).toHaveCount(0);
 
-  await files.getByRole("button", { name: "firmware" }).press("Enter");
   await files.getByRole("button", { name: "arm.ino" }).press("Enter");
   await open.getByRole("button", { name: "Edit" }).click();
   const text = open.getByRole("textbox", { name: "Text of firmware/arm.ino" });
