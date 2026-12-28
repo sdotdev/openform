@@ -109,7 +109,7 @@ async function startInstalled(program) {
   });
   await until("there is a page", () => browser.contexts()[0]?.pages().length > 0);
   page = browser.contexts()[0].pages()[0];
-  await page.getByText("What do you want to make?").waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { name: "What do you want to make?" }).waitFor({ timeout: 60_000 });
   return (Date.now() - began) / 1000;
 }
 
