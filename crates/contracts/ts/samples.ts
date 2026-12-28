@@ -2468,6 +2468,211 @@ export const requests: Request[] = [
     "args": {
       "project_id": "desk-arm"
     }
+  },
+  {
+    "command_id": "c27",
+    "command": "read_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2"
+    }
+  },
+  {
+    "command_id": "c28",
+    "command": "decide_task",
+    "args": {
+      "project_id": "desk-arm",
+      "task_id": "t1",
+      "choice": "restart"
+    }
+  },
+  {
+    "command_id": "c29",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "settle",
+        "conflict_id": "k1",
+        "answer": {
+          "take": "project"
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c30",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "settle",
+        "conflict_id": "k1",
+        "answer": {
+          "take": "attempt"
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c31",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "settle",
+        "conflict_id": "k1",
+        "answer": {
+          "take": "both"
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c32",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "settle",
+        "conflict_id": "k1",
+        "answer": {
+          "take": "text",
+          "value": "both lines"
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c33",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "settle",
+        "conflict_id": "k1",
+        "answer": {
+          "take": "record",
+          "value": {
+            "record": "requirement",
+            "value": {
+              "id": "r1",
+              "text": "Lifts 200 g",
+              "priority": "must"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c34",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "new_conditions",
+        "seen": "5f8d"
+      }
+    }
+  },
+  {
+    "command_id": "c35",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "confirm",
+        "condition": {
+          "text": "It looks right",
+          "checked_by": {
+            "by": "user"
+          }
+        },
+        "seen": "5f8d",
+        "note": "I tried it."
+      }
+    }
+  },
+  {
+    "command_id": "c36",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "agree",
+        "path": ".vscode/settings.json",
+        "seen": "5f8d"
+      }
+    }
+  },
+  {
+    "command_id": "c37",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "left_out",
+        "path": ".env",
+        "take": false
+      }
+    }
+  },
+  {
+    "command_id": "c38",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "accept",
+        "seen": "5f8d"
+      }
+    }
+  },
+  {
+    "command_id": "c39",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "check_again"
+      }
+    }
+  },
+  {
+    "command_id": "c40",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "send_back",
+        "why": "The lid is missing.",
+        "again": true
+      }
+    }
+  },
+  {
+    "command_id": "c41",
+    "command": "decide_work",
+    "args": {
+      "project_id": "desk-arm",
+      "attempt_id": "try-2",
+      "decision": {
+        "decide": "put_back"
+      }
+    }
   }
 ];
 
@@ -9767,6 +9972,225 @@ export const replies: Reply[] = [
   },
   {
     "command_id": "c17",
+    "result": "done",
+    "answer": {
+      "answer": "work",
+      "value": {
+        "attempt": {
+          "id": "try-0",
+          "run_id": "run-1",
+          "task_id": "t1",
+          "agent_id": "mara",
+          "state": "interrupted",
+          "prompt_sent": true,
+          "started_at": "2026-12-27T04:00:00Z",
+          "ended_at": "2026-12-27T04:10:00Z"
+        },
+        "changes": []
+      }
+    }
+  },
+  {
+    "command_id": "c18",
+    "result": "done",
+    "answer": {
+      "answer": "work",
+      "value": {
+        "attempt": {
+          "id": "try-2",
+          "run_id": "run-1",
+          "task_id": "t1",
+          "agent_id": "mara",
+          "helps": "try-1",
+          "state": "submitted",
+          "prompt_sent": true,
+          "started_at": "2026-12-27T04:00:00Z"
+        },
+        "changes": [
+          {
+            "path": "notes.txt",
+            "diff": "+one line\n"
+          }
+        ],
+        "open": {
+          "seen": "5f8d",
+          "conflicts": [],
+          "conditions": [
+            {
+              "condition": {
+                "text": "It looks right",
+                "checked_by": {
+                  "by": "user"
+                }
+              },
+              "met": false
+            },
+            {
+              "condition": {
+                "text": "It looks right",
+                "checked_by": {
+                  "by": "user"
+                }
+              },
+              "met": true,
+              "evidence": "I tried it."
+            }
+          ],
+          "conditions_before": [
+            {
+              "text": "It looks right",
+              "checked_by": {
+                "by": "user"
+              }
+            }
+          ],
+          "obeyed": [
+            {
+              "path": ".vscode/settings.json",
+              "why": "VS Code reads there what to run.",
+              "change": {
+                "path": ".vscode/settings.json",
+                "diff": "+one line\n"
+              }
+            }
+          ],
+          "steers": [
+            "AGENTS.md"
+          ],
+          "left_out": [
+            {
+              "path": ".env",
+              "why": "It looks like a password or a key.",
+              "can_take": true
+            }
+          ],
+          "changed_nothing": false
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c19",
+    "result": "done",
+    "answer": {
+      "answer": "work",
+      "value": {
+        "attempt": {
+          "id": "try-2",
+          "run_id": "run-1",
+          "task_id": "t1",
+          "agent_id": "mara",
+          "helps": "try-1",
+          "state": "submitted",
+          "prompt_sent": true,
+          "started_at": "2026-12-27T04:00:00Z"
+        },
+        "changes": [],
+        "open": {
+          "conflicts": [
+            {
+              "id": "k1",
+              "attempt_id": "try-1",
+              "at": {
+                "at": "record",
+                "target": {
+                  "record": "requirement",
+                  "id": "r1"
+                }
+              },
+              "base": {
+                "side": "record",
+                "now": {
+                  "record": {
+                    "record": "requirement",
+                    "value": {
+                      "id": "r1",
+                      "text": "Lifts 200 g",
+                      "priority": "must"
+                    }
+                  },
+                  "revision": "5f1c"
+                }
+              },
+              "project": {
+                "side": "record",
+                "now": {
+                  "record": {
+                    "record": "requirement",
+                    "value": {
+                      "id": "r1",
+                      "text": "Lifts 200 g",
+                      "priority": "must"
+                    }
+                  },
+                  "revision": "5f1c"
+                }
+              },
+              "attempt": {
+                "side": "gone"
+              }
+            },
+            {
+              "id": "k2",
+              "attempt_id": "try-1",
+              "at": {
+                "at": "text",
+                "path": "firmware/arm.ino",
+                "first_line": 3,
+                "last_line": 4
+              },
+              "base": {
+                "side": "text",
+                "text": "a"
+              },
+              "project": {
+                "side": "text",
+                "text": "b"
+              },
+              "attempt": {
+                "side": "text",
+                "text": "c"
+              }
+            },
+            {
+              "id": "k3",
+              "attempt_id": "try-1",
+              "at": {
+                "at": "file",
+                "path": "photo.png"
+              },
+              "base": {
+                "side": "gone"
+              },
+              "project": {
+                "side": "file",
+                "file": {
+                  "path": "photo.png",
+                  "bytes": 12,
+                  "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                }
+              },
+              "attempt": {
+                "side": "file",
+                "file": {
+                  "path": "photo.png",
+                  "bytes": 12,
+                  "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                }
+              }
+            }
+          ],
+          "conditions": [],
+          "obeyed": [],
+          "steers": [],
+          "left_out": [],
+          "changed_nothing": true
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c20",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -9775,7 +10199,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c21",
     "result": "failed",
     "error": {
       "code": "conflict",

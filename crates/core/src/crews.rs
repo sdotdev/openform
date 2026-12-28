@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use openform_contracts::command::CommandError;
-use openform_contracts::id::{ProjectId, RunId};
+use openform_contracts::id::{AttemptId, ProjectId, RunId, TaskId};
 use openform_contracts::record::RecordChange;
-use openform_contracts::run::{NewRun, RunNow};
+use openform_contracts::run::{NewRun, RunNow, TaskChoice, Work, WorkDecision};
 
 use crate::history::Stream;
 
@@ -36,4 +36,18 @@ pub trait Crews: Send + Sync {
 
     /// The run that goes on in this project, if there is one.
     fn read(&self, project: &ProjectId) -> Result<Option<RunNow>, CommandError>;
+
+    fn work(&self, project: &ProjectId, attempt: &AttemptId) -> Result<Work, CommandError>;
+    fn decide_work(
+        &self,
+        project: &ProjectId,
+        attempt: &AttemptId,
+        decision: WorkDecision,
+    ) -> Result<(), CommandError>;
+    fn decide_task(
+        &self,
+        project: &ProjectId,
+        task: &TaskId,
+        choice: TaskChoice,
+    ) -> Result<(), CommandError>;
 }

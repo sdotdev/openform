@@ -1012,6 +1012,30 @@ impl Core {
                 let now = self.crews()?.read(&project_id)?;
                 Ok(Answer::Run(now.map(Box::new)))
             }
+            Command::ReadWork {
+                project_id,
+                attempt_id,
+            } => {
+                let work = self.crews()?.work(&project_id, &attempt_id)?;
+                Ok(Answer::Work(Box::new(work)))
+            }
+            Command::DecideWork {
+                project_id,
+                attempt_id,
+                decision,
+            } => {
+                self.crews()?
+                    .decide_work(&project_id, &attempt_id, decision)?;
+                Ok(Answer::Done)
+            }
+            Command::DecideTask {
+                project_id,
+                task_id,
+                choice,
+            } => {
+                self.crews()?.decide_task(&project_id, &task_id, choice)?;
+                Ok(Answer::Done)
+            }
         }
     }
 
