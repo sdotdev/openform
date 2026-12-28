@@ -447,7 +447,6 @@ impl Core {
         true
     }
 
-    /// Tells the user something about an open project with the next answer about it.
     /// The next question that an agent's tools have for openform's window, waited
     /// for no longer than `wait`.
     pub fn next_question(&self, wait: Duration) -> Option<Next> {
@@ -466,6 +465,7 @@ impl Core {
         self.agents.asks.answer(id, reply);
     }
 
+    /// Tells the user something about an open project with the next answer about it.
     pub fn tell(&self, id: &ProjectId, notices: Vec<Notice>) {
         if let Some(open) = hold(&self.open).get_mut(id) {
             open.recorder.tell(notices);

@@ -44,6 +44,8 @@ const MOST_QUESTION: u64 = 64 * 1024;
 const MOST_ANSWER: u64 = 8 * 1024 * 1024;
 /// What sealing adds: the number used once, and the tag.
 const SEAL: u64 = 12 + 16;
+/// How many files that could not be read an answer names.
+const MOST_UNREAD: usize = 50;
 const BETWEEN: Duration = Duration::from_millis(100);
 /// After this the window is taken to have lost the question, as when its page
 /// was loaded again.
@@ -483,6 +485,14 @@ impl Asks {
                 }
                 let handed = waiting.handed.as_mut()?;
                 handed.state = state_of(&seen.project);
+                // A broken project can have thousands, and this list is never cut.
+                if unread.len() > MOST_UNREAD {
+                    let more = unread.len() - MOST_UNREAD;
+                    unread.truncate(MOST_UNREAD);
+                    unread.push(format!(
+                        "And {more} more files that openform could not read."
+                    ));
+                }
                 handed.unread = unread;
                 Some(Next::Question(Box::new(Asked {
                     id: name,
@@ -695,6 +705,26 @@ mod tests {
                     .contains("wires/bad.json")
             );
             assert_eq!(reply["not_checked"][1], "Heat.");
+        });
+    }
+
+    #[test]
+    fn a_very_broken_project_does_not_fill_the_answer_with_names() {
+        let root = project();
+        std::fs::create_dir(root.path().join("wires")).unwrap();
+        for n in 0..MOST_UNREAD + 7 {
+            std::fs::write(root.path().join(format!("wires/bad{n}.json")), "{").unwrap();
+        }
+        let (_app, asks) = app();
+        let given = opened(&asks, "s1", root.path());
+        thread::scope(|scope| {
+            let server = scope.spawn(|| asking(&given, LONG));
+            let asked = waiting(&asks);
+            asks.answer(&asked.id, json!({}));
+            let reply = server.join().unwrap().unwrap();
+            let list = reply["not_checked"].as_array().unwrap();
+            assert_eq!(list.len(), MOST_UNREAD + 1);
+            assert!(list[MOST_UNREAD].as_str().unwrap().contains("7 more"));
         });
     }
 

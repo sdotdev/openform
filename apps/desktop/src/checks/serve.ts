@@ -75,6 +75,8 @@ async function bytesOf(ask: Ask, project_id: string, result: ArtifactRef, path: 
 
 async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, asked: Asked, stop: AbortSignal) {
   const { id, project, project_id, question } = asked;
+  // From now, so that the wait for the user counts too.
+  const late = AbortSignal.timeout(LONGEST_MS);
   // Only the wiring is quick enough to do beside the user's own run.
   if ((question as { check?: unknown } | null)?.check !== "wiring") await userIsDone(stop);
   if (stop.aborted) return;
@@ -82,7 +84,7 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, project_id, result, path),
     versionOf: (result: ArtifactRef) => versionOf(ask, project, result),
-    stop: AbortSignal.any([stop, AbortSignal.timeout(LONGEST_MS)]),
+    stop: AbortSignal.any([stop, late]),
   };
   await desk.answer(id, await checks.answer(question, context));
 }
