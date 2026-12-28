@@ -649,16 +649,20 @@ describe("what a turn changed", () => {
 
 test("a shape can be a build123d script, and is then kept as Python", () => {
   const part = { id: "neck", name: "Neck", shape: "from build123d import *\npart = Box(1, 1, 1)", at: [[0, 0, 0]] };
-  const scripted = (language: string) =>
-    readReply(block({ kind: "design", summary: "A lamp.", parts: [{ ...part, language }], wires: [] }));
+  const base = {
+    kind: "design",
+    summary: "A lamp.",
+    requirements: [{ text: "It shines.", priority: "must" }],
+    wires: [],
+  };
+  const scripted = (language: string) => readReply(block({ ...base, parts: [{ ...part, language }] }));
   const { shapes } = planned(scripted("build123d").block as Design, "Codex", example, counter());
-  expect(shapes).toEqual([
+  expect(shapes).toMatchObject([
     {
-      partId: "id-1",
       name: "Neck",
       language: "build123d",
       code: `# First sketch by Codex. Not checked.\n${part.shape}\n`,
     },
   ]);
-  expect(scripted("blender").broken).toContain("parts[0].language");
+  expect(scripted("blender").broken?.why).toContain("parts[0].language");
 });

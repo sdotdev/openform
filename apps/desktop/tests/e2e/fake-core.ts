@@ -240,6 +240,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
         task: "tasks",
       };
       let kept_brand: { file?: unknown; revision?: string } = {};
+      // What a test set as the files in `steps/`, and what was ticked here.
+      const marks: Record<string, object> = {};
+      const photos: Record<string, string> = {};
+      let photo_count = 0;
+      const read_guide = () => {
+        const set = (window as { openformSteps?: { steps: { id: string }[]; gaps: string[] } }).openformSteps;
+        return { steps: (set?.steps ?? []).map((s) => ({ ...s, ...marks[s.id] })), gaps: set?.gaps ?? [] };
+      };
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
@@ -585,6 +593,21 @@ export async function fakeCore(page: Page, core: Core = {}) {
               answer: "offers",
               value: { buying: kept_buying, added: 1, left_out: ["Example shop: its price could not be read."] },
             });
+          case "read_guide":
+            return done({ answer: "guide", value: read_guide() });
+          case "read_step_photo":
+            return done({ answer: "step_photo", value: photos[request.args.step_id] ?? null });
+          case "mark_step": {
+            const { step_id, done: ticked, note, photo } = request.args;
+            const kept = marks[step_id] as { done?: boolean; note?: string; photo?: string } | undefined;
+            marks[step_id] = {
+              done: ticked ?? kept?.done ?? false,
+              note: note ?? kept?.note ?? "",
+              photo: photo === "" ? undefined : photo ? `p${++photo_count}` : kept?.photo,
+            };
+            if (photo) photos[step_id] = photo;
+            return done({ answer: "guide", value: read_guide() });
+          }
           case "read_brand": {
             // Set by a test to what another program wrote.
             const theirs = (fake as { theirBrand?: string }).theirBrand;

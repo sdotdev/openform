@@ -488,7 +488,9 @@ describe("saving a shape", () => {
   test("builds the code and gives it to openform to keep", async () => {
     const keep = vi.fn(async () => ({ part_id: "peg", part: "Peg", pieces: ["Peg"] }));
     const reply = await checks.answer(ask, context({ keep }));
-    expect(keep).toHaveBeenCalledWith(expect.objectContaining({ name: "Peg", at: [[10, 20, 30]] }));
+    expect(keep).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Peg", at: [[10, 20, 30]], stop: expect.any(AbortSignal) }),
+    );
     expect((reply as { answer: { saved: unknown } }).answer.saved).toEqual({
       part_id: "peg",
       part: "Peg",

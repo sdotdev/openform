@@ -371,7 +371,7 @@ export class Cad {
    * Keeps a shape that an agent's code has made, as the shape of a part. It was built in the agent's own box, so
    * nothing runs here. A part that is not there is made, and `at` says where the pieces stand, with z up.
    */
-  keep({ part_id, name, code, made, built, at }: Keeping): Promise<Kept> {
+  keep({ part_id, name, code, made, built, at, stop }: Keeping): Promise<Kept> {
     return new Promise((done, failed) => {
       if (this.#opened().access.mode !== "read_write")
         return failed(new Error("The project is open for reading only."));
@@ -383,6 +383,8 @@ export class Cad {
           try {
             // The agent may have written the part a moment ago.
             await this.session.refresh();
+            // It may have waited behind the user's own work, and the agent's turn was stopped since.
+            if (stop.aborted) throw new Refusal("The turn was stopped, so the shape was not saved.");
             const { parts } = this.#project();
             const same = (words: string) => words.trim().toLowerCase();
             const there =
@@ -405,7 +407,7 @@ export class Cad {
             const news = await this.#save(source, { made, code: built }, there?.id, {
               count: at?.length || 1,
               turn: this.#upright(),
-              record: newPart,
+              record: (id, name) => ({ ...newPart(id, name), count: at?.length || 1 }),
             });
             const partId = there?.id ?? this.#project().parts.find((p) => !parts.some((was) => was.id === p.id))?.id;
             if (!partId) throw new Refusal("openform could not find the part that it made.");
