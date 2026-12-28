@@ -1,6 +1,6 @@
 // The run of the open project: start, pause, go on, stop, and what it has used.
 
-import type { CommandError, ProjectId } from "@openform/contracts";
+import type { CommandError, NewRun, ProjectId } from "@openform/contracts";
 import type { CrewRun } from "@openform/crew";
 import { Button, Status, type Tone } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +19,9 @@ export function RunBar({
   projectName,
   runs,
   toDo,
+  bare,
+  onPlan,
+  planned,
   writable,
 }: {
   held: RunHeld;
@@ -28,10 +31,15 @@ export function RunBar({
   runs: readonly CrewRun[];
   /** How many tasks are neither done nor dropped. */
   toDo: number;
+  /** Nobody has said yet what the product must be. */
+  bare: boolean;
+  onPlan: (run: NewRun, wish: string) => Promise<CommandError | undefined>;
+  /** What the planning that still waits was told. */
+  planned: string | undefined;
   writable: boolean;
 }) {
   const { run, asking, act } = held;
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<"work" | "plan">();
   const [problem, setProblem] = useState<CommandError>();
   const goes = run?.state;
   // What went wrong with a run that is over says nothing about the next one.
@@ -72,12 +80,19 @@ export function RunBar({
           run === null && (
             <>
               <span className="text-muted-foreground">
-                {toDo === 0 ? "No agent works now. Add a task to give them something to do." : "No agent works now."}
+                {toDo === 0 && !bare
+                  ? "No agent works now. Let one plan the work, or add a task yourself."
+                  : "No agent works now."}
               </span>
               {writable && (
-                <Button size="sm" className="ml-auto" disabled={toDo === 0} onClick={() => setStarting(true)}>
-                  Start work
-                </Button>
+                <span className="ml-auto flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setStarting("plan")}>
+                    Plan the work
+                  </Button>
+                  <Button size="sm" disabled={toDo === 0} onClick={() => setStarting("work")}>
+                    Start work
+                  </Button>
+                </span>
               )}
             </>
           )
@@ -95,8 +110,15 @@ export function RunBar({
         <StartRun
           ask={ask}
           projectName={projectName}
-          onStart={(run) => act({ command: "start_run", args: { project_id: projectId, run } })}
-          onClose={() => setStarting(false)}
+          planning={starting === "plan"}
+          bare={bare}
+          planned={planned}
+          onStart={(run, wish) =>
+            starting === "plan"
+              ? onPlan(run, wish)
+              : act({ command: "start_run", args: { project_id: projectId, run } })
+          }
+          onClose={() => setStarting(undefined)}
         />
       )}
     </section>

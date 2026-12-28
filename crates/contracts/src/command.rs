@@ -17,10 +17,13 @@ use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
 };
+use crate::browse::{FolderList, ProjectFile};
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
+use crate::firmware::FirmwareBuild;
+use crate::git::GitNow;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
     TaskId, TurnId,
@@ -89,6 +92,18 @@ pub enum Command {
         result: ArtifactRef,
         path: ProjectPath,
     },
+    /// What one folder of the project holds, or the project's own folder. For the
+    /// screen: the user's own look at their files.
+    ListFiles {
+        project_id: ProjectId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<ProjectPath>,
+    },
+    /// Reads one file of the project's folder, to show it.
+    ReadFile {
+        project_id: ProjectId,
+        path: ProjectPath,
+    },
     /// Reads what is noted of the versions of a result, newest first. `before` leaves
     /// out that version and all that came later. At most 100 come at once.
     ReadVersions {
@@ -97,6 +112,31 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<u32>,
         most: u32,
+    },
+    /// Whether the project is kept in Git as well, and how far that is.
+    ReadGit {
+        project_id: ProjectId,
+    },
+    /// The user's yes to a Git repository in the project's folder, and to commits that
+    /// openform adds by itself. Not `on` ends that, and what is there stays. Refused in a
+    /// repository that openform did not make.
+    KeepInGit {
+        project_id: ProjectId,
+        on: bool,
+        /// Who the commits say made them. Everybody who gets the repository can read it.
+        /// Without it, it stays as it was, which is "openform" at first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Adds one commit now, with the user's own words, also in a repository that openform
+    /// did not make. Send it only when the user pressed for it.
+    SaveState {
+        project_id: ProjectId,
+        message: String,
+        /// The branch that the user was shown. When another one is chosen by now,
+        /// nothing is added.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
     },
     /// What was written while an agent was at work, and not taken over.
     ListSetAside {
@@ -182,6 +222,17 @@ pub enum Command {
         #[ts(type = "number")]
         after: u64,
     },
+
+    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
+    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// compiler it is refused, and the engines then say that it is wanted.
+    BuildFirmware {
+        project_id: ProjectId,
+    },
+
+    /// Stops the builds of firmware that run or wait. Each then says that it was
+    /// stopped.
+    StopBuild,
 
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
@@ -392,8 +443,14 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("convert", 5_000),
     // Large files take a while.
     ("read_result", 60_000),
+    ("list_files", 15_000),
+    ("read_file", 15_000),
     ("read_versions", 15_000),
     ("read_shapes", 60_000),
+    ("read_git", 15_000),
+    // A first commit holds everything.
+    ("keep_in_git", 60_000),
+    ("save_state", 60_000),
     ("list_set_aside", 15_000),
     ("take_set_aside", 15_000),
     ("drop_set_aside", 15_000),
@@ -421,9 +478,12 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_engines", 15_000),
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
+    ("stop_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
+    // Some seconds of compiling, more on a slow computer.
+    ("build_firmware", 180_000),
     ("remove_everything", 180_000),
     ("start_session", 60_000),
     ("resume_session", 60_000),
@@ -475,10 +535,14 @@ pub enum Answer {
     Comparison(Comparison),
     Links(Links),
     Versions(Vec<ArtifactVersion>),
+    /// To every command about Git.
+    Git(Box<GitNow>),
     OutOfDate(Vec<OutOfDate>),
     Weight(Box<MassReport>),
     Number(f64),
     File(Content),
+    Folder(FolderList),
+    ProjectFile(ProjectFile),
     /// A part that has no shape yet is not among them.
     Shapes(Vec<PartShape>),
     Events(Batch),
@@ -488,6 +552,7 @@ pub enum Answer {
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
+    Built(Box<FirmwareBuild>),
     /// To `remove_everything`. The text is for the user, about what openform could not
     /// look for. Null when it looked everywhere.
     Removed(Option<String>),

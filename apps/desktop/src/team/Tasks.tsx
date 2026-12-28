@@ -139,6 +139,8 @@ export function Tasks({ tries, going, can }: { tries: ReadonlyMap<TaskId, Try>; 
           projectId={project.manifest.id}
           attemptId={shown.attemptId}
           task={tasks.find((t) => t.id === shown.taskId)?.title ?? shown.title}
+          project={project}
+          planning={tasks.find((t) => t.id === shown.taskId)?.discipline === "lead"}
           seen={shown.sequence}
           writable={writable}
           onPutBack={(conditions) => putBack(shown.taskId, conditions)}

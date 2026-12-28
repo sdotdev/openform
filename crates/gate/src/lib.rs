@@ -21,7 +21,7 @@ mod wanted;
 
 pub use agent::{Agent, Sandbox};
 pub use copies::{InCrew, WorkCopy};
-pub use folder::{Folder, FolderError};
-pub use gate::{Asking, BadAnswer, Gate, History, NotAllowed, Permit, Refused};
+pub use folder::{Folder, FolderError, place};
+pub use gate::{Asking, BadAnswer, EnginePermit, Gate, History, NotAllowed, Permit, Refused};
 pub use secret::{Keychain, KeychainError, Memory, Secret, System, hide};
 pub use wanted::{Wanted, is_hidden, plain};

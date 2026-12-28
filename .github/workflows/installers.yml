@@ -10,6 +10,13 @@ on:
   pull_request:
     paths:
       - packaging/**
+      # Texts and lists that no installer behaves differently for. Check tests them,
+      # and the night's run on main packs them.
+      - "!packaging/**/*.md"
+      - "!packaging/*.test.mjs"
+      - "!packaging/affected.mjs"
+      - "!packaging/licences.mjs"
+      - "!packaging/notices.mjs"
       - .github/workflows/installers.yml
       - apps/desktop/src-tauri/tauri.conf.json
       - apps/desktop/src-tauri/icons/**

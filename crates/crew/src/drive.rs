@@ -19,6 +19,7 @@ use openform_core::{ProjectError, ProjectStore};
 use crate::budget::Day;
 use crate::crew::{Crew, Cut};
 use crate::error::CrewError;
+use crate::propose;
 use crate::room::{self, in_mb};
 use crate::{Doing, Model, Most, Outcome, Prepared, Refusal, RunState};
 
@@ -265,10 +266,12 @@ impl Drive {
     /// Takes a run over. Work that was handed in earlier and never merged, as before
     /// a crash, is looked at as well. No agent's program of this run may run by now.
     pub fn new(crew: &Crew, run: RunId, most: Most) -> Result<Self, CrewError> {
+        let row = crew.run(&run)?;
         let merging = crew
             .attempts()?
             .into_iter()
             .filter(|r| r.attempt.state == AttemptState::Submitted && r.attempt.helps.is_none())
+            .filter(|r| row.does(&r.attempt.task_id))
             .map(|r| (r.attempt.id, Merging::new()))
             .collect();
         Ok(Self {
@@ -1188,12 +1191,21 @@ impl Drive {
         now: jiff::Timestamp,
     ) -> Result<Do, CrewError> {
         let model = crew.pick(project, task, now)?;
-        let discipline = crew.task(project, task)?.discipline;
+        let wanted = crew.task(project, task)?;
+        let plans = propose::plans(&wanted);
+        let discipline = wanted.discipline;
         // An agent has to have one. The lead's is the widest.
         let discipline = discipline.unwrap_or(Discipline::Lead);
         let agent = self.seat(project, crew, discipline, &model, now)?;
         let begun = crew.begin(project, &self.run, task, &agent, &model, Asker::User, now)?;
         let first = match &begun.handover {
+            Some(text) if plans => {
+                let before = crew.proposed_before(&begun.attempt.id)?;
+                format!(
+                    "{text}\n{}",
+                    propose::how(project.project(), before.as_deref())
+                )
+            }
             Some(text) => format!("{text}\n{HOW_TO_WORK}"),
             None => crew.brief(project, task)?,
         };
@@ -1273,7 +1285,8 @@ impl Drive {
         if !self.hands.is_empty() || self.commands > 0 {
             return Ok(());
         }
-        let over = match crew.run(&self.run)?.state {
+        let run = crew.run(&self.run)?;
+        let over = match run.state {
             RunState::Stopping => true,
             RunState::Going => {
                 self.merging.is_empty()
@@ -1281,6 +1294,7 @@ impl Drive {
                         .project()
                         .tasks
                         .iter()
+                        .filter(|t| run.does(&t.id))
                         .all(|t| matches!(t.state, TaskState::Accepted | TaskState::Cancelled))
             }
             RunState::Paused | RunState::Ended => false,
@@ -1342,7 +1356,7 @@ const fn by_the_disk(e: &CrewError) -> bool {
 /// Whether whoever made the work can put this right.
 const fn by_the_agent(e: &CrewError) -> bool {
     match e {
-        CrewError::NotForAgents(_) | CrewError::Link(_) => true,
+        CrewError::NotForAgents(_) | CrewError::Link(_) | CrewError::Proposal(_) => true,
         CrewError::Project(e) => matches!(
             e,
             ProjectError::NotAProject(_)
@@ -1357,14 +1371,23 @@ const fn by_the_agent(e: &CrewError) -> bool {
     }
 }
 
-const HOW_TO_WORK: &str = "
+pub(crate) const HOW_TO_WORK: &str = r#"
 ## How to work
 
+- openform is an app for designing a physical product together with its software. The user sees the files of this folder as tabs: requirements, parts, wiring, a 3D model and others.
+- openform may give you tools of its own, listed as \"openform\". If you have them, read the skill \"records\" before you write a record and \"shapes\" before part code, and run \"check\" before you end your turn.
+- Never make up a figure or a test result. What you do not know is unknown, with the reason.
 - Work only in this folder. It is your own copy of the project, and other agents have theirs.
 - The product is in openform.json, brief.md and one .json file for each part, wire, joint and so on. Keep their form and their ids.
+- When you are not sure of a measure, a rating or how something is done, look it up: in the maker's datasheet, in a library's own documentation, or in how others have done it. If you cannot, say what you assumed. Never write a guess down as a fact.
 - Do not commit, and do not change the task itself. openform takes what is in the folder when you end your turn.
 - End your turn only when the task is done. If you cannot do it, say why.
-";
+- A result is a file that you made for the user to see or use, such as a shape, a drawing or a report. Put a copy of it at artifacts/files/ under its SHA-256 as the name, in small letters and without an ending, and write artifacts/lid-shape.json, with a name that fits:
+
+{ "id": "lid-shape", "name": "Lid", "kind": "shape", "latest": { "version": 1, "made_at": "2026-01-01T00:00:00Z", "made_by": { "who": "user" }, "sources": [], "files": [{ "path": "out/lid.stl", "bytes": 1234, "sha256": "its SHA-256" }] } }
+
+  path is where the user finds it, so put nothing there yourself. kind is one of shape, sketch, firmware, parts_list, mass, motion, test_report, image, cost, packaging, document or other. openform fills in who made it and when. For a newer version of a result that exists, count version up by one and add "follows": "before" to latest.
+"#;
 
 impl Crew {
     /// What an agent is told of a task that nobody has begun.
@@ -1391,7 +1414,11 @@ impl Crew {
         let wanted = product.requirements.iter();
         let wanted = wanted.filter(|r| task.requirements.contains(&r.id));
         part("Requirements", wanted.map(|r| r.text.as_str()).collect());
-        text += HOW_TO_WORK;
+        if propose::plans(&task) {
+            text += &propose::how(product, None);
+        } else {
+            text += HOW_TO_WORK;
+        }
         Ok(text)
     }
 }

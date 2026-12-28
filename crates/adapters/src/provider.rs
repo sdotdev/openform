@@ -471,7 +471,9 @@ fn opencode_settings(tools: bool) -> serde_json::Value {
         "doom_loop": "ask",
         // For everything outside the session's folder, reading as well.
         "external_directory": "ask",
-        "read": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow" },
+        "read": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow",
+            // openform's copies of results' files. Their names do not say what is in them.
+            "*artifacts/files/*": "ask", "*artifacts\\files\\*": "ask" },
         "list": "allow",
         "glob": "allow",
         "grep": "allow",
@@ -506,6 +508,18 @@ fn opencode_settings(tools: bool) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_of_a_results_file_is_not_read_unasked() {
+        let settings = opencode_settings(true);
+        for rules in [
+            &settings["permission"],
+            &settings["agent"]["build"]["permission"],
+        ] {
+            assert_eq!(rules["read"]["*artifacts/files/*"], "ask");
+            assert_eq!(rules["read"]["*artifacts\\files\\*"], "ask");
+        }
+    }
 
     #[test]
     fn a_sandbox_is_only_claimed_where_nothing_speaks_against_it() {
