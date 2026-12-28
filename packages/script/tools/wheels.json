@@ -61,5 +61,21 @@
     "url": "https://files.pythonhosted.org/packages/c7/d9/b46dcbf5e267c194ed17e37cca85a67ff6cdaf5e885a403293376e8d4ab8/webcolors-26.12.0-py3-none-any.whl",
     "bytes": 16560,
     "sha256": "dfc3030135848330f096f3a126b0666aa3cb25ba7c2cbd65a49e58f5f76eb3ea"
+  },
+  {
+    "name": "simp-sexp",
+    "version": "0.3.3",
+    "for": "circuits",
+    "url": "https://files.pythonhosted.org/packages/41/0b/3245b8daaaa6ea08bf711647c4d7d2d5552a566bad614733208837859a90/simp_sexp-0.3.3-py3-none-any.whl",
+    "bytes": 14321,
+    "sha256": "99d0b70f5bd8b38333ac211f9d44be63a42e66a15206d6aa51c996b44ddb5040"
+  },
+  {
+    "name": "skidl",
+    "version": "3.1.0",
+    "for": "circuits",
+    "url": "https://files.pythonhosted.org/packages/c9/c5/2ef0bdcd5c794bd0ef7ea64b23f0e2b79b459a7465ce193b07d93faf746e/skidl-3.1.0.tar.gz",
+    "bytes": 3990957,
+    "sha256": "c1db37b035e6d62128385f65444d824a44f80cc7eab601c674e660c8996509a4"
   }
 ]

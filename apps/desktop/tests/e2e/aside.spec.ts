@@ -94,7 +94,7 @@ test("the user uses one change, throws another away, and is told no more", async
   await expect(dialog(page)).toContainText("Nothing is left to decide.");
   await page.keyboard.press("Escape");
   await expect(notices(page)).toHaveCount(0);
-  await expect(page.locator("#panel-brief textarea").first()).toHaveValue("A lamp that does nothing.");
+  await expect(page.locator("#panel-brief")).toContainText("A lamp that does nothing.");
   expect(problems).toEqual([]);
 });
 

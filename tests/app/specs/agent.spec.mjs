@@ -2,7 +2,7 @@
 // script that a request names.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { button, createProject, onDisk, openProject, tab } from "../page.mjs";
+import { button, createProject, firstRequest, onDisk, openProject, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const panel = () => $("#panel-session");
@@ -26,22 +26,15 @@ async function said(text) {
   await expect(panel()).toHaveText(expect.stringContaining(text));
 }
 
-/** Until then a request would be refused. */
-const started = () => expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
-
 describe("an agent in the app", () => {
   it("asks first, does what is allowed, stops, and is found again", async () => {
     const folder = await createProject("With an agent");
-    // It is off until the core has said which programs there are.
-    await button("Start a session").waitForEnabled();
-    await button("Start a session").click();
+    await firstRequest("Note it down. fake:edit");
     // Nothing of it runs before this.
     await expect(asks("openform asks", "Start OpenCode")).toExist();
     await allow();
     await expect(asks("openform asks", "Start OpenCode")).not.toExist();
 
-    await started();
-    await send("Note it down. fake:edit");
     await expect(asks("The agent asks", "notes.txt")).toExist();
     expect(existsSync(join(folder, "notes.txt"))).toBe(false);
     await allow();

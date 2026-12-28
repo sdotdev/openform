@@ -25,7 +25,7 @@ test("the first start asks who helps, once, and a session starts with that one",
 test("who pays is never chosen for the user, and the screen can be passed", async ({ page }) => {
   await open(page, [connection()]);
   await page.getByRole("button", { name: "Set up Codex" }).click();
-  await expect(page.getByRole("dialog")).toContainText("AI connections");
+  await expect(page.getByRole("region", { name: "Settings" })).toContainText("AI connections");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Look around first, without an AI" }).click();
   await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();

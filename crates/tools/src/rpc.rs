@@ -22,13 +22,26 @@ pub fn run(folder: &OsStr) -> ExitCode {
     let Some(root) = decoded(folder) else {
         return ExitCode::from(2);
     };
-    match serve(&root, io::stdin().lock(), io::stdout().lock()) {
+    let asks = std::env::var_os(crate::ASKS)
+        .zip(std::env::var(crate::ASKS_KEY).ok())
+        .map(|(folder, key)| (PathBuf::from(folder), key));
+    match serve(
+        &root,
+        asks.as_ref(),
+        io::stdin().lock(),
+        io::stdout().lock(),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
 }
 
-pub fn serve(root: &Path, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+pub fn serve(
+    root: &Path,
+    asks: Option<&(PathBuf, String)>,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -44,7 +57,7 @@ pub fn serve(root: &Path, mut input: impl BufRead, mut output: impl Write) -> io
             continue;
         }
         let reply = match serde_json::from_slice::<Value>(&line) {
-            Ok(message) => answer(root, &message),
+            Ok(message) => answer(root, asks, &message),
             Err(_) => Some(failed(&Value::Null, -32700, "This is not JSON.")),
         };
         if let Some(reply) = reply {
@@ -59,7 +72,7 @@ fn failed(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Nothing for a notification, or for an answer to a question that was never asked.
-fn answer(root: &Path, message: &Value) -> Option<Value> {
+fn answer(root: &Path, asks: Option<&(PathBuf, String)>, message: &Value) -> Option<Value> {
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
     let params = &message["params"];
@@ -80,11 +93,18 @@ fn answer(root: &Path, message: &Value) -> Option<Value> {
             let Some(name) = params["name"].as_str() else {
                 return Some(failed(id, -32602, "The call names no tool."));
             };
-            let (text, is_error) = match answers::call(root, name, &params["arguments"]) {
-                Ok(text) => (text, false),
-                Err(why) => (why, true),
-            };
-            json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
+            let (text, pictures, is_error) =
+                match answers::call(root, asks, name, &params["arguments"]) {
+                    Ok(said) => (said.text, said.pictures, said.failed),
+                    Err(why) => (why, vec![], true),
+                };
+            let mut content = vec![json!({ "type": "text", "text": text })];
+            content.extend(
+                pictures
+                    .iter()
+                    .map(|png| json!({ "type": "image", "data": png, "mimeType": "image/png" })),
+            );
+            json!({ "content": content, "isError": is_error })
         }
         _ => {
             return Some(failed(

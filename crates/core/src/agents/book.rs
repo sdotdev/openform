@@ -13,7 +13,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 
 use super::usage::Usages;
-use crate::history::{HistoryError, Stream, Text};
+use crate::history::{HistoryError, Stream, Text, said};
 use crate::hold;
 use crate::recorder::Histories;
 
@@ -163,6 +163,11 @@ impl Pen {
 }
 
 impl Record for Pen {
+    fn said(&self, sessions: &[SessionId]) -> Option<String> {
+        // Without it the agent only knows less, and the history says why itself.
+        said(&self.book.project, sessions).ok().flatten()
+    }
+
     fn add(&self, mut events: Vec<Draft>) -> Result<(), CommandError> {
         // The screen reads the connections again when a program's numbers changed.
         let news: Vec<_> = events

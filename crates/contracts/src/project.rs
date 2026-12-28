@@ -4,6 +4,7 @@
 //! desk-arm/
 //!   openform.json          Manifest
 //!   brief.md               the product in the user's words
+//!   dossier.json           Dossier: the product written up to be read, if there is one
 //!   parts/<id>.json        Part
 //!   materials/<id>.json    Material
 //!   requirements/<id>.json Requirement
@@ -61,6 +62,10 @@ pub struct Project {
     pub manifest: Manifest,
     /// Markdown.
     pub brief: String,
+    /// The product written up to be read. Absent until someone has made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dossier: Option<Dossier>,
     pub parts: Vec<Part>,
     pub materials: Vec<Material>,
     pub requirements: Vec<Requirement>,
@@ -71,6 +76,46 @@ pub struct Project {
     pub friction: Vec<FrictionPair>,
     pub simulations: Vec<Simulation>,
     pub artifacts: Vec<Artifact>,
+}
+
+/// What the product is meant to be, in parts that can be read one at a time.
+/// All of it is someone's proposal. What has been designed is in the other records,
+/// and nothing here says that anything was checked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Dossier {
+    /// The product in a few words.
+    pub tagline: String,
+    pub summary: String,
+    /// Directions it could take.
+    pub concepts: Vec<Concept>,
+    /// What it is made of, in the large.
+    pub areas: Vec<Area>,
+    pub constraints: Vec<String>,
+    /// What was taken to be so without anyone saying it.
+    pub assumptions: Vec<String>,
+    pub questions: Vec<String>,
+    /// Who wrote it, in words to show.
+    pub by: String,
+}
+
+/// One direction the product could take, with a rough sketch of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Concept {
+    pub name: String,
+    pub idea: String,
+    /// An SVG drawing, or nothing. It is only ever shown as a picture.
+    pub sketch: String,
+}
+
+/// One area of the product, such as its base or its electronics.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Area {
+    pub name: String,
+    pub what: String,
+    /// The names of the parts that make it up. How far it is, is worked out from these.
+    pub parts: Vec<String>,
+    /// What still has to be decided about it, or nothing.
+    pub open: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

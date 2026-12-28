@@ -1,27 +1,36 @@
 import type { Agent } from "./crew";
 
-/** Space one agent needs on the map, name and activity included. */
-export const NODE = { width: 188, height: 164 } as const;
+/** The size of one agent's card on the map. */
+export const NODE = { width: 196, height: 80 } as const;
 export interface Place {
   x: number;
   y: number;
 }
 
+const GAP = { x: 20, y: 76, helper: 14 } as const;
+/** How far a helper is set in under its own lead. The line to it runs in this step. */
+export const INDENT = 28;
+/** More than this side by side is wider than the panel at a readable size. */
+const ACROSS = 4;
+
 /**
- * Puts the lead at the head of a half ring, discipline leads around it and
- * helpers outside their own lead. The open middle is where handoffs cross.
- * The same crew always gets the same places, whatever order events arrive in.
+ * A tree, read from the top: the lead, those who report to it in a row below,
+ * and helpers listed under their own lead. The same crew always gets the same
+ * places, whatever order events arrive in. A place is the middle of a card.
  */
 export function layoutCrew(agents: readonly Agent[]): Map<string, Place> {
   const places = new Map<string, Place>();
+  const rows = <T>(all: readonly T[], across: number) =>
+    Array.from({ length: Math.ceil(all.length / across) }, (_, i) => all.slice(i * across, (i + 1) * across));
   // Chats hand nothing to each other, so they stand close, in rows from the newest.
   if (agents.length && agents.every((a) => a.discipline === "chat")) {
-    const across = Math.min(4, Math.max(3, Math.ceil(Math.sqrt(agents.length))));
-    agents.forEach((a, i) => {
-      const row = Math.floor(i / across);
-      const inRow = Math.min(across, agents.length - row * across);
-      const x = ((i % across) - (inRow - 1) / 2) * (NODE.width + 24);
-      places.set(a.id, { x, y: row * (NODE.height + 24) });
+    rows(agents, 4).forEach((row, at) => {
+      row.forEach((a, i) => {
+        places.set(a.id, {
+          x: Math.round((i - (row.length - 1) / 2) * (NODE.width + GAP.x)),
+          y: at * (NODE.height + GAP.x),
+        });
+      });
     });
     return places;
   }
@@ -30,51 +39,23 @@ export function layoutCrew(agents: readonly Agent[]): Map<string, Place> {
   const helpers = agents.filter(
     (a) => a.tier === "helper" && a.reportsTo && known.has(a.reportsTo) && a.reportsTo !== lead?.id,
   );
+  const under = (a: Agent) => helpers.filter((h) => h.reportsTo === a.id);
   const ring = agents.filter((a) => a !== lead && !helpers.includes(a));
   if (lead) places.set(lead.id, { x: 0, y: 0 });
 
-  const rx = Math.max(372, ring.length * 76);
-  const ry = Math.max(268, ring.length * 40);
-  ring.forEach((a, i) => {
-    // Left to right, from just below the lead's own line on each side.
-    const angle = ring.length === 1 ? Math.PI / 2 : Math.PI - (i / (ring.length - 1)) * Math.PI;
-    places.set(a.id, { x: Math.cos(angle) * rx, y: 26 + Math.sin(angle) * ry });
-  });
-  for (const parent of ring) {
-    const own = helpers.filter((h) => h.reportsTo === parent.id);
-    const p = places.get(parent.id)!;
-    const side = p.x < -1 ? -1 : 1;
-    own.forEach((h, i) => {
-      places.set(h.id, { x: p.x + side * (46 + i * NODE.width), y: p.y + NODE.height + 8 });
+  const pitch = NODE.width + (helpers.length ? INDENT + 16 : GAP.x);
+  let y = lead ? NODE.height + GAP.y : 0;
+  rows(ring, ACROSS).forEach((row) => {
+    row.forEach((a, i) => {
+      const x = Math.round((i - (row.length - 1) / 2) * pitch);
+      places.set(a.id, { x, y });
+      under(a).forEach((h, n) => {
+        places.set(h.id, { x: x + INDENT, y: y + (n + 1) * (NODE.height + GAP.helper) });
+      });
     });
-  }
-
-  // Push apart anything that still touches. The lead never moves.
-  const ids = [...places.keys()];
-  for (let pass = 0; pass < 400; pass++) {
-    let moved = false;
-    for (let i = 0; i < ids.length; i++)
-      for (let j = i + 1; j < ids.length; j++) {
-        const [a, b] = [places.get(ids[i]!)!, places.get(ids[j]!)!];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const ox = NODE.width - Math.abs(dx);
-        const oy = NODE.height - Math.abs(dy);
-        if (ox <= 0.01 || oy <= 0.01) continue;
-        moved = true;
-        const fixed = ids[i] === lead?.id;
-        const push = Math.min(ox, oy) + 0.5;
-        const axis = ox < oy ? "x" : "y";
-        const sign = (axis === "x" ? dx : dy) < 0 ? -1 : 1;
-        b[axis] += sign * push * (fixed ? 1 : 0.5);
-        if (!fixed) a[axis] -= sign * push * 0.5;
-      }
-    if (!moved) break;
-  }
-  for (const p of places.values()) {
-    p.x = Math.round(p.x);
-    p.y = Math.round(p.y);
-  }
+    const deepest = Math.max(0, ...row.map((a) => under(a).length));
+    y += NODE.height + GAP.y + deepest * (NODE.height + GAP.helper);
+  });
   return places;
 }
 

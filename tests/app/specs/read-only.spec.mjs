@@ -9,9 +9,9 @@ describe("a project made by a newer openform", () => {
 
     await openProject(folder);
     await expect($("p*=does not know")).toHaveText(expect.stringContaining("surprise"));
-    await expect(brief()).toHaveAttribute("readonly");
-    await brief().addValue("This must not be kept.");
-    await expect(brief()).toHaveValue("");
+    await expect($("#panel-brief")).toHaveText(expect.stringContaining("Read only"));
+    await expect(brief()).not.toExist();
+    await expect($("#panel-brief").$("button=Edit")).not.toExist();
     expect(onDisk(folder, "openform.json")).toBe(manifest);
   });
 });

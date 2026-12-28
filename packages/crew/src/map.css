@@ -1,10 +1,17 @@
 @import "@xyflow/react/dist/base.css";
 
 /* Map */
+/* A surface of its own with dots, so that it is seen to be a map. */
 .crew-map {
   position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--background), var(--muted) 45%);
+}
+.crew-map .react-flow__background circle {
+  fill: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
 }
 .crew-map .react-flow {
   background: transparent;
@@ -32,41 +39,48 @@
   color: var(--muted-foreground);
 }
 .crew-node {
-  width: 188px;
-  height: 164px;
+  width: 196px;
+  height: 80px;
   position: relative;
 }
 .crew-map .crew-node-button {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  gap: 10px;
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
+  padding: 0 12px;
+  border: 2px solid transparent;
   border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+  text-align: start;
+}
+.crew-map .crew-node-button:hover {
+  background: color-mix(in oklab, var(--card), var(--muted) 60%);
+}
+.crew-map .crew-node-button[aria-pressed="true"] {
+  border-color: var(--ring);
+}
+.crew-map .crew-node[data-status="waiting"] .crew-node-button {
+  border-color: var(--crew-attention);
 }
 .crew-node-face {
-  height: 98px;
+  flex: none;
+  width: 48px;
   display: grid;
   place-items: center;
 }
-.crew-node-name,
-.crew-node-doing {
-  background: var(--crew-ground, var(--background));
-  border-radius: 6px;
-  padding-inline: 4px;
+.crew-node-words {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
 }
 .crew-node-name {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  min-width: 0;
   font-size: 14px;
   line-height: 20px;
-}
-.crew-node-name {
-  max-width: 100%;
 }
 .crew-node-name b {
   font-weight: 620;
@@ -74,32 +88,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.crew-node[data-tier="lead"] .crew-node-name {
-  font-size: 16px;
-}
-.crew-badge {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  line-height: 18px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
 .crew-node-doing {
   display: flex;
-  justify-content: center;
   gap: 5px;
-  margin-top: 3px;
-  max-width: 100%;
-  font-size: 13px;
-  line-height: 17px;
-  text-align: start;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--muted-foreground);
 }
 .crew-node-doing > span:last-child {
@@ -107,36 +100,36 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .crew-node-doing .crew-status {
+  flex: none;
   margin-top: 1px;
   align-self: flex-start;
 }
-.crew-node-button[aria-pressed="true"] .crew-node-face::before {
-  content: "";
-  grid-area: 1 / 1;
-  width: 98px;
-  height: 98px;
-  border-radius: 50%;
-  background: var(--muted);
-}
 .crew-node[data-status="waiting"] .crew-node-doing {
-  margin-top: 5px;
-  padding: 4px 10px;
-  border-radius: 10px;
-  border: 1.5px solid var(--crew-attention);
   color: var(--foreground);
   font-weight: 550;
 }
-.crew-node-button .crew-character {
-  grid-area: 1 / 1;
+.crew-you {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 96px;
+  height: 40px;
+  border-radius: 99px;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+  font-size: 14px;
+  font-weight: 620;
 }
 
+/* Above its card. The lead has nobody beside it, and speaks to the side. */
 .crew-map p.crew-bubble {
   position: absolute;
-  left: calc(50% + 40px);
-  bottom: calc(100% - 44px);
+  left: 24px;
+  bottom: calc(100% + 6px);
   width: max-content;
   max-width: 220px;
   padding: 8px 12px;
@@ -150,13 +143,17 @@
 }
 .crew-bubble span {
   display: -webkit-box;
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.crew-map .crew-node[data-tier="lead"] p.crew-bubble {
+  left: calc(100% + 8px);
+  bottom: 16px;
+}
 .crew-map p.crew-bubble[data-side="left"] {
   left: auto;
-  right: calc(50% + 40px);
+  right: 24px;
   border-radius: 14px 14px 4px 14px;
 }
 .crew-bubble b {
@@ -182,7 +179,7 @@
   stroke-width: 2.5;
 }
 .crew-link[data-kind="handoff"][data-quiet="true"] {
-  opacity: 0.5;
+  opacity: 0.35;
 }
 .crew-link[data-kind="handoff"][data-quiet="true"] .react-flow__edge-path {
   stroke-width: 1.75;

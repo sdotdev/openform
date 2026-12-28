@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod close;
+mod icons;
 #[cfg(target_os = "linux")]
 mod no_gpu;
 mod preview_guards;
@@ -79,7 +80,17 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             app.manage(core);
             // The windows of the configuration are opened here and not by Tauri, which gives every file one policy.
             for window in &app.config().app.windows {
-                WebviewWindowBuilder::from_config(app, window)?
+                let built = WebviewWindowBuilder::from_config(app, window)?;
+                // The page draws the title bar (features/shell/Header.tsx). A Mac keeps its
+                // three buttons, over the start of that bar.
+                #[cfg(target_os = "macos")]
+                let built = built
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true)
+                    .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
+                #[cfg(not(target_os = "macos"))]
+                let built = built.decorations(false);
+                built
                     .on_web_resource_request(|request, response| {
                         if is_script_frame(request.uri().path()) {
                             response.headers_mut().insert(
@@ -99,9 +110,13 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
         .invoke_handler(tauri::generate_handler![
             transport::request,
             transport::listen,
+            transport::next_question,
+            transport::answer_question,
             transport::pick_folder,
             transport::projects_folder,
             transport::open_offer,
+            transport::programs_here,
+            transport::open_in,
             preview_window::open_preview,
             close::page_listens,
             close::close_answer

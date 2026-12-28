@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { briefed } from "../../src/guide/briefing";
+import { start } from "./chat";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -74,13 +76,6 @@ const approval = (id: string, title: string) =>
     },
   ] as [string, object];
 
-/** The button is off until the AIs that can be used have been read, and `press` does not wait for that. */
-async function start(page: Page) {
-  const button = page.getByRole("button", { name: "Start a session" });
-  await expect(button).toBeEnabled();
-  await button.press("Enter");
-}
-
 /** The agent program says that its session is open. */
 const ready = (page: Page, session = "ses-1", resumed = false) =>
   events(page, [
@@ -118,14 +113,28 @@ const deny = (page: Page) => page.getByRole("button", { name: "Deny" }).first();
 
 test("while the core starts no agent, the chat says so and sends nothing", async ({ page }) => {
   await open(page, {}, false);
-  await expect(page.getByRole("region", { name: "Chat" })).toContainText("cannot run an agent yet");
-  await expect(page.getByRole("button", { name: "Start a session" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("Agents do not run in this version.");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveCount(0);
+});
+
+test("words in the command menu that are no command wait in the chat's box, unsent", async ({ page }) => {
+  await open(page);
+  // From the settings too, which lie over the chat.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("make the arm longer");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/commands-ask.png` });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("make the arm longer");
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
+  expect(await sent(page, "prompt")).toEqual([]);
 });
 
 test("with no session it says what is needed, and offers only what can be started", async ({ page }) => {
   await open(page);
-  const panel = page.locator("#panel-session");
-  await expect(panel).toContainText("openform does not include an AI.");
+  // A project opens ready to type: the box has the keyboard, and nothing has to be pressed first.
+  await expect(page.getByRole("textbox", { name: "Request for Desk arm" })).toBeFocused();
+  expect(await sent(page, "start_session")).toEqual([]);
   // The programs are in the message box, behind the name of the one picked.
   await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
   const all = page.getByRole("menuitemradio");
@@ -171,17 +180,20 @@ test("with no program set up, nothing is started and the chat opens the connecti
     usual.filter((c) => c.provider !== "opencode"),
   );
   await open(page);
-  const start = page.getByRole("button", { name: "Start a session" });
-  await expect(page.locator("#panel-session")).toContainText("None is set up yet.");
-  await expect(start).toBeDisabled();
-  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
-  await page.getByRole("menuitem", { name: "AI connections" }).press("Enter");
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  const box = page.getByRole("textbox", { name: "Request" });
+  const connect = page.getByRole("button", { name: "Connect an AI" });
+  await expect(connect).toBeVisible();
+  // Nothing on screen asks to use a chat that cannot answer.
+  await expect(box).toHaveCount(0);
+  await accessible(page);
+  await connect.press("Enter");
+  const settings = page.getByRole("region", { name: "Settings" });
   const codex = settings.getByRole("listitem", { name: "Codex" });
+  await codex.getByText("Codex", { exact: true }).click();
   await codex.getByRole("radio", { name: "My plan" }).check();
   await page.keyboard.press("Escape");
-  await expect(start).toBeEnabled();
-  await start.press("Enter");
+  await expect(connect).toHaveCount(0);
+  await start(page);
   expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "codex" });
 });
 
@@ -239,16 +251,20 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
 }) => {
   await open(page);
   await tab(page, "Brief");
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
   await page.locator("#panel-brief textarea").first().fill("A desk arm that lifts a lid");
-  await start(page);
   const box = page.getByRole("textbox", { name: "Request" });
   await expect(box).toHaveValue("A desk arm that lifts a lid");
   await box.press("End");
   await box.press("Shift+Enter");
   await box.pressSequentially("with a servo");
+  await box.press("Enter");
+  // The first request starts the session, and waits for the program to be ready.
+  await expect(page.locator("#panel-session")).toContainText("Your request is sent as soon as the agent is ready.");
+  expect(await sent(page, "start_session")).toHaveLength(1);
   expect(await sent(page, "prompt")).toHaveLength(0);
   await ready(page);
-  await box.press("Enter");
+  await expect(box).toHaveValue("");
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
     text: briefed("A desk arm that lifts a lid\nwith a servo"),
   });
@@ -294,15 +310,13 @@ test("the newest words stay in view, unless the user has scrolled up to read", a
   await accessible(page);
 });
 
-test("beside Start is the core's own note on what an agent can do", async ({ page }) => {
+test("under the box is the core's own note on what an agent can do", async ({ page }) => {
   await page.addInitScript(
     (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
     usual.map((c) => ({ ...c, facts: { ...c.facts, at_start: `Words of the core for ${c.title}.` } })),
   );
   await open(page);
-  const start = page.getByRole("button", { name: "Start a session" });
-  await expect(start).toHaveAccessibleDescription("Words of the core for OpenCode.");
-  await expect(page.locator("#start-note")).toBeVisible();
+  await expect(page.locator("#panel-session").getByText("Words of the core for OpenCode.")).toBeVisible();
   await accessible(page);
 });
 
@@ -427,7 +441,7 @@ test("cut-off work and trouble are said in words, and a failed send keeps the te
 
 test("a read-only project asks no agent for anything", async ({ page }) => {
   await open(page, { readOnly: { reason: "open_elsewhere" } });
-  await expect(page.getByRole("button", { name: "Start a session" })).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: "Request" })).not.toBeEditable();
 });
 
 test("a press meant for one question cannot allow the next", async ({ page }) => {
@@ -694,7 +708,6 @@ test("in the smallest window the message box stays inside the chat", async ({ pa
     expect(box?.width).toBeGreaterThan(20);
   };
   await inside("Send message");
-  await inside("Start a session");
   await inside(/^Agent program/);
 });
 
@@ -783,11 +796,12 @@ test("what is typed while a session starts is kept", async ({ page }) => {
   );
   const box = page.getByRole("textbox", { name: "Request" });
   await box.fill("A lamp");
-  await start(page);
+  await box.press("Enter");
   await box.pressSequentially(" with a dimmer");
   await page.evaluate(() => (window as unknown as { openformAgent: { release: () => void } }).openformAgent.release());
   await ready(page);
   await expect(box).toHaveValue("A lamp with a dimmer");
+  expect(await sent(page, "prompt")).toEqual([]);
 });
 
 test("a question says where it runs even when no folder was given", async ({ page }) => {
@@ -806,6 +820,79 @@ test("with the model open the window is no taller than itself, so a question can
   await expect(page.locator("canvas").first()).toBeVisible();
   const spare = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   await expect.poll(spare).toBe(0);
+});
+
+test("what the agent shows opens with its cursor, and waits while the user is busy there", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  const show = (call: string, asked: object) =>
+    events(page, [
+      ["tool.started", { call, tool: "other", label: "openform_app: show" }, now()],
+      ["tool.ended", { call, outcome: "completed", interrupted: false, show: asked }, now()],
+    ]);
+  await events(page, [["turn.started", { prompt: "Where do I buy it?" }, now()]]);
+
+  // What is read back from before is history, and moves nothing.
+  await events(page, [
+    ["tool.started", { call: "s0", tool: "other", label: "openform_app: show" }],
+    ["tool.ended", { call: "s0", outcome: "completed", interrupted: false, show: { view: "circuit" } }],
+  ]);
+  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+
+  await show("s1", { view: "buy" });
+  await expect(page.getByRole("tab", { name: "Build" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("agent-cursor")).toBeVisible();
+  await expect(page.getByTestId("agent-cursor")).toBeHidden();
+
+  // A press on this side: the next request waits for a yes.
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await show("s2", { view: "circuit" });
+  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Show me" }).click();
+  await expect(page.getByRole("tab", { name: "Circuit" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the agent takes the model apart and turns it", async ({ page }) => {
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "Show me how it goes together" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    [
+      "tool.ended",
+      { call: "s1", outcome: "completed", interrupted: false, show: { explode: 80, turn_degrees: 90, zoom: 1 } },
+      now(),
+    ],
+  ]);
+  const canvas = page.getByRole("img", { name: /^3D view/ });
+  await expect(canvas).toHaveAttribute("data-apart", "0.8");
+  await expect(page.getByTestId("agent-cursor")).toBeVisible();
+  await page.screenshot({ path: "test-results/agent-shows.png" });
+});
+
+test("the agent plays the run also where the model cannot be drawn", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith("webgl") ? null : real.call(this, kind as "2d", ...(rest as []));
+    } as typeof real;
+  });
+  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+  await page.addInitScript((hex) => Object.assign(window, { openformSupply: { hex, shapes: {} } }), hex);
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "Play it" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    ["tool.ended", { call: "s1", outcome: "completed", interrupted: false, show: { run: "play" } }, now()],
+  ]);
+  await expect(page.getByText("The agent played this run, so it is not saved.")).toBeVisible();
 });
 
 test("a tool's step is one line, and opens to words and lists, never to JSON", async ({ page }) => {

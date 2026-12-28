@@ -16,7 +16,7 @@ use crate::id::{
 };
 use crate::kinds::Point;
 use crate::material::{FrictionPair, Material};
-use crate::project::{Part, Requirement, Task};
+use crate::project::{Dossier, Part, Requirement, Task};
 use crate::simulation::Simulation;
 
 /// The contents of a record, as a short fingerprint. Two records with the same
@@ -34,6 +34,7 @@ pub enum ProjectRecord {
     Name(String),
     /// Markdown.
     Brief(String),
+    Dossier(Dossier),
     /// See `Manifest::up`.
     Up(Point),
     Part(Part),
@@ -53,6 +54,7 @@ pub enum ProjectRecord {
 pub enum RecordRef {
     Name,
     Brief,
+    Dossier,
     Up,
     Part(PartId),
     Material(MaterialId),
@@ -71,6 +73,7 @@ impl ProjectRecord {
         match self {
             Self::Name(_) => RecordRef::Name,
             Self::Brief(_) => RecordRef::Brief,
+            Self::Dossier(_) => RecordRef::Dossier,
             Self::Up(_) => RecordRef::Up,
             Self::Part(x) => RecordRef::Part(x.id.clone()),
             Self::Material(x) => RecordRef::Material(x.id.clone()),
@@ -205,6 +208,7 @@ impl RecordRef {
             Self::Material(_) => &[F::Properties],
             Self::Name
             | Self::Brief
+            | Self::Dossier
             | Self::Requirement(_)
             | Self::Task(_)
             | Self::Friction(_)

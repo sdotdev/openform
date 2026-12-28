@@ -12,6 +12,8 @@ async function start(page: Page, core: Parameters<typeof fakeCore>[1] = {}) {
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  // The brief is read until Edit is pressed. A read-only one has no such key.
+  if (!core?.readOnly) await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
 }
 
 const brief = (page: Page) => page.getByRole("textbox", { name: "What the product is, in your words" });
@@ -25,7 +27,8 @@ test("a project that turns read-only keeps the typed text, to copy or discard", 
   await start(page);
   await set(page, { locked: true });
   await brief(page).fill("Typed before the lock");
-  await page.getByRole("button", { name: "Reload" }).press("Enter");
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "Reload from the folder" }).press("Enter");
   await expect(page.getByText("Read only", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(brief(page)).toHaveValue("Typed before the lock");
@@ -154,6 +157,7 @@ test("a failed save says so while the Brief is behind another tab", async ({ pag
   await toTasks(page, "Show Tasks");
   await expect(page.locator("#panel-tasks")).toBeFocused();
   await toTasks(page, "Show Brief");
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
   await brief(page).fill("Full disk");
   await toTasks(page, "Show Tasks");
   await expect(page.getByText("The brief is not saved.")).toBeVisible();

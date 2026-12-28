@@ -37,7 +37,7 @@ const remembers = (text, times) =>
   });
 
 describe("the first chat", () => {
-  it("answers in a new session, an unused one, and one that has ended", async () => {
+  it("answers in a new session, and in one that has ended", async () => {
     const bin = join(projects(), "..", "bin");
     copyFileSync(join(bin, exe("opencode")), join(bin, exe("codex")));
     writeFileSync(join(bin, `${exe("codex")}.account`), "plan");
@@ -45,6 +45,7 @@ describe("the first chat", () => {
 
     await $('[aria-label="Settings"]').click();
     const card = () => $('li[aria-label="Codex"]');
+    await $('li[aria-label="Codex"] > details > summary').click();
     await card().$("label*=My plan").click();
     await $('[aria-label="Check: Codex"]').waitForEnabled();
     await $('[aria-label="Check: Codex"]').click();
@@ -53,19 +54,16 @@ describe("the first chat", () => {
     // What was set up is offered first, before an OpenCode that is there too.
     await expect($("#provider")).toHaveAttribute("value", "auto");
     await expect($("#provider")).toHaveText(expect.stringContaining("Auto (Codex"));
-    await button("Start a session").click();
-    await untilReady(panel, "Codex is ready and waits for you.");
-
-    // Nobody asked for anything, and the project is closed and opened again.
-    await closeProject();
-    await openProject(folder);
-    await says("This session has ended. Send a request to go on with it.");
     await send("Make a macropad. fake:reply");
     await untilReady(panel, "Your turn.");
     await expect(prompt()).toHaveValue("");
     await expect(panel()).not.toHaveText(expect.stringContaining("not sent"));
 
-    // Once more after openform itself was closed. Now there is something to remember.
+    // The project is closed and opened again, and then openform itself.
+    await closeProject();
+    await openProject(folder);
+    await says("This session has ended. Send a request to go on with it.");
+    // Now there is something to remember.
     await closeAndRestart();
     await openProject(folder);
     await send("fake:recall");

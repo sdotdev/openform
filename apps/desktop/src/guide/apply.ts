@@ -2,7 +2,7 @@
 // user's press writes them, in one change, and one more takes them out again.
 
 import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
-import { known, recordOf } from "@openform/library";
+import { entryOf, known, recordOf } from "@openform/library";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
 import type { Design, DesignJoint } from "./blocks";
 
@@ -14,9 +14,35 @@ export interface Shape {
 
 export interface Planned {
   records: ProjectRecord[];
+  /** Records that are there already and are written again, as they are now. */
+  before: ProjectRecord[];
   shapes: Shape[];
   /** What goes at the end of the brief. */
   note: string;
+}
+
+const same = (words: string) => words.trim().toLowerCase();
+
+/** Those of the requirements that the project does not have in the same words. */
+export function newRequirements<R extends { text: string }>(asked: R[], project: Project): R[] {
+  const there = new Set(project.requirements.map((r) => same(r.text)));
+  return asked.filter((r) => !there.has(same(r.text)));
+}
+
+export const hasShape = (project: Project, partId: string) =>
+  project.artifacts.some((a) => a.kind === "shape" && a.about?.record === "part" && a.about.id === partId);
+
+/**
+ * The parts of the design that the project has already, by the design's ids: the
+ * same name, and made from the same known part or from none.
+ */
+export function partsThere(design: Design, project: Project): Map<string, Part> {
+  return new Map(
+    design.parts.flatMap((part) => {
+      const found = project.parts.find((p) => same(p.name) === same(part.name) && entryOf(p)?.id === part.known);
+      return found ? [[part.id, found] as const] : [];
+    }),
+  );
 }
 
 const free = (taken: Set<string>, name: string) => {
@@ -32,11 +58,22 @@ const free = (taken: Set<string>, name: string) => {
 /** A quarter turn about x. Shapes are drawn with z up, and most projects have y up. */
 const UPRIGHT: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
-export function planned(design: Design, by: string, project: Project, newId: () => string): Planned {
+/**
+ * What the design adds. A part that is there already is not added again, unless
+ * it is in `again`: it only gets the pieces, pins and wires that it lacks.
+ * Nothing that is there is taken away or changed otherwise.
+ */
+export function planned(
+  design: Design,
+  by: string,
+  project: Project,
+  newId: () => string,
+  again: ReadonlySet<string> = new Set(),
+): Planned {
   const unknown = (reason: string) => ({ state: "unknown", reason }) as const;
   const none: Quantity = unknown(`In a first sketch by ${by}. Nobody has checked or measured it.`);
   const nowhere = unknown(`In a first sketch by ${by}. Nobody has said yet where it is.`);
-  const records: ProjectRecord[] = design.requirements.map((r) => ({
+  const records: ProjectRecord[] = newRequirements(design.requirements, project).map((r) => ({
     record: "requirement",
     value: { id: newId(), text: r.text, priority: r.priority },
   }));
@@ -55,9 +92,13 @@ export function planned(design: Design, by: string, project: Project, newId: () 
   const joined = new Set(
     design.joints.flatMap(({ piece, on }) => (on === "outside" ? [piece.part] : [piece.part, on.part])),
   );
+  const there = partsThere(design, project);
+  const before: ProjectRecord[] = [];
+  const inOrder = new Intl.Collator(undefined, { numeric: true });
   for (const part of design.parts) {
-    const id = newId();
-    const name = free(partNames, part.name);
+    const old = again.has(part.id) ? undefined : there.get(part.id);
+    const id = old?.id ?? newId();
+    const name = old?.name ?? free(partNames, part.name);
     const pins: Pin[] = part.pins.map((pin) => ({
       id: pin.id,
       label: pin.label,
@@ -67,26 +108,39 @@ export function planned(design: Design, by: string, project: Project, newId: () 
       max_amps: none,
       place: nowhere,
     }));
-    const value: Part = {
-      id,
-      name,
-      count: part.count,
-      mass: { from: "supplied", mass: none, centre_of_gravity: none, inertia: none },
-      pins,
-      joined_pins: [],
-      shared_limits: [],
-      settings: {},
-    };
     const entry = part.known === undefined ? undefined : known(part.known);
-    records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
     // The library's own code, letter for letter, so that openform still sees which part it is.
-    if (entry) shapes.push({ partId: id, name, code: entry.shape });
-    else if (part.shape)
-      shapes.push({ partId: id, name, code: `// First sketch by ${by}. Not checked.\n${part.shape}\n` });
+    const code = entry ? entry.shape : part.shape && `// First sketch by ${by}. Not checked.\n${part.shape}\n`;
+    // One that has a shape keeps it. One whose shape could not be made last time gets it now.
+    const shaped = old && hasShape(project, old.id);
+    if (code && !shaped) shapes.push({ partId: id, name, code });
+    if (old) {
+      const lacks = entry ? [] : pins.filter((pin) => !old.pins.some((p) => p.id === pin.id));
+      const count = Math.max(old.count, part.count);
+      if (lacks.length || count > old.count) {
+        before.push({ record: "part", value: old });
+        records.push({ record: "part", value: { ...old, count, pins: [...old.pins, ...lacks] } });
+      }
+    } else {
+      const value: Part = {
+        id,
+        name,
+        count: part.count,
+        mass: { from: "supplied", mass: none, centre_of_gravity: none, inertia: none },
+        pins,
+        joined_pins: [],
+        shared_limits: [],
+        settings: {},
+      };
+      records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
+    }
     // A piece is what a wire, a joint or a shape on screen needs. A part that is only on the list needs none.
     if (!entry && !part.shape && !pins.length && !joined.has(part.id)) continue;
-    const all: string[] = [];
-    for (let n = 0; n < part.count; n++) {
+    const all = (project.instances ?? [])
+      .filter((i) => i.part_id === id)
+      .sort((a, b) => inOrder.compare(a.name, b.name))
+      .map((i) => i.id);
+    for (let n = all.length; n < part.count; n++) {
       const piece = newId();
       const at = part.at[n];
       all.push(piece);
@@ -107,31 +161,55 @@ export function planned(design: Design, by: string, project: Project, newId: () 
     instance_id: pieces.get(end.part)?.[end.piece - 1] as string,
     pin_id: end.pin,
   });
+  type At = { instance_id: string; pin_id: string };
+  const ends = (a: At, b: At) => [`${a.instance_id}/${a.pin_id}`, `${b.instance_id}/${b.pin_id}`].sort().join(" ");
+  const wired = new Set((project.wires ?? []).map((w) => ends(w.from, w.to)));
   for (const wire of design.wires) {
-    records.push({ record: "wire", value: { id: newId(), from: pinAt(wire.from), to: pinAt(wire.to) } });
+    const [from, to] = [pinAt(wire.from), pinAt(wire.to)];
+    if (wired.has(ends(from, to))) continue;
+    wired.add(ends(from, to));
+    records.push({ record: "wire", value: { id: newId(), from, to } });
   }
-  for (const joint of design.joints) hold(records, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
+  for (const joint of design.joints) {
+    hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
+  }
   const note = `${design.summary}\n\n(First sketch by ${by}, added by you. Its sizes, parts and wiring are not checked.)`;
-  return { records, shapes, note };
+  return { records, before, shapes, note };
 }
 
 /** Says what holds a piece in the same way as the form in the Model tab does, so that both give the same records. */
 function hold(
   records: ProjectRecord[],
+  before: ProjectRecord[],
   joint: DesignJoint,
   project: Project,
   by: string,
   newId: () => string,
   idOf: (which: { part: string; piece: number }) => string | undefined,
 ) {
+  // What is there, with what the design has added or written again in its place.
+  const over = <T extends { id: string }>(old: T[] | undefined, made: T[]) => [
+    ...(old ?? []).filter((o) => !made.some((m) => m.id === o.id)),
+    ...made,
+  ];
   const now: Project = {
     ...project,
-    parts: records.flatMap((r) => (r.record === "part" ? [r.value] : [])),
-    instances: records.flatMap((r) => (r.record === "instance" ? [r.value] : [])),
-    joints: records.flatMap((r) => (r.record === "joint" ? [r.value] : [])),
+    parts: over(
+      project.parts,
+      records.flatMap((r) => (r.record === "part" ? [r.value] : [])),
+    ),
+    instances: over(
+      project.instances,
+      records.flatMap((r) => (r.record === "instance" ? [r.value] : [])),
+    ),
+    joints: over(
+      project.joints,
+      records.flatMap((r) => (r.record === "joint" ? [r.value] : [])),
+    ),
   };
   const piece = now.instances.find((i) => i.id === idOf(joint.piece));
-  if (!piece) return;
+  // What holds a piece already stays as it is.
+  if (!piece || piece.held || now.joints.some((j) => j.child === piece.id)) return;
   const { how, on } = joint;
   // A project with y up has the z of the design as its y, and the y as its z the other way round.
   const yUp = project.manifest.up[1] === 1;
@@ -154,7 +232,11 @@ function hold(
   for (const record of change.write) {
     if (record.record === "instance") {
       const held = records.findIndex((r) => r.record === "instance" && r.value.id === record.value.id);
-      records[held] = record;
+      if (held >= 0) records[held] = record;
+      else {
+        before.push({ record: "instance", value: piece });
+        records.push(record);
+      }
       continue;
     }
     if (record.record !== "joint") continue;
@@ -233,17 +315,59 @@ export function changedSince(was: Record<string, string>, now: Record<string, st
   return Object.keys(now).flatMap((key) => (was[key] === now[key] ? [] : [names.get(key) ?? "a record"]));
 }
 
-/** What takes the records out again, wires and joints first. Also the files that were made for its parts. */
-export function takingBack(added: RecordRef[], project: Project): RecordRef[] {
+/**
+ * What takes the records out again, wires and joints first. Also the files that
+ * were made for its parts, the shapes of those in `shaped`, which stay, and what
+ * was joined since to a piece that goes, or wired to a pin that goes because a
+ * part in `before` did not have it.
+ */
+export function takingBack(
+  added: RecordRef[],
+  project: Project,
+  shaped: string[] = [],
+  before: ProjectRecord[] = [],
+): RecordRef[] {
   const ids = (record: RecordRef["record"]) =>
     new Set(added.flatMap((a) => (a.record === record && "id" in a ? [a.id] : [])));
   const parts = ids("part");
   const artifacts = project.artifacts.flatMap((a) =>
-    a.about?.record === "part" && parts.has(a.about.id) ? [{ record: "artifact" as const, id: a.id }] : [],
+    a.about?.record === "part" && (parts.has(a.about.id) || (a.kind === "shape" && shaped.includes(a.about.id)))
+      ? [{ record: "artifact" as const, id: a.id }]
+      : [],
   );
+  const pieces = new Set([
+    ...ids("instance"),
+    ...(project.instances ?? []).filter((i) => parts.has(i.part_id)).map((i) => i.id),
+  ]);
+  // Each end that will have no pin, as "instance/pin".
+  const lost = new Set(
+    before.flatMap((record) => {
+      if (record.record !== "part") return [];
+      const old = record.value;
+      const now = project.parts.find((p) => p.id === old.id);
+      const gone = (now?.pins ?? []).filter((pin) => !old.pins.some((p) => p.id === pin.id));
+      return (project.instances ?? [])
+        .filter((i) => i.part_id === old.id)
+        .flatMap((i) => gone.map((pin) => `${i.id}/${pin.id}`));
+    }),
+  );
+  const goes = (end: { instance_id: string; pin_id: string }) =>
+    pieces.has(end.instance_id) || lost.has(`${end.instance_id}/${end.pin_id}`);
+  const on: RecordRef[] = [
+    ...(project.instances ?? [])
+      .filter((i) => pieces.has(i.id))
+      .map((i) => ({ record: "instance" as const, id: i.id })),
+    ...(project.wires ?? [])
+      .filter((w) => goes(w.from) || goes(w.to))
+      .map((w) => ({ record: "wire" as const, id: w.id })),
+    ...(project.joints ?? [])
+      .filter((j) => pieces.has(j.parent) || pieces.has(j.child))
+      .map((j) => ({ record: "joint" as const, id: j.id })),
+  ];
+  const all = [...added, ...on.filter((o) => !added.some((a) => JSON.stringify(a) === JSON.stringify(o)))];
   const order = ["wire", "joint", "instance", "part", "requirement"];
   return [
     ...artifacts,
-    ...added.filter((a) => order.includes(a.record)).sort((a, b) => order.indexOf(a.record) - order.indexOf(b.record)),
+    ...all.filter((a) => order.includes(a.record)).sort((a, b) => order.indexOf(a.record) - order.indexOf(b.record)),
   ];
 }

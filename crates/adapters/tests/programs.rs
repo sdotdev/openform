@@ -25,6 +25,7 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use openform_adapters::AsksAt;
 use openform_adapters::other::Agreed;
 use openform_adapters::registry;
 use openform_adapters::setup::{self, State};
@@ -35,6 +36,8 @@ use openform_contracts::kinds::{
     AccountStatus, ApprovalOutcome, ApprovalRequested, Asker, Body, CloseReason, Decision,
     ProblemKind, ToolOutcome, TurnOutcome,
 };
+use openform_core::Next;
+use openform_core::asks::Asks;
 use openform_processes::Environment;
 use serde_json::{Value, json};
 
@@ -1446,6 +1449,35 @@ fn a_session_that_nobody_used_can_be_gone_on_with() {
     }
 }
 
+/// Each program's own way of saying that it has no such session, as these versions
+/// say it. A new one is opened, and given what was said.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_session_that_the_program_no_longer_has_is_given_what_was_said() {
+    for place in Provider::ALL.map(Place::new).into_iter().chain([older()]) {
+        println!("{} {}", place.name(), place.codex);
+        let agent = place.open(None);
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Here I am." }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        let mut name = agent.session().to_owned();
+        agent.close();
+        let last = name.pop().unwrap();
+        name.push(if last == '0' { '1' } else { '0' });
+
+        place.desk.earlier("The user asked:\n> Build a lamp.\n\n");
+        let agent = place.open(Some(name.clone()));
+        assert_ne!(agent.session(), name, "{}", place.name());
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Yes." }])))
+            .unwrap();
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+        assert!(place.model_was_told("Build a lamp."), "{}", place.name());
+    }
+}
+
 /// The app closes in the middle of the first turn, before or after the model was asked.
 #[test]
 #[ignore = "needs the real programs"]
@@ -1648,6 +1680,13 @@ fn openforms_tools_answer_in_every_program() {
         .unwrap();
         let mut wanted = place.wanted(None);
         wanted.tools = Some(server.clone());
+        let window = Asks::new(place.desk.home().join("asks"));
+        let id = serde_json::from_value(json!("pad")).unwrap();
+        let given = window.open("chat", id, &place.desk.work()).unwrap();
+        wanted.asks = Some(AsksAt {
+            folder: given.folder.to_str().unwrap().to_owned(),
+            key: given.key,
+        });
         let agent = place.desk.open(wanted);
         let turn = agent
             .prompt(&model::steps(&json!([{ "say": "Hi" }])))
@@ -1693,7 +1732,48 @@ fn openforms_tools_answer_in_every_program() {
             place.name(),
             place.desk.timeline(),
         );
+
+        // A tool that asks openform's window, which the test stands in for. The
+        // server has to be told its folder, and be let write there.
+        // The window stays open until the program has read the answer.
+        let answered = std::thread::spawn(move || (window_answers_once(&window), window));
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["wiring", {}, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__wiring", {}] }),
+            _ => json!({ "use": ["openform_app_wiring", {}] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        let (asked, end) = place.desk.wait_for(&turn, |seen| {
+            seen.end.clone().map(|end| (seen.asked.len(), end))
+        });
+        assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
+        assert!(
+            answered.join().unwrap().0,
+            "{}: nothing was asked",
+            place.name()
+        );
+        assert!(
+            place.model_was_told("answered by the window of the test"),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
     }
+}
+
+/// Stands in for openform's window: takes one question and answers it. Says no
+/// when none came.
+fn window_answers_once(window: &Asks) -> bool {
+    for _ in 0..600 {
+        if let Some(Next::Question(asked)) = window.next() {
+            let reply = json!({ "answer": "answered by the window of the test" });
+            window.answer(&asked.id, reply);
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
 }
 
 /// A chat goes on when the tools cannot start, and the user is told once.

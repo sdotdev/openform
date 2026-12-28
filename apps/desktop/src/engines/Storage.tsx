@@ -89,12 +89,15 @@ export default function Storage({ onRemoved }: { onRemoved: () => void }) {
   const { problem, run } = useCommand();
   return (
     <section aria-labelledby="storage" className="grid gap-2">
-      <h3 id="storage" className="font-medium">
-        Engines and storage
-      </h3>
-      <ul className="divide-y">
+      <div className="mb-3">
+        <h2 id="storage" className="font-semibold text-base">
+          Engines and storage
+        </h2>
+        <p className="mt-1 text-muted-foreground">Programs openform downloads when a project first needs them.</p>
+      </div>
+      <ul className="divide-y divide-border rounded-2xl bg-card px-5">
         {list.map((e) => (
-          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-4">
             <span>
               {e.name} <span className="text-muted-foreground">{e.version}</span>
               <br />

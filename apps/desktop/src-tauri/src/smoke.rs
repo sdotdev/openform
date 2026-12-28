@@ -26,9 +26,10 @@ const ASK: &str = r#"
 if (!window.asked || (window.asked === "waiting" && Date.now() - window.askedAt > 3000)) {
   window.asked = "waiting";
   window.askedAt = Date.now();
-  const commands = ["request", "listen", "projects_folder", "open_offer", "open_preview", "page_listens",
+  const commands = ["request", "listen", "projects_folder", "open_offer", "programs_here", "open_in", "open_preview", "page_listens",
     "plugin:window|close", "plugin:event|listen", "plugin:webview|create_webview_window", "plugin:dialog|open",
-    "plugin:opener|open_url", "close_answer"];
+    "plugin:opener|open_url", "close_answer",
+    "next_question", "answer_question"];
   const ask = (command) => window.__TAURI_INTERNALS__.invoke(command, {}).then(
     () => command + " answered",
     (why) => command + (String(why).includes("not allowed") ? " refused" : " failed: " + why),
@@ -299,10 +300,9 @@ fn stays_at_home(window: &WebviewWindow, home: &str) -> Result<(), String> {
     if at.trim_matches('"') != home || shown > 0 {
         return Err("The preview window left its own address.".into());
     }
-    // WebView2 may send the request of a refused address ahead of the refusal, and
-    // throws the answer away. Its documentation of `Cancel` says so. The preview's
-    // page may use the network, so the request gives it nothing new.
-    if cfg!(not(windows)) && times > 0 {
+    // WebView2 sends a refused navigation's request without waiting, so on Windows
+    // this holds only because the request is answered inside openform.
+    if times > 0 {
         return Err("The preview window asked another address for a page.".into());
     }
     Ok(())
@@ -339,7 +339,10 @@ fn serve() -> std::io::Result<(String, Arc<Asked>)> {
                 } else if matches!(asked, Ok(length) if length > 0) {
                     count.times.fetch_add(1, SeqCst);
                 }
-                println!("The page from elsewhere was asked for: {asked:?}.");
+                // Its first line and its name say which try asked.
+                let text = String::from_utf8_lossy(&request);
+                let which: Vec<_> = text.lines().take(2).collect();
+                println!("The page from elsewhere was asked for: {which:?}, {asked:?}.");
                 let page = "<!doctype html><title>A page from elsewhere</title><script>new Image().src = '/shown'</script>";
                 let _ = write!(
                     stream,
