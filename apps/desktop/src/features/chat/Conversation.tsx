@@ -134,7 +134,8 @@ const Answer = memo(function Answer({
         item.kind === "reply" ? (
           <Words
             key={`r-${item.block}`}
-            text={store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
+            // What was never saved is not part of a turn that has ended.
+            text={turn.ended ? item.text : store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)}
             by={by}
             turn={`${turn.id}.${item.block}`}
             onAnswer={onAnswer}

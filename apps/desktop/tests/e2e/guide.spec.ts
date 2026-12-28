@@ -164,6 +164,26 @@ test("questions one at a time, then a first design that one press adds and one t
   expect(problems).toEqual([]);
 });
 
+test("a plan stays on screen while its turn ends, so that a press on it is not lost", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  const text = `Here it is.\n${DESIGN_EXAMPLE}`;
+  const streamed = { session_id: "ses-1", turn_id: "t1", of: "reply", block: "b1", piece: 0, text };
+  await events(page, [turn("t1", "Hi")], [streamed]);
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("Nothing is added yet");
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll("button")].find((b) => b.textContent === "Add to my project");
+    const seen = Object.assign(window, { gone: false });
+    new MutationObserver(() => {
+      if (!card?.isConnected) seen.gone = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await events(page, reply("t1", text));
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("The plan is above.");
+  expect(await page.evaluate(() => (window as unknown as { gone: boolean }).gone)).toBe(false);
+});
+
 test("a plan that cannot be read says so in one line, and one press asks for it again", async ({ page }) => {
   await open(page);
   await start(page);
