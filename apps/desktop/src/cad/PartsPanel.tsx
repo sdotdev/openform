@@ -300,8 +300,13 @@ export function Parts() {
           )}
           {free && <span className="text-muted-foreground">or drop a STEP or STL file on the window.</span>}
           {free && (
-            <Button size="sm" variant="outline" onClick={() => cad.begin()}>
+            <Button size="sm" variant="outline" onClick={() => cad.begin("part code")}>
               Make a part from code
+            </Button>
+          )}
+          {free && (
+            <Button size="sm" variant="outline" onClick={() => cad.begin("build123d")}>
+              Make a part from a Python script
             </Button>
           )}
         </div>

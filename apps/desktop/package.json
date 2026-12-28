@@ -19,6 +19,7 @@
     "@openform/contracts": "workspace:*",
     "@openform/crew": "workspace:*",
     "@openform/materials": "workspace:*",
+    "@openform/script": "workspace:*",
     "@openform/twin": "workspace:*",
     "@openform/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",

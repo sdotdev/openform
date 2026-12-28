@@ -1,0 +1,225 @@
+import type { BoxFiles, FromBox, ToBox } from "./wire.ts";
+
+export interface Loaded {
+  /** The address of `frame.js`, the one script that the frame may load. */
+  frame: string;
+  worker: string;
+  files: BoxFiles;
+}
+
+export interface ScriptOptions {
+  /** How long the box waits for another script before it is taken away with all that it holds, in seconds. */
+  idle_s?: number;
+  /** How long the box may take to start, in seconds. */
+  load_s?: number;
+}
+
+/** What a script left. All of it comes from the script, so whoever uses it checks it. */
+export interface Scripted {
+  sizes: unknown;
+  shapes: { brep: string; name: string; colour?: string }[];
+}
+
+/** A script that did not work out, in plain words that are ready to show. */
+export class ScriptProblem extends Error {
+  override name = "ScriptProblem";
+  readonly kind: "refused" | "too_slow" | "crashed" | "stopped";
+  constructor(kind: ScriptProblem["kind"], message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** The longest script, and the most that it may leave, in letters. A body of 1000 faces takes about 2 million. */
+const MOST_CODE = 1_000_000;
+const MOST_ANSWER = 100_000_000;
+
+interface Open {
+  frame: HTMLIFrameElement;
+  send(message: ToBox, move?: Transferable[]): void;
+  /** Settles when the box is ready. */
+  ready: Promise<void>;
+}
+
+interface Turn {
+  id: number;
+  done(answer: string): void;
+  failed(problem: ScriptProblem): void;
+}
+
+/**
+ * Runs build123d scripts, one after another.
+ *
+ * A script runs in Python, in a worker, in a frame that has no origin and whose policy allows no network. So it
+ * reaches neither the app nor the project, and its one way out is the text of its answer. The box starts with the
+ * first script and goes after a while without any. It takes about 500 MB.
+ */
+export class ScriptBox {
+  readonly #load: () => Promise<Loaded>;
+  readonly #options: Required<ScriptOptions>;
+  #open: Open | undefined;
+  #turn: Turn | undefined;
+  #queue: Promise<unknown> = Promise.resolve();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #count = 0;
+
+  constructor(load: () => Promise<Loaded>, options: ScriptOptions = {}) {
+    this.#load = load;
+    this.#options = { idle_s: 15, load_s: 90, ...options };
+  }
+
+  get running() {
+    return this.#open !== undefined;
+  }
+
+  /** `seconds` counts from when the script begins, and `slow` is what to say after that. */
+  run(
+    { code, sizes = {} }: { code: string; sizes?: Record<string, number> },
+    seconds = 60,
+    stop?: AbortSignal,
+    slow = `The script took longer than ${seconds} seconds and was stopped. It may never end.`,
+  ): Promise<Scripted> {
+    const turn = this.#queue.then(async () => {
+      if (stop?.aborted) throw new ScriptProblem("stopped", STOPPED);
+      if (code.length > MOST_CODE) throw new ScriptProblem("refused", "The script of this part is too long.");
+      clearTimeout(this.#timer);
+      const cancel = () => this.#end(new ScriptProblem("stopped", STOPPED));
+      stop?.addEventListener("abort", cancel, { once: true });
+      try {
+        return read(await this.#answer({ code, sizes }, seconds, slow));
+      } finally {
+        stop?.removeEventListener("abort", cancel);
+        clearTimeout(this.#timer);
+        if (this.#open) this.#timer = setTimeout(() => this.#end(), this.#options.idle_s * 1000);
+      }
+    });
+    this.#queue = turn.catch(() => {});
+    // One that still waits does not wait on to be stopped.
+    const stopped = new Promise<never>((_, failed) => {
+      stop?.addEventListener("abort", () => failed(new ScriptProblem("stopped", STOPPED)), { once: true });
+    });
+    return Promise.race([turn, stopped]);
+  }
+
+  /** Takes the box away with the script that it is on. The next one gets a new box, which no script has touched. */
+  end() {
+    this.#end(new ScriptProblem("stopped", STOPPED));
+  }
+
+  #answer(asked: { code: string; sizes: Record<string, number> }, seconds: number, slow: string): Promise<string> {
+    const id = ++this.#count;
+    return new Promise<string>((done, failed) => {
+      this.#turn = { id, done, failed };
+      const { load_s } = this.#options;
+      const late = (after: number, text: string) => {
+        clearTimeout(this.#timer);
+        this.#timer = setTimeout(() => this.#end(new ScriptProblem("too_slow", text)), after * 1000);
+      };
+      late(load_s, `Python did not start within ${load_s} seconds. Try again.`);
+      this.#open ??= this.#start();
+      const open = this.#open;
+      open.ready.then(
+        () => {
+          // It may have been stopped meanwhile.
+          if (this.#open !== open || this.#turn?.id !== id) return;
+          late(seconds, slow);
+          open.send({ id, ...asked });
+        },
+        (error: Error) => {
+          if (this.#open === open) this.#end(new ScriptProblem("crashed", `Python could not start: ${error.message}`));
+        },
+      );
+    });
+  }
+
+  #start(): Open {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    frame.title = "Runs a script";
+    // Without `allow-same-origin` it has no origin: not the app's storage, not its pages, not its messages.
+    frame.setAttribute("sandbox", "allow-scripts");
+    const { port1: port, port2 } = new MessageChannel();
+    const ready = (async () => {
+      const { frame: script, worker, files } = await this.#load();
+      const policy = `default-src 'none'; script-src 'wasm-unsafe-eval' ${script}; worker-src blob:`;
+      const loaded = new Promise<void>((done) => {
+        const hear = ({ source, data }: MessageEvent) => {
+          if (source !== frame.contentWindow || data !== "ready") return;
+          removeEventListener("message", hear);
+          done();
+        };
+        addEventListener("message", hear);
+      });
+      frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}"><script src="${script}"></script>`;
+      document.body.append(frame);
+      await loaded;
+      await new Promise<void>((done, failed) => {
+        port.onmessage = ({ data }: MessageEvent<FromBox>) => {
+          if (data?.say === "ready") done();
+          else failed(new Error(data?.say === "ended" ? data.why : "it gave no answer"));
+        };
+        frame.contentWindow?.postMessage(worker, "*", [port2]);
+        port.postMessage({ files } satisfies ToBox, Object.values(files));
+      });
+      port.onmessage = ({ data }: MessageEvent<FromBox>) => this.#hear(data);
+    })();
+    return { frame, ready, send: (message) => port.postMessage(message) };
+  }
+
+  #hear(data: FromBox) {
+    const turn = this.#turn;
+    if (data?.say === "done" && typeof data.answer === "string") {
+      if (data.id !== turn?.id) return;
+      this.#turn = undefined;
+      turn.done(data.answer);
+    } else {
+      this.#end(new ScriptProblem("crashed", FAULT));
+    }
+  }
+
+  #end(problem = new ScriptProblem("stopped", STOPPED)) {
+    clearTimeout(this.#timer);
+    this.#open?.frame.remove();
+    this.#open = undefined;
+    const turn = this.#turn;
+    this.#turn = undefined;
+    turn?.failed(problem);
+  }
+}
+
+const STOPPED = "The script was stopped.";
+const FAULT =
+  "Python stopped while it ran the script of this part. Try simpler shapes, or build the part up one step at a time.";
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+
+/** Reads the answer, or throws what the script did wrong. */
+export function read(answer: string): Scripted {
+  if (answer.length > MOST_ANSWER) {
+    throw new ScriptProblem("refused", "The part of this script has too much detail to take over. Simplify it.");
+  }
+  let given: unknown;
+  try {
+    given = JSON.parse(answer);
+  } catch {
+    // Said below.
+  }
+  if (isObject(given) && typeof given.problem === "string") {
+    const line = Number.isInteger(given.line) ? ` in line ${given.line}` : "";
+    const said = given.problem.slice(0, 1000).replace(/[.\s]+$/, "");
+    throw new ScriptProblem("refused", `The script of this part has an error${line}: ${said}.`);
+  }
+  const bodies = isObject(given) && Array.isArray(given.bodies) ? given.bodies : undefined;
+  const good = bodies?.every(
+    (body) =>
+      isObject(body) &&
+      typeof body.brep === "string" &&
+      typeof body.name === "string" &&
+      (body.colour === undefined || typeof body.colour === "string"),
+  );
+  if (!bodies || !good) throw new ScriptProblem("crashed", FAULT);
+  return {
+    sizes: (given as Record<string, unknown>).sizes,
+    shapes: bodies.map(({ brep, name, colour }) => ({ brep, name, ...(colour !== undefined && { colour }) })),
+  };
+}

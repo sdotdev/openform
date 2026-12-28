@@ -1,10 +1,8 @@
 // What an agent can ask of the checks that run in this window. A question comes from outside, so all of it is read.
 
-/** The code of a part, and the values of its sizes that differ from those in the code. */
-export interface PartCode {
-  code: string;
-  sizes?: Record<string, number>;
-}
+import { type Code, LANGUAGES } from "../cad/build";
+
+export type PartCode = Code;
 
 export type Question =
   | { check: "wiring" }
@@ -20,12 +18,18 @@ const MOST_SHAPES = 20;
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
-function partCode({ code, sizes }: Record<string, unknown>): PartCode {
+/** The longest code, in letters. What brings the question here may allow less. */
+const MOST_CODE = 200_000;
+
+function partCode({ code, language = "part code", sizes }: Record<string, unknown>): PartCode {
   if (typeof code !== "string" || !code.trim()) throw new BadQuestion('Give the code of the part as text, in "code".');
-  if (sizes === undefined) return { code };
+  if (code.length > MOST_CODE) throw new BadQuestion(`The code of a part can have ${MOST_CODE} letters at most.`);
+  const known = LANGUAGES.find((one) => one === language);
+  if (!known) throw new BadQuestion(`"language" has to be one of: ${LANGUAGES.join(", ")}.`);
+  if (sizes === undefined) return { code, language: known };
   if (!isObject(sizes) || !Object.values(sizes).every(Number.isFinite))
     throw new BadQuestion('"sizes" has to give a number for each size, such as {"width": 60}.');
-  return { code, sizes: sizes as Record<string, number> };
+  return { code, language: known, sizes: sizes as Record<string, number> };
 }
 
 export function readQuestion(asked: unknown): Question {

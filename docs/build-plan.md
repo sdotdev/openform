@@ -104,6 +104,7 @@ Putting literally everything in the first download would break the size goal. Ki
 | --- | --- | --- | --- |
 | Uno simulator, 3D and physics | In the app | Under 1 MB for the simulator | Works offline from the first launch |
 | CAD engine | In the app | 7 MB | 22 MB on disk |
+| Shapes from build123d scripts | In the app | 25 MB | 33 MB on disk. Python in WebAssembly, sealed, without network ([0041](decisions/0041-shapes-by-a-script.md)) |
 | Arduino Uno compiler | In the app | 16 MB | About 58 MB on disk; Arduino Uno only for now |
 | Circuit and board design | In the app | 6 MB | tscircuit: layout, routing, checks and KiCad export. MIT |
 | Git features | In the app | Part of the core | Users do not need Git installed |
@@ -302,6 +303,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 2.6 | Uno twin | Living twin | Servo, button, light, dial, screen and motor models pass known answers, and a servo with too much weight stalls at the calculated load |
 | 2.7 | Artifacts and versions | Foundation, App shell | Changing a source marks everything that depends on it as out of date |
 | 2.8 | Materials and real weight | CAD, Living twin | Known shapes in at least 40 sourced materials give the calculated mass, centre of gravity and inertia, and a printed part's estimate is checked against a slicer |
+| 2.17 | Shapes and circuits by a script | CAD | A script in a widely known language makes a part with sizes to change, and an agent can check it before it saves it |
 | 3.1 | Import your own CAD | CAD | STEP and STL open, measure correctly and stay unconverted |
 | 3.2 | Clash and fix | Living twin, CAD | The lid clash is found, a fix is proposed, and the retest is clean |
 | 3.3 | Bring your own skills | Crew engine | A user’s skill loads after its permissions are reviewed |

@@ -442,3 +442,46 @@ test("the time limit is for the code alone, not for the work of the CAD engine",
   expect(now).toBe(60_000);
   expect(new TextDecoder().decode(built.step)).toContain("'2026-12-27T00:00:00'");
 });
+
+describe("what a script left is taken over", () => {
+  // Written by build123d 0.15.0: a plate of 40 x 20 x 5 mm with a hole of 4 mm.
+  const brep = readFileSync(new URL("files/plate.brep", import.meta.url), "utf8");
+  const size = { id: "width", label: "Width", value: 40, min: 10, max: 100, unit: "mm" };
+  const take = (more: object = {}, seconds?: number) =>
+    client.run({ job: "take", shapes: [{ brep, name: "" }], sizes: [size], date: "2026-12-28", ...more }, seconds);
+  // Damaged text can keep the engine reading without end, so the time is limited, as in the app.
+  const refused = (more: object) =>
+    take(more, 3).then(
+      () => "It worked.",
+      ({ kind, message }: CadProblem) => `${kind}: ${message}`,
+    );
+
+  test("as a STEP file with its names, colours and sizes", async () => {
+    const { opened, sizes } = await take({
+      shapes: [
+        { brep, name: "Lid", colour: "#ff8811" },
+        { brep, name: " " },
+      ],
+    });
+    expect(opened.bodies.map((b) => [b.part, ...b.colours])).toEqual([["Lid", "#ff8811"], ["Part 2"]]);
+    expect(opened.bodies[0]?.volume_mm3).toBeCloseTo(40 * 20 * 5 - Math.PI * 4 * 5, 3);
+    expect(sizes).toEqual([size]);
+  });
+
+  test("and nothing in it is believed", async () => {
+    expect(await refused({ shapes: [] })).toContain("between 1 and 1000 bodies");
+    expect(await refused({ shapes: [{ brep, name: "a", colour: "red" }] })).toContain("#ff8800");
+    expect(await refused({ sizes: 5 })).toContain("sizes of this script cannot be read");
+    expect(await refused({ sizes: [null] })).toContain("needs a value, a min and a max");
+    expect(await refused({ sizes: [{ ...size, id: "__proto__" }] })).toContain("cannot be called");
+    expect(await refused({ sizes: [{ ...size, value: 400 }] })).toContain("with the value between them");
+    expect(await refused({ changed: { width: 400 } })).toContain("Width has to be between 10 and 100");
+    expect(await refused({ changed: { gone: 4 } })).toContain('no size "gone"');
+    for (const bad of ["", "5", "DBRep_DrawableShape", brep.slice(0, brep.length / 2), brep.replaceAll("1", "9")]) {
+      expect(await refused({ shapes: [{ brep: bad, name: "" }] }), bad.slice(0, 20)).toMatch(
+        /^(crashed|refused|too_slow): /,
+      );
+    }
+    expect((await take()).opened.bodies).toHaveLength(1);
+  });
+});

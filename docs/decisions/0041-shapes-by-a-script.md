@@ -1,0 +1,59 @@
+# 0041: A part can be a build123d script
+
+28 December 2026. Package 2.17. The owner asked for scripting languages that are widely used, as one method among the tools.
+
+## Decided
+
+- **The language is build123d**, a Python library for exact shapes (Apache-2.0). It stands beside part code (0018) and does not replace it. A part's file says which one it is: `.js` or `.py`.
+- **A part keeps its script as its source.** Sizes are plain numbers with a comment: `width = 60  # [10:200] Width`. The user changes them as fields. The finished solid is in the variable `part`.
+- **It ships in the app.** It needs no Python on the user's computer and no download.
+- **The script is hostile, so it runs in a sealed box:** Pyodide, which is Python in WebAssembly, in a worker, in a frame without an origin. The frame's policy allows no network. The one way out is a text.
+- **Nothing in that text is believed.** The CAD engine reads the shapes again, measures them and writes the STEP file, as for part code.
+- **An agent can try a script before it saves it:** the checks of 0040 take `language: "build123d"`.
+
+## Why build123d
+
+Six parts, from a plate to a gear, were written from the same words by fresh agents of a small and a middle size, in each language. All 36 ran at the first try. They were compared with a part made by hand.
+
+| | Right, small model | Right, middle model | Shapes | Licence |
+| --- | --- | --- | --- | --- |
+| Part code | 5 of 6 | 6 of 6 | Exact | Ours, on replicad (MIT) |
+| build123d | 5 of 6 | 6 of 6 | Exact | Apache-2.0 |
+| OpenSCAD | 5 of 6 | 6 of 6 | Triangles only | GPL-2.0 or later |
+
+So the language does not decide whether such a part is right. build123d was chosen for the rest: agents know it without being told how, it makes sweeps, lofts, shells and threads that part code cannot, and it gives exact shapes with STEP. OpenSCAD gives triangles, cannot round an edge that is already there, and is GPL. CadQuery uses the same engine in an older style.
+
+## How the box holds
+
+- The app's content policy gains one thing: `worker-src blob:`. The frame has a stricter policy of its own, `default-src 'none'`, which the worker takes over.
+- The page hands every file to the box, so nothing in it ever asks for an address.
+- Text is never turned into JavaScript. Pyodide does that in five places, which are replaced by plain functions when it is packed.
+- Nine ways out are tried in the tests in Chromium and WebKit: requests from JavaScript and Python, a socket, a script from outside, storage, code from text, the page and its messages. The server sees none of them.
+- **Limits:** 768 MB for Python and its shapes, 3 minutes for all that one change sets off, 1,000,000 letters of code from a file and 200,000 in an agent's question. Past a limit the box ends, and the part stays as it was.
+
+## What it costs
+
+| | |
+| --- | --- |
+| Download | About 25 MB more |
+| On disk | About 33 MB more |
+| First script after a pause | 6 seconds |
+| A changed size after that | 0.2 to 1.2 seconds |
+| Memory while it works | About 0.8 GB for the whole page, with the CAD engine |
+| Memory 15 seconds after the last script | None |
+
+Measured in Chromium on Linux. The app's own web view on Linux runs it too.
+
+## Limits
+
+- **Python cannot send anything, but it can waste memory** through JavaScript, which a browser does not let a page limit. The time limit ends it.
+- **Some of build123d is left out** to keep it small: lettering, files, 3MF, SVG and DXF. Three small functions of ours stand in for the parts of scipy that common scripts need. scipy itself is 14 MB.
+- **One box for each open project.** An agent's question and the user's change wait for each other, and a script can change the Python that the next one gets until the box goes. What it leaves is measured every time, so this can spoil a part and not the project.
+- A new version of build123d or Pyodide can move what is left out or replaced. The packing stops if it does not find what it replaces.
+- That a script makes a sound part does not say that it is the right part.
+
+## Not chosen
+
+- **Python on the user's computer.** It has to be installed, and a script would have all the rights of the user.
+- **A download at the first script.** It saves 25 MB for those who never use it, and costs everyone else a question and a wait.
+- **Scripts everywhere.** Firmware is code already, and prices and wires stay as easy to change by hand as before.

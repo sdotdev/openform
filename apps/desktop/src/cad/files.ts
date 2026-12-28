@@ -4,6 +4,7 @@
 import type { Made, Size, View } from "@openform/cad";
 import type { Artifact, ArtifactRef, Geometry, NewFile, Part, Project, StoredFile } from "@openform/contracts";
 import { safeName } from "../names";
+import { LANGUAGES, type Language } from "./build";
 
 export type Point = [number, number, number];
 
@@ -125,19 +126,22 @@ export function isNeeded(project: Project, partId: string): boolean {
 const ENDINGS = { STEP: /\.(step|stp)$/i, STL: /\.stl$/i };
 
 /** The name of a file without its ending. */
-export const stem = (name: string) => name.replace(/\.(step|stp|stl|js)$/i, "");
+export const stem = (name: string) => name.replace(/\.(step|stp|stl|js|py)$/i, "");
 
 export function fileName(name: string, format: "STEP" | "STL"): string {
   const ending = ENDINGS[format].exec(name)?.[0] ?? `.${format.toLowerCase()}`;
   return `${safeName(stem(name), "part")}${ending}`;
 }
 
-const CODE = ".js";
+const CODE: Record<Language, string> = { "part code": ".js", build123d: ".py" };
+
+/** The language of a part's source, or undefined for a CAD file. */
+export const languageOf = (path: string) => LANGUAGES.find((language) => path.endsWith(CODE[language]));
 
 /** Whether a part's source is code and not a CAD file. */
-export const isCode = (path: string) => path.endsWith(CODE);
+export const isCode = (path: string) => languageOf(path) !== undefined;
 
-export const codeName = (name: string) => `${safeName(name, "part")}${CODE}`;
+export const codeName = (name: string, language: Language) => `${safeName(name, "part")}${CODE[language]}`;
 
 /** A folder that no other result has. */
 export function freeFolder(project: Project, name: string): string {

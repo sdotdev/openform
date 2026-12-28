@@ -1,17 +1,7 @@
 // The CAD work of the open project: it opens the user's files, makes parts of
 // them, and reads what was made before. It outlives the panels, so that a file
 // goes on opening while the user looks at something else.
-import {
-  CadClient,
-  CadProblem,
-  type CadWorker,
-  type Format,
-  type Job,
-  type Made,
-  type Opened,
-  type Result,
-  type Size,
-} from "@openform/cad";
+import { CadClient, CadProblem, type CadWorker, type Format, type Made, type Opened, type Size } from "@openform/cad";
 import {
   type Artifact,
   type ArtifactRef,
@@ -32,6 +22,7 @@ import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
 import { colourOf } from "../twin/colours";
+import { build, type Language, scripts } from "./build";
 import { EXPORT, exportOf, exportPath, exportSources, exportsOf, FORMATS, sourcesNow } from "./exports";
 import {
   codeName,
@@ -42,6 +33,7 @@ import {
   freeFolder,
   fromBase64,
   isCode,
+  languageOf,
   type Mesh,
   madeFiles,
   type PartFiles,
@@ -57,7 +49,7 @@ import {
   unpackView,
 } from "./files";
 import { exactOf, FIT, FIT_FILE, type FitReport, type FitState, fitOf, fitSources, readFit, toCompare } from "./fit";
-import { STARTER } from "./starter";
+import { STARTERS } from "./starter";
 import { sizeText } from "./words";
 
 /** What only the user can say about a file. */
@@ -231,6 +223,8 @@ export class Cad {
     this.#stop?.abort();
     this.#deafen();
     this.#client.close();
+    // The next project gets a Python that no script of this one has touched.
+    scripts.end();
     this.#read.clear();
   }
 
@@ -291,12 +285,16 @@ export class Cad {
 
   // Parts made by code
 
-  /** Adds a small part as code, to change from there. */
-  begin() {
+  /** Adds a small part as code in that language, to change from there. */
+  begin(language: Language) {
     this.#add({
       file: "a part made by code",
       run: async (stop) => {
-        const source = { name: codeName("Plate"), bytes: utf8(STARTER), said: { format: 1 as const } };
+        const source = {
+          name: codeName("Plate", language),
+          bytes: utf8(STARTERS[language]),
+          said: { format: 1 as const },
+        };
         const shaped = await this.#make(source, stop);
         this.#step("saving");
         return this.#save(source, shaped, undefined);
@@ -336,7 +334,8 @@ export class Cad {
   /** A part made by code, to look at with other sizes. Nothing is saved. Undefined when it is not made by code. */
   async sized(partId: string) {
     const { source, made } = this.files(partId);
-    if (!source || !made || !isCode(source.cad.path)) return undefined;
+    const language = source && languageOf(source.cad.path);
+    if (!language || !made) return undefined;
     const { bytes, said } = await this.#source(partId);
     const { sizes } = await this.#shape(made);
     const code = new TextDecoder().decode(bytes);
@@ -348,7 +347,8 @@ export class Cad {
         // The limit of one change, for each size that is looked at. What the user is changing meanwhile has its own.
         const start = performance.now();
         const left = () => Math.max(1, CODE_S - (performance.now() - start) / 1000);
-        const { step } = await this.#client.run({ job: "build", code, sizes: changed, date }, left(), stop, SLOW);
+        const builders = { cad: this.#client, scripts };
+        const { step } = await build(builders, { code, language, sizes: changed }, date, left(), stop, SLOW);
         return this.#client.run({ job: "make", bytes: step, date }, left(), stop, SLOW);
       },
     };
@@ -413,13 +413,14 @@ export class Cad {
     const labels = old?.read === "done" ? (old.shape.sizes ?? []) : [];
     const plain: Source = { name, bytes: utf8(code), said: { format: 1 } };
     let source = plain;
-    let shaped = await this.#build(plain, stop);
+    const language = languageOf(name) ?? "part code";
+    let shaped = await this.#build(plain, language, stop);
     // Sizes that the user has changed go on, where the new code still has them.
     const changed = { ...said.sizes, ...early };
     const sizes = stillThere(changed, shaped.sizes);
     if (Object.keys(sizes).length) {
       source = { ...plain, said: { format: 1, sizes } };
-      shaped = await this.#build(source, stop);
+      shaped = await this.#build(source, language, stop);
     }
     const whole = await this.#shapeOf(shaped, stop);
     this.#step("saving");
@@ -741,7 +742,8 @@ export class Cad {
   }
 
   async #make(source: Source, stop: AbortSignal): Promise<Shaped> {
-    if (isCode(source.name)) return this.#shapeOf(await this.#build(source, stop), stop);
+    const language = languageOf(source.name);
+    if (language) return this.#shapeOf(await this.#build(source, language, stop), stop);
     this.#step("making");
     const { unit_mm, bodies } = source.said;
     const choices = { ...(unit_mm !== undefined && { unit_mm }), ...(bodies && { bodies }) };
@@ -749,21 +751,25 @@ export class Cad {
     return { made: await this.#client.run(job, MAKE_S, stop) };
   }
 
-  async #build({ bytes, said }: Source, stop: AbortSignal): Promise<FromCode> {
+  async #build({ bytes, said }: Source, language: Language, stop: AbortSignal): Promise<FromCode> {
     this.#step("making");
-    const job = { job: "build", code: new TextDecoder().decode(bytes), date: today() } as const;
-    const { step, sizes } = await this.#runCode(said.sizes ? { ...job, sizes: said.sizes } : job, stop);
+    const code = { code: new TextDecoder().decode(bytes), language, sizes: said.sizes };
+    const { step, sizes } = await this.#timed((left) =>
+      build({ cad: this.#client, scripts }, code, today(), left, stop, SLOW),
+    );
     return { step, sizes };
   }
 
   async #shapeOf(code: FromCode, stop: AbortSignal): Promise<Shaped> {
-    return { made: await this.#runCode({ job: "make", bytes: code.step, date: today() }, stop), code };
+    const job = { job: "make", bytes: code.step, date: today() } as const;
+    return { made: await this.#timed((left) => this.#client.run(job, left, stop, SLOW)), code };
   }
 
-  async #runCode<N extends "build" | "make">(job: Extract<Job, { job: N }>, stop: AbortSignal): Promise<Result<N>> {
+  /** Runs a step of what one change sets off, with the seconds that are left for it. */
+  async #timed<T>(run: (left: number) => Promise<T>): Promise<T> {
     const start = performance.now();
     try {
-      return await this.#client.run<N>(job, Math.max(1, CODE_S - this.#code_s), stop, SLOW);
+      return await run(Math.max(1, CODE_S - this.#code_s));
     } finally {
       this.#code_s += (performance.now() - start) / 1000;
     }

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import type { Artifact, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
+import { ScriptProblem } from "@openform/script";
 import { checkWires } from "@openform/twin";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { thread } from "../../../../packages/cad/tests/thread";
@@ -18,7 +19,17 @@ const arm: Project = { ...example, artifacts: [...example.artifacts, ...artifact
 
 // The CAD engine loads in the first test that needs it.
 vi.setConfig({ testTimeout: 60_000 });
-const checks = new Checks(() => thread());
+/** Stands in for Python, which needs a page. What it leaves was written by build123d. */
+const brep = readFileSync(new URL("../../../../packages/cad/tests/files/plate.brep", import.meta.url), "utf8");
+const asked: unknown[] = [];
+const checks = new Checks(() => thread(), {
+  run: async (script) => {
+    asked.push(script);
+    if (script.code === "bad") throw new ScriptProblem("refused", "The script of this part has an error in line 2.");
+    return { sizes: [], shapes: [{ brep, name: "Plate" }] };
+  },
+  end: () => {},
+});
 afterAll(() => checks.close());
 const context = (more: Partial<Context> = {}): Context => ({
   project: arm,
@@ -47,6 +58,8 @@ describe("a question", () => {
     [{ check: "shape", code: 5 }, "Give the code"],
     [{ check: "shape", code: "x", sizes: { a: "1" } }, "a number for each size"],
     [{ check: "shape", code: "x", sizes: [1] }, "a number for each size"],
+    [{ check: "shape", code: "x", language: "openscad" }, "one of: part code, build123d"],
+    [{ check: "shape", code: "x".repeat(200_001) }, "200000 letters at most"],
     [{ check: "fit", shapes: "arm" }, "has to be a list"],
     [{ check: "fit", shapes: [{ code: "x" }] }, 'needs the "part_id"'],
     [{ check: "fit", shapes: Array(21).fill({ part_id: "arm", code: "x" }) }, "at most 20"],
@@ -185,5 +198,16 @@ describe("fit", () => {
       "problem",
       expect.stringMatching(/the shape of the part ".+" could not be read. It is gone\./),
     );
+  });
+});
+
+test("a build123d script is measured and compared like part code, and its mistake is passed on", async () => {
+  const script = { code: "part = Box(40, 20, 5)", language: "build123d" };
+  expect(good(await ask({ check: "shape", ...script }))).toMatchObject({ makes_a_shape: true, size_mm: [40, 20, 5] });
+  expect(asked).toEqual([{ code: script.code }]);
+  const id = arm.instances[0]?.part_id;
+  expect(good(await ask({ check: "fit", shapes: [{ part_id: id, ...script }] })).summary).toEqual(expect.any(String));
+  expect(await ask({ check: "shape", ...script, code: "bad" })).toMatchObject({
+    problem: "The script of this part has an error in line 2.",
   });
 });

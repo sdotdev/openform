@@ -1,0 +1,34 @@
+// A page like the app's, with the box for scripts and the CAD engine that takes over what they leave.
+import { CadClient } from "@openform/cad";
+import { load } from "../../src/app.ts";
+import { ScriptBox } from "../../src/index.ts";
+
+const box = new ScriptBox(load, { idle_s: 3 });
+const cad = new CadClient(() => new Worker(new URL("../../../cad/src/worker.ts", import.meta.url), { type: "module" }));
+
+Object.assign(window, {
+  async script(code: string, sizes?: Record<string, number>, seconds?: number) {
+    const start = performance.now();
+    try {
+      const left = await box.run({ code, ...(sizes && { sizes }) }, seconds);
+      const ms = Math.round(performance.now() - start);
+      const built = await cad.run({
+        job: "take",
+        shapes: left.shapes,
+        sizes: left.sizes,
+        ...(sizes && { changed: sizes }),
+        date: "2026-12-31",
+      });
+      return { ms, bodies: built.opened.bodies, sizes: built.sizes, step: built.step.length };
+    } catch (error) {
+      return { problem: (error as Error).message, ms: Math.round(performance.now() - start) };
+    }
+  },
+  /** What a script can answer with, without the CAD engine behind it. */
+  raw: (code: string) =>
+    box.run({ code }).then(
+      ({ shapes }) => shapes[0]?.name,
+      (error: Error) => error.message,
+    ),
+  running: () => box.running,
+});

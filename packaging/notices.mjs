@@ -18,6 +18,10 @@ const sources = {
   "replicad-opencascadejs": `This is Open CASCADE Technology, built as a WebAssembly file of its own, which you may
 replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and
 the files that build it at https://github.com/sgenoud/replicad (packages/replicad-opencascadejs).`,
+  nanocct: `This holds Open CASCADE Technology as WebAssembly libraries of their own, in site.zip, which you
+may replace with your own build. Its source is at https://github.com/Open-Cascade-SAS/OCCT, and the
+files that build it at https://github.com/build123d/nanocct. The parts for pictures, documents and
+files are left out, so FreeImage and FreeType are not in openform.`,
 };
 
 /** Text that a crate carries for code inside it, beyond its own licence. */
@@ -182,7 +186,17 @@ function scripts() {
   );
 }
 
-export const collect = () => notices([...crates(), ...scripts()]);
+/** Python, build123d and what is with them, for the scripts of parts. `packages/script/tools/pack.mjs` lists the wheels. */
+function python() {
+  const folder = join(root, "packages/script");
+  const texts = readdirSync(join(folder, "licences"))
+    .sort()
+    .flatMap((name) => read(join(folder, "licences", name)));
+  const inPyodide = { name: "Python, and what is built into Pyodide with it", version: "3.14", licence: "PSF-2.0" };
+  return [{ ...inPyodide, texts }, ...JSON.parse(readFileSync(join(folder, "pack/licences.json"), "utf8"))];
+}
+
+export const collect = () => notices([...crates(), ...scripts(), ...python()]);
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const text = collect();
