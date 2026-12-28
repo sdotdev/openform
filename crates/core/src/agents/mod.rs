@@ -7,6 +7,7 @@
 mod book;
 mod choices;
 mod keys;
+mod others;
 mod setups;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -22,10 +23,12 @@ use std::time::Duration;
 use std::{env, fs};
 
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
+use openform_adapters::other::NO_TOOLS;
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{
     Access, AsksAt, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start,
 };
+use openform_contracts::agent_list::{AgentFrom, AgentList, DescribedAgent};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
     ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork, TypedKey,
@@ -35,7 +38,7 @@ use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
+use openform_gate::{BadAnswer, EnginePermit, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
 use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +52,7 @@ pub use book::Heard;
 use book::{Book, Books, Question};
 use keys::Keys;
 pub use keys::{Opening, in_memory};
+use others::Others;
 use setups::{Checked, Setups};
 
 fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
@@ -162,6 +166,7 @@ struct Found {
     program: Program,
     speaks_for: Option<PathBuf>,
     loads: Option<PathBuf>,
+    sha256: Option<String>,
     engines: Vec<&'static str>,
     /// openform's own folder for it.
     own: PathBuf,
@@ -182,6 +187,8 @@ pub struct Computer {
     pub keychain: keys::Opening,
     /// Which engines that agent programs need are in the engine manager's folder now.
     pub engines: fn(&Path) -> Engines,
+    /// The address of the public list of agents.
+    pub list: String,
 }
 
 impl Computer {
@@ -197,6 +204,7 @@ impl Computer {
             usual: USUAL,
             keychain: keys::system(),
             engines: crate::engines::for_agents,
+            list: openform_adapters::registry::SOURCE.into(),
         }
     }
 }
@@ -219,6 +227,7 @@ pub struct Agents {
     pub(crate) asks: Asks,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     setups: Arc<Setups>,
+    others: Others,
     /// Held while a choice changes, and from reading one until what it allows is
     /// among `live` or `setups`. So a change misses nothing that it should end.
     choosing: Mutex<()>,
@@ -237,8 +246,15 @@ impl Agents {
         engines: Arc<Manager>,
     ) -> Self {
         let books = Arc::new(Books::new(source, histories.clone()));
+        let folder = app_data.join("agents");
         Self {
-            folder: app_data.join("agents"),
+            others: Others {
+                folder: folder.clone(),
+                path: computer.path.clone(),
+                home: computer.home.clone(),
+                source: computer.list,
+            },
+            folder,
             path: computer.path,
             home: computer.home,
             sandbox: computer.sandbox,
@@ -292,7 +308,7 @@ impl Agents {
         run: Option<RunId>,
         agent: Option<AgentId>,
     ) -> Result<SessionId, CommandError> {
-        let known = known(provider)?;
+        let known = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), known, run.is_some())?;
         let kept = Kept {
@@ -327,8 +343,8 @@ impl Agents {
         mut seat: Seat,
         heard: Heard,
     ) -> Result<SessionId, CommandError> {
-        let known = known(&seat.provider)?;
         let _choosing = hold(&self.choosing);
+        let known = self.known(&seat.provider)?;
         let access = choices::access(&self.choices(), known, true)?;
         if access != seat.access {
             return Err(error(
@@ -377,7 +393,7 @@ impl Agents {
     }
 
     pub fn is_seat_apart(&self, seat: &Seat) -> Result<bool, CommandError> {
-        Ok(self.is_apart(known(&seat.provider)?, seat.folder.is_some()))
+        Ok(self.is_apart(self.known(&seat.provider)?, seat.folder.is_some()))
     }
 
     /// Tells the gate that this folder is a copy, which it takes from nobody else.
@@ -451,6 +467,20 @@ impl Agents {
         self.gate.ask(context, wanted)
     }
 
+    /// As [`Gate::engine_by_hand`], for a build in an open project.
+    pub fn engine_by_hand(
+        &self,
+        place: &Place,
+        context: &Context,
+        engine: &Path,
+        first: &Program,
+    ) -> Result<EnginePermit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate
+            .engine_by_hand(context, "Build the firmware", engine, first)
+    }
+
     /// Waits until a session is open, or says why it never will be. It returns when
     /// the session is ended meanwhile.
     pub fn wait(&self, project: &ProjectId, session: &SessionId) -> Result<(), CommandError> {
@@ -493,7 +523,7 @@ impl Agents {
                 "Go on with the run, or start a session of your own.",
             ));
         }
-        let provider = known(&kept.provider)?;
+        let provider = self.known(&kept.provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
         if word(access) != kept.access {
@@ -588,6 +618,7 @@ impl Agents {
             program: found.program,
             speaks_for: found.speaks_for,
             loads: found.loads,
+            sha256: found.sha256,
             own: found.own,
             open: Open {
                 folder: folder.into(),
@@ -664,12 +695,23 @@ impl Agents {
         access: Access,
         folder: &Path,
     ) -> Result<Found, CommandError> {
+        let own = self.folder.join(provider.name());
+        if matches!(provider, Provider::Other(_)) {
+            let (program, sha256) = self.others.program(provider, folder)?;
+            return Ok(Found {
+                program,
+                sha256,
+                speaks_for: None,
+                loads: None,
+                engines: vec![],
+                own,
+            });
+        }
         let found = self.installed(provider).inspect_err(|why| {
             if why.engines == [RIPGREP] {
                 self.engines.want(RIPGREP);
             }
         })?;
-        let own = self.folder.join(provider.name());
         let place = (&*own, access);
         let environment = self.with_key(provider, access, found.environment)?;
         let (path, before) = (found.path, found.before);
@@ -678,6 +720,7 @@ impl Agents {
             program,
             speaks_for: found.speaks_for,
             loads: found.loads,
+            sha256: None,
             engines: found.engines,
             own,
         })
@@ -721,7 +764,7 @@ impl Agents {
 
     /// Keeps the key that the user typed, in the place of an earlier one.
     pub fn keep_key(&self, provider: &str, key: TypedKey) -> Result<(), CommandError> {
-        let provider = known(provider)?;
+        let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         let changed = || self.other_key(provider);
         let done = self.keys.keep(&self.key_list(), provider, key, changed);
@@ -730,7 +773,7 @@ impl Agents {
     }
 
     pub fn forget_key(&self, provider: &str) -> Result<(), CommandError> {
-        let asked = self.without_key(known(provider)?)?;
+        let asked = self.without_key(self.known(provider)?)?;
         asked.then_some(()).ok_or_else(|| {
             error(
                 ErrorCode::NotSupported,
@@ -771,7 +814,7 @@ impl Agents {
 
     /// What there is to connect, for the setup screens. It starts nothing.
     pub fn connections(&self) -> Result<Vec<ConnectionSetup>, CommandError> {
-        let all = choices::all(&self.choices())?;
+        let all = choices::all(&self.choices(), self.others.all()?)?;
         Ok(all
             .into_iter()
             .map(|(provider, choice)| self.connection(provider, choice))
@@ -787,8 +830,16 @@ impl Agents {
         };
         // With only ripgrep missing it can still be started, and that is what makes
         // openform ask about its own.
-        let found = self.installed(provider);
-        let own_copy = found.as_ref().ok().filter(|found| found.is_openforms());
+        let found = match provider {
+            Provider::Other(_) => {
+                let engines = vec![];
+                let missing = |why| Missing { why, engines };
+                self.others.find(provider).map(|()| None).map_err(missing)
+            }
+            _ => self.installed(provider).map(Some),
+        };
+        let own_copy = found.as_ref().ok().and_then(Option::as_ref);
+        let own_copy = own_copy.filter(|found| found.is_openforms());
         let facts = facts(provider, own_copy.map(|found| &*found.path));
         let gets = match &found {
             Err(missing) => missing.engines.iter().map(|&id| id.into()).collect(),
@@ -831,7 +882,7 @@ impl Agents {
 
     /// Begins to find out whether it works, and returns at once.
     pub fn check(&self, provider: &str, ask_ai: bool) -> Result<(), CommandError> {
-        let provider = known(provider)?;
+        let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
         let (start, engines) = self.trial(provider, access)?;
@@ -841,7 +892,7 @@ impl Agents {
 
     /// Begins to sign in, and returns at once. An earlier try ends.
     pub fn sign_in(&self, provider: &str) -> Result<(), CommandError> {
-        let provider = known(provider)?;
+        let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         if !can_sign_in(provider) {
             return Err(error(
@@ -893,7 +944,7 @@ impl Agents {
     }
 
     pub fn sign_out(&self, provider: &str) -> Result<(), CommandError> {
-        let provider = known(provider)?;
+        let provider = self.known(provider)?;
         let name = provider.title();
         if !provider.has_own_folder() {
             return Err(error(
@@ -904,7 +955,8 @@ impl Agents {
         }
         let _choosing = hold(&self.choosing);
         self.setups.forget(provider);
-        self.end_those(|live| live.provider == provider);
+        self.end_those(|live| live.provider.name() == provider.name());
+        self.gate.forget_agent(provider.title());
         let done = provider.sign_out(&self.folder.join(provider.name()));
         self.changed(provider);
         done.map(drop).map_err(|why| {
@@ -918,17 +970,84 @@ impl Agents {
 
     /// Keeps the user's choice, and ends what it no longer allows.
     pub fn choose(&self, provider: &str, choice: ConnectionChoice) -> Result<(), CommandError> {
-        let provider = known(provider)?;
+        let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         choices::choose(&self.choices(), provider, choice)?;
         self.setups.forget(provider);
         self.end_those(|live| {
             let access = choices::access(&self.choices(), provider, live.run.is_some());
-            live.provider == provider && access != Ok(live.access)
+            live.provider.name() == provider.name() && access != Ok(live.access)
         });
         self.gate.forget_agent(provider.title());
         self.changed(provider);
         Ok(())
+    }
+
+    fn known(&self, provider: &str) -> Result<Provider, CommandError> {
+        if let Some(known) = Provider::named(provider) {
+            return Ok(known);
+        }
+        self.others.named(provider)?.ok_or_else(|| {
+            error(
+                ErrorCode::NotSupported,
+                "openform does not know that agent program, and you have not added it.",
+                "Choose one from the list, or add it.",
+            )
+        })
+    }
+
+    /// Those that openform does not know. With `refresh` it fetches the list.
+    pub fn list(&self, refresh: bool) -> Result<AgentList, CommandError> {
+        self.others.list(&self.gate, refresh)
+    }
+
+    /// What the user has to read before they add one.
+    pub fn describe(&self, from: &AgentFrom) -> Result<DescribedAgent, CommandError> {
+        self.others.describe(from)
+    }
+
+    /// Keeps the user's yes to it, and turns it on. Sessions of what it was before
+    /// end.
+    pub fn add(
+        &self,
+        from: &AgentFrom,
+        fingerprint: &str,
+        keys: &[String],
+    ) -> Result<(), CommandError> {
+        let _choosing = hold(&self.choosing);
+        let provider = self.others.add(from, fingerprint, keys)?;
+        self.setups.forget(provider);
+        self.end_those(|live| live.provider.name() == provider.name());
+        self.gate.forget_agent(provider.title());
+        let on = ConnectionChoice {
+            on: true,
+            pays: None,
+            accepts_plan_risk: false,
+            crew_on_plan: false,
+        };
+        let done = choices::choose(&self.choices(), provider, on);
+        self.changed(provider);
+        done
+    }
+
+    /// Ends what goes on with it, and forgets the user's yes.
+    pub fn remove(&self, provider: &str) -> Result<(), CommandError> {
+        let _choosing = hold(&self.choosing);
+        if Provider::named(provider).is_some() {
+            return Err(error(
+                ErrorCode::Invalid,
+                "openform knows this agent program, so it stays in the list.",
+                "Turn it off if you do not want to use it.",
+            ));
+        }
+        let provider = self.known(provider)?;
+        self.setups.forget(provider);
+        self.end_those(|live| live.provider.name() == provider.name());
+        self.gate.forget_agent(provider.title());
+        self.others.remove(provider)?;
+        let done = choices::forget(&self.choices(), provider);
+        self.changed(provider);
+        done
     }
 
     /// A start that is only checked, in an empty folder, and the engines that it needs.
@@ -947,6 +1066,7 @@ impl Agents {
             program: found.program,
             speaks_for: found.speaks_for,
             loads: found.loads,
+            sha256: found.sha256,
             own: found.own,
             open: Open {
                 folder: folder.to_string_lossy().into(),
@@ -1194,7 +1314,10 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         costs: facts.costs.into(),
         data: facts.data.into(),
         links: facts.links.iter().map(|&link| link.into()).collect(),
-        at_start: format!("{IN_PROJECT}."),
+        at_start: match provider {
+            Provider::Other(_) => format!("{IN_PROJECT}. {NO_TOOLS}."),
+            _ => format!("{IN_PROJECT}."),
+        },
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
         plan_warning: facts.plan_warning.map(Into::into),
@@ -1220,16 +1343,6 @@ fn save(note: &Path, kept: &impl Serialize) -> Result<(), CommandError> {
         files::replace(&draft, note)
     };
     Ok(write().at(note)?)
-}
-
-fn known(provider: &str) -> Result<Provider, CommandError> {
-    Provider::named(provider).ok_or_else(|| {
-        error(
-            ErrorCode::NotSupported,
-            "This version of openform does not know that agent program.",
-            "Choose one from the list.",
-        )
-    })
 }
 
 fn word(access: Access) -> &'static str {

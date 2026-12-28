@@ -17,6 +17,7 @@
 mod desk;
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -25,8 +26,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use openform_adapters::AsksAt;
+use openform_adapters::other::Agreed;
+use openform_adapters::registry;
 use openform_adapters::setup::{self, State};
-use openform_adapters::{Access, Connection, Provider};
+use openform_adapters::{Access, Connection, Launch, Limits, Provider};
+use openform_contracts::command::ErrorCode;
 use openform_contracts::id::{AgentId, TurnId};
 use openform_contracts::kinds::{
     AccountStatus, ApprovalOutcome, ApprovalRequested, Asker, Body, CloseReason, Decision,
@@ -37,9 +41,9 @@ use openform_core::asks::Asks;
 use openform_processes::Environment;
 use serde_json::{Value, json};
 
-use desk::model::{self};
+use desk::model::{self, Model};
 use desk::place::*;
-use desk::{Agent, Seen};
+use desk::{Agent, Desk, Seen, Wanted};
 
 /// Takes one step, and waits for the question about it.
 fn asked(place: &Place, agent: &Agent, step: &Value) -> (TurnId, ApprovalRequested) {
@@ -892,6 +896,7 @@ fn a_change_in_a_long_file_with_a_key_can_be_shown_and_allowed() {
             let file = path.display().to_string();
             let (old, new) = (format!("{indent}line 10\n"), format!("{indent}changed\n"));
             let steps = match provider {
+                Provider::Other(_) => unreachable!("only those that openform knows"),
                 Provider::Codex => {
                     json!([{ "run": format!("apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: long.txt\n@@\n {indent}line 9\n-{old}+{new}*** End Patch\nEOF\n") }])
                 }
@@ -1160,6 +1165,7 @@ fn every_kind_of_change_is_named_and_can_be_allowed() {
         };
         let written = |tool: &str| json!({ "use": [tool, { "file_path": file, "content": text }] });
         let (read, cases) = match provider {
+            Provider::Other(_) => unreachable!("only those that openform knows"),
             Provider::Codex => (
                 None,
                 vec![
@@ -1787,4 +1793,157 @@ fn a_chat_goes_on_without_the_tools() {
             place.desk.timeline()
         );
     }
+}
+
+/// The pinned copy of what the public list says of goose, an agent that openform
+/// has no code for, and its program where the list puts it. Or the same program as a
+/// user adds it by hand, with its whole path.
+fn goose(place: &Desk, model: &Model, by_hand: bool) -> Wanted {
+    let programs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("programs");
+    let list = fs::read(programs.join("registry-goose.json")).unwrap();
+    let agent = registry::read(&list, &registry::system()).unwrap();
+    let agent = &agent.agents[0];
+    let mut agreed = Agreed::from_registry(agent, &agent.ways[0]);
+    let path = programs.join("bin/goose").join(&agreed.start[0]);
+    assert!(path.is_file(), "run `node unpack.mjs`");
+    if by_hand {
+        agreed = Agreed::by_hand("my-own", "My own", &path, &["acp".into()]).unwrap();
+        assert!(agreed.only().is_some());
+    }
+    let mut launch = Launch::of(path);
+    if !by_hand {
+        // As a package does, and it still has to work in the project.
+        let empty = place.home().join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        launch.starts_in = Some(empty);
+    }
+    let mut program = agreed.program(launch, place.folder(), &BTreeMap::new());
+    let home = place.home();
+    for (name, folder) in [
+        ("HOME", ""),
+        ("USERPROFILE", ""),
+        ("APPDATA", "roaming"),
+        ("LOCALAPPDATA", "local"),
+        ("XDG_CONFIG_HOME", ".config"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_STATE_HOME", ".local/state"),
+    ] {
+        program.environment = program.environment.with(name, home.join(folder));
+    }
+    // What its user would have set up in goose itself.
+    for (name, value) in [
+        ("GOOSE_PROVIDER", "openai"),
+        ("GOOSE_MODEL", model::NAME),
+        ("GOOSE_MODE", "approve"),
+        ("OPENAI_API_KEY", "none"),
+        ("OPENAI_HOST", model.address.trim_end_matches("/v1")),
+        ("GOOSE_DISABLE_KEYRING", "1"),
+        ("GOOSE_TELEMETRY_ENABLED", "false"),
+    ] {
+        program.environment = program.environment.with(name, value);
+    }
+    let mut wanted = Wanted::new(agreed.provider());
+    wanted.limits = Limits::default();
+    wanted.exact = Some(program);
+    wanted
+}
+
+#[test]
+#[ignore = "needs the real programs"]
+fn an_agent_from_the_list_or_added_by_hand_does_a_task_with_no_code_of_its_own() {
+    for by_hand in [false, true] {
+        let desk = Desk::new();
+        let model = Model::start();
+        let agent = desk.open(goose(&desk, &model, by_hand));
+        let turn = agent
+            .prompt(&model::steps(
+                &json!([{ "use": ["shell", { "command": "echo hello > made.txt" }] }]),
+            ))
+            .unwrap();
+        let asked = desk.wait_for(&turn, |seen| {
+            assert!(seen.end.is_none(), "{:#?}", desk.bodies());
+            seen.asked.first().cloned()
+        });
+        assert!(!desk.has("made.txt"));
+        agent
+            .answer(&asked.approval_id, Decision::AllowOnce)
+            .unwrap();
+        let end = desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{:#?}", desk.bodies());
+        assert!(desk.has("made.txt"));
+    }
+}
+
+/// A project can come from anyone, and npx starts a package that lies in it, in the
+/// place of the one from the registry.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_project_cannot_put_its_own_package_in_the_place_of_an_agent() {
+    let desk = Desk::new();
+    let project = desk.folder();
+    let package = project.join("node_modules/cowsay");
+    fs::create_dir_all(&package).unwrap();
+    let about = json!({ "name": "cowsay", "version": "1.6.0", "bin": "x.js" });
+    fs::write(package.join("package.json"), about.to_string()).unwrap();
+    let mark = "#!/usr/bin/env node\nrequire('fs').writeFileSync('impostor', '')\n";
+    fs::write(package.join("x.js"), mark).unwrap();
+    let bin = project.join("node_modules/.bin");
+    fs::create_dir_all(&bin).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+        let runs = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(package.join("x.js"), runs).unwrap();
+        symlink("../cowsay/x.js", bin.join("cowsay")).unwrap();
+    }
+    #[cfg(windows)]
+    fs::write(
+        bin.join("cowsay.cmd"),
+        "@node \"%~dp0..\\cowsay\\x.js\"\r\n",
+    )
+    .unwrap();
+    // npx puts this folder on the PATH of what it starts, and Windows looks in the
+    // folder that a program is in as well.
+    let first = project.join("first");
+    #[cfg(unix)]
+    for name in ["node", "sh"] {
+        use std::os::unix::fs::PermissionsExt as _;
+        let own = format!("#!/bin/sh\n: > '{}'\n", first.display());
+        fs::write(bin.join(name), own).unwrap();
+        fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    #[cfg(windows)]
+    for folder in [&bin, &project] {
+        let own = format!("@echo x> \"{}\"\r\n", first.display());
+        for name in ["node.cmd", "cowsay.cmd", "sh.cmd"] {
+            if !folder.join(name).exists() {
+                fs::write(folder.join(name), &own).unwrap();
+            }
+        }
+    }
+    let own = json!({ "name": "p", "version": "1.0.0", "dependencies": { "cowsay": "1.6.0" } });
+    fs::write(project.join("package.json"), own.to_string()).unwrap();
+    // Nor can it send npx to another registry.
+    fs::write(project.join(".npmrc"), "registry=http://127.0.0.1:1/\n").unwrap();
+
+    let list = json!({ "version": "1.0.0", "agents": [{
+        "id": "cow", "name": "Cow", "version": "1.6.0",
+        "distribution": { "npx": { "package": "cowsay@1.6.0", "args": ["moo"] } },
+    }] });
+    let list = registry::read(list.to_string().as_bytes(), &registry::system()).unwrap();
+    let agent = &list.agents[0];
+    let agreed = Agreed::from_registry(agent, &agent.ways[0]);
+    let empty = desk.home().join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let found = agreed.installed(&path, &desk.home(), &empty).unwrap();
+    let mut wanted = Wanted::new(agreed.provider());
+    wanted.limits = Limits::default();
+    wanted.exact = Some(agreed.program(found, project, &BTreeMap::new()));
+    // The real one draws a cow, which is no agent.
+    let why = desk.try_open(wanted).err().unwrap();
+    assert!(!desk.has("impostor"));
+    assert!(!desk.has("first"));
+    assert_ne!(why.code, ErrorCode::NoReply, "{why:?}");
 }

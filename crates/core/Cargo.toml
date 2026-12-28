@@ -9,10 +9,13 @@ publish.workspace = true
 
 [dependencies]
 base64 = "0.23"
-cap-fs-ext = "4.0.3"
+cap-fs-ext = { version = "4.0.3", default-features = false, features = ["std"] }
 cap-std = "4.0.3"
 chacha20poly1305 = "0.11"
+crc32fast = "1"
+flate2 = "1"
 getrandom = "0.4"
+ignore = "0.4"
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 openform-adapters = { path = "../adapters" }
 openform-contracts.workspace = true
@@ -23,15 +26,19 @@ rusqlite.workspace = true
 same-file.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1 = "0.11"
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.7", features = ["fs"] }
+libc = "0.2"
+rustix = { version = "1.1.7", features = ["fs", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_SystemServices", "Win32_System_Threading"] }
 
 [dev-dependencies]
-flate2 = "1"
 tar = { version = "0.4", default-features = false }
 openform-fake-agent = { path = "../../tests/fake-agent" }
 

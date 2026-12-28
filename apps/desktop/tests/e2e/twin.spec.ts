@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { type Core, fakeCore } from "./fake-core";
+import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
@@ -299,6 +299,46 @@ test("a problem that the run finds is said beside the run, with the way to it", 
   await said.press("Enter");
   await expect(page.getByRole("heading", { name: "Problems" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
+});
+
+test("a sketch that does not build says where, and nothing is saved", async ({ page }) => {
+  const problems = await open(page, undefined, {
+    build: {
+      mistakes: [{ file: "firmware/main.ino", line: 3, column: 3, text: "'nope' was not declared in this scope" }],
+      flash_bytes: 0,
+      ram_bytes: 0,
+    },
+  });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Build firmware" }).click();
+  await expect(page.getByText("The sketch did not build, so nothing was saved.")).toBeVisible();
+  await expect(page.getByText("firmware/main.ino, line 3")).toBeVisible();
+  await accessible(page);
+  expect(problems).toEqual([]);
+});
+
+test("a build that waits for the compiler goes on by itself, and says how to run it", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.assign(window, {
+      openformEngines: { list: [{ id: "arduino-uno", state: "absent" }], cacheBytes: 0, done: [] },
+    }),
+  );
+  const saved = { result: { artifact_id: "firmware", version: 2 } };
+  const problems = await open(page, undefined, {
+    noCompiler: true,
+    build: { mistakes: [], saved, flash_bytes: 924, ram_bytes: 9 } as never,
+  });
+  await tab(page, "Model");
+  await page.getByRole("button", { name: "Build firmware" }).click();
+  const said = page.getByRole("alert").filter({ hasText: "The compiler is not here." });
+  await expect(said).toContainText("openform builds as soon as it is there.");
+  await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
+  await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run above|still missing/);
+  await expect(said).toHaveCount(0);
+  // The project is read again, so that the run sees the new firmware.
+  await expect.poll(async () => (await sent(page, "open_project")).length).toBeGreaterThan(0);
+  await accessible(page);
+  expect(problems).toEqual([]);
 });
 
 test("in the smallest window there is a way down to the run", async ({ page }) => {

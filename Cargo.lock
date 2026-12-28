@@ -541,6 +541,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bzip2"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a53fac24f34a81bc9954b5d6cfce0c21e18ec6959f44f56e8e90e4bb7c346c"
+dependencies = [
+ "libbz2-rs-sys",
+]
+
+[[package]]
 name = "cairo-rs"
 version = "0.22.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2689,6 +2698,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libbz2-rs-sys"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d7ec35daa100c021d93d843dffb47767f7a042751403fccb254424fb4ba9252"
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3316,6 +3331,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.24",
 ]
@@ -3341,9 +3357,12 @@ dependencies = [
  "cap-fs-ext",
  "cap-std",
  "chacha20poly1305",
+ "crc32fast",
  "flate2",
  "getrandom 0.4.4",
+ "ignore",
  "jiff 1.1.1",
+ "libc",
  "openform-adapters",
  "openform-contracts",
  "openform-engines",
@@ -3355,10 +3374,12 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "tar",
  "tempfile",
  "thiserror 2.0.24",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3415,12 +3436,16 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-updater",
  "tauri-plugin-wdio-webdriver",
+ "webkit2gtk",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]
 name = "openform-engines"
 version = "0.1.0"
 dependencies = [
+ "bzip2",
  "flate2",
  "liblzma",
  "openform-contracts",

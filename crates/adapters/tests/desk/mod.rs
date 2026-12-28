@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use openform_adapters::other::Agreed;
 use openform_adapters::{Access, AsksAt, Connection, Disk, Limits, Open, Provider, Record, Start};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, Source};
@@ -28,7 +29,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use openform_fake_agent::script::Protocol;
 use openform_gate::{Gate, History};
-use openform_processes::{Environment, Launcher};
+use openform_processes::{Environment, Launcher, Program};
 use tempfile::TempDir;
 
 #[derive(Default)]
@@ -191,6 +192,9 @@ pub struct Wanted {
     pub speaks_for: Option<PathBuf>,
     /// The real program instead of the fake one.
     pub real: Option<Real>,
+    /// Just this, as it is.
+    pub exact: Option<Program>,
+    pub sha256: Option<String>,
     pub limits: Limits,
     pub access: Access,
     pub tools: Option<String>,
@@ -214,9 +218,11 @@ impl Wanted {
             program: None,
             speaks_for: None,
             real: None,
+            exact: None,
+            sha256: None,
             limits,
             access: match provider {
-                Provider::OpenCode => Access::AsSetUp,
+                Provider::OpenCode | Provider::Other(_) => Access::AsSetUp,
                 _ => Access::Key,
             },
         }
@@ -232,13 +238,20 @@ pub struct Real {
     pub loads: Option<PathBuf>,
 }
 
+/// Those that openform knows, and one that it does not.
+pub fn every_provider() -> impl Iterator<Item = Provider> {
+    let program = std::env::current_exe().unwrap();
+    let other = Agreed::by_hand("fake", "The fake agent", &program, &[]).unwrap();
+    Provider::ALL.into_iter().chain([other.provider()])
+}
+
 /// Where a key goes. The other two keep theirs in their own settings.
 pub fn key_name(provider: Provider) -> Option<&'static str> {
     match provider {
         Provider::Claude => Some("ANTHROPIC_API_KEY"),
         Provider::Gemini => Some("GEMINI_API_KEY"),
         Provider::Grok => Some("XAI_API_KEY"),
-        Provider::Codex | Provider::OpenCode => None,
+        Provider::Codex | Provider::OpenCode | Provider::Other(_) => None,
     }
 }
 
@@ -271,7 +284,7 @@ impl Agent {
 
 pub struct Desk {
     folder: &'static str,
-    dir: TempDir,
+    pub dir: TempDir,
     pub memory: Arc<Memory>,
     pub starts: Arc<Starts>,
     context: Context,
@@ -367,7 +380,7 @@ impl Desk {
 
     /// The name of it that openform is given, which is a link where that needs no
     /// rights.
-    fn folder(&self) -> PathBuf {
+    pub fn folder(&self) -> PathBuf {
         #[cfg(unix)]
         {
             let link = self.dir.path().join("link");
@@ -406,7 +419,9 @@ impl Desk {
         let mut model = None;
         let mut speaks_for = wanted.speaks_for;
         let mut loads = None;
-        let program = if let Some(real) = wanted.real {
+        let program = if let Some(exact) = wanted.exact {
+            exact
+        } else if let Some(real) = wanted.real {
             model = real.model;
             speaks_for = real.speaks_for;
             loads = real.loads;
@@ -452,6 +467,7 @@ impl Desk {
             program,
             speaks_for,
             loads,
+            sha256: wanted.sha256,
             own,
             open: Open {
                 access: wanted.access,

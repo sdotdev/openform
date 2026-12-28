@@ -1,6 +1,7 @@
 //! What the screen asks for, from the start of a run to its end.
 
 mod decide;
+mod propose;
 
 use openform_contracts::event::Source;
 use openform_contracts::id::ProjectId;
@@ -144,6 +145,7 @@ fn new(models: Vec<WorkModel>) -> NewRun {
         without_cap: false,
         at_once: None,
         allowed: vec![],
+        only: vec![],
     }
 }
 

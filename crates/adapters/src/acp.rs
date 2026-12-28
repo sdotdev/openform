@@ -132,6 +132,27 @@ pub struct Habits {
     pub too_new: Option<u64>,
 }
 
+/// A program that openform knows nothing more about.
+pub const PLAIN: Habits = Habits {
+    provider: "other",
+    tool_name: TITLE,
+    harmless: &[],
+    must_ask: &[],
+    web: &[],
+    always_is_for_session: false,
+    signs_in: None,
+    tells_account: false,
+    error_in_reply: None,
+    own_notices: None,
+    title_ends_at: None,
+    session: None,
+    own_tools: None,
+    wakes: false,
+    // Nobody has looked whether it does.
+    sends_named_files: true,
+    too_new: None,
+};
+
 /// The place of a tool's name in programs that give it no other.
 pub const TITLE: &str = "/title";
 
