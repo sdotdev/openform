@@ -89,7 +89,8 @@ const says = {
 
 export function PreviewButton({ preview }: { preview: Preview }) {
   const { now, shown, problem } = preview;
-  if (!now?.available) return null;
+  // One that runs can always be stopped, also when Vite has gone from the project since.
+  if (!now || (!now.available && now.state.state === "off")) return null;
   const { state } = now;
   const start = async () => {
     const then = await preview.start();

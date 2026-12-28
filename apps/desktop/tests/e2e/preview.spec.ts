@@ -61,6 +61,12 @@ test("a project with nothing to preview offers no preview", async ({ page }) => 
   expect(problems).toEqual([]);
 });
 
+test("a preview that runs can be stopped though Vite has gone from the project", async ({ page }) => {
+  await open(page, { available: false, state: { state: "on", url: "http://127.0.0.1:5173/" } });
+  await button(page).press("Enter");
+  await expect(dialog(page).getByRole("button", { name: "Stop" })).toBeVisible();
+});
+
 test("start, open its window and stop, by keyboard", async ({ page }) => {
   const problems = await open(page, { available: true, state: { state: "off" } });
   await button(page).press("Enter");
