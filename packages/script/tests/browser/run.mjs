@@ -189,6 +189,8 @@ try {
       await wait(3);
       report.gone_mb = memory(name);
       // Circuits are the same box with other files.
+      // What the hostile script was refused is in the list by now: WebKit reports that on the page.
+      errors.length = 0;
       const lights = await tab.evaluate((code) => window.circuit(code), LIGHTS);
       assert.equal(lights.said.nets?.length, 1, JSON.stringify(lights));
       assert.equal(lights.said.nets[0].pins.length, 4);
