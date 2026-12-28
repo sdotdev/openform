@@ -32,6 +32,7 @@ use crate::upgrade;
 
 mod brand;
 mod buying;
+mod guide;
 mod outside;
 mod results;
 mod versions;
