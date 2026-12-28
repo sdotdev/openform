@@ -22,6 +22,7 @@
 
 ## Limits
 
+- On Windows the compiler cannot read a folder name with letters outside the system's code page, so openform gives it Windows's short names. Where those are turned off, such a user cannot build.
 - The Arduino Uno (ATmega328P) only. No flashing, serial monitor or Code tab.
 - A function with a default value in an `.ino` file must be declared by the user before it is used.
 - Other libraries cannot be added.

@@ -1276,8 +1276,9 @@ impl Core {
         let build = firmware::Build {
             allow: &allow,
             launcher: self.agents.launcher(),
-            engine,
-            work: work.clone(),
+            // The compiler cannot read its own path when it has other letters.
+            engine: openform_processes::plain_path(&engine),
+            work: openform_processes::plain_path(&work),
         };
         let built = build.run(&sources);
         let _ = std::fs::remove_dir_all(&work);

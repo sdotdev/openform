@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{
     ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
+use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -28,6 +29,19 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::{Ended, FORCE, Launcher, POLITE, Program, Rest, Running, StartError, State};
+
+/// The short name of a folder that exists, when it has one.
+pub fn short(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let long: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+    let mut short = vec![0_u16; 32_768];
+    let room = u32::try_from(short.len()).ok()?;
+    // SAFETY: `long` ends in a zero, and `short` holds `room` letters.
+    let length = unsafe { GetShortPathNameW(long.as_ptr(), short.as_mut_ptr(), room) };
+    let length = usize::try_from(length).ok()?;
+    (length > 0 && length < short.len())
+        .then(|| std::ffi::OsString::from_wide(&short[..length]).into())
+}
 
 pub struct Handle(Arc<Job>);
 
