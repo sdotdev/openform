@@ -21,7 +21,7 @@ use openform_contracts::kinds::{
     Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
 };
 use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
-use openform_contracts::record::RecordChange;
+use openform_contracts::record::{RecordChange, RecordField, RecordRef};
 use openform_contracts::run::RunNow;
 use openform_contracts::stream::Batch;
 use openform_gate::{Gate, Permit, Refused, Wanted};
@@ -176,19 +176,38 @@ struct Replies {
     order: VecDeque<CommandId>,
 }
 
-/// The board that the project's sketch is built for. An ESP32-S3 when the design
-/// holds one and no Uno, and else an Uno.
-fn board_of(project: &openform_contracts::project::Project) -> firmware::Board {
-    let holds = |model: &str| {
-        project.instances.iter().any(|instance| {
-            project.parts.iter().any(|part| {
-                part.id == instance.part_id && part.twin_model.as_deref() == Some(model)
-            })
-        })
+/// The board that the project's sketch is built for, and what says so: the board's
+/// parts and where each is used. An ESP32-S3 when the design holds one and no
+/// Uno, and else an Uno.
+fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board, Vec<SourceRef>) {
+    let mut named = Vec::new();
+    let mut holds = |model: &str| {
+        let mut found = false;
+        for part in &project.parts {
+            if part.twin_model.as_deref() != Some(model) {
+                continue;
+            }
+            for instance in project.instances.iter().filter(|i| i.part_id == part.id) {
+                found = true;
+                named.push(SourceRef::Record {
+                    target: RecordRef::Instance(instance.id.clone()),
+                    fields: vec![RecordField::PartId],
+                });
+                let part = SourceRef::Record {
+                    target: RecordRef::Part(part.id.clone()),
+                    fields: vec![RecordField::TwinModel],
+                };
+                if !named.contains(&part) {
+                    named.push(part);
+                }
+            }
+        }
+        found
     };
-    match holds("esp32-s3") && !holds("uno-r3") {
-        true => firmware::Board::Esp32S3,
-        false => firmware::Board::Uno,
+    let (esp32, uno) = (holds("esp32-s3"), holds("uno-r3"));
+    match esp32 && !uno {
+        true => (firmware::Board::Esp32S3, named),
+        false => (firmware::Board::Uno, named),
     }
 }
 
@@ -1079,6 +1098,12 @@ impl Core {
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
             }
+            Command::PickInPreview { project_id, on } => {
+                self.look_for_preview(&project_id)?;
+                self.previews.pick(&project_id, on);
+                let state = self.previews.read(&project_id);
+                Ok(self.preview_of(project_id, state))
+            }
             Command::ReadPreview { project_id } => {
                 self.look_for_preview(&project_id)?;
                 let state = self.previews.read(&project_id);
@@ -1476,9 +1501,9 @@ impl Core {
         let mut sources = Vec::new();
         let mut board = firmware::Board::Uno;
         let answer = self.with(id, |store| {
-            board = board_of(store.project());
+            let (found, mut named) = board_of(store.project());
+            board = found;
             let root = store.root().to_owned();
-            let mut named = Vec::new();
             for name in folder::names(&root, firmware::FOLDER)? {
                 let path = format!("{}/{name}", firmware::FOLDER);
                 if !firmware::is_source(&name) || !root.join(&path).is_file() {
@@ -1761,16 +1786,25 @@ impl Core {
         }
     }
 
+    /// How many clicks were taken in the preview, for the shell to know when to
+    /// come to the front.
+    pub fn preview_picks(&self, project: &ProjectId) -> u64 {
+        self.previews.picks(project)
+    }
+
     fn preview_of(&self, project_id: ProjectId, state: PreviewState) -> Answer {
         let root = hold(&self.open)
             .get(&project_id)
             .map(|project| project.store.root().to_owned());
         let available =
             root.is_some_and(|root| root.join("node_modules/vite/package.json").is_file());
+        let (picking, picked) = self.previews.picked(&project_id);
         Answer::Preview(PreviewNow {
             project_id,
             state,
             available,
+            picking,
+            picked,
         })
     }
 
@@ -1980,7 +2014,7 @@ mod tests {
     use crate::folder::tests::{copy, fixture};
     use openform_contracts::command::Reply;
     use openform_contracts::project::OpenedProject;
-    use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
+    use openform_contracts::record::{Edit, ProjectRecord};
     use std::fs;
     use tempfile::TempDir;
 

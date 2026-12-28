@@ -45,6 +45,7 @@ pub async fn open_preview(
         return Ok(());
     };
     let core = Arc::clone(&core);
+    let mut picks = core.preview_picks(&project_id);
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(Duration::from_millis(300));
@@ -57,6 +58,14 @@ pub async fn open_preview(
                     eprintln!("openform could not close the preview: {failed}");
                 }
                 return;
+            }
+            // Once something was clicked, openform comes back to where it is asked for.
+            let before = std::mem::replace(&mut picks, core.preview_picks(&project_id));
+            if picks > before
+                && let Some(main) = app.get_webview_window("main")
+                && let Err(failed) = main.unminimize().and_then(|()| main.set_focus())
+            {
+                eprintln!("openform could not come to the front: {failed}");
             }
         }
     });

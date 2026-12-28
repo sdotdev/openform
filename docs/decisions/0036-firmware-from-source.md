@@ -38,7 +38,7 @@
 Built in the same way, and step 4 of [0037](0037-esp32-s3-twin.md).
 
 - **Which board.** An ESP32-S3 when the design holds one and no Uno, and else an Uno.
-- **The engine** takes gcc, the Arduino core 3.3.13, the chip's prebuilt libraries and esptool from Espressif's server: about 366 MB to fetch and 260 to 300 MB on disk. openform hosts none of it. arduino-cli, ctags and Python are not needed. Debug information stays in the prebuilt libraries, as openform starts no program while it installs.
+- **The engine** takes gcc, the Arduino core 3.3.13, the chip's prebuilt libraries and esptool from Espressif's server: about 366 MB to fetch and 240 to 285 MB on disk. openform hosts none of it. arduino-cli, ctags and Python are not needed. Debug information stays in the prebuilt libraries, as openform starts no program while it installs.
 - **The build** follows the core's `platform.txt` and the libraries' `flags` files for "ESP32S3 Dev Module" with USB Mode "USB-OTG": 4 MB of flash, no PSRAM, Serial on the UART pins. The result is one `.bin` of the flash. The partition table is Arduino's default, and a sketch's own `partitions.csv` is not read.
 - **The same checks** as for the Uno. The firmware holds no folder of this computer.
 - **Compared once** with arduino-cli 1.6.1 on a USB keyboard: the bootloader and the partition table are the same byte for byte, the memory use is the same, and the program is 344 bytes smaller, as file paths in it are shorter.

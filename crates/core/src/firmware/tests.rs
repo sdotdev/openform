@@ -14,7 +14,7 @@ use openform_contracts::engine::EngineState;
 use openform_contracts::event::Source;
 use openform_contracts::firmware::{FirmwareBuild, Mistake};
 use openform_contracts::id::{CommandId, ProjectId};
-use openform_contracts::record::{Edit, ProjectRecord};
+use openform_contracts::record::{Edit, ProjectRecord, RecordRef};
 use tempfile::TempDir;
 
 use super::*;
@@ -135,6 +135,35 @@ fn without_the_compiler_the_user_is_asked_for_it() {
     bench.hold_an_esp32();
     assert_eq!(bench.build().unwrap_err().code, ErrorCode::NotFound);
     assert_eq!(bench.state_of("esp32-s3"), EngineState::Wanted);
+}
+
+#[test]
+fn what_only_the_linker_says_is_passed_on_without_the_compilers_folder() {
+    let dir = TempDir::new().unwrap();
+    let engine = dir.path().join("engine");
+    let launcher = Launcher {
+        supervisor: supervisor(),
+        notes: dir.path().join("notes"),
+    };
+    let allow =
+        |_: &Path, _: &Program| -> Result<EnginePermit, Refused> { Err(Refused::Withdrawn) };
+    let build = Build {
+        board: Board::Esp32S3,
+        allow: &allow,
+        launcher: &launcher,
+        engine: engine.clone(),
+        work: dir.path().join("work"),
+        stopped: &|| false,
+        begun: Instant::now(),
+    };
+    let said = format!(
+        "{0}/gcc/bin/ld.exe: cannot find {0}/sdk/lib/libx.a: No such file\ncollect2.exe: error: ld returned 1 exit status\n",
+        engine.to_str().unwrap()
+    );
+    assert_eq!(
+        build.said(&said)[0].text,
+        "cannot find sdk/lib/libx.a: No such file\nld returned 1 exit status"
+    );
 }
 
 #[test]
@@ -686,4 +715,30 @@ fn the_real_esp32_compiler_builds_a_keyboard() {
     let asm = format!("asm(\".incbin \\\"{outside}\\\"\");\n{main}");
     bench.sketch(&[("main.ino", &asm)]);
     assert!(bench.refused().text.contains("assembler's"));
+
+    // Without the board in the design, what was built for it is out of date.
+    let folder = bench.dir.path().join("arm").to_str().unwrap().to_owned();
+    let Ok(Answer::Project(opened)) = ask(&bench.core, Command::OpenProject { folder }) else {
+        panic!("no project");
+    };
+    let records = opened.revisions.iter();
+    let (target, based_on) = records
+        .filter_map(|r| Some((r.target.clone(), r.revision.clone()?)))
+        .find(|(target, _)| matches!(target, RecordRef::Instance(_)))
+        .unwrap();
+    bench.sketch(&[("main.ino", KEYBOARD)]);
+    let out_of_date = || {
+        let project_id = bench.project.clone();
+        let Ok(Answer::OutOfDate(all)) = ask(&bench.core, Command::ListOutOfDate { project_id })
+        else {
+            panic!("no list");
+        };
+        all.iter().any(|a| a.artifact_id.as_str() == "firmware")
+    };
+    firmware();
+    assert!(!out_of_date());
+    let edits = vec![Edit::Remove { target, based_on }];
+    let project_id = bench.project.clone();
+    ask(&bench.core, Command::ChangeProject { project_id, edits }).unwrap();
+    assert!(out_of_date());
 }

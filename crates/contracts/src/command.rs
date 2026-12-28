@@ -449,6 +449,12 @@ pub enum Command {
     ReadPreview {
         project_id: ProjectId,
     },
+    /// Turns picking on or off in a preview that is on. While it is on, one click
+    /// in the preview's window names a file and a line for the user's request.
+    PickInPreview {
+        project_id: ProjectId,
+        on: bool,
+    },
     /// To an approval from an agent or from openform itself.
     Answer {
         approval_id: ApprovalId,
@@ -544,6 +550,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // openform ends a program that has not stopped after 10 seconds.
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
+    ("pick_in_preview", 15_000),
     // These join the work with the project, or put files in place.
     ("read_work", 60_000),
     ("decide_work", 60_000),
