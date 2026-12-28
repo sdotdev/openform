@@ -11,6 +11,8 @@ export function readingText(reading: Reading): string {
       return reading.amps === undefined ? "Current not known" : `${(reading.amps * 1000).toFixed(1)} mA`;
     case "dial":
       return `Turned ${Math.round(reading.share * 100)}%`;
+    case "endless_knob":
+      return `Turned ${Math.round(reading.turns * 360)}° clockwise${reading.pressed ? ", and pressed" : ""}`;
     case "servo":
       return `At ${reading.position.toFixed(1)}°${reading.signal === "present" ? "" : `, signal ${reading.signal}`}`;
     case "motor":
