@@ -277,3 +277,49 @@ test("pieces are moved apart in the picture alone, and not while a run has them"
   await expect(canvas(page)).toHaveAttribute("data-apart", "1");
   expect(problems).toEqual([]);
 });
+
+test("a click on the face of a cut picks the piece that fills it, not one hidden behind it", async ({ page }) => {
+  // The small block is within the large one, all of it behind the cut.
+  await open(page, { example: true }, { base: box(800, 800, 800), arm: box(600, 600, 300, [0, 0, -210]) });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
+  await page.getByRole("button", { name: "Section" }).click();
+  await page.getByLabel("Cut across").selectOption("depth");
+  await expect(page.getByText("Cut open at", { exact: false })).toBeVisible();
+  await canvas(page).click();
+  await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
+  // Further back the cut goes through both in the same place. The base is drawn over the arm there.
+  const where = page.getByRole("slider", { name: "Where" });
+  await where.focus();
+  for (let i = 0; i < 15; i++) await page.keyboard.press("ArrowLeft");
+  await expect(where).toHaveValue("35");
+  await pieces(page).getByRole("button", { name: "Arm", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Picked: Arm" })).toBeVisible();
+  expect(await pixels(page, BLUE)).toBe(0);
+  await canvas(page).click();
+  await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
+});
+
+test("a cut stays where it is when the view is opened again in the middle of a run", async ({ page }) => {
+  await open(page, { example: true }, { base: box(40, 20, 40), arm: box(120, 12, 16, [60, 0, 0]) });
+  await tab(page, "Model");
+  await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
+  await page.getByRole("button", { name: "Section" }).click();
+  await page.getByLabel("Cut across").selectOption("height");
+  const at = page.getByText(/Cut open at .* mm across the height\./);
+  const words = async () => (await at.textContent())?.match(/Cut open.*/)?.[0];
+  const before = await words();
+  const sizes = page.getByText(/mm wide, .* mm deep and .* mm high/);
+  const designed = await sizes.textContent();
+  await expect(async () => {
+    await page.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(sizes).toBeVisible();
+    expect(await sizes.textContent()).not.toBe(designed);
+  }).toPass({ timeout: 40_000 });
+  await tab(page, "Brief");
+  await tab(page, "Model");
+  await expect(at).toBeVisible();
+  // The run has moved the arm, so that the product takes another room now.
+  await expect(sizes).not.toHaveText(designed ?? "");
+  expect(await words()).toBe(before);
+});

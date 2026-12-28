@@ -15,6 +15,7 @@ import {
   EdgesGeometry,
   GridHelper,
   Group,
+  type Intersection,
   Line,
   LineBasicMaterial,
   LineSegments,
@@ -23,6 +24,7 @@ import {
   MeshLambertMaterial,
   PerspectiveCamera,
   Quaternion,
+  type Ray,
   Raycaster,
   Scene,
   Sphere,
@@ -115,6 +117,21 @@ const same = (a: Piece, b: Piece | undefined) => a.id === b?.id && a.colour === 
 
 /** Both sides count when something is pointed at: into a cut, the inside of a piece is what is seen. */
 const ANY_SIDE = new MeshBasicMaterial({ side: DoubleSide });
+
+/** Whether the ray is within a closed piece before it meets these surfaces of it: then it goes out more than in. */
+function within(ray: Ray, hits: readonly Intersection[]) {
+  const seen = new Set<string>();
+  let out = 0;
+  for (const { face, object, distance } of hits) {
+    if (!face) continue;
+    const way = Math.sign(face.normal.clone().transformDirection(object.matrixWorld).dot(ray.direction));
+    // On the line between two triangles, both are met.
+    const met = `${way} ${distance.toFixed(4)}`;
+    if (!seen.has(met)) out += way;
+    seen.add(met);
+  }
+  return out > 0;
+}
 
 export class View {
   readonly #renderer: WebGLRenderer;
@@ -353,10 +370,9 @@ export class View {
   }
 
   /** The overall size of what is drawn, as three measured lines and in words. */
-  #measureUp(atHome: boolean) {
+  #measureUp() {
     this.#removeDimensions();
     const box = extent(this.#pieces.values(), this.#upright);
-    if (atHome) this.#settle(box);
     if (box.isEmpty()) {
       this.#sized("");
       return;
@@ -427,6 +443,19 @@ export class View {
     this.#trails.clear();
   }
 
+  /** Says how the product is designed, which a cut is measured along. `place` has to follow. */
+  stand(designed: Places) {
+    for (const [id, group] of this.#pieces) {
+      const at = designed[id];
+      group.visible = at !== undefined;
+      if (!at) continue;
+      group.position.set(...at.at_mm);
+      group.quaternion.set(...at.turn);
+    }
+    this.#home = extent(this.#pieces.values(), this.#upright);
+    this.#aim();
+  }
+
   /** Puts each piece where it is. A piece with no place is not drawn. */
   place(places: Places, moving: boolean, atStart = false) {
     if (atStart) this.#removeTrails();
@@ -442,15 +471,13 @@ export class View {
       if (by) group.position.add(by);
       else this.#follow(id, group);
     }
-    const atHome = !away && (atStart || this.#home.isEmpty());
     this.#cut.follow(this.#pieces);
     this.#moving = moving;
     // Measured only while still: a size that flickers cannot be read. Moved apart, the product has none.
     if (moving || away) {
       this.#removeDimensions();
       this.#sized("");
-      if (atHome) this.#settle(extent(this.#pieces.values(), this.#upright));
-    } else this.#measureUp(atHome);
+    } else this.#measureUp();
     if (!this.#fitted && this.#pieces.size > 0) this.fit();
     else this.draw();
   }
@@ -508,11 +535,6 @@ export class View {
     if (!section || this.#home.isEmpty()) return undefined;
     const of_mm = this.#home.getSize(new Vector3())[AXES[section.across]];
     return { at_mm: section.share * of_mm, of_mm };
-  }
-
-  #settle(home: Box3) {
-    this.#home = home.clone();
-    this.#aim();
   }
 
   /** Puts the plane of the cut where it belongs. */
@@ -617,17 +639,18 @@ export class View {
       if (!group.visible) continue;
       group.updateWorldMatrix(true, true);
       let distance = Number.POSITIVE_INFINITY;
+      const hits: Intersection[] = [];
       for (const child of group.children) {
         if (!(child instanceof Mesh)) continue;
         const whole = new Mesh(child.geometry, ANY_SIDE);
         whole.matrixWorld.copy(child.matrixWorld);
-        for (const hit of ray.intersectObject(whole, false)) {
-          if (this.#cut.takes(hit.point)) continue;
-          distance = Math.min(distance, hit.distance);
-          break;
-        }
+        hits.push(...ray.intersectObject(whole, false).filter((hit) => !this.#cut.takes(hit.point)));
       }
-      if (distance < nearest) [nearest, found] = [distance, id];
+      for (const hit of hits) distance = Math.min(distance, hit.distance);
+      const cut = this.#cut.crossed(ray.ray);
+      if (cut !== undefined && cut < distance && within(ray.ray, hits)) distance = cut;
+      // Of two in the same place, the later one is drawn over the other.
+      if (distance <= nearest && distance < Number.POSITIVE_INFINITY) [nearest, found] = [distance, id];
     }
     return found;
   }

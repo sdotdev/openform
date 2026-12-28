@@ -19,6 +19,7 @@ import {
   NotEqualStencilFunc,
   Plane,
   PlaneGeometry,
+  type Ray,
   ReplaceStencilOp,
   Vector3,
 } from "three";
@@ -64,6 +65,11 @@ export class Cut {
   /** Whether the cut takes this point away. */
   takes(point: Vector3) {
     return this.#on && this.#plane.distanceToPoint(point) < 0;
+  }
+
+  /** How far along a ray the cut lies, when the ray comes from the side that was taken away. */
+  crossed(ray: Ray): number | undefined {
+    return this.takes(ray.origin) ? (ray.distanceToPlane(this.#plane) ?? undefined) : undefined;
   }
 
   show(on: boolean, pieces: ReadonlyMap<string, Group>) {
