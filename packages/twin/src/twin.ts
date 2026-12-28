@@ -91,6 +91,7 @@ export interface Frame {
 const ALWAYS_LEFT_OUT = [
   "Each motor feels the weight, friction and inertia of what it moves. What pieces do to each other when they touch, and the jolts that one joint gives another, are left out.",
   "Loose pieces do not fall, a joint without a motor stays where a hand puts it, and nothing bends or breaks.",
+  "Two pieces that never move against each other are not compared, so one that stands inside the other is not noticed.",
   "The board gets its power over USB.",
   "Power taken from a board's signal pins is not added to power taken from its 5 V pin, so the two together are not checked.",
 ];

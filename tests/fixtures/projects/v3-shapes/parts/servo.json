@@ -1,0 +1,307 @@
+{
+  "id": "servo",
+  "name": "Servo",
+  "count": 3,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.009,
+      "unit": "kg",
+      "evidence": {
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "source": "Example servo datasheet",
+        "date": "2026-12-01"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The datasheet does not give it."
+    },
+    "inertia": {
+      "state": "known",
+      "moments": [
+        1.0,
+        2.0,
+        2.5
+      ],
+      "products": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "about_mm": [
+        0.0,
+        1.5,
+        0.0
+      ],
+      "axes": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "evidence": {
+        "supplied_by": "agent",
+        "obtained": "estimate",
+        "source": "Worked out from the outline",
+        "date": "2026-12-21"
+      }
+    }
+  },
+  "pins": [
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0.0,
+        "unit": "V",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The datasheet does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
+      }
+    },
+    {
+      "id": "power",
+      "label": "5V",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5.0,
+        "unit": "V",
+        "range": {
+          "low": 4.8,
+          "high": 6.0
+        },
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The datasheet does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
+      }
+    },
+    {
+      "id": "signal",
+      "label": "Signal",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5.0,
+        "unit": "V",
+        "range": {
+          "low": 3.0,
+          "high": 6.0
+        },
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The datasheet does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "actuator": {
+    "moves": "turns",
+    "control": {
+      "control": "pulse",
+      "shortest": {
+        "state": "known",
+        "number": 0.000544,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "position_at_shortest": {
+        "state": "known",
+        "number": 0.0,
+        "unit": "deg",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "longest": {
+        "state": "known",
+        "number": 0.0024,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "position_at_longest": {
+        "state": "known",
+        "number": 180.0,
+        "unit": "deg",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "shortest_accepted": {
+        "state": "known",
+        "number": 0.0004,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "longest_accepted": {
+        "state": "known",
+        "number": 0.0026,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      },
+      "longest_gap": {
+        "state": "unknown",
+        "reason": "The datasheet does not give it."
+      },
+      "dead_band": {
+        "state": "known",
+        "number": 5e-06,
+        "unit": "s",
+        "evidence": {
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "source": "Example datasheet",
+          "date": "2026-12-24"
+        }
+      }
+    },
+    "ratings": [
+      {
+        "volts": {
+          "state": "known",
+          "number": 5.0,
+          "unit": "V",
+          "evidence": {
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "source": "Example datasheet",
+            "date": "2026-12-24"
+          }
+        },
+        "stall_strength": {
+          "state": "known",
+          "number": 150.0,
+          "unit": "N*mm",
+          "evidence": {
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "source": "Example datasheet",
+            "date": "2026-12-24"
+          }
+        },
+        "free_speed": {
+          "state": "known",
+          "number": 600.0,
+          "unit": "deg/s",
+          "evidence": {
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "source": "Example datasheet",
+            "date": "2026-12-24"
+          }
+        },
+        "free_amps": {
+          "state": "known",
+          "number": 0.12,
+          "unit": "A",
+          "evidence": {
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "source": "Example datasheet",
+            "date": "2026-12-24"
+          }
+        },
+        "stall_amps": {
+          "state": "known",
+          "number": 0.7,
+          "unit": "A",
+          "evidence": {
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "source": "Example datasheet",
+            "date": "2026-12-24"
+          }
+        },
+        "idle_amps": {
+          "state": "unknown",
+          "reason": "The datasheet does not give it."
+        }
+      }
+    ],
+    "inertia": {
+      "state": "unknown",
+      "reason": "The datasheet does not give it."
+    }
+  },
+  "twin_model": "servo"
+}

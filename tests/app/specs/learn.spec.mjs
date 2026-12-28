@@ -82,7 +82,7 @@ describe("learning mode", () => {
       await $(
         '//section[starts-with(@aria-label, "Picked: ")]//label[text()="Height above the base"]/following::input[1]',
       ).setValue(height);
-      await says(() => $('section[aria-label^="Picked: "]'), `60 × ${height} × 60 mm`);
+      await says(() => $('section[aria-label^="Picked: "]'), `60 × ${height} × 80 mm`);
       await says(yourself, "Run it to the end to check it.");
       await button("Start").click();
       await says(yourself, answer, 90_000);

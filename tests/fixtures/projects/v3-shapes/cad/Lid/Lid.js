@@ -3,7 +3,7 @@
 const sizes = {
   height: { label: "Height above the base", value: 60, min: 40, max: 150 },
   width: { label: "Width", value: 60, min: 20, max: 200 },
-  depth: { label: "Depth", value: 60, min: 40, max: 200 },
+  depth: { label: "Depth", value: 80, min: 40, max: 200 },
   wall: { label: "Wall thickness", value: 2, min: 1, max: 5 },
 };
 

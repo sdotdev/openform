@@ -1,0 +1,28 @@
+{
+  "name": "@openform/script",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Runs build123d scripts in a sealed box without network, and gives their bodies.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./app": "./src/app.ts",
+    "./pack": "./tools/pack.mjs"
+  },
+  "scripts": {
+    "pack": "node tools/pack.mjs",
+    "typecheck": "tsc -p .",
+    "test": "vitest run --testTimeout 60000",
+    "test:browser": "node tests/browser/run.mjs"
+  },
+  "dependencies": {
+    "pyodide": "314.0.8"
+  },
+  "devDependencies": {
+    "@openform/cad": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "26.6.12",
+    "vite": "8.4.6"
+  }
+}

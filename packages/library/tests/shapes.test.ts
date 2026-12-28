@@ -1,0 +1,80 @@
+import { CadClient } from "@openform/cad";
+import { afterAll, expect, test } from "vitest";
+import { thread } from "../../cad/tests/thread.ts";
+import { LIBRARY } from "../src/index.ts";
+
+const client = new CadClient(() => thread());
+afterAll(() => client.close());
+
+/** Along x, y and z (up), from the makers' drawings. */
+const SIZES: Record<string, { size: [number, number, number]; floor: number }> = {
+  "arduino-uno-r3": { size: [68.58 + 6.35, 53.34, 12.6], floor: 0 },
+  "esp32-s3-devkitc-1": { size: [25.4, 68.9 + 0.8, 4.7 + 8.5], floor: -8.5 },
+  "push-button": { size: [6.8, 6, 4.3 + 3.5], floor: -3.5 },
+  "key-switch-mx": { size: [15.6, 15.6, 11.6 + 3.6 + 3.3], floor: -3.3 },
+  "knob-10k": { size: [10, 5.5 + 7.2, 23.5], floor: -3.5 },
+  "led-red-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
+  "oled-128x64": { size: [41.2, 26.2, 3.1], floor: 0 },
+  "lcd-16x2-i2c": { size: [82, 35, 18], floor: 0 },
+  "servo-sg90": { size: [32, 12.4, 29.5], floor: 0 },
+  resistor: { size: [10.16 + 0.64, 2.29, 2.29 + 3.5], floor: -3.5 },
+};
+
+test("every entry has a size to be checked against", () => {
+  expect(Object.keys(SIZES).sort()).toEqual(LIBRARY.map((k) => k.id).sort());
+});
+
+test.each(LIBRARY.map((k) => [k.id, k] as const))(
+  "%s is one solid piece with the size of the maker's drawing, and its pins are on it",
+  async (id, { shape, figures, box_mm }) => {
+    const { step } = await client.run({ job: "build", code: shape, date: "2026-12-28" });
+    const opened = await client.run({ job: "open", bytes: step });
+    expect(opened.bodies).toHaveLength(1);
+    const made = await client.run({ job: "make", bytes: step, date: "2026-12-28" });
+    const along = (axis: number) => made.view.positions.filter((_, n) => n % 3 === axis);
+    const min = [0, 1, 2].map((axis) => Math.min(...along(axis)));
+    const size = min.map((least, axis) => Math.max(...along(axis)) - least);
+    for (const axis of [0, 1, 2]) {
+      expect(min[axis]).toBeCloseTo(box_mm.min[axis] as number, 1);
+      expect(Math.max(...along(axis))).toBeCloseTo(box_mm.max[axis] as number, 1);
+    }
+    // The simulation finds contact with it.
+    expect(made.contact.solids.length).toBeGreaterThan(0);
+    const wanted = SIZES[id];
+    for (const axis of [0, 1, 2]) expect(size[axis]).toBeCloseTo(wanted?.size[axis] ?? 0, 1);
+    expect(min[2]).toBeCloseTo(wanted?.floor ?? 0, 2);
+    for (const { id: pin, place } of figures.pins) {
+      if (place.state !== "known") continue;
+      const near = distanceTo(made.view, place.at_mm);
+      expect(near, `${pin} is ${near} mm from the shape`).toBeLessThan(0.8);
+    }
+  },
+  30_000,
+);
+
+/** From a point to the nearest triangle, by a search over points on it. */
+function distanceTo({ positions, triangles }: { positions: Float32Array; triangles: Uint32Array }, at: number[]) {
+  let least = Number.POSITIVE_INFINITY;
+  const corner = (n: number) => [0, 1, 2].map((axis) => positions[3 * (triangles[n] as number) + axis] as number);
+  for (let t = 0; t < triangles.length; t += 3) {
+    const [a, b, c] = [corner(t), corner(t + 1), corner(t + 2)] as [number[], number[], number[]];
+    // A triangle whose box is further away than the nearest point so far cannot be nearer.
+    const off = [0, 1, 2].map((k) => {
+      const [low, high] = [
+        Math.min(a[k] as number, b[k] as number, c[k] as number),
+        Math.max(a[k] as number, b[k] as number, c[k] as number),
+      ];
+      return Math.max(low - (at[k] as number), 0, (at[k] as number) - high);
+    });
+    if (Math.hypot(...off) >= least) continue;
+    const STEPS = 40;
+    for (let i = 0; i <= STEPS; i++) {
+      for (let j = 0; j <= STEPS - i; j++) {
+        const [u, v] = [i / STEPS, j / STEPS];
+        const p = [0, 1, 2].map((k) => (a[k] as number) * (1 - u - v) + (b[k] as number) * u + (c[k] as number) * v);
+        least = Math.min(least, Math.hypot(...p.map((n, k) => n - (at[k] as number))));
+      }
+    }
+  }
+  return least;
+}

@@ -1,11 +1,12 @@
 name: CAD in browsers
 
-# Runs the CAD engine in Chromium and in WebKit, which the macOS and Linux apps
+# Runs the CAD engine and the sealed box for scripts in Chromium and in WebKit, which the macOS and Linux apps
 # use, under the app's own content policy. No other check waits for it.
 on:
   pull_request:
     paths: &paths
       - "packages/cad/**"
+      - "packages/script/**"
       - "apps/desktop/src-tauri/tauri.conf.json"
       - ".github/workflows/cad-browser.yml"
   push:
@@ -37,3 +38,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @openform/cad exec playwright install --with-deps chromium webkit
       - run: pnpm --filter @openform/cad test:browser chromium webkit
+      - run: pnpm --filter @openform/script test:browser chromium webkit

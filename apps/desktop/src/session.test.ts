@@ -428,6 +428,18 @@ describe("writing records", () => {
     ]);
   });
 
+  it("writes and takes away in one change", async () => {
+    const { session, asked } = fake(withMaterial(), changed("r1"), withMaterial());
+    await session.open("/work/x");
+    const other = { ...record, value: { ...material, id: "new" } };
+    expect(await session.write([other], [{ record: "material", id: "pla" }])).toBeUndefined();
+    expect(asked.filter((c) => c.command === "change_project")).toHaveLength(1);
+    expect(asked[1]?.command === "change_project" && asked[1].args.edits).toEqual([
+      { edit: "remove", target: { record: "material", id: "pla" }, based_on: "m1" },
+      { edit: "write", record: other },
+    ]);
+  });
+
   it("saves a result, keeps what the reply told, and reads the project again", async () => {
     const notice = { notice: "kept", path: "cad/x.stl" } as never;
     const saved: Reply = {

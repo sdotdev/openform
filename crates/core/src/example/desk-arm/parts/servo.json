@@ -47,7 +47,7 @@
       },
       "place": {
         "state": "unknown",
-        "reason": "Not measured yet."
+        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
       }
     },
     {
@@ -76,7 +76,7 @@
       },
       "place": {
         "state": "unknown",
-        "reason": "Not measured yet."
+        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
       }
     },
     {
@@ -105,7 +105,7 @@
       },
       "place": {
         "state": "unknown",
-        "reason": "Not measured yet."
+        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
       }
     }
   ],

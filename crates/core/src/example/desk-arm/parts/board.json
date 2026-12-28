@@ -53,8 +53,21 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          24.13,
+          10.1,
+          30.48
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 5 at 10.16 0. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -88,8 +101,21 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          24.13,
+          10.1,
+          7.62
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 13 at 33.02 0. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -123,8 +149,21 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          24.13,
+          10.1,
+          5.08
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 14 at 35.56 0. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -157,8 +196,21 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          -24.13,
+          10.1,
+          39.62
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 28 at 1.02 48.26. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -191,8 +243,21 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          -24.13,
+          10.1,
+          10.16
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 17 at 30.48 48.26. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -225,8 +290,21 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          -24.13,
+          10.1,
+          29.46
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 24 at 11.18 48.26. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -250,8 +328,21 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          24.13,
+          10.1,
+          27.94
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 6 at 12.7 0. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     },
     {
@@ -275,8 +366,21 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          24.13,
+          10.1,
+          25.4
+        ],
+        "evidence": {
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "as_printed": "pad 7 at 15.24 0. Pad 1 is 27.94 from the cable end and 2.54 from the side",
+          "date": "2026-12-28",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "conditions": "The height is not from the footprint: a socket of 8.5 mm on a board of 1.6 mm, which are the usual figures."
+        }
       }
     }
   ],

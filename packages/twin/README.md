@@ -63,6 +63,7 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `twin_model` | Pins | Settings | Current |
 | --- | --- | --- | --- |
 | `push-button` | `a1`, `a2`, `b1`, `b2` | None | Whatever the circuit gives |
+| `key-switch` | `a`, `b` | None | Whatever the circuit gives |
 | `resistor` | `a`, `b` | `resistance` | Voltage divided by resistance |
 | `light` | `plus`, `minus` | `forward_voltage`, `max_current`, `colour` | Set by the rest of the circuit, once it is above its forward voltage |
 | `dial` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row |

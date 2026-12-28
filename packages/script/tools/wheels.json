@@ -1,0 +1,65 @@
+[
+  {
+    "name": "anytree",
+    "version": "2.13.0",
+    "url": "https://files.pythonhosted.org/packages/7b/98/f6aa7fe0783e42be3093d8ef1b0ecdc22c34c0d69640dfb37f56925cb141/anytree-2.13.0-py3-none-any.whl",
+    "bytes": 45077,
+    "sha256": "4cbcf10df36b1f1cba131b7e487ff3edafc9d6e932a3c70071b5b768bab901ff"
+  },
+  {
+    "name": "bd-materials",
+    "version": "0.2.6",
+    "url": "https://files.pythonhosted.org/packages/18/61/118b3c58f74724b6d11b86a53d63eefbe988747d3291d763d99652263f11/bd_materials-0.2.6-py3-none-any.whl",
+    "bytes": 79140,
+    "sha256": "1eee8785e0b767dcba39714be32694bc570cef0cd77888063525e207a8012d1a"
+  },
+  {
+    "name": "build123d",
+    "version": "0.15.0",
+    "url": "https://files.pythonhosted.org/packages/2e/3f/93270c0945fde40a6a36e7f6205eecc98d6d1b149ef9732642c65ed7df47/build123d-0.15.0-py3-none-any.whl",
+    "bytes": 579411,
+    "sha256": "0dbcebd8a3bcaf2a8b5fe093fdad9017c214c45a1a46d96a975a408f56ff6748"
+  },
+  {
+    "name": "nanocct",
+    "version": "8.0.2.2",
+    "url": "https://files.pythonhosted.org/packages/c2/d3/eae71f9502fa4a1704395417c4fbd134ae5b488949d7fec32e2f6120faa8/nanocct-8.0.2.2-cp312-abi3-pyemscripten_2026_0_wasm32.whl",
+    "bytes": 29767515,
+    "sha256": "e95fe9e8512285a76e9c836ff4b088593a233ee903dc22c614128c6c34e16c05"
+  },
+  {
+    "name": "numpy",
+    "version": "2.4.6",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "bytes": 2960568,
+    "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf"
+  },
+  {
+    "name": "ocp-gordon",
+    "version": "0.4.0",
+    "url": "https://files.pythonhosted.org/packages/ec/74/43308315ee5c573e20000b5c1e13206d1e09592124b90af56613c45f7273/ocp_gordon-0.4.0-py3-none-any.whl",
+    "bytes": 52458,
+    "sha256": "7cbe4bde4d542b0b1c464055a4ec04487146a6a0c39d34ae864eb8ae042c1e92"
+  },
+  {
+    "name": "trianglesolver",
+    "version": "1.2",
+    "url": "https://files.pythonhosted.org/packages/ff/8e/43d45cf3e18e3f455e4b5ab333a7c27b8e38c4e535f7346b7148ce08eb65/trianglesolver-1.2-py3-none-any.whl",
+    "bytes": 5377,
+    "sha256": "aa0903c3708b4e2b496f06d490cae72c6ff6274b00d1edce420fcfa3b2b76682"
+  },
+  {
+    "name": "typing-extensions",
+    "version": "4.16.0",
+    "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+    "bytes": 45571,
+    "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+  },
+  {
+    "name": "webcolors",
+    "version": "26.12.0",
+    "url": "https://files.pythonhosted.org/packages/c7/d9/b46dcbf5e267c194ed17e37cca85a67ff6cdaf5e885a403293376e8d4ab8/webcolors-26.12.0-py3-none-any.whl",
+    "bytes": 16560,
+    "sha256": "dfc3030135848330f096f3a126b0666aa3cb25ba7c2cbd65a49e58f5f76eb3ea"
+  }
+]
