@@ -3,11 +3,13 @@
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
+  Artifact,
   Buying,
   ConnectionSetup,
   Event,
   Notice,
   OpenedProject,
+  Part,
   ReadOnlyReason,
   SourceRef,
 } from "../../../../crates/contracts/ts/generated";
@@ -20,6 +22,13 @@ const sample = replies.flatMap((r) =>
 )[0];
 if (!sample) throw new Error("the contracts have no sample project");
 
+export interface Extra {
+  parts: Part[];
+  artifacts: Artifact[];
+  /** What is in the files, by SHA-256. */
+  contents: Record<string, { as: "text" | "base64"; content: string }>;
+}
+
 export interface Core {
   /** Makes every save fail, as a full disk would. */
   diskFull?: boolean;
@@ -31,6 +40,8 @@ export interface Core {
   /** Opens the example project, which has parts, joints and a saved run. */
   example?: boolean;
   readOnly?: ReadOnlyReason;
+  /** Records and files that the example has besides. A part takes the place of the one with its id. */
+  extra?: Extra;
   /** What the core answers about buying. */
   buying?: Buying;
   /** Why the shell would not open a link. */
@@ -73,6 +84,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
     notices: [],
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
   } as OpenedProject;
+  if (core.extra) {
+    const { parts, artifacts } = core.extra;
+    opened.project = {
+      ...opened.project,
+      parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
+      artifacts: [...opened.project.artifacts, ...artifacts],
+    };
+  }
   if (core.empty) {
     opened.project = {
       ...opened.project,
@@ -88,7 +107,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
   const kept = Array.isArray(core.events) ? core.events : core.events ? sampleEvents : undefined;
   const events = kept?.map((e) => ({ ...e, project_id: opened.project.manifest.id }));
   await page.addInitScript(
-    ({ opened, events, live, stops, diskFull, buying, usual, notOpened }) => {
+    ({ opened, events, live, stops, diskFull, buying, usual, notOpened, extra }) => {
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -108,7 +127,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
-      const contents = new Map<string, { as: string; content: string }>();
+      const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
       const contentOf = (at: { artifact_id: string; version: number }, is: (path: string) => boolean) => {
         const version = opened.project.artifacts.find((a) => a.id === at.artifact_id)?.versions[at.version - 1];
         return contents.get(version?.files.find((f) => is(f.path))?.sha256 ?? "");
@@ -501,6 +520,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       live: core.events === "live",
       stops: Array.isArray(core.events),
       diskFull: core.diskFull === true,
+      extra: core.extra?.contents ?? {},
       buying: core.buying,
       usual,
       notOpened: core.notOpened,
