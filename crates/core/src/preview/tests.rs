@@ -57,6 +57,7 @@ impl Bench {
             home: dir.path().join("home"),
             supervisor: supervisor(),
             sandbox: openform_adapters::Provider::sandbox,
+            ..Computer::this()
         };
         let core = Core::on(dir.path().join("data"), Source::Test, computer);
         let folder = dir.path().join("arm");
