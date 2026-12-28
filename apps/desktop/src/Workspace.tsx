@@ -11,6 +11,7 @@ import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
+import { useTurnChanges } from "./guide/TurnChanges";
 import { Problem } from "./Problem";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
@@ -50,6 +51,7 @@ export function Workspace({
   const opened = state.opened;
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   useFollow(session, opened?.project.manifest.id, onBatch);
+  useTurnChanges(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useSetAside(session, opened?.project.manifest.id, onBatch);
   const preview = usePreview(opened?.project.manifest.id, ask);

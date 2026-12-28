@@ -1,6 +1,7 @@
 // An open project, as the screen knows it. The core holds the truth: this
 // holds what it last answered, and the text being typed until it is saved.
 import type {
+  ArtifactRef,
   Command,
   CommandError,
   Edit,
@@ -356,6 +357,11 @@ export class Session {
   /** Takes records away, all of them or none. */
   remove(targets: RecordRef[]): Promise<CommandError | undefined> {
     return this.write([], targets);
+  }
+
+  /** Adds a copy of an older version of a result as its newest one. */
+  async restoreResult(result: ArtifactRef): Promise<CommandError | undefined> {
+    return this.#send((project_id) => ({ command: "restore_result", args: { project_id, result } }));
   }
 
   /** Saves something that was made, and reads the project again. */
