@@ -1,4 +1,4 @@
-import { brief, button, createProject, onDisk, openProject, saved } from "../page.mjs";
+import { brief, closeProject, createProject, onDisk, openProject, saved } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 describe("a project", () => {
@@ -17,7 +17,7 @@ describe("a project", () => {
   });
 
   it("opens again with the same text, after being closed", async () => {
-    await button("Close project").click();
+    await closeProject();
     await openProject(folder);
     await expect(brief()).toHaveValue("An arm that lifts a flag.");
   });

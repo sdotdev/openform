@@ -1,17 +1,17 @@
 // The panels of an open project. Each shows what the core read from the folder.
 
-import type { Priority, TaskState } from "@openform/contracts";
-import { Button, Input, Label, Status, Textarea, type Tone } from "@openform/ui";
-import type { IDockviewPanelProps } from "dockview-react";
-import { lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import type { Priority } from "@openform/contracts";
+import { Button, Input, Label, Status, Textarea } from "@openform/ui";
+import { lazy, type ReactNode, Suspense, useContext, useEffect } from "react";
+import EmptyState from "@/components/kokonutui/empty-state";
 import { Buying } from "./buying/Buying";
 import { CopyText } from "./CopyText";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
-import { DockContext, ToBrief } from "./NextStep";
+import { ToBrief } from "./NextStep";
 import { Problem } from "./Problem";
 import { CLOSING } from "./session";
-import { taskStateText } from "./words";
+import { taskStateText, taskTone } from "./words";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -22,7 +22,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className="h-full overflow-auto p-3 focus-visible:-outline-offset-2"
+      className="relative h-full overflow-auto p-3 focus-visible:-outline-offset-2"
     >
       {children}
     </section>
@@ -47,7 +47,9 @@ function BriefPanel() {
 
   return (
     <Panel id="brief" title="Brief">
-      <div className="flex h-full flex-col gap-2">
+      {/* One column in the middle of the paper, as a page to read. */}
+      <div className="mx-auto flex h-full w-full max-w-[640px] flex-col gap-3 py-3">
+        <p className="text-center text-2xl font-semibold tracking-tight break-words">{opened.project.manifest.name}</p>
         <div className="flex min-h-7 items-center justify-between gap-2">
           <label htmlFor="brief" className="font-medium">
             What the product is, in your words
@@ -110,7 +112,7 @@ function BriefPanel() {
         )}
         <Textarea
           id="brief"
-          className="min-h-40 flex-1 resize-none"
+          className="min-h-40 flex-1 resize-none rounded-2xl bg-card p-4 dark:bg-card"
           value={brief.text}
           readOnly={readOnly || state.busy === CLOSING}
           placeholder="A desk arm that lifts a flag when I press a button"
@@ -145,6 +147,29 @@ function WiringPanel() {
       <Suspense fallback={<Empty>Loading the wiring…</Empty>}>
         <Wiring />
       </Suspense>
+    </Panel>
+  );
+}
+
+function FilesPanel() {
+  const { opened } = useProject();
+  return (
+    <Panel id="files" title="Code and files">
+      {/* openform cannot list or read a project's files yet, so none are drawn. */}
+      <EmptyState
+        className="mx-auto max-w-[560px]"
+        label="Project files"
+        title="Files are not shown here yet"
+        description="openform cannot list or open the files of a project. They are all in the project folder."
+        actions={
+          <div className="grid justify-items-center gap-2">
+            <p id="project-folder" className="font-mono text-xs break-all">
+              {opened.folder}
+            </p>
+            <CopyText text={opened.folder} field="project-folder" words="Copy the path" />
+          </div>
+        }
+      />
     </Panel>
   );
 }
@@ -228,7 +253,7 @@ function Requirements() {
       id="panel-requirements"
       tabIndex={-1}
       aria-label="Requirements"
-      className="max-h-2/5 shrink-0 overflow-auto border-t pt-3"
+      className="max-h-2/5 shrink-0 overflow-auto rounded-2xl border bg-card p-4"
     >
       <h2 className="font-medium">Requirements</h2>
       {requirements.length === 0 ? (
@@ -248,37 +273,17 @@ function Requirements() {
   );
 }
 
-const tone: Record<TaskState, Tone> = {
-  queued: "idle",
-  running: "info",
-  blocked: "warn",
-  awaiting_approval: "warn",
-  interrupted: "warn",
-  submitted: "info",
-  accepted: "ok",
-  failed: "clash",
-  cancelled: "idle",
-};
-
-function Tasks({ team }: { team: boolean }) {
+/** The list alone, for a core that keeps no history and so has no agents. */
+function Tasks() {
   const { opened } = useProject();
   const { tasks } = opened.project;
   return (
-    <section
-      id="panel-tasks"
-      tabIndex={-1}
-      aria-label="Tasks"
-      className={team ? "max-h-48 shrink-0 overflow-auto border-b pb-2" : undefined}
-    >
+    <section id="panel-tasks" tabIndex={-1} aria-label="Tasks">
       <h2 className="font-medium">Tasks</h2>
       {tasks.length === 0 ? (
         <>
-          <Empty>
-            No tasks yet. Agents add them when they plan the work.
-            {team ? "" : " Until then, say what the product must be."}
-          </Empty>
-          {/* Beside the agents, their view already offers the way. */}
-          {!team && <ToBrief />}
+          <Empty>No tasks yet. Say what the product must be.</Empty>
+          <ToBrief />
         </>
       ) : (
         <ul className="divide-y">
@@ -286,7 +291,7 @@ function Tasks({ team }: { team: boolean }) {
             <li key={task.id} className="py-2">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{task.title}</span>
-                <Status tone={tone[task.state] ?? "idle"}>{taskStateText[task.state] ?? task.state}</Status>
+                <Status tone={taskTone[task.state] ?? "idle"}>{taskStateText[task.state] ?? task.state}</Status>
               </p>
               {task.detail && <p className="text-muted-foreground">{task.detail}</p>}
             </li>
@@ -311,22 +316,19 @@ function MaterialsPanel() {
 }
 
 // The map brings a graph library, so it loads when the panel is first shown.
-const AgentsView = lazy(async () => ({ default: (await import("./AgentsPanel")).AgentsView }));
+const Team = lazy(async () => ({ default: (await import("./team/Team")).Team }));
 
 function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
     <Panel id="agents" title="Team">
-      <div className="flex h-full min-h-0 flex-col gap-3">
-        <Tasks team={feed !== undefined} />
-        {feed && (
-          <div className="min-h-[28rem] flex-1">
-            <Suspense fallback={<Empty>Loading the agents…</Empty>}>
-              <AgentsView feed={feed} />
-            </Suspense>
-          </div>
-        )}
-      </div>
+      {feed ? (
+        <Suspense fallback={<Empty>Loading the agents…</Empty>}>
+          <Team feed={feed} />
+        </Suspense>
+      ) : (
+        <Tasks />
+      )}
     </Panel>
   );
 }
@@ -363,7 +365,7 @@ function ModelPanel() {
           id="panel-run"
           tabIndex={-1}
           aria-label="Run"
-          className="max-h-56 shrink-0 overflow-auto border-t pt-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"
+          className="max-h-56 shrink-0 overflow-auto rounded-2xl border bg-card p-3 peer-has-data-empty:max-h-none peer-has-data-empty:grow peer-has-data-under:min-h-40"
         >
           <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
             <Run />
@@ -374,30 +376,13 @@ function ModelPanel() {
   );
 }
 
-export function WhenVisible({ api, children }: { api: IDockviewPanelProps["api"]; children: ReactNode }) {
-  const [visible, setVisible] = useState(api.isVisible);
-  useEffect(() => {
-    setVisible(api.isVisible);
-    const listener = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
-    return () => listener.dispose();
-  }, [api]);
-  return visible ? children : null;
-}
-
-const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
-  <WhenVisible api={props.api}>
-    <DockContext.Provider value={props.containerApi}>
-      <View />
-    </DockContext.Provider>
-  </WhenVisible>
-);
-
 export const PANELS = [
-  { id: "brief", title: "Brief", view: when(BriefPanel) },
-  { id: "parts", title: "Parts", view: when(PartsPanel) },
-  { id: "wiring", title: "Wiring", view: when(WiringPanel) },
-  { id: "materials", title: "Materials", view: when(MaterialsPanel) },
-  { id: "buy", title: "Buy", view: when(BuyPanel) },
-  { id: "agents", title: "Team", view: when(TeamPanel) },
-  { id: "view3d", title: "Model", view: when(ModelPanel) },
+  { id: "brief", title: "Brief", view: BriefPanel },
+  { id: "view3d", title: "Model", view: ModelPanel },
+  { id: "materials", title: "Materials", view: MaterialsPanel },
+  { id: "wiring", title: "Circuit", view: WiringPanel },
+  { id: "files", title: "Code and files", view: FilesPanel },
+  { id: "parts", title: "Parts", view: PartsPanel },
+  { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "agents", title: "Team", view: TeamPanel },
 ] as const;

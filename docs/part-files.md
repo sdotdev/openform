@@ -60,7 +60,7 @@ cad/Lid/made/part.solids.json
 cad/Lid/made/shape.json
 ```
 
-The source of a part made by code is `cad/Plate/Plate.js`, in the place of the STEP file.
+The source of a part made by code is `cad/Plate/Plate.js`, in the place of the STEP file. For a build123d script it is `cad/Plate/Plate.py`. The ending says which language it is.
 
 A reader finds a file by the last part of its name among the results about the part, never by the folder. When a part is removed, the core leaves its files in the folder, and the app says so.
 

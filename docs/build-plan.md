@@ -104,6 +104,7 @@ Putting literally everything in the first download would break the size goal. Ki
 | --- | --- | --- | --- |
 | Uno simulator, 3D and physics | In the app | Under 1 MB for the simulator | Works offline from the first launch |
 | CAD engine | In the app | 7 MB | 22 MB on disk |
+| Shapes from build123d scripts | In the app | 25 MB | 33 MB on disk. Python in WebAssembly, sealed, without network ([0041](decisions/0041-shapes-by-a-script.md)) |
 | Arduino Uno compiler | In the app | 16 MB | About 58 MB on disk; Arduino Uno only for now |
 | Circuit and board design | In the app | 6 MB | tscircuit: layout, routing, checks and KiCad export. MIT |
 | Git features | In the app | Part of the core | Users do not need Git installed |

@@ -22,6 +22,7 @@ export const PAGES = {
   resistor: `${SPARKFUN}/resistors/all`,
   led: `${SPARKFUN}/light-emitting-diodes-leds/all`,
   switch: `${SPARKFUN}/button-and-switch-basics/all`,
+  encoder: "https://learn.adafruit.com/rotary-encoder/overview",
   divider: `${SPARKFUN}/voltage-dividers/all`,
   servo: `${SPARKFUN}/hobby-servo-tutorial/all`,
   motor: `${SPARKFUN}/motors-and-selecting-the-right-one/all`,
@@ -97,6 +98,10 @@ export const PART: Record<string, Text> = {
     checked: "esp32_s3",
   },
   "push-button": { text: "Joins two wires while it is pressed, and parts them when it is let go.", checked: "switch" },
+  "key-switch": {
+    text: "The switch under a key of a keyboard. It joins its two pins for as long as the key is down.",
+    checked: "switch",
+  },
   resistor: { text: "Limits the current, for example so that a light does not burn out.", checked: "resistor" },
   light: {
     text: "An LED. Current passes one way only, from the long leg to the short one, and more current makes it brighter. It needs something that limits the current.",
@@ -105,6 +110,10 @@ export const PART: Record<string, Text> = {
   dial: {
     text: "A knob that divides a voltage. Its middle pin gives a share that follows how far it is turned.",
     checked: "divider",
+  },
+  "rotary-encoder": {
+    text: "A knob that turns without end. It has two contacts that open and close as it turns, one a little before the other, so the program can count and tell which way. Pressing it joins two more pins.",
+    checked: "encoder",
   },
   servo: {
     text: "A motor that turns to the position it is told, and tries to stay there. The length of a repeated pulse tells it where.",

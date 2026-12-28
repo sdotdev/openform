@@ -20,6 +20,6 @@ fn the_example_design_is_taken_in_one_change() {
     let now = "2026-12-28T00:00:00Z".parse().unwrap();
     let (mut store, _) = ProjectStore::create(folder.path(), "Macropad", now).unwrap();
     store.change(&edits, &ChangedBy::User).unwrap();
-    assert_eq!(store.project().parts.len(), 3);
-    assert_eq!(store.project().wires.len(), 2);
+    assert_eq!(store.project().parts.len(), 4);
+    assert_eq!(store.project().wires.len(), 4);
 }

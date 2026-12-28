@@ -428,6 +428,18 @@ describe("writing records", () => {
     ]);
   });
 
+  it("writes and takes away in one change", async () => {
+    const { session, asked } = fake(withMaterial(), changed("r1"), withMaterial());
+    await session.open("/work/x");
+    const other = { ...record, value: { ...material, id: "new" } };
+    expect(await session.write([other], [{ record: "material", id: "pla" }])).toBeUndefined();
+    expect(asked.filter((c) => c.command === "change_project")).toHaveLength(1);
+    expect(asked[1]?.command === "change_project" && asked[1].args.edits).toEqual([
+      { edit: "remove", target: { record: "material", id: "pla" }, based_on: "m1" },
+      { edit: "write", record: other },
+    ]);
+  });
+
   it("saves a result, keeps what the reply told, and reads the project again", async () => {
     const notice = { notice: "kept", path: "cad/x.stl" } as never;
     const saved: Reply = {
@@ -454,5 +466,53 @@ describe("writing records", () => {
     await session.open("/work/x");
     expect((await session.write([record]))?.code).toBe("read_only");
     expect(asked).toHaveLength(1);
+  });
+});
+
+describe("reading again after agents changed something", () => {
+  it("shows what they changed, without looking busy", async () => {
+    const { session, asked } = await openedDeferred();
+    const seen: (string | undefined)[] = [];
+    session.subscribe(() => seen.push(session.getState().busy));
+    const reading = session.refresh();
+    asked.at(-1)?.answer(opened("Theirs", "r2"));
+    await reading;
+    expect(session.getState().opened?.project.brief).toBe("Theirs");
+    expect(seen).toEqual([undefined]);
+  });
+  it("does not put an older reading over what the user did meanwhile", async () => {
+    const { session, asked } = await openedDeferred();
+    const quiet = session.refresh();
+    const old = asked.at(-1);
+    const loud = session.reload();
+    asked.at(-1)?.answer(opened("New", "r3"));
+    await loud;
+    old?.answer(opened("Old", "r2"));
+    await quiet;
+    expect(session.getState().opened?.project.brief).toBe("New");
+  });
+  it("lets the reading end before the project is closed, and does not bring it back", async () => {
+    const { session, asked } = await openedDeferred();
+    const quiet = session.refresh();
+    const reading = asked.at(-1);
+    const close = session.close();
+    await settle();
+    expect(asked.at(-1)?.command.command).toBe("open_project");
+    reading?.answer(opened("Late", "r2"));
+    await quiet;
+    await settle();
+    expect(asked.at(-1)?.command.command).toBe("close_project");
+    asked.at(-1)?.answer({ result: "done", answer: { answer: "done" } });
+    expect(await close).toBe(true);
+    expect(session.getState().opened).toBeUndefined();
+  });
+  it("keeps typed text, and does not tell of a reading that failed", async () => {
+    const { session, asked } = await openedDeferred();
+    session.type("Mine");
+    const reading = session.refresh();
+    asked.at(-1)?.answer(failed);
+    await reading;
+    const { error, brief } = session.getState();
+    expect([error, brief.text]).toEqual([undefined, "Mine"]);
   });
 });

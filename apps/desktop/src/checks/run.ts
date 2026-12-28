@@ -11,10 +11,19 @@ import {
   type Shapes,
   TwinClient,
   USB_WARNING,
+  type UsbNow,
   type WorkerLike,
 } from "@openform/twin";
 import { refOf } from "../cad/files";
+import { visible } from "../sessions/visible";
 import { BadQuestion } from "./question";
+
+/** The device chooses its own name, so it may hold letters that nobody sees. */
+export const typedOver = (usb: UsbNow) => ({
+  warning: USB_WARNING,
+  ...usb,
+  ...(usb.name !== undefined && { name: visible(usb.name) }),
+});
 
 type Read = (result: ArtifactRef, path: string) => Promise<Uint8Array>;
 /** A version of a result, also one that is not the newest. */
@@ -194,7 +203,7 @@ export async function run(
         position: round(position),
       })),
       parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
-      ...(frame.usb && { typed_over_usb: { warning: USB_WARNING, ...frame.usb } }),
+      ...(frame.usb && { typed_over_usb: typedOver(frame.usb) }),
       printed: frame.serial.text.slice(-MOST_SERIAL),
     },
     not_checked: [

@@ -3,7 +3,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, openProject } from "../page.mjs";
+import { button, openProject, tab } from "../page.mjs";
 import { closeAndRestart, projects } from "../running.mjs";
 
 /** The angle the Run panel reads for the servo, or nothing before the first reading. */
@@ -25,7 +25,7 @@ describe("a saved run", () => {
     cpSync(join(root, "tests/fixtures/projects/v3"), folder, { recursive: true });
     await openProject(folder);
     // The run stands under the model.
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
   });
 
   it("starts, and the servo moves when the firmware sees the button", async () => {
@@ -46,7 +46,7 @@ describe("a saved run", () => {
     await shows("Result saved as version 1", 150);
     await closeAndRestart();
     await openProject(folder);
-    await $('[role="tab"][aria-label="Model"]').click();
+    await tab("Model");
     await shows("version 1");
     await shows("It is about the project as it is now.");
   });

@@ -5,8 +5,27 @@ import { projects } from "./running.mjs";
 
 export const button = (name) => $(`button=${name}`);
 export const brief = () => $("#brief");
+export const closeProject = () => $('button[aria-label="Close project"]').click();
+
+/** The tab that a view is under, when it is not a tab of its own. */
+const UNDER = { Model: "3D model", Materials: "3D model", Parts: "Build", Buy: "Build" };
+
+/** Shows a view the way a person would, and waits until it is the one in use. */
+export async function tab(name) {
+  const path = name === "Wiring" ? ["Circuit"] : UNDER[name] ? [UNDER[name], name] : [name];
+  for (const next of path) {
+    const it = $(`//*[@role="tab"][normalize-space()="${next}"]`);
+    await it.waitForExist();
+    await it.click();
+    await expect(it).toHaveAttribute("aria-selected", "true");
+  }
+}
 
 export async function ready() {
+  // A first start on a computer with an AI program asks who helps.
+  const skip = button("Look around first, without an AI");
+  await browser.waitUntil(async () => (await skip.isExisting()) || (await $("#status").isExisting()));
+  if (await skip.isExisting()) await skip.click();
   await expect($("#status")).toHaveText(expect.stringContaining("is ready."));
 }
 
@@ -17,18 +36,18 @@ export async function createProject(name) {
   await $("summary=Name and folder").click();
   await $("#name").setValue(name);
   await $("#new-folder").setValue(folder);
-  await button("Start making").click();
+  await $('button[aria-label="Send message"]').click();
   await brief().waitForExist();
   return folder;
 }
 
 export async function openProject(folder) {
   await ready();
-  await $("summary=Open a folder").click();
+  await button("Open a folder").click();
   await $("#folder").setValue(folder);
   await button("Open").click();
   // The app comes back to the tab it was on last, which need not be the brief.
-  await $('[role="tab"][aria-label="Model"]').waitForExist();
+  await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist();
 }
 
 export const onDisk = (folder, file = "brief.md") => readFileSync(join(folder, file), "utf8");

@@ -134,6 +134,8 @@ export class SessionStore {
   #reader: StreamReader;
   /** Text streamed and not saved yet, by turn and block, then by piece. */
   #previews = new Map<string, Map<number, string>>();
+  /** The turn whose previews go next. The one that ended last keeps its own for a while. */
+  #endedLast = new Map<SessionId, TurnId>();
   #closed = false;
   /** Above zero while many changes are made at once, so that listeners hear once. */
   #holding = 0;
@@ -543,7 +545,10 @@ export class SessionStore {
       }
       case "turn.ended":
         if (!sid || !tid) return;
-        for (const key of this.#previews.keys()) if (key.startsWith(`${tid}/`)) this.#previews.delete(key);
+        // Not this turn's own yet: the screen can still draw it once more as it was before it ended.
+        for (const key of this.#previews.keys())
+          if (key.startsWith(`${this.#endedLast.get(sid)}/`)) this.#previews.delete(key);
+        this.#endedLast.set(sid, tid);
         this.#set({
           sessions: this.#turn(sid, tid, (t) => ({ ...t, ended: e.payload })),
           approvals: this.#state.approvals.filter((a) => a.sessionId !== sid || a.turnId !== tid),

@@ -1,0 +1,85 @@
+// The views of the product, beside the chat: one row of tabs, and under it the
+// view that is chosen. Only that one is on the page, so no other does any work.
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
+import { Box, CircuitBoard, CodeXml, FileText, Package, Users } from "lucide-react";
+import { useRef, useSyncExternalStore } from "react";
+import { PANELS } from "../../panels";
+import { GROUPS, groupOf, type ViewId, type Views } from "./views";
+
+const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, team: Users };
+/** The views with the grid behind them. The circuit puts it behind its drawing alone. */
+const DRAWN = new Set<ViewId>(["brief", "view3d"]);
+const PILL =
+  "h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
+
+export function ProductViews({ views }: { views: Views }) {
+  const view = useSyncExternalStore(views.subscribe, views.current);
+  const group = groupOf(view);
+  // Coming back to a tab shows what was last looked at under it.
+  const last = useRef<Partial<Record<string, ViewId>>>({});
+  last.current[group.id] = view;
+  return (
+    <Tabs
+      value={group.id}
+      onValueChange={(id) => {
+        const next = GROUPS.find((g) => g.id === id);
+        if (next) views.go(last.current[next.id] ?? next.views[0]);
+      }}
+      className="h-full min-h-0 gap-0"
+    >
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+        <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
+          {GROUPS.filter((g) => g.id !== "team").map((g) => (
+            <Trigger key={g.id} id={g.id} title={g.title} />
+          ))}
+        </TabsList>
+        {/* The agents stand apart, at the far end. */}
+        <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-full bg-muted p-0.5">
+          <Trigger id="team" title="Team" />
+        </TabsList>
+      </div>
+      {GROUPS.map((g) => (
+        <TabsContent
+          key={g.id}
+          value={g.id}
+          // The grid stands behind what is drawn, not behind lists to read.
+          className={`flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
+        >
+          {g.views.length === 1 ? (
+            <View id={g.views[0]} />
+          ) : (
+            <Tabs value={view} onValueChange={(v) => views.go(v as ViewId)} className="h-full min-h-0 gap-0">
+              <TabsList variant="line" aria-label={`Parts of ${g.title}`} className="mx-3 mt-1">
+                {g.views.map((id) => (
+                  <TabsTrigger key={id} value={id} className="flex-none px-3">
+                    {PANELS.find((p) => p.id === id)?.title}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {g.views.map((id) => (
+                <TabsContent key={id} value={id} className="mt-1 min-h-0">
+                  <View id={id} />
+                </TabsContent>
+              ))}
+            </Tabs>
+          )}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+function Trigger({ id, title }: { id: keyof typeof ICONS; title: string }) {
+  const Icon = ICONS[id];
+  return (
+    <TabsTrigger value={id} className={PILL}>
+      <Icon aria-hidden className="max-sm:hidden" />
+      {title}
+    </TabsTrigger>
+  );
+}
+
+function View({ id }: { id: ViewId }) {
+  const Panel = PANELS.find((p) => p.id === id)?.view;
+  return Panel ? <Panel /> : null;
+}

@@ -3,8 +3,11 @@
 import type { Page } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type {
+  Answer,
   Artifact,
   Buying,
+  Command,
+  CommandError,
   ConnectionSetup,
   Event,
   FirmwareBuild,
@@ -61,11 +64,17 @@ export interface Core {
   build?: FirmwareBuild;
   /** The first build finds no compiler. */
   noCompiler?: boolean;
+  replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
   /** The computer does not say where projects go. */
   noPlace?: boolean;
+  /** The screen that asks who helps, as on a first start. */
+  firstRun?: boolean;
 }
+
+/** What a test has the core say to a command: answers one after the other, and the last one from then on. */
+export type Replies = Partial<Record<Command["command"], (Answer | CommandError)[]>>;
 
 /** What a test can change while the app runs, as `window.fake`. */
 export interface Switches {
@@ -79,6 +88,7 @@ export interface Switches {
   happen: () => void;
   /** Sends the page a batch that a test made up. */
   tell: (batch: unknown) => void;
+  replies: Replies;
 }
 
 declare global {
@@ -89,6 +99,8 @@ declare global {
       app: Partial<Event>[];
       /** The command that fails. */
       refuse?: string;
+      /** The list is never answered. */
+      hang?: boolean;
     };
   }
 }
@@ -139,11 +151,19 @@ export async function fakeCore(page: Page, core: Core = {}) {
       usual,
       notOpened,
       extra,
+      replies,
       unplaced,
       noPlace,
+      firstRun,
       build,
       noCompiler,
     }) => {
+      // Tests begin after the first screen, unless they are about it.
+      try {
+        if (!firstRun) localStorage.setItem("openform.ai-picked", "1");
+      } catch {
+        // Refused storage: the app then does not ask.
+      }
       // A test that set its own before this keeps it.
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
@@ -154,6 +174,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
         outside: undefined,
         happen: () => {},
         tell: () => {},
+        replies,
       };
       let index = 0;
       let kept = live ? 0 : (events?.length ?? 0);
@@ -256,6 +277,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
           return JSON.stringify(fields.map((field) => now?.[field]));
         };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
+        const given = fake.replies[request.command as Command["command"]];
+        const next = given && given.length > 1 ? given.shift() : given?.[0];
+        if (next) return "code" in next ? failed(next) : done(next);
         switch (request.command) {
           case "build_firmware":
             if (noCompiler) {
@@ -283,7 +307,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 message: "Another window has this project.",
                 next_step: "Close it there.",
               });
-            const [edit] = request.args.edits;
+            const writes = request.args.edits.filter((e: { edit: string }) => e.edit !== "remove");
+            const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
               if (kind !== "remove") continue;
               const list = lists[target.record];
@@ -292,7 +317,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   (r) => r.id !== target.id,
                 ) as never;
             }
-            if (edit?.edit === "remove") return changed();
+            if (!writes.length) return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);
@@ -420,6 +445,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const agent = (window as any).openformAgent;
             if (!agent) break;
             if (agent.hang === request.command) return new Promise(() => {});
+            // Held until the test calls `agent.release()`.
+            if (agent.hold === request.command) await new Promise<void>((release) => Object.assign(agent, { release }));
             if (agent.refuse === request.command)
               return failed({
                 code: "internal",
@@ -524,6 +551,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "close_project":
             return done({ answer: "done" });
           case "read_connections":
+            if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });
           case "check_connection":
           case "sign_in":
@@ -603,9 +631,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
       buying: core.buying,
       usual,
       notOpened: core.notOpened,
+      replies: core.replies ?? {},
       unplaced: core.unplaced === true,
       build: core.build,
       noCompiler: core.noCompiler,
+      firstRun: core.firstRun,
       noPlace: core.noPlace === true,
     },
   );

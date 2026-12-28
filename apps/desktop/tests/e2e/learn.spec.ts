@@ -27,7 +27,7 @@ async function open(page: Page, core: Core = { extra: deskArm() }, supply: objec
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   await expect(piece(page, "Lid").locator("xpath=..")).toContainText("drawn", { timeout: 60_000 });
   return problems;
@@ -116,18 +116,21 @@ test("learning mode is off until it is asked for, and then explains the piece th
   await expect(picked(page)).toContainText("It turns on Shoulder servo, at the joint Shoulder.");
   await expect(picked(page)).toContainText("Nothing has run yet.");
   await expect(picked(page)).toContainText("The friction of Shoulder: not measured yet.");
-  await expect(page.locator(".view-arrows b:not([hidden])")).toHaveText(["Arm"]);
+  await expect(page.locator(".view-arrows b:not([hidden])")).toHaveText(["Arm", "Shoulder servo, holds it, moves it"]);
   await step(page);
   await expect(picked(page)).toContainText("Shoulder is at 135°.", { timeout: 60_000 });
   await expect(picked(page)).toContainText("It touched Lid before.");
   await accessible(page);
 
-  // It has no shape, so nothing can point at it, and the words say so.
   await piece(page, "Shoulder servo").click();
-  await expect(picked(page)).toContainText("No arrow, because this piece has no 3D shape yet.");
   await expect(picked(page)).toContainText("Signal by the orange wire to Uno ~9");
+  // Its own plug is on a loose lead, so nothing says where that is.
   await expect(picked(page)).toContainText("Look for the printed name.");
   await expect(page.locator(".view-arrows b:not([hidden])")).toHaveText([
+    "Shoulder servo",
+    "Uno GND",
+    "Uno 5V",
+    "Uno ~9",
     "Base, holds it",
     "Arm, held by it, moved by it",
   ]);
@@ -148,6 +151,8 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
   await expect(run(page)).toContainText("Arm hits Lid", { timeout: 60_000 });
   const canvas = page.locator("canvas");
   const arm = piece(page, "Arm");
+  // Near enough that what is seen of it from below is wider than the whole pixels of a click.
+  await turn(page, "+", 4);
   let seen = 0;
   for (const [key, times] of [
     ["ArrowLeft", 0],
@@ -173,6 +178,15 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
     await expect(arm).toHaveAttribute("aria-pressed", "true");
   }
   expect(seen).toBeGreaterThan(3);
+});
+
+test("each wired pin of the example's Uno has its own arrow", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Explain" }).click();
+  await piece(page, "Uno").click();
+  await expect(picked(page)).not.toContainText("Look for the printed name");
+  const names = await page.locator(".view-arrows b:not([hidden])").allTextContents();
+  expect(names.sort()).toEqual(["Uno", "Base, holds it", "5V", "GND", "GND", "2", "13", "~9"].sort());
 });
 
 test("an arrow stays on its piece while the piece moves", async ({ page }) => {
@@ -358,9 +372,12 @@ test("a fix is shown when it is asked for, also when nothing has run since", asy
   await page.getByRole("button", { name: "Reset" }).click();
   await yourself(page).getByRole("button", { name: "Show me a fix" }).click();
   await expect(yourself(page)).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Changes for the clash" })).toContainText("Move Lid 37.5 mm", {
-    timeout: 150_000,
-  });
+  await expect(page.getByRole("region", { name: "Changes for the clash" })).toContainText(
+    "Move Lid 47.5 mm in the +y direction",
+    {
+      timeout: 150_000,
+    },
+  );
   expect(await sent(page, "save_result")).toEqual([]);
 });
 
@@ -530,7 +547,7 @@ test("a label has room again in a picture that became narrower", async ({ page }
   await explain.click();
   await page.waitForTimeout(700);
   expect(after).toEqual(await labels.evaluateAll((all) => all.map((b) => [b.textContent, b.style.left])));
-  expect(after.map(([text]) => text)).toEqual([long]);
+  expect(after.map(([text]) => text)).toContain(long);
 });
 
 test("Check fit and an explained piece take turns", async ({ page }) => {

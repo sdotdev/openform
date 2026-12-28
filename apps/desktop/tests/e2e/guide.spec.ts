@@ -18,7 +18,7 @@ async function open(page: Page, core: Core = {}, agent = true) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name").fill("Desk arm");
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
-  await page.getByRole("button", { name: "Start making" }).press("Enter");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   return problems;
 }
@@ -119,16 +119,32 @@ test("questions one at a time, then a first design that one press adds and one t
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
   await expect(chat).toContainText("Nothing is added yet");
-  await expect(chat).toContainText("GP2 of Microcontroller board with USB to 1 of Key switch");
+  await expect(chat).toContainText("4 of ESP32-S3 board to 1 of Key switch");
+  await expect(chat).toContainText("Key switch is fixed to Case");
+  await expect(chat).toContainText("openform knows it, with its pins, figures and shape: Cherry MX Red");
   await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
-  await expect(chat).toContainText("2 parts, 1 shape, 0 wires");
+  await expect(chat).toContainText("3 parts, 2 shapes, 2 wires");
   await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
   await accessible(page);
   expect(await sent(page, "change_project")).toEqual([]);
   await page.screenshot({ path: "test-results/guide-plan.png" });
   // Off until the CAD engine is there.
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
-  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  // Whatever goes wrong inside, it says so and can be pressed again.
+  await page.evaluate(() => {
+    const real = crypto.randomUUID.bind(crypto);
+    crypto.randomUUID = () => {
+      crypto.randomUUID = real;
+      throw new Error("There is no number left.");
+    };
+  });
+  await add.press("Enter");
+  await expect(chat).toContainText("openform could not add this plan: There is no number left.");
+  await expect(chat).toContainText("Nothing was added.");
+  await expect(add).toBeEnabled();
+  expect(await sent(page, "change_project")).toEqual([]);
+  await add.press("Enter");
   await expect(chat).toContainText("Added to your project.");
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
   expect((await sent(page, "change_project")).length).toBeGreaterThan(0);
@@ -136,7 +152,7 @@ test("questions one at a time, then a first design that one press adds and one t
   await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
   await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled();
   await chat.getByRole("button", { name: "Look at the shape" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Model" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Model", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/guide-added.png" });
   await accessible(page);
@@ -148,6 +164,26 @@ test("questions one at a time, then a first design that one press adds and one t
   expect(problems).toEqual([]);
 });
 
+test("a plan stays on screen while its turn ends, so that a press on it is not lost", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  const text = `Here it is.\n${DESIGN_EXAMPLE}`;
+  const streamed = { session_id: "ses-1", turn_id: "t1", of: "reply", block: "b1", piece: 0, text };
+  await events(page, [turn("t1", "Hi")], [streamed]);
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("Nothing is added yet");
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll("button")].find((b) => b.textContent === "Add to my project");
+    const seen = Object.assign(window, { gone: false });
+    new MutationObserver(() => {
+      if (!card?.isConnected) seen.gone = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await events(page, reply("t1", text));
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("The plan is above.");
+  expect(await page.evaluate(() => (window as unknown as { gone: boolean }).gone)).toBe(false);
+});
+
 test("a plan that cannot be read says so in one line, and one press asks for it again", async ({ page }) => {
   await open(page);
   await start(page);
@@ -157,6 +193,16 @@ test("a plan that cannot be read says so in one line, and one press asks for it 
   await expect(chat).toContainText("openform could not read this plan.");
   await expect(chat.getByText('{"kind":"design"}')).toBeHidden();
   await expect(chat.getByRole("button", { name: "Add to my project" })).toHaveCount(0);
+  // A button's words fade in, and are only to be read once they are there.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".truncate.col-start-1.row-start-1")].every(
+          (words) => getComputedStyle(words).opacity === "1",
+        ),
+      ),
+    )
+    .toBe(true);
   await accessible(page);
   await chat.getByRole("button", { name: "Ask it to write it again" }).press("Enter");
   expect((await prompts(page)).at(-1)).toContain("parts: must be a list");

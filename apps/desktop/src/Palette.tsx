@@ -8,9 +8,9 @@ import {
   CommandList,
   useTheme,
 } from "@openform/ui";
-import type { DockviewApi } from "dockview-react";
 import { useRef } from "react";
-import { focusWhenDrawn, move, reset, resize, show, unfold } from "./dock";
+import { focusWhenDrawn, type Views } from "./features/shell/views";
+import { CHAT_WIDTH, forget } from "./own";
 import { PANELS } from "./panels";
 import type { Session } from "./session";
 
@@ -27,14 +27,14 @@ export function Palette({
   open,
   onOpenChange,
   session,
-  dock,
+  views,
   onSettings,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   session: Session;
   /** Set while a project is on screen. */
-  dock: DockviewApi | undefined;
+  views: Views | undefined;
   onSettings: () => void;
 }) {
   const { setTheme } = useTheme();
@@ -70,15 +70,15 @@ export function Palette({
         <CommandInput placeholder="What do you want to do?" aria-label="Search commands" />
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
-          {dock && (
+          {views && (
             <>
               {/* What can be done comes before where to look. */}
               <CommandGroup heading="Do">
-                <CommandItem onSelect={() => run(() => show(dock, "view3d", "panel-run"), "panel-run")()}>
+                <CommandItem onSelect={() => run(() => views.show("view3d", "panel-run"), "panel-run")()}>
                   Run the simulation
                 </CommandItem>
                 {weighable && (
-                  <CommandItem onSelect={() => run(() => unfold(dock, "materials", "weigh"), ELSEWHERE)()}>
+                  <CommandItem onSelect={() => run(() => views.unfold("materials", "weigh"), ELSEWHERE)()}>
                     Weigh a part
                   </CommandItem>
                 )}
@@ -86,34 +86,28 @@ export function Palette({
               </CommandGroup>
               <CommandGroup heading="Show">
                 {PANELS.map((p) => (
-                  <CommandItem key={p.id} onSelect={() => run(() => show(dock, p.id), `panel-${p.id}`)()}>
+                  <CommandItem key={p.id} onSelect={() => run(() => views.show(p.id), `panel-${p.id}`)()}>
                     Show {p.title}
                   </CommandItem>
                 ))}
                 {/* What stands inside a tab has a command of its own. */}
                 {PARTS.map(([words, tab, part]) => (
-                  <CommandItem key={part} onSelect={() => run(() => show(dock, tab, part), part)()}>
+                  <CommandItem key={part} onSelect={() => run(() => views.show(tab, part), part)()}>
                     {words}
                   </CommandItem>
                 ))}
               </CommandGroup>
-              <CommandGroup heading="Arrange">
-                {(["left", "right", "above", "below"] as const).map((side) => (
-                  <CommandItem key={side} onSelect={() => run(() => move(dock, side))()}>
-                    Move this panel {side}
-                  </CommandItem>
-                ))}
-                <CommandItem onSelect={() => run(() => move(dock, "within"))()}>
-                  Stack this panel with others
-                </CommandItem>
-                {(["wider", "narrower", "taller", "shorter"] as const).map((change) => (
-                  <CommandItem key={change} onSelect={() => run(() => resize(dock, change))()}>
-                    Make this panel {change}
-                  </CommandItem>
-                ))}
-                <CommandItem onSelect={() => run(() => reset(dock))()}>Reset the layout</CommandItem>
-              </CommandGroup>
               <CommandGroup heading="Project">
+                <CommandItem
+                  onSelect={() =>
+                    run(() => {
+                      forget(CHAT_WIDTH);
+                      views.go("brief");
+                    })()
+                  }
+                >
+                  Reset the layout
+                </CommandItem>
                 <CommandItem onSelect={() => run(() => void session.reload())()}>Reload from the folder</CommandItem>
                 <CommandItem onSelect={() => run(() => void session.close())()}>Close project</CommandItem>
               </CommandGroup>
