@@ -2,7 +2,7 @@
 import type { Artifact, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { beforeAll, describe, expect, it } from "vitest";
-import { firstRun, loadContact, Twin, withNewest } from "../src/index.ts";
+import { BOARDS, firstRun, loadContact, Twin, withNewest } from "../src/index.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
@@ -184,8 +184,8 @@ describe("a design that lacks something", () => {
     const [board, ...rest] = missing(design({ pieces: { "main board": esp, key: b.button } }, []));
     expect(board).toMatchObject({
       what: "board",
-      text: "openform can only simulate an Arduino Uno for now, and main board is not one.",
-      todo: expect.stringContaining("version of the design with an Arduino Uno"),
+      text: "openform can only simulate an Arduino Uno or an ESP32-S3, and main board is not marked as one.",
+      todo: 'If it is one, say so in its part: twin_model "uno-r3" or "esp32-s3". If not, make a version of the design with an Arduino Uno or an ESP32-S3 to see it run. Its shape and wiring can be checked without a run.',
     });
     // Its program would not help, so nobody is sent to write one.
     expect(rest).toEqual([]);
@@ -208,6 +208,38 @@ describe("a design that lacks something", () => {
         { text: expect.stringContaining('"bad" is not one single .hex file') },
       ]);
     }
+  });
+
+  it("asks for the kind of file that the board runs", () => {
+    const board: b.Plan = { pieces: { main: b.esp } };
+    const of = (path: string) => result("keys", "firmware", [[path]]);
+    expect(ready(design(board, [of("keys.ino.merged.bin")])).does[0]).toBe('main runs "keys", version 1.');
+    expect(missing(design(board, [of("keys.hex")]))).toMatchObject([
+      { text: expect.stringContaining("not one single .bin file"), todo: expect.stringContaining("ESP32-S3") },
+    ]);
+    expect(missing(design(knob, [of("keys.bin")]))[0]?.text).toContain("not one single .hex file");
+    expect(missing(design(board, []))[0]?.todo).toMatch(/^Write a sketch for it\. .*ends in \.merged\.bin\.$/);
+  });
+
+  it("says which pins of a board the simulation does not know by their ids", () => {
+    const renamed = { ...b.esp, pins: b.esp.pins.map((p) => ({ ...p, id: p.id.replace("io", "gpio") })) };
+    const keys = result("keys", "firmware", [["keys.merged.bin"]]);
+    const of = (board: typeof renamed, pin: string) =>
+      design({ pieces: { main: board, key: b.button }, wires: [`main.${pin} key.a1`, "key.b1 main.gnd-1"] }, [keys]);
+    expect(missing(of(renamed, "gpio4"))).toEqual([
+      {
+        what: "board",
+        text: 'The simulation of an ESP32-S3 does not know "gpio4" of main, so nothing would reach what is wired there.',
+        todo: "Give the pins in the part of main the ids io0 to io21 and io33 to io48. The label can stay as it is.",
+      },
+    ]);
+    // A computer needs most of the first second to get to know its keyboard, and would miss an earlier key.
+    expect(ready(of(b.esp, "io4")).simulation.inputs[0]?.at_seconds).toBe(1);
+    for (const { id, role } of [...b.uno.pins, ...b.esp.pins].filter((p) => p.role === "input_or_output"))
+      expect(
+        [...BOARDS.values()].some((board) => board.pins.includes(id)),
+        `${id} ${role}`,
+      ).toBe(true);
   });
 
   it("does not guess which of two boards a program is for", () => {

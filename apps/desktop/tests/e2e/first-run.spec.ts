@@ -106,7 +106,7 @@ test("a design that cannot run says all that is missing, and the user can send i
   const problems = await open(page, { ...design([], esp), wires: [] }, { events: "live" });
   await expect(run(page)).toContainText("This design cannot run yet");
   await expect(run(page).getByRole("listitem")).toHaveText([
-    /openform can only simulate an Arduino Uno for now, and uno is not one\. .* make a version of the design with an Arduino Uno/,
+    /openform can only simulate an Arduino Uno or an ESP32-S3, and uno is not marked as one\. If it is one, say so in its part/,
   ]);
   await expect(run(page)).toContainText("Start one in the chat.");
   await expect(set(page)).toHaveCount(0);

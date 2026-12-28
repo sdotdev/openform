@@ -44,6 +44,23 @@ describe("the check without a run", () => {
     expect(named).toBeGreaterThan(4);
   });
 
+  it("lets the keys of a grid share their pins, with or without a diode, and nothing else with them", () => {
+    const { esp, button, servo } = b;
+    const diode = b.part("diode", undefined, [b.pin("plus", "passive"), b.pin("minus", "passive")]);
+    const grid = ["esp.io10 k1.a1", "esp.io10 k2.a1", "k1.b1 esp.io12"];
+    const check = (pieces: b.Plan["pieces"], wires: string[]) => checkWires(b.plan({ pieces, wires }).project);
+    const named = (pieces: b.Plan["pieces"], wires: string[]) => check(pieces, wires).problems.map((p) => p.kind);
+    expect(check({ esp, k1: button, k2: button }, [...grid, "k2.b1 esp.io13"])).toEqual({ problems: [], limits: [] });
+    const pieces = { esp, k1: button, k2: button, diode };
+    const behind = [...grid, "k2.b1 diode.plus", "diode.minus esp.io13"];
+    expect(named(pieces, behind)).toEqual([]);
+    const wires = [...behind, "esp.io10 servo.signal", "esp.5v servo.power", "esp.gnd-1 servo.ground"];
+    expect(named({ ...pieces, servo }, wires)).toEqual(["used_twice"]);
+    // Two buttons to ground on one pin are the mistake that this is for.
+    const both = ["esp.io10 k1.a1", "esp.io10 k2.a1", "k1.b1 esp.gnd-1", "k2.b1 esp.gnd-1"];
+    expect(named({ esp, k1: button, k2: button }, both)).toEqual(["used_twice"]);
+  });
+
   it("needs no board", () => {
     const { project } = b.plan({ pieces: { servo: b.servo, battery: b.battery }, wires: [], hex: idle });
     expect(checkWires(project).problems).toEqual([]);
@@ -63,15 +80,15 @@ describe("the check without a run", () => {
   });
 
   it("a board or a part that openform cannot simulate is no mistake, and what is not checked is said", () => {
-    const board = { ...b.uno, id: "esp", twin_model: "esp32-s3" };
+    const board = { ...b.uno, id: "pico", twin_model: "pico" };
     const odd = b.part("odd", "unheard-of", [b.pin("in", "input")]);
-    const pieces = { esp: board, one: b.servo, two: b.servo, odd };
-    const wires = ["one", "two"].flatMap((n) => [`esp.d9 ${n}.signal`, `esp.gnd-1 ${n}.ground`]);
+    const pieces = { pico: board, one: b.servo, two: b.servo, odd };
+    const wires = ["one", "two"].flatMap((n) => [`pico.d9 ${n}.signal`, `pico.gnd-1 ${n}.ground`]);
     const { problems, limits } = checkWires(b.plan({ pieces, wires, hex: idle }).project);
     expect(problems.map((p) => p.kind)).not.toContain("no_model");
     expect(limits.join()).toContain('no simulation called "unheard-of"');
     expect(limits).toContain(
-      "openform does not know the board esp yet, so whether one of its pins is used twice is not checked.",
+      "openform does not know the board pico yet, so whether one of its pins is used twice is not checked.",
     );
     // A board with nothing wired to it needs no word.
     expect(checkWires(b.plan({ pieces, hex: idle }).project).limits.join()).not.toContain("does not know the board");

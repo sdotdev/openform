@@ -1,6 +1,6 @@
 # 0037: The ESP32-S3 twin
 
-28 December 2026. **Status:** proposed, waits for the lead. It is package 2.12.
+28 December 2026. **Status:** proposed, steps 1 and 2 are built. It is package 2.12.
 
 ## What trial 0.4 proved
 
@@ -9,12 +9,13 @@ Real, unchanged firmware runs in [esp32sim](https://github.com/Xorlev/esp32sim) 
 ## Proposal
 
 - **One twin, two chips.** The ESP32-S3 becomes a second `Chip` in `packages/twin`, beside the Uno. The wires, buttons, screens, motors, clashes, saved runs and "Find a fix" stay as they are, because they only speak to a chip through its pins. The part record says `twin_model: "esp32-s3"`.
-- **It runs in the same web worker,** as WebAssembly. The trial measured 1.0 MB compressed for esp32sim's own module. We build a smaller one from the pinned commit, with our USB model and a thin layer that tells the twin of each pin change and I2C byte. Its licence goes into the app's list. No program of its own, no port, and nothing new for the gate.
+- **It runs in the same web worker,** as WebAssembly. openform builds it from the pinned commit, with our USB model and a thin layer (`packages/twin/esp32-s3`) that tells the twin of each pin change and I2C byte. The app gets two files: the emulator (1.2 MB, 0.38 MB compressed) and the chip's own start-up code from Espressif (0.95 MB, 0.42 MB compressed). They are read only when a design has this chip. Their licences go into the app's list. No program of its own, no port, and nothing new for the gate.
 - **Keys.** They are buttons on pins, or a grid of them. A dial that turns without end (a rotary encoder) needs a new part model.
 - **Screens.** The SSD1306 model that the Uno uses serves both chips. An ST7789 colour screen needs SPI in the `Chip` interface and a part model.
-- **What a USB keyboard shows.** A block "Typed over USB, in the simulation" lists the keys that a computer would receive, such as "Command + C". Beside it always stands: "openform's own model of USB, not compared with a real board. A real computer may refuse the device." It never types into the user's computer.
+- **What a USB keyboard shows.** A block "Typed over USB, in the simulation" lists the keys that a computer would receive, such as "Cmd/Win + C". Beside it always stands: "openform's own model of USB, not compared with a real board. A real computer may refuse the device." It never types into the user's computer. The letters are those of a US keyboard. Nothing goes back, so the light of Caps Lock and text over the same cable are missing. A device with more than one keyboard interface is written for and not tried with firmware.
 - **Firmware** is one merged `.bin` file, as `esptool` makes it (bootloader, partition table and sketch), so the rule of one file for each firmware result stays. An Uno keeps its `.hex`.
-- **Slow sketches.** A loop without a `delay` ran at 0.2 to 0.5 of real time. The twin already says when it is slower than real time. It also says which one line helps.
+- **What we change in esp32sim** is in one small patch: it asks for a voltage at the moment of measuring, says at once when a pull-up changes, lets a device follow the I2C wires to any pins, has our USB model, and keeps the chip's revision in the right word of its fuses. That last one is a mistake in esp32sim: with it, the start-up code pulled `io0` and `io8` low.
+- **Slow sketches.** A sketch with a `delay` runs at about ten times real time here, and a loop without one at 0.35 to 0.4. The twin already says when it is slower than real time. It also says which one line helps.
 
 ## The compiler, without hosting anything
 
@@ -32,8 +33,8 @@ If S later lets openform host the trimmed set, the Windows download falls from 4
 
 ## Order, each with its own proof
 
-1. **The chip:** blink, serial and a button from real firmware in the worker, in the browser tests and in the real app. Speed measured on a Windows machine of GitHub.
-2. **The macropad:** keys, the SSD1306 screen, and the USB block. The test is S's own product: a macropad with keys and a screen, from an empty project to a run that shows what it types.
+1. **The chip** (built): button, light, knob, a grid of keys, servo and serial, from real firmware in the worker, in the browser tests.
+2. **The macropad** (built): keys, the SSD1306 screen on pins of the sketch's own choice, and the USB block. From a new project, one press runs it and shows "Hi!", "Cmd/Win + C", "Volume up" and "Shift + F13".
 3. **The parts:** rotary encoder and ST7789.
 4. **The compiler,** by the owner of 2.11.
 
