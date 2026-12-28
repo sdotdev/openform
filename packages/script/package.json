@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./app": "./src/app.ts",
-    "./pack": "./tools/pack.mjs"
+    "./pack": "./tools/pack.mjs",
+    "./python": "./tests/python.ts"
   },
   "scripts": {
     "pack": "node tools/pack.mjs",

@@ -22,14 +22,39 @@ vi.setConfig({ testTimeout: 60_000 });
 /** Stands in for Python, which needs a page. What it leaves was written by build123d. */
 const brep = readFileSync(new URL("../../../../packages/cad/tests/files/plate.brep", import.meta.url), "utf8");
 const asked: unknown[] = [];
-const checks = new Checks(() => thread(), {
-  run: async (script) => {
-    asked.push(script);
-    if (script.code === "bad") throw new ScriptProblem("refused", "The script of this part has an error in line 2.");
-    return { sizes: [], shapes: [{ brep, name: "Plate" }] };
+const checks = new Checks(
+  () => thread(),
+  {
+    run: async (script) => {
+      asked.push(script);
+      if (script.code === "bad") throw new ScriptProblem("refused", "The script of this part has an error in line 2.");
+      return { sizes: [], shapes: [{ brep, name: "Plate" }] };
+    },
+    end: () => {},
   },
-  end: () => {},
-});
+  {
+    // Joins two pins that no wire joins: those that both give power, or a new resistor and pin 13.
+    run: async ({ code, pieces }) => {
+      if (code === "bad") throw new ScriptProblem("refused", "The script of this circuit has an error in line 2.");
+      const uno = pieces.findIndex((p) => p.name === "Uno");
+      const pin = (label: string) => pieces[uno]?.pins.findIndex((p) => p.label === label) as number;
+      const pins = [1, 2].map((n) => ({ num: `${n}`, label: `${n}`, role: "passive" as const }));
+      const part = { name: "R", ref: "R9", named: true, value: "220", pins };
+      const short = code === "short";
+      const pinsOf: [number, number][] = short
+        ? [
+            [uno, pin("5V")],
+            [uno, pin("GND")],
+          ]
+        : [
+            [uno, pin("13")],
+            [pieces.length, 0],
+          ];
+      return { nets: [{ name: "", pins: pinsOf }], parts: short ? [] : [part], used: [uno], notes: [] };
+    },
+    end: () => {},
+  },
+);
 afterAll(() => checks.close());
 const context = (more: Partial<Context> = {}): Context => ({
   project: arm,
@@ -54,6 +79,9 @@ describe("a question", () => {
     [undefined, "has to be an object"],
     [[], "has to be an object"],
     [{ check: "delete" }, "There are: wiring, shape, fit."],
+    [{ check: "wiring", code: "" }, "Give the code"],
+    [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
+    [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
     [{ check: "shape" }, "Give the code"],
     [{ check: "shape", code: 5 }, "Give the code"],
     [{ check: "shape", code: "x", sizes: { a: "1" } }, "a number for each size"],
@@ -72,6 +100,26 @@ describe("a question", () => {
 
   test("keeps only what it knows", () => {
     expect(readQuestion({ check: "wiring", project: "other" })).toEqual({ check: "wiring" });
+  });
+});
+
+describe("a script for the wiring", () => {
+  test("says what it would add, and what is joined then", async () => {
+    const reply = await ask({ check: "wiring", code: "new" });
+    const said = good(reply);
+    expect(said.would_change).toMatchObject({
+      new_pieces: [{ name: "R9", part: "Resistor 220" }],
+      new_wires: ["Uno 13 to R9 1"],
+      wires_that_the_script_does_not_have: [],
+    });
+    expect(JSON.stringify(said.with_the_script.joined)).toContain("R9 1");
+    expect(reply.not_checked.at(-1)).toContain("Nothing was saved");
+  });
+
+  test("names the problems that it would bring", async () => {
+    const said = good(await ask({ check: "wiring", code: "short" }));
+    const now = good(await ask({ check: "wiring" }));
+    expect(said.with_the_script.problems.length).toBeGreaterThan(now.problems.length);
   });
 });
 

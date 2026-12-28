@@ -1,16 +1,11 @@
 // What a SKiDL script gives and what it is told, in the same Python and with the same files as in the app.
-import { readFileSync } from "node:fs";
-import { loadPyodide } from "pyodide";
 import { beforeAll, describe, expect, test } from "vitest";
 import { type GivenPiece, readCircuit } from "../src/circuit.ts";
+import { python } from "./python.ts";
 
-let run: (asked: string) => string;
+let run: Awaited<ReturnType<typeof python>>;
 beforeAll(async () => {
-  const python = await loadPyodide({ env: { HOME: "/home/pyodide", PYTHONHASHSEED: "0" } });
-  python.unpackArchive(new Uint8Array(readFileSync(new URL("../pack/circuits.zip", import.meta.url))), "zip");
-  const own = (name: string) => readFileSync(new URL(`../python/${name}.py`, import.meta.url), "utf8");
-  python.runPython(`${own("box")}\n${own("circuit")}\nclose()`);
-  run = python.globals.get("run") as typeof run;
+  run = await python("circuits");
 }, 300_000);
 
 const piece = (name: string, ...pins: [id: string, label: string][]): GivenPiece => ({
@@ -25,8 +20,7 @@ const PIECES = [
   piece("Twin", ["x", "1"]),
   { ...piece("Twin", ["x", "1"]), id: "twin-2" },
 ];
-const circuit = (code: string) =>
-  readCircuit(run(JSON.stringify({ code: `from skidl import *\n${code}`, given: PIECES })), PIECES);
+const circuit = (code: string) => readCircuit(run(`from skidl import *\n${code}`, PIECES), PIECES);
 /** Each net as the names of its pins. */
 const joined = (code: string) => {
   const { nets, parts } = circuit(code);
@@ -76,7 +70,7 @@ describe("the pieces of the project", () => {
     expect(why(`Part("project", "twin-2")[1] += Part("project", "Uno")[13]`)).toBe("It worked.");
     expect(why(`${START}x = r()`)).toContain('"Resistor" is one piece of the project and cannot be copied');
     // SKiDL itself would only write this down and leave the wire out.
-    expect(why(`${START}n = Net()\nn += uno["D99"]`)).toMatch(/in line 4\..*No pins found/);
+    expect(why(`${START}n = Net()\nn += uno["D99"]`)).toMatch(/in line 4\..*Uno has no pin D99. Its pins are: GND, 13, 5V, GND, A4/);
   });
 });
 

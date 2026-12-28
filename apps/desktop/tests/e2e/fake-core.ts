@@ -248,7 +248,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 message: "Another window has this project.",
                 next_step: "Close it there.",
               });
-            const [edit] = request.args.edits;
+            const edit = request.args.edits.find((e: { edit: string }) => e.edit !== "remove");
             for (const { edit: kind, target } of request.args.edits) {
               if (kind !== "remove") continue;
               const list = lists[target.record];
@@ -257,7 +257,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   (r) => r.id !== target.id,
                 ) as never;
             }
-            if (edit?.edit === "remove") return changed();
+            if (!edit) return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);

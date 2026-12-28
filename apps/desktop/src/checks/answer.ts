@@ -1,7 +1,9 @@
 // Answers an agent's question with openform's own checks, those that the tabs use. It writes nothing to the
 // project, and says with every answer what it did not look at.
+
 import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
-import type { ArtifactRef, Project } from "@openform/contracts";
+import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
+import { ScriptProblem } from "@openform/script";
 import { checkWires } from "@openform/twin";
 import { build, type Scripts, scripts } from "../cad/build";
 import { filesOf, type Point, readSource, refOf } from "../cad/files";
@@ -10,6 +12,7 @@ import { today } from "../cad/store";
 import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
+import { type Circuits, circuits, read as readScript, withIt } from "../wiring/script";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
 
 export interface Context {
@@ -67,10 +70,12 @@ function openPoints(list: string[]): string[] {
 export class Checks {
   readonly #client: CadClient;
   readonly #scripts: Scripts;
+  readonly #circuits: Circuits;
 
   /** It has a worker of its own, so that a question never stands in the way of what the user does. */
-  constructor(worker: () => CadWorker, own: Scripts = scripts) {
+  constructor(worker: () => CadWorker, own: Scripts = scripts, wires: Circuits = circuits) {
     this.#scripts = own;
+    this.#circuits = wires;
     this.#client = new CadClient(worker, { idle_s: 20 });
   }
 
@@ -88,17 +93,62 @@ export class Checks {
     try {
       switch (question.check) {
         case "wiring":
-          return wiring(context.project);
+          return question.code === undefined ? wiring(context.project) : await this.#circuit(question.code, context);
         case "shape":
           return await this.#shape(question, context.stop);
         case "fit":
           return await this.#fit(question.shapes ?? [], context);
       }
     } catch (error) {
-      const known = error instanceof CadProblem || error instanceof BadQuestion;
+      const known = error instanceof CadProblem || error instanceof ScriptProblem || error instanceof BadQuestion;
       const problem = known ? said(error) : `openform could not finish this check: ${said(error)}`;
       return { problem, not_checked: ["Nothing was checked, because the check did not end."] };
     }
+  }
+
+  /** The wiring as it would be with what a script adds, and what that is. */
+  async #circuit(code: string, { project, stop }: Context): Promise<Reply> {
+    const found = await readScript(code, project, today(), () => crypto.randomUUID(), stop, this.#circuits);
+    const [after, kept] = [true, false].map((takeAway) => withIt(project, found, takeAway)) as [Project, Project];
+    const nameOf = ({ instance_id, pin_id }: PinAt) => {
+      const piece = after.instances.find((i) => i.id === instance_id);
+      const pin = after.parts.find((p) => p.id === piece?.part_id)?.pins.find((p) => p.id === pin_id);
+      return `${piece?.name} ${pin?.label}`;
+    };
+    const names = (wires: Wire[]) => {
+      const all = within(
+        wires.map(({ from, to }) => `${nameOf(from)} to ${nameOf(to)}`),
+        MOST / 10,
+      );
+      return all.left ? [...all.kept, `${all.left} more were left out here.`] : all.kept;
+    };
+    const reply = wiring(after);
+    if ("problem" in reply) return reply;
+    return {
+      answer: {
+        would_change: {
+          new_pieces: within(
+            found.instances.map((i) => ({ name: i.name, part: found.parts.find((p) => p.id === i.part_id)?.name })),
+            MOST / 10,
+          ).kept,
+          new_wires: names(found.wires),
+          // The user decides about these.
+          wires_that_the_script_does_not_have: names(found.others),
+          ...(found.others.length && {
+            problems_if_those_stay: within(
+              checkWires(kept).problems.map((p) => p.text),
+              MOST / 10,
+            ).kept,
+          }),
+          notes: found.notes,
+        },
+        with_the_script: reply.answer,
+      },
+      not_checked: [
+        ...reply.not_checked,
+        "Nothing was saved. The script was only tried, and the user decides in the Wiring tab whether to use it.",
+      ],
+    };
   }
 
   /** Builds parts from code that share one limit of time. Gives back how much of it is left, too. */
