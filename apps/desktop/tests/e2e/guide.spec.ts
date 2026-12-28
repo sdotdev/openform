@@ -172,6 +172,50 @@ test("questions one at a time, then a first design that one press adds and one t
   expect(problems).toEqual([]);
 });
 
+test("taking a plan out asks again about what is changed after the question", async ({ page }) => {
+  const problems = await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
+  await events(page, [turn("t1", "Keys"), ...reply("t1", DESIGN_EXAMPLE)]);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await chat.getByRole("button", { name: "Add to my project" }).click();
+  const out = chat.getByRole("button", { name: "Take it all out again" });
+  await expect(out).toBeEnabled({ timeout: 30_000 });
+  await tab(page, "Wiring");
+  const joined = page.getByRole("region", { name: "What is joined" });
+  const colour = async (wire: RegExp, to: string) => {
+    const row = page.getByRole("listitem", { name: wire });
+    await joined.getByRole("button", { name: wire }).click();
+    await row.getByLabel("Colour").selectOption(to);
+    await expect(row.getByLabel("Colour")).toHaveValue(to.toLowerCase());
+  };
+  await colour(/Key switch 1/, "White");
+  const changes = (await sent(page, "change_project")).length;
+  await out.click();
+  const asks = chat.getByRole("alert");
+  await expect(asks.getByRole("listitem")).toHaveCount(1);
+  await expect(asks).toContainText("Key switch 1");
+  await expect(out).toBeDisabled();
+  await asks.getByRole("button", { name: "Keep it" }).click();
+  await expect(asks).toHaveCount(0);
+  expect((await sent(page, "change_project")).length).toBe(changes);
+
+  // A yes is for what was on screen.
+  await out.click();
+  await expect(asks.getByRole("listitem")).toHaveCount(1);
+  await colour(/Key switch 2/, "Black");
+  await asks.getByRole("button", { name: "Take it out anyway" }).click();
+  await expect(asks.getByRole("listitem")).toHaveCount(2);
+  await expect(asks).toContainText("Key switch 2");
+  expect((await sent(page, "change_project")).length).toBe(changes + 1);
+  await accessible(page);
+  await asks.getByRole("button", { name: "Take it out anyway" }).click();
+  await expect(asks).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
+  expect((await sent(page, "change_project")).length).toBeGreaterThan(changes + 1);
+  expect(problems).toEqual([]);
+});
+
 test("wiring as a script: what would change is shown, added by one press, and taken back", async ({ page }) => {
   const problems = await open(page, { example: true });
   await start(page);
