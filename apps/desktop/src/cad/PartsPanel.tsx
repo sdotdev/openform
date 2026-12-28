@@ -1,12 +1,13 @@
 import type { Part, Project } from "@openform/contracts";
 import { massFigure } from "@openform/materials";
 import { Button, Status } from "@openform/ui";
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Running } from "../buying/Running";
 import { useProject } from "../context";
 import { AskAbout, SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
 import { figureText, whereFrom } from "../materials/words";
+import { preloadable } from "../preloadable";
 import { massText } from "../words";
 import { Ask } from "./Ask";
 import { useCad, useCadState } from "./context";
@@ -17,9 +18,9 @@ import type { Cad, CadState, Shape, Work } from "./store";
 import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
 
 // The library of materials is large, so it loads once there is a part to choose one for.
-const MadeOf = lazy(async () => ({ default: (await import("./MadeOf")).MadeOf }));
+const MadeOf = preloadable(async () => (await import("./MadeOf")).MadeOf);
 
-const KnownParts = lazy(async () => ({ default: (await import("./KnownParts")).KnownParts }));
+const KnownParts = preloadable(async () => (await import("./KnownParts")).KnownParts);
 
 const ACCEPT = ".step,.stp,.stl";
 
@@ -258,9 +259,12 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
       <Weight project={project} part={part} choose="Choose what it is made of below." />
       {oldWeight && <OldWeight />}
       {made && !readOnly && (
-        <Suspense fallback={<p className="text-muted-foreground">Loading the materials…</p>}>
-          <MadeOf part={part} project={project} choose={(material) => cad.madeOf(part.id, material)} />
-        </Suspense>
+        <MadeOf
+          part={part}
+          project={project}
+          choose={(material) => cad.madeOf(part.id, material)}
+          fallback={<p className="text-muted-foreground">Loading the materials…</p>}
+        />
       )}
       {source && (
         <p className="break-all text-muted-foreground">
@@ -357,9 +361,11 @@ export function Parts() {
         </div>
       )}
       {!readOnly && cad && choosing && (
-        <Suspense fallback={<p className="text-muted-foreground">Loading the known parts…</p>}>
-          <KnownParts busy={state?.work !== undefined} add={(...of) => cad.known(...of)} />
-        </Suspense>
+        <KnownParts
+          busy={state?.work !== undefined}
+          add={(...of) => cad.known(...of)}
+          fallback={<p className="text-muted-foreground">Loading the known parts…</p>}
+        />
       )}
       <SinceAsked record="part" gone />
       {project.parts.length === 0 ? (

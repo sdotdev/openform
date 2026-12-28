@@ -331,6 +331,12 @@ test("what an answer added is listed under it, and one press undoes it", async (
   const chat = page.getByRole("region", { name: "Chat" });
   const summary = chat.getByText(/^Changed in your project: \d+ added/);
   await summary.press("Enter");
+  // The 3D view points out the pieces until the user has seen them.
+  await page.getByRole("tab", { name: "3D model" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /pieces? new/ })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fresh.png` });
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByText(/pieces? new/)).toHaveCount(0);
   await expect(chat).toContainText("Added part Key switch");
   await expect(chat).not.toContainText("Another answer was being given");
   await accessible(page);

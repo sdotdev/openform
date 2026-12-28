@@ -22,6 +22,9 @@ const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
 const SHELL =
   /^(?:"[^"]*(?:powershell|pwsh|bash|zsh|cmd|sh)(?:\.exe)?"|\S*(?:powershell|pwsh|bash|zsh|cmd|sh)(?:\.exe)?)(?:\s+-NoProfile)?\s+(?:-lc|-c|-Command|\/c)\s+(['"]?)([\s\S]+?)\1$/i;
 
+/** Which of openform's own tools a step used, if it was one. */
+export const openformTool = (label: string): string | undefined => NAMED.exec(label.trim())?.[1];
+
 /** A step's name in one line, and whether it is one of openform's own tools. */
 export function stepName(label: string): { name: string; own: boolean } {
   const tool = NAMED.exec(label.trim())?.[1];
