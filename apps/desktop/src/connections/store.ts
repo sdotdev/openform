@@ -14,6 +14,7 @@ import {
 } from "@openform/contracts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { OnBatch } from "../crew";
+import { link as engines } from "../engines/manager";
 import type { Ask } from "../session";
 import type { Approval } from "../sessions/store";
 
@@ -91,6 +92,8 @@ export class ConnectionsStore {
   /** Sends one command of the user's, reads again, and gives why it failed. */
   async act(command: Command): Promise<CommandError | undefined> {
     const reply = await this.#send(command);
+    // What it failed for may be an engine that openform can now ask about.
+    if (reply.result === "failed") engines.look();
     await this.read();
     return reply.result === "failed" ? reply.error : undefined;
   }

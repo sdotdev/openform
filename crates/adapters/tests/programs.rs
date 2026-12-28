@@ -1176,6 +1176,12 @@ fn a_usage_limit_does_not_hold_the_user() {
     }
 }
 
+fn older() -> Place {
+    let mut place = Place::new(Provider::Codex);
+    place.codex = OLDER_CODEX;
+    place
+}
+
 #[test]
 #[ignore = "needs the real programs"]
 fn a_session_goes_on_after_a_restart() {
@@ -1197,6 +1203,72 @@ fn a_session_goes_on_after_a_restart() {
         let bodies = place.desk.bodies();
         let resumed = |b: &Body| matches!(b, Body::SessionReady(r) if r.resumed);
         assert!(bodies.iter().any(resumed));
+    }
+}
+
+/// The user starts a session, closes the project before asking for anything, and comes
+/// back. Not every program keeps a session that nobody has used.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_session_that_nobody_used_can_be_gone_on_with() {
+    for place in Provider::ALL.map(Place::new).into_iter().chain([older()]) {
+        println!("{} {}", place.name(), place.codex);
+        let agent = place.open(None);
+        let session = agent.session().to_owned();
+        agent.close();
+        let agent = place.open(Some(session));
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Here I am." }])))
+            .unwrap();
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+        // From then on it is kept.
+        let session = agent.session().to_owned();
+        agent.close();
+        let agent = place.open(Some(session));
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Yes." }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert!(place.model_was_told("Here I am."));
+        let bodies = place.desk.bodies();
+        let last = bodies.iter().rev().find_map(|b| match b {
+            Body::SessionReady(ready) => Some(ready.resumed),
+            _ => None,
+        });
+        assert_eq!(last, Some(true));
+    }
+}
+
+/// The app closes in the middle of the first turn, before or after the model was asked.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_session_cut_off_in_its_first_turn_can_be_gone_on_with() {
+    for at_once in [true, false] {
+        for place in Provider::ALL.map(Place::new).into_iter().chain([older()]) {
+            println!("{} {} {at_once}", place.name(), place.codex);
+            let agent = place.open(None);
+            let session = agent.session().to_owned();
+            let step = json!({ "run": "echo yes > ran.txt" });
+            if at_once {
+                agent.prompt(&model::steps(&json!([step]))).unwrap();
+            } else {
+                asked(&place, &agent, &step);
+            }
+            agent.close();
+            let agent = place.open(Some(session));
+            let turn = agent
+                .prompt(&model::steps(&json!([{ "say": "Here I am." }])))
+                .unwrap();
+            let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+            assert!(!place.desk.has("ran.txt"));
+            let kept = place.desk.bodies().into_iter().rev().find_map(|b| match b {
+                Body::SessionReady(ready) => Some(ready.resumed),
+                _ => None,
+            });
+            println!("resumed: {kept:?}");
+        }
     }
 }
 

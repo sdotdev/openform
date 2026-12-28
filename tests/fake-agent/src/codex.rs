@@ -53,7 +53,12 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             let (session_id, mut session) = if resumed {
                 let asked = params["threadId"].as_str().unwrap_or_default();
                 let Some(session) = host.load(asked) else {
-                    return error_reply(host, id, -32600, "no rollout found for thread id");
+                    return error_reply(
+                        host,
+                        id,
+                        -32600,
+                        &format!("no rollout found for thread id {asked}"),
+                    );
                 };
                 (asked.to_string(), session)
             } else {
@@ -66,7 +71,8 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
             let policy = params["approvalPolicy"].as_str();
             session.asks = matches!(policy, Some("untrusted" | "on-request"));
             let cwd = session.cwd.clone();
-            host.save(&session_id, session);
+            // Like Codex, it keeps nothing before the first turn.
+            lock(&host.sessions).insert(session_id.clone(), session);
             let model = params["model"].as_str().unwrap_or("fake-model");
             reply(json!({
                 "thread": thread(&session_id, &cwd), "model": model, "modelProvider": "openai",

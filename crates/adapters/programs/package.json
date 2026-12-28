@@ -6,6 +6,7 @@
     "@agentclientprotocol/claude-agent-acp": "0.120.1",
     "@openai/codex": "0.180.0",
     "@vscode/ripgrep": "1.18.0",
+    "codex-0.167": "npm:@openai/codex@0.167.0",
     "opencode-ai": "1.19.6"
   },
   "optionalDependencies": {
