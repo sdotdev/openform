@@ -3,7 +3,7 @@
 import type { Simulation } from "@openform/contracts";
 import { firstRun, type Missing, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useProject } from "../context";
 import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
@@ -44,12 +44,27 @@ const Wrong = ({ text }: { text: string | undefined }) =>
     </p>
   ) : null;
 
-export function FirstRun({ twin }: { twin: TwinStore }) {
+export function FirstRun({ twin, children }: { twin: TwinStore; children: ReactNode }) {
   const { opened } = useProject();
   const { write, writing, problem, now, writable } = useWrite(twin);
   const plan = useMemo(() => firstRun(opened.project), [opened.project]);
   // With no parts there is nothing to list or to ask for: the product is still to be said.
-  if (!plan.ready) return <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />;
+  // The firmware stands open only while the run waits for something. It stays one
+  // element, so that a build and what came of it are not lost when that changes.
+  const [wasMissing] = useState(!plan.ready);
+  const rest = (
+    <details open={wasMissing || undefined} className="mt-3">
+      <summary className="cursor-pointer font-medium">Build the firmware</summary>
+      <div className="pt-2">{children}</div>
+    </details>
+  );
+  if (!plan.ready)
+    return (
+      <>
+        <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />
+        {rest}
+      </>
+    );
   const set = () => {
     const at = firstRun(now());
     return at.ready ? at.simulation : undefined;
@@ -78,6 +93,7 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
           : "This project is open for reading only, so no run can be added to it."}
       </p>
       <Wrong text={problem} />
+      {rest}
     </section>
   );
 }

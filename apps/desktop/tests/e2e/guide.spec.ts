@@ -63,6 +63,9 @@ async function events(page: Page, list: [string, object, object?][], previews: o
 }
 
 async function accessible(page: Page) {
+  // A tip that is fading has no contrast left, so the pointer leaves and the tip is let go first.
+  await page.mouse.move(0, 0);
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();

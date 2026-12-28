@@ -35,7 +35,7 @@ export function Split({ chat, children }: { chat: ReactNode; children: ReactNode
   const talk = (
     <div
       key="chat"
-      className="h-2/5 shrink-0 border-t sm:h-auto sm:w-(--chat) sm:min-w-64 sm:border-t-0"
+      className="side h-2/5 shrink-0 border-t border-edge bg-background text-foreground sm:h-auto sm:w-(--chat) sm:min-w-64 sm:border-t-0"
       style={{ "--chat": `${share}%` } as CSSProperties}
     >
       {chat}
@@ -52,7 +52,7 @@ export function Split({ chat, children }: { chat: ReactNode; children: ReactNode
       aria-valuemax={MOST}
       aria-valuenow={Math.round(share)}
       tabIndex={0}
-      className="hidden w-1 shrink-0 cursor-col-resize sm:block touch-none border-l hover:bg-ring focus-visible:bg-ring"
+      className="hidden w-1 shrink-0 cursor-col-resize sm:block touch-none border-l border-edge hover:bg-ring focus-visible:bg-ring"
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();
