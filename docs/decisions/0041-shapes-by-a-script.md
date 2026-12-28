@@ -45,7 +45,14 @@ So the language does not decide whether such a part is right. build123d was chos
 | Memory while it works | 0.9 GB for the whole page, with the CAD engine |
 | Memory 15 seconds after the last script | None for the box |
 
-Measured in Chromium on Linux. In the app's own web view there (WebKitGTK, a test build) the first part takes 12 seconds and another size 1.5. The page goes from 0.2 to 1.4 GB, and to 0.5 GB when the box is gone and the CAD engine still waits.
+Measured in Chromium on Linux. In the real app, with a test build:
+
+| | First part | Another size | Page before | While it works | When the box is gone |
+| --- | --- | --- | --- | --- | --- |
+| Windows (WebView2) | 10.0 s | 1.4 s | 121 MB | 1125 MB | 445 MB |
+| Linux (WebKitGTK) | 11.5 s | 1.4 s | 196 MB | 1398 MB | 470 MB |
+
+What is left at the end is the CAD engine, which goes after its own pause.
 
 ## Licences
 
@@ -53,6 +60,7 @@ build123d and most of what is with it are Apache-2.0, Pyodide is MPL-2.0, Python
 
 ## Limits
 
+- **WebKit cannot end a worker while WebAssembly runs.** An endless script went on in the background after Stop, with 1.3 GB. So the loops of a script now ask for the time at every 256th turn, which steps out of WebAssembly, and there WebKit ends it. One single step that takes very long, such as a huge cut, still goes on until it is done.
 - **Code that gets round the closed names can take memory through the browser,** and a page cannot limit that. Nothing gets out, but in WebKitGTK the frame shares the app's process, so the window can end. What is saved stays. A process of its own for the box would end this, and is the next step if it ever matters.
 - **Some of build123d is left out** to keep it small: lettering, files, 3MF, SVG and DXF. Three small functions of ours stand in for the parts of scipy that common scripts need. scipy itself is 14 MB.
 - **One box for the whole app,** which goes when the project is closed. An agent's question and the user's change wait for each other, and a script can change the Python that the next one gets until the box goes. What it leaves is measured every time, so this can spoil a part and not the project.

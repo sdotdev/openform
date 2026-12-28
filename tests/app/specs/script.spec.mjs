@@ -104,9 +104,17 @@ describe("a part from a build123d script", () => {
     await shows("12 × 13 × 14 mm");
   });
 
-  it("holds nothing some seconds after the last one", async () => {
+  it("goes some seconds after the last one", async function () {
+    this.timeout(90_000);
     await browser.waitUntil(() => browser.execute(() => !document.querySelector("iframe")), { timeout: 30_000 });
-    await browser.pause(3000);
-    console.log(`Script: web view ${memory()} MB when the box is gone.`);
+    const held = [];
+    // The web view decides when it gives memory back.
+    for (const seconds of [3, 10, 20]) {
+      await browser.pause(seconds * 1000);
+      held.push(memory());
+    }
+    console.log(`Script: web view ${held.join(", ")} MB, 3, 13 and 33 seconds after the box is gone.`);
+    // A stopped script that went on in the background would hold over 1300 MB, as it once did in WebKit.
+    expect(held.at(-1)).toBeLessThan(1000);
   });
 });

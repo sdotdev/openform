@@ -5,6 +5,7 @@ import io
 import json
 import re
 import sys
+import time
 import tokenize
 import types
 from importlib.machinery import ModuleSpec
@@ -225,6 +226,30 @@ def _line(error):
     return None
 
 
+_turns = 0
+
+
+def _breathe(*_):
+    """WebKit cannot end a worker while WebAssembly runs. Asking for the time steps out of it, and there it can."""
+    global _turns
+    _turns += 1
+    if _turns % 256 == 0:
+        time.monotonic()
+
+
+sys.monitoring.use_tool_id(4, "openform")
+sys.monitoring.register_callback(4, sys.monitoring.events.JUMP, _breathe)
+
+
+def _watch(code):
+    """Every turn of a loop in the script, and in what it defines, is a chance to stop it."""
+    sys.monitoring.set_local_events(4, code, sys.monitoring.events.JUMP)
+    for inner in code.co_consts:
+        if isinstance(inner, types.CodeType):
+            _watch(inner)
+    return code
+
+
 def _answer(sizes, bodies):
     """A line of JSON, and behind it the bodies as they are. So the page never has to take a large text apart."""
     texts = [body.pop("brep").encode("ascii", "replace").decode() for body in bodies]
@@ -245,7 +270,7 @@ def run(asked):
         tree = ast.parse(asked["code"], "part.py")
         sizes = _sizes(asked["code"], tree, asked["sizes"])
         names = {"__name__": "__main__", "__file__": "part.py"}
-        exec(compile(tree, "part.py", "exec", dont_inherit=True), names)
+        exec(_watch(compile(tree, "part.py", "exec", dont_inherit=True)), names)
         if "part" not in names:
             raise ScriptError("The script has to leave its finished solid in a variable called `part`.")
         return _answer(sizes, _bodies(names["part"]))

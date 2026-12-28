@@ -8,7 +8,8 @@ export interface BoxFiles {
   site: ArrayBuffer;
 }
 
-export type ToBox = { files: BoxFiles } | { id: number; code: string; sizes: Record<string, number> };
+/** `end` is for the frame, which ends the worker at once. A web view may take its time with a frame that is gone. */
+export type ToBox = { files: BoxFiles } | { end: true } | { id: number; code: string; sizes: Record<string, number> };
 
 /** The box holds an agent's code, so nothing that comes out of it is believed. */
 export type FromBox =

@@ -169,7 +169,20 @@ export class ScriptBox {
       });
       port.onmessage = ({ data }: MessageEvent<FromBox>) => this.#hear(data);
     })();
-    return { frame, ready, send: (message) => port.postMessage(message), close: () => port.close() };
+    return {
+      frame,
+      ready,
+      send: (message) => port.postMessage(message),
+      close: () => {
+        port.onmessage = null;
+        port.postMessage({ end: true } satisfies ToBox);
+        // The frame needs a moment to hear it.
+        setTimeout(() => {
+          port.close();
+          frame.remove();
+        }, 100);
+      },
+    };
   }
 
   #hear(data: FromBox) {
@@ -185,7 +198,6 @@ export class ScriptBox {
 
   #end(problem = new ScriptProblem("stopped", STOPPED)) {
     clearTimeout(this.#timer);
-    this.#open?.frame.remove();
     this.#open?.close();
     this.#open = undefined;
     const turn = this.#turn;

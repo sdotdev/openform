@@ -121,7 +121,7 @@ scope.onmessage = async ({ data }) => {
       // A script reaches this place through Pyodide. It gets no way to send but its answer.
       for (let at: object | null = self; at; at = Object.getPrototypeOf(at)) delete (at as typeof scope).postMessage;
       post({ say: "ready" });
-    } else if (run) {
+    } else if (run && "id" in data) {
       const { id, code, sizes } = data;
       post({ say: "done", id, answer: run(JSON.stringify({ code, sizes })) });
     }

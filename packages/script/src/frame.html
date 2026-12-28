@@ -8,7 +8,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OH/DBImB9arpjHmqOdt2QM/pkNHMipB+5j22Q5PG3Is=' 'wasm-unsafe-eval'; worker-src blob:">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8V3GT9YZlrAVgHcDEbtKA2f1ZPWKDgt55sK9mG7m8M4=' 'wasm-unsafe-eval'; worker-src blob:">
     <title>Runs a script</title>
     <script>
 // The script behind the worker can say anything, so only what was asked for goes on to the app, once and not too long.
@@ -28,6 +28,7 @@ addEventListener(
     };
     worker.onerror = (event) => ended(event.message);
     port.onmessage = ({ data }) => {
+      if (data.end) return worker.terminate();
       asked = data.id;
       worker.postMessage(data, data.files ? Object.values(data.files) : []);
     };

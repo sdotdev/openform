@@ -39,7 +39,7 @@ fn store_of(data: &std::path::Path) -> [u8; 16] {
 
 /// The policy of the sealed frame that runs scripts for parts (decision 0041). It is stricter than the app's,
 /// and only this one file gets it. The frame has the same one in itself.
-const SCRIPT_FRAME: &str = "sandbox allow-scripts; default-src 'none'; script-src 'sha256-OH/DBImB9arpjHmqOdt2QM/pkNHMipB+5j22Q5PG3Is=' 'wasm-unsafe-eval'; worker-src blob:";
+const SCRIPT_FRAME: &str = "sandbox allow-scripts; default-src 'none'; script-src 'sha256-8V3GT9YZlrAVgHcDEbtKA2f1ZPWKDgt55sK9mG7m8M4=' 'wasm-unsafe-eval'; worker-src blob:";
 
 /// Whether this is `packages/script/src/frame.html`, by the name that the build gives it.
 fn is_script_frame(path: &str) -> bool {
