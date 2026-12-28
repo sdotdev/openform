@@ -8,20 +8,29 @@
 use std::path::Path;
 
 use openform_contracts::buying::{BuyingList, Tally};
-use openform_contracts::project::{Notice, Project};
+use openform_contracts::project::{Notice, PROJECT_SCHEMA_VERSION, Project};
 
 use crate::error::{At as _, ProjectError};
-use crate::{buying, folder};
+use crate::{buying, folder, upgrade};
 
 pub struct Seen {
     pub project: Project,
     /// Files that openform passes over, and why.
     pub left_out: Vec<(String, String)>,
+    /// The project's format, when a newer openform made it. This one cannot
+    /// change such a project.
+    pub newer: Option<u32>,
 }
 
 pub fn project(root: &Path) -> Result<Seen, ProjectError> {
     let root = std::path::absolute(root).at(root)?;
-    let (files, mut notices) = folder::read_all(&root)?;
+    let (mut files, mut notices) = folder::read_all(&root)?;
+    // As the app opens it: an older format is brought up to date, here only in
+    // memory, one that nobody knows fails, and a newer one is only shown.
+    let found = folder::version(&files)?;
+    if found < PROJECT_SCHEMA_VERSION {
+        upgrade::run(&mut files, found)?;
+    }
     let project = folder::decode_loosely(&files, &mut notices)?;
     let left_out = notices
         .into_iter()
@@ -30,7 +39,12 @@ pub fn project(root: &Path) -> Result<Seen, ProjectError> {
             _ => None,
         })
         .collect();
-    Ok(Seen { project, left_out })
+    let newer = (found > PROJECT_SCHEMA_VERSION).then_some(found);
+    Ok(Seen {
+        project,
+        left_out,
+        newer,
+    })
 }
 
 /// The shopping list, when there is one, and what it comes to today.

@@ -173,3 +173,17 @@ fn the_adapters_use_the_same_names() {
         openform_tools::TOOLS.map(|(name, _)| name)
     );
 }
+
+/// What the app would not open, or only for reading, is not called fine.
+#[test]
+fn a_format_that_the_app_does_not_edit_is_a_problem() {
+    let folder = project();
+    let manifest = fs::read_to_string(folder.path().join("openform.json")).unwrap();
+    let version =
+        |n: u32| manifest.replace("\"schema_version\":2", &format!("\"schema_version\":{n}"));
+    write(folder.path(), "openform.json", &version(99));
+    let report = answered(folder.path(), "check");
+    assert_eq!(report["problems"][0]["file"], "openform.json", "{report}");
+    write(folder.path(), "openform.json", &version(0));
+    assert!(call(folder.path(), "check", json!({})).1);
+}

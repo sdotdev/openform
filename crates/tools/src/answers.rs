@@ -148,6 +148,12 @@ pub(crate) fn call(root: &Path, name: &str, arguments: &Value) -> Result<String,
         }),
         "check" => {
             let mut problems = left_out.clone();
+            if let Some(found) = seen.newer {
+                problems.push(json!({
+                    "file": "openform.json",
+                    "why": format!("schema_version {found} is newer than this openform knows, so it opens the project for reading only."),
+                }));
+            }
             if let Err(why) = project.check() {
                 problems.push(json!({ "why": why.to_string() }));
             }
