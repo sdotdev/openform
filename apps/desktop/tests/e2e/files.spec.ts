@@ -23,10 +23,19 @@ test("the folder is listed, a file is read, and what is held back says why", asy
   await files.getByRole("button", { name: "firmware" }).press("Enter");
   await files.getByRole("button", { name: "arm.ino" }).press("Enter");
   await expect(open).toContainText("#include <Servo.h>");
+  // The code is coloured by kind of word, from openform's own colours.
+  await expect(open.locator('pre [style*="--shiki-token-keyword"]').first()).toBeVisible();
   await files.getByRole("button", { name: "arm.hex" }).click();
   await expect(open).toContainText("This file is not text");
 
   await expect(files.getByRole("button", { name: /^\.git/ })).toHaveAttribute("aria-disabled", "true");
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  await files.getByRole("button", { name: "arm.ino" }).click();
+  await expect(open.locator('pre [style*="--shiki-token-keyword"]').first()).toBeVisible();
+  for (const scheme of ["dark", "light"] as const) {
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), scheme === "dark");
+    // Colours move to the other theme over a moment.
+    await page.waitForTimeout(400);
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  }
 });

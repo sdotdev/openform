@@ -3,9 +3,12 @@
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { ChevronRightIcon, CopyIcon, FileIcon, FileTextIcon, FolderIcon, LockIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useProject } from "../context";
 import { visible } from "../sessions/visible";
+import { languageOf } from "./language";
+
+const Coloured = lazy(() => import("./Coloured"));
 
 const WHY: Record<Withheld, string> = {
   private: "Kept by Git or openform",
@@ -240,7 +243,7 @@ function Open({ file, path }: { file: Read<ProjectFile> | undefined; path: Proje
           ) : file.text === "" ? (
             said("This file is empty.")
           ) : (
-            <Text text={file.text} />
+            <Text text={file.text} path={path} />
           )}
           {file && !wrong(file) && file.cut && (
             <p className="px-4 py-2 text-xs text-status-warn">
@@ -254,10 +257,12 @@ function Open({ file, path }: { file: Read<ProjectFile> | undefined; path: Proje
 }
 
 /** The file's text with the number of each line. */
-function Text({ text }: { text: string }) {
+function Text({ text, path }: { text: string; path: string }) {
   const shown = visible(text.replace(/\r\n/g, "\n"));
   const lines = shown.endsWith("\n") ? shown.slice(0, -1) : shown;
   const count = lines.split("\n").length;
+  const language = languageOf(path, lines);
+  const plain = <pre className="min-w-0">{lines}</pre>;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
     <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5" tabIndex={0}>
@@ -265,7 +270,13 @@ function Text({ text }: { text: string }) {
         <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
           {Array.from({ length: count }, (_, i) => i + 1).join("\n")}
         </pre>
-        <pre className="min-w-0">{lines}</pre>
+        {language ? (
+          <Suspense fallback={plain}>
+            <Coloured code={lines} language={language} />
+          </Suspense>
+        ) : (
+          plain
+        )}
       </div>
     </div>
   );
