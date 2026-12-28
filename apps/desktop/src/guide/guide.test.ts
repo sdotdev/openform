@@ -298,6 +298,21 @@ describe("what holds what", () => {
     );
   const hinge = { along: "y", at: [10, 20, 30], lowest: 0, highest: 110 };
 
+  test("a part without a shape or pins is a piece when it holds or is held", () => {
+    const design = lid({ how: "fixed" }).block as Design;
+    const bare = (id: string) => ({
+      ...design,
+      parts: design.parts.map(({ shape, ...p }) => (p.id === id || !shape ? p : { ...p, shape })),
+    });
+    for (const id of ["box", "lid"]) {
+      const { joints, instances } = of([0, 0, 1], bare(id));
+      const named = (name: string) => instances.find((i) => i.name === name)?.id;
+      expect(joints).toMatchObject([{ parent: named("box"), child: named("lid"), moves: { motion: "fixed" } }]);
+    }
+    // One that is only on the list stays there.
+    expect(of([0, 0, 1], { ...bare("lid"), joints: [] }).instances.map((i) => i.name)).toEqual(["box"]);
+  });
+
   test("a hinge turns the same way whichever way is up in the project", () => {
     const moves = (up: [number, number, number]) => of(up, lid(hinge).block as Design).joints[0]?.moves;
     expect(moves([0, 0, 1])).toMatchObject({ axis: [0, 1, 0], about_mm: [10, 20, 30] });

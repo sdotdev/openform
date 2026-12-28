@@ -142,6 +142,11 @@ describe("the library", () => {
     expect(entryOf({ ...servo, pins: servo.pins.slice(1) })).toBeUndefined();
   });
 
+  // The app sees by the code whether a part was changed. Sizes that can be changed beside the code would need a look too.
+  it("has no sizes to change beside the code of a shape", () => {
+    for (const { shape } of LIBRARY) expect(shape).not.toMatch(/\bsizes\b\s*=/);
+  });
+
   it("joins only what is one inside the part", () => {
     expect(entry("push-button").figures.joined_pins).toEqual([
       ["a1", "a2"],

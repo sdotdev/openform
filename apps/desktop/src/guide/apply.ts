@@ -52,6 +52,9 @@ export function planned(design: Design, by: string, project: Project, newId: () 
     }) as const;
   /** By the part's id in the design, one for each piece. */
   const pieces = new Map<string, string[]>();
+  const joined = new Set(
+    design.joints.flatMap(({ piece, on }) => (on === "outside" ? [piece.part] : [piece.part, on.part])),
+  );
   for (const part of design.parts) {
     const id = newId();
     const name = free(partNames, part.name);
@@ -80,8 +83,8 @@ export function planned(design: Design, by: string, project: Project, newId: () 
     if (entry) shapes.push({ partId: id, name, code: entry.shape });
     else if (part.shape)
       shapes.push({ partId: id, name, code: `// First sketch by ${by}. Not checked.\n${part.shape}\n` });
-    // A piece is what a wire or a shape on screen needs. A part that is only on the list needs none.
-    if (!entry && !part.shape && !pins.length) continue;
+    // A piece is what a wire, a joint or a shape on screen needs. A part that is only on the list needs none.
+    if (!entry && !part.shape && !pins.length && !joined.has(part.id)) continue;
     const all: string[] = [];
     for (let n = 0; n < part.count; n++) {
       const piece = newId();
