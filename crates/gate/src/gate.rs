@@ -13,6 +13,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::EVENT_LIMIT_BYTES;
 use openform_processes::{Launcher, Program, Running, StartError};
 
+use crate::copies::{Copies, Wide};
 use crate::folder::Folder;
 use crate::wanted::{Behind, Wanted, What, address, exact, sha256};
 
@@ -116,14 +117,24 @@ struct State {
 
 struct OfRun {
     allowed: Vec<Allowed>,
+    copies: Copies,
     live: Live,
     ended: bool,
+}
+
+impl OfRun {
+    fn covers(&self, what: &What) -> bool {
+        self.allowed
+            .iter()
+            .any(|yes| yes.covers(what, &self.copies))
+    }
 }
 
 impl State {
     fn of(&mut self, run: &Run) -> &mut OfRun {
         self.runs.entry(run.clone()).or_insert_with(|| OfRun {
             allowed: vec![],
+            copies: Copies::default(),
             live: Live::now(),
             ended: false,
         })
@@ -140,6 +151,11 @@ impl State {
         };
         live.ok_or(Refused::Withdrawn)
     }
+}
+
+fn run_of(context: &Context) -> Option<Run> {
+    let run = context.run_id.clone()?;
+    Some((context.project_id.clone(), run))
 }
 
 /// Two projects can use the same run id, as after a copy.
@@ -159,7 +175,10 @@ struct Allowed {
     /// have changed, the question is a new one.
     terms: Vec<String>,
     behind: Vec<Behind>,
+    /// Then this counts and not the limits: it is for all agents of the run.
+    wide: Option<Wide>,
     contents: Option<String>,
+    agent: Option<String>,
 }
 
 impl Gate {
@@ -178,6 +197,18 @@ impl Gate {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Fails when the run ended, or openform closed, or there is no run.
+    pub(crate) fn in_run<T>(
+        &self,
+        context: &Context,
+        act: impl FnOnce(&mut Copies) -> T,
+    ) -> Result<T, Refused> {
+        let run = run_of(context).ok_or(Refused::Withdrawn)?;
+        let mut state = self.state();
+        state.live(Some(&run))?;
+        Ok(act(&mut state.of(&run).copies))
     }
 
     fn save(&self, context: &Context, events: Vec<Body>) -> Result<(), Refused> {
@@ -217,10 +248,7 @@ impl Gate {
         context: &Context,
         wanted: Wanted,
     ) -> Result<Permit, Refused> {
-        let run = context
-            .run_id
-            .clone()
-            .map(|run| (context.project_id.clone(), run));
+        let run = run_of(context);
         let asking = wanted.asking.clone();
         if asking.is_over() {
             return Err(Refused::Withdrawn);
@@ -237,18 +265,24 @@ impl Gate {
             choices: vec![Decision::AllowOnce],
             for_run: None,
         };
-        let (what, allows) = match (ready.what, ready.allows) {
+        let (mut what, allows) = match (ready.what, ready.allows) {
             (Ok(what), Some(allows)) => (what, allows),
             (what, _) => {
                 let why = what.err().unwrap_or_default();
                 return Err(self.refuse(context, request, why));
             }
         };
+        // A copy of another run is none here, and what cannot be shown is not offered.
+        let is_copy = |wide: &Wide| self.in_run(context, |copies| copies.has(&wide.copy));
+        let wide = ready
+            .wide
+            .filter(|_| what.wide.as_ref().map(is_copy) == Some(Ok(true)));
+        what.wide = what.wide.filter(|_| wide.is_some());
         // Limits for a run cannot name the hosts of an install.
         if run.is_some() && what.hosts.is_empty() && !by_hand {
             request.choices.push(Decision::AllowForRun);
             request.for_run = Some(RunLimits {
-                allows,
+                allows: wide.unwrap_or(allows),
                 times: None,
             });
         }
@@ -269,12 +303,8 @@ impl Gate {
         };
         let covered = {
             let mut state = self.state();
-            state.live(run.as_ref())?;
-            let covered = by_hand
-                || run.as_ref().is_some_and(|run| {
-                    let all = &state.of(run).allowed;
-                    all.iter().any(|yes| yes.covers(&what))
-                });
+            let live = state.live(run.as_ref())?;
+            let covered = by_hand || run.as_ref().is_some_and(|run| state.of(run).covers(&what));
             if !covered {
                 // Before the question is saved, because the answer can be quick.
                 state.waiting.insert(
@@ -287,9 +317,9 @@ impl Gate {
                     },
                 );
             }
-            covered
+            covered.then_some(live)
         };
-        if covered {
+        if let Some(live) = covered {
             // The history still shows every use of an earlier yes.
             let decision = (!by_hand).then_some(Decision::AllowForRun);
             let events = vec![
@@ -297,8 +327,8 @@ impl Gate {
                 closed(ApprovalOutcome::Allowed, decision),
             ];
             self.save(context, events)?;
-            // The run may have ended meanwhile.
-            let live = self.state().live(run.as_ref())?;
+            // The run may have ended meanwhile, or its project closed.
+            live.during(|| ()).ok_or(Refused::Withdrawn)?;
             return Ok(Permit::new(what, live, asking));
         }
 
@@ -306,7 +336,10 @@ impl Gate {
             self.state().waiting.remove(&approval_id);
             return Err(refused);
         }
-        let decision = self.wait(&approval_id, &asking);
+        let (decision, is_new) = match self.wait(&approval_id, &asking, run.as_ref(), &what) {
+            Some((decision, is_new)) => (Some(decision), is_new),
+            None => (None, false),
+        };
         let outcome = match decision {
             None => ApprovalOutcome::Withdrawn,
             Some(Decision::AllowOnce | Decision::AllowForRun) => ApprovalOutcome::Allowed,
@@ -329,7 +362,7 @@ impl Gate {
             _ => {}
         }
         let live = state.live(run.as_ref())?;
-        if let (Some(Decision::AllowForRun), Some(run)) = (decision, run) {
+        if let (Some(Decision::AllowForRun), true, Some(run)) = (decision, is_new, run) {
             state.of(&run).allowed.push(Allowed {
                 // The question went without the secrets in it. This is the whole.
                 limits: RunLimits {
@@ -338,8 +371,12 @@ impl Gate {
                 },
                 terms: what.terms.clone(),
                 behind: what.behind.clone(),
+                wide: what.wide.clone(),
                 contents: what.contents.clone(),
+                agent: what.agent.clone(),
             });
+            // It can answer other questions that are open.
+            self.changed.notify_all();
         }
         Ok(Permit::new(what, live, asking))
     }
@@ -368,18 +405,32 @@ impl Gate {
         }
     }
 
-    fn wait(&self, id: &ApprovalId, asking: &Asking) -> Option<Decision> {
+    /// The answer, and whether the user gave it to this question. A yes for the run
+    /// that they gave to another one meanwhile counts here as well.
+    fn wait(
+        &self,
+        id: &ApprovalId,
+        asking: &Asking,
+        run: Option<&Run>,
+        what: &What,
+    ) -> Option<(Decision, bool)> {
         let mut state = self.state();
         loop {
             if asking.is_over() {
                 return None;
             }
-            match state.waiting.get(id) {
+            let covered = run.is_some_and(|run| state.of(run).covers(what));
+            match state.waiting.get_mut(id) {
                 Some(waiting) if waiting.withdrawn => return None,
                 Some(Waiting {
                     answer: Some(answer),
                     ..
-                }) => return Some(*answer),
+                }) => return Some((*answer, true)),
+                Some(waiting) if covered => {
+                    // A no would come too late now.
+                    waiting.answer = Some(Decision::AllowForRun);
+                    return Some((Decision::AllowForRun, false));
+                }
                 Some(_) => {}
                 None => return None,
             }
@@ -433,6 +484,37 @@ impl Gate {
         live.end();
     }
 
+    /// Ends every yes for the rest of a run that starts this agent. For when the user
+    /// turned it off or chose anew who pays. End its agents first, because one that
+    /// still waits for its answer could bring a new yes.
+    pub fn forget_agent(&self, name: &str) {
+        for of in self.state().runs.values_mut() {
+            of.allowed.retain(|yes| yes.agent.as_deref() != Some(name));
+        }
+    }
+
+    /// Ends every yes of this project's runs, and withdraws their open questions. For
+    /// when the project closes. Its runs can go on later, and ask again.
+    pub fn close_project(&self, project: &ProjectId) {
+        let mut state = self.state();
+        let is_its = |run: &Run| run.0.as_ref() == Some(project);
+        let mut ended = vec![];
+        for (_, of) in state.runs.iter_mut().filter(|(run, _)| is_its(run)) {
+            of.allowed.clear();
+            of.copies = Copies::default();
+            ended.push(of.live.clone());
+            if !of.ended {
+                of.live = Live::now();
+            }
+        }
+        for waiting in state.waiting.values_mut() {
+            waiting.withdrawn |= waiting.run.as_ref().is_some_and(is_its);
+        }
+        self.changed.notify_all();
+        drop(state);
+        ended.iter().for_each(Live::end);
+    }
+
     /// Ends every yes, withdraws every open question, and refuses new ones. For when
     /// openform closes.
     pub fn close(&self) {
@@ -451,10 +533,15 @@ impl Gate {
 }
 
 impl Allowed {
-    fn covers(&self, what: &What) -> bool {
-        // The gate sets no number of times.
-        self.limits.cover(&what.action, 0)
-            && self.terms == what.terms
+    fn covers(&self, what: &What, copies: &Copies) -> bool {
+        let same = match (&self.wide, &what.wide) {
+            (Some(yes), Some(wanted)) => yes.covers(wanted, copies),
+            // The folder is no copy any more.
+            (Some(_), None) => false,
+            // The gate sets no number of times.
+            (None, _) => self.limits.cover(&what.action, 0),
+        };
+        same && self.terms == what.terms
             && self.behind == what.behind
             && self.contents == what.contents
             && what.hosts.is_empty()

@@ -5,7 +5,7 @@ import { Button } from "@openform/ui";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Approval } from "./store";
 import { visible } from "./visible";
-import { allowWords, runText } from "./words";
+import { allowText, runText } from "./words";
 
 /** How long Allow stays off after a card appears or moves, so that no press meant for another lands on it. */
 export const ALLOW_AFTER_MS = 700;
@@ -156,7 +156,7 @@ export function ApprovalCard({
                   disabled={answering || settled !== at}
                   onClick={() => onAnswer(choice)}
                 >
-                  {allowWords[choice]}
+                  {allowText(choice, forRun)}
                 </Button>
               ),
           )}

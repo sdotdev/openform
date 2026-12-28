@@ -92,6 +92,8 @@ test("a session is starting until it opens or cannot", async () => {
 
   await store.start("opencode");
   expect(starting()).toBe(true);
+  tell("problem.reported", { problem: { kind: "network", message: "No answer yet." }, retrying: true });
+  expect(starting()).toBe(true);
   tell("problem.reported", { problem: { kind: "other", message: "You said no." }, retrying: false });
   expect(starting()).toBe(false);
   expect(store.current()?.trouble).toBe("You said no.");
