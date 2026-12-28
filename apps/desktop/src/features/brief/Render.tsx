@@ -2,19 +2,38 @@
 import { useContext, useEffect, useState } from "react";
 import { useMeshes } from "../../cad/use-meshes";
 import { useProject } from "../../context";
+import { colourOf } from "../../twin/colours";
 import { ViewsContext } from "../shell/views";
 import { render } from "./studio";
+
+type Picture = ReturnType<typeof render>;
+/** The last one drawn. Drawing takes a moment, and the page is left and opened often. */
+let last: { key: string; meshes: unknown[]; picture: Picture } | undefined;
+/** A design lands record by record, so the picture waits for them to stop. */
+const SETTLE_MS = 600;
 
 export default function Render() {
   const { project } = useProject().opened;
   const views = useContext(ViewsContext);
   const meshes = useMeshes();
-  const [picture, setPicture] = useState<ReturnType<typeof render>>();
-  // After the page is on screen, because a detailed part takes a moment.
+  // Everything the picture shows, apart from the shapes themselves.
+  const key = JSON.stringify([
+    project.manifest.up,
+    project.instances.map((i) => [i.part_id, i.place]),
+    project.parts.map((p) => [p.id, colourOf(project, p)]),
+  ]);
+  const shapes = Object.values(meshes);
+  const known = last?.key === key && same(last.meshes, shapes) ? last.picture : undefined;
+  const [picture, setPicture] = useState<Picture>(known);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key says what of the project is drawn.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setPicture(render(project, meshes)));
-    return () => cancelAnimationFrame(frame);
-  }, [project, meshes]);
+    if (last?.key === key && same(last.meshes, Object.values(meshes))) return setPicture(last.picture);
+    const timer = setTimeout(() => {
+      last = { key, meshes: Object.values(meshes), picture: render(project, meshes) };
+      setPicture(last.picture);
+    }, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [key, meshes]);
   if (!picture) return null;
   const without = project.instances.length - picture.pieces;
   return (
@@ -33,3 +52,5 @@ export default function Render() {
     </figure>
   );
 }
+
+const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((each, i) => each === b[i]);
