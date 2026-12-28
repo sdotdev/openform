@@ -93,7 +93,18 @@ let app;
 let browser;
 let page;
 
+// The web view's own way to add switches to an app that is already built. Its
+// environment variable for this is not passed on by newer versions.
+function openDebuggingPort() {
+  const args = `--remote-debugging-port=${PORT}`;
+  for (const hive of ["HKLM", "HKCU"]) {
+    const key = `${hive}\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments`;
+    execFileSync("reg", ["add", key, "/v", "openform.exe", "/t", "REG_SZ", "/d", args, "/f"]);
+  }
+}
+
 async function startInstalled(program) {
+  openDebuggingPort();
   const began = Date.now();
   app = spawn(program, [], {
     stdio: "ignore",
