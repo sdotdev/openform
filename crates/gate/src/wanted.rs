@@ -40,8 +40,9 @@ pub(crate) struct What {
     pub wide: Option<Wide>,
     /// The name of the agent that this starts.
     pub agent: Option<String>,
-    /// The SHA-256 of the program, when it has to be the same at its start.
-    pub contents: Option<String>,
+    /// The programs and folders that have to be the same at the start, each with its
+    /// [`fingerprint`].
+    pub contents: Vec<(PathBuf, String)>,
     /// A yes counts for this one time, and is not offered for longer.
     pub once: bool,
 }
@@ -65,7 +66,7 @@ impl What {
             folders: vec![],
             wide: None,
             agent: None,
-            contents: None,
+            contents: vec![],
             once: false,
         }
     }
@@ -143,8 +144,39 @@ impl Wanted {
     pub fn with_these_contents(mut self) -> Self {
         self.what = self.what.and_then(|mut what| {
             if let Some(behind) = what.behind.first() {
-                let failed = |e| format!("{}: {e}", behind.real.display());
-                what.contents = Some(sha256(&behind.real).map_err(failed)?);
+                let now = contents(&behind.real)?;
+                what.contents.push(now);
+            }
+            Ok(what)
+        });
+        self
+    }
+
+    /// Only with the files in this folder as they are now.
+    #[must_use]
+    pub(crate) fn loading(mut self, folder: Option<&Path>) -> Self {
+        let Some(folder) = folder else { return self };
+        self.what = self.what.and_then(|mut what| {
+            what.contents.push(contents(folder)?);
+            Ok(what)
+        });
+        self
+    }
+
+    /// A second command, for the program that the first one runs in its turn. It has
+    /// to be the same as now, too.
+    #[must_use]
+    pub(crate) fn speaking_for(mut self, program: Option<&Program>) -> Self {
+        let Some(program) = program else { return self };
+        self.what = self.what.and_then(|mut what| {
+            let (command, behind) = exact(program)?;
+            let name = plain(&command.program);
+            what.terms
+                .push(format!("It runs {name} for as long as it works"));
+            what.contents.push(contents(&behind.real)?);
+            what.behind.push(behind);
+            if let Action::RunCommand { commands } = &mut what.action {
+                commands.push(command);
             }
             Ok(what)
         });
@@ -173,6 +205,16 @@ impl Wanted {
             what
         });
         Self::new(title, what)
+    }
+
+    /// To serve a project's pages with its own development server. That runs the
+    /// project's code, so the question says what that means.
+    pub fn preview(title: &str, program: &Program) -> Self {
+        Self::run(title, program).only_once().with_these_contents().on_terms(vec![
+            "It runs the project's own config and plugins, which can do anything that you can do on this computer. openform has no sandbox for them.".into(),
+            "While it runs, files that they read are run again as they change, so an agent that may only edit files can get code run with your rights.".into(),
+            "The page can use the network, and other programs on this computer can open it. A plugin of the project's can open it to your whole network on its own.".into(),
+        ])
     }
 
     /// To write anywhere inside these folders. They must exist already.
@@ -330,7 +372,52 @@ fn without(action: &Action, secrets: &[Secret]) -> Option<Action> {
     serde_json::from_value(value).ok()
 }
 
-pub(crate) fn sha256(file: &Path) -> io::Result<String> {
+fn contents(program: &Path) -> Result<(PathBuf, String), String> {
+    let failed = |e| format!("{}: {e}", program.display());
+    Ok((program.to_owned(), fingerprint(program).map_err(failed)?))
+}
+
+/// The SHA-256 of a file. Of a folder it is that of the names and the contents of all
+/// files in it, however deep.
+pub(crate) fn fingerprint(path: &Path) -> io::Result<String> {
+    if !path.is_dir() {
+        return sha256(path);
+    }
+    let mut hash = Sha256::new();
+    add_folder(&mut hash, path)?;
+    Ok(hex(hash))
+}
+
+fn add_folder(hash: &mut Sha256, folder: &Path) -> io::Result<()> {
+    let mut all = std::fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
+    all.sort_by_key(std::fs::DirEntry::file_name);
+    hash.update(all.len().to_le_bytes());
+    for entry in all {
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        hash.update(name.len().to_le_bytes());
+        hash.update(name);
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            hash.update("folder");
+            add_folder(hash, &entry.path())?;
+        } else if kind.is_file() {
+            hash.update("file");
+            hash.update(sha256(&entry.path())?);
+        } else {
+            // What it leads to could change without a sign.
+            let link = format!("{} is not an ordinary file", entry.path().display());
+            return Err(io::Error::other(link));
+        }
+    }
+    Ok(())
+}
+
+fn hex(hash: Sha256) -> String {
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn sha256(file: &Path) -> io::Result<String> {
     let (mut file, mut hash) = (File::open(file)?, Sha256::new());
     let mut piece = vec![0; 1 << 18];
     loop {
@@ -339,7 +426,7 @@ pub(crate) fn sha256(file: &Path) -> io::Result<String> {
             read => hash.update(&piece[..read]),
         }
     }
-    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hex(hash))
 }
 
 /// The command as it will be, and what is behind it.
@@ -501,7 +588,7 @@ fn visible(name: &str) -> Result<String, String> {
 }
 
 /// Writes out what cannot be seen, so that no text can hide a part of itself.
-pub(crate) fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if hidden(c) {

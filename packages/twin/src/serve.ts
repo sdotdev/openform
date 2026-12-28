@@ -2,6 +2,7 @@
 
 import type { InstanceId } from "@openform/contracts";
 import { loadContact } from "./contact.ts";
+import { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
 import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
@@ -21,6 +22,8 @@ export interface Host {
   /** Calls back after about this many milliseconds. */
   later(work: () => void, ms: number): void;
   send(message: FromTwin): void;
+  /** The files of the simulated ESP32-S3. Asked for once, by the first design that has one. */
+  esp32s3(): Promise<ChipFiles>;
 }
 
 const NOT_FOR_US = "The twin got a message that it does not know.";
@@ -125,6 +128,7 @@ export function serve(host: Host): (message: ToTwin) => void {
       searched = undefined;
       twin = undefined;
       await loadContact();
+      if (setup.project.parts.some((part) => part.twin_model === "esp32-s3")) await loadEsp32S3(host.esp32s3);
       twin = new Twin(setup);
       host.send({ say: "ready" });
       show();

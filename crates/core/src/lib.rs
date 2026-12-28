@@ -16,9 +16,11 @@ pub mod history;
 mod journal;
 mod keep;
 pub mod leave_out;
+pub mod look;
 pub mod mass;
 mod offers;
 mod older;
+mod preview;
 mod recorder;
 mod registry;
 mod rules;
@@ -32,7 +34,7 @@ pub use agents::{Computer, Heard, Opening, Seat};
 pub use crews::Crews;
 pub use error::ProjectError;
 pub use handler::Core;
-pub use store::{Figures, Judged, ProjectStore, judge_buying, revision};
+pub use store::{Figures, Judged, ProjectStore, join_buying, revision};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

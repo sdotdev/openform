@@ -22,12 +22,13 @@ use openform_contracts::kinds::{
     SessionReady, TurnEnded, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
-use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox};
+use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox, Secret};
 use openform_processes::{Ended, Launcher, Program, Rest, Running, Silence};
 
+use crate::hiding::{Hiding, clean};
 use crate::provider::{Asks, Provider};
 use crate::turn::error;
-use crate::{Access, Adapter, Files, Open, Output, limits, paths};
+use crate::{Access, Adapter, Files, Open, Output, claude, limits, paths, setup};
 
 /// What the user should know before an agent starts in their project.
 pub const IN_PROJECT: &str = "It works in the project's own folder, so it can also change the project's files. openform puts your goals back and shows you what was changed, also when you change them by hand meanwhile";
@@ -83,6 +84,10 @@ pub struct Start {
     pub gate: Arc<Gate>,
     pub launcher: Launcher,
     pub program: Program,
+    /// The user's own Claude Code, which `program` speaks for.
+    pub speaks_for: Option<PathBuf>,
+    /// See [`crate::installed::Installed::loads`].
+    pub loads: Option<PathBuf>,
     /// openform's own settings folder for this provider, the same one that the
     /// program was made with.
     pub own: PathBuf,
@@ -200,6 +205,10 @@ impl Connection {
     pub fn open(start: Start) -> Result<Self, CommandError> {
         let (calls, input) = sync_channel(LINES_WAITING);
         let (tell, opening) = channel();
+        let mut start = start;
+        if start.open.tools.is_some() {
+            start.program = start.provider.with_tools(start.program);
+        }
         let mut worker = Worker::new(start, calls.clone(), input, tell);
         let (ready, name) = (worker.ready.clone(), worker.name.clone());
         let worker = spawn("agent", move || worker.run())?;
@@ -485,6 +494,13 @@ impl Launch {
             .ask_agent(&self.context, &self.agent, &self.why, &self.asking);
         let mut permit = permit.map_err(|why| self.not_allowed(&why))?;
         self.check_folder()?;
+        if let Some(own) = &self.agent.speaks_for {
+            let version = setup::version_of(&mut permit, &self.launcher, own);
+            let version = version.map_err(|why| self.failed(why))?;
+            if let Some((why, next)) = claude::refuses(&version, &own.path) {
+                return Err(self.not_started(ErrorCode::NotSupported, &why, next));
+            }
+        }
         self.provider.prepare(&self.own, self.access).map_err(|why| {
             self.not_started(
                 ErrorCode::Internal,
@@ -493,7 +509,11 @@ impl Launch {
             )
         })?;
         let started = permit.start(&self.launcher, &self.agent.program);
-        started.map_err(|why| match why {
+        started.map_err(|why| self.failed(why))
+    }
+
+    fn failed(&self, why: NotAllowed) -> CommandError {
+        match why {
             NotAllowed::Refused(why) => self.not_allowed(&why),
             NotAllowed::Over(_) => self.not_allowed(&Refused::Withdrawn),
             NotAllowed::NotCovered(_) => self.not_started(
@@ -504,7 +524,7 @@ impl Launch {
             NotAllowed::NotStarted(why) => {
                 error(ErrorCode::NotFound, &format!("{why}."), &self.installed())
             }
-        })
+        }
     }
 
     fn check_folder(&self) -> Result<(), CommandError> {
@@ -633,6 +653,8 @@ enum State {
 
 struct Worker {
     start: Start,
+    /// The user's keys that the program has.
+    secrets: Vec<Secret>,
     calls: SyncSender<Numbered>,
     input: Receiver<Numbered>,
     /// Hears once whether the session opened.
@@ -676,6 +698,8 @@ impl Worker {
             start.program.folder = folder;
             start.open.folder = name;
         }
+        let secrets = start.provider.secrets(&start.program.environment);
+        start.record = Hiding::before(start.record, secrets.clone());
         let quiet = calls.clone();
         // It must never wait: a full queue means that the program is not quiet.
         let silence = Silence::after(start.limits.silence, move |time| {
@@ -686,6 +710,7 @@ impl Worker {
                 .provider
                 .adapter(start.open.clone(), start.files.clone()),
             start,
+            secrets,
             calls,
             input,
             tell: Some(tell),
@@ -757,6 +782,12 @@ impl Worker {
             agent: Agent {
                 name: provider.title().into(),
                 program: self.start.program.clone(),
+                speaks_for: self
+                    .start
+                    .speaks_for
+                    .as_deref()
+                    .map(|own| self.version(own)),
+                loads: self.start.loads.clone(),
                 sandbox: self.start.sandbox,
                 asks_first: provider.asks() == Asks::Confirmed,
                 in_crew: self.start.in_crew.clone(),
@@ -775,6 +806,20 @@ impl Worker {
         self.starting = Some(Starting { asking, result });
         if let Err(why) = spawn("agent-starts", work) {
             self.not_opened(&why, ProblemKind::Other);
+        }
+    }
+
+    /// To ask it for its version. It needs neither the user's key for that nor the
+    /// project.
+    fn version(&self, own: &Path) -> Program {
+        Program {
+            path: own.into(),
+            args: vec!["--version".into()],
+            folder: own.parent().unwrap_or(own).into(),
+            environment: self
+                .start
+                .provider
+                .without_keys(self.start.program.environment.clone()),
         }
     }
 
@@ -938,6 +983,7 @@ impl Worker {
             ));
         }
         self.adapter.can_prompt()?;
+        let asked_by_user = matches!(asked_by, Asker::User);
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -948,7 +994,10 @@ impl Worker {
             self.turn = None;
             return Err(why);
         }
-        let outputs = self.adapter.prompt(text);
+        let outputs = self.adapter.prompt(&match asked_by_user {
+            true => text.into(),
+            false => limits::no_command(text),
+        });
         self.perform(outputs)?;
         Ok(turn)
     }
@@ -1131,7 +1180,12 @@ impl Worker {
     }
 
     fn not_opened(&mut self, why: &CommandError, kind: ProblemKind) {
-        let message = why.message.clone();
+        // This also goes to the screen by another way than the history.
+        let message = clean(&why.message, &self.secrets);
+        let why = &CommandError {
+            message: message.clone(),
+            ..why.clone()
+        };
         let problem = Problem { kind, message };
         if let Some(tell) = self.tell.take() {
             let _ = tell.send(Err(why.clone()));
@@ -1395,12 +1449,15 @@ mod tests {
                 notes: "x".into(),
             },
             program,
+            speaks_for: None,
+            loads: None,
             own: "x".into(),
             open: Open {
                 folder: "x".into(),
                 model: None,
                 access: Access::AsSetUp,
                 resume: None,
+                tools: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),

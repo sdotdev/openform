@@ -17,17 +17,20 @@ pub const HABITS: Habits = Habits {
     provider: "gemini",
     tool_name: "/name",
     // Its list of steps.
+    own_tools: None,
     harmless: &["update_steps"],
     // It calls the kind of its search "search", as a look through files is called.
     web: &["search_web"],
     must_ask: MUST_ASK,
     always_is_for_session: false,
     signs_in: None,
+    tells_account: false,
     error_in_reply: Some("⚠ agent executor error:"),
     own_notices: None,
     title_ends_at: None,
     session: None,
     wakes: false,
+    sends_named_files: false,
     too_new: None,
 };
 

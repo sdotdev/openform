@@ -18,16 +18,19 @@ use crate::own::{Keep, clear, write};
 pub const HABITS: Habits = Habits {
     provider: "grok",
     tool_name: "/_meta/x.ai~1tool/name",
+    own_tools: None,
     harmless: FREE,
     web: &[],
     must_ask: &[],
     always_is_for_session: false,
     signs_in: Some(("cached_token", "xai.api_key")),
+    tells_account: false,
     error_in_reply: None,
     own_notices: Some("_x.ai/"),
     title_ends_at: Some(" \u{2014} hook '"),
     session: None,
     wakes: true,
+    sends_named_files: true,
     too_new: None,
 };
 

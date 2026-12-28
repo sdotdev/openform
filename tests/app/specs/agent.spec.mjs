@@ -72,5 +72,12 @@ describe("an agent in the app", () => {
     await browser.waitUntil(async () => (await panel().getText()).split("Note it down. fake:edit").length > 2, {
       timeoutMsg: "the agent forgot what was said before",
     });
+
+    // What it did is also where the agents of the project are.
+    const team = $('[role="tab"][aria-label="Team"]');
+    await team.waitForExist();
+    await team.click();
+    await expect($("#panel-agents")).toHaveText(expect.stringContaining("Chat 1"));
+    await expect($("#panel-agents")).not.toHaveText(expect.stringContaining("No agent has worked"));
   });
 });

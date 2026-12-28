@@ -22,16 +22,18 @@ use crate::engine::Engines;
 use crate::event::StreamId;
 use crate::git::GitNow;
 use crate::id::{
-    AgentId, ApprovalId, ArtifactId, CommandId, ProjectId, RunId, SessionId, SetAsideId, TurnId,
+    AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
+    TaskId, TurnId,
 };
 use crate::kinds::{Decision, NotTaken};
 use crate::material::MassReport;
 use crate::path::ProjectPath;
+use crate::preview::PreviewNow;
 use crate::project::{Notice, OpenedProject};
 use crate::record::{
     Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
 };
-use crate::run::{NewRun, RunNow};
+use crate::run::{NewRun, RunNow, TaskChoice, Work, WorkDecision};
 use crate::stream::Batch;
 use crate::value::Unit;
 
@@ -306,6 +308,25 @@ pub enum Command {
     ReadRun {
         project_id: ProjectId,
     },
+    /// The work of one attempt, and what the user has to decide before it is a part of
+    /// the project. Ask again after `task.changed` and after each decision.
+    ReadWork {
+        project_id: ProjectId,
+        attempt_id: AttemptId,
+    },
+    /// Also without a run that goes on. Finished work then goes into the project as soon
+    /// as nothing is open any more. Checks only run in a run.
+    DecideWork {
+        project_id: ProjectId,
+        attempt_id: AttemptId,
+        decision: WorkDecision,
+    },
+    /// A task that goes on or starts again waits for a run to take it.
+    DecideTask {
+        project_id: ProjectId,
+        task_id: TaskId,
+        choice: TaskChoice,
+    },
     /// Asks the session's agent to search for prices that are missing or old. The
     /// words are openform's, and the agent's web search goes through its own gate.
     FindOffers {
@@ -323,6 +344,18 @@ pub enum Command {
         project_id: ProjectId,
         session_id: SessionId,
         text: String,
+    },
+    /// Serves the project's pages with its own development server. openform asks
+    /// the user first, as an approval in the project's stream, so it replies at once.
+    StartPreview {
+        project_id: ProjectId,
+    },
+    StopPreview {
+        project_id: ProjectId,
+    },
+    /// How the preview is. Ask again while it is on screen.
+    ReadPreview {
+        project_id: ProjectId,
     },
     /// To an approval from an agent or from openform itself.
     Answer {
@@ -396,6 +429,14 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("resume_run", 15_000),
     ("stop_run", 15_000),
     ("read_run", 15_000),
+    ("start_preview", 15_000),
+    // openform ends a program that has not stopped after 10 seconds.
+    ("stop_preview", 20_000),
+    ("read_preview", 15_000),
+    // These join the work with the project, or put files in place.
+    ("read_work", 60_000),
+    ("decide_work", 60_000),
+    ("decide_task", 15_000),
     ("prompt", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
@@ -444,12 +485,18 @@ pub enum Answer {
     Buying(Box<Buying>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
+    /// To `remove_everything`. The text is for the user, about what openform could not
+    /// look for. Null when it looked everywhere.
+    Removed(Option<String>),
     /// The oldest first.
     SetAside(Vec<SetAside>),
     Session(SessionId),
     Turn(TurnId),
     /// To every command about a run. Empty only when none goes on.
     Run(Option<Box<RunNow>>),
+    /// To every command about a preview.
+    Preview(PreviewNow),
+    Work(Box<Work>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

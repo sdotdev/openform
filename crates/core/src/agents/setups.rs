@@ -54,7 +54,10 @@ impl From<setup::Found> for Checked {
 type HowToStop = Box<dyn Fn() + Send>;
 
 pub struct Work {
+    provider: Provider,
     doing: ConnectionWork,
+    /// Those of openform's engines that it works with.
+    engines: Vec<&'static str>,
     stop: Mutex<Stop>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
@@ -110,6 +113,7 @@ impl Setups {
         self: &Arc<Self>,
         provider: Provider,
         doing: ConnectionWork,
+        engines: Vec<&'static str>,
         work: impl FnOnce(&Work) -> Checked + Send + 'static,
         then: impl FnOnce() + Send + 'static,
     ) -> Result<(), CommandError> {
@@ -123,7 +127,9 @@ impl Setups {
             ));
         }
         let new = Arc::new(Work {
+            provider,
             doing,
+            engines,
             stop: Mutex::new(Stop::NotYet(None)),
             thread: Mutex::default(),
         });
@@ -174,6 +180,15 @@ impl Setups {
                 scope.spawn(|| work.end());
             }
         });
+    }
+
+    /// Whose check or sign-in needs this engine now.
+    pub fn need(&self, engine: &str) -> Option<Provider> {
+        let state = hold(&self.0);
+        let mut works = state.works.values();
+        works
+            .find(|work| work.engines.contains(&engine))
+            .map(|work| work.provider)
     }
 
     pub fn now(&self, provider: Provider) -> (Option<ConnectionWork>, Option<Checked>) {

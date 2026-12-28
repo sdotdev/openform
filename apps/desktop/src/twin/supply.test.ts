@@ -23,10 +23,24 @@ it("asks for the board's .hex file, and reads it as text or base64", async () =>
   expect(await bytes.firmware(example, simulation)).toEqual({ board: ":01" });
 });
 
-it("says which firmware has no .hex file", async () => {
+it("gives the .bin of an ESP32-S3 as bytes, also those that are no letters", async () => {
+  const artifacts = example.artifacts.map((artifact) => ({
+    ...artifact,
+    latest: {
+      ...artifact.latest,
+      files: artifact.latest.files.map((f) => ({ ...f, path: f.path.replace(/\.hex$/, ".merged.bin") })),
+    },
+  }));
+  const supply = coreSupply(answers({ answer: "file", value: { as: "base64", content: "6QD/gA==" } }));
+  expect(await supply.firmware({ ...example, artifacts }, simulation)).toEqual({
+    board: new Uint8Array([0xe9, 0, 0xff, 0x80]),
+  });
+});
+
+it("says which firmware has no file that a board can run", async () => {
   const supply = coreSupply(answers({ answer: "done" }));
   await expect(supply.firmware({ ...example, artifacts: [] }, simulation)).rejects.toThrow(
-    'The firmware "firmware" has no .hex file in version 1.',
+    'The firmware "firmware" has no built file in version 1.',
   );
 });
 

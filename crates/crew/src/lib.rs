@@ -12,6 +12,7 @@ mod book;
 mod budget;
 mod choice;
 mod crew;
+mod decide;
 mod disk;
 mod drive;
 mod error;

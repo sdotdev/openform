@@ -533,6 +533,69 @@ fn version(version: u32, restored_from: Option<u32>) -> ArtifactVersion {
     }
 }
 
+fn path(text: &str) -> openform_contracts::path::ProjectPath {
+    text.parse().unwrap()
+}
+
+fn changed(name: &str) -> FileChange {
+    FileChange {
+        path: name.into(),
+        diff: Some("+one line\n".into()),
+        left_out_bytes: None,
+    }
+}
+
+fn looks_right() -> PassCondition {
+    PassCondition {
+        text: "It looks right".into(),
+        checked_by: Checker::User,
+    }
+}
+
+/// One of each.
+fn decisions() -> Vec<WorkDecision> {
+    let answers = [
+        ConflictAnswer::Project,
+        ConflictAnswer::Attempt,
+        ConflictAnswer::Both,
+        ConflictAnswer::Text("both lines".into()),
+        ConflictAnswer::Record(Box::new(current().record)),
+    ];
+    let settle = answers.into_iter().map(|answer| WorkDecision::Settle {
+        conflict_id: id("k1"),
+        answer,
+    });
+    settle
+        .chain([
+            WorkDecision::NewConditions {
+                seen: "5f8d".into(),
+            },
+            WorkDecision::Confirm {
+                condition: looks_right(),
+                seen: "5f8d".into(),
+                note: "I tried it.".into(),
+            },
+            WorkDecision::Agree {
+                path: path(".vscode/settings.json"),
+                seen: "5f8d".into(),
+            },
+            WorkDecision::LeftOut {
+                path: ".env".into(),
+                take: false,
+            },
+            WorkDecision::Accept {
+                seen: "5f8d".into(),
+            },
+            WorkDecision::CheckAgain,
+            WorkDecision::SendBack {
+                why: "The lid is missing.".into(),
+                again: true,
+            },
+            WorkDecision::PutBack,
+        ])
+        .collect()
+}
+
 pub fn conflicts() -> Vec<MergeConflict> {
     let record = || Side::Record {
         now: Box::new(current()),
@@ -979,9 +1042,11 @@ fn checked() -> ConnectionSetup {
             reply: Some("ready".into()),
         }),
         key_since: Some(jiff::Timestamp::UNIX_EPOCH),
+        gets: vec!["codex".into()],
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),
+            accepts_plan_risk: false,
             crew_on_plan: false,
         },
         facts: ConnectionFacts {
@@ -992,7 +1057,7 @@ fn checked() -> ConnectionSetup {
             at_start: "It can change the project's parts and goals.".into(),
             terms_read: Some("2026-12-27".into()),
             asks_who_pays: true,
-            takes_plan: true,
+            plan_warning: Some("It is not certain that this is allowed".into()),
             takes_key: false,
             keeps_key: false,
             crew_warning: Some("The risk is yours".into()),
@@ -1016,10 +1081,12 @@ fn unknown() -> ConnectionSetup {
         choice: ConnectionChoice {
             on: false,
             pays: None,
+            accepts_plan_risk: false,
             crew_on_plan: false,
         },
         facts: ConnectionFacts {
             terms_read: None,
+            plan_warning: None,
             crew_warning: None,
             ..checked.facts
         },
@@ -1099,6 +1166,7 @@ pub fn requests() -> Vec<Request> {
             choice: ConnectionChoice {
                 on: true,
                 pays: Some(Pays::Plan),
+                accepts_plan_risk: false,
                 crew_on_plan: false,
             },
         },
@@ -1190,8 +1258,22 @@ pub fn requests() -> Vec<Request> {
             message: "The first one that holds a cup".into(),
             branch: Some("main".into()),
         },
+        Command::ReadWork {
+            project_id: project_id(),
+            attempt_id: id("try-2"),
+        },
+        Command::DecideTask {
+            project_id: project_id(),
+            task_id: id("t1"),
+            choice: TaskChoice::Restart,
+        },
     ]
     .into_iter()
+    .chain(decisions().into_iter().map(|decision| Command::DecideWork {
+        project_id: project_id(),
+        attempt_id: id("try-2"),
+        decision,
+    }))
     .zip(1..)
     .map(|(command, n)| Request {
         command_id: id(&format!("c{n}")),
@@ -1333,6 +1415,8 @@ pub fn replies() -> Vec<Reply> {
             }),
         })),
         Answer::Run(None),
+        Answer::Removed(None),
+        Answer::Removed(Some("Look in the keychain".into())),
         Answer::Run(Some(Box::new(RunNow {
             run_id: id("run-1"),
             state: RunState::Paused,
@@ -1344,6 +1428,58 @@ pub fn replies() -> Vec<Reply> {
                 cost_unknown: 1,
             },
         }))),
+        Answer::Work(Box::new(Work {
+            attempt: attempts().remove(0),
+            changes: vec![],
+            open: None,
+        })),
+        Answer::Work(Box::new(Work {
+            attempt: attempts().remove(2),
+            changes: vec![changed("notes.txt")],
+            open: Some(OpenWork {
+                seen: Some("5f8d".into()),
+                conflicts: vec![],
+                conditions: vec![
+                    ConditionNow {
+                        condition: looks_right(),
+                        met: false,
+                        evidence: None,
+                    },
+                    ConditionNow {
+                        condition: looks_right(),
+                        met: true,
+                        evidence: Some("I tried it.".into()),
+                    },
+                ],
+                conditions_before: Some(vec![looks_right()]),
+                obeyed: vec![ObeyedChange {
+                    path: path(".vscode/settings.json"),
+                    why: "VS Code reads there what to run.".into(),
+                    change: changed(".vscode/settings.json"),
+                }],
+                steers: vec![path("AGENTS.md")],
+                left_out: vec![LeftOutFile {
+                    path: ".env".into(),
+                    why: "It looks like a password or a key.".into(),
+                    can_take: true,
+                }],
+                changed_nothing: false,
+            }),
+        })),
+        Answer::Work(Box::new(Work {
+            attempt: attempts().remove(2),
+            changes: vec![],
+            open: Some(OpenWork {
+                seen: None,
+                conflicts: conflicts(),
+                conditions: vec![],
+                conditions_before: None,
+                obeyed: vec![],
+                steers: vec![],
+                left_out: vec![],
+                changed_nothing: true,
+            }),
+        })),
     ];
     let mut results: Vec<CommandResult> = answers
         .into_iter()

@@ -14,7 +14,10 @@ mod error;
 mod store;
 mod unpack;
 
-pub use catalog::{Engine, Format, Keep, Part, Platform, node, ripgrep};
+pub use catalog::{
+    Engine, Format, Keep, Part, Platform, claude_adapter, codex, codex_program, node, opencode,
+    opencode_program, ripgrep,
+};
 pub use download::Progress;
 pub use error::Error;
 pub use store::{Engines, Installed, download_bytes, hosts, programs};

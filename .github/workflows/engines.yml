@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - crates/engines/**
+      - crates/adapters/src/installed.rs
       - .github/workflows/engines.yml
   schedule:
     - cron: "47 3 * * *"
@@ -47,3 +48,5 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p openform-engines --locked -- --ignored
+      # From the press to a program that answers, with nobody signed in.
+      - run: cargo test -p openform-core --lib --locked -- --ignored the_real_codex_and_opencode

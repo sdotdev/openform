@@ -48,8 +48,11 @@ export interface EnginesManager {
   removeLeftovers(id: string): Promise<void>;
   /** Reads again, because something may have become wanted. */
   look(): void;
-  /** Engines, caches and screen settings. Projects and AI choices stay. */
-  removeEverything(): Promise<void>;
+  /**
+   * Engines, keys, caches and screen settings. Projects and AI choices stay. Gives
+   * what the user should know when openform could not look everywhere.
+   */
+  removeEverything(): Promise<string | undefined>;
 }
 
 let engines: Engines = { list: [], cacheBytes: 0 };
@@ -102,8 +105,12 @@ async function refresh() {
 
 /** Does one thing, and then shows what became of it, also when it failed. */
 async function change(command: Command) {
+  await answered(command);
+}
+
+async function answered(command: Command) {
   try {
-    await ask(command);
+    return await ask(command);
   } finally {
     await refresh();
   }
@@ -124,5 +131,8 @@ export const link: EnginesManager = {
   remove: (engine_id) => change({ command: "remove_engine", args: { engine_id } }),
   removeLeftovers: (engine_id) => change({ command: "remove_leftovers", args: { engine_id } }),
   look: () => void refresh().catch(reportError),
-  removeEverything: () => change({ command: "remove_everything" }),
+  removeEverything: async () => {
+    const answer = await answered({ command: "remove_everything" });
+    return (answer.answer === "removed" && answer.value) || undefined;
+  },
 };

@@ -10,6 +10,7 @@ import {
   type Reading,
   type Shapes,
   TwinClient,
+  USB_WARNING,
   type WorkerLike,
 } from "@openform/twin";
 import { refOf } from "../cad/files";
@@ -52,10 +53,11 @@ async function firmwareOf({ boards }: Simulation, read: Read, versionOf: Version
     const version = await versionOf(firmware).catch((error) => {
       throw new BadQuestion(`${name} could not be read. ${said(error)}`);
     });
-    const file = version?.files.find((f) => f.path.endsWith(".hex"));
-    if (!file) throw new BadQuestion(`${name} has no .hex file. The sketch has to be built first.`);
+    const file = version?.files.find((f) => /\.(hex|bin)$/.test(f.path));
+    if (!file) throw new BadQuestion(`${name} has no built file. The sketch has to be built first.`);
     try {
-      return [instance_id, text(await read(firmware, file.path))] as const;
+      const bytes = await read(firmware, file.path);
+      return [instance_id, file.path.endsWith(".bin") ? bytes : text(bytes)] as const;
     } catch (error) {
       throw new BadQuestion(`${name} could not be read. ${said(error)}`);
     }
@@ -192,6 +194,7 @@ export async function run(
         position: round(position),
       })),
       parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
+      ...(frame.usb && { typed_over_usb: { warning: USB_WARNING, ...frame.usb } }),
       printed: frame.serial.text.slice(-MOST_SERIAL),
     },
     not_checked: [

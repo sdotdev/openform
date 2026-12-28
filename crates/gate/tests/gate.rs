@@ -220,6 +220,8 @@ fn an_agent_without_a_sandbox_starts_only_after_a_warning() {
         program: desk.program(),
         sandbox: Sandbox::Maker,
         asks_first: true,
+        speaks_for: None,
+        loads: None,
         in_crew: None,
         notes: vec![],
         model: None,

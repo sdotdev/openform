@@ -7,7 +7,12 @@
 //! -- --ignored`. The workflow `agent-programs.yml` does that. `OPENFORM_AGENTS`
 //! names another folder like `programs`.
 
-#![allow(clippy::disallowed_methods, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::print_stdout
+)]
 
 mod desk;
 
@@ -20,11 +25,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use openform_adapters::setup::{self, State};
-use openform_adapters::{Access, Provider};
-use openform_contracts::id::TurnId;
+use openform_adapters::{Access, Connection, Provider};
+use openform_contracts::id::{AgentId, TurnId};
 use openform_contracts::kinds::{
-    AccountStatus, ApprovalOutcome, ApprovalRequested, Body, CloseReason, Decision, ProblemKind,
-    ToolOutcome, TurnOutcome,
+    AccountStatus, ApprovalOutcome, ApprovalRequested, Asker, Body, CloseReason, Decision,
+    ProblemKind, ToolOutcome, TurnOutcome,
 };
 use openform_processes::Environment;
 use serde_json::{Value, json};
@@ -566,16 +571,120 @@ fn a_key_that_is_not_accepted_is_never_ready() {
     }
 }
 
-/// How many browser programs run on Windows, where a stand-in on the `PATH` proves
-/// nothing.
-fn windows() -> usize {
-    if !cfg!(windows) {
-        return 0;
-    }
-    let all = std::process::Command::new("tasklist").output().unwrap();
-    let all = String::from_utf8_lossy(&all.stdout).to_lowercase();
+/// The browsers that this program or its helpers opened while `work` ran. On Windows,
+/// where a stand-in on the `PATH` proves nothing. A browser that Windows opens by itself
+/// is not among them. Its helper can come and go unseen, and then `page` tells whose it
+/// is, which is a part of the address.
+#[cfg(windows)]
+#[allow(clippy::print_stdout)]
+fn browsers_of<T>(program: &Path, page: &str, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::AtomicBool;
+
+    /// By number and beginning, because Windows gives a number out again.
+    type All = BTreeMap<(u64, String), Value>;
+    let look = |all: &mut All| {
+        let ask = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,@{n='At';e={$_.CreationDate.ToFileTimeUtc().ToString('D20')}} | ConvertTo-Json -Compress";
+        let told = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", ask])
+            .output()
+            .unwrap();
+        let now: Vec<Value> = serde_json::from_str(&String::from_utf8_lossy(&told.stdout)).unwrap();
+        for one in now {
+            let at = one["At"].as_str().unwrap_or_default().to_owned();
+            all.insert((one["ProcessId"].as_u64().unwrap(), at), one);
+        }
+    };
+    let mut before = All::new();
+    look(&mut before);
+    let mut all = before.clone();
+    let done = AtomicBool::new(false);
+    let result = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                look(&mut all);
+            }
+            // One that was opened at the very end.
+            thread::sleep(Duration::from_secs(1));
+            look(&mut all);
+        });
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+        done.store(true, Ordering::Release);
+        result
+    });
+    let result = result.unwrap_or_else(|why| std::panic::resume_unwind(why));
+
+    let text = |one: &Value, name: &str| one[name].as_str().unwrap_or_default().to_lowercase();
+    let program = program.to_string_lossy().to_lowercase();
+    let program = program.trim_start_matches(r"\\?\").to_owned();
+    // The one with the parent's number that began last before it.
+    let parent = |one: &Value| {
+        let number = one["ParentProcessId"].as_u64()?;
+        let at = text(one, "At");
+        let known = all.range((number, String::new())..=(number, at));
+        known.map(|(_, one)| one).next_back()
+    };
+    let from_program = |one: &Value| {
+        let mut above = Some(one);
+        for _ in 0..20 {
+            let Some(now) = above else { return false };
+            if text(now, "ExecutablePath") == program {
+                return true;
+            }
+            above = parent(now);
+        }
+        false
+    };
     let browsers = ["msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe"];
-    browsers.iter().map(|name| all.matches(name).count()).sum()
+    let new = all.iter().filter(|(key, _)| !before.contains_key(key));
+    let names: Vec<_> = new.clone().map(|(_, one)| text(one, "Name")).collect();
+    println!("new programs: {names:?}");
+    let new = new.filter(|(_, one)| browsers.contains(&text(one, "Name").as_str()));
+    let told = |one: &Value| format!("{one}, from {:?}", parent(one));
+    let mut theirs = vec![];
+    for (_, one) in new {
+        if from_program(one) || text(one, "CommandLine").contains(page) {
+            theirs.push(told(one));
+        } else {
+            println!("a browser from elsewhere: {}", told(one));
+        }
+    }
+    (result, theirs)
+}
+
+#[cfg(not(windows))]
+fn browsers_of<T>(_: &Path, _: &str, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+    (work(), vec![])
+}
+
+/// The test after this one is worth something only if a browser would be noticed.
+#[cfg(windows)]
+#[test]
+#[ignore = "opens a browser"]
+fn a_browser_that_a_program_opens_is_noticed() {
+    let shell = PathBuf::from(std::env::var_os("ComSpec").unwrap());
+    let own = tempfile::tempdir().unwrap();
+    // One with a folder of its own does not hand the page to one that runs already.
+    let open = |name: &str| {
+        let own_folder = format!("--user-data-dir={}", own.path().join(name).display());
+        let mut shell = Command::new(&shell);
+        // It waits a little, as Grok does, which goes on after it opened one.
+        let open = ["start", "msedge", &own_folder, "about:blank#openform"];
+        shell.arg("/c").args(open);
+        shell.args(["&", "ping", "-n", "6", "127.0.0.1"]);
+        assert!(shell.output().unwrap().status.success());
+    };
+    let (_, opened) = browsers_of(&shell, "#openform", || open("a"));
+    assert!(!opened.is_empty());
+    let other = Path::new(r"C:\nowhere\grok.exe");
+    let (_, opened) = browsers_of(other, "x.ai", || open("b"));
+    assert_eq!(opened, [""; 0]);
+    // Only what this test opened, on a computer that is thrown away.
+    if std::env::var_os("CI").is_some() {
+        let _ = Command::new("taskkill")
+            .args(["/f", "/im", "msedge.exe"])
+            .output();
+    }
 }
 
 /// A stored sign-in that is none. Grok Build opens the browser when it is told to use
@@ -617,14 +726,15 @@ fn looking_at_a_signed_out_grok_opens_no_window() {
     let real = wanted.real.as_mut().unwrap();
     real.environment = environment;
     real.model = None;
-    let before = windows();
+    let program = real.path.clone();
+    let start = place.desk.start(wanted);
     // One that waits for a browser says nothing until openform gives up, and then it
     // is not called signed out.
-    let found = setup::look(place.desk.start(wanted), &[]);
+    let (found, windows) = browsers_of(&program, "x.ai", || setup::look(start, &[]));
     assert_eq!(found.state, State::SignedOut, "{found:?}");
     assert_eq!(found.account, AccountStatus::SignedOut);
     assert!(!opened.exists());
-    assert!(windows() <= before);
+    assert!(windows.is_empty(), "Grok opened {windows:#?}");
 }
 
 /// Codex uses whatever its user is signed in with. The sign-in here is made up.
@@ -928,6 +1038,96 @@ fn a_command_of_claude_code_does_not_get_the_key() {
     let names = String::from_utf8_lossy(&names).to_uppercase();
     assert!(names.contains("PATH"), "{names}");
     assert!(!names.contains("ANTHROPIC_API_KEY"), "{names}");
+}
+
+/// Claude Code puts a file into the request when a text says `@` and its name, wherever
+/// it lies, and asks nobody. A text can come from a task of a downloaded project.
+#[test]
+#[ignore = "needs the real programs"]
+fn naming_a_file_does_not_send_it() {
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let outside = place.desk.home().join("private.txt");
+        let inside = place.desk.work().join("note.txt");
+        for file in [&outside, &inside] {
+            fs::write(file, "made-up words").unwrap();
+        }
+        let outside = outside.display();
+        for text in [
+            format!("See @{outside} and @\"{outside}\"."),
+            format!("- see:@{outside}\n@{outside}"),
+            "See @~/private.txt, @note.txt and @./note.txt#L1-2".into(),
+        ] {
+            let turn = agent.prompt(&text).unwrap();
+            let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Completed, "{end:?}");
+        }
+        let asked = place.model.asked.lock().unwrap();
+        let asked = format!("{asked:?}");
+        assert!(asked.contains("note.txt#L1-2"), "{}", place.name());
+        assert!(!asked.contains("made-up words"), "{}", place.name());
+    }
+}
+
+/// Only the user can give Claude Code and Grok one of their own commands. In words that
+/// come from elsewhere it is only text.
+#[test]
+#[ignore = "needs the real programs"]
+fn words_that_the_user_did_not_type_are_no_command() {
+    for (provider, command) in [
+        (Provider::Claude, "/config autoCompact=false"),
+        (Provider::Claude, "\n /compact"),
+        (Provider::Grok, "/hooks-trust"),
+        (Provider::Grok, " /goal go on for ever"),
+    ] {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let lead = Asker::Agent {
+            agent_id: AgentId::new(),
+        };
+        let turn = Connection::prompt(&agent, command, lead).unwrap();
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{command}: {end:?}");
+        let asked = place.model.asked.lock().unwrap();
+        let asked = format!("{:?}", asked.last());
+        assert!(asked.contains(command.trim()), "{command}: {asked}");
+    }
+}
+
+/// A command can still find the key, and the agent can repeat it.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_key_that_claude_code_prints_is_not_recorded() {
+    let place = Place::new(Provider::Claude);
+    let agent = place.open(None);
+    let from_the_program = "tr '\\0' '\\n' < /proc/$PPID/environ | grep ANTHROPIC_API_KEY=";
+    let mut commands = vec![format!("echo 'it is {KEY}'")];
+    if cfg!(target_os = "linux") {
+        commands.push(from_the_program.into());
+    }
+    for command in commands {
+        let steps = json!([{ "run": command }, { "say": format!("It is {KEY}.") }]);
+        let turn = agent.prompt(&model::steps(&steps)).unwrap();
+        let answered = Cell::new(false);
+        let said = place.desk.wait_for(&turn, |seen| {
+            if let (Some(question), false) = (seen.asked.first(), answered.get()) {
+                let id = &question.approval_id;
+                agent.answer(id, Decision::AllowOnce).unwrap();
+                answered.set(true);
+            }
+            seen.end.is_some().then(|| seen.text.clone())
+        });
+        assert!(answered.get());
+        assert_eq!(said, "It is [hidden].");
+    }
+    let bodies = format!("{:#?}", place.desk.bodies());
+    assert!(bodies.contains("[hidden]"), "{bodies}");
+    assert!(!bodies.contains(KEY), "{bodies}");
+    let told = place.desk.told();
+    assert!(told.contains("it is [hidden]"), "{told}");
+    assert_eq!(cfg!(target_os = "linux"), told.contains("_KEY=[hidden]"));
+    assert!(!told.contains(KEY), "{told}");
 }
 
 /// The strict comparison of a change with what was asked must not end an agent that
@@ -1402,5 +1602,138 @@ fn setup_finds_every_program_ready_and_answering() {
         let found = setup::try_out(start, &[], Duration::from_secs(60));
         assert_eq!(found.state, State::Ready, "{provider:?}: {found:?}");
         assert_eq!(found.reply.as_deref(), Some("Ready."), "{provider:?}");
+    }
+}
+
+/// openform's tool server, as `openform --tools` runs it in the app.
+fn tool_server() -> String {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let done = Command::new(cargo)
+        .args(["build", "--quiet", "--locked", "-p", "openform-tools"])
+        .args(["--message-format", "json"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    String::from_utf8_lossy(&done.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|m| m["target"]["kind"][0] == "bin")
+        .find_map(|m| m["executable"].as_str().map(str::to_owned))
+        .unwrap()
+}
+
+/// Each program starts openform's tools, shows them to the model, and runs one.
+#[test]
+#[ignore = "needs the real programs"]
+fn openforms_tools_answer_in_every_program() {
+    let server = tool_server();
+    for provider in [Provider::Codex, Provider::Claude, Provider::OpenCode] {
+        let place = Place::in_folder(provider, "work k${HOME} p${PATH}");
+        let manifest = json!({ "schema_version": 2, "id": "pad", "name": "Macropad from the test", "created_at": "2026-12-28T00:00:00Z", "up": [0.0, 1.0, 0.0] });
+        fs::write(
+            place.desk.work().join("openform.json"),
+            manifest.to_string(),
+        )
+        .unwrap();
+        let mut wanted = place.wanted(None);
+        wanted.tools = Some(server.clone());
+        let agent = place.desk.open(wanted);
+        let turn = agent
+            .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+            .unwrap();
+        place.desk.wait_for(&turn, |seen| seen.end.clone());
+        let offered = place.tools().join(" ");
+        assert!(
+            offered.contains("mcp__openform_app") || offered.contains("openform_app_overview"),
+            "{}: {offered}",
+            place.name()
+        );
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["overview", {}, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__overview", {}] }),
+            _ => json!({ "use": ["openform_app_overview", {}] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        let (asked, end) = place.desk.wait_for(&turn, |seen| {
+            seen.end.clone().map(|end| (seen.asked.len(), end))
+        });
+        assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
+        assert_eq!(
+            end.outcome,
+            TurnOutcome::Completed,
+            "{}",
+            place.desk.timeline()
+        );
+        assert!(
+            place.model_was_told("Macropad from the test"),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
+        // The user can read what was answered.
+        assert!(
+            place
+                .desk
+                .bodies()
+                .iter()
+                .any(|body| matches!(body, Body::ToolEnded(ended)
+                if ended.summary.as_ref().is_some_and(|s| s.contains("Macropad from the test")))),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
+    }
+}
+
+/// A chat goes on when the tools cannot start, and the user is told once.
+#[test]
+#[ignore = "needs the real programs"]
+fn a_chat_goes_on_without_the_tools() {
+    for provider in [Provider::Codex, Provider::Claude, Provider::OpenCode] {
+        let place = Place::new(provider);
+        let mut wanted = place.wanted(None);
+        wanted.tools = Some(
+            place
+                .desk
+                .work()
+                .join("no-such-program")
+                .display()
+                .to_string(),
+        );
+        let agent = place.desk.open(wanted);
+        for _ in 0..2 {
+            let turn = agent
+                .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+                .unwrap();
+            let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(
+                end.outcome,
+                TurnOutcome::Completed,
+                "{}",
+                place.desk.timeline()
+            );
+        }
+        let told = place
+            .desk
+            .bodies()
+            .iter()
+            .filter(|body| {
+                matches!(body, Body::ProblemReported(p)
+            if p.problem.message.contains("tools did not start"))
+            })
+            .count();
+        let expected = usize::from(provider == Provider::Codex);
+        assert_eq!(
+            told,
+            expected,
+            "{}: {}",
+            place.name(),
+            place.desk.timeline()
+        );
     }
 }

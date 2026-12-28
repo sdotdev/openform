@@ -3280,6 +3280,7 @@ dependencies = [
  "openform-gate",
  "openform-processes",
  "rusqlite",
+ "rustix",
  "same-file",
  "serde",
  "serde_json",
@@ -3332,9 +3333,11 @@ dependencies = [
 name = "openform-desktop"
 version = "0.1.0"
 dependencies = [
+ "openform-adapters",
  "openform-contracts",
  "openform-core",
  "openform-crew",
+ "openform-tools",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -3410,6 +3413,18 @@ dependencies = [
  "thiserror 2.0.24",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "openform-tools"
+version = "0.1.0"
+dependencies = [
+ "openform-adapters",
+ "openform-contracts",
+ "openform-core",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

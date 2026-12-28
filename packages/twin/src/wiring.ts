@@ -1,6 +1,6 @@
 import type { Pin, PinAbility, PinAt, Project } from "@openform/contracts";
 import { Groups, type Net } from "./circuit.ts";
-import { BOARD, MODELS } from "./parts/index.ts";
+import { boardOf, MODELS } from "./parts/index.ts";
 import { windingOhms } from "./parts/motors.ts";
 import type { Problems } from "./problems.ts";
 import { inAmps, inVolts, known, type Piece, type PinKey, pieces, pinKey, range } from "./values.ts";
@@ -364,10 +364,9 @@ export function checkWiring(
     if (part.twin_model !== undefined && instance.id !== board?.id) {
       const model = MODELS.get(part.twin_model);
       if (!model) {
-        const text =
-          part.twin_model === BOARD
-            ? `${instance.name} has no firmware in this run, so it does nothing.`
-            : `This openform has no simulation called "${part.twin_model}", so ${instance.name} does nothing here.`;
+        const text = boardOf(part)
+          ? `${instance.name} has no firmware in this run, so it does nothing.`
+          : `This openform has no simulation called "${part.twin_model}", so ${instance.name} does nothing here.`;
         begin("no_model", text);
       }
       const absent = model?.pins.filter((id) => !part.pins.some((p) => p.id === id)) ?? [];
@@ -560,6 +559,20 @@ function checkShared(
       return !pins.slice(0, n).some((b) => b.instance_id === at.instance_id && same?.includes(b.pin_id));
     });
   const onBus = (at: PinAt) => pin(at)?.can.some((ability) => BUS.includes(ability)) ?? false;
+  /** Whether this wire, or what is behind one part with two ends such as a diode, goes to a pin of the board. */
+  const isRead = (at: PinAt, besides: Net) => {
+    const there = net(at);
+    if (there === besides) return false;
+    const onBoard = (n: Net) =>
+      n !== besides && pinsOn(n).some((o) => o.instance_id === board && pin(o)?.role === "input_or_output");
+    return (
+      onBoard(there) ||
+      pinsOn(there).some((o) => {
+        const ends = all.get(o.instance_id)?.part.pins ?? [];
+        return ends.length === 2 && ends.some((p) => onBoard(net({ instance_id: o.instance_id, pin_id: p.id })));
+      })
+    );
+  };
   const nets = new Set<Net>();
   for (const { instance, part } of all.values())
     for (const p of part.pins) nets.add(net({ instance_id: instance.id, pin_id: p.id }));
@@ -607,8 +620,13 @@ function checkShared(
         Boolean(model?.closes?.some((pair) => pair.includes(at.pin_id)))
       );
     });
+    // The keys of a grid count as one. Each joins two pins of the board, which looks at one row after another.
+    const isKey = ({ instance_id, pin_id }: PinAt) =>
+      MODELS.get(all.get(instance_id)?.part.twin_model ?? "")?.closes?.some(
+        (pair) => pair.includes(pin_id) && pair.some((id) => isRead({ instance_id, pin_id: id }, here)),
+      );
     const who = new Set(users.map((at) => at.instance_id));
-    if (who.size < 2 || users.every(onBus)) continue;
+    if (new Set(users.map((at) => (isKey(at) ? "" : at.instance_id))).size < 2 || users.every(onBus)) continue;
     begin(
       "used_twice",
       `${name(own)} is used by ${list([...who].map((id) => all.get(id)?.instance.name ?? id))}, so they share one signal. Move one to a free pin if they should work apart.`,

@@ -188,10 +188,12 @@ pub struct Wanted {
     pub args: Vec<&'static str>,
     pub resume: Option<String>,
     pub program: Option<PathBuf>,
+    pub speaks_for: Option<PathBuf>,
     /// The real program instead of the fake one.
     pub real: Option<Real>,
     pub limits: Limits,
     pub access: Access,
+    pub tools: Option<String>,
 }
 
 impl Wanted {
@@ -203,10 +205,12 @@ impl Wanted {
             ..Limits::default()
         };
         Self {
+            tools: None,
             provider,
             args: vec![],
             resume: None,
             program: None,
+            speaks_for: None,
             real: None,
             limits,
             access: match provider {
@@ -222,6 +226,8 @@ pub struct Real {
     pub before: Vec<OsString>,
     pub environment: Environment,
     pub model: Option<String>,
+    pub speaks_for: Option<PathBuf>,
+    pub loads: Option<PathBuf>,
 }
 
 /// Where a key goes. The other two keep theirs in their own settings.
@@ -262,6 +268,7 @@ impl Agent {
 }
 
 pub struct Desk {
+    folder: &'static str,
     dir: TempDir,
     pub memory: Arc<Memory>,
     pub starts: Arc<Starts>,
@@ -316,14 +323,20 @@ fn supervisor() -> PathBuf {
 
 impl Desk {
     pub fn new() -> Self {
+        Self::in_folder("work")
+    }
+
+    /// The same, with a folder of this name for the agent.
+    pub fn in_folder(folder: &'static str) -> Self {
         let dir = TempDir::new().unwrap();
-        fs::create_dir(dir.path().join("work")).unwrap();
+        fs::create_dir(dir.path().join(folder)).unwrap();
         let context = Context {
             project_id: Some(ProjectId::new()),
             session_id: Some(SessionId::new()),
             ..Context::default()
         };
         Self {
+            folder,
             dir,
             memory: Arc::default(),
             starts: Starts::new(),
@@ -343,7 +356,7 @@ impl Desk {
     /// Where the agent works. On a Mac, the folder for temporary files is itself
     /// behind a link, and on GitHub's Windows it has a short name.
     pub fn work(&self) -> PathBuf {
-        let real = fs::canonicalize(self.dir.path().join("work")).unwrap();
+        let real = fs::canonicalize(self.dir.path().join(self.folder)).unwrap();
         match real.to_str().unwrap().strip_prefix(r"\\?\") {
             Some(name) => name.into(),
             None => real,
@@ -362,7 +375,7 @@ impl Desk {
             link
         }
         #[cfg(not(unix))]
-        self.dir.path().join("work")
+        self.dir.path().join(self.folder)
     }
 
     pub fn has(&self, file: &str) -> bool {
@@ -389,8 +402,12 @@ impl Desk {
         let provider = wanted.provider;
         let own = self.own();
         let mut model = None;
+        let mut speaks_for = wanted.speaks_for;
+        let mut loads = None;
         let program = if let Some(real) = wanted.real {
             model = real.model;
+            speaks_for = real.speaks_for;
+            loads = real.loads;
             provider.program(
                 real.path,
                 real.before,
@@ -431,12 +448,15 @@ impl Desk {
             gate: self.starts.gate().clone(),
             launcher: launcher(self.dir.path().join("notes")),
             program,
+            speaks_for,
+            loads,
             own,
             open: Open {
                 access: wanted.access,
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
+                tools: wanted.tools,
             },
             sandbox: provider.sandbox(),
             context: self.context.clone(),
@@ -485,6 +505,12 @@ impl Desk {
     pub fn bodies(&self) -> Vec<Body> {
         let kept = self.memory.hold();
         kept.drafts.iter().map(|d| d.body.clone()).collect()
+    }
+
+    /// All that was said and printed, in its order.
+    pub fn told(&self) -> String {
+        let kept = self.memory.hold();
+        kept.text.iter().map(|(.., text)| text.as_str()).collect()
     }
 
     pub fn problems(&self) -> Vec<String> {

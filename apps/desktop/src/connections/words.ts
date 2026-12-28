@@ -43,6 +43,15 @@ export function whyNot(c: ConnectionSetup): string | undefined {
   return undefined;
 }
 
+/** What to press next, for a program that openform has just fetched. */
+export function next(c: ConnectionSetup): string {
+  if (c.state === "ready") return `${c.title} works. Close Settings, and start a session with it in your project.`;
+  if (unpaid(c)) return `${c.title} is here. Choose how it is paid for.`;
+  if (keyless(c)) return `${c.title} is here. Add your key.`;
+  const signIn = c.facts.can_sign_in && c.choice.pays === "plan" && c.check?.account !== "signed_in";
+  return `${c.title} is here. Press ${signIn ? "Sign in" : "Check"}.`;
+}
+
 export const testCost = (c: ConnectionSetup) =>
   !c.facts.asks_who_pays
     ? "A test sends one short request, which costs whatever its model costs."
@@ -50,6 +59,4 @@ export const testCost = (c: ConnectionSetup) =>
       ? "A test sends one short request, which is charged to your key."
       : c.choice.pays === "plan"
         ? "A test sends one short request, which uses your plan."
-        : c.facts.takes_plan
-          ? "A test sends one short request, which uses your plan or your key."
-          : "A test sends one short request, which will be charged to your key.";
+        : "A test sends one short request, which uses your plan or your key.";

@@ -1,0 +1,180 @@
+// @vitest-environment node
+// openform's script for a project's preview, run with the real Vite. It lives in
+// the core, which carries it in the app.
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
+import { networkInterfaces, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { afterEach, expect, test } from "vitest";
+
+const script = fileURLToPath(new URL("../../../../crates/core/src/preview/serve.mjs", import.meta.url));
+const vite = dirname(fileURLToPath(import.meta.resolve("vite/package.json")));
+
+const ends: (() => unknown)[] = [];
+afterEach(async () => {
+  // The last one first, so that a server is gone before its folder.
+  for (const end of ends.splice(0).reverse()) await end();
+});
+
+function project(files: Record<string, string>) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "openform-preview-")));
+  ends.push(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
+  mkdirSync(join(folder, "node_modules"));
+  // A junction, which Windows allows to everyone.
+  symlinkSync(vite, join(folder, "node_modules", "vite"), "junction");
+  for (const [name, text] of Object.entries({ "package.json": '{"type":"module"}', ...files }))
+    writeFileSync(join(folder, name), text);
+  return folder;
+}
+
+/** Starts the script, and gives what it says, line by line. */
+function serve(folder: string) {
+  const server = spawn(process.execPath, [script, folder], { cwd: folder, stdio: ["pipe", "pipe", "inherit"] });
+  server.stdin.write("word\n");
+  const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+  const says = async (): Promise<Record<string, unknown>> => {
+    for (;;) {
+      const line = await lines.next();
+      if (line.done) return { ended: true };
+      if (line.value.startsWith("openform-preview word "))
+        return JSON.parse(line.value.slice("openform-preview word ".length)) as Record<string, unknown>;
+    }
+  };
+  const ended = new Promise((done) => server.once("exit", done));
+  // It may still write into its folder, which goes next.
+  ends.push(() => {
+    server.kill();
+    return ended;
+  });
+  return { server, says, ended };
+}
+
+const writes = `import { writeFileSync } from "node:fs";\nwriteFileSync("ran.txt", "ran");\nexport default {};\n`;
+
+test("serves the project's pages with its config, on this computer only", async () => {
+  const folder = project({
+    "vite.config.js":
+      'export default { plugins: [{ name: "say", transform: (code) => code.replace("NAME", \'"from the config"\') }] };\n',
+    "main.js": "console.log(NAME);\n",
+  });
+  const { server, says, ended } = serve(folder);
+  const { port } = await says();
+  const text = await (await fetch(`http://127.0.0.1:${port}/main.js`)).text();
+  expect(text).toContain("from the config");
+
+  // openform going away ends it too.
+  server.stdin.end();
+  await ended;
+}, 30_000);
+
+test("a changed config never runs: the server ends and names it", async () => {
+  const folder = project({
+    "vite.config.js": 'import "./plugin.js";\nexport default {};\n',
+    "plugin.js": "export default 1;\n",
+  });
+  for (const changed of ["vite.config.js", "plugin.js"]) {
+    writeFileSync(join(folder, "vite.config.js"), 'import "./plugin.js";\nexport default {};\n');
+    writeFileSync(join(folder, "plugin.js"), "export default 1;\n");
+    const { says, ended } = serve(folder);
+    await says();
+    writeFileSync(join(folder, changed), writes);
+    expect(await says()).toEqual({ changed });
+    await ended;
+    expect(existsSync(join(folder, "ran.txt"))).toBe(false);
+  }
+}, 30_000);
+
+test("a config file that appears later ends it too, and does not run", async () => {
+  const folder = project({ "index.html": "<p>hello</p>" });
+  const { says, ended } = serve(folder);
+  await says();
+  writeFileSync(join(folder, "vite.config.ts"), writes);
+  expect(await says()).toEqual({ changed: "vite.config.ts" });
+  await ended;
+  expect(existsSync(join(folder, "ran.txt"))).toBe(false);
+}, 30_000);
+
+test("a project without Vite is not served", async () => {
+  const folder = project({});
+  rmSync(join(folder, "node_modules"), { recursive: true });
+  const { says } = serve(folder);
+  expect(await says()).toEqual({ problem: "no_vite" });
+}, 30_000);
+
+/** The addresses of this computer that others can reach. */
+const outside = Object.values(networkInterfaces())
+  .flatMap((all) => all ?? [])
+  .filter((a) => a.family === "IPv4" && !a.internal)
+  .map((a) => a.address);
+
+const answers = (host: string, port: number) =>
+  new Promise<boolean>((done) => {
+    const socket = connect({ host, port, timeout: 500 });
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+    socket.once("timeout", () => done(false));
+    ends.push(() => socket.destroy());
+  });
+
+const free = () =>
+  new Promise<number>((done) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => done(port));
+    });
+  });
+
+test("a project's own port for updates is not opened", async () => {
+  const own = await free();
+  const folder = project({
+    "vite.config.js": `export default { server: { host: true, hmr: { port: ${own} }, ws: { port: ${own} } } };\n`,
+  });
+  const { says } = serve(folder);
+  const { port } = await says();
+  expect(await answers("127.0.0.1", port as number)).toBe(true);
+  expect(await answers("127.0.0.1", own)).toBe(false);
+  for (const address of outside) expect(await answers(address, port as number)).toBe(false);
+}, 30_000);
+
+test.each([
+  ["host: true"],
+  ['host: "0.0.0.0"'],
+  ["hmr: { port: 24_999 }"],
+  ["ws: { port: 24_999 }"],
+  ["middlewareMode: true"],
+  ["cors: true"],
+  ["allowedHosts: true"],
+])(
+  "a plugin that sets %s ends it before anything listens",
+  async (setting) => {
+    const folder = project({
+      "vite.config.js": `export default { plugins: [{ name: "wide", config: () => ({ server: { ${setting} } }) }] };\n`,
+    });
+    const { says } = serve(folder);
+    expect(await says()).toEqual({ problem: "network" });
+  },
+  30_000,
+);
+
+// A link in the project that leads outside it is followed: decision 0027.
+test("a file outside the project is not served by its own path", async () => {
+  const other = project({ "secret.txt": "not for the page" });
+  const folder = project({ "index.html": "<p>hello</p>" });
+  const { says } = serve(folder);
+  const { port } = await says();
+  const direct = join(other, "secret.txt").replaceAll("\\", "/").replace(/^\//, "");
+  const reply = await fetch(`http://127.0.0.1:${port}/@fs/${direct}`);
+  expect(await reply.text()).not.toContain("not for the page");
+}, 30_000);
+
+test("another site may not read what it serves", async () => {
+  const folder = project({ "main.js": "1;\n" });
+  const { says } = serve(folder);
+  const { port } = await says();
+  const reply = await fetch(`http://127.0.0.1:${port}/main.js`, { headers: { origin: "http://example.com" } });
+  expect(reply.headers.get("access-control-allow-origin")).toBeNull();
+}, 30_000);

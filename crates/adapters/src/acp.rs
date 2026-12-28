@@ -26,6 +26,7 @@ const VERSION: u64 = 1;
 enum Pending {
     Initialize,
     SignIn,
+    Account,
     Open,
     Model,
     /// Its reply is what ends the turn.
@@ -38,6 +39,8 @@ struct Known {
     kind: ToolKind,
     /// The agent's word for that.
     called: Option<String>,
+    /// One of openform's own tools, whose answer the user can read.
+    own: bool,
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
@@ -92,6 +95,9 @@ pub struct Habits {
     pub tool_name: &'static str,
     /// Tools of no particular kind that need not ask, by their names.
     pub harmless: &'static [&'static str],
+    /// What it puts before the name of a tool of openform's server. Absent for a
+    /// program that openform does not give the server yet.
+    pub own_tools: Option<&'static str>,
     /// Tools that have to ask, whatever kind the program calls them.
     pub must_ask: &'static [&'static str],
     /// Tools that go to the web though the program does not call their kind `fetch`.
@@ -102,6 +108,9 @@ pub struct Habits {
     /// The names of its two ways in, for a stored sign-in and for a key, when it
     /// wants to be told. The one that opens a window is not used here.
     pub signs_in: Option<(&'static str, &'static str)>,
+    /// Whether it says whose account it will use when it is asked. Then nothing is
+    /// opened before it did.
+    pub tells_account: bool,
     /// How a reply begins that is really an error, in a program that calls such a turn
     /// a good one.
     pub error_in_reply: Option<&'static str>,
@@ -115,6 +124,9 @@ pub struct Habits {
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
+    /// Whether it sends each file that a text names with `@`, without asking or saying
+    /// so, and cannot be told not to. Then it does not get to see such a name.
+    pub sends_named_files: bool,
     /// The first main version that openform's rules were not tried with. They may do
     /// nothing there, so it is not used, nor is one that does not say its version.
     pub too_new: Option<u64>,
@@ -375,6 +387,7 @@ impl Known {
             must_ask: true,
             certain: false,
             web: false,
+            own: false,
             input: Json::Null,
             edits: vec![],
             places: vec![],
@@ -702,6 +715,7 @@ impl Acp {
         match to {
             Pending::Initialize => self.initialized(&result),
             Pending::SignIn => self.open_session(),
+            Pending::Account => self.first_account(&result),
             Pending::Open => {
                 if self.session.is_none() {
                     self.session = owned(&result["sessionId"]);
@@ -764,6 +778,9 @@ impl Acp {
         if self.account.is_none() {
             self.account_is(AccountStatus::NotReported);
         }
+        if self.habits.tells_account {
+            return self.request("auth/status", json!({}), Pending::Account);
+        }
         let Some((account, key)) = self.habits.signs_in else {
             return self.open_session();
         };
@@ -796,7 +813,17 @@ impl Acp {
     }
 
     fn open_session(&mut self) {
-        let mut params = json!({ "cwd": self.open.folder, "mcpServers": [] });
+        let program = self
+            .open
+            .tools
+            .as_ref()
+            .filter(|_| self.habits.own_tools.is_some());
+        let tools = program.map(|program| {
+            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": [] })
+        });
+        let servers: Vec<_> = tools.into_iter().collect();
+        let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
         if let Some(session) = self.habits.session {
             params["_meta"] = session();
         }
@@ -870,7 +897,8 @@ impl Acp {
 
     fn notice(&mut self, method: &str, params: &Json) {
         if method == ACCOUNT {
-            return self.account(params);
+            self.account(params);
+            return;
         }
         if method != "session/update" {
             if self.habits.wakes && self.is_mine(params) {
@@ -1020,9 +1048,33 @@ impl Acp {
         self.turn.tell(ProblemKind::Other, message);
     }
 
+    /// Before the session. Whoever does not know what it will use may use anything.
+    fn first_account(&mut self, status: &Json) {
+        if !self.account(status) {
+            return;
+        }
+        let message = match self.account {
+            Some(AccountStatus::SignedIn | AccountStatus::NotNeeded) => {
+                return self.open_session();
+            }
+            Some(AccountStatus::SignedOut) => {
+                if self.open.access == Access::Key {
+                    "Claude Code says that it has no key. Add your key once more in Settings, then try again."
+                } else {
+                    "Nobody is signed in to your Claude Code. Run `claude auth login` in a terminal, sign in there, and try again."
+                }
+            }
+            _ => {
+                "Claude Code did not say whether it would use your plan or a key, so openform did not start a session. Open Claude Code once yourself and see that it works, then try again."
+            }
+        };
+        self.unusable(ProblemKind::SignInNeeded, message);
+    }
+
     /// ACP's proposal for telling whose account is in use. What the account is
-    /// called may be somebody's address, so it is not kept.
-    fn account(&mut self, params: &Json) {
+    /// called may be somebody's address, so it is not kept. Gives false when it is not
+    /// what the user chose, which ends the program.
+    fn account(&mut self, params: &Json) -> bool {
         let accounts = params["accounts"].as_array().into_iter().flatten();
         let key = accounts
             .filter(|a| a["active"] == true)
@@ -1042,9 +1094,10 @@ impl Acp {
             (Access::Account, AccountStatus::NotNeeded) => {
                 "You chose your plan, and Claude Code would use a key that it found. openform has ended it. Sign in to your plan in Claude Code, or choose the key."
             }
-            _ => return,
+            _ => return true,
         };
         self.unusable(ProblemKind::SignInNeeded, other);
+        false
     }
 
     fn account_is(&mut self, status: AccountStatus) {
@@ -1140,9 +1193,14 @@ impl Acp {
         let real = update.pointer(self.habits.tool_name).and_then(Json::as_str);
         // A title at the end is a result, not a name.
         let is_name = !ended || self.habits.tool_name != TITLE;
+        let own = self.habits.own_tools.filter(|_| self.open.tools.is_some());
+        let own = real.filter(|_| is_name).zip(own);
+        let own = own.and_then(|(name, before)| name.strip_prefix(before));
+        known.own |= own.is_some_and(|tool| crate::TOOLS.contains(&tool));
+        let is_own = known.own;
         let named = real.filter(|_| is_name).and_then(|name| {
             let is_in = |all: &[&str]| all.contains(&name);
-            let free = is_in(self.habits.harmless);
+            let free = is_own || is_in(self.habits.harmless);
             (free || is_in(self.habits.must_ask)).then_some(free)
         });
         if let Some(called) = owned(&update["kind"]) {
@@ -1239,10 +1297,13 @@ impl Acp {
         match status {
             "in_progress" => self.turn.tool_works(call),
             "completed" => {
-                let edits = self.tools.remove(call).map(|k| k.edits);
-                let files = edits.filter(|e| !e.is_empty());
+                let known = self.tools.remove(call);
+                let answer = known.as_ref().filter(|k| k.own).map(|_| &said);
+                let answer = answer.filter(|s| !s.is_empty());
+                let answer = answer.map(|s| s.chars().take(2000).collect());
+                let files = known.map(|k| k.edits).filter(|e| !e.is_empty());
                 let files = files.map(|e| e.iter().map(Edit::shown).collect());
-                self.turn.tool_ended(call, Said::Completed, files, None);
+                self.turn.tool_ended(call, Said::Completed, files, answer);
             }
             "failed" => {
                 self.tools.remove(call);
@@ -1453,6 +1514,12 @@ impl Adapter for Acp {
 
     fn prompt(&mut self, text: &str) -> Vec<Output> {
         self.turn.begin();
+        let text = if self.habits.sends_named_files {
+            // The model still reads it, and can read the file with its tool.
+            text.replace('@', "@\u{200b}")
+        } else {
+            text.to_owned()
+        };
         let prompt = json!([{ "type": "text", "text": text }]);
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         self.request("session/prompt", params, Pending::Prompt);

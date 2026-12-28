@@ -1,5 +1,8 @@
 //! How a project becomes files, and files a project.
 
+use cap_fs_ext::{DirExt as _, FollowSymlinks, OpenOptionsFollowExt as _};
+use cap_std::ambient_authority;
+use cap_std::fs::{Dir, OpenOptions};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read as _};
@@ -82,16 +85,20 @@ pub fn read_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectErro
     if !no_link(root, path)? {
         return Ok(None);
     }
-    let at = locate(root, path);
     let read = || -> io::Result<Result<Vec<u8>, &str>> {
-        // A pipe would be waited on for ever.
-        if !fs::metadata(&at)?.is_file() {
+        // Looked at before it is opened, because Windows only says "access denied"
+        // about a folder in the place of a file.
+        let (above, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if !inside(root, above)?.symlink_metadata(name)?.is_file() {
+            return Ok(Err("it is not an ordinary file"));
+        }
+        let file = open_inside(root, path)?;
+        // And again, as it may be another one by now.
+        if !file.metadata()?.is_file() {
             return Ok(Err("it is not an ordinary file"));
         }
         let mut bytes = Vec::new();
-        fs::File::open(&at)?
-            .take(FILE_LIMIT + 1)
-            .read_to_end(&mut bytes)?;
+        file.take(FILE_LIMIT + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > FILE_LIMIT {
             return Ok(Err("it is larger than 16 MB"));
         }
@@ -106,12 +113,35 @@ pub fn read_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectErro
     }
 }
 
+/// Opens a file for reading, one step at a time and following no link, so that one
+/// that is put there after [`no_link`] looked leads nowhere.
+fn open_inside(root: &Path, path: &str) -> io::Result<cap_std::fs::File> {
+    let (above, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut options = OpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+    // Opening a named pipe would wait for ever.
+    #[cfg(unix)]
+    cap_std::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        rustix::fs::OFlags::NONBLOCK.bits().cast_signed(),
+    );
+    inside(root, above)?.open_with(name, &options)
+}
+
+fn inside(root: &Path, folders: &str) -> io::Result<Dir> {
+    let mut at = Dir::open_ambient_dir(root, ambient_authority())?;
+    for part in folders.split('/').filter(|part| !part.is_empty()) {
+        at = at.open_dir_nofollow(part)?;
+    }
+    Ok(at)
+}
+
 /// The real names in a folder, or in the project itself when it is empty. Windows and macOS would also answer to others.
 pub fn names(root: &Path, folder: &str) -> Result<Vec<String>, ProjectError> {
     if !folder.is_empty() && !no_link(root, folder)? {
         return Ok(vec![]);
     }
-    let entries = match fs::read_dir(locate(root, folder)) {
+    let entries = match inside(root, folder).and_then(|dir| dir.entries()) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
         found => found.at(folder)?,
     };
@@ -125,6 +155,12 @@ pub fn names(root: &Path, folder: &str) -> Result<Vec<String>, ProjectError> {
 
 /// Reads every file that belongs to openform, and says which it passed over.
 pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
+    read_within(root, u64::MAX)
+}
+
+/// The same, and fails when the files are larger than `most` bytes together.
+pub fn read_within(root: &Path, most: u64) -> Result<(Files, Vec<Notice>), ProjectError> {
+    let mut all = 0_u64;
     let mut files = Files::new();
     let mut notices = Vec::new();
     let mut paths = vec![MANIFEST.to_owned(), BRIEF.to_owned()];
@@ -146,6 +182,14 @@ pub fn read_all(root: &Path) -> Result<(Files, Vec<Notice>), ProjectError> {
     }
     for path in paths {
         if let Some(bytes) = read_file(root, &path)? {
+            all = all.saturating_add(bytes.len() as u64);
+            if all > most {
+                let why = format!(
+                    "the project's records are larger than {} MB together",
+                    most / 1_000_000
+                );
+                return Err(ProjectError::damaged(&path, why));
+            }
             files.insert(path, bytes);
         }
     }
@@ -619,5 +663,24 @@ pub mod tests {
             }
             assert!(count > 0, "{list}");
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod open_inside_tests {
+    use super::*;
+
+    /// What [`no_link`] did not see, because it came a moment later.
+    #[test]
+    fn opening_follows_no_link_by_itself() {
+        let (folder, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        fs::write(outside.path().join("secret.json"), "a secret").unwrap();
+        let link = |to: &Path, name: &str| {
+            std::os::unix::fs::symlink(to, folder.path().join(name)).unwrap();
+        };
+        link(outside.path(), "parts");
+        link(&outside.path().join("secret.json"), "brief.md");
+        assert!(open_inside(folder.path(), "parts/secret.json").is_err());
+        assert!(open_inside(folder.path(), "brief.md").is_err());
     }
 }

@@ -13,6 +13,9 @@ import { visible } from "./visible";
 const LONGEST = 100_000;
 /** A longer piece without a break is shown as it was written, because some take far too long to read. */
 const LONGEST_PIECE = 2_000;
+/** A piece up to this long is read even when the time is up, because none of them can
+ * take long. So an ordinary answer has its form on a slow computer as well. */
+const SHORT_PIECE = 200;
 /** For one answer, in milliseconds. After that the rest is shown as it was written. */
 const TIME = 40;
 /** Quotes and lists inside each other, before the rest is shown as it was written. */
@@ -27,7 +30,9 @@ export function parts(text: string, now = () => performance.now()): Token[] | un
     const all = lexer.blockTokens(text, []);
     // It grows while it is read.
     for (const piece of lexer.inlineQueue) {
-      if (piece.src.length <= LONGEST_PIECE && now() < until) lexer.inlineTokens(piece.src, piece.tokens);
+      const { length } = piece.src;
+      if (length <= SHORT_PIECE || (length <= LONGEST_PIECE && now() < until))
+        lexer.inlineTokens(piece.src, piece.tokens);
       else piece.tokens.push({ type: "text", raw: piece.src, text: piece.src });
     }
     return all;

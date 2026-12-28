@@ -509,6 +509,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
               }
               return done({ answer: "shapes", value: shapes });
             }
+            if (given?.bin && request.command === "read_result" && request.args.path.endsWith(".bin"))
+              return done({ answer: "file", value: { as: "base64", content: given.bin } });
             if (given?.broken || !given?.hex)
               return failed({ code: "damaged", message: given?.broken ?? "There is no firmware.", next_step: "" });
             return done({ answer: "file", value: { as: "text", content: given.hex } });

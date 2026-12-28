@@ -30,12 +30,18 @@ enum Act {
     Work,
     /// It says that it is done, and has changed nothing.
     Nothing,
+    /// It writes the same file as others, a password, and something for an editor.
+    Meddles,
     /// It works until somebody ends it.
     Hang,
     /// The user has not said yes to its start yet.
     Unanswered,
     /// The user said no to its start.
     Denied,
+    /// Its program ends as it starts, because nobody is signed in to it.
+    SignedOut,
+    /// Its program ends right after it said that it is ready, before anybody read that.
+    Fleeting,
     /// Its program does not start.
     Broken,
     /// It cannot even be asked to start.
@@ -132,6 +138,14 @@ impl Program for Agent {
             Act::Denied => {
                 return Err(error(ErrorCode::NotAllowed, "You did not allow it."));
             }
+            Act::SignedOut => {
+                Self::goes(&self.heard, &self.ended, CloseReason::ProgramEnded);
+                return Err(error(ErrorCode::NotAllowed, "It is not signed in."));
+            }
+            Act::Fleeting => {
+                Self::goes(&self.heard, &self.ended, CloseReason::ProgramEnded);
+                return Ok(Pays::Plan);
+            }
             Act::Broken => return Err(error(ErrorCode::NotFound, "It is not there.")),
             Act::Pays(pays) => pays,
             Act::Switches if self.ready.load(Ordering::SeqCst) => Pays::Key,
@@ -221,6 +235,11 @@ impl Program for Agent {
                 _ => {
                     if act != Act::Nothing {
                         put(&folder, &format!("notes/{task}.txt"), "done");
+                    }
+                    if act == Act::Meddles {
+                        put(&folder, "notes/same.txt", task.as_str());
+                        put(&folder, ".env", "PASSWORD=made-up");
+                        put(&folder, ".vscode/settings.json", "{}");
                     }
                     says("2", "It is ");
                     says("2", "done.");
@@ -528,6 +547,25 @@ fn a_start_that_the_user_denies_is_not_asked_about_again() {
     assert_eq!(stage.agents("a").len(), 1);
     assert!(stage.asked("a").is_empty());
     assert!(stage.reason("a").contains("You did not allow it."));
+}
+
+/// It also says that it ended, and that comes first.
+#[test]
+fn a_program_that_nobody_is_signed_in_to_is_started_once() {
+    let stage = Stage::new(&[("a", &[Act::SignedOut])]);
+    stage.until("the no", |s| s.state("a") == TaskState::Failed);
+    stage.until("the others", |s| s.state("c") == TaskState::Accepted);
+    assert_eq!(stage.agents("a").len(), 1);
+    assert!(stage.reason("a").contains("It is not signed in."));
+}
+
+#[test]
+fn a_program_that_ends_as_it_gets_ready_is_asked_nothing_and_another_is_started() {
+    let stage = Stage::new(&[("a", &[Act::Fleeting, Act::Work])]);
+    stage.until("the work", |s| s.state("a") == TaskState::Accepted);
+    let agents = stage.agents("a");
+    assert!(agents.len() >= 2);
+    assert!(agents[0].asked.lock().unwrap().is_empty());
 }
 
 #[test]

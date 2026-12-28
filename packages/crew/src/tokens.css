@@ -15,6 +15,7 @@
   --crew-brand: #e8509a;
   --crew-packaging: #b3810f;
   --crew-tester: #7f9413;
+  --crew-chat: #7a8794;
 
   --crew-problem: var(--status-clash, #c8202f);
   --crew-attention: var(--status-warn, #8f5a00);
@@ -29,6 +30,7 @@
   --crew-brand: #ff74b1;
   --crew-packaging: #dba63a;
   --crew-tester: #a9bf38;
+  --crew-chat: #a5b2bf;
 
   --crew-problem: var(--status-clash, #ff7a80);
   --crew-attention: var(--status-warn, #f2b84b);

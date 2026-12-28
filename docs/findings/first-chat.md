@@ -13,15 +13,15 @@ openform never lets a program use a plan or a key that you did not choose, but f
 
 | AI | In the chat now? | What has to be there first | Size |
 | --- | --- | --- | --- |
-| **Codex** | Yes | OpenAI's Codex program, and a ChatGPT plan that includes it: Plus, Pro, Business, Edu or Enterprise, says OpenAI | 209 MB to download, 603 MB on the disk (version 0.180.0) |
-| **OpenCode** | Yes, but only version 1. Tested with 1.19.6. | The OpenCode program and ripgrep, a small search program. No account. | 82 MB and 2 MB to download, about 220 MB on the disk |
-| Claude Code | Not yet. A part between it and openform is not in the app. | Nothing helps now | About 330 MB on the disk |
+| **Codex** | Yes | A ChatGPT plan that includes it: Plus, Pro, Business, Edu or Enterprise, says OpenAI. openform fetches the program. | 173 MB to download, 496 MB on the disk (version 0.180.0) |
+| **OpenCode** | Yes, but only version 1. Tested with 1.19.6. | Nothing, and no account. openform fetches the program, and ripgrep, a small search program. | 82 MB and 2 MB to download, about 220 MB on the disk |
+| Claude Code | Yes | Anthropic's Claude Code, an API key or a Claude plan, and two small downloads that openform offers | About 330 MB on the disk for Claude Code, and for openform's two downloads what Settings says |
 | Gemini (Antigravity) | Not yet. openform cannot sign in there. | Nothing helps now | Not measured |
 | Grok Build | Not yet, and nobody has read xAI's terms. | Nothing helps now | Not measured for use |
 
-openform downloads none of them. You get them from their makers, as below.
+openform fetches Codex or OpenCode from its maker when you press for it, and only then. Claude Code you install yourself, as below. If you have one of them already, openform uses yours.
 
-**Take Codex if you pay for ChatGPT.** Take OpenCode if you want to try it for nothing. With OpenCode's usual free model, what you send may be used to improve the model, so send nothing private.
+**Take Codex if you pay for ChatGPT.** Take OpenCode if you want to try it for nothing. With OpenCode's usual free model, what you send may be used to improve the model, so send nothing private. Claude Code works with an API key, which costs money for each use, or with your Claude plan, for which there is a warning below.
 
 ## 1. Install openform
 
@@ -29,32 +29,36 @@ openform downloads none of them. You get them from their makers, as below.
 2. Windows may say that it does not know the publisher, because openform is not signed yet. Choose "More info", then "Run anyway". Do that only for the file that you got from this project.
 3. Open openform from the Start menu.
 
-## 2a. Get Codex
+## 2a. Get Codex or OpenCode
+
+1. Open Settings, the gear at the top, and go to "AI connections".
+2. On the card of the one that you want, read what is fetched, from where and how big it is. Then press "Get Codex" or "Get OpenCode".
+3. Wait until the card says what to press next. You can stop the download, and carry on later from where it was.
+
+That is all. There is nothing to unzip and nothing to type.
+
+## 2b. Or get Claude Code
 
 1. Press the Windows key, type `PowerShell`, and open it.
-2. Paste this line, which is [OpenAI's own](https://github.com/openai/codex#readme), and press Enter:
+2. Paste this line, which is [Anthropic's own](https://code.claude.com/docs/en/setup), and press Enter:
 
    ```
-   powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"
+   irm https://claude.ai/install.ps1 | iex
    ```
 
-3. Wait until it says that it is done. If it asks whether to start Codex, say no. Close the window.
+3. In openform, open Settings, go to "AI connections", press "Look again" on the card of Claude Code, and then "Get what Claude Code needs here".
+4. **With your Claude plan:** in PowerShell, type `claude auth login`, press Enter, and sign in on Anthropic's page. openform takes no part in that.
+5. **With a key:** make an API key in the [Claude Console](https://platform.claude.com). Anthropic charges for each use of it. You can set a limit for spending there, and that is a good idea.
 
-## 2b. Or get OpenCode
-
-The button on OpenCode's own site gives version 2, which openform refuses for now, because its rules for asking you were not tried there. So take these two files:
-
-1. [opencode-windows-x64.zip](https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-windows-x64.zip), from OpenCode's [page for 1.19.6](https://github.com/anomalyco/opencode/releases/tag/v1.19.6).
-2. [ripgrep-16.0.0-x86_64-pc-windows-msvc.zip](https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip), from ripgrep's [page for 16.0.0](https://github.com/BurntSushi/ripgrep/releases/tag/16.0.0).
-3. Press the Windows key and R together, type `%USERPROFILE%`, and press Enter. A folder opens. Make a folder named `.local` in it, and in that one a folder named `bin`.
-4. Open each zip file, and drag `opencode.exe` and `rg.exe` into that `bin` folder. `rg.exe` is one folder deeper in its zip file.
+**About the plan:** Anthropic lets you sign in to Claude Code with your own plan. But for apps that are built like openform, [its page](https://code.claude.com/docs/en/legal-and-compliance) asks for an API key. So the plan is probably allowed, and that is not certain. The risk is to your Claude account. openform says so before you can choose it.
 
 ## 3. Set it up in openform
 
-1. Open Settings, the gear at the top, and go to "AI connections". If your program says "Not installed", press "Look again".
+1. Open Settings, the gear at the top, and go to "AI connections". If you installed a program yourself while Settings was open, press "Look again".
 2. **For Codex:** choose "My plan". Then press "Sign in". openform first asks whether it may start Codex. Press "Allow once". Your browser opens OpenAI's page, where you sign in to ChatGPT. After that openform asks once more, to look whether it worked. openform never sees your password. This also signs in Codex itself on this computer.
 3. **For OpenCode:** there is nothing to choose and nobody to sign in.
-4. Press "Check". It costs nothing. When openform asks to start the program, press "Allow once". It should say "Ready".
+4. **For Claude Code with a key:** choose "An API key", paste your key, and press "Keep the key". It goes into Windows' own Credential Manager. openform does not show it again. **With your plan:** choose "My plan", read the warning, and press "Use my plan all the same".
+5. Press "Check". It costs nothing. When openform asks to start the program, press "Allow once". It should say "Ready".
 
 ## 4. Talk to it
 
@@ -74,6 +78,8 @@ The button on OpenCode's own site gives version 2, which openform refuses for no
 
 - **Codex with "My plan":** no extra money. It uses a part of your plan's limit, more than the few words that you write, because Codex sends its own instructions and what it reads along. How large that part is was not measured. The credits above are the exception.
 - **OpenCode with its usual free model:** nothing. The model is free for a limited time, says OpenCode.
+- **Claude Code with your key:** Anthropic charges your key for each message, and for what Claude Code reads along.
+- **Claude Code with your plan:** no extra money, and a part of your plan's limit. If you let Anthropic charge for use beyond the limit, that counts here too.
 - "Check" sends no message. "Test with a short request" sends one.
 
 ## How the rest is closed
@@ -91,6 +97,10 @@ Each of these was looked at in the code, and has a test that fails when the rule
 | A project brings settings of its own for Codex or OpenCode | Neither reads them | `every_action_waits_for_an_answer` and `a_project_can_make_codex_neither_run_nor_allow_anything`, with the real programs |
 | An agent goes on by itself after its answer, and uses the AI with nobody there | openform ends it | `an_agent_that_works_without_a_prompt_is_ended` |
 
+| A command that Claude Code runs looks for your key | It is not given to commands. A program that you allow could still find it in other ways, because it runs as you. | `a_command_of_claude_code_does_not_get_the_key`, with the real Claude Code |
+| Claude Code would use something else than what you chose | No session opens, and it says why | `claude_code_opens_nothing_before_it_said_who_pays` |
+| Your Claude plan is used before you read the warning | openform refuses it | `a_plan_with_a_warning_is_used_only_after_a_yes_to_it` |
+
 Two more were tried by hand with the real programs and made-up keys, and have no test yet: a file named `.env` in the project does not give OpenCode 1.19.6 a key, and one in Codex's own folder does not sign Codex 0.180.0 in.
 
 ## "No rollout found"
@@ -107,4 +117,4 @@ Now openform opens a new session in that case and says that the agent remembers 
 
 ## Sources
 
-Read on 27 December 2026: [Codex, how to install](https://github.com/openai/codex#readme), [Codex, plans and credits](https://learn.chatgpt.com/docs/pricing), [OpenCode, its models](https://opencode.ai/docs/zen/), [OpenCode, how to install](https://opencode.ai/docs/). The sizes of Codex, OpenCode and ripgrep are from the files themselves.
+Read on 27 and 28 December 2026: [Claude Code, how to install](https://code.claude.com/docs/en/setup), [Codex, how to install](https://github.com/openai/codex#readme), [Codex, plans and credits](https://learn.chatgpt.com/docs/pricing), [OpenCode, its models](https://opencode.ai/docs/zen/), [OpenCode, how to install](https://opencode.ai/docs/). The sizes of Codex, OpenCode and ripgrep are from the files themselves.

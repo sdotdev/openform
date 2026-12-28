@@ -34,7 +34,7 @@ mod buying;
 mod outside;
 mod results;
 mod versions;
-pub use buying::{Judged, NAME as BUYING, judge_buying};
+pub use buying::{Judged, NAME as BUYING, join_buying};
 pub use outside::Apart;
 pub use results::Figures;
 

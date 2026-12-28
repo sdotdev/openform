@@ -785,6 +785,15 @@ impl Crew {
         let mut figures = project.figures()?;
         with_files(&mut figures, &today, &merged.files);
         trial.sign_like(figures);
+        // It is told once. What comes in from now on is judged already.
+        for path in &merged.not_theirs {
+            if !row.left_out.iter().any(|l| l.path == path.as_str()) {
+                row.left_out.push(LeftOut {
+                    path: path.to_string(),
+                    why: Why::Shopping,
+                });
+            }
+        }
         let (batches, tree) = self.rehearse(&mut row, merged, trial, &today_records)?;
         self.check_places(&today, &tree)?;
         let plan = Plan {
@@ -1255,10 +1264,8 @@ impl Crew {
             Wanted::Take => {
                 let copy = self.copy_folder(attempt);
                 let place = path.trim_end_matches('/');
-                let can = matches!(
-                    left.why,
-                    Why::LooksSecret | Why::WasIgnored | Why::IgnoredByAgent
-                ) && disk::no_link(&copy, place).unwrap_or_default();
+                let can =
+                    left.why.can_be_taken() && disk::no_link(&copy, place).unwrap_or_default();
                 let no = |why: Why| {
                     CrewError::NotNow(format!(
                         "openform cannot take {path}. {} Copy what you need of it by hand.",
@@ -1302,6 +1309,8 @@ impl Crew {
                 row.left_out.extend(more);
                 row.work = Some(self.store.put_json(&work)?);
                 row.vetted.clone_from(&row.work);
+                // Nobody has seen the work with this in it.
+                row.prepared = None;
                 row.left_out.retain(|l| l.path != path);
             }
         }

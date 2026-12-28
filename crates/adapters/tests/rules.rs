@@ -35,6 +35,7 @@ fn open() -> Open {
         model: None,
         access: Access::Key,
         resume: None,
+        tools: None,
     }
 }
 
@@ -54,6 +55,7 @@ impl Talk {
         match provider {
             CODEX => drop(talk.reply("account/read", &codex_account("apiKey"))),
             Provider::Grok => drop(talk.reply("authenticate", &json!({}))),
+            Provider::Claude => drop(talk.reply("auth/status", &claude_status("api_key"))),
             _ => {}
         }
         talk
@@ -81,6 +83,11 @@ impl Talk {
         };
         talk.reply("initialize", &hello);
         talk
+    }
+
+    fn claude(access: Access) -> Self {
+        let open = Open { access, ..open() };
+        Self::greet(Provider::Claude, open, Arc::new(NoFiles))
     }
 
     fn ready(provider: Provider) -> Self {
@@ -333,6 +340,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
     for resume in [None, Some("s1".to_owned())] {
         let open = || Open {
             resume: resume.clone(),
+            tools: None,
             ..open()
         };
         let method = if resume.is_some() {
@@ -2077,6 +2085,7 @@ fn an_account_is_told_without_its_name() {
     let account =
         |kind: &str| json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
     for (params, status) in [
+        (account("api_key"), None),
         (account("account"), Some(AccountStatus::SignedIn)),
         (account("account"), None),
         (account("api_key"), Some(AccountStatus::NotNeeded)),
@@ -2098,6 +2107,10 @@ fn an_account_is_told_without_its_name() {
         let told = outputs.iter().filter(|o| matches!(o, Output::Event(..)));
         assert_eq!((said, told.count()), (status, status.iter().count()));
     }
+}
+
+fn claude_status(kind: &str) -> Value {
+    json!({ "state": "authenticated", "accounts": [claude_account(kind)] })
 }
 
 fn claude_account(kind: &str) -> Value {
@@ -2163,11 +2176,53 @@ fn what_the_user_did_not_choose_is_not_used() {
         (Access::Key, "api_key", true),
         (Access::Key, "account", false),
     ] {
-        let open = Open { access, ..open() };
-        let mut talk = Talk::begin(Provider::Claude, open);
-        let params = json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
-        let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": params }));
+        let status = claude_status(kind);
+        let mut talk = Talk::claude(access);
+        // Nothing is opened before it said so.
+        assert!(!opens_claude(&talk));
+        let outputs = talk.reply("auth/status", &status);
         assert_eq!(is_unusable(&outputs), !good, "{access:?}: {kind}");
+        assert_eq!(opens_claude(&talk), good, "{access:?}: {kind}");
+
+        // The same when it changes later.
+        let mut talk = Talk::claude(access);
+        let first = if access == Access::Key {
+            "api_key"
+        } else {
+            "account"
+        };
+        talk.reply("auth/status", &claude_status(first));
+        let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": status }));
+        assert_eq!(is_unusable(&outputs), !good, "{access:?}: {kind}");
+    }
+}
+
+fn opens_claude(talk: &Talk) -> bool {
+    talk.sent()
+        .any(|m| ["session/new", "session/resume"].contains(&m["method"].as_str().unwrap()))
+}
+
+/// Claude Code uses whatever it finds, so silence is no answer.
+#[test]
+fn claude_code_opens_nothing_before_it_said_who_pays() {
+    for access in [Access::Account, Access::Key] {
+        for status in [
+            json!({ "state": "unknown" }),
+            json!({ "state": "unauthenticated" }),
+            json!({ "state": "something new" }),
+            json!({}),
+        ] {
+            let mut talk = Talk::claude(access);
+            let outputs = talk.reply("auth/status", &status);
+            assert!(is_unusable(&outputs), "{access:?}: {status}");
+            assert!(!opens_claude(&talk));
+        }
+        // An adapter that does not know the question.
+        let mut talk = Talk::claude(access);
+        let id = talk.sent().last().unwrap()["id"].clone();
+        let error = json!({ "code": -32601, "message": "no such thing" });
+        let outputs = talk.hear(&json!({ "id": id, "error": error }));
+        assert!(is_unusable(&outputs) && !opens_claude(&talk));
     }
 }
 
@@ -2186,6 +2241,7 @@ fn a_plan_is_not_used_with_another_service() {
             let open = Open {
                 access,
                 resume,
+                tools: None,
                 ..open()
             };
             let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
@@ -2227,7 +2283,13 @@ fn a_version_that_the_rules_were_not_tried_with_is_not_used() {
         };
         let reply = json!({ "id": first["id"], "result": hello });
         let outputs = adapter.receive(reply.to_string().as_bytes());
-        let opens = |o: &Output| matches!(o, Output::Send(m) if m["method"] == "session/new");
+        // Claude's adapter is asked who pays first.
+        let next = if provider == OPENCODE {
+            "session/new"
+        } else {
+            "auth/status"
+        };
+        let opens = |o: &Output| matches!(o, Output::Send(m) if m["method"] == next);
         assert_eq!(outputs.iter().any(opens), good, "{provider:?} {version}");
         assert_eq!(is_unusable(&outputs), !good, "{provider:?} {version}");
     }
