@@ -14,6 +14,7 @@ import { AddWire, NO_DRAFT, WiresOf } from "./Change";
 import { type Look, looksOf } from "./colours";
 import { drawWiring, type Picture, short } from "./layout";
 import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
+import { NEVER_CHECKED } from "./never";
 
 /** What was picked: a net, or a problem by its text. */
 type Picked = { net: Net["id"] } | { problem: string };
@@ -173,11 +174,9 @@ export function Wiring() {
         <details className="mt-2">
           <summary className="cursor-pointer">What was not checked</summary>
           <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-            {check.limits.map((text) => (
+            {[...check.limits, ...NEVER_CHECKED].map((text) => (
               <li key={text}>{text}</li>
             ))}
-            <li>Real wires: this looks at the records only, not at a loose or a broken wire.</li>
-            <li>Heat, the thickness of the wires, and what the firmware does. A run in "Model" tries the firmware.</li>
           </ul>
         </details>
       </section>
