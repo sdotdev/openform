@@ -158,6 +158,10 @@ fn the_user_says_which_of_two_changes_stays() {
     let wrong = settle(ConflictId::new(), ConflictAnswer::Attempt);
     let e = app.decide(&attempt, wrong).unwrap_err();
     assert_eq!(e.code, ErrorCode::NotFound);
+    // It is on the screen of this work, and not on that of the other.
+    let (other, answer) = (app.attempt("a").unwrap(), ConflictAnswer::Attempt);
+    let elsewhere = app.decide(&other, settle(conflict.id.clone(), answer));
+    assert_eq!(elsewhere.unwrap_err().code, ErrorCode::NotFound);
     // Only a pin can have both.
     let both = settle(conflict.id.clone(), ConflictAnswer::Both);
     assert!(app.decide(&attempt, both).is_err());
@@ -252,6 +256,25 @@ fn decisions_need_no_run() {
     app.decide(&attempt, decision).unwrap();
     assert_eq!(app.state("a"), TaskState::Accepted);
     assert_eq!(app.file("notes/a.txt").as_deref(), Some("done"));
+}
+
+/// The last decision about it says nothing about whether it is done.
+#[test]
+fn work_that_changed_nothing_does_not_come_in_by_itself() {
+    let app = App::with(&[("a", &[Act::Forgets])], only("a", None));
+    let run = app.start(new(vec![plan()])).unwrap().run_id;
+    let (attempt, _, open) = app.waits("a");
+    assert!(open.changed_nothing);
+    app.runs.stop(&app.id, &run).unwrap();
+    until("the end", || app.read().is_none());
+    let (path, take) = (".env".into(), false);
+    app.decide(&attempt, WorkDecision::LeftOut { path, take })
+        .unwrap();
+    let (_, _, open) = app.waits("a");
+    assert!(open.changed_nothing && open.left_out.is_empty());
+    let seen = open.seen.unwrap();
+    app.decide(&attempt, WorkDecision::Accept { seen }).unwrap();
+    assert_eq!(app.state("a"), TaskState::Accepted);
 }
 
 #[test]

@@ -1,4 +1,6 @@
 import {
+  type AttemptId,
+  type AttemptState,
   type Batch,
   type Command,
   type CommandError,
@@ -11,6 +13,7 @@ import {
   type RunId,
   type StreamId,
   StreamReader,
+  type TaskId,
 } from "@openform/contracts";
 import { useSyncExternalStore } from "react";
 import { applyChat, applyEvent, CHATS, type Crew, emptyCrew, type RunEnd, runEnd } from "./crew";
@@ -25,8 +28,22 @@ export interface CrewRun {
   ended: RunEnd | undefined;
 }
 
+/** The last try at a task, in whichever run it was. */
+export interface Try {
+  taskId: TaskId;
+  attemptId: AttemptId;
+  title: string;
+  state: AttemptState;
+  /** What was said of the task or of this try last, such as why it was cut short. */
+  reason: string | undefined;
+  /** Sequence of the newest event about this task, so that a screen knows when to look again. */
+  sequence: number;
+}
+
 export interface CrewFeedState {
   crew: Crew;
+  /** For every task that an agent has begun. Work from an earlier run can still wait for the user. */
+  tries: ReadonlyMap<TaskId, Try>;
   /** The user’s own chats, each as one agent. They belong to no run. */
   chats: Crew;
   /** Every run in the project, oldest first. */
@@ -82,6 +99,7 @@ export class CrewFeed {
   #chats = emptyCrew(CHATS);
   readonly #program: ((provider: string) => string) | undefined;
   #runs: readonly CrewRun[] = [];
+  #tries: ReadonlyMap<TaskId, Try> = new Map();
   /** The ids of recent events by their sequence, and the same ids to look up. */
   #ids = new Map<number, EventId>();
   #seen = new Set<EventId>();
@@ -117,6 +135,7 @@ export class CrewFeed {
       crew: this.#crew,
       chats: this.#chats,
       runs: [],
+      tries: this.#tries,
       catchingUp: { have: 0, of: 0 },
       problem: undefined,
       noticed: this.#noticed,
@@ -205,6 +224,7 @@ export class CrewFeed {
     this.#crew = emptyCrew(this.#chosen);
     this.#chats = emptyCrew(CHATS);
     this.#runs = [];
+    this.#tries = new Map();
     this.#ids = new Map();
     this.#seen = new Set();
     this.#head = 0;
@@ -277,9 +297,27 @@ export class CrewFeed {
       }
       if (isKnown(e) && e.kind === "run.started") this.#mark(run, { name: e.payload.name });
       if (isKnown(e) && e.kind === "run.ended") this.#mark(run, { ended: runEnd(e.payload) });
+      this.#try(e);
       this.#crew = applyEvent(this.#crew, e);
       this.#chats = applyChat(this.#chats, e, this.#crew, this.#program);
     }
+  }
+
+  #try(e: ReceivedEvent) {
+    if (!isKnown(e) || e.task_id === undefined) return;
+    const old = this.#tries.get(e.task_id);
+    let next: Try | undefined;
+    if (e.kind === "attempt.started" && e.attempt_id !== undefined) {
+      // A helper does a part of somebody else's try.
+      if (e.payload.helps !== undefined) return;
+      const { title } = e.payload;
+      next = { taskId: e.task_id, attemptId: e.attempt_id, title, state: "running", reason: undefined, sequence: 0 };
+    } else if (!old || (e.attempt_id !== undefined && e.attempt_id !== old.attemptId)) return;
+    else if (e.kind === "attempt.ended") next = { ...old, state: e.payload.state, reason: e.payload.reason };
+    else if (e.kind === "merge.finished") next = { ...old, state: "merged", reason: undefined };
+    else if (e.kind === "task.state") next = { ...old, reason: e.payload.reason ?? old.reason };
+    else if (e.kind.startsWith("merge.") || e.kind === "test.recorded") next = old;
+    if (next) this.#tries = new Map(this.#tries).set(e.task_id, { ...next, sequence: e.sequence });
   }
 
   #mark(id: RunId | undefined, news: Partial<CrewRun>) {
@@ -296,6 +334,7 @@ export class CrewFeed {
       crew: !behind ? this.#crew : same ? old.crew : emptyCrew(this.#chosen),
       chats: !behind ? this.#chats : old.chats,
       runs: !behind ? this.#runs : old.runs,
+      tries: !behind ? this.#tries : old.tries,
       catchingUp: behind ? { have: last, of: Math.max(last, this.#head) } : undefined,
       problem: problem ?? (behind && !this.#asking ? old.problem : undefined),
       noticed: this.#noticed,
@@ -304,6 +343,7 @@ export class CrewFeed {
       next.crew === old.crew &&
       next.chats === old.chats &&
       next.runs === old.runs &&
+      next.tries === old.tries &&
       next.problem === old.problem &&
       next.noticed === old.noticed &&
       next.catchingUp?.have === old.catchingUp?.have &&
