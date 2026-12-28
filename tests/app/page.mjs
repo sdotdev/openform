@@ -61,7 +61,9 @@ export const changeOnDisk = (folder, text, file = "brief.md") => writeFileSync(j
 export async function saved(folder, text) {
   try {
     await browser.waitUntil(() => onDisk(folder) === text);
-    await expect($("#panel-brief [role=status]")).toHaveText("Saved");
+    // The one beside the text, as other things in the panel have a status too.
+    const status = '//*[@id="panel-brief"]//label[@for="brief"]/following-sibling::*[@role="status"]';
+    await expect($(status)).toHaveText("Saved");
   } catch (error) {
     const screen = await $("#panel-brief").getText();
     throw new Error(

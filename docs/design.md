@@ -53,4 +53,4 @@ One main action on a screen. Plain words, and no symbol without its name where a
 - `--motion-quick` (140 ms) for controls and dialogs, `--motion-move` (220 ms) for things that change place. One curve, `--motion-ease`.
 - Nothing loops while idle. Under 1% processor at rest.
 - Reduced motion shows the end state, which holds the same information: a trail is already drawn.
-- Simulated parts move only as the run says, and characters only when an agent acts.
+- Simulated parts move only as the run says. Characters read and nod only when their agent works; at rest they blink and look about now and then (asked for by the owner on 28 December 2026).

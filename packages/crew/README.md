@@ -1,6 +1,6 @@
 # @openform/crew
 
-The agents on screen: their colours and characters, the agent map and its list, and agents pointing and drawing on parts. Everything shown comes from recorded events. Nothing moves without a new one.
+The agents on screen: their colours and characters, the agent map and its list, and agents pointing and drawing on parts. Everything shown comes from recorded events. Lines, words and places change only with a new one. The characters also blink, look about and stretch (`src/life.ts`): the movement shows the status, only an agent at work reads and nods, and nothing moves when the system asks for less motion.
 
 ```tsx
 import "@openform/crew/crew.css"; // brings the colours in tokens.css with it
