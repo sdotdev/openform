@@ -152,6 +152,7 @@ impl Setup {
                 resume,
                 tools: None,
                 asks: None,
+                pick_models: false,
             },
             sandbox: self.provider.sandbox(),
             context: self.context.clone(),

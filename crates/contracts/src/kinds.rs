@@ -107,6 +107,8 @@ kinds! {
     "session.ready" SessionReady(SessionReady) needs SESSION;
     "turn.started" TurnStarted(TurnStarted) needs TURN;
     "turn.ended" TurnEnded(TurnEnded) needs TURN;
+    /// openform picked the model for this request, because the user named none.
+    "model.picked" ModelPicked(ModelPicked) needs TURN;
     /// A piece of the agent's answer, joined from many small ones.
     "reply.text" ReplyText(ReplyText) needs TURN;
     "tool.started" ToolStarted(ToolStarted) needs TURN;
@@ -259,6 +261,24 @@ pub struct TurnStarted {
     /// What was asked, so that history reads as a conversation.
     pub prompt: String,
     pub asked_by: Asker,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ModelPicked {
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<String>,
+    pub size: WorkSize,
+}
+
+/// How much thought a request seems to ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkSize {
+    Quick,
+    Normal,
+    Hard,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -640,6 +640,7 @@ impl Agents {
             open: Open {
                 folder: folder.into(),
                 model: kept.model.clone(),
+                pick_models: kept.run.is_none() && kept.model.is_none(),
                 access,
                 resume: kept.name.clone(),
                 tools: self.tools.clone(),
@@ -1099,6 +1100,7 @@ impl Agents {
                 resume: None,
                 tools: None,
                 asks: None,
+                pick_models: false,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),

@@ -173,6 +173,11 @@ pub fn bodies() -> Vec<Body> {
             decision: None,
             interrupted: true,
         }),
+        Body::ModelPicked(ModelPicked {
+            model: "gpt-6-luna".into(),
+            effort: Some("low".into()),
+            size: WorkSize::Quick,
+        }),
         Body::TurnEnded(TurnEnded {
             outcome: TurnOutcome::Failed,
             problem: Some(problem()),

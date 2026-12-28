@@ -10,12 +10,13 @@ use std::sync::Arc;
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
-    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+    IgnoredReason, ModelPicked, Problem, ProblemKind, ToolKind, TurnOutcome, WorkSize,
 };
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
+use crate::pick;
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
 use crate::usage;
@@ -28,6 +29,8 @@ enum Pending {
     Initialize,
     Account,
     Open,
+    Settings,
+    Models,
     /// The session was archived, and is brought back to go on with it.
     Unarchive,
     Prompt,
@@ -39,6 +42,11 @@ pub struct Codex {
     rpc: Rpc<Pending>,
     turn: Turn,
     open: Open,
+    /// What Codex lists, while openform picks the model for each request.
+    models: Vec<pick::Listed>,
+    /// The largest work so far. The model never gets smaller within a chat,
+    /// because another model reads the whole conversation again.
+    reached: Option<WorkSize>,
     account: Option<AccountStatus>,
     /// Whether it was told to open the session.
     opening: bool,
@@ -172,6 +180,8 @@ impl Codex {
             rpc: Rpc::new(false),
             turn: Turn::new(NAME),
             open,
+            models: Vec::new(),
+            reached: None,
             account: None,
             opening: false,
             unarchived: false,
@@ -323,10 +333,28 @@ impl Codex {
                 if let Some(why) = self.pays_otherwise(&result, status) {
                     return self.unusable(ProblemKind::SignInNeeded, why);
                 }
-                self.open_once();
+                // Before the session, so that the first request finds the list.
+                if self.open.pick_models {
+                    let folder = json!({ "cwd": self.open.folder });
+                    self.request("config/read", folder, Pending::Settings);
+                } else {
+                    self.open_once();
+                }
             }
             Pending::Open => self.opened(&result),
             Pending::Unarchive => self.open(),
+            // A model of the user's own, from the settings of their Codex, stays.
+            Pending::Settings => {
+                if result["config"].is_object() && result["config"]["model"].is_null() {
+                    self.request("model/list", json!({}), Pending::Models);
+                } else {
+                    self.open_once();
+                }
+            }
+            Pending::Models => {
+                self.models = pick::listed(&result);
+                self.open_once();
+            }
             Pending::Prompt => {
                 if let Some(turn) = result["turn"]["id"].as_str() {
                     self.known(turn);
@@ -401,6 +429,7 @@ impl Codex {
             );
         }
         self.thread = Some(thread.into());
+        // A model of the user's own, from the settings of their Codex, stays.
         self.turn.push(Output::Ready {
             session: thread.into(),
             resumed: self.open.resume.is_some(),
@@ -467,6 +496,8 @@ impl Codex {
             // The turn can end before the interrupt arrives. If it did not, the
             // deadline for Stop sees to it.
             Pending::Interrupt => {}
+            // Without them Codex goes on with its own model.
+            Pending::Settings | Pending::Models => self.open_once(),
         }
     }
 
@@ -943,7 +974,26 @@ impl Adapter for Codex {
     fn prompt(&mut self, text: &str) -> Vec<Output> {
         self.turn.begin();
         let input = json!([{ "type": "text", "text": text }]);
-        let params = json!({ "threadId": self.thread, "input": input });
+        let mut params = json!({ "threadId": self.thread, "input": input });
+        let size = pick::size(text);
+        let size = match self.reached.max(Some(size)) {
+            Some(reached) => (reached, size),
+            None => (size, size),
+        };
+        self.reached = Some(size.0);
+        let model = pick::pick(&self.models, size.0).map(|(model, _)| model);
+        let effort = pick::pick(&self.models, size.1).and_then(|(_, effort)| effort);
+        if let Some(model) = model {
+            params["model"] = json!(model);
+            if let Some(effort) = &effort {
+                params["effort"] = json!(effort);
+            }
+            self.turn.event(Body::ModelPicked(ModelPicked {
+                model,
+                effort,
+                size: size.1,
+            }));
+        }
         self.request("turn/start", params, Pending::Prompt);
         self.turn.take()
     }

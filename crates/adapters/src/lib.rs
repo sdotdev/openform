@@ -22,6 +22,7 @@ mod limits;
 pub mod other;
 mod own;
 mod paths;
+mod pick;
 mod provider;
 pub mod registry;
 mod rpc;
@@ -82,6 +83,9 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// openform may pick the model for each request, because the user named none
+    /// for this chat (0047).
+    pub pick_models: bool,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.

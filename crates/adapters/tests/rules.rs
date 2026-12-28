@@ -37,6 +37,7 @@ fn open() -> Open {
         resume: None,
         tools: None,
         asks: None,
+        pick_models: false,
     }
 }
 
@@ -348,6 +349,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
             resume: resume.clone(),
             tools: None,
             asks: None,
+            pick_models: false,
             ..open()
         };
         let method = if resume.is_some() {
@@ -2250,6 +2252,7 @@ fn a_plan_is_not_used_with_another_service() {
                 resume,
                 tools: None,
                 asks: None,
+                pick_models: false,
                 ..open()
             };
             let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
@@ -2840,4 +2843,41 @@ fn a_program_that_can_only_load_a_session_says_it_again_unheard() {
     assert!(old.is_empty(), "{old:?}");
     talk.reply("session/load", &Value::Null);
     assert!(talk.is_ready());
+}
+
+/// A chat where the user named no model (0047): each request gets one that fits,
+/// and a model of the user's own stays.
+#[test]
+fn codex_picks_a_model_for_each_request_unless_the_user_named_one() {
+    let listed = json!({ "data": [
+        { "model": "g-astra", "isDefault": true, "supportedReasoningEfforts": [{ "reasoningEffort": "medium" }] },
+        { "model": "g-luna", "supportedReasoningEfforts": [{ "reasoningEffort": "low" }] },
+    ] });
+    for (own, first) in [(Value::Null, Some("g-luna")), (json!("mine"), None)] {
+        let open = Open {
+            pick_models: true,
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("config/read", &json!({ "config": { "model": own } }));
+        if first.is_some() {
+            talk.reply("model/list", &listed);
+        }
+        talk.reply("thread/start", &codex_session());
+        assert!(talk.is_ready());
+        for (request, model) in [
+            ("What is this?", first),
+            ("Design a lamp", first.and(Some("g-astra"))),
+            // It does not get smaller again, so nothing is read twice.
+            ("And that?", first.and(Some("g-astra"))),
+        ] {
+            talk.all.extend(talk.adapter.prompt(request));
+            let turn = talk.sent().rfind(|m| m["method"] == "turn/start").unwrap();
+            assert_eq!(turn["params"]["model"].as_str(), model, "{request}");
+            talk.reply("turn/start", &json!({ "turn": { "id": request } }));
+            let done =
+                json!({ "threadId": "s1", "turn": { "id": request, "status": "completed" } });
+            talk.hear(&json!({ "method": "turn/completed", "params": done }));
+        }
+    }
 }
