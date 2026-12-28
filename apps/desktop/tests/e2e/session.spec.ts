@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { briefed } from "../../src/guide/briefing";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -175,7 +176,9 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await box.pressSequentially("with a servo");
   expect(await sent(page, "prompt")).toHaveLength(0);
   await box.press("Enter");
-  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ text: "A desk arm that lifts a lid\nwith a servo" });
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
+    text: briefed("A desk arm that lifts a lid\nwith a servo"),
+  });
   // A second session starts with an empty box: the brief was for the first.
   await start(page);
   await expect(box).toHaveValue("");
@@ -217,7 +220,10 @@ test("beside Start is the core's own note on what an agent can do", async ({ pag
 test("a request shows the reply as it streams, its tools, and how it ended", async ({ page }) => {
   const problems = await open(page);
   await begin(page);
-  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({ session_id: "ses-1", text: "Make the arm longer" });
+  expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
+    session_id: "ses-1",
+    text: briefed("Make the arm longer"),
+  });
   const piece = (n: number, text: string) => ({
     session_id: "ses-1",
     turn_id: "turn-1",

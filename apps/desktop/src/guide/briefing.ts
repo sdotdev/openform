@@ -1,0 +1,94 @@
+// What an agent is told before the first request of a session, so that it knows
+// where it is and what openform can draw from its reply. The user can read all
+// of it in the chat (record 0034).
+
+const START = "<openform-guide>";
+const END = "</openform-guide>";
+
+/** The examples here are tried by the tests, in openform's own checks. */
+export const QUESTIONS_EXAMPLE = `\`\`\`openform
+{"kind":"questions","intro":"A macropad. A few things first.","questions":[
+ {"id":"keys","ask":"How many keys?","options":["6","9","12"],"suggest":1},
+ {"id":"knob","ask":"Do you want a knob to turn?","why":"Handy for volume or zoom.","options":["Yes","No"],"suggest":0}
+]}
+\`\`\``;
+
+export const SHAPE_EXAMPLE = `const sizes = {
+  width: { label: "Width", value: 80, min: 40, max: 200 },
+  depth: { label: "Depth", value: 80, min: 40, max: 200 },
+  height: { label: "Height", value: 20, min: 8, max: 60 },
+};
+function main(cad, { width, depth, height }) {
+  const body = cad.drawRoundedRectangle(width, depth, 6).sketchOnPlane("XY").extrude(height);
+  const inside = cad.drawRoundedRectangle(width - 4, depth - 4, 4).sketchOnPlane("XY").extrude(height).translateZ(2);
+  return body.cut(inside);
+}`;
+
+export const DESIGN_EXAMPLE = `\`\`\`openform
+${JSON.stringify(
+  {
+    kind: "design",
+    summary: "A desk button that types a shortcut when pressed.",
+    requirements: [{ text: "Pressing the key sends the chosen shortcut to Windows.", priority: "must" }],
+    parts: [
+      {
+        id: "board",
+        name: "Microcontroller board with USB",
+        pins: [
+          { id: "gp2", label: "GP2", role: "input_or_output" },
+          { id: "gnd", label: "GND", role: "ground" },
+        ],
+      },
+      {
+        id: "switch",
+        name: "Key switch",
+        count: 1,
+        pins: [
+          { id: "a", label: "1", role: "passive" },
+          { id: "b", label: "2", role: "passive" },
+        ],
+      },
+      { id: "case", name: "Case", shape: SHAPE_EXAMPLE, at: [[0, 0, 0]] },
+    ],
+    wires: [
+      { from: { part: "board", pin: "gp2" }, to: { part: "switch", pin: "a" } },
+      { from: { part: "switch", pin: "b" }, to: { part: "board", pin: "gnd" } },
+    ],
+    next: "Look at the case. Is it the right size for your hand?",
+  },
+  undefined,
+  1,
+)}
+\`\`\``;
+
+export const BRIEFING = `You are working inside openform, an app where a person designs a physical product together with the software for it. They may not be an engineer or a developer. Use short, plain words and never assume they know a term.
+
+openform can draw two kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
+
+1. Questions. Before you design anything, find out what they want. Ask at most 6 questions that matter for this product (for a device: how many of each control, wired or wireless, size, look, budget, buy parts or make them). Give 2 to 6 short choices each, and "suggest" the one you would pick (counted from 0). openform shows them one at a time, always with "I don't know, choose for me". Do not ask the same things in your own words as well.
+
+${QUESTIONS_EXAMPLE}
+
+2. A design. When you have the answers, hand over a first design. openform shows what is in it, and adds it to the project only when the user presses a button. So do not write the project's files yourself for this.
+
+${DESIGN_EXAMPLE}
+
+Rules for a design:
+- requirements: what the product must do, taken from their answers. priority is "must", "should" or "could".
+- parts: id (letters, digits, - and _), name, count (up to 64), pins with role ground, source, supply, output, input, input_or_output or passive.
+- wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.
+- shape: only for what is made, not bought. It is JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]); then sketchOnPlane, extrude, cut, fuse, fillet, translate, translateZ. Nothing else is there: no imports.
+- at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape.
+- Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
+- openform cannot try every board in its simulation. It can for an Arduino Uno with simple parts. For anything else, such as a USB keyboard board, say that it cannot be tried in openform yet.
+
+Keep the words around a block to a few short sentences, and end with the one thing the user should do next.`;
+
+export const briefed = (request: string) => `${START}\n${BRIEFING}\n${END}\n\n${request}`;
+
+/** A request as the user wrote it, and whether openform's words went ahead of it. */
+export function asked(prompt: string): { words: string; told: boolean } {
+  const end = prompt.startsWith(`${START}\n`) ? prompt.indexOf(`\n${END}\n`) : -1;
+  if (end < 0) return { words: prompt, told: false };
+  return { words: prompt.slice(end + END.length + 2).replace(/^\n+/, ""), told: true };
+}

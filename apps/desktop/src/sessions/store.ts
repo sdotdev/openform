@@ -226,13 +226,14 @@ export class SessionStore {
     this.#begun(id, 0);
   }
 
-  async prompt() {
+  /** `lead` puts openform's own words ahead of what the user wrote. */
+  async prompt(lead?: (text: string) => string) {
     const id = this.current()?.id;
     const text = id && this.#state.drafts[id];
     if (!id || this.#state.busy || !text?.trim()) return;
     const answer = await this.#command({
       command: "prompt",
-      args: { project_id: this.projectId, session_id: id, text },
+      args: { project_id: this.projectId, session_id: id, text: lead ? lead(text) : text },
     });
     // Text typed while it was being sent stays.
     if (answer && this.#state.drafts[id] === text) this.#set({ drafts: { ...this.#state.drafts, [id]: "" } });

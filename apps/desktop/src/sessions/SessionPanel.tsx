@@ -7,6 +7,10 @@ import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { whyNot } from "../connections/words";
 import { useProject } from "../context";
+import { readReply } from "../guide/blocks";
+import { asked, briefed } from "../guide/briefing";
+import { Asking, Plan, Speaker } from "../guide/Guide";
+import { Told } from "../guide/Told";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
@@ -36,21 +40,64 @@ const keepProvider = (provider: string) => {
 };
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 
+const words = "break-words whitespace-pre-wrap";
+
+/** A reply, with openform's own cards for the questions or the design in it. */
+function Said({
+  text,
+  by,
+  turn,
+  onAnswer,
+}: {
+  text: string;
+  by: string;
+  turn: string;
+  onAnswer: ((answers: string) => void) | undefined;
+}) {
+  const { before, block, after, unfinished } = readReply(text);
+  return (
+    <>
+      {before && <p className={words}>{before}</p>}
+      {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
+      {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
+      {block?.kind === "design" && <Plan block={block} by={by} turn={turn} />}
+      {after && <p className={words}>{after}</p>}
+    </>
+  );
+}
+
 /** Only a turn that changed is drawn again. */
-const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; turn: Turn }) {
+const TurnView = memo(function TurnView({
+  store,
+  turn,
+  by,
+  onAnswer,
+}: {
+  store: SessionStore;
+  turn: Turn;
+  by: string;
+  /** Only for the last turn, once it has ended. */
+  onAnswer: ((answers: string) => void) | undefined;
+}) {
+  const request = asked(turn.prompt);
   const end = turn.ended && turnEndText(turn.ended);
   return (
     // Off screen, a turn is not laid out, so that streaming stays cheap.
     <li className="grid gap-2 py-2 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]">
       <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
         <span className="sr-only">Asked: </span>
-        {visible(turn.prompt)}
+        {visible(request.words)}
       </p>
+      {request.told && <Told />}
       {turn.items.map((item) =>
         item.kind === "reply" ? (
-          <p key={`r-${item.block}`} className="break-words whitespace-pre-wrap">
-            {visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
-          </p>
+          <Said
+            key={`r-${item.block}`}
+            text={visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
+            by={by}
+            turn={`${turn.id}.${item.block}`}
+            onAnswer={onAnswer}
+          />
         ) : (
           <div key={`t-${item.call}`} className="border-l-2 py-0.5 pl-3 text-sm">
             <p className="flex items-center justify-between gap-2">
@@ -124,6 +171,8 @@ function Sessions({ store }: { store: SessionStore }) {
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
+  /** The session that was opened again and has not been asked anything since. */
+  const [resumed, setResumed] = useState<string>();
   const readOnly = opened.access.mode === "read_only";
   const session: AgentSession | undefined = store.current();
   const { box, follow, onScroll } = useFollow(session?.id);
@@ -134,6 +183,13 @@ function Sessions({ store }: { store: SessionStore }) {
   const halting = session !== undefined && stopping.has(session.id);
   const send = () => {
     if (running || readOnly) return;
+    follow();
+    void store.prompt(lead).then(() => setResumed(undefined));
+  };
+  // openform's words go ahead of the first request. An agent that was opened again gets them again.
+  const lead = session && (session.turns.length === 0 || resumed === session.id) ? briefed : undefined;
+  const answer = (answers: string) => {
+    store.type(draft.trim() ? `${answers}\n\n${draft}` : answers);
     follow();
     void store.prompt();
   };
@@ -247,7 +303,15 @@ function Sessions({ store }: { store: SessionStore }) {
         </p>
       )}
       {problem && session && !running && (
-        <Button variant="outline" className="self-start" disabled={busy} onClick={() => void store.resume()}>
+        <Button
+          variant="outline"
+          className="self-start"
+          disabled={busy}
+          onClick={() => {
+            setResumed(session.id);
+            void store.resume();
+          }}
+        >
           Resume this session
         </Button>
       )}
@@ -262,6 +326,13 @@ function Sessions({ store }: { store: SessionStore }) {
         <div>
           {!session ? (
             <div className="grid max-w-prose gap-2 text-muted-foreground">
+              <div className="text-foreground">
+                <Speaker>
+                  {idea
+                    ? "I like it. Start a session and send your idea, and I'll ask you a few questions."
+                    : "Hi. Tell me what you want to make, and I'll ask you a few questions."}
+                </Speaker>
+              </div>
               <p>No session yet. Start one to send a request to an agent.</p>
               <p>
                 openform does not include an AI. It works with one that is on your computer.
@@ -280,7 +351,13 @@ function Sessions({ store }: { store: SessionStore }) {
                 </li>
               )}
               {session.turns.slice(earlier).map((t) => (
-                <TurnView key={t.id} store={store} turn={t} />
+                <TurnView
+                  key={t.id}
+                  store={store}
+                  turn={t}
+                  by={providerName(session.provider)}
+                  onAnswer={t === turn && !running && !readOnly && !busy ? answer : undefined}
+                />
               ))}
             </ol>
           )}
