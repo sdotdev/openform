@@ -1,5 +1,7 @@
 //! What the screen asks for, from the start of a run to its end.
 
+mod decide;
+
 use openform_contracts::event::Source;
 use openform_contracts::id::ProjectId;
 use openform_contracts::kinds::Discipline;
@@ -51,7 +53,12 @@ struct App {
 
 impl App {
     fn new(acts: &[(&str, &[Act])]) -> Self {
+        Self::with(acts, |_| {})
+    }
+
+    fn with(acts: &[(&str, &[Act])], prepare: impl FnOnce(&mut Bench)) -> Self {
         let mut bench = Bench::new();
+        prepare(&mut bench);
         let others = bench.project.project().tasks.clone();
         for task in others {
             if !["a", "b", "c"].contains(&task.id.as_str()) {

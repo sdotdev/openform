@@ -26,6 +26,7 @@ const VERSION: u64 = 1;
 enum Pending {
     Initialize,
     SignIn,
+    Account,
     Open,
     Model,
     /// Its reply is what ends the turn.
@@ -107,6 +108,9 @@ pub struct Habits {
     /// The names of its two ways in, for a stored sign-in and for a key, when it
     /// wants to be told. The one that opens a window is not used here.
     pub signs_in: Option<(&'static str, &'static str)>,
+    /// Whether it says whose account it will use when it is asked. Then nothing is
+    /// opened before it did.
+    pub tells_account: bool,
     /// How a reply begins that is really an error, in a program that calls such a turn
     /// a good one.
     pub error_in_reply: Option<&'static str>,
@@ -711,6 +715,7 @@ impl Acp {
         match to {
             Pending::Initialize => self.initialized(&result),
             Pending::SignIn => self.open_session(),
+            Pending::Account => self.first_account(&result),
             Pending::Open => {
                 if self.session.is_none() {
                     self.session = owned(&result["sessionId"]);
@@ -772,6 +777,9 @@ impl Acp {
         }
         if self.account.is_none() {
             self.account_is(AccountStatus::NotReported);
+        }
+        if self.habits.tells_account {
+            return self.request("auth/status", json!({}), Pending::Account);
         }
         let Some((account, key)) = self.habits.signs_in else {
             return self.open_session();
@@ -889,7 +897,8 @@ impl Acp {
 
     fn notice(&mut self, method: &str, params: &Json) {
         if method == ACCOUNT {
-            return self.account(params);
+            self.account(params);
+            return;
         }
         if method != "session/update" {
             if self.habits.wakes && self.is_mine(params) {
@@ -1039,9 +1048,33 @@ impl Acp {
         self.turn.tell(ProblemKind::Other, message);
     }
 
+    /// Before the session. Whoever does not know what it will use may use anything.
+    fn first_account(&mut self, status: &Json) {
+        if !self.account(status) {
+            return;
+        }
+        let message = match self.account {
+            Some(AccountStatus::SignedIn | AccountStatus::NotNeeded) => {
+                return self.open_session();
+            }
+            Some(AccountStatus::SignedOut) => {
+                if self.open.access == Access::Key {
+                    "Claude Code says that it has no key. Add your key once more in Settings, then try again."
+                } else {
+                    "Nobody is signed in to your Claude Code. Run `claude auth login` in a terminal, sign in there, and try again."
+                }
+            }
+            _ => {
+                "Claude Code did not say whether it would use your plan or a key, so openform did not start a session. Open Claude Code once yourself and see that it works, then try again."
+            }
+        };
+        self.unusable(ProblemKind::SignInNeeded, message);
+    }
+
     /// ACP's proposal for telling whose account is in use. What the account is
-    /// called may be somebody's address, so it is not kept.
-    fn account(&mut self, params: &Json) {
+    /// called may be somebody's address, so it is not kept. Gives false when it is not
+    /// what the user chose, which ends the program.
+    fn account(&mut self, params: &Json) -> bool {
         let accounts = params["accounts"].as_array().into_iter().flatten();
         let key = accounts
             .filter(|a| a["active"] == true)
@@ -1061,9 +1094,10 @@ impl Acp {
             (Access::Account, AccountStatus::NotNeeded) => {
                 "You chose your plan, and Claude Code would use a key that it found. openform has ended it. Sign in to your plan in Claude Code, or choose the key."
             }
-            _ => return,
+            _ => return true,
         };
         self.unusable(ProblemKind::SignInNeeded, other);
+        false
     }
 
     fn account_is(&mut self, status: AccountStatus) {

@@ -89,6 +89,14 @@ impl Environment {
         self
     }
 
+    /// Takes these out, such as a key that this program has no use for.
+    #[must_use]
+    pub fn without(mut self, names: &[&str]) -> Self {
+        self.0
+            .retain(|n, _| !names.iter().any(|name| n.eq_ignore_ascii_case(name)));
+        self
+    }
+
     /// Windows takes "PATH" and "Path" for one name, and keeps whichever it likes.
     fn set(&mut self, name: OsString, value: OsString, one_case: bool) {
         if one_case {
@@ -103,6 +111,10 @@ impl Environment {
         let clean = Self::clean();
         let added = self.0.iter().filter(|(n, v)| clean.0.get(*n) != Some(v));
         added.map(|(name, _)| name.as_os_str()).collect()
+    }
+
+    pub fn get(&self, name: &str) -> Option<&OsStr> {
+        self.0.get(OsStr::new(name)).map(OsString::as_os_str)
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&OsString, &OsString)> {

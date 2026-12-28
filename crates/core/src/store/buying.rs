@@ -87,7 +87,7 @@ pub struct Judged {
 
 /// Judges `buying.json` by the rules for agents: what was there before stays, and what is
 /// new is a proposal. Fails when what was written cannot be read.
-pub fn judge_buying(before: Option<&[u8]>, written: &[u8]) -> Result<Judged, ProjectError> {
+fn judge_buying(before: Option<&[u8]>, written: &[u8]) -> Result<Judged, ProjectError> {
     let list = usable(written)?;
     let old = before.and_then(|bytes| usable(bytes).ok());
     let (new, is_refused) = buying::judged(old.as_ref(), &list);
@@ -103,6 +103,45 @@ pub fn judge_buying(before: Option<&[u8]>, written: &[u8]) -> Result<Judged, Pro
         is_refused: is_refused || fits.is_none(),
         right: fits.or_else(|| before.map(<[u8]>::to_vec)),
     })
+}
+
+/// Judges the same for an agent that worked in a copy, with the list as it is `now`. Both
+/// started from `base`. Never fails: a list that cannot be read changes nothing.
+pub fn join_buying(base: Option<&[u8]>, now: Option<&[u8]>, written: Option<&[u8]>) -> Judged {
+    let kept = |is_refused| Judged {
+        right: now.map(<[u8]>::to_vec),
+        is_refused,
+    };
+    if written == base || written == now {
+        return kept(false);
+    }
+    let Some(Ok(written)) = written.map(small) else {
+        return kept(true);
+    };
+    let read = |bytes: Option<&[u8]>| bytes.map(small).transpose();
+    // One that openform cannot read is the user's to put right.
+    let (Ok(old), Ok(list)) = (read(base), read(now)) else {
+        return kept(true);
+    };
+    let (new, is_refused) = buying::joined(old.as_ref(), list.as_ref(), &written);
+    if new == list {
+        return kept(is_refused);
+    }
+    let fits = new.filter(|new| buying::check(new).is_ok());
+    match fits.and_then(|new| packed(&new).ok()) {
+        Some(right) => Judged {
+            right: Some(right),
+            is_refused,
+        },
+        None => kept(true),
+    }
+}
+
+fn small(bytes: &[u8]) -> Result<BuyingList, ProjectError> {
+    if bytes.len() as u64 > MOST_BYTES {
+        return Err(ProjectError::damaged(NAME, "it is over 1 MB"));
+    }
+    usable(bytes)
 }
 
 impl ProjectStore {

@@ -45,7 +45,7 @@ use crate::{files, folder, hold, registry};
 pub use book::Heard;
 use book::{Book, Books, Question};
 use keys::Keys;
-pub use keys::Opening;
+pub use keys::{Opening, in_memory};
 use setups::{Checked, Setups};
 
 fn error(code: ErrorCode, message: &str, next_step: &str) -> CommandError {
@@ -157,6 +157,8 @@ struct OfCrew {
 /// How a program is started.
 struct Found {
     program: Program,
+    speaks_for: Option<PathBuf>,
+    loads: Option<PathBuf>,
     engines: Vec<&'static str>,
     /// openform's own folder for it.
     own: PathBuf,
@@ -173,10 +175,10 @@ pub struct Computer {
     pub tools: Option<String>,
     /// Where programs are put for everyone who uses the computer.
     pub usual: &'static [&'static str],
-    /// Which engines that agent programs need are in the engine manager's folder now.
-    pub engines: fn(&Path) -> Engines,
     /// Where keys are kept.
     pub keychain: keys::Opening,
+    /// Which engines that agent programs need are in the engine manager's folder now.
+    pub engines: fn(&Path) -> Engines,
 }
 
 impl Computer {
@@ -190,8 +192,8 @@ impl Computer {
             sandbox: Provider::sandbox,
             tools: openform.to_str().map(str::to_owned),
             usual: USUAL,
-            engines: crate::engines::for_agents,
             keychain: keys::system(),
+            engines: crate::engines::for_agents,
         }
     }
 }
@@ -202,11 +204,10 @@ pub struct Agents {
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
     tools: Option<String>,
-    /// See [`Computer::engines`].
-    brought: fn(&Path) -> Engines,
-    brought_folder: PathBuf,
     usual: &'static [&'static str],
     keys: Keys,
+    brought: fn(&Path) -> Engines,
+    brought_folder: PathBuf,
     launcher: Launcher,
     pub(crate) engines: Arc<Manager>,
     gate: Arc<Gate>,
@@ -238,11 +239,11 @@ impl Agents {
             sandbox: computer.sandbox,
             tools: computer.tools,
             usual: computer.usual,
-            brought: computer.engines,
-            brought_folder: crate::engines::folder(app_data),
             keys: Keys {
                 open: computer.keychain,
             },
+            brought: computer.engines,
+            brought_folder: crate::engines::folder(app_data),
             launcher: Launcher {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
@@ -405,7 +406,8 @@ impl Agents {
         if name.is_empty() || real(folder)? != inside.join(name) {
             return Err(refused("it lies somewhere else".into()));
         }
-        let folder = copies(data).join(name);
+        let inside = copies(data);
+        let folder = inside.join(name);
         let context = Context {
             project_id: Some(place.project.clone()),
             run_id: Some(seat.run.clone()),
@@ -567,6 +569,8 @@ impl Agents {
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
             program: found.program,
+            speaks_for: found.speaks_for,
+            loads: found.loads,
             own: found.own,
             open: Open {
                 folder: folder.into(),
@@ -647,9 +651,12 @@ impl Agents {
         let own = self.folder.join(provider.name());
         let place = (&*own, access);
         let environment = self.with_key(provider, access, found.environment)?;
-        let program = provider.program(found.path, vec![], folder.into(), place, environment);
+        let (path, before) = (found.path, found.before);
+        let program = provider.program(path, before, folder.into(), place, environment);
         Ok(Found {
             program,
+            speaks_for: found.speaks_for,
+            loads: found.loads,
             engines: found.engines,
             own,
         })
@@ -667,7 +674,8 @@ impl Agents {
         let running = live
             .values()
             .filter(|live| live.engines.contains(&engine) && !live.connection.is_closed());
-        running.map(|live| live.provider).next()
+        let running = running.map(|live| live.provider).next();
+        running.or_else(|| self.setups.need(engine))
     }
 
     /// The key goes only to the program that it is for, and only when the user chose it.
@@ -701,7 +709,18 @@ impl Agents {
     }
 
     pub fn forget_key(&self, provider: &str) -> Result<(), CommandError> {
-        let provider = known(provider)?;
+        let asked = self.without_key(known(provider)?)?;
+        asked.then_some(()).ok_or_else(|| {
+            error(
+                ErrorCode::NotSupported,
+                "openform could not ask your system's keychain, and knows of no key there.",
+                "If you ever gave openform one, look in your system's app for passwords and keys for \"openform\", and remove that.",
+            )
+        })
+    }
+
+    /// Gives false when the keychain could not be asked. See [`Keys::forget`].
+    fn without_key(&self, provider: Provider) -> Result<bool, CommandError> {
         let _choosing = hold(&self.choosing);
         let changed = || self.other_key(provider);
         let done = self.keys.forget(&self.key_list(), provider, changed);
@@ -709,10 +728,16 @@ impl Agents {
         done
     }
 
-    /// For "Remove everything".
-    pub fn forget_keys(&self) -> Result<(), CommandError> {
-        let mut kept = Provider::ALL.into_iter().filter(|&p| keys::keeps(p));
-        kept.try_for_each(|provider| self.forget_key(provider.name()))
+    /// For "Remove everything". Gives what the user should know when the keychain could
+    /// not be asked.
+    pub fn forget_keys(&self) -> Result<Option<String>, CommandError> {
+        let mut asked = true;
+        for provider in Provider::ALL.into_iter().filter(|&p| keys::keeps(p)) {
+            asked &= self.without_key(provider)?;
+        }
+        Ok((!asked).then(|| {
+            "openform could not ask your system's keychain, and knows of no key there. If you ever gave it one, look in your system's app for passwords and keys for \"openform\", and remove that.".into()
+        }))
     }
 
     /// What was found and allowed was with the earlier key, which may be another
@@ -788,9 +813,9 @@ impl Agents {
         let provider = known(provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
-        let start = self.trial(provider, access)?;
+        let (start, engines) = self.trial(provider, access)?;
         let work = move |work: &setups::Work| looked(start, ask_ai, work);
-        self.begin(provider, ConnectionWork::Checking, work)
+        self.begin(provider, ConnectionWork::Checking, engines, work)
     }
 
     /// Begins to sign in, and returns at once. An earlier try ends.
@@ -815,7 +840,7 @@ impl Agents {
                 provider.facts().sign_in,
             ));
         }
-        let start = self.trial(provider, access)?;
+        let (start, engines) = self.trial(provider, access)?;
         let found = self.installed(provider)?;
         let plain = Program {
             path: found.path,
@@ -828,6 +853,7 @@ impl Agents {
         self.begin(
             provider,
             ConnectionWork::SigningIn,
+            engines,
             move |work| match setups::sign_in(
                 provider,
                 &program,
@@ -884,16 +910,22 @@ impl Agents {
         Ok(())
     }
 
-    /// A start that is only checked, in an empty folder.
-    fn trial(&self, provider: Provider, access: Access) -> Result<Start, CommandError> {
+    /// A start that is only checked, in an empty folder, and the engines that it needs.
+    fn trial(
+        &self,
+        provider: Provider,
+        access: Access,
+    ) -> Result<(Start, Vec<&'static str>), CommandError> {
         let folder = self.folder.join("check");
         files::make_folder(&folder).at(&folder)?;
         let found = self.program(provider, access, &folder)?;
-        Ok(Start {
+        let start = Start {
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
             program: found.program,
+            speaks_for: found.speaks_for,
+            loads: found.loads,
             own: found.own,
             open: Open {
                 folder: folder.to_string_lossy().into(),
@@ -909,20 +941,22 @@ impl Agents {
             record: setup::no_record(),
             files: Arc::new(Disk),
             limits: Limits::default(),
-        })
+        };
+        Ok((start, found.engines))
     }
 
     fn begin(
         &self,
         provider: Provider,
         doing: ConnectionWork,
+        engines: Vec<&'static str>,
         work: impl FnOnce(&setups::Work) -> Checked + Send + 'static,
     ) -> Result<(), CommandError> {
         // Its questions and its end are told there.
         self.histories.app()?;
         let (histories, source) = (self.histories.clone(), self.source);
         let then = move || changed(&histories, source, provider);
-        self.setups.begin(provider, doing, work, then)?;
+        self.setups.begin(provider, doing, engines, work, then)?;
         self.changed(provider);
         Ok(())
     }
@@ -1137,7 +1171,7 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         at_start: format!("{IN_PROJECT}."),
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
-        takes_plan: choices::takes_plan(provider),
+        plan_warning: facts.plan_warning.map(Into::into),
         takes_key: choices::takes_key(provider),
         keeps_key: keys::keeps(provider),
         crew_warning: match facts.crew {

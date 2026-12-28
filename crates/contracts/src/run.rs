@@ -10,9 +10,10 @@ use ts_rs::TS;
 
 use crate::artifact::StoredFile;
 use crate::id::{AgentId, AttemptId, ConflictId, ProjectId, ReservationId, RunId, TaskId};
-use crate::kinds::{ChangedBy, Discipline};
+use crate::kinds::{ChangedBy, Discipline, FileChange};
 use crate::path::ProjectPath;
-use crate::record::{CurrentRecord, RecordRef};
+use crate::project::PassCondition;
+use crate::record::{CurrentRecord, ProjectRecord, RecordRef};
 
 /// One try at a task by one agent. A restart is a new attempt.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -217,6 +218,140 @@ pub enum Kept {
     Attempt,
     /// Something new, written from both.
     Neither,
+}
+
+/// What the user takes of two changes to the same thing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "take", content = "value", rename_all = "snake_case")]
+pub enum ConflictAnswer {
+    Project,
+    Attempt,
+    /// Both wires stay on the pin. Only for a conflict about a pin.
+    Both,
+    /// Instead of the lines, or of the whole file.
+    Text(String),
+    Record(Box<ProjectRecord>),
+}
+
+// What the user decides about work --------------------------------------------
+
+/// The work of one attempt as it stands now, and what still has to come before it is a
+/// part of the project.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Work {
+    pub attempt: Attempt,
+    /// What it changed. Long diffs are left out, and say so.
+    pub changes: Vec<FileChange>,
+    /// Absent when the work is over, or was never finished. Then nothing below waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<OpenWork>,
+}
+
+/// Finished work that is not in the project yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct OpenWork {
+    /// Names exactly what is shown here, together with the project as it is now. It goes
+    /// back with every yes, so that no yes counts for something else. Absent as long as
+    /// there are conflicts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+    /// As long as one of these is open, nothing else is known yet.
+    pub conflicts: Vec<MergeConflict>,
+    pub conditions: Vec<ConditionNow>,
+    /// What had to be so when this work began, when that was changed since, by whomever.
+    /// Nothing is checked or merged until the user agrees to `conditions`, or changes the
+    /// task back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conditions_before: Option<Vec<PassCondition>>,
+    /// Changes to files that make another program do things. The user has to agree to
+    /// each.
+    pub obeyed: Vec<ObeyedChange>,
+    /// Changed files that tell later agents what to do, such as `AGENTS.md`. They hold
+    /// nothing up.
+    pub steers: Vec<ProjectPath>,
+    /// What lies in the agent's copy and was not taken. It goes with the copy unless the
+    /// user wants it.
+    pub left_out: Vec<LeftOutFile>,
+    /// The agent says that it is done, changed nothing, and no condition can show
+    /// whether that is right.
+    pub changed_nothing: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct ConditionNow {
+    pub condition: PassCondition,
+    /// For the work as it is now. A change can take it back.
+    pub met: bool,
+    /// What the last look at it showed, whether that still counts or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ObeyedChange {
+    pub path: ProjectPath,
+    /// What obeys it, in words.
+    pub why: String,
+    pub change: FileChange,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct LeftOutFile {
+    /// A folder ends with `/`, and stands for everything in it.
+    pub path: String,
+    /// In words.
+    pub why: String,
+    /// Whether openform can take it after all.
+    pub can_take: bool,
+}
+
+/// One decision of the user about finished work.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "decide", rename_all = "snake_case")]
+pub enum WorkDecision {
+    /// Which of two changes stays.
+    Settle {
+        conflict_id: ConflictId,
+        answer: ConflictAnswer,
+    },
+    /// Yes to conditions that were changed while the agent worked.
+    NewConditions { seen: String },
+    /// This condition is met. Only for one that a person or a reviewer judges.
+    Confirm {
+        condition: PassCondition,
+        seen: String,
+        note: String,
+    },
+    /// Yes to a change to a file that another program obeys.
+    Agree { path: ProjectPath, seen: String },
+    /// Whether something that was not taken belongs to the work.
+    LeftOut { path: String, take: bool },
+    /// Put it into the project now, although it changes nothing. It is refused as long
+    /// as something else is open.
+    Accept { seen: String },
+    /// Run the checks again that could not run.
+    CheckAgain,
+    /// It does not go into the project. With `again`, the next agent goes on from it and
+    /// reads why. Otherwise the task has failed.
+    SendBack { why: String, again: bool },
+    /// Takes out of the project what a merge that was cut short left there, after the
+    /// work was sent back.
+    PutBack,
+}
+
+/// What becomes of a task that was cut short, failed or was dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskChoice {
+    /// A new attempt goes on from the work so far.
+    Continue,
+    /// A new attempt starts from the project. The old work is kept.
+    Restart,
+    /// Nobody does it. The old work is kept.
+    Drop,
 }
 
 impl Budget {

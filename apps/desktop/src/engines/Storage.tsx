@@ -14,6 +14,7 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
   const { problem, run } = useCommand();
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState(false);
+  const [note, setNote] = useState<string>();
   const keep = useRef<HTMLButtonElement>(null);
   const installed = list.filter((e) => e.state === "installed");
   return (
@@ -27,7 +28,10 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
       >
         Remove engines, keys, caches and screen settings…
       </Button>
-      <p role="status">{done && "Removed. Your projects are as they were."}</p>
+      <p role="status">
+        {done && "Removed. Your projects are as they were."}
+        {done && note && ` ${note}`}
+      </p>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className="sm:max-w-md" initialFocus={keep}>
           <DialogHeader>
@@ -59,7 +63,8 @@ function RemoveEverything({ onRemoved }: { onRemoved: () => void }) {
             <Button
               variant="destructive"
               onClick={async () => {
-                if (!(await run(() => link.removeEverything()))) return;
+                const removed = async () => setNote(await link.removeEverything());
+                if (!(await run(removed))) return;
                 // What is on screen goes back first, or it would be stored again.
                 onRemoved();
                 // The screen's own settings are kept by the page, not by the core.

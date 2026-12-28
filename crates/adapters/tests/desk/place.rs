@@ -70,6 +70,9 @@ fn path_with_ripgrep(modules: &Path) -> OsString {
 /// What somebody else's settings leave behind if they run.
 pub const FOREIGN: &str = "foreign-ran";
 
+/// Claude Code is given this one. Nobody ever made it.
+pub const KEY: &str = "made-up-key-for-tests-0123456789-abcdefghij";
+
 /// A command that makes this file, in `sh`, `cmd.exe` and PowerShell.
 pub fn leaves(file: &Path) -> String {
     format!("echo yes > \"{}\"", file.display())
@@ -268,6 +271,7 @@ impl Place {
         if self.provider == Provider::OpenCode {
             environment = environment.with("PATH", path_with_ripgrep(&modules));
         }
+        let (mut speaks_for, mut loads) = (None, None);
         if self.provider == Provider::Claude {
             // Never without a key: it would look for an account of whoever runs
             // these tests, and find it wherever this computer keeps it.
@@ -276,12 +280,15 @@ impl Place {
             let own = modules.join(format!("@anthropic-ai/claude-agent-sdk-{system}/{name}"));
             assert!(own.is_file(), "{} is missing", own.display());
             environment = environment
-                .with("ANTHROPIC_API_KEY", "none")
+                .with("ANTHROPIC_API_KEY", KEY)
                 .with(
                     "ANTHROPIC_BASE_URL",
                     self.model.address.trim_end_matches("/v1"),
                 )
-                .with("CLAUDE_CODE_EXECUTABLE", own);
+                .with("CLAUDE_CODE_EXECUTABLE", &own);
+            speaks_for = Some(own);
+            // Only the adapter: beside it are all the other programs.
+            loads = Some(modules.join("@agentclientprotocol/claude-agent-acp"));
         }
         if self.provider == Provider::Gemini {
             let address = self.model.address.trim_end_matches("/v1");
@@ -336,6 +343,8 @@ impl Place {
             before,
             environment,
             model,
+            speaks_for,
+            loads,
         });
         wanted
     }
