@@ -8,13 +8,18 @@ import type { Command, Engine as Listed } from "@openform/contracts";
 import { send } from "../transport";
 
 /**
- * `wanted` means that a project needs it and the user has not been asked yet.
+ * `wanted` means that something the user started needs it, and they were not asked yet.
  * `installed` engines may be running; the manager stops them by itself.
  */
-export type Engine = Omit<Listed, "state" | "problem" | "download_bytes" | "installed_bytes" | "received_bytes"> & {
+export type Engine = Omit<
+  Listed,
+  "state" | "problem" | "download_bytes" | "installed_bytes" | "received_bytes" | "leftover_bytes"
+> & {
   downloadBytes: number;
   installedBytes: number;
-  state: Listed["state"] | "wanted";
+  state: Listed["state"];
+  /** What older versions and cut-off removals left on disk. */
+  leftoverBytes: number;
   /** How much has arrived, while it downloads or after it was stopped. */
   receivedBytes: number;
   /** Why it failed, and what to do. */
@@ -39,6 +44,10 @@ export interface EnginesManager {
   /** Stops a download and keeps what has arrived. */
   cancel(id: string): Promise<void>;
   remove(id: string): Promise<void>;
+  /** Older versions, and what a removal that was cut off left behind. */
+  removeLeftovers(id: string): Promise<void>;
+  /** Reads again, because something may have become wanted. */
+  look(): void;
   /** Engines, caches and screen settings. Projects and AI choices stay. */
   removeEverything(): Promise<void>;
 }
@@ -70,13 +79,16 @@ async function refresh() {
     if (mine !== asked || answer.answer !== "engines") return;
     engines = {
       cacheBytes: answer.value.cache_bytes,
-      list: answer.value.list.map(({ download_bytes, installed_bytes, received_bytes, problem, ...engine }) => ({
-        ...engine,
-        downloadBytes: download_bytes,
-        installedBytes: installed_bytes,
-        receivedBytes: received_bytes,
-        problem,
-      })),
+      list: answer.value.list.map(
+        ({ download_bytes, installed_bytes, received_bytes, leftover_bytes, problem, ...engine }) => ({
+          ...engine,
+          downloadBytes: download_bytes,
+          installedBytes: installed_bytes,
+          receivedBytes: received_bytes,
+          leftoverBytes: leftover_bytes,
+          problem,
+        }),
+      ),
     };
     for (const changed of listeners) changed();
   } finally {
@@ -106,9 +118,11 @@ export const link: EnginesManager = {
     return () => void listeners.delete(changed);
   },
   install: (engine_id) => change({ command: "install_engine", args: { engine_id } }),
-  // Nothing asks by itself yet, so there is nothing to take back.
-  decline: async () => {},
+  // For one that is only wanted, stopping it is the "not now".
+  decline: (engine_id) => change({ command: "cancel_engine", args: { engine_id } }),
   cancel: (engine_id) => change({ command: "cancel_engine", args: { engine_id } }),
   remove: (engine_id) => change({ command: "remove_engine", args: { engine_id } }),
+  removeLeftovers: (engine_id) => change({ command: "remove_leftovers", args: { engine_id } }),
+  look: () => void refresh().catch(reportError),
   removeEverything: () => change({ command: "remove_everything" }),
 };

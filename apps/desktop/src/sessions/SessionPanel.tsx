@@ -2,13 +2,13 @@
 // it waits on, and Stop.
 
 import { Button, Label, Status, Textarea } from "@openform/ui";
-import { memo, useContext, useLayoutEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { whyNot } from "../connections/words";
 import { useProject } from "../context";
 import { readReply, shownReply } from "../guide/blocks";
-import { asked, briefed } from "../guide/briefing";
+import { asked } from "../guide/briefing";
 import { Asking, Plan, Speaker } from "../guide/Guide";
 import { Told } from "../guide/Told";
 import { Problem } from "../Problem";
@@ -125,6 +125,11 @@ const TurnView = memo(function TurnView({
         ),
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}
+      {turn.forgotten && (
+        <p className="border-t pt-2 text-muted-foreground">
+          The agent began anew here. It does not remember what is above.
+        </p>
+      )}
     </li>
   );
 });
@@ -161,19 +166,23 @@ function useFollow(session: string | undefined) {
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, stopping, starting, answering, busy, problem } = useSessions(store);
+  const { approvals, sessions, drafts, stopping, starting, open, waiting, answering, busy, problem } =
+    useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
   const startable = connections.list?.filter((c) => !whyNot(c)) ?? [];
-  // The one picked before, while it can still be started. None of these asks who pays any more.
+  // The one picked before, while it can still be started. Else one that works, or that the
+  // user has set up. None of these asks who pays any more.
   const chosen =
-    startable.find((c) => c.provider === picked) ?? startable.find((c) => c.provider === "opencode") ?? startable[0];
+    startable.find((c) => c.provider === picked) ??
+    startable.find((c) => c.state === "ready") ??
+    startable.find((c) => c.choice.pays) ??
+    startable.find((c) => c.provider === "opencode") ??
+    startable[0];
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
-  /** The session that was opened again and has not been asked anything since. */
-  const [resumed, setResumed] = useState<string>();
   const readOnly = opened.access.mode === "read_only";
   const session: AgentSession | undefined = store.current();
   const { box, follow, onScroll } = useFollow(session?.id);
@@ -185,21 +194,36 @@ function Sessions({ store }: { store: SessionStore }) {
   const send = () => {
     if (running || readOnly) return;
     follow();
-    void store.prompt(lead).then(() => setResumed(undefined));
+    void store.prompt();
   };
-  // openform's words go ahead of the first request. An agent that was opened again gets them again.
-  const lead = session && (session.turns.length === 0 || resumed === session.id) ? briefed : undefined;
   const answer = (answers: string) => {
     store.type(draft.trim() ? `${answers}\n\n${draft}` : answers);
     follow();
     void store.prompt();
   };
+  // What the user came to make waits in the box, to send or to change.
   const start = async () => {
-    const first = sessions.length === 0;
-    if (!chosen) return;
-    await store.start(chosen.provider);
-    // What the user came to make waits in the box, to send or to change.
-    if (first && idea) store.type(idea);
+    if (chosen) await store.start(chosen.provider, idea);
+  };
+  const isOpen = session !== undefined && open.has(session.id);
+  const isStarting = session !== undefined && starting.has(session.id);
+  const asksToStart = approvals.some((a) => a.sessionId === session?.id && a.askedBy === "openform");
+  const name = session ? providerName(session.provider) : "";
+  const input = useRef<HTMLTextAreaElement>(null);
+  // The button that was pressed to allow the start is gone, so nothing has the focus.
+  useEffect(() => {
+    if (isOpen && document.activeElement === document.body) input.current?.focus();
+  }, [isOpen]);
+  /** What the user can do now, in the one line beside Send. */
+  const next = () => {
+    if (!session || readOnly) return "";
+    if (halting) return "Stopping…";
+    if (running) return "The agent is working.";
+    if (waiting.has(session.id)) return "Your request is sent as soon as the agent is ready.";
+    if (asksToStart) return "Answer the question above, so that the agent can start.";
+    if (isStarting) return "The agent is starting. You can write your request now.";
+    if (!isOpen) return "This session has ended. Send a request to go on with it.";
+    return session.turns.length === 0 ? "Ready. Write what you want, then press Send." : "Ready for your next request.";
   };
 
   return (
@@ -309,7 +333,6 @@ function Sessions({ store }: { store: SessionStore }) {
           className="self-start"
           disabled={busy}
           onClick={() => {
-            setResumed(session.id);
             void store.resume();
           }}
         >
@@ -341,7 +364,11 @@ function Sessions({ store }: { store: SessionStore }) {
               </p>
             </div>
           ) : session.turns.length === 0 ? (
-            <p className="text-muted-foreground">Nothing has been asked in this session yet.</p>
+            <p className="text-muted-foreground">
+              {isOpen
+                ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
+                : "Nothing has been asked in this session yet."}
+            </p>
           ) : (
             <ol aria-label="Requests and replies">
               {earlier > 0 && (
@@ -381,8 +408,9 @@ function Sessions({ store }: { store: SessionStore }) {
             </Label>
             <Textarea
               id="prompt"
+              ref={input}
               className="max-h-40 min-h-12 resize-none border-0 bg-transparent dark:bg-transparent"
-              placeholder="Ask for a change"
+              placeholder={session.turns.length === 0 ? "Say what you want to make" : "Ask for a change"}
               value={draft}
               readOnly={readOnly}
               onChange={(e) => store.type(e.target.value)}
@@ -395,13 +423,7 @@ function Sessions({ store }: { store: SessionStore }) {
             />
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p role="status" className="mr-auto text-muted-foreground">
-                {halting
-                  ? "Stopping…"
-                  : running
-                    ? "The agent is working."
-                    : starting.has(session.id)
-                      ? "The agent is starting."
-                      : ""}
+                {next()}
               </p>
               {readOnly && <Status tone="locked">Read only</Status>}
               {running && (
@@ -414,7 +436,7 @@ function Sessions({ store }: { store: SessionStore }) {
                   Stop
                 </Button>
               )}
-              <Button type="submit" disabled={busy || running || readOnly || !draft.trim()}>
+              <Button type="submit" disabled={busy || running || readOnly || waiting.has(session.id) || !draft.trim()}>
                 Send
               </Button>
             </div>

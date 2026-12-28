@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -26,6 +26,8 @@ pub(crate) struct Manager {
     store: Arc<store::Engines>,
     catalog: Vec<store::Engine>,
     downloads: Mutex<HashMap<String, Download>>,
+    /// Needed by something the user started, and not asked about yet.
+    wanted: Mutex<HashSet<String>>,
 }
 
 /// One that runs, or that failed.
@@ -69,6 +71,7 @@ impl Manager {
             store: Arc::new(store::Engines::new(folder)),
             catalog,
             downloads: Mutex::default(),
+            wanted: Mutex::default(),
         }
     }
 
@@ -91,7 +94,15 @@ impl Manager {
                     Some(_) => EngineState::Failed,
                     None => EngineState::Absent,
                 };
+                let wanted =
+                    state == EngineState::Absent && hold(&self.wanted).contains(&engine.id);
+                let state = if wanted { EngineState::Wanted } else { state };
                 (state, self.store.received(engine), problem)
+            };
+            // While it downloads, what is half made is not left over.
+            let leftover_bytes = match state {
+                EngineState::Downloading => 0,
+                _ => self.store.leftovers(engine).unwrap_or(0),
             };
             Engine {
                 id: engine.id.clone(),
@@ -105,6 +116,7 @@ impl Manager {
                 installed_bytes: engine.installed_bytes,
                 state,
                 received_bytes,
+                leftover_bytes,
                 problem,
             }
         });
@@ -115,9 +127,23 @@ impl Manager {
         }
     }
 
+    /// The folder of the programs of openform's own ripgrep, once it is installed.
+    pub fn ripgrep(&self) -> Option<PathBuf> {
+        let engine = self.catalog.iter().find(|e| e.id == "ripgrep")?;
+        Some(self.store.find(engine)?.folder.join("bin"))
+    }
+
+    /// Something the user started needs it. The screen then asks once.
+    pub fn want(&self, id: &str) {
+        if self.find(id).is_ok() {
+            hold(&self.wanted).insert(id.to_owned());
+        }
+    }
+
     /// The user pressed Download. Returns once it has begun.
     pub fn install(&self, gate: &Gate, id: &str) -> Result<(), CommandError> {
         let engine = self.find(id)?.clone();
+        hold(&self.wanted).remove(id);
         let mut downloads = hold(&self.downloads);
         let download = downloads.entry(engine.id.clone()).or_default();
         download.settle();
@@ -153,8 +179,10 @@ impl Manager {
         Ok(())
     }
 
+    /// Stops a download. For one that was only asked about, it is the "not now".
     pub fn cancel(&self, id: &str) -> Result<(), CommandError> {
         self.find(id)?;
+        hold(&self.wanted).remove(id);
         let download = hold(&self.downloads).remove(id);
         download.into_iter().for_each(Download::stop);
         Ok(())
@@ -163,6 +191,12 @@ impl Manager {
     pub fn remove(&self, id: &str) -> Result<(), CommandError> {
         self.cancel(id)?;
         self.store.remove(self.find(id)?).map_err(not_removed)
+    }
+
+    /// Older versions, and what a removal that was cut off left behind.
+    pub fn remove_leftovers(&self, id: &str) -> Result<(), CommandError> {
+        let engine = self.find(id)?;
+        self.store.remove_leftovers(engine).map_err(not_removed)
     }
 
     /// Ends every download, and keeps what has arrived. For when openform closes.
@@ -174,6 +208,7 @@ impl Manager {
     /// Every engine and every unfinished download. Projects are not touched.
     pub fn remove_all(&self) -> Result<(), CommandError> {
         self.stop();
+        hold(&self.wanted).clear();
         self.store.remove_all().map_err(not_removed)
     }
 

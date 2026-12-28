@@ -1,5 +1,6 @@
 import type { Batch, Command, ProjectId, Reply } from "@openform/contracts";
 import { expect, test } from "vitest";
+import { asked, briefed } from "../guide/briefing";
 import { SessionStore } from "./store";
 
 const project = "p" as ProjectId;
@@ -136,4 +137,208 @@ test("a page that was loaded again sees which session is starting", async () => 
   expect(await of(0, requested, closed("refused"))).toBe(false);
   // openform crashed right after the yes.
   expect(await of(600_000, requested, closed("allowed"))).toBe(false);
+});
+
+/** A core that keeps a list of what it was sent, and answers each with what `say` gives. */
+async function talk(say: (command: Command) => { code: string; message: string } | undefined = () => undefined) {
+  let live: (b: Batch) => void = () => {};
+  const sent: string[] = [];
+  /** For each request, whether openform's words went ahead of it. */
+  const briefings: boolean[] = [];
+  let sessions = 0;
+  const ask = async (command: Command) => {
+    if (command.command === "prompt") {
+      // openform's own words are not the point here, but whether they went along is.
+      const { words, told } = asked(command.args.text);
+      sent.push(`prompt ${words}`);
+      briefings.push(told);
+    } else if (command.command !== "read_events") sent.push(command.command);
+    const error = say(command);
+    if (error) return { command_id: "c", result: "failed", error: { next_step: "", ...error } } as unknown as Reply;
+    const answer =
+      command.command === "read_events"
+        ? { answer: "events", value: batch([], 0) }
+        : { answer: "session", value: command.command === "start_session" ? `s${++sessions}` : "s1" };
+    return { command_id: "c", result: "done", answer } as unknown as Reply;
+  };
+  const store = new SessionStore(project, ask, (take) => {
+    live = take;
+    return () => {};
+  });
+  await settle();
+  let sequence = 0;
+  const tell = async (session: string, kind: string, payload: object, turn?: string) => {
+    const told = { ...event(++sequence), session_id: session, turn_id: turn, kind, payload };
+    live({ stream, events: [told], previews: [], head: sequence } as unknown as Batch);
+    await settle();
+  };
+  const ready = (session = "s1", resumed = false) => tell(session, "session.ready", { provider: "codex", resumed });
+  return { store, sent, briefings, tell, ready, draft: (id = "s1") => store.getState().drafts[id] ?? "" };
+}
+
+test("what is sent while the agent starts goes out when it is ready", async () => {
+  const { store, sent, ready, draft } = await talk();
+  await store.start("codex", "A macropad");
+  expect(draft()).toBe("A macropad");
+  await store.prompt();
+  expect(sent).toEqual(["start_session"]);
+  expect(store.getState().waiting.has("s1" as never)).toBe(true);
+  await ready();
+  expect(sent).toEqual(["start_session", "prompt A macropad"]);
+  expect(draft()).toBe("");
+  // Another opening sends nothing again.
+  await ready();
+  expect(sent).toHaveLength(2);
+});
+
+test("nothing goes out by itself that the user did not send", async () => {
+  const { store, sent, ready, draft } = await talk();
+  await store.start("codex", "A macropad");
+  await ready();
+  expect(sent).toEqual(["start_session"]);
+  expect(draft()).toBe("A macropad");
+});
+
+test("text that was never sent goes along into the next session", async () => {
+  const { store, sent, tell, ready, draft } = await talk();
+  await store.start("opencode", "A macropad");
+  await store.prompt();
+  await tell("s1", "problem.reported", { problem: { kind: "other", message: "It ended." }, retrying: false });
+  expect(draft()).toBe("A macropad");
+  expect(store.getState().waiting.size).toBe(0);
+  await store.start("codex", "A macropad");
+  expect([draft("s1"), draft("s2")]).toEqual(["", "A macropad"]);
+  // The first one opens late, and has nothing to send.
+  await ready("s1");
+  expect(sent).toEqual(["start_session", "start_session"]);
+  await ready("s2");
+  await store.prompt();
+  await tell("s2", "turn.started", { prompt: "A macropad", asked_by: { who: "user" } }, "t1");
+  await store.start("codex", "A macropad");
+  expect(draft("s3")).toBe("");
+});
+
+test("a request to a session that has ended opens it, and is sent once", async () => {
+  let ended = true;
+  const { store, sent, ready, draft } = await talk(({ command }) =>
+    command === "prompt" && ended ? { code: "not_found", message: "This session is not open." } : undefined,
+  );
+  await store.start("codex");
+  await ready();
+  store.type("go");
+  await store.prompt();
+  expect(sent).toEqual(["start_session", "prompt go", "resume_session"]);
+  expect(store.getState().problem).toBeUndefined();
+  expect(draft()).toBe("go");
+  ended = false;
+  await ready();
+  expect(sent.slice(3)).toEqual(["prompt go"]);
+  expect(draft()).toBe("");
+});
+
+test("a session that cannot be opened again keeps the text, and it does not go round", async () => {
+  const gone = { code: "not_found", message: "Its note is gone." };
+  const { store, sent, ready, draft } = await talk(({ command }) => (command === "prompt" ? gone : undefined));
+  await store.start("codex");
+  await ready();
+  store.type("go");
+  await store.prompt();
+  await ready();
+  expect(sent).toEqual(["start_session", "prompt go", "resume_session", "prompt go"]);
+  expect(store.getState().problem?.message).toBe(gone.message);
+  expect(draft()).toBe("go");
+
+  const other = await talk(({ command }) => (command === "start_session" ? undefined : gone));
+  await other.store.start("codex");
+  await other.ready();
+  other.store.type("go");
+  await other.store.prompt();
+  expect(other.sent).toEqual(["start_session", "prompt go", "resume_session"]);
+  expect([other.draft(), other.store.getState().waiting.size]).toEqual(["go", 0]);
+});
+
+test("another refusal is told, and opens nothing", async () => {
+  const { store, sent, ready } = await talk(({ command }) =>
+    command === "prompt" ? { code: "not_allowed", message: "No." } : undefined,
+  );
+  await store.start("codex");
+  await ready();
+  store.type("go");
+  await store.prompt();
+  expect(sent).toEqual(["start_session", "prompt go"]);
+  expect(store.getState().problem?.message).toBe("No.");
+});
+
+test("a session that begins anew says where", async () => {
+  const { store, tell, ready } = await talk();
+  await store.start("codex");
+  await ready();
+  await tell("s1", "turn.started", { prompt: "One", asked_by: { who: "user" } }, "t1");
+  await ready("s1", true);
+  expect(store.current()?.turns[0]?.forgotten).toBeUndefined();
+  await ready("s1", false);
+  expect(store.current()?.turns[0]?.forgotten).toBe(true);
+});
+
+test("an opened project shows its newest session, as one that is not open", async () => {
+  const opened = (session: string, at: number) => ({
+    ...event(at),
+    session_id: session,
+    turn_id: undefined,
+    kind: "session.ready",
+    payload: { provider: "codex", resumed: false },
+  });
+  const value = { stream, events: [opened("old", 1), opened("new", 2)], previews: [], head: 2 };
+  const ask = async () => ({ command_id: "c", result: "done", answer: { answer: "events", value } });
+  const store = new SessionStore(project, ask as unknown as (command: Command) => Promise<Reply>, () => () => {});
+  await settle();
+  expect(store.current()?.id).toBe("new");
+  expect(store.getState().open.size).toBe(0);
+});
+
+/** A request that the agent took, so that the history says what it got. */
+async function took(t: Awaited<ReturnType<typeof talk>>, words: string, turn: string) {
+  t.store.type(words);
+  await t.store.prompt();
+  const prompt = t.briefings.at(-1) ? briefed(words) : words;
+  await t.tell("s1", "turn.started", { prompt, asked_by: { who: "user" } }, turn);
+}
+
+test("openform's words go with the first request after a session is started, and only that one", async () => {
+  const t = await talk();
+  await t.store.start("codex");
+  await t.ready();
+  await took(t, "one", "t1");
+  await took(t, "two", "t2");
+  expect(t.briefings).toEqual([true, false]);
+});
+
+test("they go again after Resume, and after an agent began the session anew", async () => {
+  const t = await talk();
+  await t.store.start("codex");
+  await t.ready();
+  await took(t, "one", "t1");
+  await t.store.resume();
+  await t.ready("s1", true);
+  await took(t, "two", "t2");
+  await t.ready("s1", false);
+  await took(t, "three", "t3");
+  expect(t.briefings).toEqual([true, true, true]);
+});
+
+test("they go again when a request opens an ended session by itself", async () => {
+  let ended = false;
+  const t = await talk(({ command }) =>
+    command === "prompt" && ended ? { code: "not_found", message: "This session is not open." } : undefined,
+  );
+  await t.store.start("codex");
+  await t.ready();
+  await took(t, "one", "t1");
+  ended = true;
+  t.store.type("two");
+  await t.store.prompt();
+  ended = false;
+  await t.ready("s1", true);
+  expect(t.sent.at(-1)).toBe("prompt two");
+  expect(t.briefings.at(-1)).toBe(true);
 });

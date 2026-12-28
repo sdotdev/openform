@@ -1,0 +1,9 @@
+{
+  "id": "board-on-base",
+  "name": "Board on base",
+  "parent": "base",
+  "child": "board",
+  "moves": {
+    "motion": "fixed"
+  }
+}

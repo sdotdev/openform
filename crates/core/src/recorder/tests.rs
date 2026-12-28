@@ -16,7 +16,7 @@ use openform_contracts::stream::Batch;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-use crate::Core;
+use crate::{Core, ProjectStore};
 
 struct Desk {
     dir: TempDir,
@@ -618,4 +618,60 @@ fn a_result_whose_copy_is_late_is_the_users_change() {
     let result = RecordRef::Artifact("n".parse().unwrap());
     let by_user = (ChangedBy::User, vec![result]);
     assert_eq!(changes(&events(&core, &id)), [by_user.clone(), by_user]);
+}
+
+/// As a crew does it: it changes the project, and writes the history itself.
+#[test]
+fn what_a_crew_has_yet_to_tell_is_nobody_elses_and_never_lost() {
+    let desk = Desk::new();
+    let core = desk.core();
+    let id = id(&desk.create(&core));
+    let brief = vec![RecordRef::Brief];
+    let told = || changes(&events(&core, &id));
+    // Another program was there just before, and the crew writes over it.
+    fs::write(desk.arm().join("brief.md"), "By another program").unwrap();
+    let mut made = vec![];
+    let write = |store: &mut ProjectStore, text: &str| {
+        let now = store.read(&brief).unwrap().records.remove(0);
+        let edit = Edit::Write {
+            record: Box::new(ProjectRecord::Brief(text.into())),
+            based_on: Some(now.revision),
+        };
+        let done = store.change(&[edit], &ChangedBy::Openform).unwrap();
+        done.changes
+    };
+    // The history cannot take it at once, so the crew says that it will come.
+    assert!(core.with_project(&id, &mut |store| {
+        made = write(store, "By the crew");
+        store.crew_tells(made.clone());
+    }));
+    let outside = (ChangedBy::Outside, brief.clone());
+    assert_eq!(told(), std::slice::from_ref(&outside));
+    // Nor does it look like somebody else's while the user goes on.
+    let folder = desk.arm().to_str().unwrap().to_owned();
+    ask(&core, Command::OpenProject { folder }).unwrap();
+    let targets = vec![];
+    let project_id = id.clone();
+    ask(
+        &core,
+        Command::ReadRecords {
+            project_id,
+            targets,
+        },
+    )
+    .unwrap();
+    assert_eq!(told(), std::slice::from_ref(&outside));
+    // When nobody is going to tell it any more, it is found after all.
+    assert!(core.with_project(&id, &mut |store| store.crew_tells(vec![])));
+    assert_eq!(told(), [outside.clone(), outside.clone()]);
+    // What another program makes of it is never the crew's.
+    assert!(core.with_project(&id, &mut |store| {
+        let made = write(store, "By the crew again");
+        store.crew_tells(made);
+    }));
+    assert_eq!(told().len(), 2);
+    fs::write(desk.arm().join("brief.md"), "By another program again").unwrap();
+    let folder = desk.arm().to_str().unwrap().to_owned();
+    ask(&core, Command::OpenProject { folder }).unwrap();
+    assert_eq!(told(), [outside.clone(), outside.clone(), outside]);
 }

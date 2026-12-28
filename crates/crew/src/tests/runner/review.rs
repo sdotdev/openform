@@ -507,16 +507,17 @@ fn a_new_round_waits_for_the_folder_of_the_last() {
         Arc::new(AtomicUsize::new(0)),
         Arc::new(AtomicUsize::new(0)),
     );
-    let go = Arc::new(End::default());
-    let (count, running, at_most, may) = (begun.clone(), now.clone(), most.clone(), go.clone());
+    let (late, go) = (Arc::new(End::default()), Arc::new(End::default()));
+    let (count, running, at_most) = (begun.clone(), now.clone(), most.clone());
+    let (first, second) = (late.clone(), go.clone());
     let slow: AtCommand = Arc::new(move |at| {
         if at == "wait" {
             let number = count.fetch_add(1, Ordering::SeqCst);
             let together = running.fetch_add(1, Ordering::SeqCst) + 1;
             at_most.fetch_max(together, Ordering::SeqCst);
             match number {
-                0 => nap(2_000),
-                1 => may.wait(),
+                0 => first.wait(),
+                1 => second.wait(),
                 _ => nap(300),
             }
             running.fetch_sub(1, Ordering::SeqCst);
@@ -536,6 +537,11 @@ fn a_new_round_waits_for_the_folder_of_the_last() {
         play.crew.prepare(project, &work, now).unwrap();
     }
     go.come();
+    // One of the new round has a free folder, and the other one has none before the first
+    // of all ends.
+    assert!(comes(60, || begun.load(Ordering::SeqCst) >= 3));
+    nap(300);
+    late.come();
     assert!(comes(60, || play.accepted("a")), "{:?}", play.told());
     assert_eq!(
         most.load(Ordering::SeqCst),

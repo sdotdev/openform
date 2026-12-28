@@ -9,7 +9,12 @@ import { closeAndRestart } from "../running.mjs";
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
 const parts = () => $("#panel-parts");
 
-const tab = (name) => $(`[role="tab"][aria-label="${name}"]`).click();
+/** Waits until it is open. A click on another tab right after this one would count as dragging it there. */
+async function tab(name) {
+  const it = $(`[role="tab"][aria-label="${name}"]`);
+  await it.click();
+  await expect(it).toHaveAttribute("aria-selected", "true");
+}
 
 /** What the system does when a person lets go of a file over the window. */
 function drop(name, base64) {
@@ -99,6 +104,30 @@ describe("the user's own CAD files", () => {
     await expect(fit).toHaveText(expect.stringContaining("1 pair of pieces overlaps."), { wait: 30_000 });
     await expect(fit).toHaveText(expect.stringContaining("saved as version 1"));
     expect(JSON.parse(onDisk(folder, "checks/fit.json"))).toMatchObject({ format: 1, pairs: [{ fit: "overlap" }] });
+    await button("Close").click();
+    await tab("Parts");
+  });
+
+  it("are written to files for other programs, in the folder of the project", async () => {
+    await tab("Model");
+    await button("Export").click();
+    const files = $('section[aria-label="Export"]');
+    for (const [kind, start] of [
+      ["STEP", "ISO-10303-21"],
+      ["3MF", "PK"],
+      ["STL", "Made by openform"],
+      ["GLB", "glTF"],
+    ]) {
+      await files.$(`.//label[starts-with(normalize-space(.),"${kind} ")]//input`).click();
+      await button("Write the file").click();
+      const written = new RegExp(`(exports/[^/]*\\.${kind.toLowerCase()}) was written\\.`);
+      const path = await browser
+        .waitUntil(async () => written.exec(await files.getText())?.[1], { timeout: 30_000 })
+        .catch(async (error) => {
+          throw new Error(`No ${kind} file was written. The panel showed:\n${await files.getText()}`, { cause: error });
+        });
+      expect(onDisk(folder, path).startsWith(start)).toBe(true);
+    }
     await button("Close").click();
     await tab("Parts");
   });
