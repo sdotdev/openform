@@ -186,6 +186,31 @@ fn hex(digest: Sha256) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Puts what results hold into a folder that has no project yet. After a crash they are
+/// written again.
+pub(super) fn put_contents<'a>(
+    root: &Path,
+    contents: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+) -> Result<(), ProjectError> {
+    let rule = format!("{FILES}/.gitattributes");
+    let mut contents = contents.into_iter().peekable();
+    if contents.peek().is_none() {
+        return Ok(());
+    }
+    let folder = locate(root, FILES);
+    folder::no_link(root, FILES)?;
+    files::make_folder(&folder).at(FILES)?;
+    let put = |path: &str, bytes: &[u8]| {
+        folder::no_link(root, path)?;
+        files::write(&locate(root, path), bytes).at(path)
+    };
+    put(&rule, folder::NO_NEW_LINES)?;
+    for (path, bytes) in contents {
+        put(path, bytes)?;
+    }
+    files::flush_folder(&folder).at(FILES)
+}
+
 /// See [`SourceAt`].
 fn revision_of(version: &ArtifactVersion) -> Revision {
     let mut all = Sha256::new();
@@ -646,10 +671,9 @@ impl ProjectStore {
         folder::no_link(&self.root, FILES)?;
         let folder = locate(&self.root, FILES);
         files::make_folder(&folder).at(FILES)?;
-        // Git on Windows would otherwise change line endings.
         let rule = format!("{FILES}/.gitattributes");
         if !folder::no_link(&self.root, &rule)? {
-            self.put(&rule, b"* -text\n")?;
+            self.put(&rule, folder::NO_NEW_LINES)?;
         }
         self.put(&name, bytes)
     }

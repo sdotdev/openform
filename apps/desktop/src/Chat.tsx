@@ -9,7 +9,8 @@ const Talk = lazy(() => import("./sessions/SessionPanel"));
 
 function NoAgents() {
   const { state } = useProject();
-  const idea = state.brief.text.trim();
+  // The brief may be written in Markdown; its heading marks are not words to read.
+  const idea = state.brief.text.replace(/^#+[ \t]+/gm, "").trim();
   return (
     <section
       id="panel-session"

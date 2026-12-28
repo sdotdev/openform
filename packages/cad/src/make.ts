@@ -6,6 +6,7 @@ import { geometryOf } from "@openform/materials/solid";
 import type { ManifoldToplevel } from "manifold-3d";
 import type { Solid } from "replicad";
 import type { Engine } from "./engine.ts";
+import { trianglesOf, writeStl } from "./mesh-files.ts";
 import { inspect, keyOf, readStep, type StepFile } from "./open-step.ts";
 import { readStl } from "./open-stl.ts";
 import { Refused } from "./refused.ts";
@@ -133,27 +134,8 @@ export async function toStl(
   if (!(mesh_mm > 0 && mesh_mm < 1e6)) throw new Refused("Say how fine the triangles should be, in mm above 0.");
   const { positions, triangles } = step ? stepMesh(await engine(), ask, mesh_mm) : fromStl(ask).shapes.solid;
   const count = triangles.length / 3;
-  const stl = new Uint8Array(84 + 50 * count);
-  const view = new DataView(stl.buffer);
-  new TextEncoder().encodeInto("Made by openform, in mm", stl);
-  view.setUint32(80, count, true);
-  for (let t = 0; t < count; t++) {
-    const corners = [0, 1, 2].map((k) => {
-      const at = 3 * (triangles[3 * t + k] as number);
-      return [...positions.subarray(at, at + 3)] as Point;
-    }) as [Point, Point, Point];
-    [normal(corners), ...corners].flat().forEach((x, k) => {
-      view.setFloat32(84 + 50 * t + 4 * k, x, true);
-    });
-  }
+  const stl = writeStl(count, trianglesOf({ positions, triangles }));
   return { stl, triangles: count };
-}
-
-function normal([a, b, c]: [Point, Point, Point]): Point {
-  const [e, f] = [b.map((x, k) => x - (a[k] as number)), c.map((x, k) => x - (a[k] as number))] as [Point, Point];
-  const way: Point = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
-  const size = Math.hypot(...way) || 1;
-  return [way[0] / size, way[1] / size, way[2] / size];
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -259,7 +241,7 @@ function gather(parts: { vertices: number[]; triangles: number[] }[], scale: num
 }
 
 /** The triangles to draw, put together by colour. */
-function draw(
+export function draw(
   engine: Engine,
   file: StepFile,
   solids: Solid[],
@@ -338,7 +320,7 @@ function exactOf({ oc, keep }: Engine, solids: Solid[], scale: number): Exact {
   };
 }
 
-function fromStl(ask: Source) {
+export function fromStl(ask: Source) {
   const { bytes, unit_mm } = ask;
   if (!unit_mm) throw new Refused("An STL file does not say which unit it is in. Say so first.");
   const file = readStl(bytes, unit_mm);

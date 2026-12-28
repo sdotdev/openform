@@ -51,6 +51,12 @@ pub enum Command {
         folder: String,
         name: String,
     },
+    /// Copies the example that comes with openform into a new folder in `parent`, as a
+    /// project of the user's own. Each time it is another copy, and the ones that are
+    /// there stay as they are.
+    CreateExample {
+        parent: String,
+    },
     OpenProject {
         folder: String,
     },
@@ -298,6 +304,7 @@ pub enum Command {
 pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("about", 5_000),
     ("create_project", 15_000),
+    ("create_example", 15_000),
     // An upgrade copies the project first.
     ("open_project", 60_000),
     ("change_project", 15_000),

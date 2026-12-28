@@ -25,6 +25,8 @@ pub const MANIFEST: &str = "openform.json";
 pub const BRIEF: &str = "brief.md";
 /// openform's own corner of the folder: the lock, the journal and backups.
 pub const PRIVATE: &str = ".openform";
+/// The rule beside what results hold. Git on Windows would otherwise change line endings.
+pub const NO_NEW_LINES: &[u8] = b"* -text\n";
 /// The most that one file may hold. A brief of this size is a few thousand pages.
 pub const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 

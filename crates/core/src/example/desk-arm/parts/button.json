@@ -1,0 +1,107 @@
+{
+  "id": "button",
+  "name": "Push button",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "Not weighed yet."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "pins": [
+    {
+      "id": "a1",
+      "label": "A1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "a2",
+      "label": "A2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "b1",
+      "label": "B1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    },
+    {
+      "id": "b2",
+      "label": "B2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever its circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not looked up for this example."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "Not measured yet."
+      }
+    }
+  ],
+  "joined_pins": [
+    [
+      "a1",
+      "a2"
+    ],
+    [
+      "b1",
+      "b2"
+    ]
+  ],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "push-button"
+}

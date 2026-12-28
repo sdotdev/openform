@@ -1,0 +1,30 @@
+{
+  "id": "pla",
+  "name": "PLA",
+  "family": "filament",
+  "properties": {
+    "density": [
+      {
+        "value": {
+          "state": "known",
+          "number": 1.24e-06,
+          "unit": "kg/mm3",
+          "range": {
+            "low": 1.2e-06,
+            "high": 1.31e-06
+          },
+          "evidence": {
+            "supplied_by": "published_reference",
+            "obtained": "reference",
+            "source": "Open Filament Database, version 2026.12.26. https://openfilamentdatabase.org",
+            "source_id": "ofd",
+            "as_printed": "1.24 (1.20–1.31) g/cm³, density of 1,005 filaments from 160 brands",
+            "date": "2026-12-27",
+            "licence": "MIT",
+            "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+          }
+        }
+      }
+    ]
+  }
+}

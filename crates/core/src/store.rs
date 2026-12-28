@@ -19,6 +19,7 @@ use openform_contracts::record::{
 use same_file::Handle;
 
 use crate::error::{At, ProjectError};
+use crate::example;
 use crate::files::{self, fingerprint};
 use crate::folder::{self, Files, MANIFEST, PRIVATE, locate};
 use crate::journal::{self, KeptAside, Plan, Reason};
@@ -109,8 +110,38 @@ impl ProjectStore {
         name: &str,
         now: jiff::Timestamp,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        Self::create_like(folder, &folder::new_project(name, now), [])
+    }
+
+    /// Puts a copy of the example in a folder of its own in `parent`. It never touches
+    /// a copy that is there already.
+    pub fn create_example(
+        parent: &Path,
+        now: jiff::Timestamp,
+    ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        let mut last = 0;
+        loop {
+            let (n, place, name) = example::free_place(parent, last)?;
+            let project = example::project(&name, now)?;
+            match Self::create_like(&place, &project, example::contents()) {
+                // Another window took the place in this moment.
+                Err(
+                    ProjectError::AlreadyExists(_)
+                    | ProjectError::ReadOnly(ReadOnlyReason::OpenElsewhere),
+                ) => last = n,
+                done => return done,
+            }
+        }
+    }
+
+    /// `contents` are what its results hold, by path. They come first, so that no
+    /// record ever names what is not there.
+    fn create_like<'a>(
+        folder: &Path,
+        project: &Project,
+        contents: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    ) -> Result<(Self, Vec<Notice>), ProjectError> {
         let root = std::path::absolute(folder).at(folder)?;
-        let project = folder::new_project(name, now);
         project.check()?;
         // Look before touching anything, and again once the folder is ours.
         let free = || {
@@ -129,10 +160,11 @@ impl ProjectStore {
             Lock::Theirs(why) => return Err(ProjectError::ReadOnly(why)),
         };
         free()?;
+        results::put_contents(&root, contents)?;
         journal::change(
             &root,
             &Files::new(),
-            &folder::encode(&project)?,
+            &folder::encode(project)?,
             Reason::Save,
             &mut vec![],
         )?;
@@ -1063,3 +1095,7 @@ mod outside_tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod buying_tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod example_tests;
