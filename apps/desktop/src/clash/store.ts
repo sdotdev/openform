@@ -1,9 +1,11 @@
 // Looks for a fix for one clash, writes the one that the user said yes to, and
 // takes it back again. One for each open project's twin.
 import type { CommandError, InstanceId, Project, ProjectRecord } from "@openform/contracts";
-import { type Fix, type Fixes, type Frame, TwinClient } from "@openform/twin";
+import { type Fixes, type Frame, TwinClient } from "@openform/twin";
+import type { Mesh } from "../cad/files";
 import { today } from "../materials/words";
 import { made, type TwinStore } from "../twin/store";
+import { findSizes, type Offer, type Shaper, type SizeChange } from "./sizes";
 
 export interface FixState {
   /** The two pieces that this is about. */
@@ -11,13 +13,21 @@ export interface FixState {
   looking: boolean;
   /** What the search does now, and when it began, by the clock of the page. */
   doing: { text: string; since: number } | undefined;
-  found: Fixes | undefined;
+  found: Found | undefined;
   /** Shown in 3D with this change, though nothing is written yet. */
-  preview: { fix: Fix; places: Frame["places"] } | undefined;
+  preview: { fix: Offer; places: Frame["places"]; meshes: Record<string, Mesh> } | undefined;
   /** The change that was written, with the records as they were and as they are now. */
-  applied: { text: string; before: ProjectRecord[]; after: ProjectRecord[] } | undefined;
+  applied: { text: string; before: ProjectRecord[]; after: ProjectRecord[]; size?: SizeChange } | undefined;
   writing: boolean;
   problem: CommandError | string | undefined;
+}
+
+export interface Found {
+  fixes: Offer[];
+  /** Why there is no fix that works. */
+  none?: string;
+  /** What was or was not tried of other sizes. */
+  sizes: string;
 }
 
 /** The open project, as the session holds it. */
@@ -62,10 +72,33 @@ const same = (one: ProjectRecord[], two: ProjectRecord[]) => {
   return JSON.stringify(one, sorted) === JSON.stringify(two, sorted);
 };
 
+const sameSizes = (one: SizeChange["after"], two: SizeChange["after"]) =>
+  Object.keys({ ...one, ...two }).every((id) => one[id] === two[id]);
+
+type SizeArgs = [Project, [InstanceId, InstanceId], TwinClient, (text: string) => void, AbortSignal];
+type Sizes = Awaited<ReturnType<typeof findSizes>> & { problem?: string };
+
+const said = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** Another size comes first, because a part that only moves may have nothing to hold it. */
+function withSizes({ fixes, none }: Fixes, { offers, tried, problem }: Sizes): Found {
+  const all: Offer[] = [...offers, ...fixes].sort((a, b) => Number(b.works) - Number(a.works));
+  const works = all.some((fix) => fix.works);
+  const sizes = problem
+    ? `openform could not try other sizes. ${problem}`
+    : !tried.length
+      ? "Another size of one of the two can help too. openform can only try sizes of parts that are made by code."
+      : offers.some((offer) => offer.works)
+        ? ""
+        : `openform also tried the sizes of ${said.format(tried)}, one at a time and within their limits. None is enough by itself.`;
+  return { fixes: all, sizes, ...(!works && none !== undefined && { none }) };
+}
+
 export class FixStore {
   #state = nothing;
   #listeners = new Set<() => void>();
   #client: TwinClient | undefined;
+  #stop: AbortController | undefined;
   /** Goes up when a search is thrown away, so that late answers are ignored. */
   #search = 0;
   /** What the project was when the search began. */
@@ -76,6 +109,8 @@ export class FixStore {
   constructor(
     readonly twin: TwinStore,
     readonly records: Records,
+    /** Nothing when the CAD work is not there, and then no sizes are tried. */
+    readonly shaper: () => Promise<Shaper | undefined> = async () => undefined,
   ) {
     // What was tried in one run says nothing of another.
     twin.subscribe(() => {
@@ -114,14 +149,21 @@ export class FixStore {
       const firmware = await this.twin.supply.firmware(project, simulation);
       const { solids: shapes, closeness } = await this.twin.supply.shapes(project);
       if (!mine()) return;
-      const found = await new Promise<Fixes>((done, failed) => {
+      const stop = new AbortController();
+      this.#stop = stop;
+      const tell = (text: string) => mine() && this.#set({ doing: { text, since } });
+      const found = await new Promise<Found>((done, failed) => {
         const client = new TwinClient(this.twin.worker(), {
           frame: () => {},
           failed: (message) => failed(new Error(message)),
         });
         this.#client = client;
         client.open({ project, simulation, firmware, shapes, closeness });
-        client.findFixes(pieces, today(), (text) => mine() && this.#set({ doing: { text, since } })).then(done, failed);
+        const all = async () => {
+          const moves = await client.findFixes(pieces, today(), tell);
+          return withSizes(moves, await this.#sizes(project, pieces, client, tell, stop.signal));
+        };
+        all().then(done, failed);
       });
       if (mine()) this.#set({ looking: false, doing: undefined, found });
     } catch (error) {
@@ -131,7 +173,21 @@ export class FixStore {
     }
   }
 
+  /** What came of other sizes. When they cannot be tried, the other changes still count. */
+  async #sizes(...[project, pieces, client, tell, stop]: SizeArgs) {
+    try {
+      const shaper = await this.shaper();
+      stop.throwIfAborted();
+      return shaper ? await findSizes(project, pieces, shaper, client, tell, stop) : { offers: [], tried: [] };
+    } catch (error) {
+      stop.throwIfAborted();
+      return { offers: [], tried: [], problem: words(error) };
+    }
+  }
+
   #end() {
+    this.#stop?.abort();
+    this.#stop = undefined;
     this.#client?.close();
     this.#client = undefined;
   }
@@ -156,7 +212,7 @@ export class FixStore {
   }
 
   /** Shows where the pieces would be, or stops showing it. */
-  preview(fix: Fix | undefined) {
+  preview(fix: Offer | undefined) {
     if (!fix) return this.#set({ preview: undefined });
     const places: Frame["places"] = {};
     for (const record of fix.records) {
@@ -164,13 +220,31 @@ export class FixStore {
       const { at_mm, turn } = record.value.place;
       places[record.value.id] = { at_mm, turn };
     }
-    this.#set({ preview: { fix, places } });
+    const { size } = fix;
+    this.#set({ preview: { fix, places, meshes: size ? { [size.part_id]: size.mesh } : {} } });
   }
 
   /** Writes the change, and runs again with it. */
-  async apply(fix: Fix) {
+  async apply(fix: Offer) {
     const project = this.records.read();
     if (!project || this.#state.writing) return;
+    const { size } = fix;
+    if (size) {
+      const now = await this.#sizesNow(size);
+      if (this.#state.writing || !now) return;
+      if (!sameSizes(now, size.before)) {
+        this.#set({ problem: "The sizes of this part were changed since. Look again." });
+        return;
+      }
+      if (!(await this.#resize(size, size.after))) return;
+      this.#set({
+        found: undefined,
+        preview: undefined,
+        applied: { text: fix.text, before: [], after: [], size },
+      });
+      this.#again();
+      return;
+    }
     const before = asNow(project, fix.records);
     if (!(await this.#write(fix.records))) return;
     this.#set({ found: undefined, preview: undefined, applied: { text: fix.text, before, after: fix.records } });
@@ -182,11 +256,35 @@ export class FixStore {
     const { applied } = this.#state;
     const project = this.records.read();
     if (!applied || !project || this.#state.writing) return;
-    if (!same(asNow(project, applied.after), applied.after)) {
+    const { size } = applied;
+    const now = size && (await this.#sizesNow(size));
+    if (this.#state.writing) return;
+    if (size ? !now || !sameSizes(now, size.after) : !same(asNow(project, applied.after), applied.after)) {
       this.#set({ problem: "This was changed again since, so openform did not undo it. Change it back by hand." });
       return;
     }
+    if (size) {
+      if (await this.#resize(size, size.before)) this.stop();
+      return;
+    }
     if (await this.#write(applied.before)) this.stop();
+  }
+
+  async #sizesNow({ part_id }: SizeChange) {
+    try {
+      return await (await this.shaper())?.saved(part_id);
+    } catch (error) {
+      this.#set({ problem: words(error) });
+      return undefined;
+    }
+  }
+
+  async #resize({ part_id }: SizeChange, sizes: SizeChange["after"]) {
+    this.#set({ writing: true, problem: undefined });
+    const shaper = await this.shaper();
+    const problem = shaper ? await shaper.save(part_id, sizes) : "The project was closed.";
+    this.#set({ writing: false, problem });
+    return problem === undefined;
   }
 
   async #write(records: ProjectRecord[]) {
@@ -210,10 +308,10 @@ const all = new WeakMap<TwinStore, FixStore>();
 /** Ends a search that is still going when its project is closed. */
 export const stopFixes = (twin: TwinStore) => all.get(twin)?.stop();
 
-export function fixesOf(twin: TwinStore, records: Records) {
+export function fixesOf(twin: TwinStore, records: Records, shaper?: () => Promise<Shaper | undefined>) {
   let found = all.get(twin);
   if (!found) {
-    found = new FixStore(twin, records);
+    found = new FixStore(twin, records, shaper);
     all.set(twin, found);
   }
   return found;

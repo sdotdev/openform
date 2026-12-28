@@ -110,6 +110,33 @@ test("a clash is explained, fixed with one yes, and tested again", async ({ page
   expect(problems).toEqual([]);
 });
 
+test("a change that is looked at is lit alone, and what was picked comes back after it", async ({ page }) => {
+  await clash(page);
+  const lit = (ids: string) => expect(page.locator("canvas")).toHaveAttribute("data-lit", ids);
+  const pieces = page.getByRole("list", { name: "Pieces" });
+  // A piece and the problem were picked: both are lit.
+  await pieces.getByRole("button", { name: "Base", exact: true }).click();
+  await lit("base");
+  const problem = run(page).getByRole("button", { name: /^Show in 3D: Arm and Lid/ });
+  await problem.click();
+  await lit("arm lid base");
+  await look(page);
+  const show = changes(page)
+    .nth(0)
+    .getByRole("button", { name: /^Show after in 3D/ });
+  await show.click();
+  await lit("lid");
+  // Another piece can be picked meanwhile, and is lit once the change is no longer looked at.
+  await pieces.getByRole("button", { name: "Lid", exact: true }).click();
+  await lit("lid");
+  await show.click();
+  await lit("arm lid");
+  await problem.click();
+  await lit("lid");
+  await page.getByRole("button", { name: "Pick nothing" }).click();
+  await lit("");
+});
+
 test("a search can be stopped, and a change that cannot be saved is not called applied", async ({ page }) => {
   await clash(page, {}, ["lid"]);
   await expect(run(page)).toContainText("This may be wrong, because the shape that openform uses for Lid");
@@ -128,14 +155,38 @@ test("a search can be stopped, and a change that cannot be saved is not called a
   await expect(page.getByRole("region", { name: "Applied change" })).toHaveCount(0);
 });
 
-test("closing the project ends a search that is still going", async ({ page }) => {
-  await clash(page);
-  const before = page.workers().length;
-  await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
-  await expect.poll(() => page.workers().length).toBe(before + 1);
-  await page.getByRole("button", { name: "Close project" }).click();
-  await expect.poll(() => page.workers().length, { timeout: 2000 }).toBe(0);
-});
+for (const when of ["is still going", "has only just begun"])
+  test(`closing the project ends a search that ${when}`, async ({ page }) => {
+    // Every worker that openform starts, and whether openform has ended it.
+    await page.addInitScript(() => {
+      const workers: { ended: boolean }[] = [];
+      window.Worker = class extends Worker {
+        readonly kept = { ended: false };
+        constructor(...args: ConstructorParameters<typeof Worker>) {
+          super(...args);
+          workers.push(this.kept);
+        }
+        override terminate() {
+          this.kept.ended = true;
+          super.terminate();
+        }
+      };
+      Object.assign(window, { workers });
+    });
+    const workers = () => page.evaluate(() => (window as unknown as { workers: { ended: boolean }[] }).workers);
+    await clash(page);
+    const before = (await workers()).length;
+    await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
+    if (when === "is still going") await expect.poll(async () => (await workers()).length).toBe(before + 1);
+    await page.getByRole("button", { name: "Close project" }).click();
+    await expect(page.getByText("Name and folder")).toBeVisible();
+    const left = await workers();
+    expect(left.filter((worker) => !worker.ended)).toEqual([]);
+    // Chromium lets a worker that is busy go on for up to 2 seconds after it was ended.
+    await expect.poll(() => page.workers().length, { timeout: 10_000 }).toBe(0);
+    // And none was started after the project was closed.
+    expect(await workers()).toHaveLength(left.length);
+  });
 
 test("a project that is open for reading only offers no yes", async ({ page }) => {
   await clash(page, { readOnly: { reason: "open_elsewhere" } });

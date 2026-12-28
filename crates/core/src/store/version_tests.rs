@@ -181,7 +181,15 @@ fn another_history_takes_the_place_of_what_was_remembered() {
     for text in ["3", "4"] {
         make(&mut store, "doc", KIND, &[], &[("out/x", text)]).unwrap();
     }
-    assert_eq!(numbers(&mut store, None, 9), [4, 3, 2, 1]);
+    let read = |store: &mut ProjectStore, n| {
+        let bytes = store.read_result(&at("doc", n), &path("out/x")).unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    // This one remembers all of its own.
+    assert_eq!(
+        [1, 2, 3, 4].map(|n| read(&mut store, n)),
+        ["1", "2", "3", "4"]
+    );
     for file in ["older/doc/3.json", "doc.json"] {
         let from = other.path().join("p/artifacts").join(file);
         fs::copy(from, one.path().join("artifacts").join(file)).unwrap();
@@ -190,10 +198,6 @@ fn another_history_takes_the_place_of_what_was_remembered() {
         &other.path().join("p/artifacts/files"),
         &one.path().join("artifacts/files"),
     );
-    let read = |store: &mut ProjectStore, n| {
-        let bytes = store.read_result(&at("doc", n), &path("out/x")).unwrap();
-        String::from_utf8(bytes).unwrap()
-    };
     let all = [1, 2, 3, 4].map(|n| read(&mut store, n));
     assert_eq!(all, ["1", "2", "c", "d"]);
 }
@@ -229,6 +233,20 @@ fn a_save_that_is_cut_short_never_loses_a_version() {
         }
     }
     assert_eq!((seen, was_late), ([true; 2], true));
+}
+
+/// The folder of the versions leads out of the project, so nothing is put there.
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_place_of_the_folder_is_refused() {
+    let (dir, elsewhere) = (fixture(), TempDir::new().unwrap());
+    let mut store = open(dir.path());
+    saved(&mut store, 1);
+    let folder = older(dir.path(), 1).parent().unwrap().to_owned();
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), &folder).unwrap();
+    make(&mut store, "doc", KIND, &[], &[("out/x", "2")]).unwrap_err();
+    assert_eq!(fs::read_dir(elsewhere.path()).unwrap().count(), 0);
 }
 
 #[test]
@@ -268,13 +286,17 @@ fn a_result_that_was_removed_can_come_back_until_it_is_cleaned_up() {
     assert_eq!(numbers(&mut store, None, 9), [3, 2, 1]);
     assert_eq!(versions(&store, "doc").len(), 3);
 
-    // While it is there, nothing of it is cleaned up.
+    // While it is there, nothing of it is cleaned up. What is not openform's never is.
+    let notes = older(dir.path(), 1).with_file_name("notes.txt");
+    fs::write(&notes, "mine").unwrap();
     store.clean_up_results().unwrap();
     assert_eq!(numbers(&mut store, None, 9), [3, 2, 1]);
     remove(&mut store);
     assert!(store.clean_up_results().unwrap() > 0);
     assert_eq!(kept(dir.path()), before);
-    assert!(!dir.path().join("artifacts/older/doc").exists());
+    let left = fs::read_dir(notes.parent().unwrap()).unwrap();
+    let left: Vec<_> = left.map(|e| e.unwrap().path()).collect();
+    assert_eq!(left, [notes]);
     let back = write(&store, ProjectRecord::Artifact(doc));
     let error = store.change(&[back], &USER).unwrap_err();
     assert!(error.to_string().contains("is missing"), "{error}");
@@ -378,14 +400,16 @@ fn a_history_that_does_not_lead_back_is_set_aside() {
         store.read(&[]).unwrap();
         assert_eq!(*store.project(), before, "{n}");
         assert_eq!(one(&store).why, NotTaken::Result, "{n}");
+        if n == 3 {
+            let target = RecordRef::Artifact(id("doc"));
+            let based_on = Some(store.records[&target].revision.clone());
+            let taken = store.take_set_aside(&one(&store).id, based_on, &USER);
+            let why = taken.unwrap_err().to_string();
+            assert!(why.contains("openform did not"), "{why}");
+        }
         // Work goes on.
         make(&mut store, "doc", KIND, &[], &[("out/x", "next")]).unwrap();
         assert_eq!(numbers(&mut store, None, 9), [3, 2, 1], "{n}");
-        if n == 3 {
-            let kept = one(&store);
-            let taken = store.take_set_aside(&kept.id, None, &USER);
-            assert!(taken.is_err());
-        }
     }
 }
 

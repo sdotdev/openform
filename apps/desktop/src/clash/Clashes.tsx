@@ -1,9 +1,10 @@
 // What hit what in a run, and the changes that would keep the two apart.
 import type { InstanceId, Project } from "@openform/contracts";
-import { type Clash, clashes, type Fix, type Frame } from "@openform/twin";
+import { type Clash, clashes, type Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { TwinStore } from "../twin/store";
+import type { Offer } from "./sizes";
 import { useFixes } from "./use-fixes";
 
 const both = (a: readonly string[] | undefined, b: readonly string[]) => a?.every((id) => b.includes(id)) === true;
@@ -90,7 +91,8 @@ function Found({ twin }: { twin: TwinStore }) {
       </p>
       {doing && (
         <p className="text-muted-foreground">
-          <Elapsed since={doing.since} /> Each change takes as long as a run. Nothing in your project changes yet.
+          <Elapsed since={doing.since} /> Each change that is tried takes as long as a run. Nothing in your project
+          changes yet.
         </p>
       )}
       {looking && (
@@ -107,9 +109,7 @@ function Found({ twin }: { twin: TwinStore }) {
       )}
       {found && (
         <>
-          <p className="text-muted-foreground">
-            Another size of one of the two can help too. openform does not try sizes yet.
-          </p>
+          {found.sizes && <p className="text-muted-foreground">{found.sizes}</p>}
           <Button variant="outline" size="sm" className="justify-self-start" onClick={() => store.stop()}>
             Close
           </Button>
@@ -132,7 +132,7 @@ function Alert({ problem }: { problem: ReturnType<typeof useFixes>["state"]["pro
   );
 }
 
-function Change({ fix, twin }: { fix: Fix; twin: TwinStore }) {
+function Change({ fix, twin }: { fix: Offer; twin: TwinStore }) {
   const { store, state, writable } = useFixes(twin);
   const { tried } = fix;
   const shown = state.preview?.fix === fix;
@@ -169,7 +169,7 @@ function Change({ fix, twin }: { fix: Fix; twin: TwinStore }) {
         ))}
       </ul>
       <span className="flex flex-wrap gap-2">
-        {fix.kind === "move_piece" && (
+        {fix.kind !== "stop_joint" && (
           <Button
             variant={shown ? "default" : "outline"}
             size="sm"

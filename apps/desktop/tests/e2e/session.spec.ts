@@ -469,3 +469,22 @@ test("hidden characters in a tool's name, result and files are shown too", async
   for (const words of ["Edit a[U+202E]b", "Wrote a[U+202E]b"]) await expect(list).toContainText(words);
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
 });
+
+for (const { width, height } of [
+  { width: 1280, height: 800 },
+  { width: 720, height: 480 },
+])
+  test(`a long question opens at its top at ${width} by ${height}, with Deny in view`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await begin(page);
+    await page.getByRole("button", { name: "Send" }).focus();
+    const [kind, payload] = approval("a1", `Run ${"a command with a very long name ".repeat(20)}`);
+    const details = { command: "run it\n".repeat(60), reason: "To start again. ".repeat(40), raw: {} };
+    await events(page, [[kind, { ...payload, details }]]);
+    const question = page.getByRole("region", { name: /The agent asks/ });
+    await expect(question.getByRole("button", { name: "Deny" })).toBeFocused();
+    await expect(question.getByRole("button", { name: "Deny" })).toBeInViewport();
+    await expect(question.getByRole("heading", { level: 2 })).toBeInViewport();
+    await accessible(page);
+  });

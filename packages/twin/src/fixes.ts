@@ -1,7 +1,7 @@
 // Looks for the smallest change to the project that keeps two pieces apart, and tries each one in a whole new run.
-import type { Evidence, InstanceId, JointId, Project, ProjectRecord } from "@openform/contracts";
+import type { Evidence, InstanceId, JointId, Part, PartId, Project, ProjectRecord } from "@openform/contracts";
 import { type Clash, carriedBy, clashes, inMm, inUnit, jointOf, pieceName, samePieces } from "./clash.ts";
-import { body, measure, type Outline, outline, type Remembered } from "./contact.ts";
+import { body, type Closeness, measure, type Outline, outline, type Remembered, type Solid } from "./contact.ts";
 import { Mechanism } from "./motion.ts";
 import type { Problem } from "./problems.ts";
 import { add, type Pose, scale, type Vector } from "./space.ts";
@@ -19,12 +19,12 @@ export interface Tried {
 }
 
 export interface Fix {
-  kind: "move_piece" | "stop_joint";
+  kind: "move_piece" | "stop_joint" | "resize_part";
   /** What it does, such as "Move Lid 12.5 mm in the +y direction." */
   text: string;
   /** What to look at for each thing it changes, in words. */
   changes: { what: string; before: string; after: string }[];
-  /** The whole records to write, all in one change. */
+  /** The whole records to write, all in one change. None for another size, because that takes a new shape as well. */
   records: ProjectRecord[];
   /** Whether the two pieces stay apart, and the run found nothing new. Only then is it a fix. */
   works: boolean;
@@ -40,6 +40,27 @@ export interface Fixes {
   fixes: Fix[];
   /** Why there is no fix that works, in plain words. */
   none?: string;
+}
+
+/** A part as it would be with one of its sizes changed. Whoever can make its shape gives it. */
+export interface Resized {
+  /** Its record, with the weight figures of the new shape. */
+  part: Part;
+  solids: Solid[];
+  closeness?: Closeness;
+  /** The size in words, such as "Height above the base". */
+  size: string;
+  /** With their unit, such as "60 mm". */
+  before: string;
+  after: string;
+}
+
+/** What the geometry says of another size, before a run is spent on it. */
+export interface Fit {
+  /** The two stay far enough apart wherever they were in the run. */
+  enough: boolean;
+  /** The part would sit further in another piece than it does now. Only looked at when the size is enough. */
+  inside: boolean;
 }
 
 /** The room to leave between the two, in mm. It is openform's own figure, for what a home 3D printer is off. */
@@ -72,60 +93,77 @@ interface Moment {
   positions: Map<JointId, number>;
 }
 
-/**
- * Changes that keep the two pieces of a clash apart. It runs the whole run
- * again for each, so it takes some seconds and belongs in a worker. Call
- * `loadContact` once before. It changes nothing, and gives the records to write.
- * `tell` hears what it does before each run, in words.
- */
-export function findFixes(
-  setup: Setup,
-  pieces: readonly [InstanceId, InstanceId],
-  today: string,
-  tell: (text: string) => void = () => {},
-): Fixes {
-  tell("Looking at how the two move past each other.");
-  const { project, simulation, shapes = {}, closeness = {} } = setup;
+/** What every change to one clash is held against: the run as it is, and where the two pieces were in it. */
+export interface Search {
+  setup: Setup;
+  pieces: readonly [InstanceId, InstanceId];
+  before: ReturnType<typeof found>;
+  /** Nothing when the two do not touch. */
+  clash: Clash | undefined;
+  moments: Moment[];
+  /** Every position that each joint had. */
+  reached: Map<JointId, Set<number>>;
+}
+
+const partOf = (project: Project, id: InstanceId) => project.instances.find((i) => i.id === id)?.part_id ?? "";
+const outlineOf = (part: PartId, solids: Solid[] = []) => outline(solids.map((solid) => body(solid, part)));
+/** Where a part's surface lies outside its solids, the room has to be that much more. */
+const roomFor = ({ project, closeness = {} }: Setup, pieces: readonly InstanceId[]) =>
+  pieces.reduce((room, id) => room + (closeness[partOf(project, id)]?.mesh_mm ?? 0), ROOM);
+
+/** Runs the whole run once. Call `loadContact` before. */
+export function search(setup: Setup, pieces: readonly [InstanceId, InstanceId]): Search {
+  const { simulation } = setup;
   const first = new Twin(setup);
   const seen = simulation.contact === "is_reported" ? path(setup, first, pieces) : undefined;
   const before = found(setup, first);
   const clash = before.clashes.find((c) => samePieces(c.pieces, pieces));
+  // Pieces that block each other never get to where the fix has to work.
+  const free: Setup = { ...setup, simulation: { ...simulation, contact: "is_reported" } };
+  const { moments, reached } = !clash
+    ? { moments: [], reached: new Map() }
+    : (seen ?? path(free, new Twin(free), pieces));
+  return { setup, pieces, before, clash, moments, reached };
+}
+
+/** Tries a change in a run of its own. */
+function judge({ setup, pieces, before }: Search, fix: Omit<Fix, "works" | "why_not" | "tried">, changed: Setup): Fix {
+  const after = found(changed, new Twin(changed));
+  const old = new Set(before.problems.map(problemKey));
+  const tried = {
+    seconds: setup.simulation.seconds,
+    clashes: after.clashes,
+    new_problems: after.problems.filter((p) => !old.has(problemKey(p))),
+    contact_unsure: after.unsure,
+  };
+  const still = tried.clashes.find((c) => samePieces(c.pieces, pieces));
+  const others = tried.clashes.find((c) => !before.clashes.some((b) => samePieces(b.pieces, c.pieces)));
+  const why = still?.text ?? others?.text ?? tried.new_problems[0]?.text;
+  return { ...fix, works: why === undefined, ...(why !== undefined && { why_not: why }), tried };
+}
+
+/**
+ * Changes that keep the two pieces of a clash apart. It runs the whole run
+ * again for each, so it takes some seconds and belongs in a worker. It changes
+ * nothing, and gives the records to write. `tell` hears what it does before
+ * each run, in words.
+ */
+export function findFixes(from: Search, today: string, tell: (text: string) => void = () => {}): Fixes {
+  const { setup, pieces, clash, moments } = from;
+  const { project, shapes = {} } = setup;
   const names = pieces.map((id) => pieceName(project, id));
   if (!clash)
     return { fixes: [], none: `${names.join(" and ")} do not touch in this run, so there is nothing to fix.` };
 
-  const shape = (id: InstanceId) => {
-    const part = project.instances.find((i) => i.id === id)?.part_id ?? "";
-    return outline((shapes[part] ?? []).map((solid) => body(solid, part)));
-  };
+  const shape = (id: InstanceId) => outlineOf(partOf(project, id), shapes[partOf(project, id)]);
   const outlines = pieces.map(shape) as [Outline, Outline];
-  // Where a part's surface lies outside its solids, the room has to be that much more.
-  const outside = pieces.map((id) => {
-    const part = project.instances.find((i) => i.id === id)?.part_id ?? "";
-    return closeness[part]?.mesh_mm ?? 0;
-  });
-  const room = ROOM + (outside[0] ?? 0) + (outside[1] ?? 0);
-  // Pieces that block each other never get to where the fix has to work.
-  const free: Setup = { ...setup, simulation: { ...simulation, contact: "is_reported" } };
-  const moments = seen ?? path(free, new Twin(free), pieces);
+  const room = roomFor(setup, pieces);
   const rough = clash.unsure ? [clash.unsure] : [];
 
   const fixes: Fix[] = [];
-  const judge = (fix: Omit<Fix, "works" | "why_not" | "tried">): Fix => {
+  const tryOut = (fix: Omit<Fix, "works" | "why_not" | "tried">): Fix => {
     tell(`Trying in a run: ${fix.text}`);
-    const changed = { ...setup, project: withRecords(project, fix.records) };
-    const after = found(changed, new Twin(changed));
-    const old = new Set(before.problems.map(problemKey));
-    const tried = {
-      seconds: simulation.seconds,
-      clashes: after.clashes,
-      new_problems: after.problems.filter((p) => !old.has(problemKey(p))),
-      contact_unsure: after.unsure,
-    };
-    const still = tried.clashes.find((c) => samePieces(c.pieces, pieces));
-    const others = tried.clashes.find((c) => !before.clashes.some((b) => samePieces(b.pieces, c.pieces)));
-    const why = still?.text ?? others?.text ?? tried.new_problems[0]?.text;
-    return { ...fix, works: why === undefined, ...(why !== undefined && { why_not: why }), tried };
+    return judge(from, fix, { ...setup, project: withRecords(project, fix.records) });
   };
 
   const moves: { id: InstanceId; way: Vector; axis: "x" | "y" | "z"; by: number }[] = [];
@@ -142,14 +180,14 @@ export function findFixes(
     }
   }
   for (const { id, way, axis, by } of moves) {
-    const fix = judge({ ...moved(project, id, way, axis, by), look_at: [...lookAtMove(project, id), ...rough] });
+    const fix = tryOut({ ...moved(project, id, way, axis, by), look_at: [...lookAtMove(project, id), ...rough] });
     if (!fix.works) continue;
     fixes.push(fix);
     break;
   }
 
   const stop = clash.joint && stopped(project, clash.joint, moments, outlines, room, today);
-  if (stop) fixes.push(judge({ ...stop, look_at: [...stop.look_at, ...rough] }));
+  if (stop) fixes.push(tryOut({ ...stop, look_at: [...stop.look_at, ...rough] }));
 
   fixes.sort((a, b) => Number(b.works) - Number(a.works));
   if (fixes.some((f) => f.works)) return { fixes };
@@ -163,6 +201,114 @@ export function findFixes(
   };
 }
 
+/** The setup with the part as it would be. */
+const withSize = (setup: Setup, { part, solids, closeness }: Resized): Setup => {
+  const { [part.id]: _, ...close } = setup.closeness ?? {};
+  // Weights that somebody worked out for the old shape are not those of the new one.
+  const { [part.id]: _old, ...weights } = setup.weights ?? {};
+  return {
+    ...setup,
+    ...(setup.weights && { weights }),
+    project: { ...setup.project, parts: setup.project.parts.map((p) => (p.id === part.id ? part : p)) },
+    shapes: { ...setup.shapes, [part.id]: solids },
+    closeness: closeness ? { ...close, [part.id]: closeness } : close,
+  };
+};
+
+/** Looks at another size without a run, which is quick. Only `trySize` says whether it is a fix. */
+export function lookAtSize(from: Search, resized: Resized): Fit {
+  const { setup, pieces, moments } = from;
+  const now = withSize(setup, resized);
+  const [a, b] = pieces.map((id) => partOf(now.project, id)).map((part) => outlineOf(part, now.shapes?.[part])) as [
+    Outline,
+    Outline,
+  ];
+  const room = roomFor(now, pieces);
+  const last: Remembered = { sides: new Map() };
+  const enough = moments.every((moment) => {
+    const quick = measure(a, moment.a, b, moment.b, last);
+    if (quick.distance > 0 && quick.free >= room) return true;
+    return measure(a, moment.a, b, moment.b, last, true).distance >= room - NOISE;
+  });
+  return { enough, inside: enough && growsInto(from, now, resized.part.id) };
+}
+
+/**
+ * Whether a part with another shape sits further in a piece than before. A run
+ * does not look at pieces that are joined, so those are looked at in every
+ * position that their joint had in it. All others are looked at as they start.
+ */
+function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolean {
+  const { instances, joints } = setup.project;
+  const mechanism = new Mechanism(setup.project, setup.simulation.start, new Set());
+  const outlines = (from: Setup) =>
+    new Map(instances.map((i) => [i.id, outlineOf(i.part_id, from.shapes?.[i.part_id])]));
+  const [old, made] = [outlines(setup), outlines(now)];
+  const deeper = (a: InstanceId, b: InstanceId) => {
+    const at = [mechanism.pose(a), mechanism.pose(b)] as const;
+    const gap = (from: Map<InstanceId, Outline>, exact: boolean) => {
+      const [one, two] = [from.get(a), from.get(b)];
+      if (!at[0] || !at[1] || !one?.bodies.length || !two?.bodies.length) return undefined;
+      return measure(one, at[0], two, at[1], undefined, exact).distance;
+    };
+    // The quick look is enough where they are apart.
+    if ((gap(made, false) ?? 1) > 0) return false;
+    const after = gap(made, true) ?? 0;
+    return after < -PRESSED && after < (gap(old, true) ?? 0) - PRESSED;
+  };
+  return instances.some(
+    (mine, n) =>
+      mine.part_id === part &&
+      instances.some((other, m) => {
+        // Two of the same part are looked at once.
+        if (n === m || (other.part_id === part && m < n)) return false;
+        const joint = joints.find(
+          ({ parent, child }) =>
+            (parent === mine.id && child === other.id) || (parent === other.id && child === mine.id),
+        );
+        const places = joint && reached.get(joint.id);
+        if (!places) return deeper(mine.id, other.id);
+        const start = mechanism.position(joint.id);
+        const found = [...places].some((position) => {
+          mechanism.move(joint.id, position);
+          return deeper(mine.id, other.id);
+        });
+        mechanism.move(joint.id, start);
+        return found;
+      }),
+  );
+}
+
+/** Tries another size in a whole run. */
+export function trySize(from: Search, resized: Resized): Fix {
+  const { part, size, before, after } = resized;
+  const { project } = from.setup;
+  const pieces = project.instances.filter((i) => i.part_id === part.id);
+  const moves = pieces.some(({ id, held }) => !held && !standsStill(project, id));
+  const { unsure } = from.clash ?? {};
+  return judge(
+    from,
+    {
+      kind: "resize_part",
+      text: sizeText(resized),
+      changes: [{ what: `${size} of ${part.name}`, before, after }],
+      records: [],
+      look_at: [
+        `${part.name} gets another shape. openform looked at how it moves and at whether it goes into another part, and not at how it looks or how it is held.`,
+        ...(moves
+          ? [`${part.name} moves when the product is used, so check that it still reaches what it has to.`]
+          : []),
+        ...(pieces.length > 1 ? [`All ${pieces.length} pieces of ${part.name} change.`] : []),
+        ...(unsure ? [unsure] : []),
+      ],
+    },
+    withSize(from.setup, resized),
+  );
+}
+
+export const sizeText = ({ part, size, before, after }: Pick<Resized, "part" | "size" | "before" | "after">) =>
+  `Change "${size}" of ${part.name} from ${before} to ${after}.`;
+
 /** The same problem with other figures is not a new one. A motor that stops for another reason is. */
 const problemKey = ({ kind, pins, text }: Problem) =>
   `${kind}|${pins.map((p) => `${p.instance_id}/${p.pin_id}`).join()}|${text.replace(/[\d.]+/g, "")}`;
@@ -174,12 +320,14 @@ function found(setup: Setup, twin: Twin) {
   return { clashes: clashes(setup.project, frame), problems: frame.problems, unsure: frame.contact_unsure };
 }
 
-/** Runs a twin to its end, and gives every place where the two pieces stood to each other. */
-function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [InstanceId, InstanceId]): Moment[] {
+/** Runs a twin to its end, and gives every place where the two pieces stood to each other, and every position of each joint. */
+function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [InstanceId, InstanceId]) {
   const mechanism = new Mechanism(project, simulation.start, new Set());
   const joints = [...mechanism.joints].map(({ id }) => id);
   const moments = new Map<string, Moment>();
+  const reached = new Map(joints.map((id) => [id, new Set<number>()]));
   const note = () => {
+    for (const id of joints) reached.get(id)?.add(Number(mechanism.position(id).toFixed(4)));
     const [one, two] = [mechanism.pose(a), mechanism.pose(b)];
     if (!one || !two) return;
     const key = [...one.at, ...one.turn, ...two.at, ...two.turn].map((n) => n.toFixed(4)).join();
@@ -202,11 +350,11 @@ function path({ project, simulation }: Setup, twin: Twin, [a, b]: readonly [Inst
       note();
     }
   }
-  return [...moments.values()];
+  return { moments: [...moments.values()], reached };
 }
 
 /** Nothing moves it, so it can be put somewhere else without changing how the product moves. */
-function standsStill({ instances, joints }: Project, id: InstanceId): boolean {
+export function standsStill({ instances, joints }: Project, id: InstanceId): boolean {
   if (instances.find((i) => i.id === id)?.held) return false;
   for (let at = joints.find((j) => j.child === id); at; at = joints.find((j) => j.child === at?.parent)) {
     if (at.moves.motion !== "fixed") return false;

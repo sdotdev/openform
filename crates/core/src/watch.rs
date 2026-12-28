@@ -249,7 +249,11 @@ impl Watch {
         project: &ProjectId,
     ) -> io::Result<Option<(Self, Before)>> {
         for file in found(folder, root, project)? {
-            let (mut watch, before) = Self::read(file)?;
+            let (mut watch, before) = match Self::read(file) {
+                // Taken away since the folder was listed. That is as if it never was there.
+                Err(why) if why.kind() == io::ErrorKind::NotFound => continue,
+                read => read?,
+            };
             if is_same(&watch.root, root) {
                 watch.root = real(root);
                 watch.is_alone();
@@ -264,7 +268,7 @@ impl Watch {
         if file.is_dir() {
             return Err(damaged());
         }
-        let text = fs::read(&file)?;
+        let text = files::read(&file)?;
         let bytes = |text: &String| BASE64_STANDARD.decode(text).map_err(|_| damaged());
         let mut lines = Vec::new();
         let mut all = text.split_inclusive(|b| *b == b'\n').peekable();
@@ -354,7 +358,11 @@ impl Watch {
         let ends = format!("{}.log", mark(root));
         for file in found(folder, root, project)? {
             if file.to_string_lossy().ends_with(&ends) {
-                files::replace(&file, &file.with_extension("damaged"))?;
+                match files::replace(&file, &file.with_extension("damaged")) {
+                    // It is gone already.
+                    Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+                    done => done?,
+                }
             }
         }
         Ok(())

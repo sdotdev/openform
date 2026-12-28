@@ -109,3 +109,24 @@ impl Iterator for Older<'_> {
         Some(found)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_path_that_openform_would_write_is_a_version() {
+        let it = |path: &str| at(path).map(|(id, version)| (id.to_string(), version));
+        assert_eq!(it("artifacts/older/doc/12.json"), Some(("doc".into(), 12)));
+        for not in ["0", "012", "+12", "12.0", "notes", "a/12", ""] {
+            assert_eq!(
+                it(&format!("artifacts/older/doc/{not}.json")),
+                None,
+                "{not}"
+            );
+        }
+        for not in ["artifacts/older/12.json", "artifacts/doc.json"] {
+            assert_eq!(it(not), None, "{not}");
+        }
+    }
+}

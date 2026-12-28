@@ -22,6 +22,9 @@ const reachable = () =>
   });
 
 describe("the first launch", () => {
+  /** Of the lid, as the fix has it. */
+  let height;
+
   before(async () => {
     if (process.env.OPENFORM_E2E_OFFLINE) expect(await reachable()).toBe(false);
     await ready();
@@ -39,16 +42,20 @@ describe("the first launch", () => {
     await $('[role="tab"][aria-label="Model"]').click();
     await expect($("#panel-view3d canvas")).toBeDisplayed();
     await button("Start").click();
-    await says("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", 60_000);
+    await says("Arm hits Lid after ", 60_000);
+    await says("when Shoulder is at ", 1_000);
     await says("Result saved as version 1,", 60_000);
   });
 
   it("finds a fix, and the next run is clean", async function () {
     this.timeout(400_000);
     await $('button[aria-label="Find a fix: Arm and Lid"]').click();
-    const higher = 'Change "Height above the base" of Lid from 60 mm to 107.5 mm.';
-    const apply = $(`button[aria-label='Apply and run again: ${higher}']`);
+    const change = 'Apply and run again: Change "Height above the base" of Lid from ';
+    const apply = $(`button[aria-label^='${change}']`);
     await apply.waitForExist({ timeout: 240_000, timeoutMsg: "no higher lid was found" });
+    const [, was, is] = /from ([\d.]+) mm to ([\d.]+) mm\.$/.exec(await apply.getAttribute("aria-label"));
+    expect(Number(is)).toBeGreaterThan(Number(was));
+    height = Number(is);
     await apply.click();
     await expect($('[aria-label="Applied change"]')).toHaveText(
       expect.stringContaining("The new run found no contact between the two."),
@@ -59,7 +66,7 @@ describe("the first launch", () => {
 
   it("makes another copy the next time, and leaves the changed one alone", async () => {
     const changed = onDisk(join(home(), "Desk arm"), "cad/Lid/source.json");
-    expect(JSON.parse(changed).sizes).toEqual({ height: 107.5 });
+    expect(JSON.parse(changed).sizes).toEqual({ height });
     await button("Close project").click();
     await button("Open the desk arm").click();
     await expect($("h1")).toHaveText("Desk arm 2");

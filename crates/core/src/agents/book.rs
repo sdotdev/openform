@@ -14,11 +14,28 @@ use crate::history::{HistoryError, Stream, Text};
 use crate::hold;
 use crate::recorder::Histories;
 
+/// Hears every event of one session, after the history has it. It is called on the
+/// session's own thread, so it must return at once, and never prompt or end the
+/// session itself. Pieces of a reply on their way are not among them.
+///
+/// The context names the turn. The end of an earlier turn can come after the next
+/// one was asked for, so whoever waits for an end compares the turns.
+pub type Heard = Arc<dyn Fn(&Context, &Body) + Send + Sync>;
+
 /// The histories that one session writes to.
 #[derive(Clone)]
 pub struct Book {
     pub project: Arc<Stream>,
     pub app: Arc<Stream>,
+    pub heard: Option<Heard>,
+}
+
+impl Book {
+    fn tell(&self, draft: &Draft) {
+        if let Some(heard) = &self.heard {
+            heard(&draft.context, &draft.body);
+        }
+    }
 }
 
 /// All of them, and who asked each open question.
@@ -63,10 +80,12 @@ impl Books {
 
 impl openform_gate::History for Books {
     fn save(&self, context: &Context, events: Vec<Body>) -> Result<(), String> {
+        let mut listening = None;
         let stream = match (&context.session_id, &context.project_id) {
             (Some(session), _) => {
                 let book = hold(&self.all).get(session).cloned();
-                book.ok_or("its session is closed")?.project
+                let book = book.ok_or("its session is closed")?;
+                listening.insert(book).project.clone()
             }
             // What openform does for all projects, such as fetching an engine.
             (None, None) => self.histories.app().map_err(|why| why.to_string())?,
@@ -77,7 +96,11 @@ impl openform_gate::History for Books {
             .map(|body| Draft::new(self.source, jiff::Timestamp::now(), context.clone(), body))
             .collect();
         noted(&self.asked, &drafts, |drafts| stream.add_as_core(drafts))
-            .map_err(|why| why.to_string())
+            .map_err(|why| why.to_string())?;
+        if let Some(book) = listening {
+            drafts.iter().for_each(|draft| book.tell(draft));
+        }
+        Ok(())
     }
 }
 
@@ -101,7 +124,9 @@ impl Pen {
         });
         let draft = Draft::new(self.source, jiff::Timestamp::now(), context.clone(), body);
         // When the history cannot be used, the user is told that already.
-        let _ = self.book.project.add(vec![draft]);
+        if self.book.project.add(vec![draft.clone()]).is_ok() {
+            self.book.tell(&draft);
+        }
     }
 }
 
@@ -114,9 +139,10 @@ impl Record for Pen {
             while let Some(next) = events.next_if(|e| e.body.is_app_only() == of_app) {
                 together.push(next);
             }
-            let Book { project, app } = &self.book;
+            let Book { project, app, .. } = &self.book;
             let stream = if of_app { app } else { project };
             noted(&self.asked, &together, |events| stream.add(events))?;
+            together.iter().for_each(|draft| self.book.tell(draft));
         }
         Ok(())
     }
