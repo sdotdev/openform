@@ -60,6 +60,10 @@ export interface AgentSession {
   turns: Turn[];
   /** The last trouble told of, until the next turn starts. */
   trouble: string | undefined;
+  /** When it last said that a usage limit is reached, in ms since 1970. 0 when it never did. */
+  limitedAt: number;
+  /** When a turn of it last completed, in the same way. */
+  answeredAt: number;
   /** When anything was last heard from it, in ms since 1970. */
   heard: number;
   /** When each running tool started, by its call. */
@@ -391,6 +395,8 @@ export class SessionStore {
         model: undefined,
         turns: [],
         trouble: undefined,
+        limitedAt: 0,
+        answeredAt: 0,
         heard: 0,
         since: {},
         openings: 0,
@@ -550,6 +556,13 @@ export class SessionStore {
           if (key.startsWith(`${this.#endedLast.get(sid)}/`)) this.#previews.delete(key);
         this.#endedLast.set(sid, tid);
         this.#set({
+          sessions: this.#with(sid, (s) => ({
+            ...s,
+            ...(e.payload.problem?.kind === "usage_limit" && { limitedAt: at }),
+            ...(e.payload.outcome === "completed" && { answeredAt: at }),
+          })),
+        });
+        this.#set({
           sessions: this.#turn(sid, tid, (t) => ({ ...t, ended: e.payload })),
           approvals: this.#state.approvals.filter((a) => a.sessionId !== sid || a.turnId !== tid),
         });
@@ -571,7 +584,13 @@ export class SessionStore {
         return;
       case "problem.reported":
         if (!sid) return;
-        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: e.payload.problem.message })) });
+        this.#set({
+          sessions: this.#with(sid, (s) => ({
+            ...s,
+            trouble: e.payload.problem.message,
+            ...(e.payload.problem.kind === "usage_limit" && { limitedAt: at }),
+          })),
+        });
         // The program goes on trying, so the session may still open.
         if (e.payload.retrying) return;
         this.#opened(sid);
