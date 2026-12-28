@@ -72,7 +72,9 @@ test("a part with no material says so, and offers the way to give it one", async
     change: (project) => ({
       ...project,
       parts: project.parts.map((p) =>
-        p.name === "Lid" ? { ...p, mass: { from: "supplied", mass: { state: "unknown", reason: "Not weighed." } } } : p,
+        p.name === "Lid"
+          ? ({ ...p, mass: { from: "supplied", mass: { state: "unknown", reason: "Not weighed." } } } as typeof p)
+          : p,
       ),
     }),
   });
