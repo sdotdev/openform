@@ -67,6 +67,7 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `resistor` | `a`, `b` | `resistance` | Voltage divided by resistance |
 | `light` | `plus`, `minus` | `forward_voltage`, `max_current`, `colour` | Set by the rest of the circuit, once it is above its forward voltage |
 | `dial` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row |
+| `rotary-encoder` | `a`, `common`, `b`, `press_1`, `press_2` | `pulses_per_turn`, `clicks_per_turn` | Whatever the circuit gives |
 | `servo` | `signal`, `power`, `ground` | None. It reads the part's `actuator` | Its free current while it moves and its idle current at rest, and more in proportion to the share of its strength in use |
 | `dc-motor` | `a`, `b` | None. It reads the part's `actuator` | The voltage across it, less what it makes itself while it turns, divided by the resistance of its winding |
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | What its motor takes. Its own, and what it takes from its supplies, only at worst |

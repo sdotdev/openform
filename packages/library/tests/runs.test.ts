@@ -121,6 +121,25 @@ describe("in a run", () => {
     expect(angle()).toBeCloseTo(((0.000544 + (0.0024 - 0.000544) * 0.75 - 0.0005) / 0.0019) * 180, 0);
   });
 
+  it("the endless knob counts up and down on the Uno, wired as its notes say", () => {
+    const pieces = { uno: take("arduino-uno-r3"), knob: take("knob-endless") };
+    const wires = [
+      "uno.d2 knob.a",
+      "uno.d3 knob.b",
+      "uno.d4 knob.press_1",
+      "knob.common uno.gnd-1",
+      "knob.press_2 uno.gnd-2",
+    ];
+    const project = design({ pieces, wires }, "knob.hex");
+    expect(serious(project)).toEqual([]);
+    const { answer, twin } = starts(project, "uno", b.firmware("knob"));
+    twin.runTo(answer.simulation.seconds);
+    const { serial, problems } = twin.frame();
+    expect(problems).toEqual([]);
+    const lines = serial.text.trim().split(/\r?\n/);
+    expect([lines.slice(0, 4), lines[26], lines.at(-1)]).toEqual([["ready", "pressed", "let go", "1"], "24", "0"]);
+  });
+
   it("both screens show what the program writes", () => {
     const letters = take("lcd-16x2-i2c");
     // The program writes to 0x27, and this one is sold with 0x20.
