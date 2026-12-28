@@ -8,16 +8,16 @@ import type {
   SessionId,
   Tokens,
 } from "@openform/contracts";
+import type { Draw } from "@openform/ui/components/step";
 import { type ReactNode, useMemo, useState } from "react";
 import { AgentCharacter } from "./AgentCharacter";
+import { TimedLine } from "./CrewLine";
 import {
   type Agent,
   type ArtifactName,
   activityOf,
   artifactWords,
   type Crew,
-  clock,
-  lineText,
   list,
   nameOf,
   openSessions,
@@ -70,6 +70,8 @@ export interface AgentDetailsProps {
   crew: Crew;
   agentId?: AgentId | undefined;
   partName?(id: PartId): string;
+  /** How Markdown is drawn in the recent events. */
+  draw?: Draw | undefined;
   artifactName?: ArtifactName | undefined;
   /** From `partOfFileIn`. Without it, only events that name a part say where the agent is. */
   partOfFile?: PartOfFile | undefined;
@@ -95,6 +97,7 @@ function Details({
   partOfFile,
   onStop,
   readChange,
+  draw,
 }: AgentDetailsProps & { a: Agent }) {
   const log = crew.log
     .filter((line) => line.agentId === a.id)
@@ -200,8 +203,7 @@ function Details({
       <ol className="crew-lines">
         {log.map((line) => (
           <li key={line.id}>
-            <time dateTime={line.at}>{clock.format(new Date(line.at))}</time>
-            <span>{lineText(line, artifactName)}</span>
+            <TimedLine line={line} artifactName={artifactName} draw={draw} />
           </li>
         ))}
         {!log.length && <li className="crew-none">Nothing yet</li>}

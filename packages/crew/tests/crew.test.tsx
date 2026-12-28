@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   AgentDetails,
+  activityOf,
   applyEvent,
   artifactWords,
   type Crew,
@@ -12,6 +13,7 @@ import {
   emptyCrew,
   indented,
   lineText,
+  oneLine,
   replay,
   waitingFirst,
 } from "../src/index";
@@ -202,7 +204,7 @@ describe("attempts, merges and the end of a run", () => {
     expect(shown(crew)).toEqual(["Interrupted", "interrupted", "The program ended"]);
     expect(text(<CrewNotes crew={crew} />)).toBe("This run was interrupted. openform was closed.");
     const log = crew.log.map((l) => l.text);
-    expect(log.filter((l) => /^(Ann|The run)/.test(l)).join()).not.toMatch(/(Ann|run) (failed|finished)/);
+    expect(log.filter((l) => /^(Ann|The run)\b.*(failed|(?<!it) finished)$/.test(l))).toEqual([]);
     expect(log.at(-1)).toBe("The run was interrupted: openform was closed.");
   });
   it.each([
@@ -351,10 +353,7 @@ describe("events that leave out their run or their agent", () => {
     ["run and agent", ["run_id", "agent_id"]],
   ])("finds the %s from the session", (_, ids) => {
     const ended = strip(start().end("x"), ...ids).crew();
-    expect([shown(ended), ended.log.at(-1)?.text]).toEqual([
-      ["Working", "working", "Cut the lid"],
-      "Ann finished: Did x",
-    ]);
+    expect([shown(ended), ended.log.at(-1)?.text]).toEqual([["Working", "working", "Cut the lid"], "Ann: Doing x"]);
     const asked = strip(start().ask(), ...ids);
     expect(shown(asked.crew())[0]).toBe("Needs you");
     asked.add("approval.closed", { approval_id: "q", asked_by: "agent", outcome: "refused", interrupted: false });
@@ -464,4 +463,36 @@ it("sets a row in only under its own lead, and names the lead of one that stands
   const html = renderToStaticMarkup(<CrewList crew={r.crew()} onSelect={() => {}} />);
   expect(html).toContain("1 waits for you");
   expect(html.match(/reports to Lena<\/em>/g)).toHaveLength(2);
+});
+
+it("shows an action once, and never the data or the written-out line breaks of an answer", () => {
+  const r = run().task();
+  r.add("tool.started", { call: "o", tool: "other", label: "openform_app: overview" });
+  r.add("tool.ended", { call: "o", outcome: "completed", summary: '{"parts":3}', interrupted: false });
+  r.say("## Done\nThe lid fits.");
+  const crew = r.crew();
+  const log = crew.log.map((l) => l.text);
+  expect(log.slice(-2)).toEqual(["Ann: Read the project", "Ann: Done"]);
+  expect(log.join()).not.toMatch(/[{}]|\\n|\n|##/);
+  r.tried("submitted");
+  expect(activityOf(r.crew(), r.agent())).toBe("Read the project");
+});
+
+it("keeps the whole of a reason that the sentence shortens", () => {
+  const r = run().task();
+  r.tried("failed", "Validation failed\nThe lid meets the hinge.");
+  const line = r.crew().log.at(-1);
+  expect([line?.text, line?.body]).toEqual([
+    "Ann failed: Validation failed",
+    "Validation failed\nThe lid meets the hinge.",
+  ]);
+});
+
+it("leaves the backslashes of a Windows path alone, and keeps a name with a colon", () => {
+  const r = run().join("bo", "Bo: tests").task();
+  r.say("Saved to C:\\new\\arm.ino");
+  expect(r.crew().log.at(-1)?.text).toBe("Ann: Saved to C:\\new\\arm.ino");
+  expect(oneLine("The base is ready.\\nMore")).toBe("The base is ready.");
+  r.start("x", { agent_id: "bo" });
+  expect(r.crew().log.at(-1)?.step?.who).toBe("Bo: tests");
 });
