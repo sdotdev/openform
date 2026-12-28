@@ -1,8 +1,8 @@
-// What an agent may hand openform in a reply: questions for the user, or a first
-// design. The text is untrusted, so everything is checked, and anything that is
+// What an agent may hand openform in a reply: questions for the user, a first
+// design, or the brief written up. The text is untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
-import type { PinRole, Priority } from "@openform/contracts";
+import type { Dossier, PinRole, Priority } from "@openform/contracts";
 import { known, LIBRARY, nameFor, wrongChoice } from "@openform/library";
 import { reachOfMotor } from "../cad/holding";
 
@@ -81,7 +81,13 @@ export interface Design {
   next?: string;
 }
 
-export type Block = Questions | Design;
+/** The brief written up to be read. See `Dossier`; `by` is filled in by openform. */
+export interface Writeup extends Omit<Dossier, "by"> {
+  kind: "brief";
+  requirements: { text: string; priority: Priority }[];
+}
+
+export type Block = Questions | Design | Writeup;
 
 export interface Reply {
   before: string;
@@ -349,6 +355,60 @@ function design(raw: Json): Design {
   };
 }
 
+/** A short list of short lines, or nothing. */
+const lines = (value: unknown, at: string, most: number, long: number) =>
+  list(value ?? [], at, 0, most).map((each, i) => text(each, `${at}[${i}]`, long));
+const optional = (value: unknown, at: string, long: number) =>
+  value === undefined || value === "" ? "" : text(value, at, long);
+
+/** A drawing that is one SVG and small enough to keep. It is only ever shown as a picture. */
+const drawing = (value: unknown, at: string): string => {
+  const svg = optional(value, at, MOST_SKETCH);
+  must(!svg || (/^<svg[\s>]/.test(svg) && svg.endsWith("</svg>")), at, "one <svg> element and nothing else");
+  must(!svg || /\sviewBox\s*=/.test(svg), at, "needs a viewBox");
+  // A picture without this is not drawn at all.
+  return svg && !/\sxmlns\s*=/.test(svg) ? svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"') : svg;
+};
+const MOST_SKETCH = 12_000;
+
+function writeup(raw: Json): Writeup {
+  const concepts = list(raw.concepts ?? [], "concepts", 0, 3).map((entry, n) => {
+    const at = `concepts[${n}]`;
+    const c = object(entry, at, ["name", "idea", "sketch"]);
+    return {
+      name: text(c.name, `${at}.name`, 40),
+      idea: text(c.idea, `${at}.idea`, 140),
+      sketch: drawing(c.sketch, `${at}.sketch`),
+    };
+  });
+  const areas = list(raw.areas ?? [], "areas", 0, 8).map((entry, n) => {
+    const at = `areas[${n}]`;
+    const a = object(entry, at, ["name", "what", "parts", "open"]);
+    return {
+      name: text(a.name, `${at}.name`, 40),
+      what: text(a.what, `${at}.what`, 140),
+      parts: lines(a.parts, `${at}.parts`, 40, 60),
+      open: optional(a.open, `${at}.open`, 140),
+    };
+  });
+  return {
+    kind: "brief",
+    tagline: text(raw.tagline, "tagline", 80),
+    summary: text(raw.summary, "summary", 400),
+    concepts,
+    areas,
+    constraints: lines(raw.constraints, "constraints", 8, 100),
+    assumptions: lines(raw.assumptions, "assumptions", 8, 160),
+    questions: lines(raw.questions, "questions", 8, 160),
+    requirements: list(raw.requirements ?? [], "requirements", 0, 20).map((entry, n) => {
+      const at = `requirements[${n}]`;
+      const r = object(entry, at, ["text", "priority"]);
+      must(PRIORITIES.includes(r.priority as string), `${at}.priority`, `one of ${PRIORITIES.join(", ")}`);
+      return { text: text(r.text, `${at}.text`, 200), priority: r.priority as Priority };
+    }),
+  };
+}
+
 function read(source: string): Block | { wrong: string } {
   try {
     const raw: unknown = JSON.parse(source);
@@ -357,7 +417,11 @@ function read(source: string): Block | { wrong: string } {
     if (kind === "design") {
       return design(object(raw, "the block", ["kind", "summary", "requirements", "parts", "wires", "joints", "next"]));
     }
-    return { wrong: 'the block: "kind" must be "questions" or "design"' };
+    if (kind === "brief") {
+      const fields = ["kind", "tagline", "summary", "concepts", "areas"];
+      return writeup(object(raw, "the block", [...fields, "constraints", "assumptions", "questions", "requirements"]));
+    }
+    return { wrong: 'the block: "kind" must be "questions", "design" or "brief"' };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message };
     if (error instanceof SyntaxError) return { wrong: `the block is not valid JSON (${error.message})` };
@@ -384,11 +448,12 @@ export function readReply(reply: string): Reply {
 
 /**
  * The same reply with every text that goes on screen, or into a record, passed
- * through `safe`. Code is left as it is: it is only run, in a box of its own.
+ * through `safe`. Code and drawings are left as they are: code is only run, in a box
+ * of its own, and a drawing is only shown as a picture.
  */
 export function shownReply(reply: Reply, safe: (text: string) => string): Reply {
   const walk = (value: unknown, key: string): unknown => {
-    if (typeof value === "string") return key === "shape" ? value : safe(value);
+    if (typeof value === "string") return key === "shape" || key === "sketch" ? value : safe(value);
     if (Array.isArray(value)) return value.map((each) => walk(each, key));
     if (value === null || typeof value !== "object") return value;
     return Object.fromEntries(Object.entries(value).map(([name, each]) => [name, walk(each, name)]));

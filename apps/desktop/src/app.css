@@ -4,6 +4,14 @@
 /* So that Tailwind finds the classes used by the app. */
 @source "./";
 
+/* Concept sketches are dark lines, so they are drawn on paper in both themes. */
+:root {
+  --sketch-paper: oklch(0.95 0.004 90);
+}
+.sketch-paper {
+  background: var(--sketch-paper);
+}
+
 /* A panel fills its frame, so its focus ring goes inside, where all of it shows. */
 [id^="panel-"]:focus-visible {
   outline-offset: -2px;

@@ -7,6 +7,38 @@ import { listForAgents } from "@openform/library";
 const START = "<openform-guide>";
 const END = "</openform-guide>";
 
+const svg = (body: string) =>
+  `<svg viewBox="0 0 400 260" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round">${body}</svg>`;
+
+export const BRIEF_EXAMPLE = `\`\`\`openform
+${JSON.stringify(
+  {
+    kind: "brief",
+    tagline: "A one-key shortcut button for the desk",
+    summary: "A small box with one key. Pressing it types a shortcut on your computer.",
+    concepts: [
+      {
+        name: "Puck",
+        idea: "A low round body with one big key in the middle.",
+        sketch: svg(
+          '<ellipse cx="200" cy="170" rx="110" ry="42"/><path d="M90 170v26c0 56 220 56 220 0v-26"/><path d="M160 158v-20h80v20"/>',
+        ),
+      },
+    ],
+    areas: [
+      { name: "Case", what: "Holds everything and stays put.", parts: ["Case"], open: "Printed or bought?" },
+      { name: "Electronics", what: "A board that acts as a keyboard.", parts: ["ESP32-S3 board", "Key switch"] },
+    ],
+    constraints: ["Plugs into USB, no battery"],
+    assumptions: ["The computer runs Windows"],
+    questions: ["Which shortcut should it type?"],
+    requirements: [{ text: "Pressing the key sends the chosen shortcut.", priority: "must" }],
+  },
+  undefined,
+  1,
+)}
+\`\`\``;
+
 /** The examples here are tried by the tests, in openform's own checks. */
 export const QUESTIONS_EXAMPLE = `\`\`\`openform
 {"kind":"questions","intro":"A macropad. A few things first.","questions":[
@@ -65,7 +97,7 @@ ${JSON.stringify(
 
 export const BRIEFING = `You are working inside openform, an app where a person designs a physical product together with the software for it. They may not be an engineer or a developer. Use short, plain words and never assume they know a term.
 
-openform can draw two kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
+openform can draw three kinds of block from your reply. Write a block as a fenced code block with the language openform, holding JSON.
 
 1. Questions. Before you design anything, find out what they want. Ask at most 6 questions that matter for this product (for a device: how many of each control, wired or wireless, size, look, budget, buy parts or make them). Give 2 to 6 short choices each, and "suggest" the one you would pick (counted from 0). openform shows them one at a time, always with "I don't know, choose for me". Do not ask the same things in your own words as well.
 
@@ -74,6 +106,16 @@ ${QUESTIONS_EXAMPLE}
 2. A design. When you have the answers, hand over a first design. openform shows what is in it, and adds it to the project only when the user presses a button. So do not write the project's files yourself for this.
 
 ${DESIGN_EXAMPLE}
+
+3. The brief. The user reads it to see what the product is meant to be, so write one with your first reply about a new product, even from one sentence, ahead of your questions. Write it again, whole, when an answer or a request changes it, or when asked to. openform puts it in the project only when the user presses a button.
+
+${BRIEF_EXAMPLE}
+
+Rules for a brief:
+- Short: a tagline of at most 80 letters, a summary of at most 400, each other line one sentence. No Markdown.
+- concepts: up to 3 different directions, each with its own sketch. A sketch is one <svg> with viewBox="0 0 400 260", at most 12000 letters: a loose designer's line drawing in three quarter view, dark strokes (#222) and light grey fills only on a clear background, showing the whole product on its desk or in the hand. Draw real forms, with depth and the moving parts, not boxes with labels. No text, no scripts, no links, no outside pictures.
+- areas: at most 8, such as base, mechanism, electronics, software. "parts" names the parts that make one up, in the same words as in your design. "open" is what still has to be decided, or nothing. openform works out how far each area is, so do not say it yourself.
+- constraints are limits the user gave, assumptions what you took for granted, questions what is still to decide. Never give a price, weight or test result as fact.
 
 Rules for a design:
 - Keep within these, or openform cannot read the block: names at most 60 letters, pin labels 20, each requirement 200, the summary 800, "next" 200; at most 40 parts, 200 wires and 20 requirements. Add no fields of your own.

@@ -1,14 +1,16 @@
 // The brief is a page to read. It is changed by asking in the chat, or with Edit.
 import type { Priority } from "@openform/contracts";
 import { Button, Input, Label, Textarea } from "@openform/ui";
-import { CheckIcon, PencilIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { CopyText } from "../../CopyText";
 import { useProject } from "../../context";
 import { Problem } from "../../Problem";
 import { Panel } from "../../panels";
 import { CLOSING } from "../../session";
-import { AddToChat } from "./AddToChat";
+import { AddToChat, useToChat } from "./AddToChat";
+import { Breakdown } from "./Breakdown";
+import { Concepts } from "./Concepts";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -34,6 +36,7 @@ export function BriefPanel() {
   }, [session, brief.text, brief.theirs, brief.problem, unsaved, readOnly]);
 
   const page = useRef<HTMLElement>(null);
+  const chat = useToChat();
   const [writing, setWriting] = useState(false);
   // The box stands where there is something to type or to settle; otherwise the page is read.
   const editing =
@@ -45,16 +48,62 @@ export function BriefPanel() {
     (!brief.text.trim() && !readOnly) ||
     state.requirement.text !== "";
   const { name } = opened.project.manifest;
-  const { requirements } = opened.project;
+  const { requirements, dossier, artifacts } = opened.project;
   // The page already has the project's name, so a heading that repeats it is left out.
   const text = brief.text.replace(new RegExp(`^\\s*#\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\n`), "");
+  const drawn = artifacts.some((a) => a.kind === "shape");
+
+  const words = editing ? (
+    <Textarea
+      id="brief"
+      aria-label="What the product is, in your words"
+      className="min-h-48 resize-y rounded-2xl border-transparent bg-card p-4 dark:bg-card"
+      value={brief.text}
+      readOnly={readOnly || state.busy === CLOSING}
+      placeholder="A desk arm that lifts a flag when I press a button"
+      onFocus={() => setWriting(true)}
+      onChange={(e) => session.type(e.target.value)}
+      onBlur={() => void session.save()}
+    />
+  ) : text.trim() ? (
+    <Suspense fallback={<p className="whitespace-pre-wrap">{text}</p>}>
+      <Markdown text={text} />
+    </Suspense>
+  ) : (
+    <p className="text-muted-foreground">Nothing is written yet.</p>
+  );
+  const drawing = (
+    <Suspense fallback={null}>
+      <Sketch />
+    </Suspense>
+  );
+  const musts = (requirements.length > 0 || editing) && (
+    <section id="panel-requirements" tabIndex={-1} aria-label="Requirements" className="space-y-1">
+      <Heading count={requirements.length}>What it must do</Heading>
+      <ul>
+        {requirements.map((r) => (
+          <li key={r.id} className="flex gap-4 py-1.5">
+            <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
+            <span className="min-w-0 flex-1 break-words">{r.text}</span>
+          </li>
+        ))}
+      </ul>
+      {((editing && !readOnly) || state.requirement.text !== "") && <AddRequirement />}
+    </section>
+  );
 
   return (
     <Panel id="brief" title="Brief">
-      {/* One column in the middle of the paper, as a page to read. */}
-      <article ref={page} className="relative mx-auto flex w-full max-w-[680px] flex-col gap-4 py-6">
+      <article ref={page} className="@container relative mx-auto flex w-full max-w-[1120px] flex-col gap-5 py-6">
         <header className="flex items-start justify-between gap-3">
-          <h2 className="text-2xl font-semibold tracking-tight break-words">{name}</h2>
+          <div className="min-w-0 space-y-1">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="font-medium break-words text-muted-foreground">{name}</span>
+              <span className="rounded-full bg-card px-2 py-0.5 text-xs">{drawn ? "In design" : "Concept"}</span>
+            </p>
+            <h2 className="text-3xl font-semibold tracking-tight break-words">{dossier?.tagline ?? name}</h2>
+            {dossier && <p className="max-w-[65ch] text-base break-words text-muted-foreground">{dossier.summary}</p>}
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             <p role="status" className="text-xs text-muted-foreground">
               {brief.saving
@@ -121,41 +170,55 @@ export function BriefPanel() {
             </div>
           </div>
         )}
-        {editing ? (
-          <Textarea
-            id="brief"
-            aria-label="What the product is, in your words"
-            className="min-h-48 resize-y rounded-2xl border-transparent bg-card p-4 dark:bg-card"
-            value={brief.text}
-            readOnly={readOnly || state.busy === CLOSING}
-            placeholder="A desk arm that lifts a flag when I press a button"
-            onFocus={() => setWriting(true)}
-            onChange={(e) => session.type(e.target.value)}
-            onBlur={() => void session.save()}
-          />
-        ) : text.trim() ? (
-          <Suspense fallback={<p className="whitespace-pre-wrap">{text}</p>}>
-            <Markdown text={text} />
-          </Suspense>
+        {dossier ? (
+          <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="min-w-0 space-y-6">
+              <Concepts concepts={dossier.concepts} by={dossier.by} />
+              {drawing}
+            </div>
+            <div className="min-w-0 space-y-6">
+              {musts}
+              <Lines title="Limits" lines={dossier.constraints} />
+              {dossier.areas.length > 0 && (
+                <section aria-label="What it is made of" className="space-y-2">
+                  <Heading>What it is made of</Heading>
+                  <Breakdown areas={dossier.areas} />
+                </section>
+              )}
+              <Lines title="Still to decide" lines={dossier.questions} count />
+              {dossier.assumptions.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer font-semibold">Assumed ({dossier.assumptions.length})</summary>
+                  <ul className="mt-1 ml-5 list-disc space-y-1 break-words text-muted-foreground">
+                    {dossier.assumptions.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {/* Open while there is something to type or to settle. */}
+              <details open={editing || undefined}>
+                <summary className="cursor-pointer font-semibold">In your words</summary>
+                <div className="mt-2">{words}</div>
+              </details>
+            </div>
+          </div>
         ) : (
-          <p className="text-muted-foreground">Nothing is written yet.</p>
-        )}
-        <Suspense fallback={null}>
-          <Sketch />
-        </Suspense>
-        {(requirements.length > 0 || editing) && (
-          <section id="panel-requirements" tabIndex={-1} aria-label="Requirements" className="space-y-1">
-            <h3 className="pt-2 font-semibold text-base">What it must do</h3>
-            <ul>
-              {requirements.map((r) => (
-                <li key={r.id} className="flex gap-4 py-1.5">
-                  <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-                  <span className="min-w-0 flex-1 break-words">{r.text}</span>
-                </li>
-              ))}
-            </ul>
-            {((editing && !readOnly) || state.requirement.text !== "") && <AddRequirement />}
-          </section>
+          <div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
+            {words}
+            {drawing}
+            {musts}
+            {!readOnly && !editing && (
+              <Button
+                variant="secondary"
+                className="self-start"
+                onClick={() => chat.put("Write up the brief for this product.")}
+              >
+                <SparklesIcon aria-hidden />
+                Write it up with concept sketches
+              </Button>
+            )}
+          </div>
         )}
         {!readOnly && !editing && (
           <p className="text-muted-foreground">To change something, mark it or ask in the chat.</p>
@@ -163,6 +226,29 @@ export function BriefPanel() {
         <AddToChat within={page} />
       </article>
     </Panel>
+  );
+}
+
+function Heading({ children, count }: { children: ReactNode; count?: number | undefined }) {
+  return (
+    <h3 className="flex items-baseline gap-2 text-base font-semibold">
+      {children}
+      {count ? <span className="text-xs font-normal text-muted-foreground">{count}</span> : null}
+    </h3>
+  );
+}
+
+function Lines({ title, lines, count }: { title: string; lines: string[]; count?: boolean }) {
+  if (!lines.length) return null;
+  return (
+    <section aria-label={title} className="space-y-1">
+      <Heading count={count ? lines.length : undefined}>{title}</Heading>
+      <ul className="ml-5 list-disc space-y-1 break-words">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

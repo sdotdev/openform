@@ -15,6 +15,7 @@ import { readReply, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
+import { Writing } from "../../guide/Writing";
 import { Reply } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
@@ -86,6 +87,7 @@ function Words({
       {unfinished && <p className="text-muted-foreground">Writing it down…</p>}
       {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
       {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
+      {block?.kind === "brief" && <Writing block={block} by={by} />}
       {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
       {after && <Reply text={after} />}
     </>

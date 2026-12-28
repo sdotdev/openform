@@ -65,6 +65,7 @@ export default function Sketch() {
   const without = project.instances.length - drawn.pieces;
   return (
     <figure className="rounded-2xl bg-card p-4">
+      <p className="pb-3 text-xs text-muted-foreground">Engineering drawing, from the shapes of the parts</p>
       <div className="grid grid-cols-2 items-end gap-6 max-sm:grid-cols-1">
         {(
           [

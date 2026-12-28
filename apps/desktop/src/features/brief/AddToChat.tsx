@@ -6,8 +6,24 @@ import { type RefObject, useContext, useEffect, useState } from "react";
 import { SessionsContext } from "../../sessions/context";
 import { focusWhenDrawn } from "../shell/views";
 
+/** Puts words in the chat's box, after what is typed there. The user sends them. */
+export function useToChat() {
+  const store = useContext(SessionsContext);
+  return {
+    open: Boolean(store?.current()),
+    put(words: string) {
+      const session = store?.current();
+      if (!store || !session) return focusWhenDrawn("panel-session");
+      const typed = store.getState().drafts[session.id] ?? "";
+      store.type(typed.trim() ? `${typed.trimEnd()}\n\n${words}` : words);
+      focusWhenDrawn("prompt");
+    },
+  };
+}
+
 export function AddToChat({ within }: { within: RefObject<HTMLElement | null> }) {
   const store = useContext(SessionsContext);
+  const chat = useToChat();
   const [marked, setMarked] = useState<{ words: string; top: number; left: number }>();
   useEffect(() => {
     const look = () => {
@@ -25,13 +41,8 @@ export function AddToChat({ within }: { within: RefObject<HTMLElement | null> })
   }, [within]);
   if (!marked || !store) return null;
   const add = () => {
-    const session = store.current();
-    if (!session) return focusWhenDrawn("panel-session");
-    const quote = `${marked.words.replace(/^/gm, "> ")}\n\n`;
-    const typed = store.getState().drafts[session.id] ?? "";
-    store.type(typed.trim() ? `${typed.trimEnd()}\n\n${quote}` : quote);
+    chat.put(`${marked.words.replace(/^/gm, "> ")}\n\n`);
     getSelection()?.removeAllRanges();
-    focusWhenDrawn("prompt");
   };
   return (
     <Button
@@ -43,7 +54,7 @@ export function AddToChat({ within }: { within: RefObject<HTMLElement | null> })
       onClick={add}
     >
       <MessageSquarePlusIcon aria-hidden />
-      {store.current() ? "Add to chat" : "Start an agent to talk about this"}
+      {chat.open ? "Add to chat" : "Start an agent to talk about this"}
     </Button>
   );
 }

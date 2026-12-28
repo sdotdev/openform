@@ -29,6 +29,12 @@ const free = (taken: Set<string>, name: string) => {
   }
 };
 
+/** Those that the project does not have in the same words already. */
+export function newRequirements<T extends { text: string }>(asked: T[], project: Project): T[] {
+  const there = new Set(project.requirements.map((r) => r.text.trim().toLowerCase()));
+  return asked.filter((r) => !there.has(r.text.trim().toLowerCase()));
+}
+
 /** A quarter turn about x. Shapes are drawn with z up, and most projects have y up. */
 const UPRIGHT: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
@@ -36,7 +42,7 @@ export function planned(design: Design, by: string, project: Project, newId: () 
   const unknown = (reason: string) => ({ state: "unknown", reason }) as const;
   const none: Quantity = unknown(`In a first sketch by ${by}. Nobody has checked or measured it.`);
   const nowhere = unknown(`In a first sketch by ${by}. Nobody has said yet where it is.`);
-  const records: ProjectRecord[] = design.requirements.map((r) => ({
+  const records: ProjectRecord[] = newRequirements(design.requirements, project).map((r) => ({
     record: "requirement",
     value: { id: newId(), text: r.text, priority: r.priority },
   }));

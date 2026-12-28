@@ -217,6 +217,19 @@ choices: Array<Decision>,
 for_run?: RunLimits, };
 
 /**
+ * One area of the product, such as its base or its electronics.
+ */
+export type Area = { name: string, what: string, 
+/**
+ * The names of the parts that make it up. How far it is, is worked out from these.
+ */
+parts: Array<string>, 
+/**
+ * What still has to be decided about it, or nothing.
+ */
+open: string, };
+
+/**
  * A result, such as a drawing, as it is now.
  *
  * Versions are only ever added, and the core refuses a change to an older one.
@@ -490,6 +503,15 @@ sources: Array<SourceChange>,
  */
 tools?: ToolChange, };
 
+/**
+ * One direction the product could take, with a rough sketch of it.
+ */
+export type Concept = { name: string, idea: string, 
+/**
+ * An SVG drawing, or nothing. It is only ever shown as a picture.
+ */
+sketch: string, };
+
 export type ConditionNow = { condition: PassCondition, 
 /**
  * For the work as it is now. A change can take it back.
@@ -701,6 +723,33 @@ export type Decision = "allow_once" | "allow_for_session" | "allow_for_run" | "r
 export type Direction = "along_grain" | "across_grain" | "along_layers" | "across_layers";
 
 export type Discipline = "lead" | "mechanical" | "electronics" | "firmware" | "software" | "brand" | "packaging" | "tester";
+
+/**
+ * What the product is meant to be, in parts that can be read one at a time.
+ * All of it is someone's proposal. What has been designed is in the other records,
+ * and nothing here says that anything was checked.
+ */
+export type Dossier = { 
+/**
+ * The product in a few words.
+ */
+tagline: string, summary: string, 
+/**
+ * Directions it could take.
+ */
+concepts: Array<Concept>, 
+/**
+ * What it is made of, in the large.
+ */
+areas: Array<Area>, constraints: Array<string>, 
+/**
+ * What was taken to be so without anyone saying it.
+ */
+assumptions: Array<string>, questions: Array<string>, 
+/**
+ * Who wrote it, in words to show.
+ */
+by: string, };
 
 export type Drawing = { part_id: PartId, shape: DrawingShape, text?: string, tone: Tone, };
 
@@ -1512,7 +1561,11 @@ export type Project = { manifest: Manifest,
 /**
  * Markdown.
  */
-brief: string, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
+brief: string, 
+/**
+ * The product written up to be read. Absent until someone has made it.
+ */
+dossier?: Dossier, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
 
 export type ProjectChanged = { by: ChangedBy, changes: Array<RecordChange>, 
 /**
@@ -1537,7 +1590,7 @@ export type ProjectPath = string;
  * Everything in a project that can change. The project's id, start date and
  * schema version are not here, so no command can alter them.
  */
-export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
+export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "dossier", "value": Dossier } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
 
 export type Property = "density" | "stiffness" | "tensile_strength" | "yield_strength" | "compressive_strength" | "bending_strength" | "stretch_at_break" | "poissons_ratio" | "friction" | "thermal_expansion" | "softening_temperature";
 
@@ -1621,7 +1674,7 @@ revision?: Revision, };
  */
 export type RecordField = "count" | "mass" | "pins" | "joined_pins" | "actuator" | "shared_limits" | "settings" | "surface" | "twin_model" | "part_id" | "place" | "held" | "parent" | "child" | "moves" | "driven_by" | "from" | "to" | "properties";
 
-export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
+export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "dossier" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
 
 export type Reply = { command_id: CommandId, } & ({ "result": "done", answer: Answer, } | { "result": "failed", error: CommandError, });
 

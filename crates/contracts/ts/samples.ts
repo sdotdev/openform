@@ -1692,6 +1692,41 @@ export const requests: Request[] = [
         {
           "edit": "write",
           "record": {
+            "record": "dossier",
+            "value": {
+              "tagline": "A small desk lamp arm",
+              "summary": "Moves a light lamp over the desk.",
+              "concepts": [
+                {
+                  "name": "Minimal",
+                  "idea": "One joint and a straight arm.",
+                  "sketch": ""
+                }
+              ],
+              "areas": [
+                {
+                  "name": "Base",
+                  "what": "Stands on the desk.",
+                  "parts": [
+                    "Base"
+                  ],
+                  "open": ""
+                }
+              ],
+              "constraints": [
+                "Under 30 €"
+              ],
+              "assumptions": [],
+              "questions": [
+                "How far must it turn?"
+              ],
+              "by": "the user"
+            }
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
             "record": "part",
             "value": {
               "id": "lid",
@@ -2184,6 +2219,9 @@ export const requests: Request[] = [
           "record": "brief"
         },
         {
+          "record": "dossier"
+        },
+        {
           "record": "part",
           "id": "lid"
         },
@@ -2667,6 +2705,35 @@ export const replies: Reply[] = [
             ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "dossier": {
+            "tagline": "A small desk lamp arm",
+            "summary": "Moves a light lamp over the desk.",
+            "concepts": [
+              {
+                "name": "Minimal",
+                "idea": "One joint and a straight arm.",
+                "sketch": ""
+              }
+            ],
+            "areas": [
+              {
+                "name": "Base",
+                "what": "Stands on the desk.",
+                "parts": [
+                  "Base"
+                ],
+                "open": ""
+              }
+            ],
+            "constraints": [
+              "Under 30 €"
+            ],
+            "assumptions": [],
+            "questions": [
+              "How far must it turn?"
+            ],
+            "by": "the user"
+          },
           "parts": [
             {
               "id": "lid",
@@ -3708,6 +3775,35 @@ export const replies: Reply[] = [
             ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "dossier": {
+            "tagline": "A small desk lamp arm",
+            "summary": "Moves a light lamp over the desk.",
+            "concepts": [
+              {
+                "name": "Minimal",
+                "idea": "One joint and a straight arm.",
+                "sketch": ""
+              }
+            ],
+            "areas": [
+              {
+                "name": "Base",
+                "what": "Stands on the desk.",
+                "parts": [
+                  "Base"
+                ],
+                "open": ""
+              }
+            ],
+            "constraints": [
+              "Under 30 €"
+            ],
+            "assumptions": [],
+            "questions": [
+              "How far must it turn?"
+            ],
+            "by": "the user"
+          },
           "parts": [
             {
               "id": "lid",
@@ -4708,6 +4804,35 @@ export const replies: Reply[] = [
             ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "dossier": {
+            "tagline": "A small desk lamp arm",
+            "summary": "Moves a light lamp over the desk.",
+            "concepts": [
+              {
+                "name": "Minimal",
+                "idea": "One joint and a straight arm.",
+                "sketch": ""
+              }
+            ],
+            "areas": [
+              {
+                "name": "Base",
+                "what": "Stands on the desk.",
+                "parts": [
+                  "Base"
+                ],
+                "open": ""
+              }
+            ],
+            "constraints": [
+              "Under 30 €"
+            ],
+            "assumptions": [],
+            "questions": [
+              "How far must it turn?"
+            ],
+            "by": "the user"
+          },
           "parts": [
             {
               "id": "lid",
@@ -5704,6 +5829,35 @@ export const replies: Reply[] = [
             ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "dossier": {
+            "tagline": "A small desk lamp arm",
+            "summary": "Moves a light lamp over the desk.",
+            "concepts": [
+              {
+                "name": "Minimal",
+                "idea": "One joint and a straight arm.",
+                "sketch": ""
+              }
+            ],
+            "areas": [
+              {
+                "name": "Base",
+                "what": "Stands on the desk.",
+                "parts": [
+                  "Base"
+                ],
+                "open": ""
+              }
+            ],
+            "constraints": [
+              "Under 30 €"
+            ],
+            "assumptions": [],
+            "questions": [
+              "How far must it turn?"
+            ],
+            "by": "the user"
+          },
           "parts": [
             {
               "id": "lid",
@@ -6698,6 +6852,35 @@ export const replies: Reply[] = [
             ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "dossier": {
+            "tagline": "A small desk lamp arm",
+            "summary": "Moves a light lamp over the desk.",
+            "concepts": [
+              {
+                "name": "Minimal",
+                "idea": "One joint and a straight arm.",
+                "sketch": ""
+              }
+            ],
+            "areas": [
+              {
+                "name": "Base",
+                "what": "Stands on the desk.",
+                "parts": [
+                  "Base"
+                ],
+                "open": ""
+              }
+            ],
+            "constraints": [
+              "Under 30 €"
+            ],
+            "assumptions": [],
+            "questions": [
+              "How far must it turn?"
+            ],
+            "by": "the user"
+          },
           "parts": [
             {
               "id": "lid",
@@ -7694,6 +7877,35 @@ export const replies: Reply[] = [
             ]
           },
           "brief": "# Desk arm\n\nHolds a lamp – and *moves*.\n",
+          "dossier": {
+            "tagline": "A small desk lamp arm",
+            "summary": "Moves a light lamp over the desk.",
+            "concepts": [
+              {
+                "name": "Minimal",
+                "idea": "One joint and a straight arm.",
+                "sketch": ""
+              }
+            ],
+            "areas": [
+              {
+                "name": "Base",
+                "what": "Stands on the desk.",
+                "parts": [
+                  "Base"
+                ],
+                "open": ""
+              }
+            ],
+            "constraints": [
+              "Under 30 €"
+            ],
+            "assumptions": [],
+            "questions": [
+              "How far must it turn?"
+            ],
+            "by": "the user"
+          },
           "parts": [
             {
               "id": "lid",
