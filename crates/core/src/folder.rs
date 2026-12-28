@@ -86,7 +86,14 @@ pub fn read_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, ProjectErro
         return Ok(None);
     }
     let read = || -> io::Result<Result<Vec<u8>, &str>> {
+        // Looked at before it is opened, because Windows only says "access denied"
+        // about a folder in the place of a file.
+        let (above, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if !inside(root, above)?.symlink_metadata(name)?.is_file() {
+            return Ok(Err("it is not an ordinary file"));
+        }
         let file = open_inside(root, path)?;
+        // And again, as it may be another one by now.
         if !file.metadata()?.is_file() {
             return Ok(Err("it is not an ordinary file"));
         }
