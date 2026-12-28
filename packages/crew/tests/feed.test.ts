@@ -253,3 +253,46 @@ it("reads every kind that the Rust side writes", () => {
   expect(() => replay(all, "r")).not.toThrow();
   expect(replay(all, "r").source).toBe("test");
 });
+
+describe("the user’s own chats", () => {
+  const said = (sequence: number, kind: string, payload: object) =>
+    ({
+      event_id: `c${sequence}`,
+      sequence,
+      timestamp: "2026-12-28T03:00:00Z",
+      source: "live",
+      schema_version: 1,
+      project_id: "p",
+      session_id: "one",
+      turn_id: "t1",
+      kind,
+      payload,
+    }) as unknown as ReceivedEvent;
+  const events = [
+    said(1, "session.ready", { provider: "codex", resumed: false }),
+    said(2, "turn.started", { prompt: "Lift", asked_by: { who: "user" } }),
+  ];
+
+  it("are there without any run, and follow what comes in", async () => {
+    const c = core();
+    expect(c.state().chats.agents.size).toBe(0);
+    await c.give(events.slice(0, 1));
+    expect(c.state().chats.agents.get("one")?.status).toBe("ready");
+    expect([c.state().crew.agents.size, c.state().runs.length]).toEqual([0, 0]);
+    let told = 0;
+    c.feed.subscribe(() => told++);
+    c.feed.take(batch(events.slice(1)));
+    expect(c.state().chats.agents.get("one")?.status).toBe("working");
+    expect(told).toBe(1);
+    // What was read as history is not news, and what came later is.
+    expect([c.state().chats.history, c.state().chats.sequence]).toEqual([1, 2]);
+  });
+
+  it("are read again when the history was rolled back", async () => {
+    const c = core();
+    await c.give(events);
+    c.feed.take(batch([{ ...events[0], event_id: "other" } as ReceivedEvent]));
+    await c.give(events.slice(0, 1));
+    expect(c.state().chats.agents.get("one")?.status).toBe("ready");
+  });
+});

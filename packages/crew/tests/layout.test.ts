@@ -35,6 +35,19 @@ describe("agent map layout", () => {
       for (const b of boxes.slice(i + 1)) expect(hits(a, b)).toBe(false);
     });
   });
+  it.each([1, 2, 5, 12])("%i chats stand close, and never overlap", (count) => {
+    const chats = Array.from(
+      { length: count },
+      (_, i) => ({ id: `c${i}`, tier: "discipline", discipline: "chat" }) as Agent,
+    );
+    const boxes = [...layoutCrew(chats).values()].map((p) => ({ ...p, w: NODE.width, h: NODE.height }));
+    expect(boxes).toHaveLength(count);
+    boxes.forEach((a, i) => {
+      for (const b of boxes.slice(i + 1)) expect(hits(a, b)).toBe(false);
+    });
+    const xs = boxes.map((b) => b.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(NODE.width * 4);
+  });
   it("puts the same crew in the same places every time", () => {
     expect([...layoutCrew(crewOf(6, 1))]).toEqual([...layoutCrew(crewOf(6, 1))]);
   });
