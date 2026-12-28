@@ -116,9 +116,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 #[cfg(not(target_os = "macos"))]
                 let built = built.decorations(false);
-                built
-                    .on_web_resource_request(frame_policy)
-                    .build()?;
+                built.on_web_resource_request(frame_policy).build()?;
             }
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());

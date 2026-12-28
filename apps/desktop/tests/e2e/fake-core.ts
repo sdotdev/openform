@@ -264,7 +264,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           };
           return null;
         }
-        if (name !== "request") {
+        if (name !== "request" && name !== "view_request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
           if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);

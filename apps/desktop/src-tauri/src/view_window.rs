@@ -232,7 +232,7 @@ fn build(app: &AppHandle, label: &str, title: &str) -> tauri::Result<()> {
     let builder = match app.config().app.windows.first() {
         // The same store as the main window's, so that a test build finds it on macOS.
         Some(main) => match main.profile_identifier {
-            Some(store) => builder.data_store_identifier(store),
+            Some(store) => builder.profile_identifier(store),
             None => builder,
         },
         None => builder,
@@ -263,4 +263,54 @@ pub fn close(app: &AppHandle, project: Option<&ProjectId>) {
 pub fn gone(app: &AppHandle, label: &str) {
     app.state::<Looking>().forget(label);
     app.state::<Arc<Core>>().unlisten(label);
+}
+
+#[cfg(test)]
+mod tests {
+    use openform_contracts::id::CommandId;
+
+    use super::*;
+
+    fn command(text: serde_json::Value) -> Command {
+        serde_json::from_value::<Request>(text.clone())
+            .unwrap_or_else(|why| panic!("{why}: {text}"))
+            .command
+    }
+
+    fn of(name: &str, args: serde_json::Value) -> Command {
+        command(
+            serde_json::json!({ "command_id": CommandId::new(), "command": name, "args": args }),
+        )
+    }
+
+    #[test]
+    fn a_view_window_reads_its_own_project_and_changes_nothing() {
+        let (mine, other) = (ProjectId::new(), ProjectId::new());
+        let id = |id: &ProjectId| serde_json::json!({ "project_id": id });
+        assert!(may_look(&of("read_shapes", id(&mine)), &mine));
+        assert!(!may_look(&of("read_shapes", id(&other)), &mine));
+        for name in [
+            "close_project",
+            "build_firmware",
+            "start_preview",
+            "stop_preview",
+        ] {
+            let args = id(&mine);
+            assert!(!may_look(&of(name, args), &mine), "{name}");
+        }
+        let change = serde_json::json!({ "project_id": mine, "edits": [] });
+        assert!(!may_look(&of("change_project", change), &mine));
+        let events = |stream| serde_json::json!({ "stream": stream, "after": 0 });
+        let own = serde_json::json!({ "stream": "project", "project_id": mine });
+        assert!(may_look(&of("read_events", events(own)), &mine));
+        let theirs = serde_json::json!({ "stream": "project", "project_id": other });
+        assert!(!may_look(&of("read_events", events(theirs)), &mine));
+        assert!(!may_look(
+            &of(
+                "read_events",
+                events(serde_json::json!({ "stream": "app" }))
+            ),
+            &mine
+        ));
+    }
 }

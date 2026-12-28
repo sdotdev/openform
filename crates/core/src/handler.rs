@@ -1835,6 +1835,22 @@ mod tests {
     }
 
     #[test]
+    fn looking_at_an_open_project_reads_it_and_gives_no_right_to_change_it() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::for_tests(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        fs::write(folder.join("brief.md"), "Changed outside.").unwrap();
+        let seen = core.look(&id).unwrap();
+        assert_eq!(seen.project.brief, "Changed outside.");
+        assert_eq!(seen.folder, folder.to_str().unwrap());
+        assert!(matches!(seen.access, Access::ReadOnly { .. }));
+        // Only what that window got says so: the project is as writable as before.
+        assert_eq!(opened(&core, open(&folder)).access, Access::ReadWrite);
+        assert!(core.look(&ProjectId::new()).is_err());
+    }
+
+    #[test]
     fn a_change_is_followed_by_a_commit_when_nothing_more_changes() {
         let dir = TempDir::new().unwrap();
         let core = Core::new(dir.path().join("data"));
