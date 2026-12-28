@@ -194,8 +194,8 @@ describe("fit", () => {
     const said = good(reply);
     const pair = said.pairs.find((p: { pieces: string[] }) => p.pieces.includes("lid") && p.pieces.includes("base"));
     expect(pair).toMatchObject({ names: ["Base", "Lid"], text: "They touch." });
-    // The Uno has no shape, so nobody can say how it fits.
-    expect(reply.not_checked.join(" ")).toContain("Uno");
+    // The button has no shape, so nobody can say how it fits.
+    expect(reply.not_checked.join(" ")).toContain("Button");
     expect(JSON.stringify(reply)).not.toMatch(/\bfits\b(?! the other)/);
   });
 
@@ -274,7 +274,7 @@ describe("run", () => {
     expect(reply.not_checked).toEqual(expect.arrayContaining([expect.stringContaining("This is a simulation")]));
     expect(reply.not_checked.join(" ")).toContain("nothing bends or breaks");
     // The Uno has no shape in this project.
-    expect(reply.not_checked.join(" ")).toContain("Uno");
+    expect(reply.not_checked.join(" ")).toContain("Button");
   });
 
   test("sets up a first run for a design without one, and gives its record", async () => {

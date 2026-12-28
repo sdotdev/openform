@@ -1,0 +1,51 @@
+{
+  "id": "board-shape",
+  "name": "Uno, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "board"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T00:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "board-code"
+        },
+        "revision": "093801d9bbd9271022d0018aff8dd1ccdd30cbf9c206ca881e996d2e81564721"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Uno/made/view.bin",
+        "bytes": 6576,
+        "sha256": "955b8360e07c6b5708bbedcae518fb5b48f9844f33a4717bdd513547c7d683f0"
+      },
+      {
+        "path": "cad/Uno/made/part.solids.json",
+        "bytes": 3825,
+        "sha256": "5ab367e6dce59f4d5cc83198e9673de58a37680f341596b7046756176282016a"
+      },
+      {
+        "path": "cad/Uno/made/shape.json",
+        "bytes": 1282,
+        "sha256": "8cb526737bd0d22dba97daa6d284ea6a7e9a0a23927de32d81089b64476b1ae8"
+      },
+      {
+        "path": "cad/Uno/made/part.step",
+        "bytes": 124483,
+        "sha256": "7ba0de8294e32f2cae423842935bb3fc04573c0c7886b7510f68d67c45feae21"
+      }
+    ]
+  }
+}

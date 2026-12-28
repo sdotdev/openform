@@ -107,7 +107,7 @@ test("a size that was changed meanwhile is not undone, and one that cannot be sa
   const height = page.getByRole("group", { name: "Sizes of Lid" }).getByLabel("Height above the base");
   await expect(height).toHaveValue("107.5");
   await height.fill("120");
-  await expect(page.locator("#panel-parts")).toContainText("60 × 120 × 60 mm", { timeout: 60_000 });
+  await expect(page.locator("#panel-parts")).toContainText("60 × 120 × 80 mm", { timeout: 60_000 });
   await tab(page, "Model");
   await applied.getByRole("button", { name: "Undo this change" }).click();
   await expect(applied.getByRole("alert")).toContainText("changed again since, so openform did not undo it");
@@ -132,5 +132,5 @@ test("a size whose part is never done is stopped after 3 minutes, and the other 
   await expect(page.getByRole("button", { name: "Stop looking" })).toBeVisible();
   await page.clock.fastForward(80_000);
   await expect(run(page)).toContainText("openform could not try other sizes. This took longer than 3 minutes");
-  await expect(changes(page).first()).toContainText("Move Lid 37.5 mm in the +z direction.");
+  await expect(changes(page).first()).toContainText("Move Lid 47.5 mm in the +y direction.");
 });

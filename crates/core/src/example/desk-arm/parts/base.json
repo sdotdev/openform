@@ -11,46 +11,46 @@
     "geometry": {
       "volume": {
         "state": "known",
-        "number": 36000,
+        "number": 108000,
         "unit": "mm3",
         "evidence": {
           "supplied_by": "openform",
           "obtained": "calculated",
           "source": "The shape of the part",
-          "date": "2026-12-27"
+          "date": "2026-12-28"
         }
       },
       "centre": {
         "state": "known",
         "at_mm": [
-          -5.336472005031586e-16,
+          -2.605323364453701e-16,
           5,
-          0
+          45
         ],
         "evidence": {
           "supplied_by": "openform",
           "obtained": "calculated",
           "source": "The shape of the part",
-          "date": "2026-12-27"
+          "date": "2026-12-28"
         }
       },
       "volume_inertia": {
         "state": "known",
         "moments": [
-          11100000,
-          21600000,
-          11100000
+          292500000,
+          324000000,
+          33300000
         ],
         "products": [
-          3.725290298461914e-09,
-          1.862645149230957e-09,
-          3.725290298461914e-09
+          5.960464477539063e-08,
+          2.9802322387695312e-08,
+          2.9802322387695312e-08
         ],
         "evidence": {
           "supplied_by": "openform",
           "obtained": "calculated",
           "source": "The shape of the part",
-          "date": "2026-12-27"
+          "date": "2026-12-28"
         }
       }
     },
