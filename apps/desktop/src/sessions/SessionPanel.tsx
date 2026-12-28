@@ -13,6 +13,7 @@ import { useProject } from "../context";
 import { Conversation } from "../features/chat/Conversation";
 import { readReply } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
+import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
@@ -24,10 +25,9 @@ import { asksBack, providerName } from "./words";
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
 /** The program chosen last, so that nobody has to choose it again each time. */
-const PROVIDER_KEY = "openform.provider";
 const lastProvider = () => {
   try {
-    return localStorage.getItem(PROVIDER_KEY);
+    return localStorage.getItem(PROVIDER);
   } catch {
     // Storage is refused, so nothing is remembered.
     return null;
@@ -35,7 +35,7 @@ const lastProvider = () => {
 };
 const keepProvider = (provider: string) => {
   try {
-    localStorage.setItem(PROVIDER_KEY, provider);
+    localStorage.setItem(PROVIDER, provider);
   } catch {
     // As above.
   }

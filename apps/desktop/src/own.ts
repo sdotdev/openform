@@ -3,6 +3,11 @@ export const CHAT_WIDTH = "openform.chat";
 /** What was written in the start box, until a project is made from it. */
 export const IDEA = "openform.idea";
 
+/** The AI program that a session starts with, unless the user picks another. */
+export const PROVIDER = "openform.provider";
+/** Set once the first screen, which asks who helps, is done with. */
+export const AI_PICKED = "openform.ai-picked";
+
 const listeners = new Set<(key: string) => void>();
 
 export function read(key: string) {

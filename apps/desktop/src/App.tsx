@@ -5,6 +5,7 @@ import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
+import { FirstRun } from "./features/connect/FirstRun";
 import { Header } from "./features/shell/Header";
 import type { Views } from "./features/shell/views";
 import { Palette } from "./Palette";
@@ -136,15 +137,17 @@ export function App({
             </Suspense>
           </OpenConnections>
         ) : (
-          <Welcome
-            returning={wasOpen.current}
-            session={session}
-            state={state}
-            status={status}
-            onRetry={hello}
-            pickFolder={pickFolder}
-            projectsFolder={projectsFolder}
-          />
+          <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings}>
+            <Welcome
+              returning={wasOpen.current}
+              session={session}
+              state={state}
+              status={status}
+              onRetry={hello}
+              pickFolder={pickFolder}
+              projectsFolder={projectsFolder}
+            />
+          </FirstRun>
         )}
       </main>
       <Palette

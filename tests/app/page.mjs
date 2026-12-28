@@ -7,6 +7,10 @@ export const button = (name) => $(`button=${name}`);
 export const brief = () => $("#brief");
 
 export async function ready() {
+  // A first start on a computer with an AI program asks who helps.
+  const skip = button("Look around first, without an AI");
+  await browser.waitUntil(async () => (await skip.isExisting()) || (await $("#status").isExisting()));
+  if (await skip.isExisting()) await skip.click();
   await expect($("#status")).toHaveText(expect.stringContaining("is ready."));
 }
 
