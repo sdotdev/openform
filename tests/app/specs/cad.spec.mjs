@@ -80,6 +80,18 @@ describe("the user's own CAD files", () => {
     await tab("Parts");
   });
 
+  it("can be looked into, and moved apart in the picture", async () => {
+    await tab("Model");
+    const model = $("#panel-view3d");
+    await button("Section").click();
+    await expect(model).toHaveText(expect.stringContaining("Cut open at"));
+    await button("Explode").click();
+    await expect(model).toHaveText(expect.stringContaining("The pieces are moved apart to show them."));
+    await button("Explode").click();
+    await expect(model).toHaveText(expect.stringContaining("Shown as designed."));
+    await tab("Parts");
+  });
+
   it("can have many faces", async function () {
     this.timeout(150_000);
     const started = Date.now();

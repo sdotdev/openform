@@ -49,6 +49,9 @@ export function Picked({ piece, close }: { piece: Instance; close: () => void })
       {sizes && cad && state && (
         <>
           {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}
+          <p className="text-muted-foreground">
+            These go by the part's own directions. In the product it can stand another way.
+          </p>
           <Sizes part={part} sizes={sizes} cad={cad} state={state} readOnly={opened.access.mode === "read_only"} />
         </>
       )}
