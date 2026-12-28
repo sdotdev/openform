@@ -45,6 +45,10 @@ struct Known {
     own: bool,
     /// openform's `show`, whose input the screen acts on.
     shows: bool,
+    /// Those of openform's tools that its titles named.
+    names: BTreeSet<&'static str>,
+    /// It asked with no more than such a name, so it has to be that tool.
+    by_name: bool,
     /// Whether it has to ask, and whether that is certain by now.
     must_ask: bool,
     certain: bool,
@@ -97,9 +101,7 @@ pub enum OwnTools {
     /// program let these through.
     Before(&'static str),
     /// All of them go through one tool of the program's, whose input names the one that
-    /// is meant. It asks each time, and openform answers for its own. The server gets
-    /// another name in each session: a project's settings can name a server too, and
-    /// Grok Build then takes the project's in place of openform's.
+    /// is meant. It asks each time, and openform answers for its own.
     Through {
         tool: &'static str,
         named: for<'a> fn(&'a Json, &str) -> Option<&'a str>,
@@ -108,6 +110,10 @@ pub enum OwnTools {
         /// Where its raw output has the answer, when it is not in the content.
         answer: &'static str,
     },
+    /// Nobody knows how. When it asks, the user answers. When it does not ask, a step
+    /// that names one of the five is let through only if openform's own server noted
+    /// such a call, once for each call.
+    Noted,
 }
 
 impl OwnTools {
@@ -116,7 +122,7 @@ impl OwnTools {
         let named = match self {
             Self::Before(before) => real.strip_prefix(before),
             Self::Through { tool, named, .. } if tool == real => named(input, server),
-            Self::Through { .. } => None,
+            Self::Through { .. } | Self::Noted => None,
         };
         named.filter(|named| crate::TOOLS.contains(named))
     }
@@ -131,7 +137,7 @@ impl OwnTools {
 
     fn answer(self, update: &Json) -> Option<&str> {
         match self {
-            Self::Before(_) => None,
+            Self::Before(_) | Self::Noted => None,
             Self::Through { answer, .. } => update["rawOutput"].pointer(answer)?.as_str(),
         }
     }
@@ -201,12 +207,16 @@ pub const PLAIN: Habits = Habits {
     own_notices: None,
     title_ends_at: None,
     session: None,
-    own_tools: None,
+    own_tools: Some(OwnTools::Noted),
     wakes: false,
     // Nobody has looked whether it does.
     sends_named_files: true,
     too_new: None,
 };
+
+/// How long after a call to openform's server its step may end, in thousandths of a
+/// second. The server notes the call just before it answers.
+const SOON: u64 = 10_000;
 
 /// The place of a tool's name in programs that give it no other.
 pub const TITLE: &str = "/title";
@@ -214,6 +224,8 @@ pub const TITLE: &str = "/title";
 pub struct Acp {
     /// The name of openform's tool server in this session.
     server: String,
+    /// Which of the calls that the server noted belong to a step, or to an earlier turn.
+    matched: BTreeSet<usize>,
     files: Arc<dyn Files>,
     habits: Habits,
     rpc: Rpc<Pending>,
@@ -470,6 +482,8 @@ impl Known {
             web: false,
             own: false,
             shows: false,
+            names: BTreeSet::new(),
+            by_name: false,
             input: Json::Null,
             edits: vec![],
             places: vec![],
@@ -749,13 +763,16 @@ fn model_in(options: &Json) -> Option<&Json> {
 impl Acp {
     pub fn new(habits: Habits, open: Open, files: Arc<dyn Files>) -> Self {
         let mut server = crate::TOOLS_SERVER.to_owned();
-        if let Some(OwnTools::Through { .. }) = habits.own_tools {
+        // A project's settings can name a server too, and Grok Build then takes the
+        // project's in place of openform's. Nobody can name this one before.
+        if let Some(OwnTools::Through { .. } | OwnTools::Noted) = habits.own_tools {
             let id = ApprovalId::new().to_string();
             // Its end is the part that nobody can guess.
             server = format!("{server}_{}", id.rsplit('-').next().unwrap_or_default());
         }
         Self {
             server,
+            matched: BTreeSet::new(),
             files,
             habits,
             rpc: Rpc::new(true),
@@ -920,7 +937,13 @@ impl Acp {
             .as_ref()
             .filter(|_| self.habits.own_tools.is_some());
         let tools = program.map(|program| {
-            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+            let mut args = vec![
+                crate::TOOLS_FLAG.to_owned(),
+                crate::tools_folder(&self.open.folder),
+            ];
+            if let Some(called) = &self.open.called {
+                args.extend([crate::CALLED_FLAG.into(), crate::tools_folder(called)]);
+            }
             let env: Vec<_> = self
                 .open
                 .asks
@@ -1349,10 +1372,21 @@ impl Acp {
             known.kind = ToolKind::Web;
         }
         // The real command counts for more than what the agent calls it.
-        let title = title.map(|title| match is_own {
-            true => title.replace(&self.server, crate::TOOLS_SERVER),
-            false => title.to_owned(),
+        let plain = |title: &str| {
+            let title = title.replace(&self.server, crate::TOOLS_SERVER);
+            // goose writes it with spaces.
+            let spaced = |name: &str| name.replace('_', " ");
+            title.replace(&spaced(&self.server), &spaced(crate::TOOLS_SERVER))
+        };
+        let title = title.map(|title| match self.habits.own_tools {
+            Some(OwnTools::Noted) => plain(title),
+            _ if is_own => plain(title),
+            _ => title.to_owned(),
         });
+        let words = title.as_deref().unwrap_or_default();
+        let words: Vec<_> = words.split(|c: char| !c.is_alphanumeric()).collect();
+        let named = crate::TOOLS.into_iter().filter(|t| words.contains(t));
+        known.names.extend(named);
         let title = command_in(&known.input).or(title);
         if let Some(title) = title {
             known.title = title;
@@ -1433,6 +1467,14 @@ impl Acp {
         if runs && matches!(status, "in_progress" | "completed") {
             self.output(call, &said);
         }
+        if matches!(status, "completed" | "failed")
+            && !self.match_noted(call)
+            && status == "completed"
+            && self.tools.get(call).is_some_and(|known| known.by_name)
+            && self.turn.changed(call)
+        {
+            return;
+        }
         match status {
             "in_progress" => self.turn.tool_works(call),
             "completed" => {
@@ -1460,6 +1502,51 @@ impl Acp {
             }
             _ => {}
         }
+    }
+
+    /// The calls that the server noted, each with when it came.
+    fn noted(&self) -> Vec<(u64, String)> {
+        let called = self.open.called.as_deref().filter(|_| {
+            let noted = matches!(self.habits.own_tools, Some(OwnTools::Noted));
+            noted && self.open.tools.is_some()
+        });
+        let Some(Now::Text(all)) = called.map(|called| self.files.now(called)) else {
+            return vec![];
+        };
+        let read = |line: &str| {
+            let (at, tool) = line.split_once(' ')?;
+            Some((at.parse().ok()?, tool.to_owned()))
+        };
+        // One that cannot be read keeps its place, and fits no step.
+        all.lines()
+            .map(|line| read(line).unwrap_or_default())
+            .collect()
+    }
+
+    /// Finds the call at openform's own server that this step stands for. Its title
+    /// alone proves nothing.
+    fn match_noted(&mut self, call: &str) -> bool {
+        let noted = self.noted();
+        let Some(known) = self.tools.get_mut(call) else {
+            return false;
+        };
+        if known.kind != ToolKind::Other || known.certain || !known.places.is_empty() {
+            return false;
+        }
+        let now = self.files.clock();
+        let fits = |(at, (when, tool)): (usize, &(u64, String))| {
+            let fits = !self.matched.contains(&at)
+                && now.abs_diff(*when) <= SOON
+                && known.names.contains(&**tool);
+            fits.then_some(at)
+        };
+        let Some(at) = noted.iter().enumerate().find_map(fits) else {
+            return false;
+        };
+        self.matched.insert(at);
+        (known.own, known.must_ask) = (true, false);
+        self.turn.tool_is(call, ToolKind::Other, false);
+        true
     }
 
     /// Each message carries all of the output so far, so only the rest is new.
@@ -1527,6 +1614,13 @@ impl Acp {
             folder: folder_in(&known.input, &self.open.folder),
             request: asked.clone(),
         });
+        // Three of openform's tools take nothing, so there is no more to say of them.
+        // Then the server has to have seen the call in the end.
+        known.by_name = known.kind == ToolKind::Other
+            && !known.names.is_empty()
+            && !has(&known.input)
+            && self.open.tools.is_some()
+            && matches!(self.habits.own_tools, Some(OwnTools::Noted));
         let Some((title, details)) = question(known, asked, &self.open.folder) else {
             let why = "does not say what it wants to do";
             return self.turn.refuse(Some(call), no, why);
@@ -1616,7 +1710,7 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
         .collect();
     let says_what = says_what(&known.input);
     if has_odd_folder(&known.input)
-        || !says_what && files.is_empty()
+        || !says_what && files.is_empty() && !known.by_name
         || files.iter().any(|f| f.path.is_empty())
     {
         return None;
@@ -1675,6 +1769,8 @@ impl Adapter for Acp {
 
     fn prompt(&mut self, text: &str) -> Vec<Output> {
         self.turn.begin();
+        // What was called before has nothing to do with this turn.
+        self.matched = (0..self.noted().len()).collect();
         let text = if self.habits.sends_named_files {
             // The model still reads it, and can read the file with its tool.
             text.replace('@', "@\u{200b}")

@@ -1995,6 +1995,56 @@ fn an_agent_from_the_list_or_added_by_hand_does_a_task_with_no_code_of_its_own()
     }
 }
 
+/// Openform's tools reach an agent that openform has no code for. When it asks, the
+/// user answers. When it does not, openform's own server has to have seen the call.
+#[test]
+#[ignore = "needs the real programs"]
+fn an_agent_that_openform_does_not_know_can_use_openforms_tools() {
+    for (mode, asks) in [("approve", 1), ("auto", 0)] {
+        let desk = Desk::new();
+        let model = Model::start();
+        let mut wanted = goose(&desk, &model, false);
+        wanted.tools = Some(tool_server());
+        let program = wanted.exact.as_mut().unwrap();
+        program.environment = program.environment.clone().with("GOOSE_MODE", mode);
+        let agent = desk.open(wanted);
+        // The model learns the server's name with its first request.
+        let hi = agent
+            .prompt(&model::steps(&json!([{ "say": "Hi" }])))
+            .unwrap();
+        desk.wait_for(&hi, |seen| seen.end.clone());
+        let server = model.tool_server();
+        for tool in ["skill", "overview", "check"] {
+            let input = match tool {
+                "skill" => json!({ "name": "start" }),
+                _ => json!({}),
+            };
+            let step = json!([{ "use": [format!("{server}__{tool}"), input] }]);
+            let turn = agent.prompt(&model::steps(&step)).unwrap();
+            let (asked, tools) = desk.wait_for(&turn, |seen| {
+                if let Some(asked) = seen.asked.first()
+                    && seen.approvals().is_empty()
+                {
+                    let _ = agent.answer(&asked.approval_id, Decision::AllowOnce);
+                }
+                let tools: Vec<_> = seen.tools.values().copied().collect();
+                seen.end.clone().map(|_| (seen.asked.len(), tools))
+            });
+            assert_eq!(asked, asks, "{mode} {tool}: {}", desk.timeline());
+            assert_ne!(tools, [], "{mode} {tool}: {}", desk.timeline());
+        }
+        let shown = desk.timeline();
+        assert!(shown.contains("Working in openform"), "{shown}");
+        if mode == "auto" {
+            // Its own tools still have to ask.
+            let step = json!([{ "use": ["shell", { "command": "echo skill" }] }]);
+            let turn = agent.prompt(&model::steps(&step)).unwrap();
+            let end = desk.wait_for(&turn, |seen| seen.end.clone());
+            assert_eq!(end.outcome, TurnOutcome::Failed, "{}", desk.timeline());
+        }
+    }
+}
+
 /// A project can come from anyone, and npx starts a package that lies in it, in the
 /// place of the one from the registry.
 #[test]
