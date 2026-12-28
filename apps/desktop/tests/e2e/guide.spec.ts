@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { BRIEFING, CIRCUIT_EXAMPLE, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import { BRIEF_EXAMPLE, BRIEFING, CIRCUIT_EXAMPLE, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
 import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -93,14 +93,16 @@ test("questions one at a time, then a first design that one press adds and one t
   const first = (await prompts(page))[0] as string;
   expect(first).toContain(BRIEFING);
   expect(first.endsWith("\n\nA macropad for my Windows computer")).toBe(true);
-  await events(page, [turn("t1", first), ...reply("t1", QUESTIONS_EXAMPLE)]);
+  await events(page, [turn("t1", first), ...reply("t1", `${BRIEF_EXAMPLE}\n\n${QUESTIONS_EXAMPLE}`)]);
   // The user sees their own words, and can read what else was sent.
   await expect(chat).toContainText("Asked: A macropad for my Windows computer");
   await chat.getByText("openform also told the agent how to help").press("Enter");
   await expect(chat).toContainText("You are working inside openform");
   await chat.getByText("openform also told the agent how to help").press("Enter");
 
+  // The first reply holds the brief and the questions, and both are cards.
   await expect(chat).toContainText("Question 1 of 2");
+  await expect(chat.getByRole("button", { name: /brief/i }).first()).toBeVisible();
   await expect(chat.getByRole("list", { name: "Requests and replies" }).getByText('"id":"keys"')).toBeHidden();
   await chat.getByRole("button", { name: "9 (suggested)" }).press("Enter");
   await chat.getByRole("button", { name: "Back" }).press("Enter");

@@ -5,7 +5,7 @@ import { LIBRARY, recordOf } from "@openform/library";
 import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test } from "vitest";
 import { changedSince, jointWords, partsThere, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
-import { type Design, readReply, shownReply } from "./blocks";
+import { type Design, readParts, readReply, shownReply } from "./blocks";
 import { asked, BRIEF_EXAMPLE, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 
 const design = readReply(DESIGN_EXAMPLE).block as Design;
@@ -25,6 +25,21 @@ test("the examples that agents are given are read", () => {
 test("words around a block are kept", () => {
   const reply = readReply(block(JSON.parse(QUESTIONS_EXAMPLE.split("\n").slice(1, -1).join("\n"))));
   expect([reply.before, reply.block?.kind, reply.after]).toEqual(["Here.", "questions", "Done."]);
+});
+
+test("every block of a reply is read, with the words between them", () => {
+  const parts = readParts(`One.\n${BRIEF_EXAMPLE}\nTwo.\n${QUESTIONS_EXAMPLE}\nThree.`);
+  expect(parts.map((p) => [p.before, p.block?.kind, p.after])).toEqual([
+    ["One.", "brief", ""],
+    ["Two.", "questions", "Three."],
+  ]);
+  // The next one while it is still being written, and a reply with none.
+  expect(readParts(`${BRIEF_EXAMPLE}\n\`\`\`openform\n{"kind"`)[1]).toEqual({
+    before: "",
+    after: "",
+    unfinished: true,
+  });
+  expect(readParts("Words.")).toEqual([{ before: "Words.", after: "" }]);
 });
 
 test("a block that has not ended is not shown as code", () => {

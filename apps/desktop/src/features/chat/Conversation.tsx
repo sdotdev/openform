@@ -22,7 +22,7 @@ import {
 } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { BuildCard } from "../../guide/BuildCard";
-import { readReply, shownReply } from "../../guide/blocks";
+import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
@@ -94,8 +94,26 @@ function Words({
   turn: string;
   onAnswer: ((answers: string) => void) | undefined;
 }) {
-  // Read as it was sent, and made safe to show after that: the block is data until then.
-  const { before, block, after, unfinished, broken } = shownReply(readReply(text.replace(/\r\n/g, "\n")), visible);
+  // Read as it was sent, and made safe to show after that: a block is data until then.
+  const parts = readParts(text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
+  // A reply only grows, so a part keeps its place. The first keeps the turn's own name.
+  return parts.map((part, n) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: parts are only added at the end
+    <Part key={n} part={part} by={by} turn={n ? `${turn}.${n}` : turn} onAnswer={onAnswer} />
+  ));
+}
+
+function Part({
+  part: { before, block, after, unfinished, broken },
+  by,
+  turn,
+  onAnswer,
+}: {
+  part: ReturnType<typeof shownReply>;
+  by: string;
+  turn: string;
+  onAnswer: ((answers: string) => void) | undefined;
+}) {
   return (
     <>
       {before && <Reply text={before} />}

@@ -541,6 +541,20 @@ export function readReply(reply: string): Reply {
   return { before, block, after };
 }
 
+/** The whole reply, a part for each block in it. Only the last part has words after it. */
+export function readParts(reply: string): Reply[] {
+  const parts: Reply[] = [];
+  let rest = reply;
+  do {
+    const part = readReply(rest);
+    rest = part.after;
+    parts.push({ ...part, after: "" });
+  } while (OPENS.test(rest));
+  const last = parts.at(-1);
+  if (last) last.after = rest;
+  return parts;
+}
+
 /**
  * The same reply with every text that goes on screen, or into a record, passed
  * through `safe`. Code and drawings are left as they are: code is only run, in a box

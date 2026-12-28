@@ -12,7 +12,7 @@ import { useConnections } from "../connections/store";
 import { whyNot } from "../connections/words";
 import { useProject } from "../context";
 import { Conversation } from "../features/chat/Conversation";
-import { readReply } from "../guide/blocks";
+import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
@@ -79,9 +79,12 @@ function Sessions({ store }: { store: SessionStore }) {
   /** The agent ended with a question to the user. */
   const askedBack = turn?.ended?.outcome === "completed" && asksBack(turn.items);
   const last = turn?.ended ? turn.items.at(-1) : undefined;
-  /** What the last answer holds for the user to press, if anything. */
+  /** What the last answer holds for the user to press, if anything. The last of several is what comes next. */
   const card = useMemo(
-    () => (last?.kind === "reply" ? readReply(last.text.replace(/\r\n/g, "\n")).block?.kind : undefined),
+    () =>
+      last?.kind === "reply"
+        ? readParts(last.text.replace(/\r\n/g, "\n")).findLast((part) => part.block)?.block?.kind
+        : undefined,
     [last],
   );
   const asked =
