@@ -105,6 +105,9 @@ struct Now {
     running: Option<Arc<Running>>,
     picking: bool,
     picked: Option<PreviewPick>,
+    /// How many clicks were taken. It only grows, so that whoever looks late
+    /// still sees that there was one.
+    picks: u64,
 }
 
 #[derive(Deserialize)]
@@ -167,6 +170,13 @@ impl Previews {
         }
     }
 
+    pub fn picks(&self, project: &ProjectId) -> u64 {
+        hold(&self.all)
+            .jobs
+            .get(project)
+            .map_or(0, |job| hold(&job.now).picks)
+    }
+
     /// Only a preview that is on can be picked in.
     pub fn pick(&self, project: &ProjectId, on: bool) {
         let Some(job) = hold(&self.all).jobs.get(project).cloned() else {
@@ -206,6 +216,7 @@ impl Previews {
                 running: None,
                 picking: false,
                 picked: None,
+                picks: 0,
             }),
             thread: Mutex::default(),
         });
@@ -503,6 +514,7 @@ impl Job {
                     if now.picking {
                         now.picking = false;
                         now.picked = Some(found);
+                        now.picks += 1;
                     }
                 }
                 Ok(Said::PickEnded {}) => hold(&self.now).picking = false,

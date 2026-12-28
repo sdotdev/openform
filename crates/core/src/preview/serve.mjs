@@ -7,7 +7,7 @@
 //
 // This is no sandbox: the config and every plugin run with all of the user's rights.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -116,8 +116,7 @@ export const jsxDEV = (type, props, key, isStatic, source, self) =>
 
 // What runs in the page. The page is the project's own, so nothing that comes from
 // here is trusted: openform checks the file and the line.
-const pickModule = (root) => `
-const root = ${JSON.stringify(root.replaceAll("\\", "/") + "/")};
+const pickModule = `
 let on = false;
 let box;
 const marked = (at) => at instanceof Element ? at.closest("[data-openform-source]") : null;
@@ -141,8 +140,7 @@ const set = (to) => {
 const picked = (at) => {
   const mark = marked(at)?.getAttribute("data-openform-source") ?? "";
   const colon = mark.indexOf(":");
-  let file = mark.slice(colon + 1).replaceAll("\\\\", "/");
-  file = colon > 0 && file.startsWith(root) ? file.slice(root.length) : null;
+  const file = colon > 0 ? mark.slice(colon + 1) : null;
   import.meta.hot.send("openform:picked", { file, line: Number(mark.slice(0, colon)) || null });
   set(false);
 };
@@ -172,6 +170,24 @@ if (import.meta.hot) {
 }
 `;
 
+// The files that openform marked, as Vite names them.
+const markedFiles = new Set();
+const slashed = (path) => path.replaceAll("\\", "/");
+
+/**
+ * The file that the page names, from the project's folder. Only a marked one is
+ * looked up, so that a page cannot have openform look anywhere. Real paths are
+ * compared, as Vite gives them and the folder may be opened through a link.
+ */
+const fromProject = (root, file) => {
+  if (typeof file !== "string" || !markedFiles.has(slashed(file))) return null;
+  try {
+    return slashed(relative(realpathSync.native(root), realpathSync.native(file)));
+  } catch {
+    return null;
+  }
+};
+
 const picker = (root) => ({
   name: "openform-pick",
   enforce: "pre",
@@ -180,12 +196,13 @@ const picker = (root) => ({
     if (source === PICK) return "\0" + PICK;
     if (source !== "react/jsx-dev-runtime" || !importer || importer === JSX) return;
     // Only the project's own files are marked, not those of its packages.
-    if (importer.replaceAll("\\", "/").includes("/node_modules/")) return;
+    if (slashed(importer).includes("/node_modules/")) return;
+    markedFiles.add(slashed(importer).split("?")[0]);
     return JSX;
   },
   load(id) {
     if (id === JSX) return jsxModule;
-    if (id === "\0" + PICK) return pickModule(root);
+    if (id === "\0" + PICK) return pickModule;
   },
   // Also on a page without React, to say that openform cannot tell its source.
   transformIndexHtml: () => [
@@ -198,7 +215,7 @@ const picker = (root) => ({
       if (!picking) return;
       picking = false;
       tellPages();
-      const file = typeof data?.file === "string" && data.file.length <= 300 ? data.file : null;
+      const file = fromProject(root, data?.file);
       const line = Number.isInteger(data?.line) && data.line > 0 && data.line < 2 ** 31 ? data.line : null;
       say({ picked: { file, line } });
     });
@@ -236,7 +253,8 @@ try {
     ...config,
     configFile: false,
     root: config.root ? resolve(root, config.root) : root,
-    plugins: [picker(config.root ? resolve(root, config.root) : root), ...(config.plugins ?? []), check],
+    // Files are named from the project's folder, also when Vite serves one inside it.
+    plugins: [picker(root), ...(config.plugins ?? []), check],
     server: {
       ...asked,
       host: "127.0.0.1",

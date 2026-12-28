@@ -1566,11 +1566,10 @@ impl Core {
         }
     }
 
-    /// Whether a click is waited for, and what was clicked, for the shell to know
-    /// when to come to the front.
-    pub fn preview_pick(&self, project: &ProjectId) -> (bool, bool) {
-        let (picking, picked) = self.previews.picked(project);
-        (picking, picked.is_some())
+    /// How many clicks were taken in the preview, for the shell to know when to
+    /// come to the front.
+    pub fn preview_picks(&self, project: &ProjectId) -> u64 {
+        self.previews.picks(project)
     }
 
     fn preview_of(&self, project_id: ProjectId, state: PreviewState) -> Answer {
