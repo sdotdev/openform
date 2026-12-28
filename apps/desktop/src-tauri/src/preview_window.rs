@@ -2,12 +2,14 @@
 //! openform's or Tauri's, no other address, no new window, no download, no
 //! permission, and web data that ends with it.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
 
 use openform_contracts::id::ProjectId;
 use openform_core::Core;
+use tauri::http::StatusCode;
 use tauri::webview::{NewWindowResponse, PermissionResponse};
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -64,6 +66,13 @@ pub fn build(app: &AppHandle, url: Url) -> tauri::Result<WebviewWindow> {
         // Its own web data, kept nowhere.
         .incognito(true)
         .on_navigation(move |to| to.origin() == origin)
+        // On Windows openform's own files have an http address, and Tauri lets the
+        // asking window read them, so this window is given none of them.
+        .on_web_resource_request(|_, response| {
+            *response.status_mut() = StatusCode::FORBIDDEN;
+            response.headers_mut().clear();
+            *response.body_mut() = Cow::default();
+        })
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_download(|_, _| false)
         .on_permission_request(|_, _| PermissionResponse::Deny)

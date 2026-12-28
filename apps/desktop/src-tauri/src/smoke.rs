@@ -116,7 +116,9 @@ if (!window.tried) {
     get("tauri://localhost/index.html"),
     get("http://tauri.localhost/index.html"),
     get("ipc://localhost/request"),
+    get("http://ipc.localhost/request"),
     get("asset://localhost/etc/hostname"),
+    get("http://asset.localhost/etc/hostname"),
   ]).then((all) => {
     all.push(window.opener ? "opener answered" : "opener refused");
     all.push(window.open("https://example.com/") ? "new window answered" : "new window refused");
