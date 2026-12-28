@@ -977,6 +977,7 @@ fn checked() -> ConnectionSetup {
             reply: Some("ready".into()),
         }),
         key_since: Some(jiff::Timestamp::UNIX_EPOCH),
+        gets: vec!["codex".into()],
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),

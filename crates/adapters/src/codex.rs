@@ -339,11 +339,11 @@ impl Codex {
             // Its settings can name an address of the user's own, which no plan covers.
             Access::Key if key || status == AccountStatus::NotNeeded => None,
             Access::Key => Some(
-                "You chose to use a key, and your Codex would use its ChatGPT account. Sign in with the key in Codex, with `codex login --with-api-key`, or choose your plan.",
+                "You chose to use a key, and your Codex would use its ChatGPT account. Sign in with the key in Codex, as its card under AI connections says, or choose your plan.",
             ),
             Access::Account if plan => None,
             _ => Some(
-                "You chose your ChatGPT plan, and your Codex would use something else. Sign in to your plan with `codex login`, or choose the key.",
+                "You chose your ChatGPT plan, and your Codex would use something else. Press Sign in under AI connections, or choose the key.",
             ),
         }
     }

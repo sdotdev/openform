@@ -942,6 +942,7 @@ impl Worker {
             ));
         }
         self.adapter.can_prompt()?;
+        let asked_by_user = matches!(asked_by, Asker::User);
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -952,7 +953,10 @@ impl Worker {
             self.turn = None;
             return Err(why);
         }
-        let outputs = self.adapter.prompt(text);
+        let outputs = self.adapter.prompt(&match asked_by_user {
+            true => text.into(),
+            false => limits::no_command(text),
+        });
         self.perform(outputs)?;
         Ok(turn)
     }

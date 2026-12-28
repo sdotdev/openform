@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use openform_adapters::installed::Engines;
 use openform_adapters::{Access, Provider};
 use openform_contracts::command::{
     Answer, Command, CommandError, CommandResult, ErrorCode, Request, SetAside,
@@ -35,6 +36,17 @@ use super::{Computer, keys};
 use crate::{Core, Heard, Seat};
 
 const PATIENCE: Duration = Duration::from_secs(60);
+
+/// In the place of the engine manager's own folders, whose real files are big.
+fn brought(folder: &Path) -> Engines {
+    let there = |name: &str| Some(folder.join(name)).filter(|file| file.exists());
+    Engines {
+        ripgrep: None,
+        // In a folder of their own, because the manager has one named after each engine.
+        codex: there(&format!("brought/codex{}", std::env::consts::EXE_SUFFIX)),
+        opencode: None,
+    }
+}
 
 /// Cargo does not build another package's programs.
 fn supervisor() -> PathBuf {
@@ -132,6 +144,7 @@ impl Bench {
             usual: &[],
             keychain: opened(&self.keychain),
             tools: None,
+            engines: brought,
         }
     }
 
@@ -955,6 +968,92 @@ fn the_screen_is_told_what_is_there_and_nothing_starts() {
     let codex = connection(&core, Provider::Codex);
     assert_eq!(codex.state, NotInstalled);
     assert!(codex.says.unwrap().contains("did not find Codex"));
+}
+
+#[test]
+fn openforms_own_codex_is_offered_used_and_kept_while_it_runs() {
+    let bench = Bench::with(SANDBOXED);
+    let exe =
+        |folder: &Path, name: &str| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let fake = exe(&bench.dir.path().join("bin"), "codex");
+    let brought = exe(&bench.data().join("engines/brought"), "codex");
+    fs::create_dir_all(brought.parent().unwrap()).unwrap();
+    fs::copy(&fake, &brought).unwrap();
+    fs::write(format!("{}.account", brought.display()), "plan").unwrap();
+    let core = bench.core();
+    // A computer that has its own keeps it, and its terminal knows it by name.
+    let codex = connection(&core, Provider::Codex);
+    assert!(codex.gets.is_empty());
+    assert!(codex.facts.sign_in.contains("run `codex login`"));
+
+    fs::remove_dir_all(bench.dir.path().join("bin")).unwrap();
+    let gets = |provider| connection(&core, provider).gets;
+    assert_eq!(gets(Provider::OpenCode), ["opencode", "ripgrep"]);
+    // Neither Anthropic's program nor one that cannot be started.
+    assert!(gets(Provider::Claude).is_empty() && gets(Provider::Grok).is_empty());
+    let codex = connection(&core, Provider::Codex);
+    assert_eq!(codex.state, ConnectionState::NotChecked);
+    assert!(codex.gets.is_empty());
+    let whole = format!("\"{}\" login --with-api-key`", brought.display());
+    assert!(codex.facts.sign_in.contains(&whole), "{:?}", codex.facts);
+    assert!(!codex.facts.sign_in.contains("`codex "));
+
+    let project = bench.project(&core);
+    choose(&core, Provider::Codex, PLAN).unwrap();
+    let session = start(&core, &project, "codex").unwrap();
+    ready(&core, &project, 1);
+    prompt(&core, &project, &session, "fake:reply");
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+    let remove = |engine: &str| {
+        let engine_id = engine.into();
+        ask(&core, Command::RemoveEngine { engine_id })
+    };
+    let error = remove("codex").unwrap_err();
+    assert!(error.message.contains("Codex is open"), "{error:?}");
+    remove("opencode").unwrap();
+    close(&core, &project);
+    remove("codex").unwrap();
+}
+
+/// As on a computer without any AI program: one press for each, and then each says
+/// itself whether somebody is signed in. The user's folder is empty, so nobody is.
+#[test]
+#[ignore = "downloads about 250 MB from npmjs.org and github.com"]
+fn the_real_codex_and_opencode_are_fetched_and_answer() {
+    let dir = TempDir::new().unwrap();
+    let computer = Computer {
+        path: dir.path().join("bin").into(),
+        home: dir.path().join("home"),
+        supervisor: supervisor(),
+        sandbox: Provider::sandbox,
+        usual: &[],
+        keychain: opened(&(Arc::new(Memory::default()) as Arc<dyn Keychain>)),
+        tools: None,
+        engines: crate::engines::for_agents,
+    };
+    let core = Core::on(dir.path().join("data"), Source::Test, computer);
+    for (provider, choice, expected) in [
+        (Provider::Codex, PLAN, ConnectionState::SignedOut),
+        (
+            Provider::OpenCode,
+            (true, None, false),
+            ConnectionState::Ready,
+        ),
+    ] {
+        for engine_id in connection(&core, provider).gets {
+            ask(&core, Command::InstallEngine { engine_id }).unwrap();
+        }
+        let limit = Instant::now() + Duration::from_secs(600);
+        while !connection(&core, provider).gets.is_empty() {
+            assert!(Instant::now() < limit, "{:?}", core.engines.list());
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        choose(&core, provider, choice).unwrap();
+        check(&core, provider, false).unwrap();
+        let found = done(&core, provider, Decision::AllowOnce);
+        assert_eq!(found.state, expected, "{found:?}");
+        assert!(found.check.unwrap().tested);
+    }
 }
 
 #[test]

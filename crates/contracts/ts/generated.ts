@@ -614,7 +614,13 @@ check?: ConnectionCheck,
  * Since when openform keeps the user's key for it. Absent when it keeps none. The
  * key itself is never told to anyone but the program.
  */
-key_since?: string, choice: ConnectionChoice, facts: ConnectionFacts, };
+key_since?: string, 
+/**
+ * The engines that openform can download that this program needs and that are missing. Show
+ * each with all of its facts beside the button, because the press is the user's yes.
+ * Empty when nothing is missing, or when only the maker's own installer helps.
+ */
+gets: Array<string>, choice: ConnectionChoice, facts: ConnectionFacts, };
 
 export type ConnectionState = "not_supported" | "not_installed" | "off" | "not_checked" | "signed_out" | "ready" | "limited" | "broken";
 
