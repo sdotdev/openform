@@ -424,6 +424,8 @@ test("an empty panel offers the way to the Brief", async ({ page }) => {
   await start(page, { events: "live" });
   await create(page);
   await command(page, "Show Team");
+  // The panel takes the keyboard a frame or two later, and would take it from the button.
+  await expect(page.locator("#panel-agents")).toBeFocused();
   await page.locator("#panel-agents").getByRole("button", { name: "Go to the Brief" }).press("Enter");
   await expect(page.locator("#panel-brief")).toBeFocused();
 });

@@ -8,8 +8,12 @@ import { useProject } from "../context";
 import { focusWhenDrawn } from "../dock";
 import { SessionsContext, useSessions } from "../sessions/context";
 import type { SessionStore } from "../sessions/store";
+import { visible } from "../sessions/visible";
 import { providerName } from "../sessions/words";
 import type { TwinStore } from "./store";
+
+/** Names of parts can come from anywhere, and these words go to an agent. So hidden letters are seen, and no name makes a line of its own. */
+const plain = (text: string) => visible(text).replace(/\s+/g, " ");
 
 /** Writes a run into the project. Gives back what went wrong, or undefined. */
 function useWrite(twin: TwinStore) {
@@ -59,12 +63,12 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
       </h2>
       <ul className="list-disc pl-5">
         {plan.does.map((text) => (
-          <li key={text}>{text}</li>
+          <li key={text}>{plain(text)}</li>
         ))}
       </ul>
       {plan.without.map((text) => (
         <p key={text} className="text-muted-foreground">
-          {text}
+          {plain(text)}
         </p>
       ))}
       <Button disabled={writing || !writable} onClick={() => void write(set, true)}>
@@ -90,7 +94,7 @@ function StillMissing({ missing }: { missing: Missing[] }) {
       <ol className="grid list-decimal gap-1 pl-5">
         {missing.map(({ text, todo }) => (
           <li key={text}>
-            {text} <span className="text-muted-foreground">{todo}</span>
+            {plain(text)} <span className="text-muted-foreground">{plain(todo)}</span>
           </li>
         ))}
       </ol>
@@ -103,7 +107,7 @@ function StillMissing({ missing }: { missing: Missing[] }) {
 export const request = (missing: Missing[]) =>
   [
     "I want to run this design in openform's simulation. This is still missing:",
-    ...missing.map(({ text, todo }, n) => `${n + 1}. ${text} ${todo}`),
+    ...missing.map(({ text, todo }, n) => `${n + 1}. ${plain(text)} ${plain(todo)}`),
     "Please do what you can of this in the project, and tell me what is left for me.",
   ].join("\n");
 
@@ -147,7 +151,7 @@ export function NewerFirmware({ twin, simulation }: { twin: TwinStore; simulatio
   };
   return (
     <div className="grid justify-items-start gap-1">
-      <p className="text-status-warn">{names.join(" ")}</p>
+      <p className="text-status-warn">{plain(names.join(" "))}</p>
       <Button size="sm" variant="outline" disabled={writing || !writable} onClick={() => void write(newest, false)}>
         Use the newest version
       </Button>

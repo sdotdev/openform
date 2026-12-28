@@ -1,6 +1,6 @@
 # The living twin
 
-Runs a product before it is built. The real compiled firmware runs on a simulated Arduino Uno, its pins drive simulated parts through the project's own wires, and the joints move under their load. It finds wiring mistakes, places where pieces touch, and motors that are too weak.
+Runs a product before it is built. The real compiled firmware runs on a simulated Arduino Uno or ESP32-S3, its pins drive simulated parts through the project's own wires, and the joints move under their load. It finds wiring mistakes, places where pieces touch, and motors that are too weak.
 
 Everything here is simulated. Only an event whose source is `live` comes from a real board, and this package never makes one. Show `Frame.limits` beside every result, because it says what was left out.
 
@@ -35,7 +35,14 @@ A package that imports this one needs `allowImportingTsExtensions` in its `tscon
 
 ## The wiring without a run
 
-`checkWires(project)` finds the mistakes in the wiring that a run would name at its start, by the same rules. It needs no worker and no firmware. `problems` holds the mistakes, each with its pins, and `limits` says what could not be checked. No mistake found does not mean that the wiring is right, so never say that it is. With several boards it looks from each of them. `used_twice` is about a pin of the board that two parts use, or two pins of the board that are joined. The first can be meant, as with two servos that move together, and the text says so.
+`checkWires(project)` finds the mistakes in the wiring that a run would name at its start, by the same rules. It needs no worker and no firmware. `problems` holds the mistakes, each with its pins, and `limits` says what could not be checked. No mistake found does not mean that the wiring is right, so never say that it is. With several boards it looks from each of them. `used_twice` is about a pin of the board that two parts use, or two pins of the board that are joined. The first can be meant, as with two servos that move together, and the text says so. The keys of a grid share their pins by design, so together they count as one.
+
+## The ESP32-S3
+
+`esp32-s3/build.mjs` makes it: [esp32sim](https://github.com/Xorlev/esp32sim) at a pinned commit, `emulator.patch`, our model of its USB controller and a thin layer, as WebAssembly. The first build needs Rust from rustup and the network. The tests and the app's build start it, and it does nothing when nothing changed. To change the emulator, edit it in `.cache/esp32sim` and write the patch again with `git diff`.
+
+- **A board** has `twin_model: "esp32-s3"`, pins with the ids `io0` to `io21` and `io33` to `io48`, and as `firmware` the bytes of the merged `.bin` of its whole flash.
+- **`frame.usb`** is there once the board is a USB device such as a keyboard. Never show it without its warning: openform wrote both ends of that cable. [Decision 0037](../../docs/decisions/0037-esp32-s3-twin.md) says what is missing.
 
 ## Clashes and fixes
 
@@ -107,7 +114,7 @@ A figure that is not known is never filled in. The run goes on, and `problems` o
 - **Supplies that meet in several places without a shared ground or plus side.** The twin says so, and the voltages around them are not known.
 - **Pins with no wire:** a real one reads chance. The twin says so when the sketch measures the voltage on one. It cannot see which digital pins a sketch reads.
 - **What the board's pins give** is not added to what its 5 V pin gives.
-- **Several boards in one run,** and boards other than the Uno.
+- **Several boards in one run,** and boards other than the Uno and the ESP32-S3.
 
 ## Tests
 
