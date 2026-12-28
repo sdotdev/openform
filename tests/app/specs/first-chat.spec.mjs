@@ -45,7 +45,7 @@ describe("the first chat", () => {
 
     await $('[aria-label="Settings"]').click();
     const card = () => $('li[aria-label="Codex"]');
-    await card().$("summary").click();
+    await $('li[aria-label="Codex"] > details > summary').click();
     await card().$("label*=My plan").click();
     await $('[aria-label="Check: Codex"]').waitForEnabled();
     await $('[aria-label="Check: Codex"]').click();

@@ -5,6 +5,8 @@ import { button, createProject } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const card = (name) => $(`li[aria-label="${name}"]`);
+// The row's own summary. What a program needs and costs has one too, inside it.
+const row = (name) => $(`li[aria-label="${name}"] > details > summary`);
 
 describe("AI connections in the app", () => {
   it("chooses no payer, and checks a program after openform's own question", async () => {
@@ -12,8 +14,8 @@ describe("AI connections in the app", () => {
     await $('[aria-label="Settings"]').click();
     await expect(card("Codex")).toExist();
     // Each program is one line until it is opened.
-    await card("Codex").$("summary").click();
-    await card("OpenCode").$("summary").click();
+    await row("Codex").click();
+    await row("OpenCode").click();
     await expect($('input[type="radio"]:checked')).not.toExist();
     await $('[aria-label="Check: OpenCode"]').click();
     await expect($('//h2[starts-with(., "openform asks") and contains(., "OpenCode")]')).toExist();
@@ -41,7 +43,7 @@ describe("AI connections in the app", () => {
     await expect(card(added)).not.toExist();
     await button("Add My Agent").click();
     await expect(card(added)).toExist();
-    await card(added).$("summary").click();
+    await row(added).click();
     await $(`[aria-label="Check: ${added}"]`).click();
     await expect($('//h2[starts-with(., "openform asks") and contains(., "My Agent")]')).toExist();
     await button("Allow once").waitForEnabled();
