@@ -60,14 +60,11 @@ async function accessible(page: Page) {
 // A run on a busy computer takes far longer than it does alone.
 test.setTimeout(90_000);
 
-test("the 3D view and the simulator load only when opened", async ({ page }) => {
+test("the simulator starts only when the 3D view needs it", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
-  expect(await loaded(page, "View3d-")).toBe(false);
-  expect(await loaded(page, "RunPanel-")).toBe(false);
   expect(await loaded(page, "worker-")).toBe(false);
   await tab(page, "Model");
   await expect(page.locator("canvas")).toBeVisible();
-  expect(await loaded(page, "View3d-")).toBe(true);
   // Looking at the parts needs no simulator.
   expect(await loaded(page, "worker-")).toBe(false);
 });

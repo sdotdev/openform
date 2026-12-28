@@ -46,11 +46,13 @@ const written = async (page: Page) => {
 const loaded = (page: Page, part: string) =>
   page.evaluate((part) => performance.getEntriesByType("resource").some((e) => e.name.includes(part)), part);
 
-test("the library loads only when the panel is first shown", async ({ page }) => {
-  await open(page);
+test("the library is no part of the first screen, and is fetched once a project is open", async ({ page }) => {
+  await fakeCore(page, { example: true });
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
   expect(await loaded(page, "MaterialsPanel-")).toBe(false);
-  await show(page);
-  expect(await loaded(page, "MaterialsPanel-")).toBe(true);
+  await open(page);
+  await expect.poll(() => loaded(page, "MaterialsPanel-")).toBe(true);
 });
 
 test("the parts come first, each with its material, and the library waits behind a button", async ({ page }) => {

@@ -18,7 +18,7 @@ import {
   PrinterIcon,
   RulerIcon,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
 import { OpenIn } from "../cad/OpenIn";
@@ -32,6 +32,7 @@ import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
 import { useExplain } from "../learn/explain";
 import { missingWords, targetsOf } from "../learn/targets";
+import { preloadable } from "../preloadable";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
@@ -42,12 +43,12 @@ import { type CutAt, type Places, View } from "./scene";
 import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
-const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
-const FitPanel = lazy(async () => ({ default: (await import("../cad/FitPanel")).FitPanel }));
-const ExportPanel = lazy(async () => ({ default: (await import("../cad/ExportPanel")).ExportPanel }));
+const Picked = preloadable(async () => (await import("../cad/Picked")).Picked);
+const FitPanel = preloadable(async () => (await import("../cad/FitPanel")).FitPanel);
+const ExportPanel = preloadable(async () => (await import("../cad/ExportPanel")).ExportPanel);
 
 // Its texts are read only by who asks for them.
-const Explanation = lazy(async () => ({ default: (await import("../learn/Explanation")).Explanation }));
+const Explanation = preloadable(async () => (await import("../learn/Explanation")).Explanation);
 const NONE: ReadonlyMap<string, Missing> = new Map();
 
 /** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
@@ -680,33 +681,40 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           hidden={running || (picked === undefined && under === undefined)}
           className="flex min-h-0 flex-col gap-3 rounded-2xl bg-card p-3 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:w-72 @2xl:overflow-auto"
         >
-          {under && under.name !== "Run" && (
-            <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-              {under.name === "Export" ? (
-                <ExportPanel close={() => setUnder(undefined)} />
-              ) : (
-                <FitPanel
-                  shown={pair}
-                  show={(pair) => setUnder({ name: "Check fit", pair })}
-                  close={() => setUnder(undefined)}
+          {under &&
+            under.name !== "Run" &&
+            (under.name === "Export" ? (
+              <ExportPanel
+                close={() => setUnder(undefined)}
+                fallback={<p className="text-muted-foreground">Loading…</p>}
+              />
+            ) : (
+              <FitPanel
+                shown={pair}
+                show={(pair) => setUnder({ name: "Check fit", pair })}
+                close={() => setUnder(undefined)}
+                fallback={<p className="text-muted-foreground">Loading…</p>}
+              />
+            ))}
+          {picked && !running && (
+            <Picked
+              key={picked.id}
+              piece={picked}
+              meshes={meshes}
+              show={setTried}
+              close={() => pick(undefined)}
+              fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}
+            >
+              {explain && (
+                <Explanation
+                  project={project}
+                  piece={picked}
+                  shaped={shaped(picked.part_id)}
+                  frame={state.frame}
+                  arrows={missingWords(targets, missing, way === "section")}
                 />
               )}
-            </Suspense>
-          )}
-          {picked && !running && (
-            <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
-              <Picked key={picked.id} piece={picked} meshes={meshes} show={setTried} close={() => pick(undefined)}>
-                {explain && (
-                  <Explanation
-                    project={project}
-                    piece={picked}
-                    shaped={shaped(picked.part_id)}
-                    frame={state.frame}
-                    arrows={missingWords(targets, missing, way === "section")}
-                  />
-                )}
-              </Picked>
-            </Suspense>
+            </Picked>
           )}
         </div>
       </div>

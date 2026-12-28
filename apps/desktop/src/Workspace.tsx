@@ -13,6 +13,7 @@ import { useFollow } from "./follow";
 import { ShowTab } from "./guide/context";
 import { useTurnChanges } from "./guide/TurnChanges";
 import { Problem } from "./Problem";
+import { preloadWhenIdle } from "./preloadable";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
@@ -86,6 +87,11 @@ export function Workspace({
     onReady(views.current);
     return () => onReady(undefined);
   }, [shown, onReady]);
+  // The other views are fetched ahead, so that opening one shows it at once.
+  useEffect(() => {
+    if (!shown) return;
+    return preloadWhenIdle();
+  }, [shown]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
