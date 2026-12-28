@@ -207,6 +207,17 @@ impl Wanted {
         Self::new(title, what)
     }
 
+    /// Opening a file in a program of the user's own, which goes on without
+    /// openform. The yes is for the file as it is when the question is asked.
+    pub fn open_in(title: &str, program: &Program, file: &Path) -> Self {
+        Self::run(title, program)
+            .only_once()
+            .loading(Some(file))
+            .on_terms(vec![
+                "It is your own program. openform does not watch it, and it stays open when openform closes.".into(),
+            ])
+    }
+
     /// To serve a project's pages with its own development server. That runs the
     /// project's code, so the question says what that means.
     pub fn preview(title: &str, program: &Program) -> Self {

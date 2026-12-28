@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 fn ask(root: &Path, messages: &[Value]) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
-    openform_tools::serve(root, input.as_bytes(), &mut output).unwrap();
+    openform_tools::serve(root, None, input.as_bytes(), &mut output).unwrap();
     let output = String::from_utf8(output).unwrap();
     output
         .lines()
@@ -172,6 +172,8 @@ fn the_adapters_use_the_same_names() {
         openform_adapters::TOOLS,
         openform_tools::TOOLS.map(|(name, _)| name)
     );
+    assert_eq!(openform_adapters::TOOLS_ASKS, openform_tools::ASKS);
+    assert_eq!(openform_adapters::TOOLS_ASKS_KEY, openform_tools::ASKS_KEY);
 }
 
 /// What the app would not open, or only for reading, is not called fine.
@@ -235,4 +237,41 @@ fn a_project_too_large_is_not_read() {
         "{}",
         &text[..300.min(text.len())]
     );
+}
+
+#[test]
+fn a_check_of_the_window_says_so_when_it_is_closed() {
+    let folder = project();
+    for tool in ["wiring", "fit", "shape", "run"] {
+        let (text, is_error) = call(folder.path(), tool, json!({}));
+        assert!(is_error && text.contains("window is closed"), "{text}");
+    }
+}
+
+#[test]
+fn show_takes_only_what_the_project_has_and_writes_nothing() {
+    let folder = project();
+    let before = all_files(folder.path());
+    let (text, is_error) = call(
+        folder.path(),
+        "show",
+        json!({ "view": "model", "turn_degrees": 90, "explode": 60 }),
+    );
+    assert!(!is_error, "{text}");
+    for wrong in [
+        json!({}),
+        json!({ "press": "save" }),
+        json!({ "view": "settings" }),
+        json!({ "piece": "none" }),
+        json!({ "wire": "none" }),
+        json!({ "material": "none" }),
+        json!({ "zoom": 11 }),
+        json!({ "tip_degrees": -91 }),
+        json!({ "explode": 101 }),
+        json!({ "explode": 50, "cut": { "across": "width", "at": 50 } }),
+    ] {
+        let (text, is_error) = call(folder.path(), "show", wrong.clone());
+        assert!(is_error, "{wrong}: {text}");
+    }
+    assert_eq!(all_files(folder.path()), before);
 }

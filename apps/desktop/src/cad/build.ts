@@ -18,13 +18,16 @@ export interface Code {
 export type Scripts = Pick<ScriptBox, "run" | "end">;
 
 /**
- * One for the whole app, as each takes about 500 MB while it is there. A script can change the Python
- * that the next one gets, so it ends with the project.
+ * One for the whole app, as each takes about 500 MB while it is there. A script can change the Python that the next
+ * one gets, so what runs here says whose it is: the open project's session. Each project gets a Python of its own.
  */
-export const scripts: Scripts = new ScriptBox(async () => (await import("@openform/script/app")).load());
+export const newScripts = (): Scripts =>
+  new ScriptBox(async () => (await import("@openform/script/app")).load("shapes"));
+
+export const scripts: Scripts = newScripts();
 
 export async function build(
-  { cad, scripts }: { cad: CadClient; scripts: Scripts },
+  { cad, scripts, owner }: { cad: CadClient; scripts: Scripts; owner?: object },
   { code, language, sizes }: Code,
   date: string,
   seconds: number,
@@ -35,7 +38,7 @@ export async function build(
     return cad.run({ job: "build", code, date, ...(sizes && { sizes }) }, seconds, stop, slow);
   }
   const start = performance.now();
-  const left = await scripts.run({ code, ...(sizes && { sizes }) }, seconds, stop, slow).catch((error) => {
+  const left = await scripts.run({ code, ...(sizes && { sizes }) }, seconds, stop, slow, owner).catch((error) => {
     throw error instanceof ScriptProblem ? new CadProblem(error.kind, error.message) : error;
   });
   const rest = Math.max(1, seconds - (performance.now() - start) / 1000);

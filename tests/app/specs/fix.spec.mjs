@@ -3,7 +3,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, onDisk, openProject, tab } from "../page.mjs";
+import { key, more, onDisk, openProject, results, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -22,7 +22,9 @@ describe("the example's clash", () => {
 
   it("is found in a run, and the run is saved with the version that it tested", async function () {
     this.timeout(150_000);
-    await button("Start").click();
+    await key("Start").click();
+    await results();
+    await more("Arm hits Lid");
     await says("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", 60_000);
     await says("Result saved as version 1,", 60_000);
     await says("It is about the project as it is now.");

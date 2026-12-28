@@ -16,13 +16,18 @@ describe("the screens", () => {
     await matchesScreen("first");
   });
 
+  const theme = async (name) => {
+    await $("button=View").click();
+    await $(`//*[@role="menuitemradio"][contains(., "${name}")]`).click();
+  };
+
   it("first screen, light", async () => {
-    await $('button[aria-label="Switch to light theme"]').click();
+    await theme("Light theme");
     try {
       await matchesScreen("first-light");
     } finally {
       // So that one changed screen does not fail the next.
-      await $('button[aria-label="Switch to dark theme"]').click();
+      await theme("Dark theme");
     }
   });
 
@@ -30,7 +35,7 @@ describe("the screens", () => {
     await createProject("Flag arm");
     await expect($('button[aria-label="Close project"]')).toBeDisplayed();
     // The chat is loaded after the project, and takes longer on some computers.
-    await $("p*=No session yet").waitForDisplayed();
+    await $("#prompt").waitForDisplayed();
     // The chat's corner changes with each step of the agent work, and the browser
     // tests read its words.
     await matchesScreen("new-project", { without: ["#panel-session"] });

@@ -1,15 +1,18 @@
 import type { Part, Project } from "@openform/contracts";
 import { massFigure } from "@openform/materials";
 import { Button, Status } from "@openform/ui";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { Running } from "../buying/Running";
 import { useProject } from "../context";
 import { AskAbout, SinceAsked } from "../guide/Point";
+import { useKept } from "../kept";
 import { figureText, whereFrom } from "../materials/words";
 import { massText } from "../words";
 import { Ask } from "./Ask";
 import { useCad, useCadState } from "./context";
 import { Code, Sizes } from "./FromCode";
 import { filesOf, folderOf, isCode, isNeeded, weighsThis } from "./files";
+import { PartPicture } from "./PartPicture";
 import type { Cad, CadState, Shape, Work } from "./store";
 import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
 
@@ -280,6 +283,32 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
   );
 }
 
+/** The picture of a known part, its name and how many. */
+function Name({ part }: { part: Part }) {
+  return (
+    <span className="flex min-h-10 items-center gap-3 font-medium">
+      <PartPicture part={part} />
+      <span className="min-w-0 break-words">
+        {part.name} <span className="text-muted-foreground">× {part.count}</span>
+      </span>
+    </span>
+  );
+}
+
+/** A part with a shape has much to show, so it shows it when asked, or while it is worked on. */
+function Folded({ part, fresh, busy, children }: { part: Part; fresh: boolean; busy: boolean; children: ReactNode }) {
+  // One that came while the list was on screen is what was just asked for, so it starts open.
+  const [open, setOpen] = useKept(`parts.${part.id}`, fresh);
+  return (
+    <details open={open || busy} onToggle={(e) => !busy && setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer list-none rounded-md hover:bg-accent">
+        <Name part={part} />
+      </summary>
+      <div className="pt-2">{children}</div>
+    </details>
+  );
+}
+
 export function Parts() {
   const { opened } = useProject();
   const cad = useCad();
@@ -289,9 +318,11 @@ export function Parts() {
   // Work on a part that is there shows in that part, and moves nothing up here.
   const free = !state?.work || state.work.partId !== undefined;
   const [choosing, setChoosing] = useState(false);
+  const [before] = useState(() => new Set(project.parts.map((p) => p.id)));
   const material = (id: string) => project.materials.find((m) => m.id === id)?.name;
   return (
-    <div className="grid content-start gap-3">
+    <div className="grid max-w-2xl content-start gap-3">
+      <Running />
       {!readOnly && cad && state && (
         <div className="flex flex-wrap items-center gap-2">
           {free && (
@@ -302,7 +333,6 @@ export function Parts() {
               onFiles={(files) => cad.open(files)}
             />
           )}
-          {free && <span className="text-muted-foreground">or drop a STEP or STL file on the window.</span>}
           {free && (
             <Button size="sm" variant="outline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
               Add a known part
@@ -340,18 +370,24 @@ export function Parts() {
             const { source, made } = filesOf(project, part.id);
             return (
               <li key={part.id} className="grid gap-1 py-3">
-                <p className="font-medium">
-                  {part.name} <span className="text-muted-foreground">× {part.count}</span>
-                </p>
-                <div className="empty:hidden">
-                  <AskAbout subject={{ record: "part", id: part.id }} />
-                </div>
-                <SinceAsked record="part" id={part.id} />
                 {(source || made) && cad && state ? (
-                  <CadPart part={part} cad={cad} state={state} readOnly={readOnly} />
+                  <Folded
+                    part={part}
+                    fresh={!before.has(part.id) || project.parts.length === 1}
+                    busy={state.work?.partId === part.id}
+                  >
+                    <CadPart part={part} cad={cad} state={state} readOnly={readOnly} />
+                    <div className="pt-2 empty:hidden">
+                      <AskAbout subject={{ record: "part", id: part.id }} />
+                    </div>
+                  </Folded>
                 ) : (
                   <>
-                    <p className="text-muted-foreground">{massText(part.mass, material)}</p>
+                    <Name part={part} />
+                    <p className="-mt-2 pl-13 text-xs text-muted-foreground">{massText(part.mass, material)}</p>
+                    <div className="empty:hidden">
+                      <AskAbout subject={{ record: "part", id: part.id }} />
+                    </div>
                     {!readOnly && cad && !state?.work && !isNeeded(project, part.id) && (
                       <div>
                         <Remove part={part} folder={undefined} cad={cad} />
@@ -359,6 +395,7 @@ export function Parts() {
                     )}
                   </>
                 )}
+                <SinceAsked record="part" id={part.id} />
               </li>
             );
           })}

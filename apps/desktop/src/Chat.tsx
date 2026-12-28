@@ -1,6 +1,5 @@
 // The chat beside the product. It talks to a real agent, or says plainly that
 // there is none to talk to. It never answers by itself.
-import { Textarea } from "@openform/ui";
 import { lazy, Suspense, useContext } from "react";
 import { useProject } from "./context";
 import { SessionsContext } from "./sessions/context";
@@ -23,16 +22,9 @@ function NoAgents() {
           {idea}
         </p>
       )}
-      <p className="text-muted-foreground">
-        openform cannot run an agent yet, so nothing here will answer.{" "}
-        {idea ? "What you want to make is saved in the Brief." : "Write what you want to make in the Brief."}
+      <p className="m-auto text-center text-muted-foreground">
+        Agents do not run in this version. Your idea is kept in the Brief.
       </p>
-      <Textarea
-        aria-label="Request"
-        className="mt-auto min-h-12 resize-none"
-        disabled
-        placeholder="Agents are not connected yet"
-      />
     </section>
   );
 }

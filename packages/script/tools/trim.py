@@ -1,13 +1,16 @@
 # Runs in Pyodide while the app is built, never on a user's computer. It takes from the unpacked wheels in
-# /home/pyodide what a script needs, and writes it to /site.zip as compiled Python and as it is.
+# /home/pyodide what a script for a part needs, and writes it to /shapes.zip as compiled Python and as it is. From
+# /circuits it takes what a script for a circuit needs, and writes that to /circuits.zip.
 import importlib.metadata
 import importlib.util
 import json
 import marshal
 import os
 import re
+import warnings
 import zipfile
 
+warnings.simplefilter("ignore", SyntaxWarning)
 HOME = "/home/pyodide/"
 
 # Parts of Open CASCADE for pictures, documents and files. openform draws, saves and exports with its own engine.
@@ -118,20 +121,36 @@ while wanted:
 
 NCOLLECTION = "nanocct/NCollection/__init__.py"
 chosen[NCOLLECTION] = without_missing(chosen[NCOLLECTION].decode()).encode()
-with zipfile.ZipFile("/site.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
-    for path, data in sorted(chosen.items()):
-        if path.endswith(".py"):
-            # Compiled here, because that takes seconds. Numpy changes its own descriptions, so it keeps them.
-            code = compile(data, path, "exec", dont_inherit=True, optimize=0 if path.startswith("numpy") else 2)
-            data = importlib.util.MAGIC_NUMBER + b"\1\0\0\0" + bytes(8) + marshal.dumps(code)
-            path += "c"
-        # A fixed date, so that the same wheels give the same file.
-        out.writestr(zipfile.ZipInfo(path, (2026, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED, 9)
+
+
+def pack(name, files):
+    with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+        for path, data in sorted(files.items()):
+            if path.endswith(".py"):
+                # Compiled here, because that takes seconds. Numpy changes its own descriptions, so it keeps them.
+                code = compile(data, path, "exec", dont_inherit=True, optimize=0 if path.startswith("numpy") else 2)
+                data = importlib.util.MAGIC_NUMBER + b"\1\0\0\0" + bytes(8) + marshal.dumps(code)
+                path += "c"
+            # A fixed date, so that the same wheels give the same file.
+            out.writestr(zipfile.ZipInfo(path, (2026, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED, 9)
+
+
+pack("/shapes.zip", chosen)
+
+# SKiDL's libraries of parts are 68 MB and come from KiCad under another licence. Its simulation needs a GPL program.
+# Neither they nor what it has for other programs goes in. circuit.py stands in for them.
+SKIDL = "/circuits/skidl-3.1.0/"
+KEPT = "alias bus circuit config_ design_class erc errors geometry interface logger mixins net netpinlist network node "
+KEPT += "note part pckg_info pin schlib scriptinfo skidl skidlbaseobj utilities __init__"
+circuits = {f"skidl/{name}.py": read(f"{SKIDL}src/skidl/{name}.py") for name in KEPT.split()}
+pack("/circuits.zip", circuits | {"simp_sexp.py": read("/circuits/simp_sexp.py")})
 
 # What each wheel says about its licence, for the list that the app shows.
 listed = []
-for wheel in importlib.metadata.distributions(path=[HOME]):
-    texts = [f for f in wheel.files if re.search(r"\.dist-info/(licenses/.*|(LICEN[CS]E|COPYING|NOTICE)[^/]*)$", str(f))]
+for wheel in importlib.metadata.distributions(path=[HOME, "/circuits"]):
+    texts = [
+        f for f in wheel.files if re.search(r"\.dist-info/(licenses/.*|(LICEN[CS]E|COPYING|NOTICE)[^/]*)$", str(f))
+    ]
     listed.append(
         {
             "name": wheel.name,
@@ -140,6 +159,7 @@ for wheel in importlib.metadata.distributions(path=[HOME]):
             "texts": [file.locate().read_text(encoding="utf-8", errors="replace") for file in sorted(texts, key=str)],
         }
     )
+listed.append({"name": "skidl", "version": "3.1.0", "licence": "MIT", "texts": [read(f"{SKIDL}LICENSE").decode()]})
 if missing := [one["name"] for one in listed if not one["texts"]]:
     raise SystemExit(f"There is no licence text for {missing}.")
 with open("/licences.json", "w") as file:

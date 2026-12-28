@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { runSettings, tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
@@ -23,6 +23,7 @@ async function clash(page: Page, core: Core = {}) {
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
+  await runSettings(page);
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", {
@@ -104,6 +105,7 @@ test("a size that was changed meanwhile is not undone, and one that cannot be sa
   await apply.click();
   await expect(applied).toContainText("The new run found no contact between the two.", { timeout: 60_000 });
   await tab(page, "Parts");
+  await page.locator("#panel-parts summary").filter({ hasText: /^Lid/ }).click();
   const height = page.getByRole("group", { name: "Sizes of Lid" }).getByLabel("Height above the base");
   await expect(height).toHaveValue("107.5");
   await height.fill("120");

@@ -4,7 +4,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, onDisk, openProject, tab } from "../page.mjs";
+import { button, firstRequest, key, more, onDisk, openProject, results, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const wait = 60_000;
@@ -17,19 +17,20 @@ describe("a clash that is handed to the agent", () => {
     for (const from of ["v3", "v3-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
-    await button("Start a session").waitForEnabled();
-    await button("Start a session").click();
+    await firstRequest("Hello");
     // It is asked where no sandbox holds the agent.
     await browser.waitUntil(
       async () => {
         const allow = button("Allow once");
         if ((await allow.isExisting()) && (await allow.isEnabled())) await allow.click();
-        return (await $("#panel-session").getText()).includes("Ready. Write what you want");
+        return (await $("#panel-session").getText()).includes("Your turn.");
       },
-      { timeout: wait, timeoutMsg: "The agent never said that it is ready." },
+      { timeout: wait, timeoutMsg: "The agent never answered." },
     );
     await tab("Model");
-    await button("Start").click();
+    await key("Start").click();
+    await results();
+    await more("Arm hits Lid");
     await says("#panel-run", "Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.");
     await says("#panel-run", "Result saved as version 1,");
 

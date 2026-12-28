@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Buying } from "../../../../crates/contracts/ts/generated";
+import { start as startSession } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -73,6 +74,14 @@ async function open(page: Page, core: Core) {
   await tab(page, "Buy");
 }
 
+/** Opens the folded settings and lines, as a press on each would. */
+const unfold = async (page: Page) => {
+  await expect(page.locator('#panel-buy form[aria-label="Currency, country and number"]')).toBeAttached();
+  await page
+    .locator("#panel-buy details[data-line], #panel-buy details:has(> div > form)")
+    .evaluateAll((all) => all.map((d) => Object.assign(d, { open: true })));
+};
+
 const saved = async (page: Page) =>
   (await sent(page, "save_buying")).at(-1)?.args as { list: Buying["list"]; based_on?: string } | undefined;
 
@@ -85,6 +94,7 @@ test("a list starts with the currency that the user types", async ({ page }) => 
 
 test("the total says what it lacks, and a price is added by hand", async ({ page }) => {
   await open(page, { buying });
+  await unfold(page);
   const total = page.getByRole("region", { name: "Total" });
   await expect(total).toContainText("At least £3.50");
   await expect(total).toContainText("Delivery is not known for Example shop.");
@@ -109,10 +119,10 @@ test("the total says what it lacks, and a price is added by hand", async ({ page
 
 test("a link is opened by a click, and the page names the offer and not the address", async ({ page }) => {
   await open(page, { buying });
+  await unfold(page);
   const button = page.getByRole("button", { name: "Open shop.example" });
   await expect(button).toBeAttached();
   expect(await sent(page, "open_offer")).toEqual([]);
-  await page.getByText("Test screw", { exact: false }).first().click();
   await button.click();
   await expect
     .poll(async () => (await sent(page, "open_offer")).map((s) => s.args))
@@ -121,6 +131,7 @@ test("a link is opened by a click, and the page names the offer and not the addr
 
 test("a link that was not opened says why, and the list is read again", async ({ page }) => {
   await open(page, { buying, notOpened: "The link has changed, so it was not opened." });
+  await unfold(page);
   await page.getByRole("button", { name: "Open shop.example" }).click();
   await expect(page.getByText("The link has changed, so it was not opened.")).toBeVisible();
   const commands = () => page.evaluate(() => (window as unknown as { sent: { command: string }[] }).sent);
@@ -130,6 +141,7 @@ test("a link that was not opened says why, and the list is read again", async ({
 
 test("a price seen again is changed where it is", async ({ page }) => {
   await open(page, { buying });
+  await unfold(page);
   await page.getByText("Seen it again at Example shop").click();
   const form = page.getByRole("form", { name: "Seen again" });
   const price = form.getByLabel("Price of a pack today (GBP)");
@@ -146,6 +158,7 @@ test("a price seen again is changed where it is", async ({ page }) => {
 
 test("a price that another program changed is what the form starts from", async ({ page }) => {
   await open(page, { buying });
+  await unfold(page);
   await page.getByText("Seen it again at Example shop").click();
   const price = page.getByLabel("Price of a pack today (GBP)");
   await expect(price).toHaveValue("3.50");
@@ -164,6 +177,7 @@ test("a price that another program changed is what the form starts from", async 
 
 test("what is half typed is still there after a look at another tab", async ({ page }) => {
   await open(page, { buying });
+  await unfold(page);
   await page.getByLabel("Currency", { exact: true }).fill("EUR");
   await page.getByText("Add a price for Lid").click();
   const form = page.getByRole("form", { name: "Add a price" }).filter({ visible: true });
@@ -182,16 +196,20 @@ test("what is half typed is still there after a look at another tab", async ({ p
 
 test("what was saved does not come back as typed when the old values do", async ({ page }) => {
   await open(page, { buying });
+  await unfold(page);
   const currency = page.getByLabel("Currency", { exact: true });
   for (const [type, price] of [
     ["EUR", "Price of a pack (EUR)"],
     ["GBP", "Price of a pack (GBP)"],
   ] as const) {
+    // Saving folds the settings away again.
+    await unfold(page);
     await currency.fill(type);
     await page.getByRole("button", { name: "Change", exact: true }).click();
     await expect.poll(async () => (await saved(page))?.list?.currency).toBe(type);
     await expect(page.getByLabel(price).first()).toBeAttached();
   }
+  await unfold(page);
   await expect(currency).toHaveValue("GBP");
 });
 
@@ -227,9 +245,9 @@ test("an agent is asked for prices, and its answer is taken when the turn ends",
   await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await open(page, { buying, events: "live" });
   const look = page.getByRole("region", { name: "Look for prices" });
-  await expect(look).toContainText("start one in the chat");
+  await expect(look).toContainText("after your first message in the chat");
   await tab(page, "Team");
-  await page.getByRole("button", { name: "Start a session" }).press("Enter");
+  await startSession(page);
   await tell(page, [["session.ready", { provider: "opencode", resumed: false }]]);
   await tab(page, "Buy");
   await look.getByRole("button", { name: "Ask OpenCode to look for prices" }).click();

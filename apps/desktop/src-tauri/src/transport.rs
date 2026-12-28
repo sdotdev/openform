@@ -2,11 +2,12 @@
 //! Its other half is `apps/desktop/src/transport.ts`.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use openform_contracts::command::{Reply, Request};
 use openform_contracts::id::ProjectId;
 use openform_contracts::stream::Batch;
-use openform_core::Core;
+use openform_core::{Core, Next};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -16,6 +17,28 @@ use tauri_plugin_dialog::DialogExt;
 pub async fn request(core: State<'_, Arc<Core>>, request: Request) -> Result<Reply, String> {
     let core = Arc::clone(&core);
     tauri::async_runtime::spawn_blocking(move || core.handle(request))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// The next question that an agent's tools have for the window, waited for a while.
+#[tauri::command]
+pub async fn next_question(core: State<'_, Arc<Core>>) -> Result<Option<Next>, String> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || core.next_question(Duration::from_secs(20)))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// The window's answer to it.
+#[tauri::command]
+pub async fn answer_question(
+    core: State<'_, Arc<Core>>,
+    id: String,
+    reply: serde_json::Value,
+) -> Result<(), String> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || core.answer_question(&id, reply))
         .await
         .map_err(|error| error.to_string())
 }
@@ -73,6 +96,36 @@ pub async fn open_offer(
             .map_err(|error| format!("{} {}", error.message, error.next_step))?;
         tauri_plugin_opener::open_url(link, None::<&str>)
             .map_err(|error| format!("The browser did not open: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Which programs for making things are on this computer, of those openform
+/// can open a file in, each with its own icon where the system gives one.
+#[tauri::command]
+pub async fn programs_here() -> Result<Vec<(&'static str, Option<String>)>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let found = openform_core::open_in::found().into_iter();
+        found.map(|(id, at)| (id, crate::icons::of(&at))).collect()
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Opens a result of the project in one of those programs. The page names the
+/// program and the result, never a path. The core asks the user first.
+#[tauri::command]
+pub async fn open_in(
+    core: State<'_, Arc<Core>>,
+    project_id: ProjectId,
+    program: String,
+    artifact: String,
+) -> Result<String, String> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        core.open_in(&project_id, &program, &artifact)
+            .map_err(|error| format!("{} {}", error.message, error.next_step))
     })
     .await
     .map_err(|error| error.to_string())?

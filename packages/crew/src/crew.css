@@ -497,6 +497,50 @@
   height: 100%;
   font-size: 13px;
 }
+.crew-lines li > :not(time) {
+  min-width: 0;
+}
+/* Lines that do not open stand level with those that do. */
+.crew-lines time + :is(p, span) {
+  padding-inline-start: 20px;
+}
+.crew-lines li > :is(details, p) {
+  font-size: 13px;
+}
+.crew-lines details ul {
+  padding-inline-start: 16px;
+  list-style: disc;
+}
+.crew-lines details ol {
+  padding-inline-start: 20px;
+  list-style: decimal;
+}
+.crew-words {
+  white-space: pre-wrap;
+}
+.crew-more summary {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+.crew-more summary svg {
+  flex: none;
+  align-self: center;
+}
+.crew-more[open] summary svg {
+  rotate: 90deg;
+}
+.crew-more > div {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 4px;
+  padding-inline-start: 20px;
+}
+.crew-timeline {
+  max-width: 720px;
+}
 .crew-timeline select {
   min-height: 30px;
   padding: 0 6px;

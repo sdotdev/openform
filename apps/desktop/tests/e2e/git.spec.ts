@@ -15,7 +15,13 @@ async function settings(page: Page) {
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+  return history(page);
+}
+
+/** Opens the settings at the project's history. */
+async function history(page: Page) {
   await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await page.getByRole("tab", { name: "Project history" }).click();
   return page.getByRole("region", { name: "This project’s history in Git" });
 }
 
@@ -33,7 +39,9 @@ async function accessible(page: Page) {
 test("the settings say nothing of Git while no project is open", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Licences" }).or(page.getByText(/^openform \d/))).toBeVisible();
+  await page.getByRole("tab", { name: "About" }).click();
+  await expect(page.getByText(/^openform \d/)).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Project history" })).toHaveCount(0);
   await expect(page.getByText("history in Git")).toHaveCount(0);
 });
 
@@ -125,8 +133,9 @@ test("no commit is made while the brief could not be saved", async ({ page }) =>
   await close();
   await page.getByRole("tab", { name: "Brief" }).click();
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).click();
   await page.getByRole("textbox", { name: "What the product is, in your words" }).fill("It holds a cup.");
-  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await history(page);
   await git.getByRole("button", { name: "Keep the history in Git" }).press("Enter");
   await expect(git.getByRole("alert")).toContainText("no commit was made");
   expect(await asked(page)).toEqual([]);
@@ -137,7 +146,7 @@ test("no commit is made while the brief could not be saved", async ({ page }) =>
   await close();
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
   await page.getByRole("textbox", { name: "What the product is, in your words" }).fill("It holds two cups.");
-  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await history(page);
   await git.getByLabel("What is this state?").fill("Two cups");
   await git.getByRole("button", { name: "Save this state" }).press("Enter");
   await expect(git.getByRole("alert")).toContainText("no commit was made");

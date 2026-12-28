@@ -1,10 +1,12 @@
-// The worker in the sealed frame: Python in WebAssembly, with build123d. The policy of the frame, and not this file,
+// The worker in the sealed frame: Python in WebAssembly, with build123d for parts or SKiDL for circuits. The policy of the frame, and not this file,
 // is what keeps a script from the network and the app. `tools/pack.mjs` makes one plain script of it.
 import { loadPyodide, type PyodideInterface } from "pyodide";
 // @ts-expect-error: it comes without types
 import createPyodideModule from "pyodide/pyodide.asm.mjs";
 import BOX from "../python/box.py?raw";
-import type { FromBox, ToBox } from "./wire.ts";
+import CIRCUIT from "../python/circuit.py?raw";
+import SHAPES from "../python/shapes.py?raw";
+import type { BoxFiles, FromBox, Kind, ToBox } from "./wire.ts";
 
 /** The most that Python and the CAD engine in it may hold, in bytes. */
 const MOST = 768 * 2 ** 20;
@@ -78,7 +80,7 @@ function atMost(bytes: number) {
   };
 }
 
-async function start({ wasm, library, site }: { wasm: ArrayBuffer; library: ArrayBuffer; site: ArrayBuffer }) {
+async function start({ wasm, library, site }: BoxFiles, kind: Kind) {
   let python: PyodideInterface | undefined;
   handOver({ "pyodide.asm.wasm": wasm, "python_stdlib.zip": library });
   // biome-ignore lint/suspicious/noExplicitAny: Pyodide does not describe its inside
@@ -95,7 +97,7 @@ async function start({ wasm, library, site }: { wasm: ArrayBuffer; library: Arra
     stderr: () => {},
   } as Parameters<typeof loadPyodide>[0]);
   python.unpackArchive(new Uint8Array(site), "zip");
-  python.runPython(BOX, { filename: "box.py" });
+  python.runPython(`${BOX}\n${kind === "circuits" ? CIRCUIT : SHAPES}\nclose()`, { filename: "box.py" });
   forgetLibraries(python, "/home/pyodide");
   return python.globals.get("run") as (asked: string) => string;
 }
@@ -116,14 +118,13 @@ let run: ((asked: string) => string) | undefined;
 scope.onmessage = async ({ data }) => {
   try {
     if ("files" in data) {
-      const { files } = data;
-      run = await start(files);
+      run = await start(data.files, data.kind);
       // A script reaches this place through Pyodide. It gets no way to send but its answer.
       for (let at: object | null = self; at; at = Object.getPrototypeOf(at)) delete (at as typeof scope).postMessage;
       post({ say: "ready" });
     } else if (run && "id" in data) {
-      const { id, code, sizes } = data;
-      post({ say: "done", id, answer: run(JSON.stringify({ code, sizes })) });
+      const { id, code, given } = data;
+      post({ say: "done", id, answer: run(JSON.stringify({ code, given })) });
     }
   } catch (error) {
     post({ say: "ended", why: String((error as Error)?.message ?? error).slice(0, 2000) });

@@ -6,15 +6,17 @@ import { Button, Label, Status } from "@openform/ui";
 import { Cable, Plus } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
+import EmptyState from "@/components/kokonutui/empty-state";
 import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { whyNot } from "../connections/words";
 import { useProject } from "../context";
 import { Conversation } from "../features/chat/Conversation";
-import { readReply } from "../guide/blocks";
+import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
+import { hearSaid } from "../said";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
@@ -48,7 +50,7 @@ const ITEM =
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, stopping, starting, open, waiting, answering, busy, problem } =
+  const { approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
     useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
@@ -67,12 +69,9 @@ function Sessions({ store }: { store: SessionStore }) {
   const [all, setAll] = useState<string>();
   const readOnly = opened.access.mode === "read_only";
   const session: AgentSession | undefined = store.current();
-  /** What was typed while there is no session to keep it in. */
-  const [unsent, setUnsent] = useState("");
-  // Read after a start, which takes a while, so that nothing typed meanwhile is lost.
-  const latest = useRef(unsent);
-  latest.current = unsent;
-  const draft = session ? (drafts[session.id] ?? "") : unsent;
+  // An idea typed to make the project waits in the box. A written brief does not.
+  const waitingIdea = sessions.length === 0 && idea.length <= 600 && !/^#/m.test(idea) ? idea : "";
+  const draft = session ? (drafts[session.id] ?? "") : (unsent ?? waitingIdea);
   const cannotStart = busy || readOnly || !chosen;
   const turn = session?.turns.at(-1);
   const earlier = session && all !== session.id ? Math.max(0, session.turns.length - SHOWN) : 0;
@@ -80,9 +79,12 @@ function Sessions({ store }: { store: SessionStore }) {
   /** The agent ended with a question to the user. */
   const askedBack = turn?.ended?.outcome === "completed" && asksBack(turn.items);
   const last = turn?.ended ? turn.items.at(-1) : undefined;
-  /** What the last answer holds for the user to press, if anything. */
+  /** What the last answer holds for the user to press, if anything. The last of several is what comes next. */
   const card = useMemo(
-    () => (last?.kind === "reply" ? readReply(last.text.replace(/\r\n/g, "\n")).block?.kind : undefined),
+    () =>
+      last?.kind === "reply"
+        ? readParts(last.text.replace(/\r\n/g, "\n")).findLast((part) => part.block)?.block?.kind
+        : undefined,
     [last],
   );
   const asked =
@@ -103,20 +105,17 @@ function Sessions({ store }: { store: SessionStore }) {
   if (session && !listed.some((c) => c.provider === session.provider))
     listed.push({ provider: session.provider, why: undefined });
   const halting = session !== undefined && stopping.has(session.id);
-  // What the user came to make waits in the box, to send or to change.
   const start = async (provider = fresh?.provider) => {
     if (!provider) return;
     await store.start(provider, idea);
-    if (latest.current.trim() && store.current()) {
-      store.type(latest.current);
-      setUnsent("");
-    }
   };
   const send = async () => {
     if (running || readOnly) return;
     // With no session yet, sending starts one for the request.
     if (!session) await start();
-    if (store.current()) void store.prompt();
+    const made = store.current();
+    // Only what was pressed for goes out: words added while the session started stay in the box.
+    if (made && (session || store.getState().drafts[made.id] === draft)) void store.prompt();
   };
   const answer = (answers: string) => {
     store.type(draft.trim() ? `${answers}\n\n${draft}` : answers);
@@ -127,6 +126,19 @@ function Sessions({ store }: { store: SessionStore }) {
   const asksToStart = approvals.some((a) => a.sessionId === session?.id && a.askedBy === "openform");
   const name = session ? providerName(session.provider) : "";
   const input = useRef<HTMLTextAreaElement>(null);
+  // Words said in the command menu wait in the box, after what is there.
+  const hear = useRef((_: string) => {});
+  hear.current = (words: string) => store.type(draft.trim() ? `${draft}\n\n${words}` : words);
+  useEffect(() => hearSaid((words) => hear.current(words)), []);
+  // With no AI to send to, the chat offers to connect one, and nothing to type into.
+  const noAi = !session && connections.list !== undefined && !chosen;
+  const hasBox = session !== undefined || (!noAi && connections.list !== undefined) || !!unsent;
+  // A project opens ready to type. What the user has moved to since is left alone.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (hasBox && !readOnly && (at === document.body || at?.tagName === "H1"))
+      input.current?.focus({ preventScroll: true });
+  }, [hasBox, readOnly]);
   // What @ can point at. The words go to the agent as they are written.
   const parts = useMemo(
     () => opened.project.parts.map((p) => ({ id: p.id, label: p.name, kind: "doc" as const, detail: "Part" })),
@@ -148,6 +160,9 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!turn) return "Ready. Write what you want, then press Send.";
     if (card === "questions") return "Answer the questions above. You can also write your own answer here.";
     if (card === "design") return "The plan is above. Add it if you like it, or say here what to change.";
+    if (card === "circuit")
+      return "The wiring is above. See what it would change, or say here what should be different.";
+    if (card === "build") return "The sketch is above. Build it, or say here what to change.";
     if (askedBack) return "The agent asked you something. Write your answer, then press Send.";
     if (turn.ended?.outcome === "completed")
       return "Your turn. Ask for a change, or say what to do next, then press Send.";
@@ -240,20 +255,19 @@ function Sessions({ store }: { store: SessionStore }) {
         onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
         empty={
           !session ? (
-            <div className="grid max-w-prose gap-2 text-muted-foreground">
-              <div className="text-foreground">
-                <Speaker>
-                  {idea
-                    ? "I like it. Start a session and send your idea, and I'll ask you a few questions."
-                    : "Hi. Tell me what you want to make, and I'll ask you a few questions."}
-                </Speaker>
+            noAi ? (
+              <EmptyState
+                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                label="AI"
+                title="No AI yet"
+                description="openform works with one on your computer."
+                actions={<Button onClick={connect}>Connect an AI</Button>}
+              />
+            ) : (
+              <div className="m-auto">
+                <Speaker>What do you want to make?</Speaker>
               </div>
-              <p>No session yet. Start one, or write below and press Send.</p>
-              <p>
-                openform does not include an AI. It works with one that is on your computer.
-                {connections.list && !chosen && " None is set up yet. Open AI connections to set one up."}
-              </p>
-            </div>
+            )
           ) : (
             <p className="text-muted-foreground">
               {isOpen
@@ -292,110 +306,95 @@ function Sessions({ store }: { store: SessionStore }) {
             </Button>
           </div>
         )}
-        <AIComposer
-          className="max-w-none py-0"
-          label="Request"
-          inputId="prompt"
-          inputRef={input}
-          placeholder={
-            !turn
-              ? "Say what you want to make"
-              : askedBack || card === "questions"
-                ? "Your answer"
-                : "Ask for a change, or say what is next"
-          }
-          value={draft}
-          onValueChange={(text) => (session ? store.type(text) : setUnsent(text))}
-          readOnly={readOnly}
-          sources={parts}
-          canAttach={false}
-          // The store empties the box when the request is on its way.
-          keepOnSubmit
-          disabled={
-            busy || running || readOnly || !draft.trim() || (session ? waiting.has(session.id) : chosen === undefined)
-          }
-          status={running ? "streaming" : "ready"}
-          stopping={halting}
-          onStop={() => session && void store.stop(session.id)}
-          onSubmit={() => void send()}
-          models={[
-            // With a session, Auto's line says who gets the text while that is its choice.
-            ...(connections.list
-              ? [
-                  {
-                    value: AUTO,
-                    name: autoName(best, best ? providerName(best.provider) : ""),
-                    disabled: !best,
-                  },
-                ]
-              : []),
-            ...listed.map(({ provider, why }) => {
-              const own = provider === session?.provider;
-              const model = own && session?.model ? `, ${visible(session.model)}` : "";
-              return {
-                value: provider,
-                name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
-                disabled: why !== undefined && !own,
-              };
-            }),
-          ]}
-          // With a session, this is who gets the text.
-          model={
-            auto && best && (!session || session.provider === best.provider)
-              ? AUTO
-              : session
-                ? session.provider
-                : (chosen?.provider ?? "")
-          }
-          onModelChange={(provider) => {
-            setPicked(provider);
-            keepProvider(provider);
-            if (session)
-              setOther(
-                provider === AUTO || provider === session.provider ? undefined : { session: session.id, provider },
-              );
-          }}
-          modelLabel="Agent program"
-          modelEmpty={connections.list ? "None is set up" : "Looking…"}
-          modelExtra={
-            <div className="mt-1 border-t pt-1">
-              {session && (
-                <Menu.Item className={ITEM} disabled={cannotStart} onClick={() => void start()}>
-                  <Plus aria-hidden className="size-4 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block text-xs">
-                      Start a new session{fresh && ` with ${providerName(fresh.provider)}`}
+        {hasBox && (
+          <AIComposer
+            className="max-w-none py-0"
+            label={`Request for ${opened.project.manifest.name}`}
+            inputId="prompt"
+            inputRef={input}
+            placeholder={
+              !turn
+                ? "Say what you want to make"
+                : askedBack || card === "questions"
+                  ? "Your answer"
+                  : "Ask for a change, or say what is next"
+            }
+            value={draft}
+            onValueChange={(text) => store.type(text)}
+            readOnly={readOnly}
+            sources={parts}
+            canAttach={false}
+            // The store empties the box when the request is on its way.
+            keepOnSubmit
+            disabled={
+              busy || running || readOnly || !draft.trim() || (session ? waiting.has(session.id) : chosen === undefined)
+            }
+            status={running ? "streaming" : "ready"}
+            stopping={halting}
+            onStop={() => session && void store.stop(session.id)}
+            onSubmit={() => void send()}
+            models={[
+              // With a session, Auto's line says who gets the text while that is its choice.
+              ...(connections.list
+                ? [
+                    {
+                      value: AUTO,
+                      name: autoName(best, best ? providerName(best.provider) : ""),
+                      disabled: !best,
+                    },
+                  ]
+                : []),
+              ...listed.map(({ provider, why }) => {
+                const own = provider === session?.provider;
+                const model = own && session?.model ? `, ${visible(session.model)}` : "";
+                return {
+                  value: provider,
+                  name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
+                  disabled: why !== undefined && !own,
+                };
+              }),
+            ]}
+            // With a session, this is who gets the text.
+            model={
+              auto && best && (!session || session.provider === best.provider)
+                ? AUTO
+                : session
+                  ? session.provider
+                  : (chosen?.provider ?? "")
+            }
+            onModelChange={(provider) => {
+              setPicked(provider);
+              keepProvider(provider);
+              if (session)
+                setOther(
+                  provider === AUTO || provider === session.provider ? undefined : { session: session.id, provider },
+                );
+            }}
+            modelLabel="Agent program"
+            modelEmpty={connections.list ? "None is set up" : "Looking…"}
+            modelExtra={
+              <div className="mt-1 border-t pt-1">
+                {session && (
+                  <Menu.Item className={ITEM} disabled={cannotStart} onClick={() => void start()}>
+                    <Plus aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-xs">
+                        Start a new session{fresh && ` with ${providerName(fresh.provider)}`}
+                      </span>
+                      {/* The core's words for what an agent can do, so that they follow the core. */}
+                      <span className="block text-[11px] text-muted-foreground">{fresh?.facts.at_start}</span>
                     </span>
-                    {/* The core's words for what an agent can do, so that they follow the core. */}
-                    <span className="block text-[11px] text-muted-foreground">{fresh?.facts.at_start}</span>
-                  </span>
+                  </Menu.Item>
+                )}
+                <Menu.Item className={ITEM} onClick={connect}>
+                  <Cable aria-hidden className="size-4 shrink-0" />
+                  <span className="text-xs">AI connections</span>
                 </Menu.Item>
-              )}
-              <Menu.Item className={ITEM} onClick={connect}>
-                <Cable aria-hidden className="size-4 shrink-0" />
-                <span className="text-xs">AI connections</span>
-              </Menu.Item>
-            </div>
-          }
-          tools={
-            !session && (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={cannotStart}
-                aria-describedby="start-note"
-                onClick={() => void start()}
-              >
-                Start a session
-              </Button>
-            )
-          }
-        />
-        {!session && (
-          <p id="start-note" className="px-1 text-xs text-muted-foreground">
-            {chosen?.facts.at_start}
-          </p>
+              </div>
+            }
+          />
         )}
+        {!session && hasBox && chosen && <p className="px-1 text-xs text-muted-foreground">{chosen.facts.at_start}</p>}
       </div>
     </section>
   );

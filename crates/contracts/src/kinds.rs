@@ -20,6 +20,7 @@ use crate::id::{
 };
 use crate::record::{RecordChange, RecordRef};
 use crate::run::{AttemptState, Cost, MergeConflict, Resolution, Tokens};
+use crate::show::Show;
 
 /// An envelope field that a kind can require.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -97,6 +98,8 @@ kinds! {
     "connection.opened" ConnectionOpened(ConnectionOpened) needs APP app_only;
     "connection.closed" ConnectionClosed(ConnectionClosed) needs APP app_only;
     "account.changed" AccountChanged(AccountChanged) needs APP app_only;
+    /// How much of a plan is used, only as its program reported it.
+    "usage.reported" UsageReported(UsageReported) needs APP app_only;
     /// What `read_connections` gives for it is no longer the same.
     "connection.changed" ConnectionChanged(ConnectionChanged) needs APP app_only;
 
@@ -189,6 +192,31 @@ pub enum CloseReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct UsageReported {
+    pub provider: String,
+    /// The plan's name, as the program gives it, such as "plus".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    /// Only the windows in this report. One that is not named has not changed.
+    pub windows: Vec<PlanWindow>,
+}
+
+/// A stretch of time in which a plan allows so much.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct PlanWindow {
+    /// "5 hours", "week" or "month".
+    pub name: String,
+    /// From 0 to 100. Absent: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_percent: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "string")]
+    pub resets: Option<jiff::Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct AccountChanged {
     pub provider: String,
     pub status: AccountStatus,
@@ -217,6 +245,11 @@ pub struct ConnectionChanged {
 pub struct SessionReady {
     pub provider: String,
     pub resumed: bool,
+    /// The program began anew, and openform gives it what was said before with the
+    /// next request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub given_earlier: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
 }
@@ -322,6 +355,9 @@ pub struct ToolEnded {
     pub files: Option<Vec<FileChange>>,
     #[serde(default)]
     pub interrupted: bool,
+    /// What openform's tool `show` was asked to bring on screen, when it went well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<Show>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

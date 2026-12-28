@@ -21,11 +21,14 @@ export function withLimits(
   sessions: readonly Pick<AgentSession, "provider" | "limitedAt" | "answeredAt">[],
   now: number,
 ): ConnectionSetup[] {
-  return list.map((c) => {
+  return list.map((reported) => {
+    const c = reported.usage
+      ? { ...reported, usage: { ...reported.usage, windows: windows(reported, now) } }
+      : reported;
     const own = sessions.filter((s) => s.provider === c.provider);
     const limited = Math.max(0, ...own.map((s) => s.limitedAt));
     const answered = Math.max(0, ...own.map((s) => s.answeredAt));
-    const holds = limited > answered && now - limited < LIMIT_MS;
+    const holds = (limited > answered && now - limited < LIMIT_MS) || used(c) >= 100;
     return holds && (c.state === "ready" || c.state === "not_checked") ? { ...c, state: "limited" } : c;
   });
 }
@@ -41,6 +44,16 @@ const rank = (c: ConnectionSetup) => {
   return c.state === "limited" ? 5 : 4;
 };
 
+/** The windows of its plan that still say something: after a reset, an old number is wrong. */
+const windows = (c: ConnectionSetup, now: number) =>
+  (c.usage?.windows ?? []).filter((w) => !w.resets || Date.parse(w.resets) > now);
+
+/** How full its fullest window is. Half, where the program does not say: nothing is guessed either way. */
+const used = (c: ConnectionSetup) => {
+  const known = (c.usage?.windows ?? []).flatMap((w) => w.used_percent ?? []);
+  return known.length ? Math.max(...known) : 50;
+};
+
 /**
  * With a plan connected, only plans are used: a limit on a plan never moves work
  * to a paid key by itself, and what a program whose models each have their own
@@ -50,7 +63,8 @@ const rank = (c: ConnectionSetup) => {
 export function autoPick(list: readonly ConnectionSetup[]): ConnectionSetup | undefined {
   const startable = list.filter((c) => !whyNot(c));
   const plans = startable.filter(connectedPlan);
-  return (plans.length ? plans : startable).toSorted((a, b) => rank(a) - rank(b))[0];
+  // Among equals, the one whose plan has the most left.
+  return (plans.length ? plans : startable).toSorted((a, b) => rank(a) - rank(b) || used(a) - used(b))[0];
 }
 
 /** What Auto chose, in a few words: the program, and who pays where that is known. */

@@ -30,6 +30,7 @@ use crate::older;
 use crate::rules;
 use crate::upgrade;
 
+mod brand;
 mod buying;
 mod outside;
 mod results;
@@ -1049,6 +1050,7 @@ fn records(project: &Project) -> Result<Records, ProjectError> {
         ProjectRecord::Up(project.manifest.up),
     ]
     .into_iter()
+    .chain(project.dossier.clone().map(ProjectRecord::Dossier))
     .chain(project.parts.iter().cloned().map(ProjectRecord::Part))
     .chain(
         project
@@ -1112,6 +1114,7 @@ fn put(project: &mut Project, record: ProjectRecord) {
     match record {
         ProjectRecord::Name(name) => project.manifest.name = name.trim().into(),
         ProjectRecord::Brief(brief) => project.brief = brief,
+        ProjectRecord::Dossier(x) => project.dossier = Some(x),
         ProjectRecord::Up(up) => project.manifest.up = up,
         ProjectRecord::Part(x) => into(&mut project.parts, x, |a, b| a.id == b.id),
         ProjectRecord::Material(x) => into(&mut project.materials, x, |a, b| a.id == b.id),
@@ -1134,6 +1137,7 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
                     .into(),
             ));
         }
+        RecordRef::Dossier => project.dossier = None,
         RecordRef::Part(id) => project.parts.retain(|x| x.id != *id),
         RecordRef::Material(id) => project.materials.retain(|x| x.id != *id),
         RecordRef::Requirement(id) => project.requirements.retain(|x| x.id != *id),

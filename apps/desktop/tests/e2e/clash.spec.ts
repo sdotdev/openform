@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent, set } from "./fake-core";
-import { tab } from "./panel";
+import { openPieces, runSettings, tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
@@ -27,6 +27,7 @@ async function clash(page: Page, core: Core = {}, rough: string[] = []) {
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   await tab(page, "Model");
+  await runSettings(page);
   await page.getByLabel("Step length").selectOption("1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText(/Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\./);
@@ -117,6 +118,11 @@ test("a change that is looked at is lit alone, and what was picked comes back af
   // A piece and the problem were picked: both are lit.
   await pieces.getByRole("button", { name: "Base", exact: true }).click();
   await lit("base");
+  // The problems are read with the piece still picked.
+  await run(page)
+    .getByRole("button", { name: /problems?$/ })
+    .click();
+  await openPieces(page);
   const problem = run(page).getByRole("button", { name: /^Show in 3D: Arm and Lid/ });
   await problem.click();
   await lit("arm lid base");
@@ -129,11 +135,17 @@ test("a change that is looked at is lit alone, and what was picked comes back af
   // Another piece can be picked meanwhile, and is lit once the change is no longer looked at.
   await pieces.getByRole("button", { name: "Lid", exact: true }).click();
   await lit("lid");
+  // The picked piece's panel stands there now, so the problems are asked for again.
+  await run(page)
+    .getByRole("button", { name: /problems?$/ })
+    .click();
+  await openPieces(page);
   await show.click();
   await lit("arm lid");
   await problem.click();
   await lit("lid");
-  await page.getByRole("button", { name: "Pick nothing" }).click();
+  // Lid is still picked. It is put down in the list.
+  await pieces.getByRole("button", { name: "Lid", exact: true }).click();
   await lit("");
 });
 

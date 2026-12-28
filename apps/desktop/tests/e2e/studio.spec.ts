@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { openPieces, tab } from "./panel";
 
 test.setTimeout(90_000);
 
@@ -69,7 +69,7 @@ test("a piece is picked in the list and in the picture, and turning the view pic
   expect(await lit(page)).toBe(id);
   const { x, y, width, height } = (await canvas(page).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
   // Past every piece.
-  await page.mouse.click(x + 4, y + height - 4);
+  await page.mouse.click(x + 24, y + height - 24);
   await expect(picked).toHaveCount(0);
   await page.mouse.move(x + width / 2, y + height / 2);
   await page.mouse.down();
@@ -319,6 +319,8 @@ const pairs = (page: Page) => fit(page).getByRole("list", { name: "Pairs of piec
 
 /** Changes the height of the picked plate, which also makes the app read the project again. */
 async function height(page: Page, plate: string, mm: number) {
+  // The fit check and the export close the list.
+  await openPieces(page);
   await pieces(page).getByRole("button", { name: plate, exact: true }).click();
   const picked = page.getByRole("region", { name: `Picked: ${plate}` });
   await picked.getByLabel("Height").fill(String(mm));
@@ -371,6 +373,7 @@ test("the fit is checked on the exact shapes, and says what it did not check", a
   await pair.press("Enter");
   await expect.poll(() => lit(page)).toBe("");
   await pair.press("Enter");
+  await openPieces(page);
   await pieces(page).getByRole("button", { name: "Plate", exact: true }).click();
   await expect(fit(page)).toHaveCount(0);
   await expect.poll(async () => (await lit(page))?.split(" ").length).toBe(1);
@@ -647,6 +650,7 @@ test("the printable parts are looked at alone, without the bought ones", async (
   await expect(printable).toHaveAttribute("aria-pressed", "true");
   // The card on Home keeps the whole product. A picture is taken at most every 2 s, so wait and draw again.
   await page.waitForTimeout(2100);
+  await page.getByRole("button", { name: "Turn and zoom" }).click();
   await page.getByRole("button", { name: "Turn left" }).click();
   expect(await picture()).toBe(whole);
   await expect(pieces(page).getByRole("button", { name: "Base", exact: true })).toBeVisible();
@@ -662,5 +666,27 @@ test("the printable parts are looked at alone, without the bought ones", async (
   await full.click();
   await expect(canvas(page)).toHaveAttribute("aria-label", /of 8 pieces/);
   expect((await sent(page, "write")).length).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test("the printable parts and the sketch open in the programs that are there", async ({ page }) => {
+  const problems = await open(page, { example: true, extra: deskArm(), programs: ["bambu", "arduino"] });
+  await tab(page, "Model");
+  const other = page.getByRole("group", { name: "Open in another program" });
+  const said = page.locator("#panel-view3d p[role=status]").filter({ hasText: "Sent" });
+  await expect(other.getByRole("button", { name: "Open in Fusion" })).toHaveCount(0);
+
+  await other.getByRole("button", { name: "Open in Bambu Studio" }).click();
+  await expect(said).toHaveText("Sent to the program.", { timeout: 30_000 });
+  await accessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/open-in.png` });
+  const [made] = await written(page);
+  expect(made?.files.map((f) => f.path)).toEqual([expect.stringMatching(/^exports\/printable\/.+\.3mf$/)]);
+  await other.getByRole("button", { name: "Open in Arduino IDE" }).click();
+  await expect.poll(async () => (await sent(page, "open_in")).length).toBe(2);
+  expect((await sent(page, "open_in")).map((c) => (c.args as { program: string }).program)).toEqual([
+    "bambu",
+    "arduino",
+  ]);
   expect(problems).toEqual([]);
 });

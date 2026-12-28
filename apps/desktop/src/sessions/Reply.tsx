@@ -5,6 +5,7 @@
 // is loaded and no link that can be pressed: an address is shown as it is.
 // Whatever is not known here is shown as it was written, so nothing is hidden.
 
+import type { Draw } from "@openform/ui";
 import { Lexer, type Token, type Tokens } from "marked";
 import { Fragment, memo, type ReactNode } from "react";
 import { visible } from "./visible";
@@ -175,3 +176,6 @@ export const Reply = memo(function Reply({ text }: { text: string }) {
     <p className="wrap-anywhere whitespace-pre-wrap">{shown}</p>
   );
 });
+
+/** For the parts from `@openform/ui` that show what a tool or an agent wrote. */
+export const DRAW: Draw = { words: (text) => <Reply text={text} />, plain: visible };

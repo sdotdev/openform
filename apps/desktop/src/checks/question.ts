@@ -5,7 +5,8 @@ import { type Code, LANGUAGES } from "../cad/build";
 export type PartCode = Code;
 
 export type Question =
-  | { check: "wiring" }
+  /** With `code`, a script in SKiDL is read into what it would change, and the wiring is checked with that in it. */
+  | { check: "wiring"; code?: string }
   | ({ check: "shape" } & PartCode)
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
@@ -23,9 +24,14 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "obj
 /** The longest code, in letters. What brings the question here may allow less. */
 const MOST_CODE = 200_000;
 
-function partCode({ code, language = "part code", sizes }: Record<string, unknown>): PartCode {
-  if (typeof code !== "string" || !code.trim()) throw new BadQuestion('Give the code of the part as text, in "code".');
-  if (code.length > MOST_CODE) throw new BadQuestion(`The code of a part can have ${MOST_CODE} letters at most.`);
+function codeText(code: unknown): string {
+  if (typeof code !== "string" || !code.trim()) throw new BadQuestion('Give the code as text, in "code".');
+  if (code.length > MOST_CODE) throw new BadQuestion(`The code can have ${MOST_CODE} letters at most.`);
+  return code;
+}
+
+function partCode({ code: given, language = "part code", sizes }: Record<string, unknown>): PartCode {
+  const code = codeText(given);
   const known = LANGUAGES.find((one) => one === language);
   if (!known) throw new BadQuestion(`"language" has to be one of: ${LANGUAGES.join(", ")}.`);
   if (sizes === undefined) return { code, language: known };
@@ -37,8 +43,12 @@ function partCode({ code, language = "part code", sizes }: Record<string, unknow
 export function readQuestion(asked: unknown): Question {
   if (!isObject(asked)) throw new BadQuestion("The question has to be an object.");
   switch (asked.check) {
-    case "wiring":
-      return { check: "wiring" };
+    case "wiring": {
+      const { code, language = "SKiDL" } = asked;
+      if (code === undefined) return { check: "wiring" };
+      if (language !== "SKiDL") throw new BadQuestion('"language" has to be "SKiDL" for the wiring.');
+      return { check: "wiring", code: codeText(code) };
+    }
     case "shape":
       return { check: "shape", ...partCode(asked) };
     case "fit": {

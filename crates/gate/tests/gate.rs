@@ -363,3 +363,18 @@ fn many_can_ask_at_once() {
         }
     });
 }
+
+#[test]
+fn a_file_that_changes_after_the_yes_is_not_handed_over() {
+    let desk = Desk::new();
+    let context = Context::default();
+    let program = desk.program();
+    let file = desk.path("part.3mf");
+    std::fs::write(&file, "as asked").unwrap();
+    let wanted = Wanted::open_in("Open in a program", &program, &file);
+    let mut permit = desk.ask(&context, wanted, Decision::AllowOnce).unwrap();
+    std::fs::write(&file, "another").unwrap();
+    let why = permit.hand_over(&program).unwrap_err();
+    assert!(matches!(why, NotAllowed::NotCovered(_)), "{why:?}");
+    assert!(!desk.ran());
+}

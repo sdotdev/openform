@@ -3,7 +3,7 @@
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, openProject, tab } from "../page.mjs";
+import { button, key, openProject, results, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -75,7 +75,8 @@ describe("a project with parts", () => {
   it("finds in a run that the arm hits the lid", async function () {
     this.timeout(120_000);
     await tab("Model");
-    await button("Start").click();
+    await key("Start").click();
+    await results();
     await expect(run()).toHaveText(expect.stringMatching(/Arm hits Lid/), { wait: 60_000 });
     await over();
   });
@@ -83,12 +84,15 @@ describe("a project with parts", () => {
   it("finds that a higher lid is free", async function () {
     this.timeout(180_000);
     await tab("Parts");
+    // A part with a shape shows its sizes once it is opened.
+    await $('//*[@id="panel-parts"]//summary[starts-with(normalize-space(.), "Lid ×")]').click();
     await $('//label[text()="Height above the base"]/following::input[1]').setValue("108");
     await expect($("#panel-parts")).toHaveText(expect.stringContaining("60 × 108 × 80 mm"), { wait: 60_000 });
     await tab("Model");
-    await button("Start").click();
+    await key("Start").click();
     await expect(time()).not.toHaveText(expect.stringContaining("3.00 of 3 s"));
     await over();
+    await results();
     await expect(run()).not.toHaveText(expect.stringMatching(/Arm hits Lid/));
   });
 });

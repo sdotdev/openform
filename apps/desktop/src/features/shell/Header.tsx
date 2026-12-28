@@ -1,66 +1,70 @@
-// The bar at the top: home, the open project, and what can be done from anywhere.
+// openform's own title bar: the menus, home, the open project, and what can be done
+// from anywhere. Where the window has no system bar, it moves and maximizes it.
 import { Button } from "@openform/ui";
-import { BoxIcon, HouseIcon, MoonIcon, PlusIcon, SearchIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { BoxIcon, HouseIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { AppMenu, type MenuActions } from "./AppMenu";
+import type { Views } from "./views";
+import { WindowControls } from "./WindowControls";
+import { frame } from "./window-link";
 
 const MAC = navigator.platform.startsWith("Mac");
 
 export function Header({
   opened,
-  dark,
+  views,
   slot,
   onHome,
-  onCommands,
-  onTheme,
-  onSettings,
-}: {
+  ...menu
+}: MenuActions & {
   opened: boolean;
-  dark: boolean;
-  /** The open project puts its tab here. */
-  slot: (element: HTMLDivElement | null) => void;
+  views: Views | undefined;
+  /** Each open project puts its tab here, in the order in which they were opened. */
+  slot: (element: HTMLUListElement | null) => void;
   onHome: () => void;
-  onCommands: () => void;
-  onTheme: () => void;
-  onSettings: () => void;
 }) {
   return (
-    <header className="flex min-h-11 shrink-0 items-center gap-1.5 border-b px-3 py-1">
-      <span className="flex items-center gap-2 pr-2 font-semibold text-[15px] tracking-tight">
-        <BoxIcon aria-hidden className="size-4 text-primary-ink" />
-        openform
-      </span>
-      <Button
-        variant={opened ? "ghost" : "secondary"}
-        size="icon-sm"
-        aria-label="Home"
-        aria-current={opened ? undefined : "page"}
-        onClick={onHome}
-      >
-        <HouseIcon aria-hidden />
-      </Button>
-      <div ref={slot} className="flex min-w-0 items-center gap-1.5" />
-      <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={onHome}>
-        <PlusIcon aria-hidden />
-      </Button>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <Button variant="outline" size="sm" onClick={onCommands} aria-keyshortcuts="Control+K Meta+K">
-          <SearchIcon aria-hidden />
-          <span className="sr-only sm:not-sr-only">Search or do anything</span>
-          <kbd className="rounded-sm bg-muted px-1 font-mono text-muted-foreground text-xs">
-            {MAC ? "⌘ K" : "Ctrl K"}
-          </kbd>
-        </Button>
+    // "deep": the empty space in it moves the window, and its buttons do not. It lies
+    // over a dialog's backdrop, so that the window can be moved and closed meanwhile.
+    <header
+      data-tauri-drag-region="deep"
+      className="relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
+    >
+      <div className={`flex min-w-0 flex-1 items-center gap-1 px-2 ${frame.lights ? "pl-20" : ""}`}>
+        <BoxIcon aria-hidden className="mx-1 size-4 shrink-0 text-primary-ink" />
+        <AppMenu opened={opened} views={views} {...menu} />
         <Button
-          variant="ghost"
+          variant={opened ? "ghost" : "secondary"}
           size="icon-sm"
-          aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-          onClick={onTheme}
+          aria-label="Home"
+          aria-current={opened ? undefined : "page"}
+          onClick={onHome}
         >
-          {dark ? <SunIcon aria-hidden /> : <MoonIcon aria-hidden />}
+          <HouseIcon aria-hidden />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={onSettings}>
-          <SettingsIcon aria-hidden />
+        <div className="flex min-w-0">
+          <ul
+            ref={slot}
+            aria-label="Open projects"
+            className="-m-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] empty:hidden"
+          />
+        </div>
+        <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={menu.onNew}>
+          <PlusIcon aria-hidden />
         </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button variant="outline" size="sm" onClick={menu.onCommands} aria-keyshortcuts="Control+K Meta+K">
+            <SearchIcon aria-hidden />
+            <span className="max-lg:sr-only">Search or do anything</span>
+            <kbd className="rounded-sm bg-muted px-1 font-mono text-muted-foreground text-xs max-md:hidden">
+              {MAC ? "⌘ K" : "Ctrl K"}
+            </kbd>
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={menu.onSettings}>
+            <SettingsIcon aria-hidden />
+          </Button>
+        </div>
       </div>
+      <WindowControls />
     </header>
   );
 }
