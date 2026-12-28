@@ -196,7 +196,7 @@ function useReading(name: string) {
     forget();
     setUndo(undefined);
     try {
-      setFound({ proposal: await read(code, project, today(), newId, stop.signal), project });
+      setFound({ proposal: await read(code, project, today(), newId, stop.signal, undefined, session), project });
     } catch (error) {
       const known = error instanceof ScriptProblem;
       if (!known) console.error(error);

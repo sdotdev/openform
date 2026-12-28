@@ -166,6 +166,12 @@ try {
         assert.ok(still < 1000, `${text}: the page stood still for ${still} ms.`);
       }
       assert.deepEqual(await tab.evaluate(() => window.waiting()), ["The script was stopped.", false, 0]);
+      // Each project gets a box that no script of another has touched, and closing one leaves the other's scripts.
+      assert.deepEqual(await tab.evaluate(() => window.owners()), {
+        runs: ["1", "2", "1", "1"],
+        left: ["1", "The script was stopped.", "2"],
+        running: false,
+      });
       const between = await tab.evaluate(() => window.betweenTwo());
       assert.ok(between >= 900 && between < 5000, `The next box came ${between} ms after the last one was taken away.`);
       await wait(1);

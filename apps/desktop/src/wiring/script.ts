@@ -11,7 +11,7 @@ export function newCircuits(): Circuits {
   return new CircuitBox(async () => (await import("@openform/script/app")).load("circuits"));
 }
 
-/** One for the whole app, which ends with the project like the one for shapes. */
+/** One for the whole app, which gives each project a Python of its own like the one for shapes. */
 export const circuits: Circuits = newCircuits();
 
 /** What a script would change. Nothing of it is in the project yet. */
@@ -310,9 +310,10 @@ export async function read(
   newId: () => string,
   stop?: AbortSignal,
   box: Circuits = circuits,
+  owner?: object,
 ): Promise<Proposal> {
   const pieces = piecesOf(project);
-  return proposed(await box.run({ code, pieces }, RUN_S, stop), pieces, project, date, newId);
+  return proposed(await box.run({ code, pieces }, RUN_S, stop, undefined, owner), pieces, project, date, newId);
 }
 
 const KEYWORDS = new Set(
