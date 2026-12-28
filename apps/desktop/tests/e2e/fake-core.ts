@@ -13,6 +13,7 @@ import type {
   Project,
   ReadOnlyReason,
   SourceRef,
+  Wire,
 } from "../../../../crates/contracts/ts/generated";
 import { replies } from "../../../../crates/contracts/ts/samples";
 import { sampleEvents } from "../../../../packages/crew/demo/sample-events";
@@ -45,6 +46,8 @@ export interface Core {
   extra?: Extra;
   /** Changes the project before it is opened. */
   change?: (project: Project) => Project;
+  /** The wires of the example, in place of its own: the ids of piece and pin at both ends. */
+  wires?: Wire[];
   /** What the core answers about buying. */
   buying?: Buying;
   /** Why the shell would not open a link. */
@@ -100,6 +103,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
     };
   }
   if (core.change) opened.project = core.change(opened.project);
+  if (core.wires) opened.project = { ...opened.project, wires: core.wires };
   if (core.empty) {
     opened.project = {
       ...opened.project,

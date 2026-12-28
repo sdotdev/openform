@@ -1,5 +1,6 @@
 @import "@openform/ui/styles.css";
 @import "dockview-react/dist/styles/dockview.css";
+@import "./wiring/colours.css";
 
 /* So that Tailwind finds the classes used by the app. */
 @source "./";

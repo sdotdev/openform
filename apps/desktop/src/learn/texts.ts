@@ -141,6 +141,10 @@ export const PROBLEM: Record<ProblemKind, Text> = {
     text: "When one output pulls up and another pulls down on the same wire, they work against each other, which can damage them.",
     checked: "i2c",
   },
+  used_twice: {
+    text: "Everything on one wire has the same voltage, so two parts on one pin of a board always get the same signal.",
+    checked: "voltage",
+  },
   short: {
     text: "A short circuit: the current finds a way with almost nothing to limit it. Things can get hot, burn or break.",
     checked: "circuit",

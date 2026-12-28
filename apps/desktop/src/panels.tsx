@@ -136,6 +136,19 @@ function PartsPanel() {
   );
 }
 
+// The check brings the rules of the simulator, so it loads when first shown.
+const Wiring = lazy(async () => ({ default: (await import("./wiring/WiringPanel")).Wiring }));
+
+function WiringPanel() {
+  return (
+    <Panel id="wiring" title="Wiring">
+      <Suspense fallback={<Empty>Loading the wiring…</Empty>}>
+        <Wiring />
+      </Suspense>
+    </Panel>
+  );
+}
+
 function BuyPanel() {
   return (
     <Panel id="buy" title="Buy">
@@ -369,6 +382,7 @@ const when = (View: () => ReactNode) => (props: IDockviewPanelProps) => (
 export const PANELS = [
   { id: "brief", title: "Brief", view: when(BriefPanel) },
   { id: "parts", title: "Parts", view: when(PartsPanel) },
+  { id: "wiring", title: "Wiring", view: when(WiringPanel) },
   { id: "materials", title: "Materials", view: when(MaterialsPanel) },
   { id: "buy", title: "Buy", view: when(BuyPanel) },
   { id: "agents", title: "Team", view: when(TeamPanel) },

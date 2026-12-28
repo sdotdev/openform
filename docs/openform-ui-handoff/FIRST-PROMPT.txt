@@ -1,0 +1,3 @@
+Read UI-RULES.md and BUILD-PLAN.md in docs/openform-ui-handoff, and look at every screenshot in reference/screenshots.
+Add one line to CLAUDE.md telling future sessions to follow UI-RULES.md for any UI work.
+Then do phase 0 only. Do not change any app code. Where something is unclear or missing, ask me instead of deciding.
