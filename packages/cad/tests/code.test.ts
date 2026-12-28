@@ -71,6 +71,17 @@ test("bodies with colours of their own give the same file every time", async () 
   }
 });
 
+test("a body may be called like a record of the file", async () => {
+  const name = "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION(";
+  const { opened } = await build(`function main(cad) {
+    return ["#ff0000", "#00ff00"].map((colour, i) => ({ shape: cad.makeBaseBox(1, 2, 3).translateX(5 * i), name: "${name}", colour }));
+  }`);
+  expect(opened.bodies.map((b) => [b.part, ...b.colours])).toEqual([
+    [name, "#ff0000"],
+    [name, "#00ff00"],
+  ]);
+});
+
 test("a part made by code is built, changed by one size and built again", async () => {
   const first = await build(PLATE);
   expect(first.sizes).toEqual([

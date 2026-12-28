@@ -5,9 +5,10 @@ const COLOURED = "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION(";
  * order of where it happens to hold them. Here they are put in the order of what they colour, and numbered again.
  */
 export function steady(file: string): string {
-  const from = file.lastIndexOf("\n#", file.indexOf(COLOURED)) + 1;
+  // Where a record of this kind starts. A body may be called the same, but a name stands inside a record.
+  const from = file.search(new RegExp(`^#\\d+ = ${COLOURED.replace("(", "\\(")}`, "m"));
   const to = file.indexOf("ENDSEC;", from);
-  if (!file.includes(COLOURED) || to < 0) return file;
+  if (from < 0 || to < 0) return file;
   const entities = new Map(
     file
       .slice(from, to)
