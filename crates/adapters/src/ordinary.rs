@@ -225,7 +225,10 @@ impl<'a> Project<'a> {
         if path.components().any(|part| part == Component::ParentDir) {
             return None;
         }
-        let whole = from.join(path);
+        // Part by part: a folder that Windows has resolved, `\\?\C:\…`, takes
+        // a `/` for a letter of a name, and would then find nothing there.
+        let mut whole = from.to_path_buf();
+        whole.extend(path.components());
         // The nearest part that is there, with every link in it followed.
         let mut there = whole.as_path();
         let mut rest = vec![];
