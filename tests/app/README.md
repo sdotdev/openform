@@ -32,8 +32,13 @@ the chat beside a project is, and the browser tests read its words. After a chan
 The "App tests" workflow does that for all three: start it by hand on your branch with
 "pictures" ticked, and download the results into `screens/`.
 
-That workflow also runs the tests on every push to main and once a night, not on pull
-requests.
+On GitHub (`OPENFORM_SCREENS=report`) a changed screen does not fail the run: it stands in
+the run's summary, and the new picture is among its downloads. From 03:30 to 13:40 on
+28 December 2026 one picture out of date kept main red, and hid whether anything else
+was wrong. On your own computer it still fails.
+
+A pull request runs all of these tests on Linux (the job `journey` in `check.yml`). A
+push to main runs them on Windows and the Mac too, and so does every night.
 
 On Linux without a screen it needs `xvfb`, as well as
 [Tauri's packages](https://tauri.app/start/prerequisites/).

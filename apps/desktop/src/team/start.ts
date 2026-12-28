@@ -52,29 +52,53 @@ export function millionths(typed: string): number | undefined {
   return whole === undefined ? undefined : Number(whole) * 1_000_000 + Number(part.padEnd(6, "0"));
 }
 
+/** What stands under "More choices", said while it is folded too: the yes covers it. */
+export function limitsText({ minutes, prompts, atOnce }: Plan, planning: boolean): string {
+  const most = (typed: string, what: string) => typed.trim() && `at most ${typed.trim()} ${what}`;
+  const none = [!minutes.trim() && "minutes", !prompts.trim() && "prompts"].filter(Boolean);
+  const text = [
+    !planning && `up to ${atOnce.trim() || "?"} agents at once`,
+    most(minutes, "minutes"),
+    most(prompts, "prompts"),
+    none.length > 0 && `no limit on ${none.join(" or ")}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
 const wholeNumber = (typed: string) => (/^\d{1,6}$/.test(typed.trim()) ? Number(typed) : undefined);
 
-export function toRun(plan: Plan, setups: readonly ConnectionSetup[]): { run: NewRun } | { problems: string[] } {
+export function toRun(
+  plan: Plan,
+  setups: readonly ConnectionSetup[],
+): { run: NewRun } | { problems: string[]; folded: boolean } {
   const problems: string[] = [];
   const say = (problem: string) => void (problems.includes(problem) || problems.push(problem));
+  /** Whether something is wrong with a field under "More choices", which can be folded. */
+  let folded = false;
+  const sayFolded = (problem: string) => {
+    folded = true;
+    say(problem);
+  };
   const money = (typed: string, what: string): Money | undefined => {
     const amount = millionths(typed);
     if (!amount) say(`${what} must be an amount above zero, such as 5 or 0.25.`);
-    if (!/^[A-Z]{3}$/.test(plan.currency.trim())) say("The currency must be three capital letters, such as USD.");
+    if (!/^[A-Z]{3}$/.test(plan.currency.trim())) sayFolded("The currency must be three capital letters, such as USD.");
     return amount ? { millionths: amount, currency: plan.currency.trim() } : undefined;
   };
   const limit = (typed: string, what: string) => {
     if (!typed.trim()) return undefined;
     const number = wholeNumber(typed);
-    if (!number) say(`${what} must be a whole number above zero. Leave it empty for no limit.`);
+    if (!number) sayFolded(`${what} must be a whole number above zero. Leave it empty for no limit.`);
     return number;
   };
 
-  if (!plan.name.trim()) say("Give the run a name.");
+  if (!plan.name.trim()) sayFolded("Give the run a name.");
   const minutes = limit(plan.minutes, "The limit on minutes");
   const prompts = limit(plan.prompts, "The limit on prompts");
   const at_once = wholeNumber(plan.atOnce);
-  if (!at_once || at_once > 20) say("From 1 to 20 agents can work at once.");
+  if (!at_once || at_once > 20) sayFolded("From 1 to 20 agents can work at once.");
 
   const keys = plan.workers.some((w) => {
     const setup = setups.find((s) => s.provider === w.provider);
@@ -89,7 +113,7 @@ export function toRun(plan: Plan, setups: readonly ConnectionSetup[]): { run: Ne
   for (const worker of plan.workers) {
     const setup = setups.find((s) => s.provider === worker.provider);
     if (!setup) {
-      say("Choose an agent in every row.");
+      say(plan.workers.length > 1 ? "Choose an agent in every row." : "Choose an agent.");
       continue;
     }
     const paid = paidOf(setup);
@@ -116,7 +140,7 @@ export function toRun(plan: Plan, setups: readonly ConnectionSetup[]): { run: Ne
     if (same) same.models.push(model);
     else models.push({ ...(discipline && { discipline }), models: [model] });
   }
-  if (problems.length) return { problems };
+  if (problems.length) return { problems, folded };
   return {
     run: {
       name: plan.name.trim(),

@@ -64,6 +64,9 @@ pub enum CrewError {
         before: String,
         now: String,
     },
+    /// A planning agent wrote something that openform cannot make tasks of.
+    #[error("{0}")]
+    Proposal(String),
     #[error("An agent may not {0}.")]
     NotForAgents(&'static str),
 }
@@ -84,9 +87,11 @@ impl CrewError {
             Self::NewerNotes => ErrorCode::ReadOnly,
             Self::Damaged(_) | Self::Link(_) => ErrorCode::Damaged,
             Self::Unknown(_) => ErrorCode::NotFound,
-            Self::NotNow(_) | Self::OutOfDate | Self::Conditions { .. } | Self::ModelWaits(_) => {
-                ErrorCode::Invalid
-            }
+            Self::NotNow(_)
+            | Self::OutOfDate
+            | Self::Conditions { .. }
+            | Self::ModelWaits(_)
+            | Self::Proposal(_) => ErrorCode::Invalid,
             Self::LeaseOver
             | Self::Dropped
             | Self::OverBudget(_)
@@ -139,6 +144,7 @@ impl CrewError {
                 "Stop this run, and start it again with the agents that you want."
             }
             Self::ModelWaits(_) => "Wait for that, or approve another model for this kind of work.",
+            Self::Proposal(_) => "Put the file right, then end your turn again.",
             Self::NotForAgents(_) => "Ask the user to decide.",
         }
     }

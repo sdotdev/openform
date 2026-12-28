@@ -21,6 +21,8 @@ openform never lets a program use a plan or a key that you did not choose, but f
 
 openform fetches Codex or OpenCode from its maker when you press for it, and only then. Claude Code you install yourself, as below. If you have one of them already, openform uses yours.
 
+Another AI program can be added too, at the end of "AI connections", if it speaks ACP. openform promises less for one that it does not know, and says what before you add it.
+
 **Take Codex if you pay for ChatGPT.** Take OpenCode if you want to try it for nothing. With OpenCode's usual free model, what you send may be used to improve the model, so send nothing private. Claude Code works with an API key, which costs money for each use, or with your Claude plan, for which there is a warning below.
 
 ## 1. Install openform
