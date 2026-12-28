@@ -55,6 +55,7 @@ pub enum ShowView {
     Files,
     Parts,
     Buy,
+    Guide,
     Team,
 }
 

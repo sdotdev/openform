@@ -175,6 +175,12 @@ export function activityOf(
   if (!session || !turn || turn.ended || !state.open.has(session.id)) return undefined;
   if (state.stopping.has(session.id)) return undefined;
   if (state.approvals.some((a) => a.sessionId === session.id)) return { key: "asks", words: "Waiting for you" };
+  // With several steps at once, one that still runs is told of before one that is over.
+  const running = turn.items.findLast((i) => i.kind === "tool" && !i.outcome && !i.interrupted);
+  if (running?.kind === "tool" && NAMED.exec(running.label.trim())?.[1] !== "show") {
+    const found = ofTool(running, folder);
+    if (found) return { ...found, key: `${turn.id}/${running.call}/${found.words}` };
+  }
   for (let at = turn.items.length - 1; at >= 0; at--) {
     const item = turn.items[at];
     if (!item) continue;

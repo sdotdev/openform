@@ -466,6 +466,12 @@ impl Desk {
                 .extend(wanted.args.into_iter().map(OsString::from));
             program
         };
+        // Only for one that openform has no code for, as the core does.
+        let called = matches!(provider, Provider::Other(_)).then(|| {
+            let called = self.dir.path().join("called");
+            fs::write(&called, "").unwrap();
+            called.to_str().unwrap().to_owned()
+        });
         Start {
             before: Vec::new(),
             provider,
@@ -481,6 +487,7 @@ impl Desk {
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
+                called: wanted.tools.as_ref().and(called),
                 tools: wanted.tools,
                 asks: wanted.asks,
             },

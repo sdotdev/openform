@@ -17,6 +17,7 @@ pub mod engine;
 pub mod event;
 pub mod firmware;
 pub mod git;
+pub mod guide;
 pub mod id;
 pub mod kinds;
 pub mod material;

@@ -946,10 +946,31 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await expect(cursor).toContainText("Thinking");
   await selected("Brief");
 
+  // A step with no place among the views is pointed at in the chat, not in a corner of them.
+  await step("x1", "command", "ls");
+  await expect(cursor).toContainText("Running a command");
+  const chat = await page.getByRole("region", { name: "Chat" }).boundingBox();
+  await expect
+    .poll(async () => {
+      const at = await cursor.boundingBox();
+      return at && chat && at.x >= chat.x && at.x < chat.x + chat.width;
+    })
+    .toBe(true);
+
+  await expect(cursor.locator(".agent-waits")).toBeVisible();
+
   await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
   await expect(cursor).toContainText("Writing arm.ino");
   await selected("Code and files");
+  // It works inside the view, never on the tabs.
+  const tabs = await page.getByRole("tab", { name: "Code and files" }).boundingBox();
+  await expect.poll(async () => (await cursor.boundingBox())?.y).toBeGreaterThan((tabs?.y ?? 0) + (tabs?.height ?? 0));
 
+  // A step that still runs is told of before a later one, so those above end first.
+  await events(page, [
+    ["tool.ended", { call: "x1", outcome: "completed", interrupted: false }, now()],
+    ["tool.ended", { call: "w1", outcome: "completed", interrupted: false }, now()],
+  ]);
   await step("c1", "other", "openform_app: wiring", {});
   await expect(cursor).toContainText("Checked the wiring");
   await selected("Circuit");
@@ -1024,7 +1045,9 @@ test("a long file is scrolled at a reading pace, not raced through", async ({ pa
   await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
   await events(page, [["tool.started", { call: "r1", tool: "read", label: "Read firmware/long.ino" }, now()]]);
   const at = () => page.locator("[data-reading]").evaluate((el) => el.scrollTop);
-  await expect.poll(at).toBeGreaterThan(0);
+  // The line being read moves down first, for some seconds in a tall window, and
+  // only then does the file follow it.
+  await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(0);
   // Ninety pixels a second, of a file that is eight thousand tall.
   await page.waitForTimeout(3000);
   expect(await at()).toBeLessThan(500);

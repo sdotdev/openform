@@ -23,8 +23,9 @@ export function BuildCard({ onSend }: { onSend: ((words: string) => void) | unde
   return (
     <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-3">
       <p className="font-medium">The sketch is ready to build for {board.a}.</p>
-      <Button onClick={() => void build()} disabled={locked}>
-        {busy ? "Building…" : "Build firmware"}
+      {/* Once built, running it is the next step and building is not asked for again. */}
+      <Button variant={built?.saved && !busy ? "outline" : undefined} onClick={() => void build()} disabled={locked}>
+        {busy ? "Building…" : built?.saved ? "Build again" : "Build firmware"}
       </Button>
       {busy && (
         <Button variant="outline" onClick={stop}>
@@ -46,11 +47,7 @@ export function BuildCard({ onSend }: { onSend: ((words: string) => void) | unde
         {built && !built.saved && <p>The sketch did not build, so nothing was saved.</p>}
       </div>
       <Mistakes built={built} />
-      {built?.saved && show && (
-        <Button variant="outline" onClick={() => show("view3d")}>
-          Open 3D model to run it
-        </Button>
-      )}
+      {built?.saved && show && <Button onClick={() => show("view3d")}>Open 3D model to run it</Button>}
       {built && !built.saved && onSend && (
         <Button variant="outline" onClick={() => onSend(mistakesFor(built))}>
           Send the mistakes to the agent

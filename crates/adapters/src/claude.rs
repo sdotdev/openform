@@ -14,13 +14,13 @@ use std::path::Path;
 use openform_processes::Environment;
 use serde_json::{Value as Json, json};
 
-use crate::acp::Habits;
+use crate::acp::{Habits, OwnTools};
 
 pub const HABITS: Habits = Habits {
     provider: "claude",
     tool_name: "/_meta/claudeCode/toolName",
     harmless: &[],
-    own_tools: Some("mcp__openform_app__"),
+    own_tools: Some(OwnTools::Before("mcp__openform_app__")),
     must_ask: &[],
     web: &[],
     // It offers this only for reading outside the folder, and some of its kinds are

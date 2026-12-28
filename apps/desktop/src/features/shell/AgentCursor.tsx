@@ -84,6 +84,12 @@ function spotOf(side: HTMLElement, names: (string | undefined)[]): Spot | undefi
   return undefined;
 }
 
+/** Over the chat's box, beside its line that says the agent works. Its steps are told there. */
+function spotInChat(): Spot | undefined {
+  const box = document.querySelector("#panel-session textarea")?.getBoundingClientRect();
+  return box?.width ? { x: box.left + box.width * 0.55, y: box.top - ROOM.y } : undefined;
+}
+
 export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTMLElement | null> }) {
   const { shown } = views;
   const { asked, left } = useSyncExternalStore(shown.subscribe, shown.state);
@@ -115,18 +121,22 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       shown.follow(work.view, work.view === "files" ? work.file : undefined);
   }, [work?.key, left, shown]);
 
-  const tab = work?.view && `tab-${groupOf(work.view).id}`;
   const part = work?.view === view ? work?.part : undefined;
   const busy = work !== undefined;
+  // What has no place among the views on screen is seen in the chat. Between steps it stays where it was.
+  const inChat = busy && work.view !== view && work.words !== "Thinking";
+  /** Nothing is being done to anything in view: it waits, and is seen to. */
+  const waiting = busy && !showing && (inChat || work.words === "Thinking");
   useEffect(() => {
     if (!showing && !busy) return setAt(undefined);
     const look = () => {
       const all = side.current;
       if (!all) return;
-      // With nowhere to be, it stays where it was, or waits beside the tabs.
-      const to = spotOf(all, showing ? [showing] : [part, tab]);
+      // Never on the tabs: what a tab stands for is pointed at inside its view.
+      const stop = showing?.startsWith("tab-") ? undefined : showing;
+      const to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [part, "view"]);
       setAt((before) => {
-        const next = to ?? before ?? spotOf(all, ["rest"]);
+        const next = to ?? before ?? spotInChat();
         return before && next && before.x === next.x && before.y === next.y ? before : next;
       });
     };
@@ -136,7 +146,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, busy, part, tab, side]);
+  }, [showing, busy, inChat, part, side]);
 
   const to = marked?.cursor ?? at;
   if (!to) return null;
@@ -164,7 +174,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
         animate={{ x: to.x, y: to.y }}
         transition={still ? { duration: 0 } : { type: "spring", stiffness: 170, damping: 24, mass: 0.8 }}
       >
-        <div className={!marked && words && words !== "Thinking" ? "agent-busy" : undefined}>
+        <div className={waiting ? "agent-waits" : !marked && words ? "agent-busy" : undefined}>
           <MousePointer2Icon className="size-5 fill-current drop-shadow" />
           <span className="absolute top-3 left-3 flex items-center gap-1">
             <AgentCharacter discipline="chat" status="working" size={28} />
@@ -172,6 +182,13 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
               <span className="max-w-56 truncate rounded-full bg-primary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground shadow">
                 {words}
                 {timed && ` · ${took(seconds)}`}
+                {waiting && (
+                  <span className="agent-dots">
+                    <i>.</i>
+                    <i>.</i>
+                    <i>.</i>
+                  </span>
+                )}
               </span>
             )}
           </span>

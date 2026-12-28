@@ -10,14 +10,22 @@ use std::{fs, io};
 use serde_json::json;
 
 use crate::Access;
-use crate::acp::Habits;
+use crate::acp::{Habits, OwnTools};
 use crate::own::{Keep, clear, write};
 
 pub const HABITS: Habits = Habits {
     provider: "gemini",
     tool_name: "/name",
+    own_tools: Some(OwnTools::Through {
+        tool: "call_mcp_tool",
+        named: |input, server| {
+            let given = input["ServerName"].as_str()?;
+            input["ToolName"].as_str().filter(|_| given == server)
+        },
+        arguments: "Arguments",
+        answer: "",
+    }),
     // Its list of steps.
-    own_tools: None,
     harmless: &["update_steps"],
     // It calls the kind of its search "search", as a look through files is called.
     web: &["search_web"],

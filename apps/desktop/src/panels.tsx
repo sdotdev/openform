@@ -51,6 +51,19 @@ function WiringPanel() {
   );
 }
 
+// The picture brings the 3D view, so it loads when first shown.
+const Steps = lazy(async () => ({ default: (await import("./features/build-guide/BuildGuide")).BuildGuide }));
+
+function GuidePanel() {
+  return (
+    <Panel id="guide" title="Guide">
+      <Suspense fallback={<Empty>Loading the steps…</Empty>}>
+        <Steps />
+      </Suspense>
+    </Panel>
+  );
+}
+
 const Brand = lazy(async () => ({ default: (await import("./brand/Brand")).Brand }));
 
 function BrandPanel() {
@@ -170,6 +183,7 @@ export const PANELS = [
   { id: "files", title: "Code and files", view: FilesPanel },
   { id: "parts", title: "Parts", view: PartsPanel },
   { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "guide", title: "Guide", view: GuidePanel },
   { id: "brand", title: "Brand", view: BrandPanel },
   { id: "agents", title: "Team", view: TeamPanel },
 ] as const;
