@@ -456,3 +456,36 @@ describe("writing records", () => {
     expect(asked).toHaveLength(1);
   });
 });
+
+describe("reading again after agents changed something", () => {
+  it("shows what they changed, without looking busy", async () => {
+    const { session, asked } = await openedDeferred();
+    const seen: (string | undefined)[] = [];
+    session.subscribe(() => seen.push(session.getState().busy));
+    const reading = session.refresh();
+    asked.at(-1)?.answer(opened("Theirs", "r2"));
+    await reading;
+    expect(session.getState().opened?.project.brief).toBe("Theirs");
+    expect(seen).toEqual([undefined]);
+  });
+  it("does not put an older reading over what the user did meanwhile", async () => {
+    const { session, asked } = await openedDeferred();
+    const quiet = session.refresh();
+    const old = asked.at(-1);
+    const loud = session.reload();
+    asked.at(-1)?.answer(opened("New", "r3"));
+    await loud;
+    old?.answer(opened("Old", "r2"));
+    await quiet;
+    expect(session.getState().opened?.project.brief).toBe("New");
+  });
+  it("keeps typed text, and does not tell of a reading that failed", async () => {
+    const { session, asked } = await openedDeferred();
+    session.type("Mine");
+    const reading = session.refresh();
+    asked.at(-1)?.answer(failed);
+    await reading;
+    const { error, brief } = session.getState();
+    expect([error, brief.text]).toEqual([undefined, "Mine"]);
+  });
+});

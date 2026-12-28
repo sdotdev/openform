@@ -111,6 +111,8 @@ export class Session {
   #state = start;
   #listeners = new Set<() => void>();
   #writes = 0;
+  /** Counts how often the project was read, so that only the last reading counts. */
+  #shows = 0;
   /** Texts sent whose replies have not come. One that comes back from the core is ours. */
   #sent = new Set<string>();
   #saving: Promise<void> | undefined;
@@ -182,6 +184,12 @@ export class Session {
     if (folder) await this.#show("Reading the folder again…", { command: "open_project", args: { folder } });
   }
 
+  /** The same, after agents or another program changed records. It does not show that it is busy. */
+  async refresh() {
+    const folder = this.#state.opened?.folder;
+    if (folder) await this.#show(undefined, { command: "open_project", args: { folder } });
+  }
+
   async makeIndependent() {
     const project_id = this.#projectId;
     if (project_id) {
@@ -190,10 +198,13 @@ export class Session {
     }
   }
 
-  async #show(busy: string, command: Command): Promise<boolean> {
+  /** Without `busy` it stays unseen: it gives way to all that the user does meanwhile, and its failure is not told. */
+  async #show(busy: string | undefined, command: Command): Promise<boolean> {
     if (this.#state.busy) return false;
     const before = this.#state.opened;
-    this.#set({ busy, error: undefined });
+    this.#shows += 1;
+    const mine = this.#shows;
+    if (busy) this.#set({ busy, error: undefined });
     let next = command;
     let opened: OpenedProject | undefined;
     // The core tells of each thing once, so what every reply told is kept.
@@ -201,6 +212,7 @@ export class Session {
     for (;;) {
       const writes = this.#writes;
       const reply = await this.ask(next);
+      if (!busy && (this.#shows !== mine || this.#state.busy || reply.result === "failed")) return false;
       if (reply.result === "failed" || reply.answer.answer !== "project") {
         const error = reply.result === "failed" ? reply.error : strange;
         if (opened) {

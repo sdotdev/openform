@@ -4,7 +4,7 @@ export { CrewList, indented, inOrder, waitingFirst } from "./CrewList";
 export { CrewNotes, type CrewNotesProps } from "./CrewNotes";
 export { CrewNews, CrewTimeline } from "./CrewTimeline";
 export * from "./crew";
-export { CrewFeed, type CrewFeedState, type CrewRun, type Noticed, useCrewFeed } from "./feed";
+export { CrewFeed, type CrewFeedState, type CrewRun, type Noticed, type Try, useCrewFeed } from "./feed";
 export type { Grow, Names } from "./grow";
 export { StatusMark } from "./StatusMark";
 export { disciplineLabel, shapes } from "./shapes";
