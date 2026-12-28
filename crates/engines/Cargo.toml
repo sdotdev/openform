@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 openform-contracts.workspace = true
 openform-gate = { path = "../gate" }
+bzip2 = "0.6"
 flate2 = "1"
 liblzma = { version = "0.4", features = ["static"] }
 serde.workspace = true

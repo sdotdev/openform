@@ -60,12 +60,22 @@ impl Download {
     }
 }
 
+/// The id of the Arduino Uno compiler.
+pub(crate) const UNO: &str = "arduino-uno";
+
+/// The compiler's version, as the results say what made them.
+pub(crate) fn uno_version() -> String {
+    let platform = store::Platform::current();
+    platform.map(|p| store::uno(p).version).unwrap_or_default()
+}
+
 /// The engines there are for this computer.
 pub(crate) fn catalog() -> Vec<store::Engine> {
     let listed = |platform| {
         vec![
             store::node(platform),
             store::ripgrep(platform),
+            store::uno(platform),
             store::claude_adapter(),
             store::codex(platform),
             store::opencode(platform),
@@ -168,6 +178,12 @@ impl Manager {
             // openform keeps none yet. Unfinished downloads count to their engine.
             cache_bytes: 0,
         }
+    }
+
+    /// The folder of the Arduino Uno compiler, once it is installed.
+    pub fn uno(&self) -> Option<PathBuf> {
+        let engine = self.catalog.iter().find(|e| e.id == UNO)?;
+        Some(self.store.find(engine)?.folder)
     }
 
     /// Something the user started needs it. The screen then asks once.

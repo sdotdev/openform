@@ -12,6 +12,7 @@ import type {
   ConnectionSetup,
   DescribedAgent,
   Event,
+  FirmwareBuild,
   Notice,
   OpenedProject,
   Part,
@@ -61,6 +62,10 @@ export interface Core {
   unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
   empty?: boolean;
+  /** What the core answers to a build of the firmware. */
+  build?: FirmwareBuild;
+  /** The first build finds no compiler. */
+  noCompiler?: boolean;
   replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
@@ -161,6 +166,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       unplaced,
       noPlace,
       firstRun,
+      build,
+      noCompiler,
     }) => {
       // Tests begin after the first screen, unless they are about it.
       try {
@@ -287,6 +294,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
         const next = given && given.length > 1 ? given.shift() : given?.[0];
         if (next) return "code" in next ? failed(next) : done(next);
         switch (request.command) {
+          case "build_firmware":
+            if (noCompiler) {
+              noCompiler = false;
+              return failed({ code: "not_found", message: "The compiler is not here.", next_step: "Download it." });
+            }
+            return done({ answer: "built", value: build });
           case "about":
             return done({ answer: "about", value: { version: "0.1.0", schema_version: 2 } });
           case "create_project":
@@ -691,6 +704,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       notOpened: core.notOpened,
       replies: core.replies ?? {},
       unplaced: core.unplaced === true,
+      build: core.build,
+      noCompiler: core.noCompiler,
       firstRun: core.firstRun,
       noPlace: core.noPlace === true,
     },

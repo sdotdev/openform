@@ -15,6 +15,7 @@ pub mod connection;
 pub mod engine;
 pub mod event;
 pub mod git;
+pub mod firmware;
 pub mod id;
 pub mod kinds;
 pub mod material;

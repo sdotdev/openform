@@ -12,6 +12,7 @@ mod catalog;
 mod download;
 mod error;
 mod store;
+mod uno;
 mod unpack;
 
 pub use catalog::{
@@ -21,3 +22,4 @@ pub use catalog::{
 pub use download::{Progress, host_of, read};
 pub use error::Error;
 pub use store::{Engines, Installed, download_bytes, hosts, programs};
+pub use uno::{UNO_COMPILER, UNO_CORE, UNO_LIBRARIES, UNO_VARIANT, uno};

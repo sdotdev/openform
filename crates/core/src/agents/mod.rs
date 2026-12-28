@@ -36,7 +36,7 @@ use openform_contracts::id::{
     AgentId, ApprovalId, AttemptId, ProjectId, RunId, SessionId, TaskId, TurnId,
 };
 use openform_contracts::kinds::{ApprovalAsker, Asker, Body, ConnectionChanged, Decision};
-use openform_gate::{BadAnswer, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
+use openform_gate::{BadAnswer, EnginePermit, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
 use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
@@ -459,6 +459,20 @@ impl Agents {
         self.books
             .open_project(&place.project, place.history.clone());
         self.gate.ask(context, wanted)
+    }
+
+    /// As [`Gate::engine_by_hand`], for a build in an open project.
+    pub fn engine_by_hand(
+        &self,
+        place: &Place,
+        context: &Context,
+        engine: &Path,
+        first: &Program,
+    ) -> Result<EnginePermit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate
+            .engine_by_hand(context, "Build the firmware", engine, first)
     }
 
     /// Waits until a session is open, or says why it never will be. It returns when

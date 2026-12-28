@@ -11,6 +11,7 @@ mod engines;
 mod error;
 mod example;
 mod files;
+mod firmware;
 mod folder;
 mod git;
 mod handler;

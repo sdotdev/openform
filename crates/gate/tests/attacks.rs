@@ -1742,3 +1742,43 @@ fn a_button_allows_a_download_and_nothing_else() {
     assert!(read.program(&program).is_err());
     assert_eq!(desk.closed().len(), 2);
 }
+
+#[test]
+fn a_program_that_is_not_the_engines() {
+    let desk = Desk::new();
+    let context = Context::default();
+    let engine = desk.folder("engine");
+    let outside = desk.program();
+    let mut inside = desk.program();
+    inside.path = engine.join(format!("tool{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(&outside.path, &inside.path).unwrap();
+
+    let refused = desk
+        .gate
+        .engine_by_hand(&context, "Build", &engine, &outside)
+        .err();
+    assert!(matches!(refused, Some(Refused::Unclear(_))), "{refused:?}");
+
+    let permit = desk
+        .gate
+        .engine_by_hand(&context, "Build", &engine, &inside)
+        .unwrap();
+    let launcher = desk.launcher();
+    permit.start(&launcher, &inside).unwrap().wait();
+    let not_covered = |program| {
+        let error = permit.start(&launcher, program).err().unwrap();
+        assert!(matches!(error, NotAllowed::NotCovered(_)), "{error}");
+    };
+    not_covered(&outside);
+    // A link inside the folder to a program outside it.
+    #[cfg(unix)]
+    {
+        let mut linked = desk.program();
+        linked.path = engine.join("linked");
+        std::os::unix::fs::symlink(&outside.path, &linked.path).unwrap();
+        not_covered(&linked);
+    }
+    desk.gate.close();
+    let error = permit.start(&launcher, &inside).err().unwrap();
+    assert!(matches!(error, NotAllowed::Over(_)), "{error}");
+}
