@@ -373,6 +373,10 @@ const lines = (value: unknown, at: string, most: number, long: number) =>
 const optional = (value: unknown, at: string, long: number) =>
   value === undefined || value === "" ? "" : text(value, at, long);
 
+/** How long one sketch may be, and how many a brief may have. */
+export const MOST_SKETCH = 12_000;
+export const MOST_CONCEPTS = 3;
+
 /** A drawing that is one SVG and small enough to keep. It is only ever shown as a picture. */
 const drawing = (value: unknown, at: string): string => {
   const svg = optional(value, at, MOST_SKETCH);
@@ -381,10 +385,9 @@ const drawing = (value: unknown, at: string): string => {
   // A picture without this is not drawn at all.
   return svg && !/\sxmlns\s*=/.test(svg) ? svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"') : svg;
 };
-const MOST_SKETCH = 12_000;
 
 function writeup(raw: Json): Writeup {
-  const concepts = list(raw.concepts ?? [], "concepts", 0, 3).map((entry, n) => {
+  const concepts = list(raw.concepts ?? [], "concepts", 0, MOST_CONCEPTS).map((entry, n) => {
     const at = `concepts[${n}]`;
     const c = object(entry, at, ["name", "idea", "sketch"]);
     return {

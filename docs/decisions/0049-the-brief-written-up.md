@@ -1,4 +1,4 @@
-# 0045: The brief written up, in `dossier.json`
+# 0049: The brief written up, in `dossier.json`
 
 **Date:** 28 December 2026. **Status:** decided.
 
