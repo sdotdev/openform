@@ -19,6 +19,7 @@ pub const HABITS: Habits = Habits {
     provider: "grok",
     tool_name: "/_meta/x.ai~1tool/name",
     harmless: FREE,
+    web: &[],
     must_ask: &[],
     always_is_for_session: false,
     signs_in: Some(("cached_token", "xai.api_key")),
