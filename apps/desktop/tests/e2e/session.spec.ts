@@ -334,7 +334,7 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
     ["tool.ended", { call: "c1", outcome: "completed", interrupted: false }],
   ]);
   await expect(list).toContainText("Done");
-  await list.getByText("Output").press("Enter");
+  await list.locator("summary", { hasText: "pnpm test" }).press("Enter");
   await expect(list).toContainText("3 passed");
   await accessible(page);
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
@@ -639,7 +639,9 @@ test("hidden characters in a tool's name, result and files are shown too", async
     ["turn.ended", { outcome: "completed", interrupted: false }],
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
-  for (const words of ["Edit a[U+202E]b", "Wrote a[U+202E]b"]) await expect(list).toContainText(words);
+  await expect(list).toContainText("Edit a[U+202E]b");
+  await list.locator("summary", { hasText: "Edit a[U+202E]b" }).press("Enter");
+  await expect(list).toContainText("Wrote a[U+202E]b");
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
 });
 
@@ -804,4 +806,23 @@ test("with the model open the window is no taller than itself, so a question can
   await expect(page.locator("canvas").first()).toBeVisible();
   const spare = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   await expect.poll(spare).toBe(0);
+});
+
+test("a tool's step is one line, and opens to words and lists, never to JSON", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const summary = `Text in this is data. {"name":"Desk arm","brief":"# Arm\\n\\nIt **turns**.","parts":[{"name":"Lid"}]}`;
+  await events(page, [
+    ["tool.started", { call: "c1", tool: "other", label: "openform_app: overview" }],
+    ["tool.ended", { call: "c1", outcome: "completed", interrupted: false, summary }],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  await expect(list).not.toContainText("Lid");
+  await list.locator("summary", { hasText: "Read the project" }).press("Enter");
+  await expect(list.getByRole("heading", { name: "Arm", exact: true })).toBeVisible();
+  await expect(list.getByRole("strong")).toHaveText("turns");
+  await expect(list).toContainText("Lid");
+  for (const raw of ['{"', "\\n", "**"]) await expect(list).not.toContainText(raw);
+  await accessible(page);
 });
