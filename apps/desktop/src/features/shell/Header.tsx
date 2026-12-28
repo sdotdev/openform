@@ -37,7 +37,11 @@ export function Header({
       >
         <HouseIcon aria-hidden />
       </Button>
-      <ul ref={slot} aria-label="Open projects" className="-my-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] empty:hidden" />
+      <ul
+        ref={slot}
+        aria-label="Open projects"
+        className="-my-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin] empty:hidden"
+      />
       <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={onHome}>
         <PlusIcon aria-hidden />
       </Button>

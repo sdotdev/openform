@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
+import { tab } from "./panel";
 
 async function start(page: Page, core: Core = {}) {
   await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
@@ -218,4 +219,71 @@ test("many projects fit into the bar, also in a small window", async ({ page }) 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await accessible(page);
   }
+});
+
+test("the window stays open for text of a project behind, which it shows", async ({ page }) => {
+  await start(page);
+  const close = () => page.evaluate(() => dispatchEvent(new Event("openform:closing")));
+  const answers = async () => (await sent(page, "close_answer")).map((s) => (s.args as { close: boolean }).close);
+  await make(page, "Arm");
+  await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await brief(page).fill("It lifts a cup.");
+  await another(page, "Lamp");
+  await close();
+  await expect(title(page, "Arm")).toBeVisible();
+  await expect(brief(page)).toHaveValue("It lifts a cup.");
+  expect(await answers()).toEqual([false]);
+  // The other one takes text again.
+  await page.evaluate(() => Object.assign(window, { refuseChange: false }));
+  await show(page, "Lamp");
+  await expect(brief(page)).toBeEditable();
+  await close();
+  await expect.poll(answers).toEqual([false, true]);
+});
+
+test("commands and dropped files go to the project on screen", async ({ page }) => {
+  await start(page);
+  await make(page, "Arm");
+  await another(page, "Lamp");
+  await show(page, "Arm");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Show Parts");
+  await page.keyboard.press("Enter");
+  const parts = page.locator("#panel-parts");
+  await expect(parts).toBeVisible();
+  await page.evaluate(() => {
+    const file = new File(["x"], "huge.step");
+    Object.defineProperty(file, "size", { value: 51 * 2 ** 20 });
+    const drop = new DragEvent("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: [file] } });
+    document.body.dispatchEvent(drop);
+  });
+  await expect(parts).toContainText("huge.step could not be opened.");
+  await show(page, "Lamp");
+  // Each project has its own place among the views.
+  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+  await tab(page, "Parts");
+  await expect(parts).toBeVisible();
+  await expect(parts).not.toContainText("huge.step");
+});
+
+test("when a screen cannot be drawn, text of a project behind it can still be saved", async ({ page }) => {
+  await start(page);
+  await make(page, "Arm");
+  await page.evaluate(() => Object.assign(window, { refuseChange: true }));
+  await brief(page).fill("It lifts a cup.");
+  await another(page, "Lamp");
+  await page.evaluate(() => {
+    const manifest = { id: "project-/work/Lamp", name: "Lamp" };
+    const value = { folder: "/work/Lamp", project: { manifest }, revisions: [], notices: [], access: {} };
+    // biome-ignore lint/suspicious/noExplicitAny: not what a core would say.
+    window.fake.replies = { open_project: [{ answer: "project", value } as any] };
+  });
+  await page.getByRole("button", { name: "Reload" }).press("Enter");
+  const text = page.getByRole("textbox", { name: "This part of the brief of Arm is not saved:" });
+  await expect(text).toHaveValue("It lifts a cup.");
+  await expect(page.getByRole("button", { name: "Reload the window" })).toBeDisabled();
+  await page.evaluate(() => Object.assign(window, { refuseChange: false }));
+  await page.getByRole("button", { name: "Try saving" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Reload the window" })).toBeEnabled();
 });
