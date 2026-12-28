@@ -111,6 +111,13 @@ export function useMark(side: RefObject<HTMLElement | null>, shown: Shown, work:
         const boxOf = () => (now.lines && linesOf(found, now.lines)) || whole();
         let box: Box = boxOf();
         const scroller = scrollerOf(found, all);
+        // What is read through. A thing that scrolls by itself measures what can be
+        // seen of it, so its height is that of all it holds.
+        const textOf = (): Box => {
+          if (found !== scroller || selector.startsWith("#panel-") || now.lines) return boxOf();
+          const { left, top, width } = found.getBoundingClientRect();
+          return { left, top: top - found.scrollTop, width, height: found.scrollHeight };
+        };
         let line: number | undefined;
         if (now.read) {
           // Only time that it could be seen reading counts.
@@ -119,13 +126,14 @@ export function useMark(side: RefObject<HTMLElement | null>, shown: Shown, work:
           read.last = time;
           const outer = scroller ?? found;
           const view = outer.getBoundingClientRect();
-          const top = box.top - view.top + outer.scrollTop;
+          const text = textOf();
+          const top = text.top - view.top + outer.scrollTop;
           if (still) {
             // Without motion it goes to the lines at once, and nowhere else.
             if (free && scroller && now.lines)
               scroller.scrollTop = sweep(0, top, top, view.height, scroller.scrollHeight).scroll;
           } else {
-            const to = sweep(read.ms, top, top + box.height, view.height, outer.scrollHeight);
+            const to = sweep(read.ms, top, top + text.height, view.height, outer.scrollHeight);
             if (free && scroller && to.scroll > scroller.scrollTop - 1) scroller.scrollTop = to.scroll;
             moving = !to.done;
             line = view.top + to.at - outer.scrollTop;

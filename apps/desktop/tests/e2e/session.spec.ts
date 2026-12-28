@@ -1015,3 +1015,17 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
     await selected("Brief");
     await expect(box).toBeHidden();
   });
+
+test("a long file is scrolled at a reading pace, not raced through", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+  await events(page, [["tool.started", { call: "r1", tool: "read", label: "Read firmware/long.ino" }, now()]]);
+  const at = () => page.locator("[data-reading]").evaluate((el) => el.scrollTop);
+  await expect.poll(at).toBeGreaterThan(0);
+  // Ninety pixels a second, of a file that is eight thousand tall.
+  await page.waitForTimeout(3000);
+  expect(await at()).toBeLessThan(500);
+});

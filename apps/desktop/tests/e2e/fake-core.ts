@@ -615,9 +615,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           case "read_file": {
             const { path } = request.args as { path: string };
-            const text = path.endsWith(".ino")
-              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
-              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const text = path.endsWith("long.ino")
+              ? "int reading;\n".repeat(400)
+              : path.endsWith(".ino")
+                ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+                : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
             const binary = path.endsWith(".hex");
             return done({
               answer: "project_file",
