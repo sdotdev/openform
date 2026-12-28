@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { start as startAgent } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -16,12 +17,27 @@ const other = (page: Page, name: string) => tabs(page).getByRole("button", { nam
 const brief = (page: Page) => page.getByRole("textbox", { name: "What the product is, in your words" });
 const request = (page: Page) => page.getByRole("textbox", { name: "Request" });
 
+/** The page is one to read once it has words, and Edit opens them. */
+const edit = (page: Page) => page.locator("#panel-brief").getByRole("button", { name: "Edit", exact: true });
+
+async function write(page: Page, text: string) {
+  await edit(page).press("Enter");
+  await brief(page).fill(text);
+}
+
+/** The project is on screen, and the keyboard is on its name or in the chat's box. */
+async function onScreen(page: Page, name: string) {
+  await expect(title(page, name)).toBeVisible();
+  const at = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+  await expect.poll(at).toMatch(/^(H1|prompt)$/);
+}
+
 async function make(page: Page, name: string) {
   await page.getByText("Name and folder").click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Folder for the new project", { exact: true }).fill(`/work/${name}`);
   await page.getByRole("button", { name: "Send message" }).press("Enter");
-  await expect(title(page, name)).toBeFocused();
+  await onScreen(page, name);
 }
 
 async function another(page: Page, name: string) {
@@ -31,7 +47,7 @@ async function another(page: Page, name: string) {
 
 async function show(page: Page, name: string) {
   await other(page, name).press("Enter");
-  await expect(title(page, name)).toBeFocused();
+  await onScreen(page, name);
 }
 
 /** Events of one project, numbered on from its last ones. */
@@ -66,7 +82,7 @@ async function tell(page: Page, name: string, list: [string, object][]) {
 
 /** An agent that works in the project on screen. */
 async function work(page: Page, name: string, prompt: string) {
-  await start(page);
+  await startAgent(page);
   await tell(page, name, [["session.ready", { provider: "opencode", model: "fake", resumed: false }]]);
   await request(page).fill(prompt);
   await page.getByRole("button", { name: "Send" }).press("Enter");
@@ -99,22 +115,22 @@ for (const colorScheme of ["dark", "light"] as const)
     await start(page);
     await expect(tabs(page)).toHaveCount(0);
     await make(page, "Arm");
-    await brief(page).fill("It lifts a cup.");
+    await write(page, "It lifts a cup.");
     await another(page, "Lamp");
-    await expect(brief(page)).not.toHaveValue("It lifts a cup.");
-    await brief(page).fill("It shines.");
+    await expect(page.locator("#panel-brief")).not.toContainText("It lifts a cup.");
+    await write(page, "It shines.");
     await expect(page).toHaveTitle("Lamp · openform");
     await expect(tabs(page).getByRole("listitem")).toHaveText([/Arm/, /Lamp/]);
     // Of a project behind, only the tab is on the page.
     await expect(page.getByRole("region", { name: "Chat" })).toHaveCount(1);
     await accessible(page);
     await show(page, "Arm");
-    await expect(brief(page)).toHaveValue("It lifts a cup.");
+    await expect(page.locator("#panel-brief")).toContainText("It lifts a cup.");
     await expect(page).toHaveTitle("Arm · openform");
     // The place in the row does not change.
     await expect(tabs(page).getByRole("listitem")).toHaveText([/Arm/, /Lamp/]);
     await show(page, "Lamp");
-    await expect(brief(page)).toHaveValue("It shines.");
+    await expect(page.locator("#panel-brief")).toContainText("It shines.");
     expect(await sent(page, "close_project")).toEqual([]);
   });
 
@@ -130,11 +146,11 @@ test("Home leaves the projects open, and closing leads to the one beside it", as
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Go to Arm");
   await page.keyboard.press("Enter");
-  await expect(title(page, "Arm")).toBeFocused();
+  await onScreen(page, "Arm");
   // A project that is open already is shown, and not opened twice.
   await page.getByRole("button", { name: "Home" }).press("Enter");
   await page.getByRole("button", { name: /^Lamp/ }).last().click();
-  await expect(title(page, "Lamp")).toBeFocused();
+  await onScreen(page, "Lamp");
   await expect(tabs(page).getByRole("listitem")).toHaveCount(2);
   // One behind the other is closed without a look at it.
   await another(page, "Lid");
@@ -142,7 +158,7 @@ test("Home leaves the projects open, and closing leads to the one beside it", as
   await expect(tabs(page).getByRole("listitem")).toHaveText([/Lamp/, /Lid/]);
   await expect(title(page, "Lid")).toBeVisible();
   await page.getByRole("button", { name: "Close project" }).press("Enter");
-  await expect(title(page, "Lamp")).toBeFocused();
+  await onScreen(page, "Lamp");
   await page.getByRole("button", { name: "Close project" }).press("Enter");
   await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeFocused();
   const closed = (await sent(page, "close_project")).map((c) => (c.args as { project_id: string }).project_id);
@@ -187,7 +203,7 @@ test("a project that cannot be closed comes on screen and says why", async ({ pa
   await another(page, "Lamp");
   await show(page, "Arm");
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
-  await brief(page).fill("It lifts a cup.");
+  await write(page, "It lifts a cup.");
   await show(page, "Lamp");
   await tabs(page).getByRole("button", { name: "Close Arm" }).press("Enter");
   await expect(title(page, "Arm")).toBeVisible();
@@ -225,7 +241,7 @@ test("the window stays open for text of a project behind, which it shows", async
   const answers = async () => (await sent(page, "close_answer")).map((s) => (s.args as { close: boolean }).close);
   await make(page, "Arm");
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
-  await brief(page).fill("It lifts a cup.");
+  await write(page, "It lifts a cup.");
   await another(page, "Lamp");
   await close();
   await expect(title(page, "Arm")).toBeVisible();
@@ -234,6 +250,7 @@ test("the window stays open for text of a project behind, which it shows", async
   // The other one takes text again.
   await page.evaluate(() => Object.assign(window, { refuseChange: false }));
   await show(page, "Lamp");
+  await edit(page).press("Enter");
   await expect(brief(page)).toBeEditable();
   await close();
   await expect.poll(answers).toEqual([false, true]);
@@ -269,7 +286,7 @@ test("when a screen cannot be drawn, text of a project behind it can still be sa
   await start(page);
   await make(page, "Arm");
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
-  await brief(page).fill("It lifts a cup.");
+  await write(page, "It lifts a cup.");
   await another(page, "Lamp");
   await page.evaluate(() => {
     const manifest = { id: "project-/work/Lamp", name: "Lamp" };
@@ -278,7 +295,8 @@ test("when a screen cannot be drawn, text of a project behind it can still be sa
     const { fake } = window as unknown as { fake: { replies: unknown } };
     fake.replies = { open_project: [{ answer: "project", value }] };
   });
-  await page.getByRole("button", { name: "Reload" }).press("Enter");
+  await page.getByRole("menuitem", { name: "File" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Reload from the folder" }).press("Enter");
   const text = page.getByRole("textbox", { name: "This part of the brief of Arm is not saved:" });
   await expect(text).toHaveValue("It lifts a cup.");
   await expect(page.getByRole("button", { name: "Reload the window" })).toBeDisabled();

@@ -41,7 +41,7 @@ test("the bar fits the smallest window", async ({ page }) => {
   await start(page);
   await create(page);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/small.png` });
-  const bar = page.locator("header");
+  const bar = page.getByRole("banner");
   expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 });
@@ -76,5 +76,5 @@ test("when a screen cannot be drawn, the window keeps its buttons", async ({ pag
   await expect(page.getByRole("heading", { name: "openform could not draw this screen" })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   expect(await asked(page)).toEqual(["close"]);
-  await expect(page.locator("header")).toHaveAttribute("data-tauri-drag-region", "deep");
+  await expect(page.getByRole("banner")).toHaveAttribute("data-tauri-drag-region", "deep");
 });

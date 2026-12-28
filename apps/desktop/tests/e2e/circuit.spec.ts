@@ -133,6 +133,7 @@ test("new problems are said before, and a file can be opened", async ({ page }) 
   await expect(found(page)).toContainText("There would be");
   // What is worked out for the product as it was is not written over a newer one.
   await tab(page, "Brief");
+  await page.locator("#panel-brief").getByRole("button", { name: "Edit" }).press("Enter");
   await page.getByLabel("New requirement").fill("Runs for a day.");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Runs for a day.")).toBeVisible();
