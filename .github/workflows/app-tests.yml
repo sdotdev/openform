@@ -13,6 +13,8 @@ name: App tests
 on:
   push:
     branches: [main]
+    # The same as for the Mac: documents change nothing here.
+    paths-ignore: ["docs/**", "trials/**", "*.md"]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
