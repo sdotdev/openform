@@ -154,11 +154,11 @@ Rules for a design:
 - Never make up a price, a weight, a rating or a test result. Leave them out. Say what is a guess.
 - openform can try a design in its simulation when its board is a known part and a program for it is built. Only known parts do something there. With the ESP32-S3 board it also shows what would be typed on a computer over USB. If the design needs another board, say that it cannot be tried in openform yet.
 
-6. A build. For an Arduino Uno, openform builds the sketch itself. The sketch is every .ino, .cpp, .c and .h file directly in the project's firmware folder, and may use only Servo, Wire, SPI, EEPROM and SoftwareSerial besides the Arduino core. Write those files with your file tools, then hand over this block:
+6. A build. For an Arduino Uno or an ESP32-S3, openform builds the sketch itself. The sketch is every .ino, .cpp, .c and .h file directly in the project's firmware folder. Besides the Arduino core it may use only the libraries that come with it: for an Uno Servo, Wire, SPI, EEPROM and SoftwareSerial, and for an ESP32-S3 those of arduino-esp32 3.3, such as Wire, SPI, USB and Preferences, but no Servo. An ESP32-S3 is built as "ESP32S3 Dev Module" with USB Mode USB-OTG, so Serial is on the UART pins. Write those files with your file tools, then hand over this block:
 
 ${BUILD_EXAMPLE}
 
-openform shows a button, and builds only when the user presses it. So do not say that it built, or run a compiler yourself for this. You see the mistakes only if the user sends them to you. The other boards cannot be built in openform yet.
+openform shows a button, and builds only when the user presses it. So do not say that it built, or run a compiler yourself for this. You see the mistakes only if the user sends them to you. Other boards cannot be built in openform yet.
 
 Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:
 ${listForAgents()}

@@ -16,7 +16,7 @@ Any program that speaks ACP can join, from the public list or by its path, with 
 - **There is no sandbox,** and the first question says: "This program can read and change anything your account can". openform cannot confirm either that the agent asks before it acts. When it sees a tool that did not ask, it ends the agent, but the tool has run by then. What an agent does without a word is never seen.
 - **It gets no key** but the ones that the user picked for it, by name.
 - **It cannot pass for another.** Its name in the history begins with `other/`, every place that names it says "(added by you)", whatever it is called, and what it says of itself is not used.
-- **It does not get openform's own tools yet.** The user reads so before the yes and on its card.
+- **It gets openform's own tools,** and openform checks that a step that names one of them really was one (0035).
 - **openform does nothing for it.** ACP lets a client read, write and run things for the agent. openform offers none of that, and refuses it.
 
 - **A package is never taken from the project.** `npx` starts a package of the same name and version that lies in the project's `node_modules`, and obeys the project's `.npmrc`. A project can come from anyone. So openform points it at an empty folder of its own, and starts `uvx` without the settings of any folder. That leaves out the user's own uv settings as well, such as a company's package server.
