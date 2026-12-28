@@ -12,11 +12,13 @@ use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Source};
-use openform_contracts::id::{ProjectId, RunId};
+use openform_contracts::id::{AttemptId, ProjectId, RunId, TaskId};
 use openform_contracts::kinds::{Asker, ChangedBy};
 use openform_contracts::project::{Notice, PassCondition};
 use openform_contracts::record::RecordChange;
-use openform_contracts::run::{self, NewRun, Paid, RunNow, RunState, WorkModel};
+use openform_contracts::run::{
+    self, NewRun, Paid, RunNow, RunState, TaskChoice, Work, WorkDecision, WorkModel,
+};
 use openform_core::history::Stream;
 use openform_core::{Crews, ProjectStore};
 
@@ -312,6 +314,74 @@ impl Runs {
         Ok(now.filter(|now| now.state != RunState::Ended))
     }
 
+    /// The work of one attempt, of this run or an earlier one.
+    pub fn work(&self, id: &ProjectId, attempt: &AttemptId) -> Result<Work, CommandError> {
+        let place = self.place(id)?;
+        let crew = self.open_and_say(&place, &mut place.hold(), id)?;
+        self.with(id, &crew, |project| {
+            crew.work(project, attempt, jiff::Timestamp::now())
+        })
+    }
+
+    pub fn decide_work(
+        &self,
+        id: &ProjectId,
+        attempt: &AttemptId,
+        decision: WorkDecision,
+    ) -> Result<(), CommandError> {
+        let place = self.place(id)?;
+        let mut inside = place.hold();
+        let crew = self.open_and_say(&place, &mut inside, id)?;
+        if decision == WorkDecision::CheckAgain && inside.goes_on()?.is_none() {
+            return Err(refused(
+                ErrorCode::Invalid,
+                "No run goes on, so nothing can be checked now.",
+                "Start a run. It checks this work first.",
+            ));
+        }
+        let now = jiff::Timestamp::now();
+        let stays = self.with(id, &crew, |project| {
+            crew.settle(project, attempt, decision, now)
+        })?;
+        if !stays.is_empty() {
+            let why = format!(
+                "This was changed after the merge, so it stays in your project: {}. Look at it yourself.",
+                stays.join(", ")
+            );
+            self.openform.problem(id, CrewError::NotNow(why));
+        }
+        // Asked again, because the run can have ended just before the decision was written
+        // down. Afterwards it sees the decision before it ends.
+        match inside.goes_on()? {
+            Some(runner) => {
+                runner.settled(attempt.clone());
+                runner.changed();
+                Ok(())
+            }
+            None => self.with(id, &crew, |project| {
+                crew.merge_if_open(project, attempt, now)
+            }),
+        }
+    }
+
+    pub fn decide_task(
+        &self,
+        id: &ProjectId,
+        task: &TaskId,
+        choice: TaskChoice,
+    ) -> Result<(), CommandError> {
+        let place = self.place(id)?;
+        let mut inside = place.hold();
+        let crew = self.open_and_say(&place, &mut inside, id)?;
+        self.with(id, &crew, |project| {
+            crew.choose(project, task, choice, jiff::Timestamp::now())
+        })?;
+        if let Some((_, runner)) = &inside.run {
+            runner.changed();
+        }
+        Ok(())
+    }
+
     fn change(
         &self,
         id: &ProjectId,
@@ -486,6 +556,28 @@ impl Crews for Runs {
     fn read(&self, project: &ProjectId) -> Result<Option<RunNow>, CommandError> {
         Self::read(self, project)
     }
+
+    fn work(&self, project: &ProjectId, attempt: &AttemptId) -> Result<Work, CommandError> {
+        Self::work(self, project, attempt)
+    }
+
+    fn decide_work(
+        &self,
+        project: &ProjectId,
+        attempt: &AttemptId,
+        decision: WorkDecision,
+    ) -> Result<(), CommandError> {
+        Self::decide_work(self, project, attempt, decision)
+    }
+
+    fn decide_task(
+        &self,
+        project: &ProjectId,
+        task: &TaskId,
+        choice: TaskChoice,
+    ) -> Result<(), CommandError> {
+        Self::decide_task(self, project, task, choice)
+    }
 }
 
 /// Ends all agents of these projects at once, because each can take some seconds.
@@ -498,6 +590,13 @@ fn end(open: Vec<Arc<Place>>, patience: Option<Duration>) {
 }
 
 impl Inside {
+    /// The runner, for as long as its run has not ended. After that it only leaves.
+    fn goes_on(&self) -> Result<Option<&Runner>, CommandError> {
+        let ended = self.now()?.is_none_or(|now| now.state == RunState::Ended);
+        let runner = self.run.as_ref().map(|(_, runner)| runner);
+        Ok(runner.filter(|runner| !ended && !runner.is_over()))
+    }
+
     fn now(&self) -> Result<Option<RunNow>, CommandError> {
         let (Some((run, _)), Some(crew)) = (&self.run, &self.crew) else {
             return Ok(None);

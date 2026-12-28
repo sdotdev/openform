@@ -30,7 +30,7 @@ pub use agents::{Computer, Heard, Opening, Seat};
 pub use crews::Crews;
 pub use error::ProjectError;
 pub use handler::Core;
-pub use store::{Figures, Judged, ProjectStore, judge_buying, revision};
+pub use store::{Figures, Judged, ProjectStore, join_buying, revision};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
