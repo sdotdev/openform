@@ -43,8 +43,6 @@ const COPIES: &str = ".openform/copies.json";
 const MOVES: &str = ".openform/moved.json";
 /// Where such files go.
 const ASIDE: &str = ".openform/kept";
-/// Git on Windows would otherwise change line endings.
-const NO_NEW_LINES: &[u8] = b"* -text\n";
 const DRAFT: &str = ".openform/file.new";
 const COPY_DRAFT: &str = ".openform/copy.new";
 /// The most that one file of a result may hold.
@@ -203,7 +201,7 @@ pub(super) fn put_contents<'a>(
         folder::no_link(root, path)?;
         files::write(&locate(root, path), bytes).at(path)
     };
-    put(&rule, NO_NEW_LINES)?;
+    put(&rule, folder::NO_NEW_LINES)?;
     for (path, bytes) in contents {
         put(path, bytes)?;
     }
@@ -662,7 +660,7 @@ impl ProjectStore {
         files::make_folder(&folder).at(FILES)?;
         let rule = format!("{FILES}/.gitattributes");
         if !folder::no_link(&self.root, &rule)? {
-            self.put(&rule, NO_NEW_LINES)?;
+            self.put(&rule, folder::NO_NEW_LINES)?;
         }
         self.put(&name, bytes)
     }
