@@ -11,6 +11,7 @@ mod others;
 mod setups;
 #[cfg(test)]
 pub(crate) mod tests;
+mod usage;
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -25,7 +26,9 @@ use std::{env, fs};
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
 use openform_adapters::other::NO_TOOLS;
 use openform_adapters::setup::{self, Crew};
-use openform_adapters::{Access, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start};
+use openform_adapters::{
+    Access, AsksAt, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start,
+};
 use openform_contracts::agent_list::{AgentFrom, AgentList, DescribedAgent};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
@@ -40,6 +43,7 @@ use openform_gate::{BadAnswer, EnginePermit, Gate, InCrew, Permit, Refused, Sand
 use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
+use crate::asks::Asks;
 use crate::engines::Manager;
 use crate::error::At as _;
 use crate::history::Stream;
@@ -92,6 +96,9 @@ struct Kept {
     root: Option<PathBuf>,
     /// The program's own name for the session. Absent until it opened once.
     name: Option<String>,
+    /// Sessions that this one goes on from, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    before: Vec<SessionId>,
 }
 
 struct Live {
@@ -220,6 +227,8 @@ pub struct Agents {
     pub(crate) engines: Arc<Manager>,
     gate: Arc<Gate>,
     books: Arc<Books>,
+    /// Where the tool server of each open session asks openform's window.
+    pub(crate) asks: Asks,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     setups: Arc<Setups>,
     others: Others,
@@ -266,6 +275,7 @@ impl Agents {
             },
             gate: Arc::new(Gate::new(books.clone())),
             books,
+            asks: Asks::new(app_data.join("asks")),
             engines,
             live: Mutex::default(),
             setups: Arc::default(),
@@ -301,6 +311,7 @@ impl Agents {
         model: Option<String>,
         run: Option<RunId>,
         agent: Option<AgentId>,
+        continues: Option<SessionId>,
     ) -> Result<SessionId, CommandError> {
         let known = self.known(provider)?;
         let _choosing = hold(&self.choosing);
@@ -317,6 +328,7 @@ impl Agents {
             folder: None,
             root: Some(place.root.clone()),
             name: None,
+            before: continues.map(|old| self.chain(old)).unwrap_or_default(),
         };
         let session = SessionId::new();
         self.open(
@@ -328,6 +340,15 @@ impl Agents {
             OfCrew::default(),
         )?;
         Ok(session)
+    }
+
+    /// The session and those that it went on from, oldest first.
+    fn chain(&self, session: SessionId) -> Vec<SessionId> {
+        let note = fs::read(self.note(&session)).ok();
+        let kept: Option<Kept> = note.and_then(|text| serde_json::from_slice(&text).ok());
+        let mut chain = kept.map(|kept| kept.before).unwrap_or_default();
+        chain.push(session);
+        chain
     }
 
     /// The same for an agent of a crew. `heard` also learns what comes of it.
@@ -374,6 +395,7 @@ impl Agents {
             folder: seat.folder,
             root: Some(place.root.clone()),
             name: None,
+            before: Vec::new(),
         };
         let session = SessionId::new();
         self.open(place, known, access, session.clone(), kept, of_crew)?;
@@ -594,7 +616,19 @@ impl Agents {
             heard,
         };
         let record = self.books.open(&session, book);
+        // Without it, the tools that need the window say that it is closed.
+        let asks = self
+            .asks
+            .open(session.as_str(), place.project.clone(), &root)
+            .ok()
+            .and_then(|given| {
+                Some(AsksAt {
+                    folder: given.folder.to_str()?.to_owned(),
+                    key: given.key,
+                })
+            });
         let start = Start {
+            before: kept.before.clone(),
             provider,
             gate: self.gate.clone(),
             launcher: self.launcher.clone(),
@@ -609,6 +643,7 @@ impl Agents {
                 access,
                 resume: kept.name.clone(),
                 tools: self.tools.clone(),
+                asks,
             },
             sandbox: (self.sandbox)(provider),
             context: context.clone(),
@@ -618,7 +653,10 @@ impl Agents {
             files: Arc::new(Disk),
             limits: Limits::default(),
         };
-        let connection = Connection::open(start).inspect_err(|_| self.books.close(&session))?;
+        let connection = Connection::open(start).inspect_err(|_| {
+            self.books.close(&session);
+            self.asks.close(session.as_str());
+        })?;
         let agent = Arc::new(Live {
             project: place.project,
             provider,
@@ -786,7 +824,7 @@ impl Agents {
     /// What was found and allowed was with the earlier key, which may be another
     /// account's.
     fn other_key(&self, provider: Provider) {
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider == provider && live.access == Access::Key);
         self.gate.forget_agent(provider.title());
     }
@@ -798,6 +836,12 @@ impl Agents {
             .into_iter()
             .map(|(provider, choice)| self.connection(provider, choice))
             .collect())
+    }
+
+    /// What was found or heard of it no longer holds.
+    fn forget(&self, provider: Provider) {
+        self.setups.forget(provider);
+        self.books.usage.forget(provider.name());
     }
 
     fn connection(&self, provider: Provider, choice: ConnectionChoice) -> ConnectionSetup {
@@ -855,6 +899,7 @@ impl Agents {
             key_since: keys::since(&self.key_list(), provider),
             gets,
             choice,
+            usage: self.books.usage.of(provider.name()),
             facts,
         }
     }
@@ -900,7 +945,7 @@ impl Agents {
             environment: found.environment,
         };
         let program = provider.sign_in(plain, &start.own).ok_or_else(closed)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.begin(
             provider,
             ConnectionWork::SigningIn,
@@ -933,7 +978,7 @@ impl Agents {
             ));
         }
         let _choosing = hold(&self.choosing);
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         let done = provider.sign_out(&self.folder.join(provider.name()));
@@ -952,7 +997,7 @@ impl Agents {
         let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         choices::choose(&self.choices(), provider, choice)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| {
             let access = choices::access(&self.choices(), provider, live.run.is_some());
             live.provider.name() == provider.name() && access != Ok(live.access)
@@ -995,7 +1040,7 @@ impl Agents {
     ) -> Result<(), CommandError> {
         let _choosing = hold(&self.choosing);
         let provider = self.others.add(from, fingerprint, keys)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         let on = ConnectionChoice {
@@ -1020,7 +1065,7 @@ impl Agents {
             ));
         }
         let provider = self.known(provider)?;
-        self.setups.forget(provider);
+        self.forget(provider);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         self.others.remove(provider)?;
@@ -1053,12 +1098,14 @@ impl Agents {
                 access,
                 resume: None,
                 tools: None,
+                asks: None,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),
             in_crew: None,
             source: self.source,
             record: setup::no_record(),
+            before: Vec::new(),
             files: Arc::new(Disk),
             limits: Limits::default(),
         };
@@ -1124,7 +1171,11 @@ impl Agents {
         // After a Stop it can have begun anew. What it is asked now is kept under that
         // name alone.
         live.save_name(&self.note(session))?;
-        live.connection.prompt(text, asked_by)
+        let turn = live.connection.prompt(text, asked_by)?;
+        // A session that was just given what was said before has its name only now.
+        // When this fails, the next request saves it.
+        let _ = live.save_name(&self.note(session));
+        Ok(turn)
     }
 
     /// The project of an open question. None when it is of no project.
@@ -1162,7 +1213,10 @@ impl Agents {
     /// Returns when nothing of the turn goes on.
     pub fn stop(&self, project: &ProjectId, session: &SessionId) -> Result<(), CommandError> {
         match self.live(project, session) {
-            Some(live) => live.connection.stop(),
+            Some(live) => {
+                self.asks.cancel(session.as_str());
+                live.connection.stop()
+            }
             None => Ok(()),
         }
     }
@@ -1221,6 +1275,7 @@ impl Agents {
             if now.get(session).is_some_and(|live| Arc::ptr_eq(live, old)) {
                 now.remove(session);
                 self.books.close(session);
+                self.asks.close(session.as_str());
             }
         }
     }

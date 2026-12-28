@@ -11,8 +11,10 @@ publish.workspace = true
 base64 = "0.23"
 cap-fs-ext = { version = "4.0.3", default-features = false, features = ["std"] }
 cap-std = "4.0.3"
+chacha20poly1305 = "0.11"
 crc32fast = "1"
 flate2 = "1"
+getrandom = "0.4"
 ignore = "0.4"
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 openform-adapters = { path = "../adapters" }

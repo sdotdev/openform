@@ -89,3 +89,36 @@ export function labelSvg(brand: Brand, facts: readonly string[] = []): string {
     ),
   );
 }
+
+/**
+ * The closed box as it looks from in front and a little above: its front, its
+ * right side and its top. A picture to look at, not to print.
+ */
+export function boxPictureSvg(inside: { length: number; width: number; height: number }, brand: Brand): string {
+  const { length: l, width: w, height: h } = inside;
+  // Going back, a point moves right and up, at half its length.
+  const dx = w * 0.45;
+  const dy = w * 0.3;
+  const points = (all: [number, number][]) => all.map(([x, y]) => `${n(x)},${n(y)}`).join(" ");
+  const side = (all: [number, number][], shade: number) =>
+    `<polygon points="${points(all)}" fill="${brand.paper}"/><polygon points="${points(all)}" fill="#000000" fill-opacity="${shade}" stroke="#000000" stroke-opacity="0.35" stroke-width="${n(Math.max(l, h) * 0.004)}"/>`;
+  const front: [number, number][] = [
+    [0, dy],
+    [l, dy],
+    [l, dy + h],
+    [0, dy + h],
+  ];
+  const right: [number, number][] = [
+    [l, dy],
+    [l + dx, 0],
+    [l + dx, h],
+    [l, dy + h],
+  ];
+  const top: [number, number][] = [
+    [0, dy],
+    [dx, 0],
+    [l + dx, 0],
+    [l, dy],
+  ];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(l + dx)}" height="${n(h + dy)}" viewBox="0 0 ${n(l + dx)} ${n(h + dy)}">${side(front, 0)}${side(right, 0.14)}${side(top, 0.05)}${face(brand, { x: 0, y: dy, width: l, height: h })}</svg>`;
+}

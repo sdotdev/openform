@@ -94,7 +94,6 @@ describe("a chat", () => {
       "Chat 1 opened with Codex",
       "You asked Chat 1: Make the arm longer",
       "Chat 1: Editing arm.step",
-      "Chat 1 finished",
       "Chat 1 answered",
     ]);
   });

@@ -91,3 +91,27 @@
   --status-clash-soft: #331b1a;
   --status-info-soft: #172335;
 }
+
+/* Code, coloured by kind of word. Red, orange and green are kept for trouble and good news. */
+:root {
+  --shiki-foreground: var(--foreground);
+  --shiki-background: transparent;
+  --shiki-token-keyword: #6b3fc0;
+  --shiki-token-string: #0b6a62;
+  --shiki-token-string-expression: #0b6a62;
+  --shiki-token-constant: #0b59a8;
+  --shiki-token-function: #8c2f7a;
+  --shiki-token-parameter: var(--foreground);
+  --shiki-token-punctuation: var(--muted-foreground);
+  --shiki-token-comment: var(--muted-foreground);
+  --shiki-token-link: #0b59a8;
+}
+
+.dark {
+  --shiki-token-keyword: #c5a8ff;
+  --shiki-token-string: #7fd6c6;
+  --shiki-token-string-expression: #7fd6c6;
+  --shiki-token-constant: #7cc4ff;
+  --shiki-token-function: #f0a6dc;
+  --shiki-token-link: #7cc4ff;
+}

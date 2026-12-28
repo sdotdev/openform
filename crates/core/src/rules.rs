@@ -24,7 +24,7 @@ pub fn keep_goals(edit: &Edit, before: Option<&ProjectRecord>) -> Result<(), Pro
     let refused = match edit.target() {
         RecordRef::Requirement(_) => Some("change what the product must do"),
         // Reviewers judge the work against these words.
-        RecordRef::Brief => Some("change the brief"),
+        RecordRef::Brief | RecordRef::Dossier => Some("change the brief"),
         RecordRef::Task(_) => {
             // Its title is only a label. Everything else is what was asked.
             let asked = |task: &Task| Task {

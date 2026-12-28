@@ -1,5 +1,5 @@
-// Makes what the box needs, in `pack/`: Pyodide, build123d and the CAD engine that it uses, trimmed to what a script
-// needs, and the worker as one plain script. The app's build calls this. It downloads each file once, from the
+// Makes what the box needs, in `pack/`: Pyodide, build123d and the CAD engine that it uses, SKiDL for circuits, each
+// trimmed to what a script needs, and the worker as one plain script. The app's build calls this. It downloads each file once, from the
 // addresses in wheels.json, and takes none whose checksum differs. Nothing of it goes into Git.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -50,9 +50,14 @@ function origin() {
 async function site() {
   const { loadPyodide } = await import(pathToFileURL(join(pyodide, "pyodide.mjs")).href);
   const python = await loadPyodide({ env: { PYTHONHASHSEED: "0" } });
-  for (const one of wheels) python.unpackArchive(new Uint8Array(await wheel(one)), "wheel");
+  for (const one of wheels) {
+    const extractDir = one.for === "circuits" ? "/circuits" : "/home/pyodide";
+    const format = one.url.endsWith(".tar.gz") ? "gztar" : "wheel";
+    python.unpackArchive(new Uint8Array(await wheel(one)), format, { extractDir });
+  }
   python.runPython(readFileSync(join(here, "tools/trim.py"), "utf8"));
-  return { "site.zip": python.FS.readFile("/site.zip"), "licences.json": python.FS.readFile("/licences.json") };
+  const names = ["shapes.zip", "circuits.zip", "licences.json"];
+  return Object.fromEntries(names.map((name) => [name, python.FS.readFile(`/${name}`)]));
 }
 
 /** Vite would put all of this file into the script as text. */
@@ -102,6 +107,9 @@ export async function ensurePack() {
     rmSync(fresh, { recursive: true, force: true });
   }
 }
+
+/** For the tests, whose files run beside each other. */
+export const setup = ensurePack;
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const start = performance.now();

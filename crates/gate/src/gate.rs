@@ -640,6 +640,20 @@ impl Permit {
     /// Starts a program, once for each time it was asked for.
     #[allow(clippy::disallowed_methods)]
     pub fn start(&mut self, launcher: &Launcher, program: &Program) -> Result<Running, NotAllowed> {
+        self.once(program, || launcher.start(program))
+    }
+
+    /// Starts a program that stays when openform ends, such as the user's own
+    /// program with a file of theirs. Once, like [`Permit::start`].
+    pub fn hand_over(&mut self, program: &Program) -> Result<(), NotAllowed> {
+        self.once(program, || openform_processes::leave_running(program))
+    }
+
+    fn once<T>(
+        &mut self,
+        program: &Program,
+        start: impl FnOnce() -> Result<T, StartError>,
+    ) -> Result<T, NotAllowed> {
         let not_covered = || NotAllowed::NotCovered(program.path.display().to_string());
         // Looked at again, because a link can change while the user thinks.
         let (command, behind) = exact(program).map_err(|_| not_covered())?;
@@ -658,14 +672,14 @@ impl Permit {
         if !self.what.contents.iter().all(same) {
             return Err(not_covered());
         }
-        let start = || {
+        let run = || {
             commands.remove(at);
             self.what.behind.remove(at);
-            launcher.start(program)
+            start()
         };
         let over = || NotAllowed::Over(program.path.display().to_string());
-        let start = || self.asking.0.during(start);
-        Ok(self.live.during(start).flatten().ok_or_else(over)??)
+        let run = || self.asking.0.during(run);
+        Ok(self.live.during(run).flatten().ok_or_else(over)??)
     }
 
     /// The folders that may be written in, in the order they were asked for. They go

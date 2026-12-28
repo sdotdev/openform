@@ -9,17 +9,20 @@ export function Tile({
   material,
   open,
   pick,
+  show,
   children,
 }: {
   material: Material;
   open: boolean;
   pick: () => void;
+  /** What the AI's cursor finds it by. */
+  show?: string;
   /** What shows under the card while it is picked. */
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <li className={`rounded-2xl bg-muted/50 ${open ? "col-span-full" : ""}`}>
+    <li data-show={show} className={`rounded-2xl bg-muted/50 ${open ? "col-span-full" : ""}`}>
       <button
         type="button"
         aria-expanded={open}

@@ -11,6 +11,7 @@ import type {
   CommandError,
   ConnectionSetup,
   DescribedAgent,
+  Dossier,
   Event,
   FirmwareBuild,
   Notice,
@@ -35,6 +36,7 @@ export interface Extra {
   artifacts: Artifact[];
   /** What is in the files, by SHA-256. */
   contents: Record<string, { as: "text" | "base64"; content: string }>;
+  dossier?: Dossier;
 }
 
 export interface Core {
@@ -58,6 +60,8 @@ export interface Core {
   buying?: Buying;
   /** Why the shell would not open a link. */
   notOpened?: string;
+  /** The programs on this computer that a file can be opened in. */
+  programs?: string[];
   /** No piece has a place yet, whatever is saved. */
   unplaced?: boolean;
   /** Opens a project with nothing made in it yet. */
@@ -69,10 +73,12 @@ export interface Core {
   replies?: Replies;
   /** Which way is up in the project. */
   up?: [number, number, number];
-  /** The computer does not say where projects go. */
-  noPlace?: boolean;
+  /** The computer does not say where projects go, or says it a second later. */
+  noPlace?: boolean | "late";
   /** The screen that asks who helps, as on a first start. */
   firstRun?: boolean;
+  /** Each folder has a project of its own, named after it. Without it all have the same. */
+  many?: boolean;
 }
 
 /** What a test has the core say to a command: answers one after the other, and the last one from then on. */
@@ -130,6 +136,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
       ...opened.project,
       parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
       artifacts: [...opened.project.artifacts, ...artifacts],
+      ...(core.extra.dossier && { dossier: core.extra.dossier }),
     };
   }
   if (core.change) opened.project = core.change(opened.project);
@@ -166,6 +173,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       unplaced,
       noPlace,
       firstRun,
+      programs,
+      many,
       build,
       noCompiler,
     }) => {
@@ -196,6 +205,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         return callbacks.size;
       };
       let revision = 1;
+      const firstRead = new Map<string, string>();
+      const first = many && structuredClone(opened);
+      const all = new Map([[opened.project.manifest.id, { opened, revision }]]);
+      /** The project that a request is about is the one that is answered for. */
+      const turnTo = (id: string) => {
+        const next = all.get(id);
+        if (!next || next.opened === opened) return;
+        all.set(opened.project.manifest.id, { opened, revision });
+        ({ opened, revision } = next);
+      };
       const contents = new Map<string, { as: string; content: string }>(Object.entries(extra));
       // A record holds the newest version only.
       const older = new Map<string, (typeof opened.project.artifacts)[number]["latest"][]>();
@@ -220,12 +239,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         artifact: "artifacts",
         task: "tasks",
       };
+      let kept_brand: { file?: unknown; revision?: string } = {};
       let kept_buying = buying ?? { tally: { lines: [], totals: [], unpriced: 0, gone: [], old: [], elsewhere: [] } };
       // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever the app sent.
       const invoke = async (name: string, args: any) => {
         if (name === "pick_folder") return "/work/chosen";
-        if (name === "projects_folder" && noPlace) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace === true) throw "There is no such folder.";
+        if (name === "projects_folder" && noPlace) await new Promise((done) => setTimeout(done, 1000));
         if (name === "projects_folder") return "/home/me/openform";
+        // No agent asks anything of the fake core.
+        if (name === "next_question") return new Promise(() => {});
         if (name === "listen") {
           // What Tauri itself does with a channel: numbered messages to a callback.
           const heard = callbacks.get(args.batches.id);
@@ -244,12 +267,32 @@ export async function fakeCore(page: Page, core: Core = {}) {
         if (name !== "request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
+          if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);
+          if (name === "open_in") return "Sent to the program.";
           return null;
         }
         const request = args.request;
         sent.push({ command: request.command, args: request.args });
+        if (first) {
+          const { folder, project_id, stream } = request.args ?? {};
+          const id = folder ? `project-${folder}` : (project_id ?? stream?.project_id);
+          if (folder && !all.has(id)) {
+            const made = structuredClone(first);
+            const name = request.args.name ?? folder;
+            made.project.manifest = { ...made.project.manifest, id, name };
+            all.set(id, { opened: { ...made, folder }, revision: 1 });
+          }
+          if (id) turnTo(id);
+        }
         const done = (answer: unknown) => ({ command_id: request.command_id, result: "done", answer });
         const failed = (error: object) => ({ command_id: request.command_id, result: "failed", error });
+        /** Its name while it is as it was first read, and another one once it is not. */
+        const revisionOf = (record: string, value: { id: string }) => {
+          const [name, now] = [`${record}-${value.id}`, JSON.stringify(value)];
+          const first = firstRead.get(name) ?? now;
+          firstRead.set(name, first);
+          return now === first ? name : `${name}-${now}`;
+        };
         const project = () => {
           if (unplaced)
             for (const piece of opened.project.instances) piece.place = { state: "unknown", reason: "Not placed yet." };
@@ -264,7 +307,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   revision: `q-${r.text}`,
                 })),
                 ...Object.entries(lists).flatMap(([record, list]) =>
-                  opened.project[list].map(({ id }) => ({ target: { record, id }, revision: `${record}-${id}` })),
+                  opened.project[list].map((value) => ({
+                    target: { record, id: value.id },
+                    revision: revisionOf(record, value),
+                  })),
                 ),
               ],
               access: fake.locked ? { mode: "read_only", why: { reason: "open_elsewhere" } } : opened.access,
@@ -283,10 +329,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
           }
           const { target, fields } = source;
           if (!("id" in target)) return target.record;
-          if (!fields.length) return `${target.record}-${target.id}`;
           const list = lists[target.record];
           // biome-ignore lint/suspicious/noExplicitAny: whichever kind of record it is.
           const now = (list ? (opened.project[list] as any[]) : []).find((r) => r.id === target.id);
+          if (!fields.length) return now ? revisionOf(target.record, now) : `${target.record}-${target.id}`;
           return JSON.stringify(fields.map((field) => now?.[field]));
         };
         const changed = () => done({ answer: "changed", value: { changes: [], outside: [], notices: [] } });
@@ -523,6 +569,17 @@ export async function fakeCore(page: Page, core: Core = {}) {
               answer: "offers",
               value: { buying: kept_buying, added: 1, left_out: ["Example shop: its price could not be read."] },
             });
+          case "read_brand": {
+            // Set by a test to what another program wrote.
+            const theirs = (fake as { theirBrand?: string }).theirBrand;
+            if (theirs && kept_brand.file) {
+              kept_brand = { file: { ...kept_brand.file, name: theirs }, revision: "theirs" };
+            }
+            return done({ answer: "brand", value: kept_brand });
+          }
+          case "save_brand":
+            kept_brand = { file: request.args.file, revision: `r${++revision}` };
+            return done({ answer: "brand", value: kept_brand });
           case "read_buying":
             // Set by a test to what another program wrote.
             kept_buying = (fake as { bought?: typeof kept_buying }).bought ?? kept_buying;
@@ -535,6 +592,35 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const { artifact_id, before = Number.POSITIVE_INFINITY, most } = request.args;
             const all = versionsOf(artifact_id).filter((v) => v.version < before);
             return done({ answer: "versions", value: all.reverse().slice(0, most) });
+          }
+          case "list_files": {
+            const top = [
+              { name: "firmware", path: "firmware", kind: "folder" },
+              { name: "parts", path: "parts", kind: "folder" },
+              { name: ".git", kind: "folder", withheld: "private" },
+              { name: "README.md", path: "README.md", kind: "file", size: 74 },
+              { name: "openform.json", path: "openform.json", kind: "file", size: 310 },
+            ];
+            const inside: Record<string, object[]> = {
+              firmware: [
+                { name: "arm.hex", path: "firmware/arm.hex", kind: "file", size: 2600 },
+                { name: "arm.ino", path: "firmware/arm.ino", kind: "file", size: 180 },
+              ],
+              parts: [],
+            };
+            const folder = (request.args as { folder?: string }).folder;
+            return done({ answer: "folder", value: { entries: folder ? (inside[folder] ?? []) : top, left_out: 0 } });
+          }
+          case "read_file": {
+            const { path } = request.args as { path: string };
+            const text = path.endsWith(".ino")
+              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const binary = path.endsWith(".hex");
+            return done({
+              answer: "project_file",
+              value: { path, size: text.length, ...(binary ? {} : { text }), binary, cut: false, cap: 1048576 },
+            });
           }
           case "read_result":
           case "read_shapes": {
@@ -707,7 +793,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
       build: core.build,
       noCompiler: core.noCompiler,
       firstRun: core.firstRun,
-      noPlace: core.noPlace === true,
+      programs: core.programs,
+      many: core.many === true,
+      noPlace: core.noPlace ?? false,
     },
   );
 }

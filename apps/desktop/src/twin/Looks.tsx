@@ -1,7 +1,7 @@
 // Two ways to look into the product: cut the picture open, or move the pieces
 // apart. Neither changes the project.
 import { Button, Label } from "@openform/ui";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ScissorsIcon } from "lucide-react";
 import { useId } from "react";
 import type { CutAt, Section } from "./scene";
 
@@ -27,19 +27,20 @@ const mm = (length: number) => `${Number(length.toFixed(1))} mm`;
 export const cutText = ({ across, at_mm, of_mm }: CutAt) =>
   `Cut open at ${mm(at_mm)} of ${mm(of_mm)} across ${ACROSS[across]}.`;
 
-/** The button for a cut. "Explode" stands on the picture itself. Only one way at a time, because a cut is
+/** The button for a cut. "Explode" stands beside it. Only one way at a time, because a cut is
  * measured on the product as designed. */
 export function Ways({ looking, change }: { looking: Looking; change: (next: Looking) => void }) {
   const button = (way: "section", name: string) => (
     <Button
-      variant="outline"
-      size="sm"
-      className={PRESSED}
+      variant="ghost"
+      size="icon-sm"
+      className="rounded-full aria-pressed:bg-muted"
+      aria-label={name}
+      title={name}
       aria-pressed={looking.way === way}
       onClick={() => change({ ...looking, way: looking.way === way ? "whole" : way })}
     >
-      {looking.way === way && <CheckIcon aria-hidden />}
-      {name}
+      <ScissorsIcon aria-hidden />
     </Button>
   );
   return button("section", "Section");

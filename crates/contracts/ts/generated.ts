@@ -9,6 +9,7 @@ export const KIND_NEEDS = {
   "connection.opened": [],
   "connection.closed": [],
   "account.changed": [],
+  "usage.reported": [],
   "connection.changed": [],
   "session.ready": ["project_id","session_id"],
   "turn.started": ["project_id","session_id","turn_id"],
@@ -74,6 +75,8 @@ export const TIME_LIMITS_MS = {
   take_set_aside: 15000,
   drop_set_aside: 15000,
   read_buying: 15000,
+  read_brand: 15000,
+  save_brand: 15000,
   save_buying: 15000,
   find_offers: 15000,
   take_offers: 15000,
@@ -191,7 +194,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -251,6 +254,19 @@ choices: Array<Decision>,
  * What `allow_for_run` would cover. Present exactly when it is a choice.
  */
 for_run?: RunLimits, };
+
+/**
+ * One area of the product, such as its base or its electronics.
+ */
+export type Area = { name: string, what: string, 
+/**
+ * The names of the parts that make it up. How far it is, is worked out from these.
+ */
+parts: Array<string>, 
+/**
+ * What still has to be decided about it, or nothing.
+ */
+open: string, };
 
 /**
  * A result, such as a drawing, as it is now.
@@ -377,7 +393,50 @@ previews: Array<Preview>,
  */
 head: number, };
 
-export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+
+/**
+ * What `read_brand` and `save_brand` answer.
+ */
+export type Brand = { 
+/**
+ * Absent when the project has no `brand.json`.
+ */
+file?: BrandFile, 
+/**
+ * What the file is now. Give it back to `save_brand`.
+ */
+revision?: Revision, };
+
+export type BrandFile = { format: number, 
+/**
+ * The name the product is sold under. 1 to 60 characters.
+ */
+name: string, 
+/**
+ * The line under the name. At most 80 characters.
+ */
+tagline: string, shape: MarkShape, 
+/**
+ * At most 3 letters inside the shape of the mark.
+ */
+letters: string, 
+/**
+ * The colour of the mark and the text, as #rrggbb.
+ */
+ink: string, 
+/**
+ * The colour of the box and the label, as #rrggbb.
+ */
+paper: string, 
+/**
+ * The free space round the product in its box, at most 100.
+ */
+gap_mm: number, 
+/**
+ * The thickness of the card, in thousandths of a millimetre, 100 to 2000.
+ */
+card_um: number, };
 
 /**
  * Any but the user's own is a proposal: it counts only once the user takes it.
@@ -492,7 +551,7 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -500,7 +559,12 @@ unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: Stre
 /**
  * The names of the keys that it may have, and never a key.
  */
-keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
+/**
+ * A session of this project that the new one goes on from, such as one with
+ * another program. What was said in it goes with the first request.
+ */
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -539,6 +603,15 @@ sources: Array<SourceChange>,
  * The tool of each, when that differs.
  */
 tools?: ToolChange, };
+
+/**
+ * One direction the product could take, with a rough sketch of it.
+ */
+export type Concept = { name: string, idea: string, 
+/**
+ * An SVG drawing, or nothing. It is only ever shown as a picture.
+ */
+sketch: string, };
 
 export type ConditionNow = { condition: PassCondition, 
 /**
@@ -705,7 +778,11 @@ key_since?: string,
  * each with all of its facts beside the button, because the press is the user's yes.
  * Empty when nothing is missing, or when only the maker's own installer helps.
  */
-gets: Array<string>, choice: ConnectionChoice, facts: ConnectionFacts, };
+gets: Array<string>, choice: ConnectionChoice, 
+/**
+ * What it last reported of its plan since openform started. Absent: not known.
+ */
+usage?: UsageReported, facts: ConnectionFacts, };
 
 export type ConnectionState = "not_supported" | "not_installed" | "off" | "not_checked" | "signed_out" | "ready" | "limited" | "broken";
 
@@ -746,6 +823,8 @@ export type CurrentRecord = { record: ProjectRecord, revision: Revision, };
 export type CursorLeft = Record<symbol, never>;
 
 export type CursorPointed = { part_id: PartId, };
+
+export type CutAcross = "width" | "height" | "depth";
 
 export type Decision = "allow_once" | "allow_for_session" | "allow_for_run" | "refuse";
 
@@ -789,6 +868,33 @@ cannot_add?: string, };
 export type Direction = "along_grain" | "across_grain" | "along_layers" | "across_layers";
 
 export type Discipline = "lead" | "mechanical" | "electronics" | "firmware" | "software" | "brand" | "packaging" | "tester";
+
+/**
+ * What the product is meant to be, in parts that can be read one at a time.
+ * All of it is someone's proposal. What has been designed is in the other records,
+ * and nothing here says that anything was checked.
+ */
+export type Dossier = { 
+/**
+ * The product in a few words.
+ */
+tagline: string, summary: string, 
+/**
+ * Directions it could take.
+ */
+concepts: Array<Concept>, 
+/**
+ * What it is made of, in the large.
+ */
+areas: Array<Area>, constraints: Array<string>, 
+/**
+ * What was taken to be so without anyone saying it.
+ */
+assumptions: Array<string>, questions: Array<string>, 
+/**
+ * Who wrote it, in words to show.
+ */
+by: string, };
 
 export type Drawing = { part_id: PartId, shape: DrawingShape, text?: string, tone: Tone, };
 
@@ -901,7 +1007,7 @@ project_id?: ProjectId, run_id?: RunId, task_id?: TaskId, attempt_id?: AttemptId
 /**
  * See [`ProviderKey`]. Absent when the provider gives no stable identity.
  */
-provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
+provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
 
 /**
  * One event, for good. A repeat is ignored.
@@ -1208,6 +1314,8 @@ export type Manifest = { schema_version: number, id: ProjectId, name: string, cr
  * the other way. A new project has [0, 0, 1], as most CAD programs do.
  */
 up: [number, number, number], };
+
+export type MarkShape = "circle" | "square" | "hexagon";
 
 /**
  * What one piece weighed, as it was then.
@@ -1645,6 +1753,19 @@ at_mm: [number, number, number],
 turn: [number, number, number, number], } | { "state": "unknown", reason: string, };
 
 /**
+ * A stretch of time in which a plan allows so much.
+ */
+export type PlanWindow = { 
+/**
+ * "5 hours", "week" or "month".
+ */
+name: string, 
+/**
+ * From 0 to 100. Absent: not known.
+ */
+used_percent?: number, resets?: string, };
+
+/**
  * A piece of text on its way, shown at once and never saved.
  *
  * The saved `reply.text` or `tool.output` names the pieces it holds, and the
@@ -1716,7 +1837,11 @@ export type Project = { manifest: Manifest,
 /**
  * Markdown.
  */
-brief: string, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
+brief: string, 
+/**
+ * The product written up to be read. Absent until someone has made it.
+ */
+dossier?: Dossier, parts: Array<Part>, materials: Array<Material>, requirements: Array<Requirement>, tasks: Array<Task>, instances: Array<Instance>, joints: Array<Joint>, wires: Array<Wire>, friction: Array<FrictionPair>, simulations: Array<Simulation>, artifacts: Array<Artifact>, };
 
 export type ProjectChanged = { by: ChangedBy, changes: Array<RecordChange>, 
 /**
@@ -1758,7 +1883,7 @@ export type ProjectPath = string;
  * Everything in a project that can change. The project's id, start date and
  * schema version are not here, so no command can alter them.
  */
-export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
+export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "dossier", "value": Dossier } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
 
 export type Property = "density" | "stiffness" | "tensile_strength" | "yield_strength" | "compressive_strength" | "bending_strength" | "stretch_at_break" | "poissons_ratio" | "friction" | "thermal_expansion" | "softening_temperature";
 
@@ -1842,7 +1967,7 @@ revision?: Revision, };
  */
 export type RecordField = "count" | "mass" | "pins" | "joined_pins" | "actuator" | "shared_limits" | "settings" | "surface" | "twin_model" | "part_id" | "place" | "held" | "parent" | "child" | "moves" | "driven_by" | "from" | "to" | "properties";
 
-export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
+export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "dossier" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
 
 export type Reply = { command_id: CommandId, } & ({ "result": "done", answer: Answer, } | { "result": "failed", error: CommandError, });
 
@@ -1865,7 +1990,7 @@ name?: string, } } | { "command": "save_state", "args": { project_id: ProjectId,
  * The branch that the user was shown. When another one is chosen by now,
  * nothing is added.
  */
-branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
+branch?: string, } } | { "command": "list_set_aside", "args": { project_id: ProjectId, } } | { "command": "take_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, based_on?: Revision, } } | { "command": "drop_set_aside", "args": { project_id: ProjectId, set_aside_id: SetAsideId, } } | { "command": "read_buying", "args": { project_id: ProjectId, } } | { "command": "save_buying", "args": { project_id: ProjectId, list: BuyingList, based_on?: Revision, } } | { "command": "read_brand", "args": { project_id: ProjectId, } } | { "command": "save_brand", "args": { project_id: ProjectId, file: BrandFile, based_on?: Revision, } } | { "command": "read_shapes", "args": { project_id: ProjectId, } } | { "command": "look_up_sources", "args": { project_id: ProjectId, sources: Array<SourceRef>, } } | { "command": "save_result", "args": { project_id: ProjectId, result: NewResult, } } | { "command": "restore_result", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "compare_results", "args": { project_id: ProjectId, artifact_id: ArtifactId, one: number, two: number, } } | { "command": "read_links", "args": { project_id: ProjectId, result: ArtifactRef, } } | { "command": "list_out_of_date", "args": { project_id: ProjectId, } } | { "command": "weigh_project", "args": { project_id: ProjectId, } } | { "command": "convert", "args": { number: number, 
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
@@ -1873,7 +1998,12 @@ unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: Stre
 /**
  * The names of the keys that it may have, and never a key.
  */
-keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: string, } } | { "command": "start_session", "args": { project_id: ProjectId, provider: string, model?: string, run_id?: RunId, agent_id?: AgentId, 
+/**
+ * A session of this project that the new one goes on from, such as one with
+ * another program. What was said in it goes with the first request.
+ */
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -2034,7 +2164,12 @@ once_each: number, delivery_unknown: Array<string>, tax_on_top: boolean, tax_unk
  */
 export type SessionId = string;
 
-export type SessionReady = { provider: string, resumed: boolean, model?: string, };
+export type SessionReady = { provider: string, resumed: boolean, 
+/**
+ * The program began anew, and openform gives it what was said before with the
+ * next request.
+ */
+given_earlier?: boolean, model?: string, };
 
 /**
  * One change that openform did not take over as it was written.
@@ -2088,6 +2223,60 @@ name: string, pins: Array<PinId>,
  * For all of them together.
  */
 max_amps: Quantity, };
+
+/**
+ * One thing, or several at once. What is left out stays as it is.
+ */
+export type Show = { view?: ShowView, 
+/**
+ * Picks and lights one piece in the 3D model.
+ */
+piece?: InstanceId, 
+/**
+ * Frames the whole product again.
+ */
+fit?: boolean, 
+/**
+ * Turns the model, in degrees. Positive goes to the right.
+ */
+turn_degrees?: number, 
+/**
+ * Looks from higher, in degrees. Negative looks from lower.
+ */
+tip_degrees?: number, 
+/**
+ * Steps of zoom. Positive comes closer.
+ */
+zoom?: number, 
+/**
+ * How far the pieces are moved apart, 0 to 100. 0 puts them together.
+ */
+explode?: number, cut?: ShowCut, 
+/**
+ * Lights all that is joined to this wire in the circuit.
+ */
+wire?: WireId, material?: MaterialId, 
+/**
+ * The simulated run under the model.
+ */
+run?: ShowRun, };
+
+/**
+ * Cuts the picture open.
+ */
+export type ShowCut = { across: CutAcross, 
+/**
+ * How far along, 0 to 100.
+ */
+at: number, 
+/**
+ * Keeps the other side.
+ */
+other_side?: boolean, };
+
+export type ShowRun = "play" | "pause" | "reset";
+
+export type ShowView = "brief" | "model" | "materials" | "circuit" | "files" | "parts" | "buy" | "team";
 
 export type Side = { "side": "record", now: CurrentRecord, } | { "side": "text", text: string, } | { "side": "file", file: StoredFile, } | { "side": "gone" };
 
@@ -2296,7 +2485,11 @@ export type ToolEnded = { call: string, outcome: ToolOutcome, summary?: string,
 /**
  * Files it changed. Absent when the agent did not say.
  */
-files?: Array<FileChange>, interrupted: boolean, };
+files?: Array<FileChange>, interrupted: boolean, 
+/**
+ * What openform's tool `show` was asked to bring on screen, when it went well.
+ */
+show?: Show, };
 
 export type ToolKind = "command" | "edit" | "read" | "search" | "web" | "other";
 
@@ -2403,6 +2596,16 @@ export type UnknownPieces = { part_id: PartId,
  * How many of its pieces. A part can be used eight times and placed twice.
  */
 count: number, reason: string, };
+
+export type UsageReported = { provider: string, 
+/**
+ * The plan's name, as the program gives it, such as "plus".
+ */
+plan?: string, 
+/**
+ * Only the windows in this report. One that is not named has not changed.
+ */
+windows: Array<PlanWindow>, };
 
 /**
  * What a run has used so far.

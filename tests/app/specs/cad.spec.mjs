@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, onDisk, ready, tab } from "../page.mjs";
+import { button, createProject, key, onDisk, pieces, ready, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
@@ -70,6 +70,7 @@ describe("the user's own CAD files", () => {
   it("can be picked in the model and changed there", async () => {
     await tab("Model");
     const picked = $('//section[starts-with(@aria-label,"Picked")]');
+    await pieces();
     await $('//ul[@aria-label="Pieces"]//button[text()="Plate"]').click();
     await expect(picked).toHaveText(expect.stringContaining("125 × 40 × 5 mm"));
     await picked.$('.//label[text()="Width"]/following::input[1]').setValue("130");
@@ -81,11 +82,11 @@ describe("the user's own CAD files", () => {
   it("can be looked into, and moved apart in the picture", async () => {
     await tab("Model");
     const model = $("#panel-view3d");
-    await button("Section").click();
+    await key("Section").click();
     await expect(model).toHaveText(expect.stringContaining("Cut open at"));
-    await button("Explode").click();
+    await key("Explode").click();
     await expect(model).toHaveText(expect.stringContaining("The pieces are moved apart to show them."));
-    await button("Explode").click();
+    await key("Explode").click();
     await expect(model).toHaveText(expect.stringContaining("Shown as designed."));
   });
 

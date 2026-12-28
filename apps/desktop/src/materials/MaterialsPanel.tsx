@@ -2,6 +2,7 @@ import type { CommandError, Material, Project, ProjectRecord } from "@openform/c
 import { weigh } from "@openform/materials";
 import { useState } from "react";
 import { useProject } from "../context";
+import { useShown } from "../features/shell/shown";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
 import { Datasheet } from "./Datasheet";
@@ -76,6 +77,11 @@ export function Materials() {
   };
   const add = (material: Material) => write(() => [{ record: "material", value: material }]);
   const [picked, setPicked] = useKept("materials.picked", "");
+  useShown("materials", true, ({ material }) => {
+    if (!material) return;
+    setPicked(material);
+    document.querySelector(`[data-show="material-${CSS.escape(material)}"]`)?.scrollIntoView({ block: "nearest" });
+  });
   const made = project.parts.filter((p) => p.mass.from === "calculated");
 
   return (
@@ -130,7 +136,13 @@ export function Materials() {
           </h2>
           <ul aria-label="Materials in this project" className={TILES}>
             {project.materials.map((m) => (
-              <Tile key={m.id} material={m} open={picked === m.id} pick={() => setPicked(picked === m.id ? "" : m.id)}>
+              <Tile
+                key={m.id}
+                material={m}
+                show={`material-${m.id}`}
+                open={picked === m.id}
+                pick={() => setPicked(picked === m.id ? "" : m.id)}
+              >
                 <Where material={m} />
               </Tile>
             ))}

@@ -154,7 +154,16 @@ export function PreviewButton({ preview }: { preview: Preview }) {
 }
 
 /** Said for as long as an agent works while the preview runs what it changes. */
-export function PreviewWarning({ preview, store }: { preview: Preview; store: SessionStore }) {
+export function PreviewWarning({
+  preview,
+  store,
+  of,
+}: {
+  preview: Preview;
+  store: SessionStore;
+  /** The project's name, when it is not the one on screen. */
+  of?: string;
+}) {
   const working = useSessions(store).sessions.some((s) => {
     const turn = s.turns.at(-1);
     return turn !== undefined && turn.ended === undefined;
@@ -165,7 +174,8 @@ export function PreviewWarning({ preview, store }: { preview: Preview; store: Se
     <div aria-live="polite">
       {runs && working && (
         <p className="flex flex-wrap items-center gap-2 border-b bg-status-warn-soft px-3 py-1.5 text-status-warn">
-          An agent is working while the preview runs. What it changes can run on your computer with your rights.
+          {of && `In ${visible(of)}: `}An agent is working while the preview runs. What it changes can run on your
+          computer with your rights.
           <Button size="sm" variant="outline" onClick={() => void preview.stop()}>
             Stop the preview
           </Button>

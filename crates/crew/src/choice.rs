@@ -357,6 +357,13 @@ impl Crew {
     pub fn usage_reported(&self, account: &Account, usage: Usage) -> Result<(), CrewError> {
         self.book.change(|page| {
             let mut row = page.account(account)?;
+            // A report names only the windows that it has news of.
+            let mut usage = usage;
+            for old in row.usage.take().into_iter().flat_map(|u| u.windows) {
+                if !usage.windows.iter().any(|w| w.name == old.name) {
+                    usage.windows.push(old);
+                }
+            }
             row.usage = Some(usage);
             page.save_account(&row)
         })

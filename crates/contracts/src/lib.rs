@@ -8,6 +8,7 @@
 pub mod agent_list;
 pub mod artifact;
 pub mod assembly;
+pub mod brand;
 pub mod browse;
 pub mod buying;
 pub mod command;
@@ -25,6 +26,7 @@ pub mod preview;
 pub mod project;
 pub mod record;
 pub mod run;
+pub mod show;
 pub mod simulation;
 pub mod stream;
 pub mod typescript;

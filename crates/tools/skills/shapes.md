@@ -38,3 +38,7 @@ function main(cad, { keys, pitch, hole }) {
   return plate;
 }
 ```
+
+## Look at it
+
+If you have the tool "shape", give it the code before you save it. Look at the picture it returns: a part that is wrong in a way no rule names, such as a hole on the wrong face, shows there. Repair and try again. Then check with "fit" that it stands clear of the other pieces.

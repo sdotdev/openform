@@ -590,6 +590,7 @@ fn record_file(target: &RecordRef) -> Option<ProjectPath> {
     let list = match target {
         RecordRef::Name | RecordRef::Up => return None,
         RecordRef::Brief => return "brief.md".parse().ok(),
+        RecordRef::Dossier => return "dossier.json".parse().ok(),
         // The one name that has no plural.
         RecordRef::Friction(_) => "friction".to_owned(),
         _ => format!("{}s", whole["record"].as_str()?),

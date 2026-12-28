@@ -32,7 +32,7 @@ pub type Tree = BTreeMap<ProjectPath, Entry>;
 
 /// A file that holds one of the project's records, or its brief or manifest.
 pub fn is_record_file(path: &str) -> bool {
-    if path == "openform.json" || path == "brief.md" {
+    if path == "openform.json" || path == "brief.md" || path == "dossier.json" {
         return true;
     }
     path.split_once('/').is_some_and(|(list, file)| {

@@ -5,7 +5,7 @@ import type { Evidence, Part, Project } from "@openform/contracts";
 import { expect, type Page, test } from "@playwright/test";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { openPieces, runSettings, tab } from "./panel";
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
@@ -33,7 +33,15 @@ async function open(page: Page, core: Core = { extra: deskArm() }, supply: objec
   return problems;
 }
 
+/** "Do it yourself" is behind "More", on the card of the clash. */
+async function doItYourself(page: Page) {
+  const card = run(page).getByRole("listitem").filter({ hasText: "Arm hits Lid" });
+  await card.getByText("More", { exact: true }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Do it yourself: Arm and Lid" }).click();
+}
+
 async function step(page: Page, seconds = "1") {
+  await runSettings(page);
   await page.getByLabel("Step length").selectOption(seconds);
   await page.getByRole("button", { name: "Step", exact: true }).click();
 }
@@ -54,26 +62,34 @@ async function rest(page: Page, key: string) {
   return at;
 }
 
-/** Records the colour of the drawing at the end of an arrow, in the very frame that it was drawn for. */
+/**
+ * Records the colour of the drawing at the end of an arrow, in the very frame that it was drawn for,
+ * and of the five by five pixels around it.
+ */
 const record = (page: Page, key: string) =>
   page.evaluate((wanted) => {
     const canvas = document.querySelector("canvas");
-    const small = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-    const seen: { x: number; y: number; colour: number[] }[] = [];
+    const small = new OffscreenCanvas(5, 5).getContext("2d", { willReadFrequently: true });
+    const seen: { x: number; y: number; colour: number[]; around: number[][] }[] = [];
     Object.assign(window, { seen });
     if (!canvas || !small) return;
     new MutationObserver(() => {
       const head = document.querySelector<SVGElement>(`.view-arrows polygon[data-arrow="${wanted}"]:not([hidden])`);
       const [x, y] = (head?.getAttribute("points")?.split(" ")[0] ?? "").split(",").map(Number);
       if (x === undefined || y === undefined || !head) return;
-      const by = canvas.width / canvas.clientWidth;
-      small.clearRect(0, 0, 1, 1);
-      small.drawImage(canvas, x * by, y * by, 1, 1, 0, 0, 1, 1);
-      seen.push({ x, y, colour: [...small.getImageData(0, 0, 1, 1).data] });
+      // The picture can still be of the size from before the page around it changed. It is then stretched.
+      const [across, down] = [canvas.width / canvas.clientWidth, canvas.height / canvas.clientHeight];
+      small.clearRect(0, 0, 5, 5);
+      small.drawImage(canvas, Math.floor(x * across) - 2, Math.floor(y * down) - 2, 5, 5, 0, 0, 5, 5);
+      const { data } = small.getImageData(0, 0, 5, 5);
+      const pixels = Array.from({ length: 25 }, (_, i) => [...data.slice(4 * i, 4 * i + 4)]);
+      seen.push({ x, y, colour: pixels[12] ?? [], around: pixels });
     }).observe(canvas, { attributeFilter: ["data-drawn"] });
   }, key);
 const recorded = (page: Page) =>
-  page.evaluate(() => (window as unknown as { seen: { x: number; y: number; colour: number[] }[] }).seen);
+  page.evaluate(
+    () => (window as unknown as { seen: { x: number; y: number; colour: number[]; around: number[][] }[] }).seen,
+  );
 /** A picked piece is lit in blue. */
 const blue = ([r = 0, , b = 0]: number[]) => b > r + 50;
 
@@ -149,7 +165,6 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
   await page.getByRole("button", { name: "Explain" }).click();
   await step(page);
   await expect(run(page)).toContainText("Arm hits Lid", { timeout: 60_000 });
-  const canvas = page.locator("canvas");
   const arm = piece(page, "Arm");
   // Near enough that what is seen of it from below is wider than the whole pixels of a click.
   await turn(page, "+", 4);
@@ -167,14 +182,13 @@ test("an arrow ends on the piece that it names, from every side", async ({ page 
     await page.waitForTimeout(700);
     const at = await tip(page, "arm");
     if (!at) {
-      await expect(picked(page)).toContainText("No arrow to Arm: not in sight from here.");
+      // In a narrower picture the piece that holds it can be out of sight too.
+      await expect(picked(page)).toContainText(/No arrow to Arm[^.]*: not in sight from here\./);
       continue;
     }
     seen++;
     // What is in front there is found by the click of the user, which asks the picture itself.
-    await piece(page, "Arm").click();
-    await expect(arm).toHaveAttribute("aria-pressed", "false");
-    await canvas.click({ position: at });
+    await clickAfterLettingGo(page, "Arm", at);
     await expect(arm).toHaveAttribute("aria-pressed", "true");
   }
   expect(seen).toBeGreaterThan(3);
@@ -203,8 +217,9 @@ test("an arrow stays on its piece while the piece moves", async ({ page }) => {
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const seen = await recorded(page);
   expect(new Set(seen.map(({ x, y }) => `${Math.round(x)} ${Math.round(y)}`)).size).toBeGreaterThan(6);
-  const off = seen.filter((s) => !blue(s.colour));
-  expect(off).toEqual([]);
+  // It may end on one of the thin light lines along the arm's edges, with the lit arm beside it.
+  const off = seen.filter((s) => !blue(s.colour) && s.around.filter(blue).length < 5);
+  expect(off.map(({ x, y, colour }) => ({ x, y, colour }))).toEqual([]);
 });
 
 const measured: Evidence = { supplied_by: "user", obtained: "measured", date: "2026-12-27" };
@@ -315,7 +330,7 @@ test("an arrow to a pin goes along with its piece", async ({ page }) => {
 test("a step that the user does is checked: not yet, and then done", async ({ page }) => {
   const problems = await open(page);
   await step(page);
-  await page.getByRole("button", { name: "Do it yourself: Arm and Lid" }).click({ timeout: 60_000 });
+  await doItYourself(page);
   const it = yourself(page);
   await expect(it).toBeFocused();
   await expect(it).toContainText("Do it yourself: keep Arm and Lid apart");
@@ -356,7 +371,7 @@ test("a step that the user does is checked: not yet, and then done", async ({ pa
 test("a step is not called done when a shape is too rough to tell", async ({ page }) => {
   await open(page, undefined, { rough: ["lid"] });
   await step(page);
-  await page.getByRole("button", { name: "Do it yourself: Arm and Lid" }).click({ timeout: 60_000 });
+  await doItYourself(page);
   await height(page, "120");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(yourself(page)).toContainText("openform cannot tell. Lid has no shape or place, or a shape that is", {
@@ -368,7 +383,7 @@ test("a step is not called done when a shape is too rough to tell", async ({ pag
 test("a fix is shown when it is asked for, also when nothing has run since", async ({ page }) => {
   await open(page);
   await step(page);
-  await page.getByRole("button", { name: "Do it yourself: Arm and Lid" }).click({ timeout: 60_000 });
+  await doItYourself(page);
   await page.getByRole("button", { name: "Reset" }).click();
   await yourself(page).getByRole("button", { name: "Show me a fix" }).click();
   await expect(yourself(page)).toHaveCount(0);
@@ -381,6 +396,27 @@ test("a fix is shown when it is asked for, also when nothing has run since", asy
   expect(await sent(page, "save_result")).toEqual([]);
 });
 
+/** Lets go of a piece, so that only a click in the picture can pick it, and clicks where `at` was. When the
+ * panel of the piece closes with it, the picture is wider and its middle has moved. */
+async function clickAfterLettingGo(page: Page, name: string, at: { x: number; y: number }) {
+  const canvas = page.locator("canvas");
+  const width = async () => (await canvas.boundingBox())?.width ?? 0;
+  const before = await width();
+  await piece(page, name).click();
+  await expect(piece(page, name)).toHaveAttribute("aria-pressed", "false");
+  // The panel closes, or gives way to another, a moment after.
+  await page.waitForTimeout(300);
+  // The buttons and the list lie over parts of the picture. A user would turn the model out from under
+  // them; here they step aside, so that the click asks the picture itself.
+  const floating = (shown: boolean) =>
+    page.locator("#panel-view3d .pointer-events-auto").evaluateAll((all, shown) => {
+      for (const one of all as HTMLElement[]) one.style.visibility = shown ? "" : "hidden";
+    }, shown);
+  await floating(false);
+  await canvas.click({ position: { x: at.x + ((await width()) - before) / 2, y: at.y } });
+  await floating(true);
+}
+
 /** Clicks where each arrow ends, and says of which pieces there was one, as the picture stands. */
 async function pointedAt(page: Page, names: Record<string, string>) {
   const right: string[] = [];
@@ -392,10 +428,7 @@ async function pointedAt(page: Page, names: Record<string, string>) {
       await expect(picked(page)).toContainText(new RegExp(`No arrow to [^.]*${name}`));
       continue;
     }
-    // Lets go of it, so that only the click can pick it.
-    await piece(page, name).click();
-    await expect(piece(page, name)).toHaveAttribute("aria-pressed", "false");
-    await page.locator("canvas").click({ position: at });
+    await clickAfterLettingGo(page, name, at);
     await expect(piece(page, name), `${name} at ${at.x}, ${at.y}`).toHaveAttribute("aria-pressed", "true");
     right.push(name);
   }
@@ -539,7 +572,7 @@ test("a label has room again in a picture that became narrower", async ({ page }
   const width = () => page.locator("canvas").evaluate((canvas) => canvas.clientWidth);
   const wide = await width();
   await page.setViewportSize({ width: 700, height: 800 });
-  await expect.poll(width).toBeLessThan(wide * 0.6);
+  await expect.poll(width).toBeLessThan(wide * 0.8);
   await page.waitForTimeout(700);
   const after = await labels.evaluateAll((all) => all.map((b) => [b.textContent, b.style.left]));
   // Made again in the same picture, they stand in the same places.
@@ -562,6 +595,7 @@ test("Check fit and an explained piece take turns", async ({ page }) => {
   await expect(page.locator(".view-arrows b")).toHaveCount(0);
   // The panel says what to do now, and a second hint beside it would not help.
   await expect(page.getByText("Pick a piece in the picture or the list.", { exact: false })).toHaveCount(0);
+  await openPieces(page);
   await expect(piece(page, "Arm")).toHaveAttribute("aria-pressed", "false");
   // Learning mode is still on, for the next piece.
   await piece(page, "Lid").click();

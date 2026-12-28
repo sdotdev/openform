@@ -70,6 +70,7 @@ pub fn request(host: &Arc<Host>, id: &Value, method: &str, params: &Value) {
                 session.cwd = PathBuf::from(cwd);
             }
             session.asks = true;
+            keep_tools(&params["mcpServers"]);
             host.save(&session_id, session);
             let mut result = json!({ "configOptions": config(MODELS[0]) });
             if !resumed {
@@ -405,4 +406,15 @@ fn auth_methods(signed_out: bool) -> Value {
     let all = &all[..if signed_out { 1 } else { 3 }];
     let all = all.iter().map(|id| json!({ "id": id, "name": id }));
     all.collect()
+}
+
+/// For a test that starts openform's tool server as this program was told to: what
+/// it was told is put beside the program, if the test asked by leaving a file there.
+fn keep_tools(servers: &Value) {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    if program.with_extension("keep-tools").exists() {
+        let _ = std::fs::write(program.with_extension("tools.json"), servers.to_string());
+    }
 }

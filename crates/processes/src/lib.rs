@@ -220,6 +220,42 @@ impl Launcher {
     }
 }
 
+/// Starts a program that is the user's own from then on: openform does not watch
+/// it, does not read what it says, and does not end it. For opening a file of the
+/// user's in a program of theirs.
+pub fn leave_running(program: &Program) -> Result<(), StartError> {
+    if !program.path.is_absolute() {
+        return Err(StartError::NotAFullPath(program.path.clone()));
+    }
+    let mut command = std::process::Command::new(&program.path);
+    command
+        .args(&program.args)
+        .current_dir(&program.folder)
+        .env_clear()
+        .envs(program.environment.iter())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // Apart from openform, so that what ends openform's terminal does not end it.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS};
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS,
+        );
+    }
+    let mut child = command.spawn().map_err(|why| StartError::NotStarted {
+        program: program.path.clone(),
+        why: why.to_string(),
+    })?;
+    // So that nothing of it stays behind here when it ends.
+    std::thread::spawn(move || drop(child.wait()));
+    Ok(())
+}
+
 impl Running {
     /// The program's own process id.
     pub fn pid(&self) -> u32 {

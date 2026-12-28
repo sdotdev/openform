@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
+import { start as startSession } from "./chat";
 import { fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -51,9 +52,7 @@ async function open(page: Page, agent = true) {
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   if (!agent) return problems;
-  const start = page.getByRole("button", { name: "Start a session" });
-  await expect(start).toBeEnabled();
-  await start.press("Enter");
+  await startSession(page);
   const payload = { provider: "opencode", resumed: false };
   await tell(page, [{ kind: "session.ready", session_id: "ses-1", payload }]);
   return problems;

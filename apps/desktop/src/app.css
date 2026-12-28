@@ -4,6 +4,14 @@
 /* So that Tailwind finds the classes used by the app. */
 @source "./";
 
+/* Concept sketches are dark lines, so they are drawn on paper in both themes. */
+:root {
+  --sketch-paper: oklch(0.95 0.004 90);
+}
+.sketch-paper {
+  background: var(--sketch-paper);
+}
+
 /* A panel fills its frame, so its focus ring goes inside, where all of it shows. */
 [id^="panel-"]:focus-visible {
   outline-offset: -2px;
@@ -129,16 +137,6 @@
     linear-gradient(to right, var(--border) 1px, transparent 1px),
     linear-gradient(to bottom, var(--border) 1px, transparent 1px);
   background-size: 40px 40px;
-}
-
-/* The box that starts a project: the one lit thing on the home screen. */
-.composer-glow > div {
-  border: 1px solid transparent;
-  box-shadow: 0 0 48px -12px color-mix(in oklab, var(--primary) 40%, transparent);
-}
-
-.composer-glow > div:has(textarea:focus-visible) {
-  border-color: var(--ring);
 }
 
 /* An agent on the Team tab, while it is at work. */

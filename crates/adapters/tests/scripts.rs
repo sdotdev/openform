@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use openform_adapters::other::Agreed;
-use openform_adapters::{Access, Connection, Launch, Provider, Record};
+use openform_adapters::{Access, AsksAt, Connection, Launch, Provider, Record};
 use openform_contracts::command::CommandError;
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::kinds::{
@@ -362,6 +362,25 @@ fn why_it_did_not_start_never_holds_the_key() {
     // The words that openform says then stand in for a key.
     let environment = start.program.environment;
     start.program.environment = environment.with("ANTHROPIC_API_KEY", "ended by itself");
+    let agent = Connection::open(start).unwrap();
+    let why = agent.session().unwrap_err();
+    assert!(why.message.contains("[hidden]"), "{why:?}");
+    assert!(!why.message.contains("ended by itself"), "{why:?}");
+}
+
+#[test]
+fn nor_the_key_of_the_tools() {
+    let desk = Desk::new();
+    desk::build();
+    let start = desk.start(Wanted {
+        args: vec!["--start", "exit"],
+        asks: Some(AsksAt {
+            folder: "nowhere".into(),
+            // The same stand-in, for the key of openform's own tools.
+            key: "ended by itself".into(),
+        }),
+        ..Wanted::new(Provider::Claude)
+    });
     let agent = Connection::open(start).unwrap();
     let why = agent.session().unwrap_err();
     assert!(why.message.contains("[hidden]"), "{why:?}");
