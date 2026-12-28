@@ -9,7 +9,8 @@ export function bench(part: typeof b.servo) {
   if (!model) throw new Error("There is no such model.");
   const volts: Record<string, number> = { power: 5 };
   const problems: string[] = [];
-  const bench = { seconds: 0, volts, problems };
+  const solved: string[] = [];
+  const bench = { seconds: 0, volts, problems, solved };
   const around: Surroundings = {
     part,
     name: part.id,
@@ -32,7 +33,9 @@ export function bench(part: typeof b.servo) {
       problems.push(kind);
       return kind;
     },
-    solved: () => {},
+    solved: (problem) => {
+      if (problem) solved.push(problem);
+    },
     held: () => true,
     unsure: () => {},
   };
