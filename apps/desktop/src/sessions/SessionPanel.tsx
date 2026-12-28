@@ -10,10 +10,11 @@ import { useProject } from "../context";
 import { Problem } from "../Problem";
 import { ApprovalCard } from "./ApprovalCard";
 import { SessionsContext, useSessions } from "./context";
+import { Reply } from "./Reply";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore, Turn } from "./store";
 import { visible } from "./visible";
-import { providerName, toolState, turnEndText } from "./words";
+import { asksBack, providerName, toolState, turnEndText } from "./words";
 
 /** Drawing every turn of a long session makes each new word slow. */
 const SHOWN = 50;
@@ -48,9 +49,7 @@ const TurnView = memo(function TurnView({ store, turn }: { store: SessionStore; 
       </p>
       {turn.items.map((item) =>
         item.kind === "reply" ? (
-          <p key={`r-${item.block}`} className="break-words whitespace-pre-wrap">
-            {visible(store.shown(turn.id, "reply", item.block, item.text, item.lastPiece))}
-          </p>
+          <Reply key={`r-${item.block}`} text={store.shown(turn.id, "reply", item.block, item.text, item.lastPiece)} />
         ) : (
           <div key={`t-${item.call}`} className="border-l-2 py-0.5 pl-3 text-sm">
             <p className="flex items-center justify-between gap-2">
@@ -142,6 +141,8 @@ function Sessions({ store }: { store: SessionStore }) {
   const turn = session?.turns.at(-1);
   const earlier = session && all !== session.id ? Math.max(0, session.turns.length - SHOWN) : 0;
   const running = turn !== undefined && turn.ended === undefined;
+  /** The agent ended with a question to the user. */
+  const asked = turn?.ended?.outcome === "completed" && asksBack(turn.items);
   const halting = session !== undefined && stopping.has(session.id);
   const send = () => {
     if (running || readOnly) return;
@@ -159,8 +160,8 @@ function Sessions({ store }: { store: SessionStore }) {
   const input = useRef<HTMLTextAreaElement>(null);
   // The button that was pressed to allow the start is gone, so nothing has the focus.
   useEffect(() => {
-    if (isOpen && document.activeElement === document.body) input.current?.focus();
-  }, [isOpen]);
+    if (isOpen && !running && document.activeElement === document.body) input.current?.focus();
+  }, [isOpen, running]);
   /** What the user can do now, in the one line beside Send. */
   const next = () => {
     if (!session || readOnly) return "";
@@ -170,7 +171,11 @@ function Sessions({ store }: { store: SessionStore }) {
     if (asksToStart) return "Answer the question above, so that the agent can start.";
     if (isStarting) return "The agent is starting. You can write your request now.";
     if (!isOpen) return "This session has ended. Send a request to go on with it.";
-    return session.turns.length === 0 ? "Ready. Write what you want, then press Send." : "Ready for your next request.";
+    if (!turn) return "Ready. Write what you want, then press Send.";
+    if (asked) return "The agent asked you something. Write your answer, then press Send.";
+    if (turn.ended?.outcome === "completed")
+      return "Your turn. Ask for a change, or say what to do next, then press Send.";
+    return "Ready for your next request.";
   };
 
   return (
@@ -336,8 +341,11 @@ function Sessions({ store }: { store: SessionStore }) {
             <Textarea
               id="prompt"
               ref={input}
+              data-ring="outer"
               className="max-h-40 min-h-12 resize-none border-0 bg-transparent dark:bg-transparent"
-              placeholder={session.turns.length === 0 ? "Say what you want to make" : "Ask for a change"}
+              placeholder={
+                !turn ? "Say what you want to make" : asked ? "Your answer" : "Ask for a change, or say what is next"
+              }
               value={draft}
               readOnly={readOnly}
               onChange={(e) => store.type(e.target.value)}

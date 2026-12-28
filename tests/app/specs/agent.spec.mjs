@@ -46,7 +46,7 @@ describe("an agent in the app", () => {
     expect(onDisk(folder, "notes.txt")).not.toBe("");
 
     await send("fake:approve");
-    await expect(asks("The agent asks", "approved.txt")).toExist();
+    await expect(asks("The agent asks", "Run a command")).toExist();
     await button("Deny").click();
     await said("Refused");
     await button("Send").waitForEnabled({ reverse: true });
