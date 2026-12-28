@@ -820,7 +820,13 @@ impl Acp {
             .filter(|_| self.habits.own_tools.is_some());
         let tools = program.map(|program| {
             let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
-            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": [] })
+            let env: Vec<_> = self
+                .open
+                .asks
+                .iter()
+                .map(|folder| json!({ "name": crate::TOOLS_ASKS, "value": folder }))
+                .collect();
+            json!({ "name": crate::TOOLS_SERVER, "command": program, "args": args, "env": env })
         });
         let servers: Vec<_> = tools.into_iter().collect();
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });

@@ -149,6 +149,7 @@ impl Setup {
                 access: self.access,
                 resume,
                 tools: None,
+                asks: None,
             },
             sandbox: self.provider.sandbox(),
             context: self.context.clone(),

@@ -4,9 +4,11 @@
 //! program that openform drives can start. The program runs openform with
 //! [`FLAG`] and the project's folder, and talks to it over its input and output.
 //!
-//! It only reads, and only that one project (decision 0035). It opens no port,
-//! starts no program and writes no file. A record changes as before: by the
-//! agent's own file tools, which ask the user, or by the user's own press.
+//! It changes nothing, and reads only that one project (decision 0035). It opens
+//! no port and starts no program. The one file that it writes is a question for
+//! openform's window, in openform's own folder ([`openform_core::asks`]). A
+//! record changes as before: by the agent's own file tools, which ask the user,
+//! or by the user's own press.
 
 mod answers;
 mod rpc;
@@ -16,6 +18,9 @@ pub use rpc::{decoded, run, serve};
 
 /// The argument that makes openform run as the tool server.
 pub const FLAG: &str = "--tools";
+
+/// The variable with the folder where questions for the window are put.
+pub const ASKS: &str = "OPENFORM_ASKS";
 
 /// The name under which every program gets the server. The programs put it before
 /// each tool's name.

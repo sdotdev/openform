@@ -4,6 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::prelude::*;
@@ -26,6 +27,7 @@ use openform_gate::{Gate, Permit, Refused, Wanted};
 use openform_processes::Launcher;
 
 use crate::agents::{self, Agents, Computer, Heard, Place, Seat};
+use crate::asks::Asked;
 use crate::crews::Crews;
 use crate::engines::{self, Manager};
 use crate::error::ProjectError;
@@ -387,6 +389,24 @@ impl Core {
     }
 
     /// Tells the user something about an open project with the next answer about it.
+    /// The next question that an agent's tools have for openform's window, waited
+    /// for no longer than `wait`.
+    pub fn next_question(&self, wait: Duration) -> Option<Asked> {
+        let start = Instant::now();
+        loop {
+            let asked = self.agents.asks.next();
+            if asked.is_some() || start.elapsed() >= wait || self.closed.load(Ordering::Acquire) {
+                return asked;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// The window's answer to one of them.
+    pub fn answer_question(&self, id: &str, reply: serde_json::Value) {
+        self.agents.asks.answer(id, reply);
+    }
+
     pub fn tell(&self, id: &ProjectId, notices: Vec<Notice>) {
         if let Some(open) = hold(&self.open).get_mut(id) {
             open.recorder.tell(notices);

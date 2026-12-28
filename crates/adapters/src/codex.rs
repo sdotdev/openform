@@ -202,7 +202,12 @@ impl Codex {
         // them without a question.
         if let Some(program) = &self.open.tools {
             let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
-            let server = json!({ "command": program, "args": args });
+            // A check builds shapes and runs the product, which takes longer than
+            // the minute that Codex gives a tool.
+            let mut server = json!({ "command": program, "args": args, "tool_timeout_sec": 300 });
+            if let Some(folder) = &self.open.asks {
+                server["env"] = json!({ (crate::TOOLS_ASKS): folder });
+            }
             params["config"] = json!({ "mcp_servers": { (crate::TOOLS_SERVER): server } });
         }
         let method = if let Some(thread) = &self.open.resume {

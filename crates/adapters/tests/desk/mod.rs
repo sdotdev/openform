@@ -457,6 +457,7 @@ impl Desk {
                 model,
                 resume: wanted.resume,
                 tools: wanted.tools,
+                asks: None,
             },
             sandbox: provider.sandbox(),
             context: self.context.clone(),

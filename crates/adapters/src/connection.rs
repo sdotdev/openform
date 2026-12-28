@@ -1458,6 +1458,7 @@ mod tests {
                 access: Access::AsSetUp,
                 resume: None,
                 tools: None,
+                asks: None,
             },
             sandbox: Sandbox::None,
             context: Context::default(),

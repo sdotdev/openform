@@ -36,6 +36,7 @@ fn open() -> Open {
         access: Access::Key,
         resume: None,
         tools: None,
+        asks: None,
     }
 }
 
@@ -341,6 +342,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
         let open = || Open {
             resume: resume.clone(),
             tools: None,
+            asks: None,
             ..open()
         };
         let method = if resume.is_some() {
@@ -2242,6 +2244,7 @@ fn a_plan_is_not_used_with_another_service() {
                 access,
                 resume,
                 tools: None,
+                asks: None,
                 ..open()
             };
             let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));

@@ -37,6 +37,7 @@ use openform_gate::{BadAnswer, Gate, InCrew, Permit, Refused, Sandbox, Wanted};
 use openform_processes::{Environment, Launcher, Program};
 use serde::{Deserialize, Serialize};
 
+use crate::asks::Asks;
 use crate::engines::Manager;
 use crate::error::At as _;
 use crate::history::Stream;
@@ -212,6 +213,8 @@ pub struct Agents {
     pub(crate) engines: Arc<Manager>,
     gate: Arc<Gate>,
     books: Arc<Books>,
+    /// Where the tool server of each open session asks openform's window.
+    pub(crate) asks: Asks,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     setups: Arc<Setups>,
     /// Held while a choice changes, and from reading one until what it allows is
@@ -250,6 +253,7 @@ impl Agents {
             },
             gate: Arc::new(Gate::new(books.clone())),
             books,
+            asks: Asks::new(app_data.join("asks")),
             engines,
             live: Mutex::default(),
             setups: Arc::default(),
@@ -564,6 +568,12 @@ impl Agents {
             heard,
         };
         let record = self.books.open(&session, book);
+        // Without it, the tools that need the window say that it is closed.
+        let asks = self
+            .asks
+            .open(session.as_str(), place.project.clone(), &root)
+            .ok()
+            .and_then(|folder| folder.to_str().map(str::to_owned));
         let start = Start {
             provider,
             gate: self.gate.clone(),
@@ -578,6 +588,7 @@ impl Agents {
                 access,
                 resume: kept.name.clone(),
                 tools: self.tools.clone(),
+                asks,
             },
             sandbox: (self.sandbox)(provider),
             context: context.clone(),
@@ -587,7 +598,10 @@ impl Agents {
             files: Arc::new(Disk),
             limits: Limits::default(),
         };
-        let connection = Connection::open(start).inspect_err(|_| self.books.close(&session))?;
+        let connection = Connection::open(start).inspect_err(|_| {
+            self.books.close(&session);
+            self.asks.close(session.as_str());
+        })?;
         let agent = Arc::new(Live {
             project: place.project,
             provider,
@@ -933,6 +947,7 @@ impl Agents {
                 access,
                 resume: None,
                 tools: None,
+                asks: None,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),
@@ -1101,6 +1116,7 @@ impl Agents {
             if now.get(session).is_some_and(|live| Arc::ptr_eq(live, old)) {
                 now.remove(session);
                 self.books.close(session);
+                self.asks.close(session.as_str());
             }
         }
     }
