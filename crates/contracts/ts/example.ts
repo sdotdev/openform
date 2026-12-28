@@ -1,10 +1,10 @@
-// Written from tests/fixtures/projects/v2 by `pnpm contracts`. Do not edit by hand.
+// Written from tests/fixtures/projects/v3 by `pnpm contracts`. Do not edit by hand.
 import type { Project } from "./generated";
 
 /** The project that every package tests against. Not a real product. */
 export const example: Project = {
   "manifest": {
-    "schema_version": 2,
+    "schema_version": 3,
     "id": "desk-arm",
     "name": "Größe – desk arm",
     "created_at": "2026-12-27T04:00:00Z",
@@ -1683,166 +1683,162 @@ export const example: Project = {
       "id": "firmware",
       "name": "Arm firmware",
       "kind": "firmware",
-      "versions": [
-        {
-          "version": 1,
-          "made_at": "2026-12-25T10:05:00Z",
-          "made_by": {
-            "who": "openform"
-          },
-          "tool": {
-            "name": "arduino:avr, with Servo 1.3.0",
-            "version": "1.8.6"
-          },
-          "sources": [
-            {
-              "source": {
-                "from": "artifact",
-                "artifact_id": "sketch"
-              },
-              "revision": "27a61c1ba50b49773e0a6d181650d9dfee7ea0a40eb773a6dcbc37fc50ae9775"
-            }
-          ],
-          "files": [
-            {
-              "path": "firmware/arm.hex",
-              "bytes": 5592,
-              "sha256": "9eb974ff0a4717e175074a5c14d5efb6a4a48a7d0a29dcbf5144739453b312a1"
-            }
-          ]
-        }
-      ]
+      "latest": {
+        "version": 1,
+        "made_at": "2026-12-25T10:05:00Z",
+        "made_by": {
+          "who": "openform"
+        },
+        "tool": {
+          "name": "arduino:avr, with Servo 1.3.0",
+          "version": "1.8.6"
+        },
+        "sources": [
+          {
+            "source": {
+              "from": "artifact",
+              "artifact_id": "sketch"
+            },
+            "revision": "27a61c1ba50b49773e0a6d181650d9dfee7ea0a40eb773a6dcbc37fc50ae9775"
+          }
+        ],
+        "files": [
+          {
+            "path": "firmware/arm.hex",
+            "bytes": 5592,
+            "sha256": "9eb974ff0a4717e175074a5c14d5efb6a4a48a7d0a29dcbf5144739453b312a1"
+          }
+        ]
+      }
     },
     {
       "id": "parts-list",
       "name": "Parts list",
       "kind": "parts_list",
-      "versions": [
-        {
-          "version": 1,
-          "made_at": "2026-12-25T11:00:00Z",
-          "made_by": {
-            "who": "openform"
+      "latest": {
+        "version": 1,
+        "made_at": "2026-12-25T11:00:00Z",
+        "made_by": {
+          "who": "openform"
+        },
+        "tool": {
+          "name": "openform",
+          "version": "0.1.0"
+        },
+        "sources": [
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "arm"
+              },
+              "fields": [
+                "count"
+              ]
+            },
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
           },
-          "tool": {
-            "name": "openform",
-            "version": "0.1.0"
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "base"
+              },
+              "fields": [
+                "count"
+              ]
+            },
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
           },
-          "sources": [
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "arm"
-                },
-                "fields": [
-                  "count"
-                ]
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "board"
               },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+              "fields": [
+                "count"
+              ]
             },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "base"
-                },
-                "fields": [
-                  "count"
-                ]
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+          },
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "button"
               },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+              "fields": [
+                "count"
+              ]
             },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "board"
-                },
-                "fields": [
-                  "count"
-                ]
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+          },
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "lid"
               },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+              "fields": [
+                "count"
+              ]
             },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "button"
-                },
-                "fields": [
-                  "count"
-                ]
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+          },
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "light"
               },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+              "fields": [
+                "count"
+              ]
             },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "lid"
-                },
-                "fields": [
-                  "count"
-                ]
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+          },
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "resistor"
               },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+              "fields": [
+                "count"
+              ]
             },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "light"
-                },
-                "fields": [
-                  "count"
-                ]
+            "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+          },
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "part",
+                "id": "servo"
               },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
+              "fields": [
+                "count"
+              ]
             },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "resistor"
-                },
-                "fields": [
-                  "count"
-                ]
-              },
-              "revision": "7b2652e71fb224bd0ee1a2a62b131782"
-            },
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "part",
-                  "id": "servo"
-                },
-                "fields": [
-                  "count"
-                ]
-              },
-              "revision": "7dc24029c919d7d6fbcc60c9ef21d0b4"
-            }
-          ],
-          "files": [
-            {
-              "path": "reports/parts.md",
-              "bytes": 166,
-              "sha256": "9ff93b960ae3dc61e6ee04cce11e3bcab0090508f91179d3f1f744a9b147a0da"
-            }
-          ]
-        }
-      ]
+            "revision": "7dc24029c919d7d6fbcc60c9ef21d0b4"
+          }
+        ],
+        "files": [
+          {
+            "path": "reports/parts.md",
+            "bytes": 166,
+            "sha256": "9ff93b960ae3dc61e6ee04cce11e3bcab0090508f91179d3f1f744a9b147a0da"
+          }
+        ]
+      }
     },
     {
       "id": "reach",
@@ -1852,84 +1848,65 @@ export const example: Project = {
         "record": "joint",
         "id": "shoulder-turn"
       },
-      "versions": [
-        {
-          "version": 1,
-          "made_at": "2026-12-25T12:00:00Z",
-          "made_by": {
-            "who": "agent",
-            "agent_id": "ravi"
-          },
-          "sources": [
-            {
-              "source": {
-                "from": "record",
-                "target": {
-                  "record": "joint",
-                  "id": "shoulder-turn"
-                },
-                "fields": [
-                  "moves",
-                  "driven_by"
-                ]
+      "latest": {
+        "version": 1,
+        "made_at": "2026-12-25T12:00:00Z",
+        "made_by": {
+          "who": "agent",
+          "agent_id": "ravi"
+        },
+        "sources": [
+          {
+            "source": {
+              "from": "record",
+              "target": {
+                "record": "joint",
+                "id": "shoulder-turn"
               },
-              "revision": "27c4896a5d990b016d414e6c97c5858e"
+              "fields": [
+                "moves",
+                "driven_by"
+              ]
             },
-            {
-              "source": {
-                "from": "artifact",
-                "artifact_id": "firmware"
-              },
-              "revision": "6a4f75b1b3c64d96d9de5c433eda86c8fe2acfdc696d89272295db8ae73b8dfd"
-            }
-          ],
-          "files": [
-            {
-              "path": "reports/reach.md",
-              "bytes": 94,
-              "sha256": "131f167ec0ac79c8c68813cd4d140935c8892b9ec7a106edffb28733edafc145"
-            }
-          ]
-        }
-      ]
+            "revision": "27c4896a5d990b016d414e6c97c5858e"
+          },
+          {
+            "source": {
+              "from": "artifact",
+              "artifact_id": "firmware"
+            },
+            "revision": "6a4f75b1b3c64d96d9de5c433eda86c8fe2acfdc696d89272295db8ae73b8dfd"
+          }
+        ],
+        "files": [
+          {
+            "path": "reports/reach.md",
+            "bytes": 94,
+            "sha256": "131f167ec0ac79c8c68813cd4d140935c8892b9ec7a106edffb28733edafc145"
+          }
+        ]
+      }
     },
     {
       "id": "sketch",
       "name": "Arm sketch",
       "kind": "sketch",
-      "versions": [
-        {
-          "version": 1,
-          "made_at": "2026-12-24T10:00:00Z",
-          "made_by": {
-            "who": "agent",
-            "agent_id": "mara"
-          },
-          "sources": [],
-          "files": [
-            {
-              "path": "firmware/arm.ino",
-              "bytes": 215,
-              "sha256": "7f2efcd41e43bc9c50d6b70ce7c72724d02b627dd0bc78362171e8c26147bfa5"
-            }
-          ]
+      "latest": {
+        "version": 2,
+        "made_at": "2026-12-25T10:00:00Z",
+        "made_by": {
+          "who": "user"
         },
-        {
-          "version": 2,
-          "made_at": "2026-12-25T10:00:00Z",
-          "made_by": {
-            "who": "user"
-          },
-          "sources": [],
-          "files": [
-            {
-              "path": "firmware/arm.ino",
-              "bytes": 281,
-              "sha256": "f998a3353fdce0be51a233b1931e59ff472e17aeea6149feaf1230faf250c002"
-            }
-          ]
-        }
-      ]
+        "sources": [],
+        "files": [
+          {
+            "path": "firmware/arm.ino",
+            "bytes": 281,
+            "sha256": "f998a3353fdce0be51a233b1931e59ff472e17aeea6149feaf1230faf250c002"
+          }
+        ],
+        "follows": "99f3541592ffab4efb2a84c3bcc5f9c3"
+      }
     }
   ]
 };

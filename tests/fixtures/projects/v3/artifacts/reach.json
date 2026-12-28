@@ -1,0 +1,47 @@
+{
+  "id": "reach",
+  "name": "Reach of the shoulder",
+  "kind": "test_report",
+  "about": {
+    "record": "joint",
+    "id": "shoulder-turn"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-25T12:00:00Z",
+    "made_by": {
+      "who": "agent",
+      "agent_id": "ravi"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "record",
+          "target": {
+            "record": "joint",
+            "id": "shoulder-turn"
+          },
+          "fields": [
+            "moves",
+            "driven_by"
+          ]
+        },
+        "revision": "27c4896a5d990b016d414e6c97c5858e"
+      },
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "firmware"
+        },
+        "revision": "6a4f75b1b3c64d96d9de5c433eda86c8fe2acfdc696d89272295db8ae73b8dfd"
+      }
+    ],
+    "files": [
+      {
+        "path": "reports/reach.md",
+        "bytes": 94,
+        "sha256": "131f167ec0ac79c8c68813cd4d140935c8892b9ec7a106edffb28733edafc145"
+      }
+    ]
+  }
+}
