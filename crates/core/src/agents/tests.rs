@@ -1439,7 +1439,7 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
     assert!(now.facts.at_start.contains("own tools yet"), "{now:?}");
     let before = read.warnings.join(" ");
     assert!(before.contains("own tools yet"), "{before}");
-    let empty = bench.data().join("agents/empty");
+    let empty = bench.data().join("agents").join("empty");
     fs::create_dir_all(empty.join("node_modules")).unwrap();
     let why = start(&core, &project, &read.provider).unwrap_err();
     assert!(why.message.contains("node_modules"), "{why:?}");
@@ -1694,7 +1694,7 @@ fn the_public_list_is_fetched_only_when_asked_for() {
 
     // Nothing may lie where it starts, or npx would take that. Other files are harmless.
     let project = bench.project(&core);
-    let empty = bench.data().join("agents/empty");
+    let empty = bench.data().join("agents").join("empty");
     fs::create_dir_all(&empty).unwrap();
     fs::write(empty.join("a.log"), "").unwrap();
     for name in ["node_modules", "Node.EXE"] {
