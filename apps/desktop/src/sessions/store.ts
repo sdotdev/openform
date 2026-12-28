@@ -459,7 +459,8 @@ export class SessionStore {
       case "problem.reported":
         if (!sid) return;
         this.#set({ sessions: this.#with(sid, (s) => ({ ...s, trouble: e.payload.problem.message })) });
-        this.#opened(sid);
+        // The program goes on trying, so the session may still open.
+        if (!e.payload.retrying) this.#opened(sid);
         return;
       case "connection.closed": {
         const { provider, problem } = e.payload;

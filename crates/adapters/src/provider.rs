@@ -308,6 +308,7 @@ const OPENCODE: acp::Habits = acp::Habits {
     title_ends_at: None,
     session: None,
     wakes: false,
+    too_new: Some(2),
 };
 
 /// What Codex would do by itself. A goal goes on using the AI after its turn, after
@@ -426,7 +427,13 @@ fn opencode_settings() -> serde_json::Value {
         "permission": permission,
         // An agent's own rules count for more than the ones above.
         "default_agent": "build",
-        "agent": { "build": { "permission": permission, "disable": false } },
+        "agent": {
+            "build": { "permission": permission, "disable": false },
+            // It names each session with a small model of its own choice. For a user who
+            // has a key of OpenCode's that is one that costs money, also when the model
+            // in use is free. openform does not use the name.
+            "title": { "disable": true },
+        },
     })
 }
 

@@ -5,6 +5,7 @@ use std::path::Path;
 use openform_contracts::event::Context;
 use openform_processes::{Launcher, Program, Running};
 
+use crate::copies::InCrew;
 use crate::gate::{Asking, Gate, NotAllowed, Permit, Refused};
 use crate::wanted::Wanted;
 
@@ -27,8 +28,13 @@ pub struct Agent {
     pub sandbox: Sandbox,
     /// It is known to ask openform before it acts.
     pub asks_first: bool,
+    /// Set for an agent of a crew that works in a copy. Then the user can also say
+    /// yes to all agents of the run at once.
+    pub in_crew: Option<InCrew>,
     /// What else the user should know when they are asked.
     pub notes: Vec<String>,
+    /// The one that was chosen. Without it the program takes what is set up in it.
+    pub model: Option<String>,
 }
 
 impl Agent {
@@ -60,6 +66,16 @@ impl Agent {
         }
         all
     }
+
+    /// A yes for the rest of a run is for this model only, because it can decide what
+    /// the work costs.
+    fn model_note(&self) -> Vec<String> {
+        match &self.model {
+            Some(model) => vec![format!("It uses the model {model}")],
+            None if self.in_crew.is_some() => vec!["It uses the model that is set up in it".into()],
+            None => vec![],
+        }
+    }
 }
 
 impl Gate {
@@ -80,11 +96,19 @@ impl Gate {
         let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program)
             .because(why)
             .while_wanted(asking)
-            .with_these_contents();
+            .with_these_contents()
+            .of_agent(agent);
         if warnings.is_empty() {
+            // The others are asked about, and that question names the folder.
+            let crew = agent.in_crew.as_ref();
+            if crew.is_some_and(|crew| !crew.is_at(&agent.program.folder)) {
+                return Err(Refused::Unclear(
+                    "its folder is not the copy that openform made for it any more".into(),
+                ));
+            }
             self.by_hand(context, wanted)
         } else {
-            let terms = [warnings, agent.notes.clone()].concat();
+            let terms = [warnings, agent.model_note(), agent.notes.clone()].concat();
             self.ask(context, wanted.on_terms(terms))
         }
     }

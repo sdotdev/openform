@@ -2,7 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, Seek as _, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
@@ -16,6 +16,13 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(&bytes[half..])?;
     fault::step("written, not flushed", path)?;
     flush(&file, path)
+}
+
+/// Reads a file that another program may take away at any moment.
+pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+    fault::before("read", path);
+    // While a file goes, Windows says for a moment that it may not be opened.
+    patiently(|| fs::read(path))
 }
 
 /// Adds to a file, which counts up to `size` until now, and waits until it is on the
@@ -47,6 +54,41 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     patiently(|| fs::rename(from, to))?;
     fault::renamed(from, to);
     Ok(())
+}
+
+/// Gives a file a name that is free, and never takes the place of another. When one
+/// is there, also since a moment ago, it says so and leaves both alone.
+pub fn put_in_free_place(from: &Path, to: &Path) -> io::Result<()> {
+    fault::step("put in free place", to)?;
+    patiently(|| {
+        let mut file = tempfile::TempPath::try_from_path(for_system(from))?;
+        // It would be removed after a failure.
+        file.disable_cleanup(true);
+        let Err(failed) = file.persist_noclobber(for_system(to)) else {
+            return Ok(());
+        };
+        // Windows would go on calling it a temporary file.
+        let _ = failed.path.keep();
+        // Some disks cannot do this in one step, such as a few network drives. There
+        // the last look comes a moment before.
+        if held(&failed.error) || fs::symlink_metadata(to).is_ok() {
+            return Err(failed.error);
+        }
+        fs::rename(from, to)
+    })?;
+    fault::renamed(from, to);
+    Ok(())
+}
+
+/// The standard library lets Windows go past 260 letters by itself. `tempfile` does
+/// not, so it gets the path in the form that has no such limit.
+fn for_system(path: &Path) -> PathBuf {
+    let whole = || {
+        let folder = fs::canonicalize(path.parent()?).ok()?;
+        Some(folder.join(path.file_name()?))
+    };
+    let whole = if cfg!(windows) { whole() } else { None };
+    whole.unwrap_or_else(|| path.to_owned())
 }
 
 /// Moves a file of the user's to another folder, and waits until both what it holds
@@ -157,6 +199,8 @@ mod fault {
         Ok(())
     }
     #[inline(always)]
+    pub fn before(_: &str, _: &Path) {}
+    #[inline(always)]
     pub fn flushed(_: &Path) {}
     #[inline(always)]
     pub fn renamed(_: &Path, _: &Path) {}
@@ -224,7 +268,8 @@ pub mod fault {
         WATCH.with(|w| std::mem::take(&mut *w.borrow_mut()))
     }
 
-    pub fn step(what: &str, path: &Path) -> io::Result<()> {
+    /// Lets another program act here. It is no change to the disk, so nothing stops at it.
+    pub fn before(what: &str, path: &Path) {
         let act = MEANWHILE.with(|m| {
             let mut all = m.borrow_mut();
             let found = all.iter().position(|m| m.0 == what && path.ends_with(m.1));
@@ -233,13 +278,22 @@ pub mod fault {
         if let Some(act) = act {
             act();
         }
+    }
+
+    pub fn step(what: &str, path: &Path) -> io::Result<()> {
+        before(what, path);
         WATCH.with(|w| {
             let mut w = w.borrow_mut();
             w.count += 1;
             if what == "create" {
                 w.contents.push(path.to_owned());
             }
-            if what == "create" || what == "remove" || what == "replace" || what == "make folder" {
+            if what == "create"
+                || what == "remove"
+                || what == "replace"
+                || what == "put in free place"
+                || what == "make folder"
+            {
                 w.names.push(path.to_owned());
             }
             match w.stop {
@@ -278,5 +332,39 @@ pub mod fault {
                 w.too_early.push(to.to_owned());
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_free_place_is_taken_and_another_is_left_alone() {
+        let dir = tempfile::TempDir::new().unwrap();
+        // Longer than Windows takes without being asked.
+        let deep = dir.path().join("a".repeat(150)).join("b".repeat(150));
+        make_folder(&deep).unwrap();
+        let [new, place] = ["new", "place"].map(|name| deep.join(name));
+        fs::write(&new, "new").unwrap();
+        put_in_free_place(&new, &place).unwrap();
+        assert!(!new.exists());
+        assert_eq!(fs::read_to_string(&place).unwrap(), "new");
+
+        fs::write(&new, "newer").unwrap();
+        let folder = deep.join("folder");
+        fs::create_dir(&folder).unwrap();
+        for taken in [&place, &folder] {
+            let error = put_in_free_place(&new, taken).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+            // Both are as they were.
+            assert_eq!(fs::read_to_string(&new).unwrap(), "newer");
+        }
+        assert_eq!(fs::read_to_string(&place).unwrap(), "new");
+        // Another reason is told as it is, and the file is still there.
+        let nowhere = deep.join("not there/place");
+        let error = put_in_free_place(&new, &nowhere).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound, "{error}");
+        assert_eq!(fs::read_to_string(&new).unwrap(), "newer");
     }
 }

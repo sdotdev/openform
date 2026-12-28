@@ -31,6 +31,8 @@ describe("the screens", () => {
     await expect(button("Close project")).toBeDisplayed();
     // The chat is loaded after the project, and takes longer on some computers.
     await $("p*=No session yet").waitForDisplayed();
-    await matchesScreen("new-project");
+    // The chat's corner changes with each step of the agent work, and the browser
+    // tests read its words.
+    await matchesScreen("new-project", { without: ["#panel-session"] });
   });
 });

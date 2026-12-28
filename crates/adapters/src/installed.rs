@@ -26,7 +26,13 @@ impl Provider {
         let (names, places): (&[&str], &[&str]) = match self {
             // On Windows npm puts a script on the PATH, which cannot be started like
             // a program. The program is beside it.
-            Self::Codex if cfg!(windows) => (CODEX_ON_WINDOWS, &["AppData/Roaming/npm"]),
+            Self::Codex if cfg!(windows) => (
+                CODEX_ON_WINDOWS,
+                &[
+                    "AppData/Local/Programs/OpenAI/Codex/bin",
+                    "AppData/Roaming/npm",
+                ],
+            ),
             Self::Codex => (&["codex"], &[]),
             Self::OpenCode if cfg!(windows) => (
                 &["opencode.exe", "node_modules/opencode-ai/bin/opencode.exe"],
@@ -156,6 +162,13 @@ mod tests {
         assert!(find().unwrap_err().message.contains("did not find Codex"));
         let own = put(&home, &format!(".local/bin/{}", exe("codex")));
         assert_eq!(find().unwrap().path, own);
+        // OpenAI's own installer for Windows.
+        #[cfg(windows)]
+        {
+            let made = "AppData/Local/Programs/OpenAI/Codex/bin/codex.exe";
+            let made = put(&home, made);
+            assert_eq!(find().unwrap().path, made);
+        }
         let first = put(&on, &exe("codex"));
         assert_eq!(find().unwrap().path, first);
         assert_eq!(find().unwrap().environment, Environment::clean());

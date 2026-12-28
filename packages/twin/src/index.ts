@@ -2,7 +2,16 @@ export { Awake } from "./awake.ts";
 export { type Clash, clashes } from "./clash.ts";
 export { type Listener, TwinClient, type WorkerLike } from "./client.ts";
 export { type Closeness, loadContact, type Shapes, type Solid, type Touch, type TouchStart } from "./contact.ts";
-export { type Fix, type Fixes, type Tried, withRecords } from "./fixes.ts";
+export {
+  type Fit,
+  type Fix,
+  type Fixes,
+  type Resized,
+  sizeText,
+  standsStill,
+  type Tried,
+  withRecords,
+} from "./fixes.ts";
 export type { Weight, Weights } from "./load.ts";
 export { MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";

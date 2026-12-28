@@ -10,7 +10,7 @@ export const providers: Record<string, string> = {
 };
 export const providerName = (key: string) => providers[key] ?? key;
 
-export const allowWords: Record<Exclude<Decision, "refuse">, string> = {
+const allowWords: Record<Exclude<Decision, "refuse">, string> = {
   allow_once: "Allow once",
   allow_for_session: "Allow for this session",
   allow_for_run: "Allow for this run",
@@ -48,10 +48,19 @@ function covered(action: Action) {
       return `use the network for ${action.hosts.join(", ")}`;
     case "use_device":
       return `use ${action.devices.join(", ")}`;
+    case "start_agents":
+      return `start ${[action.program, ...action.arguments].join(" ")} for up to ${action.at_once} agents at once, each in a folder of its own that openform makes in ${action.inside}. Each of them can use ${action.pays}. This is only for starting them`;
     case "install":
       return `install ${action.programs.map((p) => JSON.stringify(p)).join(", ")}`;
   }
 }
+
+/** What the buttons say. A yes for a run's agents is for more than the one that asks. */
+export const allowText = (choice: Exclude<Decision, "refuse">, run: RunLimits | undefined) => {
+  if (run?.allows.action !== "start_agents") return allowWords[choice];
+  if (choice === "allow_once") return "Only this one";
+  return choice === "allow_for_run" ? "All agents of this run" : allowWords[choice];
+};
 
 export const runText = ({ allows, times }: RunLimits) =>
   `${covered(allows)}, ${times ? `${times} times` : "until the run ends"}`;

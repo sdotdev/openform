@@ -1,5 +1,5 @@
 import type { Input, InstanceId, Simulation } from "@openform/contracts";
-import type { Fixes } from "./fixes.ts";
+import type { Fit, Fix, Fixes, Resized } from "./fixes.ts";
 import type { Frame, Setup } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
 
@@ -28,8 +28,10 @@ export interface Listener {
   failed(message: string): void;
 }
 
+type Answer = Simulation | Fixes | Fit | Fix;
+
 interface Waits {
-  done(answer: Simulation | Fixes): void;
+  done(answer: Answer): void;
   failed(error: Error): void;
   trying?: ((text: string) => void) | undefined;
 }
@@ -51,10 +53,11 @@ export class TwinClient {
     worker.onmessage = ({ data }) => {
       if (data.say === "frame") listener.frame(data.frame, data.pace);
       else if (data.say === "trying") this.#answers.get(data.answer)?.trying?.(data.text);
-      else if (data.say === "saved" || data.say === "fixes") {
-        this.#answers.get(data.answer)?.done(data.say === "saved" ? data.simulation : data.fixes);
-        this.#answers.delete(data.answer);
-      } else if (data.say === "failed") {
+      else if (data.say === "saved") this.#answered(data.answer, data.simulation);
+      else if (data.say === "fixes") this.#answered(data.answer, data.fixes);
+      else if (data.say === "fits") this.#answered(data.answer, data.fit);
+      else if (data.say === "tried") this.#answered(data.answer, data.fix);
+      else if (data.say === "failed") {
         const waits = data.answer === undefined ? undefined : this.#answers.get(data.answer);
         if (data.answer !== undefined) this.#answers.delete(data.answer);
         if (waits) waits.failed(new Error(data.message));
@@ -67,6 +70,11 @@ export class TwinClient {
       this.#answers.clear();
       listener.failed(text);
     };
+  }
+
+  #answered(answer: number, value: Answer) {
+    this.#answers.get(answer)?.done(value);
+    this.#answers.delete(answer);
   }
 
   /** Nobody watches a hidden page, so the run waits and leaves the computer alone. */
@@ -127,11 +135,23 @@ export class TwinClient {
     return this.#ask((answer) => ({ say: "fix", pieces, today, answer }), trying);
   }
 
+  /** Whether the two pieces stay apart with this other size, by the geometry alone. Many can be asked. */
+  lookAtSize(pieces: [InstanceId, InstanceId], resized: Resized): Promise<Fit> {
+    this.#running = undefined;
+    return this.#ask((answer) => ({ say: "size", pieces, resized, in_a_run: false, answer }));
+  }
+
+  /** Tries this other size in a whole run. */
+  trySize(pieces: [InstanceId, InstanceId], resized: Resized): Promise<Fix> {
+    this.#running = undefined;
+    return this.#ask((answer) => ({ say: "size", pieces, resized, in_a_run: true, answer }));
+  }
+
   /** The worker answers each question with its own kind of answer. */
-  #ask<Kind extends Simulation | Fixes>(question: (answer: number) => ToTwin, trying?: Waits["trying"]): Promise<Kind> {
+  #ask<Kind extends Answer>(question: (answer: number) => ToTwin, trying?: Waits["trying"]): Promise<Kind> {
     const answer = ++this.#count;
     return new Promise((done, failed) => {
-      this.#answers.set(answer, { done: done as (answer: Simulation | Fixes) => void, failed, trying });
+      this.#answers.set(answer, { done: done as (answer: Answer) => void, failed, trying });
       this.#worker.postMessage(question(answer));
     });
   }

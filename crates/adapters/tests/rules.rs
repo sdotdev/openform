@@ -23,7 +23,7 @@ const OPENCODE: Provider = Provider::OpenCode;
 
 fn codex_session() -> Value {
     json!({
-        "thread": { "id": "s1" }, "model": "m",
+        "thread": { "id": "s1" }, "model": "m", "modelProvider": "openai",
         "approvalPolicy": "untrusted", "approvalsReviewer": "user",
         "sandbox": { "type": "workspaceWrite" },
     })
@@ -72,6 +72,7 @@ impl Talk {
             CODEX => json!({ "userAgent": "openform/0.180.0 (x)" }),
             _ => json!({
                 "protocolVersion": 1,
+                "agentInfo": { "name": "x", "version": provider.tested() },
                 "agentCapabilities": { "sessionCapabilities": { "resume": {} } },
                 "authMethods": [
                     { "id": "grok.com" }, { "id": "cached_token" }, { "id": "xai.api_key" },
@@ -2167,6 +2168,68 @@ fn what_the_user_did_not_choose_is_not_used() {
         let params = json!({ "state": "authenticated", "accounts": [claude_account(kind)] });
         let outputs = talk.hear(&json!({ "method": "auth/status_update", "params": params }));
         assert_eq!(is_unusable(&outputs), !good, "{access:?}: {kind}");
+    }
+}
+
+/// The settings of the user's Codex can name another service that takes the ChatGPT
+/// sign-in too. What it costs is not of the plan.
+#[test]
+fn a_plan_is_not_used_with_another_service() {
+    for (access, service, good) in [
+        (Access::Account, json!("openai"), true),
+        (Access::Account, json!("mine"), false),
+        (Access::Account, NOTHING, false),
+        (Access::Key, json!("mine"), true),
+    ] {
+        for resume in [None, Some("s1".to_owned())] {
+            let to = resume.as_ref().map_or("thread/start", |_| "thread/resume");
+            let open = Open {
+                access,
+                resume,
+                ..open()
+            };
+            let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
+            let kind = match access {
+                Access::Account => "chatgpt",
+                _ => "apiKey",
+            };
+            talk.reply("account/read", &codex_account(kind));
+            let mut session = codex_session();
+            session["modelProvider"] = service.clone();
+            let outputs = talk.reply(to, &session);
+            assert_eq!(talk.is_ready(), good, "{access:?}: {service} {to}");
+            assert_eq!(is_unusable(&outputs), !good, "{access:?}: {service} {to}");
+        }
+    }
+}
+
+/// openform's rules were tried with OpenCode 1 only, and its maker now gives 2.
+#[test]
+fn a_version_that_the_rules_were_not_tried_with_is_not_used() {
+    for (provider, version, good) in [
+        (Provider::OpenCode, "1.19.6", true),
+        (Provider::OpenCode, "1.99.0", true),
+        (Provider::OpenCode, "2.6.7", false),
+        (Provider::OpenCode, "v2.6.7", false),
+        (Provider::OpenCode, "10.0.0", false),
+        (Provider::OpenCode, "", false),
+        (Provider::OpenCode, "local", false),
+        (Provider::Claude, "", true),
+        (Provider::Claude, "2.0.0", true),
+    ] {
+        let mut adapter = provider.adapter(open(), Arc::new(NoFiles));
+        let mut sent = adapter.connect();
+        let hello = json!({
+            "protocolVersion": 1, "agentInfo": { "name": "x", "version": version },
+        });
+        let Output::Send(first) = sent.remove(0) else {
+            panic!("it says nothing first");
+        };
+        let reply = json!({ "id": first["id"], "result": hello });
+        let outputs = adapter.receive(reply.to_string().as_bytes());
+        let opens = |o: &Output| matches!(o, Output::Send(m) if m["method"] == "session/new");
+        assert_eq!(outputs.iter().any(opens), good, "{provider:?} {version}");
+        assert_eq!(is_unusable(&outputs), !good, "{provider:?} {version}");
     }
 }
 

@@ -115,6 +115,9 @@ pub struct Habits {
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
+    /// The first main version that openform's rules were not tried with. They may do
+    /// nothing there, so it is not used, nor is one that does not say its version.
+    pub too_new: Option<u64>,
 }
 
 /// The place of a tool's name in programs that give it no other.
@@ -738,6 +741,21 @@ impl Acp {
             version: owned(&agent["version"]).or_else(|| owned(&result["_meta"]["agentVersion"])),
             can_resume,
         }));
+        let version = text(agent, "version");
+        let main = version.trim_start_matches('v').split('.').next();
+        let main = main.and_then(|n| n.parse::<u64>().ok());
+        if let Some(first) = self.habits.too_new
+            && main.is_none_or(|main| main >= first)
+        {
+            let version = match main {
+                Some(_) => format!("This is version {version} of the agent program"),
+                None => "The agent program does not say which version it is".into(),
+            };
+            return self.unusable(
+                ProblemKind::Other,
+                format!("{version}. openform does not yet know that its rules for asking you hold there, so it did not start a session. Install a version before {first}.0."),
+            );
+        }
         if self.account.is_none() {
             self.account_is(AccountStatus::NotReported);
         }

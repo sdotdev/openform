@@ -325,6 +325,33 @@ fn a_link_in_place_of_the_list_is_moved_away() {
     assert_eq!(there(&mut store), mine());
 }
 
+/// An agent of another window can still be writing the list, also when this one has
+/// none.
+#[test]
+fn half_a_list_waits_for_the_agent_of_another_window() {
+    let (dir, mut first) = begun_with(Some(&mine()));
+    fs::remove_file(dir.path().join(".openform/lock")).unwrap();
+    let mut second = opened(dir.path()).unwrap();
+    let file = dir.path().join("buying.json");
+    fs::write(&file, "{").unwrap();
+    assert!(second.last_look().is_err());
+    assert_eq!(fs::read(&file).unwrap(), b"{");
+    let mut done = mine();
+    done.items.push(line("servo", vec![offer("s1", 5)]));
+    put(dir.path(), &done);
+    second.last_look().unwrap();
+    assert_eq!(there(&mut second).items.len(), 2);
+    assert!(second.is_watched());
+
+    // It notices that it lost the project, and its agent ends.
+    first.read(&[]).unwrap();
+    first.no_agents_left();
+    fs::write(&file, "{").unwrap();
+    second.last_look().unwrap();
+    assert!(!second.is_watched());
+    assert_eq!(there(&mut second).items.len(), 2);
+}
+
 #[test]
 fn it_goes_on_watching_until_the_list_is_right() {
     let (dir, mut store) = begun_with(Some(&mine()));

@@ -14,15 +14,18 @@ use openform_contracts::command::{
     SavedResult,
 };
 use openform_contracts::event::{Context, Draft, EVENT_SCHEMA_VERSION, Source, StreamId};
-use openform_contracts::id::{CommandId, ProjectId, SessionId, TurnId};
-use openform_contracts::kinds::{Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported};
+use openform_contracts::id::{AgentId, CommandId, ProjectId, RunId, SessionId, TurnId};
+use openform_contracts::kinds::{
+    Asker, Body, ChangedBy, Decision, Problem, ProblemKind, ProblemReported,
+};
 use openform_contracts::project::{Access, Notice, PROJECT_SCHEMA_VERSION};
 use openform_contracts::record::RecordChange;
 use openform_contracts::stream::Batch;
 use openform_gate::Gate;
 use openform_processes::Launcher;
 
-use crate::agents::{Agents, Computer, Place};
+use crate::agents::{Agents, Computer, Heard, Place, Seat};
+use crate::engines::{self, Manager};
 use crate::error::ProjectError;
 use crate::history::{Claim, History, Mode, Stream};
 use crate::hold;
@@ -40,8 +43,9 @@ const PATIENCE: Duration = Duration::from_secs(1);
 
 pub struct Core {
     registry: Registry,
-    histories: Arc<Histories>,
+    pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
+    pub(crate) engines: Manager,
     apart: Apart,
     open: Mutex<HashMap<ProjectId, OpenProject>>,
     closed: AtomicBool,
@@ -113,6 +117,7 @@ impl Core {
         let core = Self {
             registry: Registry::new(&app_data),
             agents: Agents::new(&app_data, histories.clone(), source, computer),
+            engines: Manager::new(app_data.join("engines"), engines::catalog()),
             histories,
             apart: Apart::new(&app_data),
             open: Mutex::default(),
@@ -157,6 +162,7 @@ impl Core {
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
         self.agents.close();
+        self.engines.stop();
         // Opening a big project can take long. What is cut off there is safe, as it is
         // after a crash, and the app must not hang when its window is gone.
         let begun = Instant::now();
@@ -205,6 +211,54 @@ impl Core {
     /// do neither when this fails. The user can still edit the project then.
     pub fn history_for_work(&self, id: &ProjectId) -> Result<Arc<Stream>, CommandError> {
         Ok(self.place(&mut hold(&self.open), id)?.history)
+    }
+
+    /// Begins to start an agent of a crew, by the same way as a session of the user's.
+    /// It returns at once, because the user may have to allow it first.
+    pub fn start_seat(
+        &self,
+        project: &ProjectId,
+        seat: Seat,
+        heard: Heard,
+    ) -> Result<SessionId, CommandError> {
+        // Held until the agent is known, so that closing cannot miss it.
+        let mut all = hold(&self.open);
+        if self.agents.is_seat_apart(&seat)? {
+            let place = self.place(&mut all, project)?;
+            return self.agents.seat(place, seat, heard);
+        }
+        let place = self.place_to_work(&mut all, project)?;
+        let session = self
+            .agents
+            .seat(place, seat, heard)
+            .inspect_err(|_| self.nothing_began(&mut all, project))?;
+        self.work_begins(&mut all, project, &session);
+        Ok(session)
+    }
+
+    /// Gives an agent of a crew its work. After an error nothing was sent.
+    pub fn prompt_seat(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+        text: &str,
+        asked_by: AgentId,
+    ) -> Result<TurnId, CommandError> {
+        self.history_for_work(project)?;
+        let agent_id = asked_by;
+        self.agents
+            .prompt(project, session, text, Asker::Agent { agent_id })
+    }
+
+    /// Ends all agents of one run, and what the user allowed for it. A run that ended
+    /// starts no agent again.
+    pub fn end_run(&self, project: &ProjectId, run: &RunId) {
+        self.agents.end_run(project, run);
+    }
+
+    /// Ends one session, and returns when its program is gone.
+    pub fn end_session(&self, project: &ProjectId, session: &SessionId) {
+        self.agents.end_session(project, session);
     }
 
     fn place(
@@ -562,6 +616,23 @@ impl Core {
                 self.with(&project_id, |store| store.read_shapes().map(Answer::Shapes))
             }
             Command::ReadEvents { stream, after } => self.read_events(&stream, after),
+            Command::ReadEngines => Ok(Answer::Engines(self.engines.list())),
+            Command::InstallEngine { engine_id } => {
+                self.engines.install(self.gate(), &engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::CancelEngine { engine_id } => {
+                self.engines.cancel(&engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::RemoveEngine { engine_id } => {
+                self.engines.remove(&engine_id)?;
+                Ok(Answer::Done)
+            }
+            Command::RemoveEverything => {
+                self.engines.remove_all()?;
+                Ok(Answer::Done)
+            }
             Command::StartSession {
                 project_id,
                 provider,
@@ -598,7 +669,9 @@ impl Core {
                 self.history_for_work(&project_id)?;
                 self.once(id, || {
                     let text = self.offers_request(&project_id)?;
-                    let turn = self.agents.prompt(&project_id, &session_id, &text)?;
+                    let turn = self
+                        .agents
+                        .prompt(&project_id, &session_id, &text, Asker::User)?;
                     Ok(Answer::Turn(turn))
                 })
             }
@@ -614,7 +687,9 @@ impl Core {
             } => {
                 self.history_for_work(&project_id)?;
                 self.once(id, || {
-                    let turn = self.agents.prompt(&project_id, &session_id, &text)?;
+                    let turn = self
+                        .agents
+                        .prompt(&project_id, &session_id, &text, Asker::User)?;
                     Ok(Answer::Turn(turn))
                 })
             }

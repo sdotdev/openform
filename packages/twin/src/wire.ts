@@ -1,6 +1,6 @@
 // What the page and the worker say to each other.
 import type { Input, InstanceId, Simulation } from "@openform/contracts";
-import type { Fixes } from "./fixes.ts";
+import type { Fit, Fix, Fixes, Resized } from "./fixes.ts";
 import type { Frame, Setup } from "./twin.ts";
 
 export type ToTwin =
@@ -13,7 +13,9 @@ export type ToTwin =
   | { say: "reset" }
   | { say: "save"; id: string; name: string; answer: number }
   /** Looks for changes that keep two pieces apart. `today` dates the figures that it works out, as "2026-12-27". */
-  | { say: "fix"; pieces: [InstanceId, InstanceId]; today: string; answer: number };
+  | { say: "fix"; pieces: [InstanceId, InstanceId]; today: string; answer: number }
+  /** Looks at a part with another size against the same two pieces. With `in_a_run` it tries it in a whole run. */
+  | { say: "size"; pieces: [InstanceId, InstanceId]; resized: Resized; in_a_run: boolean; answer: number };
 
 export interface Pace {
   running: boolean;
@@ -34,4 +36,6 @@ export type FromTwin =
   /** What the search is doing now, in words. It comes between the runs that a search takes. */
   | { say: "trying"; text: string; answer: number }
   | { say: "fixes"; fixes: Fixes; answer: number }
+  | { say: "fits"; fit: Fit; answer: number }
+  | { say: "tried"; fix: Fix; answer: number }
   | { say: "failed"; message: string; answer?: number };

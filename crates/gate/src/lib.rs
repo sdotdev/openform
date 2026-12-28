@@ -13,12 +13,14 @@
 //! says why.
 
 mod agent;
+mod copies;
 mod folder;
 mod gate;
 mod secret;
 mod wanted;
 
 pub use agent::{Agent, Sandbox};
+pub use copies::{InCrew, WorkCopy};
 pub use folder::{Folder, FolderError};
 pub use gate::{Asking, BadAnswer, Gate, History, NotAllowed, Permit, Refused};
 pub use secret::{Keychain, KeychainError, Memory, Secret, System, hide};
