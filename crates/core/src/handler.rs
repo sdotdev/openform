@@ -1201,6 +1201,12 @@ impl Core {
                 self.agents.choose(&provider, choice)?;
                 Ok(Answer::Done)
             }
+            Command::ReadAsking => Ok(Answer::Asking(self.agents.every_change())),
+            Command::SetAsking { every_change } => {
+                // Agents do not come this way, so this is the user.
+                self.agents.set_every_change(every_change)?;
+                Ok(Answer::Done)
+            }
             Command::StartRun { project_id, run } => {
                 let crews = self.crews()?;
                 self.once(id, || crews.start(&project_id, *run).map(run_now))

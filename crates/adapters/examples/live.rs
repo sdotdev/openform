@@ -150,6 +150,7 @@ impl Setup {
                 model: self.model.clone(),
                 access: self.access,
                 resume,
+                every_change: true,
                 tools: None,
                 asks: None,
                 called: None,

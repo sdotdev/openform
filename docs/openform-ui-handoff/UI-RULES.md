@@ -39,7 +39,7 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 - No technical readouts unless a screenshot shows one or I ask.
 
 ## Behaviour that must not change
-- openform asks before every command. No "don't ask again".
+- openform asks only for what matters (record 0054). The owner changed this on 28 December 2026; it asked before every command. No "don't ask again".
 - A simulation is always labelled as one. Never show a made-up measurement, price or check result.
 - Do not build a backend to make a screen look finished. If the data does not exist, show the empty state and list what is missing.
 

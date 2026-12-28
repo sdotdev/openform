@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 
 use openform_contracts::event::Context;
@@ -67,6 +68,8 @@ pub struct Gate {
     history: Arc<dyn History>,
     state: Mutex<State>,
     changed: Condvar,
+    /// The user's setting is "Auto" (record 0054).
+    starts_unasked: AtomicBool,
 }
 
 /// Whether a yes still counts. A new one does not.
@@ -193,7 +196,18 @@ impl Gate {
                 closed: false,
             }),
             changed: Condvar::new(),
+            starts_unasked: AtomicBool::new(false),
         }
+    }
+
+    /// Whether a start of a connected agent is asked about. Until openform says
+    /// otherwise it is, as for "Manual".
+    pub fn ask_at_start(&self, asks: bool) {
+        self.starts_unasked.store(!asks, Ordering::Relaxed);
+    }
+
+    pub(crate) fn asks_at_start(&self) -> bool {
+        !self.starts_unasked.load(Ordering::Relaxed)
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -329,6 +343,7 @@ impl Gate {
                 outcome,
                 decision,
                 interrupted: false,
+                by_rule: false,
             })
         };
         let covered = {
@@ -427,6 +442,7 @@ impl Gate {
                 outcome: ApprovalOutcome::Refused,
                 decision: None,
                 interrupted: false,
+                by_rule: false,
             }),
         ];
         match self.save(context, events) {

@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn};
@@ -1662,11 +1663,47 @@ impl Acp {
         // no must not become a rule.
         let refuse = option("reject_once").unwrap_or_else(|| no.clone());
         answers.push((Decision::Refuse, refuse));
+        // Nothing of a program that openform does not know: it does not know what
+        // that one's tools do. OpenCode names a command's folder only after it
+        // asks, so its commands stay questions.
+        let provider = self.habits.provider;
+        let removes = matches!(known.called.as_deref(), Some("delete" | "move"));
+        let wish = ordinary::Wish {
+            kind: known.kind,
+            details: &details,
+            folder: &self.open.folder,
+            removes,
+            made: &self.turn.made,
+            searches_web: known.kind == ToolKind::Web
+                && known.input["query"].is_string()
+                && known.input["url"].is_null(),
+            powershell: asked["_meta"]["claudeCode"]["toolName"] == "PowerShell",
+        };
+        let checked = if details.extra_access.is_some() {
+            // What leads elsewhere is told beside the question, and is the user's.
+            Err(ordinary::Why::Outside)
+        } else if !["claude", "gemini", "grok", "opencode"].contains(&provider)
+            || provider == "opencode" && known.kind == ToolKind::Command
+        {
+            Err(ordinary::Why::Unknown)
+        } else {
+            ordinary::check(&wish)
+        };
+        let summary = ordinary::summary(&wish);
+        let mut details = details;
+        let ordinary = ordinary::explain(&mut details, summary, checked) && !self.open.every_change;
+        let makes = if known.kind == ToolKind::Edit && !removes {
+            ordinary::makes(&self.open.folder, &details)
+        } else {
+            vec![]
+        };
         self.turn.asked(Question {
             call: call.clone(),
             title,
             details,
             about: About::Use,
+            ordinary,
+            makes,
             answers,
             withdraw: no,
         });
@@ -1746,6 +1783,7 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
         extra_access: (!outside.is_empty()).then_some(outside),
         raw,
         raw_left_out_bytes: left_out,
+        ..Default::default()
     };
     Some((title, details))
 }

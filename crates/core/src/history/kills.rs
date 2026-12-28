@@ -150,6 +150,7 @@ fn agent(app: &Stream, stream: &Stream) {
             outcome: ApprovalOutcome::Allowed,
             decision: Some(Decision::AllowOnce),
             interrupted: false,
+            by_rule: false,
         }));
         say(PreviewOf::ToolOutput, "t", 0..1500);
         // Two events that are saved together, or not at all.

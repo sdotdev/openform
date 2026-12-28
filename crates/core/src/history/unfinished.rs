@@ -76,6 +76,7 @@ fn closing(event: &Event) -> Option<(u8, Body)> {
                 outcome: ApprovalOutcome::Withdrawn,
                 decision: None,
                 interrupted: true,
+                by_rule: false,
             }),
         ),
         Body::ToolStarted(x) => (
@@ -196,6 +197,7 @@ pub fn left_in_turn(db: &Connection, end: &Event) -> Result<Vec<db::Ready>, Hist
                     outcome: ApprovalOutcome::Withdrawn,
                     decision: None,
                     interrupted: turn_ended.interrupted,
+                    by_rule: false,
                 }),
             ),
             Some(Body::ToolStarted(x)) => (

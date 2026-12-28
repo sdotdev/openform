@@ -50,6 +50,15 @@ impl Agent {
         self.works_in.as_deref().unwrap_or(&self.program.folder)
     }
 
+    fn lies_in_its_folder(&self) -> bool {
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        let folder = real(self.works_in());
+        let mut programs = std::iter::once(&self.program).chain(&self.speaks_for);
+        folder.is_some_and(|folder| {
+            programs.any(|program| real(&program.path).is_some_and(|p| p.starts_with(&folder)))
+        })
+    }
+
     /// What the user must know and agree to first. Empty when the agent has a
     /// sandbox and asks.
     pub fn warnings(&self) -> Vec<String> {
@@ -66,12 +75,7 @@ impl Agent {
                 "openform cannot confirm that {name} asks before it acts"
             ));
         }
-        let real = |path: &Path| std::fs::canonicalize(path).ok();
-        let folder = real(self.works_in());
-        let mut programs = std::iter::once(&self.program).chain(&self.speaks_for);
-        if folder.is_some_and(|folder| {
-            programs.any(|program| real(&program.path).is_some_and(|p| p.starts_with(&folder)))
-        }) {
+        if self.lies_in_its_folder() {
             all.push(format!(
                 "The program itself lies in this folder, so it may have come with the project \
                  and not from the maker of {name}"
@@ -105,7 +109,11 @@ impl Gate {
         why: &str,
         asking: &Asking,
     ) -> Result<Permit, Refused> {
+        // Connecting an agent was the user's yes to starting it (record 0054). What
+        // it can do without a sandbox stands on its card. A program that may have
+        // come with the project is asked about, whatever the setting.
         let warnings = agent.warnings();
+        let asks = agent.lies_in_its_folder() || self.asks_at_start() && !warnings.is_empty();
         let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program)
             .because(why)
             .while_wanted(asking)
@@ -113,7 +121,7 @@ impl Gate {
             .loading(agent.loads.as_deref())
             .speaking_for(agent.speaks_for.as_ref())
             .of_agent(agent);
-        if warnings.is_empty() {
+        if !asks {
             // The others are asked about, and that question names the folder.
             let crew = agent.in_crew.as_ref();
             if crew.is_some_and(|crew| !crew.is_at(agent.works_in())) {

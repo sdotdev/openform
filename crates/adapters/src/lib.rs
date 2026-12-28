@@ -19,6 +19,7 @@ mod grok;
 mod hiding;
 pub mod installed;
 mod limits;
+mod ordinary;
 pub mod other;
 mod own;
 mod paths;
@@ -85,6 +86,9 @@ pub struct Open {
     /// The file in which that server notes the name of each tool that is called, for
     /// a program whose names for them openform does not know.
     pub called: Option<String>,
+    /// The user's setting is "Manual", so openform answers no question
+    /// of the agent's by itself. Record 0054.
+    pub every_change: bool,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.

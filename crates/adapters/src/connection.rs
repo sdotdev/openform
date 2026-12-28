@@ -1560,6 +1560,7 @@ mod tests {
                 model: None,
                 access: Access::AsSetUp,
                 resume: None,
+                every_change: true,
                 tools: None,
                 asks: None,
                 called: None,

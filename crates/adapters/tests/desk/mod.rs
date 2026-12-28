@@ -487,6 +487,7 @@ impl Desk {
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
+                every_change: true,
                 called: wanted.tools.as_ref().and(called),
                 tools: wanted.tools,
                 asks: wanted.asks,

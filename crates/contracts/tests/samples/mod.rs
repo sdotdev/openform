@@ -172,6 +172,7 @@ pub fn bodies() -> Vec<Body> {
             outcome: ApprovalOutcome::Withdrawn,
             decision: None,
             interrupted: true,
+            by_rule: false,
         }),
         Body::TurnEnded(TurnEnded {
             outcome: TurnOutcome::Failed,
@@ -1199,6 +1200,8 @@ pub fn requests() -> Vec<Request> {
             after: 0,
         },
         Command::ReadConnections,
+        Command::ReadAsking,
+        Command::SetAsking { every_change: true },
         Command::CheckConnection {
             provider: "codex".into(),
             ask_ai: true,

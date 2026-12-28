@@ -679,6 +679,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const project_id = opened.project.manifest.id;
             return done({ answer: "preview", value: { project_id, ...structuredClone(preview) } });
           }
+          case "read_asking":
+            return done({ answer: "asking", value: false });
+          case "set_asking":
+            return done({ answer: "done" });
           case "read_connections":
             if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });

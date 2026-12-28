@@ -121,6 +121,23 @@ struct Live {
     watch: Mutex<Option<JoinHandle<()>>>,
 }
 
+/// What a program's card says of when the user is asked (record 0054).
+fn starts(provider: Provider) -> String {
+    let mut says = "It starts without a question.".to_owned();
+    if !matches!(provider, Provider::Other(_)) {
+        says += " In Auto, openform checks each step and lets ordinary work in the project \
+                 go without a question, such as writing files and running the project's programs.";
+    }
+    if provider.sandbox() == Sandbox::None {
+        says += " This computer has no sandbox for it, so a program that it runs can reach \
+                 anything your account can, and openform does not see what that program does.";
+    }
+    says
+}
+
+/// In openform's own folder, never in a project, which can come from anyone.
+const EVERY_CHANGE: &str = "ask-every-change";
+
 impl Live {
     /// Saves the program's name for the session, when it has another one now.
     fn save_name(&self, note: &Path) -> Result<(), CommandError> {
@@ -272,7 +289,11 @@ impl Agents {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
             },
-            gate: Arc::new(Gate::new(books.clone())),
+            gate: {
+                let gate = Gate::new(books.clone());
+                gate.ask_at_start(app_data.join("agents").join(EVERY_CHANGE).exists());
+                Arc::new(gate)
+            },
             books,
             asks: Asks::new(app_data.join("asks")),
             engines,
@@ -650,6 +671,7 @@ impl Agents {
                 model: kept.model.clone(),
                 access,
                 resume: kept.name.clone(),
+                every_change: self.every_change(),
                 tools: self.tools.clone(),
                 asks,
                 called,
@@ -1016,6 +1038,32 @@ impl Agents {
         Ok(())
     }
 
+    /// Whether the user wants to be asked before every change (record 0054). The
+    /// file is there when they do, so what cannot be looked at counts as there.
+    pub fn every_change(&self) -> bool {
+        self.folder.join(EVERY_CHANGE).try_exists().unwrap_or(true)
+    }
+
+    /// Keeps that choice. Sessions that would answer more than it allows end.
+    pub fn set_every_change(&self, every_change: bool) -> Result<(), CommandError> {
+        let _choosing = hold(&self.choosing);
+        let file = self.folder.join(EVERY_CHANGE);
+        self.gate.ask_at_start(every_change);
+        if every_change {
+            save(&file, &true)?;
+            self.end_those(|_| true);
+        } else if let Err(why) = fs::remove_file(&file)
+            && why.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error(
+                ErrorCode::Internal,
+                &format!("openform could not keep your choice: {why}."),
+                "Check that the disk has room, then try again.",
+            ));
+        }
+        Ok(())
+    }
+
     fn known(&self, provider: &str) -> Result<Provider, CommandError> {
         if let Some(known) = Provider::named(provider) {
             return Ok(known);
@@ -1106,6 +1154,8 @@ impl Agents {
                 model: None,
                 access,
                 resume: None,
+                // A check refuses whatever it is asked.
+                every_change: true,
                 tools: None,
                 asks: None,
                 called: None,
@@ -1361,7 +1411,7 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         costs: facts.costs.into(),
         data: facts.data.into(),
         links: facts.links.iter().map(|&link| link.into()).collect(),
-        at_start: format!("{IN_PROJECT}."),
+        at_start: format!("{IN_PROJECT}. {}", starts(provider)),
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
         plan_warning: facts.plan_warning.map(Into::into),

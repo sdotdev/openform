@@ -273,6 +273,60 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   );
 }
 
+const ASKING = [
+  [false, "Auto"],
+  [true, "Manual"],
+] as const;
+
+/** When openform asks, for all agents. */
+function AskMe({ ask }: { ask: Ask }) {
+  const [every, setEvery] = useState<boolean>();
+  const [problem, setProblem] = useState<CommandError>();
+  useEffect(() => {
+    void ask({ command: "read_asking" }).then((reply) => {
+      if (reply.result === "failed") setProblem(reply.error);
+      else if (reply.answer.answer === "asking") setEvery(reply.answer.value);
+    });
+  }, [ask]);
+  const choose = async (every_change: boolean) => {
+    const reply = await ask({ command: "set_asking", args: { every_change } });
+    setProblem(reply.result === "failed" ? reply.error : undefined);
+    if (reply.result !== "failed") setEvery(every_change);
+  };
+  return (
+    <div className="mb-4 grid gap-1.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden className="font-semibold">
+          Approvals
+        </span>
+        <fieldset className="flex flex-wrap gap-0.5 rounded-full bg-muted p-0.5">
+          <legend className="sr-only">Approvals</legend>
+          {ASKING.map(([value, label]) => (
+            <Button
+              key={label}
+              size="sm"
+              variant={every === value ? "inverse" : "ghost"}
+              aria-pressed={every === value}
+              disabled={every === undefined}
+              onClick={() => void choose(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </fieldset>
+      </div>
+      {every !== undefined && (
+        <p className="text-muted-foreground">
+          {every
+            ? "openform asks before every change and every command."
+            : "openform checks each step and asks only when it could delete your work, leave the project, install, publish, or when it cannot read it. It cannot see what a script does once it runs."}
+        </p>
+      )}
+      <Problem error={problem} />
+    </div>
+  );
+}
+
 export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBatch }) {
   const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
   const deny = useRef<HTMLButtonElement>(null);
@@ -293,6 +347,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
       <p className="mt-1 mb-5 text-muted-foreground">
         openform uses AI programs you already have. It never sees your password.
       </p>
+      <AskMe ask={ask} />
       {questions.length > 0 && (
         <div className="mb-2 grid gap-2">
           {questions.map((question, at) => (

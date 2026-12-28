@@ -6,6 +6,7 @@
 //! once.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{ProviderKey, ProviderKeyParts};
@@ -64,6 +65,10 @@ pub struct Question {
     pub title: String,
     pub details: ApprovalDetails,
     pub about: About,
+    /// openform may say yes to it once by itself (record 0054).
+    pub ordinary: bool,
+    /// Files that are not there yet and that a yes lets the agent make.
+    pub makes: Vec<PathBuf>,
     /// The message to send for each choice that is offered.
     pub answers: Vec<(Decision, Json)>,
     /// The message that says nobody will answer. It must never allow anything.
@@ -126,6 +131,8 @@ pub struct Turn {
     /// Kinds of tools that the user allowed for the whole session. The program
     /// remembers that itself, and does not ask for them any more.
     remembered: Vec<ToolKind>,
+    /// What the agent made in this session, which it may take away again.
+    pub(crate) made: BTreeSet<PathBuf>,
     /// What the last piece of text belonged to, and the number of its block.
     block: Option<(PreviewOf, String)>,
     blocks: u32,
@@ -153,6 +160,7 @@ impl Turn {
             questions: vec![],
             finished: BTreeMap::new(),
             before: BTreeMap::new(),
+            made: BTreeSet::new(),
             remembered: vec![],
             block: None,
             blocks: 0,
@@ -470,10 +478,11 @@ impl Turn {
             return false;
         };
         let Open { id, question, .. } = self.questions.remove(at);
-        self.closed(id, ApprovalOutcome::Withdrawn, None);
+        self.closed(id, ApprovalOutcome::Withdrawn, None, false);
         self.asked(Question {
             title,
             details,
+            ordinary: false,
             ..question
         });
         true
@@ -652,11 +661,22 @@ impl Turn {
                 tool.uncovered = false;
             }
         }
+        // Never a wider yes: the network and a way out of a sandbox are the user's.
+        let goes = question.ordinary && decides && question.about == About::Use;
+        let once = question
+            .answers
+            .iter()
+            .any(|(d, _)| *d == Decision::AllowOnce);
         self.questions.push(Open {
-            id,
+            id: id.clone(),
             question,
             decides,
         });
+        // Both are recorded, and then the program is told, as with a press.
+        if goes && once {
+            // It was just put there, so it is found.
+            let _ = self.settle(&id, Decision::AllowOnce, true);
+        }
     }
 
     /// Answers a question. The answer is an event before it is sent, so that a
@@ -666,6 +686,16 @@ impl Turn {
         approval: &ApprovalId,
         decision: Decision,
     ) -> Result<Vec<Output>, CommandError> {
+        self.settle(approval, decision, false)?;
+        Ok(self.take())
+    }
+
+    fn settle(
+        &mut self,
+        approval: &ApprovalId,
+        decision: Decision,
+        by_rule: bool,
+    ) -> Result<(), CommandError> {
         let at = self.questions.iter().position(|q| q.id == *approval);
         let Some(at) = at else {
             return Err(error(
@@ -683,6 +713,10 @@ impl Turn {
             ));
         };
         let reply = reply.clone();
+        if decision != Decision::Refuse {
+            let makes = &self.questions[at].question.makes;
+            self.made.extend(makes.iter().cloned());
+        }
         let Open {
             question, decides, ..
         } = self.questions.remove(at);
@@ -706,18 +740,25 @@ impl Turn {
                 self.remembered.push(kind);
             }
         }
-        self.closed(approval.clone(), outcome, Some(decision));
+        self.closed(approval.clone(), outcome, Some(decision), by_rule);
         self.push(Output::Send(reply));
-        Ok(self.take())
+        Ok(())
     }
 
-    fn closed(&mut self, id: ApprovalId, outcome: ApprovalOutcome, decision: Option<Decision>) {
+    fn closed(
+        &mut self,
+        id: ApprovalId,
+        outcome: ApprovalOutcome,
+        decision: Option<Decision>,
+        by_rule: bool,
+    ) {
         self.event(Body::ApprovalClosed(ApprovalClosed {
             approval_id: id,
             asked_by: ApprovalAsker::Agent,
             outcome,
             decision,
             interrupted: false,
+            by_rule,
         }));
     }
 
@@ -741,7 +782,7 @@ impl Turn {
             if let Some(tool) = self.find(&question.call).filter(|_| decides) {
                 tool.asked = Asked::Withdrawn;
             }
-            self.closed(id, ApprovalOutcome::Withdrawn, None);
+            self.closed(id, ApprovalOutcome::Withdrawn, None, false);
             replies.push(question.withdraw);
         }
         replies

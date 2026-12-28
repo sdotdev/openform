@@ -36,6 +36,7 @@ fn open() -> Open {
         model: None,
         access: Access::Key,
         resume: None,
+        every_change: true,
         tools: None,
         asks: None,
         called: None,
@@ -348,6 +349,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
     for resume in [None, Some("s1".to_owned())] {
         let open = || Open {
             resume: resume.clone(),
+            every_change: true,
             tools: None,
             asks: None,
             called: None,
@@ -2683,6 +2685,7 @@ fn a_plan_is_not_used_with_another_service() {
             let open = Open {
                 access,
                 resume,
+                every_change: true,
                 tools: None,
                 asks: None,
                 called: None,
