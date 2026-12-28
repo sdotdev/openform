@@ -1,5 +1,5 @@
 // The brief is a page to read. It is changed by asking in the chat, or with Edit.
-import type { Priority } from "@openform/contracts";
+import type { CommandError, Priority } from "@openform/contracts";
 import { Button, Input, Label, Textarea } from "@openform/ui";
 import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { CLOSING } from "../../session";
 import { AddToChat, useToChat } from "./AddToChat";
 import { Breakdown } from "./Breakdown";
 import { Concepts } from "./Concepts";
+import { Out, Parts, Row, useTakeOut } from "./Made";
 
 /** How long typing must stop before the brief is saved. */
 const SAVE_AFTER_MS = 800;
@@ -46,10 +47,18 @@ export function BriefPanel() {
     brief.theirs !== undefined ||
     brief.problem !== undefined ||
     state.offered !== undefined ||
-    (!brief.text.trim() && !readOnly) ||
+    (!brief.text.trim() && !readOnly && !opened.project.dossier) ||
     state.requirement.text !== "";
   const { name } = opened.project.manifest;
   const { requirements, dossier, artifacts } = opened.project;
+  const required = useTakeOut();
+  const [lineProblem, setLineProblem] = useState<CommandError>();
+  const without = (field: "constraints" | "questions" | "assumptions") => async (line: string) => {
+    const now = session.getState().opened?.project.dossier;
+    if (!now) return;
+    const value = { ...now, [field]: now[field].filter((one) => one !== line) };
+    setLineProblem(await session.write([{ record: "dossier", value }]));
+  };
   // The page already has the project's name, so a heading that repeats it is left out.
   const text = brief.text.replace(new RegExp(`^\\s*#\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\n`), "");
   const drawn = artifacts.some((a) => a.kind === "shape");
@@ -82,17 +91,35 @@ export function BriefPanel() {
     <section id="panel-requirements" tabIndex={-1} aria-label="Requirements" className="space-y-1">
       <Heading count={requirements.length}>What it must do</Heading>
       <SinceAsked record="requirement" />
+      <Problem error={required.problem} />
       <ul>
         {requirements.map((r) => (
-          <li key={r.id} className="flex gap-4 py-1.5">
-            <span className="w-14 shrink-0 text-muted-foreground">{priority[r.priority]}</span>
-            <span className="min-w-0 flex-1 break-words">{r.text}</span>
-            <AskAbout subject={{ record: "requirement", id: r.id }} />
-          </li>
+          <Row key={r.id}>
+            <span className="min-w-0 flex-1 py-1.5">
+              {r.text}
+              {r.priority !== "must" && <span className="text-muted-foreground"> ({priority[r.priority]})</span>}
+            </span>
+            <AskAbout icon subject={{ record: "requirement", id: r.id }} />
+            {!readOnly && (
+              <Out what={r.text} onClick={() => void required.takeOut(() => [{ record: "requirement", id: r.id }])} />
+            )}
+          </Row>
         ))}
       </ul>
       {((editing && !readOnly) || state.requirement.text !== "") && <AddRequirement />}
     </section>
+  );
+
+  const made = (
+    <>
+      {dossier && dossier.areas.length > 0 && (
+        <section aria-label="What it is made of" className="space-y-2">
+          <Heading>What it is made of</Heading>
+          <Breakdown areas={dossier.areas} />
+        </section>
+      )}
+      <Parts />
+    </>
   );
 
   return (
@@ -174,29 +201,26 @@ export function BriefPanel() {
           </div>
         )}
         {dossier ? (
-          <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="min-w-0 space-y-6">
               <Concepts concepts={dossier.concepts} by={dossier.by} />
               {drawing}
             </div>
             <div className="min-w-0 space-y-6">
               {musts}
-              <Lines title="Limits" lines={dossier.constraints} />
-              {dossier.areas.length > 0 && (
-                <section aria-label="What it is made of" className="space-y-2">
-                  <Heading>What it is made of</Heading>
-                  <Breakdown areas={dossier.areas} />
-                </section>
-              )}
-              <Lines title="Still to decide" lines={dossier.questions} count />
+              {made}
+              <Problem error={lineProblem} />
+              <Lines title="Limits" lines={dossier.constraints} out={readOnly ? undefined : without("constraints")} />
+              <Lines
+                title="Still to decide"
+                lines={dossier.questions}
+                out={readOnly ? undefined : without("questions")}
+                count
+              />
               {dossier.assumptions.length > 0 && (
                 <details>
                   <summary className="cursor-pointer font-semibold">Assumed ({dossier.assumptions.length})</summary>
-                  <ul className="mt-1 ml-5 list-disc space-y-1 break-words text-muted-foreground">
-                    {dossier.assumptions.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
+                  <LineList lines={dossier.assumptions} out={readOnly ? undefined : without("assumptions")} />
                 </details>
               )}
               {/* Open while there is something to type or to settle. */}
@@ -211,6 +235,7 @@ export function BriefPanel() {
             {words}
             {drawing}
             {musts}
+            {made}
             {!readOnly && !editing && (
               <Button
                 variant="secondary"
@@ -241,16 +266,27 @@ function Heading({ children, count }: { children: ReactNode; count?: number | un
   );
 }
 
-function Lines({ title, lines, count }: { title: string; lines: string[]; count?: boolean }) {
+type TakeLine = ((line: string) => Promise<void>) | undefined;
+
+function LineList({ lines, out }: { lines: string[]; out: TakeLine }) {
+  return (
+    <ul>
+      {lines.map((line) => (
+        <Row key={line}>
+          <span className="min-w-0 flex-1 py-1.5">{line}</span>
+          {out && <Out what={line} onClick={() => void out(line)} />}
+        </Row>
+      ))}
+    </ul>
+  );
+}
+
+function Lines({ title, lines, count, out }: { title: string; lines: string[]; count?: boolean; out: TakeLine }) {
   if (!lines.length) return null;
   return (
     <section aria-label={title} className="space-y-1">
       <Heading count={count ? lines.length : undefined}>{title}</Heading>
-      <ul className="ml-5 list-disc space-y-1 break-words">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      <LineList lines={lines} out={out} />
     </section>
   );
 }

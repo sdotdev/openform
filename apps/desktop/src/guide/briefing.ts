@@ -122,7 +122,7 @@ openform can draw six kinds of block from your reply. Write a block as a fenced 
 
 ${QUESTIONS_EXAMPLE}
 
-2. A design. When you have the answers, hand over a first design. openform shows what is in it, and adds it to the project only when the user presses a button. So do not write the project's files yourself for this.
+2. A design. When you have the answers, hand over a first design. openform adds it to the project by itself when your answer ends, and the user takes out what they do not want. So do not write the project's files yourself for this, and do not list its parts or wires in your own words: the Brief shows them. Give a requirement the same words in the brief and in the design, or it is there twice.
 
 ${DESIGN_EXAMPLE}
 
@@ -130,7 +130,7 @@ ${DESIGN_EXAMPLE}
 
 ${CIRCUIT_EXAMPLE}
 
-4. The brief. The user reads it to see what the product is meant to be, so write one with your first reply about a new product, even from one sentence, ahead of your questions. Write it again, whole, when an answer or a request changes it, or when asked to. openform puts it in the project only when the user presses a button.
+4. The brief. The user reads it to see what the product is meant to be, so write one with your first reply about a new product, even from one sentence, ahead of your questions. Write it again, whole, when an answer or a request changes it, or when asked to. openform puts it in the project by itself when your answer ends.
 
 ${BRIEF_EXAMPLE}
 

@@ -1,6 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { BRIEF_EXAMPLE, BRIEFING, CIRCUIT_EXAMPLE, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "../../src/guide/briefing";
+import {
+  BRIEF_EXAMPLE,
+  BRIEFING,
+  briefed,
+  CIRCUIT_EXAMPLE,
+  DESIGN_EXAMPLE,
+  QUESTIONS_EXAMPLE,
+} from "../../src/guide/briefing";
 import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -75,13 +82,18 @@ const reply = (turn: string, text: string) =>
     ["turn.ended", { outcome: "completed", interrupted: false }, { turn_id: turn }],
   ] as [string, object, object][];
 
+/** A request as it goes to an agent that openform has told how to hand things over. */
 const turn = (id: string, prompt: string) =>
-  ["turn.started", { prompt, asked_by: { who: "user" } }, { turn_id: id }] as [string, object, object];
+  [
+    "turn.started",
+    { prompt: prompt.includes(BRIEFING) ? prompt : briefed(prompt), asked_by: { who: "user" } },
+    { turn_id: id },
+  ] as [string, object, object];
 
 const prompts = async (page: Page) =>
   (await sent(page, "prompt")).map((s) => (s.args as unknown as { text: string }).text);
 
-test("questions one at a time, then a first design that one press adds and one takes out", async ({ page }) => {
+test("questions one at a time, then a first design that is in the Brief by itself", async ({ page }) => {
   const problems = await open(page);
   const chat = page.getByRole("region", { name: "Chat" });
   await expect(chat).toContainText("What do you want to change?");
@@ -100,9 +112,9 @@ test("questions one at a time, then a first design that one press adds and one t
   await expect(chat).toContainText("You are working inside openform");
   await chat.getByText("openform also told the agent how to help").press("Enter");
 
-  // The first reply holds the brief and the questions, and both are cards.
+  // The first reply holds the brief and the questions. The brief needs no press.
   await expect(chat).toContainText("Question 1 of 2");
-  await expect(chat.getByRole("button", { name: /brief/i }).first()).toBeVisible();
+  await expect(chat).toContainText("This is in your Brief.");
   await expect(chat.getByRole("list", { name: "Requests and replies" }).getByText('"id":"keys"')).toBeHidden();
   await chat.getByRole("button", { name: "9 (suggested)" }).press("Enter");
   await chat.getByRole("button", { name: "Back" }).press("Enter");
@@ -114,106 +126,50 @@ test("questions one at a time, then a first design that one press adds and one t
   expect(second).toBe("My answers:\n- How many keys? 12\n- Do you want a knob to turn? I don't know, choose for me");
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
-  await expect(chat).toContainText("Nothing is added yet");
-  await expect(chat).toContainText("4 of ESP32-S3 board to 1 of Key switch");
-  await expect(chat).toContainText("Key switch is fixed to Case");
-  await expect(chat).toContainText("openform knows it, with its pins, figures and shape: Cherry MX Red");
-  await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
-  await expect(chat).toContainText("3 parts, 2 shapes, 2 wires");
-  await chat.getByRole("checkbox", { name: "Key switch" }).press("Space");
-  await accessible(page);
-  expect(await sent(page, "change_project")).toEqual([]);
-  await page.screenshot({ path: "test-results/guide-plan.png" });
-  // Off until the CAD engine is there.
-  const add = chat.getByRole("button", { name: "Add to my project" });
-  await expect(add).toBeEnabled();
-  // Whatever goes wrong inside, it says so and can be pressed again.
-  await page.evaluate(() => {
-    const real = crypto.randomUUID.bind(crypto);
-    crypto.randomUUID = () => {
-      crypto.randomUUID = real;
-      throw new Error("There is no number left.");
-    };
-  });
-  await add.press("Enter");
-  await expect(chat).toContainText("openform could not add this plan: There is no number left.");
-  await expect(chat).toContainText("Nothing was added.");
-  await expect(add).toBeEnabled();
-  expect(await sent(page, "change_project")).toEqual([]);
-  await add.press("Enter");
-  await expect(chat).toContainText("Added to your project.");
-  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
-  expect((await sent(page, "change_project")).length).toBeGreaterThan(0);
+  await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
+  await expect(chat).toContainText("1 requirement, 4 parts, 4 wires. Nobody has checked them.");
   // The example's case is built by the real CAD engine, and saved with its part.
   await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
-  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled();
-  await chat.getByRole("button", { name: "Look at the shape" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "Model", exact: true })).toHaveAttribute("aria-selected", "true");
-  await page.waitForTimeout(1500);
+  await accessible(page);
   await page.screenshot({ path: "test-results/guide-added.png" });
-  await accessible(page);
-  // The same plan handed over again adds nothing, and says so.
+  await expect(chat.getByText(/^Changed in your project: \d+ added/)).toBeVisible({ timeout: 30_000 });
+  // The same plan handed over again adds nothing.
+  const writes = (await sent(page, "change_project")).length;
   await events(page, [turn("t3", "Again"), ...reply("t3", DESIGN_EXAMPLE)]);
-  const newest = chat.getByRole("button", { name: "Add to my project" });
-  await expect(newest).toBeDisabled();
-  await expect(chat).toContainText("All of this is in your project already.");
-  const another = chat.getByRole("checkbox", { name: /^Key switch/ });
-  await expect(another).not.toBeChecked();
-  await another.press("Space");
-  await expect(newest).toBeEnabled();
-  await another.press("Space");
-  await expect(newest).toBeDisabled();
+  await expect(chat.getByText("Added to your Brief.")).toHaveCount(2);
+  expect((await sent(page, "change_project")).length).toBe(writes);
+
+  await chat.getByRole("button", { name: "Open the Brief" }).last().press("Enter");
+  const made = page.getByRole("region", { name: "Parts and wires" });
+  await expect(made).toContainText("Key switch");
+  await made.getByText(/^\d+ wires$/).press("Enter");
+  await expect(made).toContainText("to Key switch");
   await accessible(page);
-  await chat.getByRole("button", { name: "Take it all out again" }).press("Enter");
-  await expect(chat.getByRole("button", { name: "Add to my project" }).first()).toBeEnabled();
+  await page.screenshot({ path: "test-results/guide-brief.png" });
+  // What has wires or a shape is asked about first.
+  await made.getByRole("button", { name: "Remove Key switch", exact: true }).press("Enter");
+  await expect(made).toContainText("Also removes");
+  await made.getByRole("button", { name: "Remove", exact: true }).press("Enter");
+  await expect(made).not.toContainText("Key switch");
   await expect(chat.getByRole("alert")).toHaveCount(0);
-  await tab(page, "Parts");
-  await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
   expect(problems).toEqual([]);
 });
 
-test("taking a plan out asks again about what is changed after the question", async ({ page }) => {
-  const problems = await open(page);
+test("an answer that was stopped is not added by itself, and one press adds it", async ({ page }) => {
+  await open(page);
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
-  await events(page, [turn("t1", "Keys"), ...reply("t1", DESIGN_EXAMPLE)]);
+  await events(page, [
+    turn("t1", "Keys"),
+    ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text: DESIGN_EXAMPLE }, { turn_id: "t1" }],
+    ["turn.ended", { outcome: "interrupted", interrupted: true }, { turn_id: "t1" }],
+  ]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await chat.getByRole("button", { name: "Add to my project" }).click();
-  const out = chat.getByRole("button", { name: "Take it all out again" });
-  await expect(out).toBeEnabled({ timeout: 30_000 });
-  await tab(page, "Wiring");
-  const joined = page.getByRole("region", { name: "What is joined" });
-  const colour = async (wire: RegExp, to: string) => {
-    const row = page.getByRole("listitem", { name: wire });
-    await joined.getByRole("button", { name: wire }).click();
-    await row.getByLabel("Colour").selectOption(to);
-    await expect(row.getByLabel("Colour")).toHaveValue(to.toLowerCase());
-  };
-  await colour(/Key switch 1/, "White");
-  const changes = (await sent(page, "change_project")).length;
-  await out.click();
-  const asks = chat.getByRole("alert");
-  await expect(asks.getByRole("listitem")).toHaveCount(1);
-  await expect(asks).toContainText("Key switch 1");
-  await expect(out).toBeDisabled();
-  await asks.getByRole("button", { name: "Keep it" }).click();
-  await expect(asks).toHaveCount(0);
-  expect((await sent(page, "change_project")).length).toBe(changes);
-
-  // A yes is for what was on screen.
-  await out.click();
-  await expect(asks.getByRole("listitem")).toHaveCount(1);
-  await colour(/Key switch 2/, "Black");
-  await asks.getByRole("button", { name: "Take it out anyway" }).click();
-  await expect(asks.getByRole("listitem")).toHaveCount(2);
-  await expect(asks).toContainText("Key switch 2");
-  expect((await sent(page, "change_project")).length).toBe(changes + 1);
-  await accessible(page);
-  await asks.getByRole("button", { name: "Take it out anyway" }).click();
-  await expect(asks).toHaveCount(0);
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
-  expect((await sent(page, "change_project")).length).toBeGreaterThan(changes + 1);
-  expect(problems).toEqual([]);
+  const add = chat.getByRole("button", { name: "Add to my project" });
+  await expect(add).toBeEnabled();
+  expect(await sent(page, "change_project")).toEqual([]);
+  await add.press("Enter");
+  await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
 });
 
 test("wiring as a script: what would change is shown, added by one press, and taken back", async ({ page }) => {
@@ -257,26 +213,6 @@ test("a script that does not work goes back to the agent with one press", async 
   await expect.poll(async () => (await prompts(page)).at(-1)).toContain("error in line 2");
 });
 
-test("a plan stays on screen while its turn ends, so that a press on it is not lost", async ({ page }) => {
-  await open(page);
-  await start(page);
-  await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
-  const text = `Here it is.\n${DESIGN_EXAMPLE}`;
-  const streamed = { session_id: "ses-1", turn_id: "t1", of: "reply", block: "b1", piece: 0, text };
-  await events(page, [turn("t1", "Hi")], [streamed]);
-  await expect(page.getByRole("region", { name: "Chat" })).toContainText("Nothing is added yet");
-  await page.evaluate(() => {
-    const card = [...document.querySelectorAll("button")].find((b) => b.textContent === "Add to my project");
-    const seen = Object.assign(window, { gone: false });
-    new MutationObserver(() => {
-      if (!card?.isConnected) seen.gone = true;
-    }).observe(document.body, { childList: true, subtree: true });
-  });
-  await events(page, reply("t1", text));
-  await expect(page.getByRole("region", { name: "Chat" })).toContainText("The plan is above.");
-  expect(await page.evaluate(() => (window as unknown as { gone: boolean }).gone)).toBe(false);
-});
-
 test("a plan that cannot be read says so in one line, and one press asks for it again", async ({ page }) => {
   await open(page);
   await start(page);
@@ -315,12 +251,8 @@ test("a shape that cannot be made stays said, also when a later one works", asyn
   };
   await events(page, [turn("t1", "Hi"), ...reply("t1", `\`\`\`openform\r\n${JSON.stringify(design)}\r\n\`\`\``)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  // Off until the CAD engine is there.
-  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
-  await chat.getByRole("button", { name: "Add to my project" }).press("Enter");
   await expect(chat.getByRole("alert")).toContainText("Lid plate:", { timeout: 30_000 });
-  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
-  await expect(chat.getByRole("alert")).toContainText("Lid plate:");
+  await expect(chat).toContainText("Added to your Brief.");
 });
 
 test("an agent's sketch is built from the chat, and its mistakes go back to it", async ({ page }) => {
@@ -343,7 +275,7 @@ test("an agent's sketch is built from the chat, and its mistakes go back to it",
   await expect.poll(async () => (await prompts(page))[0]).toContain("'nope' was not declared");
 });
 
-test("long unbroken words leave the chat as wide as it is, so the plan's button keeps its words", async ({ page }) => {
+test("long unbroken words leave the chat as wide as it is, so the plan's button stays in sight", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 700 });
   const problems = await open(page);
   await start(page);
@@ -360,13 +292,13 @@ test("long unbroken words leave the chat as wide as it is, so the plan's button 
     ...reply("t1", `See ${long}\n\n\`\`\`\n${long}\n\`\`\`\n${DESIGN_EXAMPLE}`),
   ]);
   const chat = page.getByRole("region", { name: "Conversation" });
-  const add = chat.getByRole("button", { name: "Add to my project" });
-  await expect(add).toBeVisible();
+  const open_ = chat.getByRole("button", { name: "Open the Brief" });
+  await expect(open_).toBeVisible({ timeout: 30_000 });
   // Nothing may be wider than the box that scrolls: it would be cut off there.
   const over = await chat.evaluate((box) => ({
     sideways: box.scrollWidth - box.clientWidth,
     button: [...box.querySelectorAll("button")]
-      .filter((b) => b.textContent === "Add to my project")
+      .filter((b) => b.textContent === "Open the Brief")
       .map((b) => b.getBoundingClientRect().right - (box.getBoundingClientRect().left + box.clientWidth))[0],
     rows: [...box.querySelectorAll("li")].map((li) => li.scrollWidth - li.clientWidth).filter((by) => by > 0),
   }));
@@ -377,21 +309,12 @@ test("long unbroken words leave the chat as wide as it is, so the plan's button 
   expect(problems).toEqual([]);
 });
 
-test("what changes while an answer is given is listed under it, and one press undoes it", async ({ page }) => {
+test("what an answer added is listed under it, and one press undoes it", async ({ page }) => {
   const problems = await open(page);
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   await events(page, [turn("t1", "Hi"), ...reply("t1", DESIGN_EXAMPLE)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  const add = chat.getByRole("button", { name: "Add to my project" });
-  await expect(add).toBeEnabled();
-  await expect(chat.getByText("Changed in your project")).toHaveCount(0);
-
-  // The next turn is at work while the project changes.
-  await events(page, [turn("t2", "Go on")]);
-  await add.press("Enter");
-  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
-  await events(page, reply("t2", "Done."));
   const summary = chat.getByText(/^Changed in your project: \d+ added/);
   await summary.press("Enter");
   await expect(chat).toContainText("Added part Key switch");
@@ -400,6 +323,7 @@ test("what changes while an answer is given is listed under it, and one press un
   await page.screenshot({ path: "test-results/guide-changes.png" });
   await chat.getByRole("button", { name: "Undo these changes" }).press("Enter");
   await expect(chat).toContainText("Undone: ");
+  await expect(chat.getByRole("button", { name: "Add to my project" })).toBeEnabled();
   await tab(page, "Parts");
   await expect(page.getByRole("tabpanel", { name: "Parts" })).not.toContainText("Key switch");
   expect(problems).toEqual([]);
@@ -409,15 +333,10 @@ test("two answers at once say that they list each other's changes, and undo asks
   await open(page);
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
-  await events(page, [turn("t1", "Hi"), ...reply("t1", DESIGN_EXAMPLE)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  const add = chat.getByRole("button", { name: "Add to my project" });
-  await expect(add).toBeEnabled();
   await events(page, [turn("t2", "Go on"), turn("t3", "And this")]);
-  await add.press("Enter");
-  await expect(chat.getByRole("button", { name: "Take it all out again" })).toBeEnabled({ timeout: 30_000 });
-  await events(page, [...reply("t2", "Done."), ...reply("t3", "Done too.")]);
-  await expect(chat.getByText("Another answer was being given")).toHaveCount(2);
+  await events(page, [...reply("t2", DESIGN_EXAMPLE), ...reply("t3", "Done too.")]);
+  await expect(chat.getByText("Another answer was being given")).toHaveCount(2, { timeout: 30_000 });
   await chat.getByRole("button", { name: "Undo these changes" }).first().press("Enter");
   const question = chat.getByRole("alert");
   await expect(question).toContainText("Undo can take out work of the other answer too.");

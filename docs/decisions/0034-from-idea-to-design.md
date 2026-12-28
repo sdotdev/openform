@@ -1,6 +1,6 @@
 # 0034: From an idea to a design
 
-**Date:** 28 December 2026. **Status:** decided.
+**Date:** 28 December 2026. **Status:** decided. The press that writes a design is gone: see 0051.
 
 An agent in a chat was told nothing about openform, so it could only answer with text.
 
