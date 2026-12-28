@@ -16,9 +16,23 @@ function memory() {
     const sum = "(Get-Process msedgewebview2 | Measure-Object PrivateMemorySize64 -Sum).Sum";
     return Math.round(Number(run("powershell", "-NoProfile", "-Command", sum)) / 2 ** 20);
   }
+  if (process.platform === "darwin") {
+    // ps goes on counting what WebKit has given back. This is the footprint, as Activity Monitor shows it.
+    const pages = run("ps", "-axo", "pid=,comm=")
+      .split("\n")
+      .filter((line) => line.includes("WebKit.WebContent"))
+      .map((line) => String(Number.parseInt(line, 10)));
+    return Math.round(
+      run("top", "-l", "1", "-stats", "pid,mem")
+        .split("\n")
+        .map((line) => /^(\d+)\S*\s+([\d.]+)([KMG])/.exec(line.trim()))
+        .filter((found) => found && pages.includes(found[1]))
+        .reduce((sum, [, , number, unit]) => sum + Number(number) * { K: 1 / 1024, M: 1, G: 1024 }[unit], 0),
+    );
+  }
   const kb = run("ps", "-axo", "rss=,comm=")
     .split("\n")
-    .filter((line) => /WebKitWebProc|WebKit\.WebContent/.test(line))
+    .filter((line) => /WebKitWebProc/.test(line))
     .reduce((sum, line) => sum + Number.parseInt(line, 10), 0);
   return Math.round(kb / 1024);
 }

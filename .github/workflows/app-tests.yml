@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04","windows-latest"]' || '["macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -65,7 +65,7 @@ jobs:
       - if: inputs.pictures
         run: rm -rf tests/app/screens
       - name: Drive the app
-        run: pnpm --filter @openform/app-tests e2e --spec mem-
+        run: pnpm --filter @openform/app-tests e2e
         env:
           OPENFORM_UPDATE_SCREENS: ${{ inputs.pictures && '1' || '' }}
       # One folder in it, named for the system, as tests/app/screens/ has them.

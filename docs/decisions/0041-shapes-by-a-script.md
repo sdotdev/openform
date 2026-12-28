@@ -53,8 +53,9 @@ Measured in Chromium on Linux. In the real app, with a test build:
 | --- | --- | --- | --- | --- | --- |
 | Windows (WebView2) | 10.0 s | 1.4 s | 121 MB | 1125 MB | 445 MB |
 | Linux (WebKitGTK) | 11.5 s | 1.4 s | 196 MB | 1398 MB | 470 MB |
+| Mac (WKWebView) | 11.6 s | 1.9 s | 94 MB | 1178 MB | 290 to 430 MB |
 
-What is left at the end is the CAD engine, which goes after its own pause.
+What is left at the end is the CAD engine, which goes after its own pause. On the Mac this is the footprint, as Activity Monitor shows it: `ps` goes on counting memory that WebKit has given back.
 
 ## Licences
 
