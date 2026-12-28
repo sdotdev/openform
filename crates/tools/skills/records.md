@@ -14,7 +14,8 @@ A part, `parts/switch.json`. `count` is how many the product uses. A figure that
 {
   "id": "switch",
   "name": "Key switch",
-  "count": 2,
+  "count": 1,
+  "twin_model": "key-switch",
   "mass": {
     "from": "supplied",
     "mass": { "state": "unknown", "reason": "Not weighed yet." },
@@ -25,6 +26,15 @@ A part, `parts/switch.json`. `count` is how many the product uses. A figure that
     {
       "id": "a",
       "label": "A",
+      "role": "passive",
+      "can": [],
+      "volts": { "state": "unknown", "reason": "It takes what its circuit gives it." },
+      "max_amps": { "state": "unknown", "reason": "No datasheet yet." },
+      "place": { "state": "unknown", "reason": "Not measured yet." }
+    },
+    {
+      "id": "b",
+      "label": "B",
       "role": "passive",
       "can": [],
       "volts": { "state": "unknown", "reason": "It takes what its circuit gives it." },
@@ -50,169 +60,60 @@ One piece of a part in the product, `instances/switch-1.json`. Wires go between 
 }
 ```
 
-A wire from one pin of a piece to another, `wires/w1.json`. Both pieces and both pins must exist.
+A wire from one pin of a piece to another, `wires/w1.json`. Both pieces and both pins must exist. This one and the next join the key to the board below.
 
 ```json file=wires/w1.json
 {
   "id": "w1",
   "from": { "instance_id": "switch-1", "pin_id": "a" },
-  "to": { "instance_id": "switch-2", "pin_id": "a" },
-  "colour": "black"
+  "to": { "instance_id": "uno-1", "pin_id": "d2" },
+  "colour": "yellow"
 }
 ```
 
-```json file=instances/switch-2.json
+```json file=wires/w2.json
 {
-  "id": "switch-2",
-  "part_id": "switch",
-  "name": "Key 2",
-  "place": { "state": "unknown", "reason": "Not placed yet." },
-  "held": false
+  "id": "w2",
+  "from": { "instance_id": "switch-1", "pin_id": "b" },
+  "to": { "instance_id": "uno-1", "pin_id": "gnd-1" },
+  "colour": "black"
 }
 ```
 
 ## A board
 
-Some pins of an Arduino Uno, `parts/uno.json`. Give a board every pin that the wiring uses. A pin's `can` says what else it does: `analog_in`, `analog_out`, `pwm`, `i2c_data`, `i2c_clock`, `spi_data`, `spi_clock`, `spi_select`, `serial_send`, `serial_receive` or `interrupt`. Fill in volts and amps only from the board's own datasheet, with it as the source.
+An Arduino Uno with two of its pins, `parts/uno.json`. Write every other pin that the wiring uses in the same way. A pin's `can` says what else it does: `analog_in`, `analog_out`, `pwm`, `i2c_data`, `i2c_clock`, `spi_data`, `spi_clock`, `spi_select`, `serial_send`, `serial_receive` or `interrupt`. Fill in volts and amps only from the board's own datasheet, with it as the source.
 
 ```json file=parts/uno.json
 {
   "id": "uno",
   "name": "Arduino Uno",
   "count": 1,
+  "twin_model": "uno-r3",
   "mass": {
     "from": "supplied",
-    "mass": {
-      "state": "unknown",
-      "reason": "Not weighed yet."
-    },
-    "centre_of_gravity": {
-      "state": "unknown",
-      "reason": "Not measured yet."
-    },
-    "inertia": {
-      "state": "unknown",
-      "reason": "Not measured yet."
-    }
+    "mass": { "state": "unknown", "reason": "Not weighed yet." },
+    "centre_of_gravity": { "state": "unknown", "reason": "Not measured yet." },
+    "inertia": { "state": "unknown", "reason": "Not measured yet." }
   },
   "pins": [
-    {
-      "id": "5v",
-      "label": "5V",
-      "role": "source",
-      "can": [],
-      "volts": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "max_amps": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
-      }
-    },
     {
       "id": "gnd-1",
       "label": "GND",
       "role": "ground",
       "can": [],
-      "volts": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "max_amps": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
-      }
+      "volts": { "state": "unknown", "reason": "Not taken from a datasheet yet." },
+      "max_amps": { "state": "unknown", "reason": "Not taken from a datasheet yet." },
+      "place": { "state": "unknown", "reason": "Not measured yet." }
     },
     {
       "id": "d2",
       "label": "2",
       "role": "input_or_output",
-      "can": [
-        "interrupt"
-      ],
-      "volts": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "max_amps": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
-      }
-    },
-    {
-      "id": "d9",
-      "label": "~9",
-      "role": "input_or_output",
-      "can": [
-        "pwm"
-      ],
-      "volts": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "max_amps": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
-      }
-    },
-    {
-      "id": "a4",
-      "label": "A4",
-      "role": "input_or_output",
-      "can": [
-        "analog_in",
-        "i2c_data"
-      ],
-      "volts": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "max_amps": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
-      }
-    },
-    {
-      "id": "a5",
-      "label": "A5",
-      "role": "input_or_output",
-      "can": [
-        "analog_in",
-        "i2c_clock"
-      ],
-      "volts": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "max_amps": {
-        "state": "unknown",
-        "reason": "Not taken from a datasheet yet."
-      },
-      "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
-      }
+      "can": ["interrupt"],
+      "volts": { "state": "unknown", "reason": "Not taken from a datasheet yet." },
+      "max_amps": { "state": "unknown", "reason": "Not taken from a datasheet yet." },
+      "place": { "state": "unknown", "reason": "Not measured yet." }
     }
   ],
   "joined_pins": [],
@@ -220,6 +121,26 @@ Some pins of an Arduino Uno, `parts/uno.json`. Give a board every pin that the w
   "settings": {}
 }
 ```
+
+## What the simulation runs
+
+A part runs in openform only when `twin_model` names a simulation and its pins have the ids that the simulation expects. A part without one is only shown. Some also need figures, such as the ohms of a resistor; the Wiring tab says which.
+
+| `twin_model` | Pin ids |
+| --- | --- |
+| `uno-r3` (board) | `d0` to `d13`, `a0` to `a5` |
+| `esp32-s3` (board) | `io0` to `io21`, `io33` to `io48` |
+| `push-button` | `a1`, `a2`, `b1`, `b2`; `a1` and `a2` are one side |
+| `key-switch` | `a`, `b` |
+| `resistor` | `a`, `b` |
+| `light` | `plus`, `minus` |
+| `dial` | `end_1`, `wiper`, `end_2` |
+| `rotary-encoder` | `a`, `common`, `b`, `press_1`, `press_2` |
+| `servo` | `signal`, `power`, `ground` |
+| `dc-motor` | `a`, `b` |
+| `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2` (both `output`), `motor_power`, `power`, `ground` |
+| `character-screen` | `data`, `clock`, `power`, `ground` |
+| `ssd1306` | `data`, `clock`, `power`, `ground` |
 
 ## Where things stand
 

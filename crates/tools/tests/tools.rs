@@ -114,7 +114,7 @@ fn every_example_in_a_skill_is_a_good_record() {
             .as_array()
             .unwrap()
             .len(),
-        1
+        2
     );
 }
 
