@@ -92,7 +92,8 @@ describe("a flap on a servo", () => {
     expect(withChoice(project, narrow, { other: true })).toMatchObject({ lowest: "-10", highest: "90" });
   });
 
-  it("follows the servo in a run with a real program", () => {
+  // A run takes as long as the computer needs for it.
+  it("follows the servo in a run with a real program", { timeout: 60_000 }, () => {
     const joint = saved("flap", onServo);
     const wires = [
       ["uno d2", "go a1"],

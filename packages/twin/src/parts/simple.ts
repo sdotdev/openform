@@ -193,3 +193,77 @@ export const dial: PartModel = {
     };
   },
 };
+
+/** The most that makers of such knobs allow is about this. */
+const TURNS_PER_SECOND = 1;
+
+export const endlessKnob: PartModel = {
+  name: "rotary-encoder",
+  pins: ["a", "common", "b", "press_1", "press_2"],
+  settings: {
+    pulses_per_turn: "How often each of its two contacts closes in one turn",
+    clicks_per_turn: "At how many places it stays by itself in one turn, and 0 when it can stop anywhere",
+  },
+  closes: [
+    ["a", "common"],
+    ["b", "common"],
+    ["press_1", "press_2"],
+  ],
+  currents: "It passes whatever the circuit gives it, with no resistance of its own.",
+  leavesOut: [
+    "Its contacts do not bounce, and real ones do for up to a few milliseconds.",
+    `It turns ${TURNS_PER_SECOND * 60} times a minute, however fast it is asked to.`,
+    "It starts with both contacts open. A run turns it up to one whole turn from there, and back.",
+  ],
+  start(around) {
+    const pulses = settingNumber(around.part, "pulses_per_turn");
+    const clicks = settingNumber(around.part, "clicks_per_turn");
+    const contact = (a: string, b: string) =>
+      around.add({ kind: "switch", a: around.net(a), b: around.net(b), closed: false });
+    const [first, second, push] = [contact("a", "common"), contact("b", "common"), contact("press_1", "press_2")];
+    if (pulses === undefined) {
+      around.problem(
+        "unknown_value",
+        `How often ${around.name} gives a signal in one turn is not known, so turning it does nothing here.`,
+        ["a", "b"],
+      );
+    } else if (clicks === undefined) {
+      around.unsure(`Where ${around.name} stays by itself is not known, so here it can stop anywhere.`);
+    }
+    // In quarters of a pulse. Each one opens or closes one of the two contacts.
+    const quarters = 4 * (pulses ?? 0);
+    let at = 0;
+    let wanted = 0;
+    let since = 0;
+    return {
+      input(input) {
+        if (input.input === "dial") {
+          const share = clicks ? Math.round(input.share * clicks) / clicks : input.share;
+          wanted = Math.round(share * quarters);
+        } else if (input.input === "press" || input.input === "let_go") {
+          around.change(() => {
+            push.closed = input.input === "press";
+          });
+        }
+      },
+      tick(seconds) {
+        if (at === wanted) {
+          since = 0;
+          return;
+        }
+        since += seconds;
+        const each = 1 / (quarters * TURNS_PER_SECOND);
+        // Never two at once, because a program would miss one of them.
+        if (since < each - 1e-9) return;
+        since = Math.min(since - each, each);
+        at += Math.sign(wanted - at);
+        around.change(() => {
+          // Turned clockwise, the first contact closes and opens before the second.
+          first.closed = at % 4 === 1 || at % 4 === 2;
+          second.closed = at % 4 === 2 || at % 4 === 3;
+        });
+      },
+      read: () => ({ kind: "endless_knob", turns: quarters ? at / quarters : 0, pressed: push.closed }),
+    };
+  },
+};
