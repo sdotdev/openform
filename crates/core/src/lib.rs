@@ -16,6 +16,7 @@ mod files;
 mod firmware;
 mod folder;
 mod git;
+mod guide;
 mod handler;
 pub mod history;
 mod journal;
