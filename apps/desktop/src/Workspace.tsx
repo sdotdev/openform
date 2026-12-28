@@ -137,7 +137,13 @@ export function Workspace({
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
             )}
           </div>
-          {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
+          {sessions && (
+            <Waiting
+              store={sessions}
+              folder={opened.folder}
+              onReview={() => document.getElementById("panel-session")?.focus()}
+            />
+          )}
           {sessions && <PreviewWarning preview={preview} store={sessions} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />

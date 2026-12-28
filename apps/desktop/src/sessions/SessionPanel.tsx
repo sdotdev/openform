@@ -189,22 +189,6 @@ function Sessions({ store }: { store: SessionStore }) {
         deny.current?.focus({ preventScroll: true });
       }}
     >
-      {/* Above the conversation, where new words cannot move an answer under the pointer. */}
-      {approvals.length > 0 && (
-        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto p-px [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
-          {approvals.map((approval, at) => (
-            <ApprovalCard
-              key={approval.id}
-              approval={approval}
-              at={at}
-              {...(at === 0 && { denyRef: deny })}
-              stopping={approval.sessionId !== undefined && stopping.has(approval.sessionId)}
-              answering={answering.has(approval.id)}
-              onAnswer={(decision) => void store.answer(approval.id, decision)}
-            />
-          ))}
-        </div>
-      )}
       {sessions.length > 1 && (
         <div className="flex items-center gap-2">
           <Label htmlFor="session" className="sr-only">
@@ -283,6 +267,24 @@ function Sessions({ store }: { store: SessionStore }) {
           )
         }
       />
+      {/* By the box, where the hand is. The oldest is at the bottom, so that neither
+          new words nor a new question moves its buttons. */}
+      {approvals.length > 0 && (
+        <div className="flex max-h-[65%] shrink-0 flex-col-reverse gap-2 overflow-auto p-px [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
+          {approvals.map((approval, at) => (
+            <ApprovalCard
+              key={approval.id}
+              approval={approval}
+              at={at}
+              folder={opened.folder}
+              {...(at === 0 && { denyRef: deny })}
+              stopping={approval.sessionId !== undefined && stopping.has(approval.sessionId)}
+              answering={answering.has(approval.id)}
+              onAnswer={(decision) => void store.answer(approval.id, decision)}
+            />
+          ))}
+        </div>
+      )}
       {session && running && !approvals.some((a) => a.sessionId === session.id) && (
         <Silence session={session} turn={turn} {...(!halting && { onStop: () => void store.stop(session.id) })} />
       )}

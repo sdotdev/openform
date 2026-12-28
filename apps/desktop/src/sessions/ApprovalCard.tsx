@@ -1,19 +1,20 @@
-// One question from an agent, or from openform: what will happen, what can go
-// wrong, Deny and Allow. The full command, folder and changes are one press away.
+// One question from an agent, or from openform: one sentence on what would
+// happen, what can go wrong, Deny and Allow. The command, folder and changes are
+// one press away, and open above the buttons, so that no button moves.
 // Deny comes first, holds the focus when the question appears, and is always offered.
 
 import { Button } from "@openform/ui";
-import { Wrench } from "lucide-react";
+import { FilePen, Globe, SquareTerminal, Trash2, Wrench } from "lucide-react";
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalShell } from "@/components/kokonutui/ai-tool-approval";
+import { explain } from "./explain";
 import type { Approval } from "./store";
 import { visible } from "./visible";
-import { allowText, beginning, risks, runText } from "./words";
+import { allowText, runText } from "./words";
 
 /** How long Allow stays off after a card appears or moves, so that no press meant for another lands on it. */
 export const ALLOW_AFTER_MS = 700;
-/** How much of a title is shown large. The rest is in the details. */
-export const TITLE_LENGTH = 200;
+const icons = { command: SquareTerminal, delete: Trash2, files: FilePen, network: Globe, other: Wrench };
 
 /** Focus is not taken from typed text, or from a window over the app. */
 const busyElsewhere = () =>
@@ -54,6 +55,7 @@ function Sent({ text }: { text: string }) {
 export function ApprovalCard({
   approval,
   at,
+  folder = "",
   stopping,
   answering,
   onAnswer,
@@ -62,6 +64,8 @@ export function ApprovalCard({
   approval: Approval;
   /** Its place in the list. The oldest, at 0, takes the focus. */
   at: number;
+  /** The project's folder, when the question is asked in one. */
+  folder?: string;
   /** Its session is stopping, so nothing may be allowed. */
   stopping: boolean;
   /** An answer to it is on its way. */
@@ -94,22 +98,14 @@ export function ApprovalCard({
   const more = useId();
   const { details, forRun } = approval;
   const own = approval.askedBy === "openform";
+  const plain = explain(approval, folder);
+  const Icon = icons[plain.kind];
   const title = visible(approval.title);
   const command = details.command && visible(details.command);
-  // An agent's title for a command is mostly the command itself, which is shown below it.
-  const named = !own && command?.startsWith(title);
-  const head = beginning(named ? "Run a command" : title, 1, TITLE_LENGTH);
-  // openform's own command is the way it starts a program, and the title says which.
-  const start = !own && command ? beginning(command, 3, 240) : undefined;
-  const dangers = risks(approval).map((risk) => beginning(visible(risk), 4, 400));
-  const cut = head.cut || start?.cut || dangers.some((d) => d.cut);
-  // Where it runs and what it reaches stand in view. No answer is not a "no".
-  const where: [string, string | undefined][] = [
+  const asked: [string, string | undefined][] = [
+    // No answer is not a "no".
     ["Where", details.folder ? visible(details.folder) : "Not stated"],
     ["Internet", details.hosts?.length ? visible(details.hosts.join(", ")) : own ? undefined : "Not stated"],
-  ];
-  const asksEveryTime = !approval.choices.some((c) => c === "allow_for_session" || c === "allow_for_run");
-  const facts: [string, string | undefined][] = [
     [own ? "Why" : "Why, says the agent", details.reason],
     ["Access", details.extra_access?.join("\n")],
   ];
@@ -128,68 +124,32 @@ export function ApprovalCard({
     <ApprovalShell
       ref={card}
       titleId={id}
-      className="py-2 text-sm ring-status-warn"
-      icon={<Wrench aria-hidden className="size-4 text-status-warn" />}
-      title={`${own ? "openform asks" : "The agent asks"}: ${head.text}`}
+      data-approval={approval.id}
+      className="shrink-0 py-2 text-sm ring-status-warn"
+      icon={<Icon aria-hidden className="size-4 text-status-warn" />}
+      title={plain.sentence}
     >
-      {start && <pre className="my-1 font-mono text-xs break-all whitespace-pre-wrap">{start.text}</pre>}
-      {cut && (
-        <p className="text-status-warn">
-          Only the beginning is shown. Read all of it under Details before you allow it.
-        </p>
-      )}
+      {plain.why && <p className="break-words">{plain.why}</p>}
+      {plain.named && <p className="text-muted-foreground [overflow-wrap:anywhere]">{plain.named}</p>}
+      {plain.cut && <p className="text-status-warn">Only the beginning is shown. Read all of it under Details.</p>}
       {own && details.reason && <p className="break-words">{visible(details.reason)}</p>}
-      {dangers.map((danger) => (
-        <p key={danger.text} className="break-words text-status-warn">
-          {danger.text}
+      {plain.warnings.map((warning) => (
+        <p key={warning} className="break-words text-status-warn">
+          {warning}
         </p>
       ))}
       {forRun && approval.choices.includes("allow_for_run") && (
-        <p className="break-all">
+        <p className="break-words">
           “{allowText("allow_for_run", forRun)}” means: {visible(runText(forRun))}
         </p>
       )}
-      {where.some(([, value]) => value) && (
-        <dl className="my-1 flex flex-wrap gap-x-5 rounded-lg border bg-muted/40 px-2.5 py-1 text-xs">
-          {where.map(
-            ([name, value]) =>
-              value && (
-                <div key={name} className="flex min-w-0 gap-2">
-                  <dt className="text-muted-foreground">{name}</dt>
-                  <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
-                </div>
-              ),
-          )}
-        </dl>
-      )}
-      {/* Above the details, so that opening them moves no button. */}
-      <div className="sticky top-0 bottom-0 flex flex-wrap items-center justify-end gap-2 bg-card py-1">
-        {asksEveryTime && <span className="mr-auto text-xs text-muted-foreground">Asks every time</span>}
-        {/* Never off and never ignored: saying no must always work. */}
-        <Button ref={deny} variant="ghost" onClick={() => onAnswer("refuse")}>
-          Deny
-        </Button>
-        {!stopping && approval.choices.map((c) => c !== "refuse" && c !== "allow_for_session" && allow(c))}
-        <Button variant="ghost" aria-expanded={opened} aria-controls={more} onClick={() => setOpened(!opened)}>
-          Details
-        </Button>
-        {stopping && <p className="self-center text-muted-foreground">Stopping, so nothing more can be allowed.</p>}
-      </div>
       {opened && (
         <div id={more}>
-          {head.cut && (
-            <div className="my-2">
-              <p className="text-muted-foreground">The whole title:</p>
-              <Sent text={title} />
-            </div>
-          )}
-          {command && (own || start?.cut) && (
-            <div className="my-2">
-              <Sent text={command} />
-            </div>
-          )}
+          <div className="my-2">
+            <Sent text={command ?? title} />
+          </div>
           <dl className="my-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            {facts.map(
+            {asked.map(
               ([name, value]) =>
                 value && (
                   <div key={name} className="contents">
@@ -226,13 +186,30 @@ export function ApprovalCard({
             <div className="my-2 flex flex-wrap items-center gap-2 text-muted-foreground">
               {allow("allow_for_session")}
               <p className="flex-1 basis-60">
-                This lets the agent program do this kind of thing again without asking, until the session ends. The
-                program decides what counts as the same kind.
+                The agent program then does this kind of thing without asking, until this chat ends. The program decides
+                what counts as the same kind.
               </p>
             </div>
           )}
         </div>
       )}
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 bg-card pt-1">
+        <Button
+          variant="ghost"
+          className="mr-auto"
+          aria-expanded={opened}
+          aria-controls={more}
+          onClick={() => setOpened(!opened)}
+        >
+          Details
+        </Button>
+        {stopping && <p className="self-center text-muted-foreground">Stopping, so nothing more can be allowed.</p>}
+        {/* Never off and never ignored: saying no must always work. */}
+        <Button ref={deny} variant="ghost" onClick={() => onAnswer("refuse")}>
+          Deny
+        </Button>
+        {!stopping && approval.choices.map((c) => c !== "refuse" && c !== "allow_for_session" && allow(c))}
+      </div>
     </ApprovalShell>
   );
 }
