@@ -176,26 +176,46 @@ _get = skidl.Part.get_pins
 
 
 def _exactly(self, name):
-    """
-    The numbers of the pins that a script means by the label, or else by the id or the number. SKiDL alone takes a and
-    A for one, and "Short leg" for two pins.
-    """
+    """The numbers of the pins that a script means by the label, or else by the id or the number."""
     labelled = [pin.num for pin in self.pins if pin.name == name]
-    given = _pieces[self._piece]["pins"]
-    return labelled or [pin.num for pin, own in zip(self.pins, given) if name in (own["id"], pin.num)][:1]
+    piece = getattr(self, "_piece", None)
+    ids = [pin.num if piece is None else pin["id"] for pin in (self.pins if piece is None else _pieces[piece]["pins"])]
+    return labelled or [pin.num for pin, own in zip(self.pins, ids) if name in (own, str(pin.num))][:1]
+
+
+def _several(name):
+    """What SKiDL lets one text say: "D0 D1", "D0,D1" and "D[0:3]"."""
+    for one in re.split(r"[\s,;]+", name.strip()):
+        row = re.fullmatch(r"(.*)\[(\d{1,3}):(\d{1,3})\](.*)", one)
+        if not row:
+            yield one
+            continue
+        first, last = int(row[2]), int(row[3])
+        step = 1 if first <= last else -1
+        yield from (f"{row[1]}{n}{row[4]}" for n in range(first, last + step, step))
 
 
 def _pins(self, *wanted, **more):
-    if getattr(self, "_piece", None) is not None and not more and all(isinstance(w, (str, int)) for w in wanted):
-        exact = [_exactly(self, str(name)) for name in wanted]
-        if wanted and all(exact):
+    """SKiDL alone takes a and A for one, and "Short leg" for two pins. A piece of the project is only found exactly."""
+    ours = getattr(self, "_piece", None) is not None
+    if wanted and not more and all(isinstance(w, (str, int)) for w in wanted):
+        exact = []
+        for name in map(str, wanted):
+            exact += [_exactly(self, name)] if _exactly(self, name) else [_exactly(self, one) for one in _several(name)]
+        if all(exact):
             return _get(self, *[num for nums in exact for num in nums], only_search_numbers=True)
+        if ours:
+            raise _no_pin(self, wanted)
     try:
         return _get(self, *wanted, **more)
     except ScriptError:
-        have = ", ".join(str(pin.num) if pin.name == "~" else str(pin.name) for pin in self.pins[:60])
-        asked = ", ".join(map(str, wanted))
-    raise ScriptError(f"{self.ref} has no pin {asked}. Its pins are: {have}.")
+        pass
+    raise _no_pin(self, wanted)
+
+
+def _no_pin(self, wanted):
+    have = ", ".join(str(pin.num) if pin.name == "~" else str(pin.name) for pin in self.pins[:60])
+    return ScriptError(f"{self.ref} has no pin {', '.join(map(str, wanted))}. Its pins are: {have}.")
 
 
 skidl.Part.__init__ = _init

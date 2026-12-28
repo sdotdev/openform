@@ -46,6 +46,17 @@ describe("the pieces of the project", () => {
     ).toEqual(["Uno 13, Resistor 1", "Uno GND, My lamp K", "My lamp A, Resistor 2"]);
   });
 
+  test("only what is exactly there is taken, and a row of labels too", () => {
+    expect(why(`${START}uno["gnd"] += lamp["k"]`)).toContain("My lamp has no pin k. Its pins are: A, K");
+    expect(joined(`${START}uno["13 5V"] += lamp["A,K"]`)).toEqual(["Uno 13, My lamp A", "Uno 5V, My lamp K"]);
+    const own =
+      'u = Part(name="X", tool=SKIDL, ref="U9", pins=[Pin(num=1, name="Short leg"), Pin(num=2, name="D0"), Pin(num=3, name="D1")])';
+    expect(joined(`${START}${own}\nuno["13"] += u["Short leg"]\nuno["5V"] += u["D[0:1]"]`)).toEqual([
+      "Uno 13, U9 Short leg",
+      "Uno 5V, U9 D0, U9 D1",
+    ]);
+  });
+
   test("both pins with one label are meant by it", () => {
     expect(joined(`${START}uno["GND"] += lamp["K"]`)).toEqual(["Uno GND, Uno GND, My lamp K"]);
   });

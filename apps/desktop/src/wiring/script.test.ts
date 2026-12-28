@@ -63,6 +63,15 @@ describe("the wiring as a script", () => {
     expect(found.wires).toHaveLength(9);
   });
 
+  test("pins with one label stay apart when the script is read again", async () => {
+    const pins = [1, 2, 3].map((n) => `Pin(num=${n}, name="${n < 3 ? "GND" : "OUT"}")`).join(", ");
+    const code = `${START}u = Part(name="Driver", tool=SKIDL, ref="U1", pins=[${pins}])\nuno["gnd-1"] += u[2]\nuno["2"] += u["OUT"]`;
+    const project = withIt(bare, await propose(code, bare), false);
+    expect(words(project, project.wires)).toHaveLength(2);
+    expect(project.wires.map((w) => w.to.pin_id).sort()).toEqual(["2", "3"]);
+    expect(await propose(code, project)).toMatchObject({ parts: [], instances: [], wires: [], others: [] });
+  });
+
   test("makes the same nets again from no wires at all", async () => {
     const bareOfWires = { ...example, wires: [] };
     const again = withIt(bareOfWires, await propose(scriptOf(example), bareOfWires), false);

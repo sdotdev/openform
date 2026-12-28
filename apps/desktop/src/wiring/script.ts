@@ -95,7 +95,7 @@ function partOf(id: string, name: string, count: number, from: NewPart, date: st
     mass: { from: "supplied", mass: none, centre_of_gravity: none, inertia: none },
     pins: from.pins.map(({ num, label, role }, n) => {
       // The simulation finds a resistor's ends by these.
-      const wanted = isResistor ? (["a", "b"][n] as string) : num.replace(/[^\w-]+/g, "_").slice(0, 40) || "pin";
+      const wanted = isResistor ? (["a", "b"][n] as string) : idOf(num);
       let own = wanted;
       for (let again = 2; taken.has(own); again++) own = `${wanted}_${again}`;
       taken.add(own);
@@ -135,6 +135,8 @@ function partOf(id: string, name: string, count: number, from: NewPart, date: st
   };
 }
 
+const idOf = (num: string) => num.replace(/[^\w-]+/g, "_").slice(0, 40) || "pin";
+
 function grouped<T>(all: Iterable<T>, by: (one: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const one of all) groups.set(by(one), [...(groups.get(by(one)) ?? []), one]);
@@ -171,8 +173,12 @@ export function proposed(
       fresh.push({ part, at });
       continue;
     }
-    pinsAt[at] = part.pins.map((pin) => {
-      const own = same.pins.find((p) => p.label === pin.label) ?? same.pins.find((p) => p.id === pin.num);
+    pinsAt[at] = part.pins.map((pin, k) => {
+      // Several pins can have one label, such as GND. Then the number tells them apart, or else their order.
+      const alike = same.pins.filter((p) => p.label === pin.label);
+      const nth = part.pins.slice(0, k).filter((p) => p.label === pin.label).length;
+      const own =
+        alike.find((p) => p.id === idOf(pin.num)) ?? alike[nth] ?? alike[0] ?? same.pins.find((p) => p.id === pin.num);
       if (!own) {
         throw new ScriptProblem(
           "refused",
