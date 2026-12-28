@@ -355,6 +355,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "change_project": {
             // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants some saves to fail.
             const no = window as any;
+            // Held until the test calls `releaseChange()`.
+            if (no.holdChange) await new Promise<void>((release) => Object.assign(no, { releaseChange: release }));
             const removes = request.args.edits.some((e: { edit: string }) => e.edit === "remove");
             if (removes ? no.refuseRemove : no.refuseChange)
               return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });

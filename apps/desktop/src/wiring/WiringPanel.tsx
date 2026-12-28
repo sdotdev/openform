@@ -113,11 +113,16 @@ export function Wiring() {
     setMade(undefined);
     setFailed(undefined);
   };
+  const saving = useRef(false);
   const create = async (from: PinKey, to: PinKey) => {
+    // Two presses can come before the screen says that the first is being saved.
+    if (saving.current) return;
+    saving.current = true;
     const [a, b] = [atOf(from), atOf(to)];
     const wire = { id: newId(), from: a, to: b, colour: colourFor(project, a, b) };
     setBusy(true);
     const error = await save(wire);
+    saving.current = false;
     setBusy(false);
     setFailed(error);
     if (error) return setAsked({ from, to, brings: [] });
@@ -128,6 +133,7 @@ export function Wiring() {
   const connect: Connect | undefined = editable
     ? {
         now: check.problems,
+        busy,
         begin: () => {
           done();
           setPicked(undefined);

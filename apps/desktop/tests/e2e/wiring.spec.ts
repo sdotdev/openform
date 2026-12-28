@@ -210,6 +210,19 @@ test("a wire that would bring a problem waits for a second press", async ({ page
   await expect(page.locator("[data-wire]")).toHaveCount(9);
 });
 
+test("no second wire is begun while one is being saved", async ({ page }) => {
+  await open(page, { example: true });
+  await page.evaluate(() => Object.assign(window, { holdChange: true }));
+  await pin(page, "Uno GND").click();
+  await pin(page, "Button B2").click();
+  await pin(page, "Uno GND").click();
+  await expect(pin(page, "Uno GND")).not.toHaveAttribute("data-state", "from");
+  await pin(page, "Button B2").click();
+  expect(await sent(page, "change_project")).toHaveLength(1);
+  await page.evaluate(() => (window as unknown as { releaseChange: () => void }).releaseChange());
+  await expect(page.locator("[data-wire]")).toHaveCount(9);
+});
+
 test("a wire is made in the drawing with the keys alone", async ({ page }) => {
   await open(page, { example: true });
   await pin(page, "Uno 13").focus();

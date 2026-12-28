@@ -38,6 +38,8 @@ export const HOW = "Drag from one pin to another, or click one and then the othe
 
 export interface Connect {
   now: WireCheck["problems"];
+  /** A wire is being saved. No other is begun until the project has it, as it is judged by what is there. */
+  busy: boolean;
   /** Hears of the two pins that were joined. */
   make: (from: PinKey, to: PinKey) => void;
   /** Hears that another wire was begun. */
@@ -110,7 +112,8 @@ export function Drawing({
     setPointer(undefined);
   };
   const begin = (key: PinKey) => {
-    connect?.begin();
+    if (!connect || connect.busy) return;
+    connect.begin();
     setFrom(key);
     setOver(undefined);
     setPointer(undefined);
