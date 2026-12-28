@@ -379,7 +379,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       <div className="grid h-full min-h-0 content-start gap-2 overflow-auto @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:grid-rows-[minmax(0,1fr)_auto] @2xl:overflow-hidden">
         <div
           data-show="model"
-          className="relative h-[24rem] overflow-hidden rounded-2xl bg-background @2xl:col-start-1 @2xl:row-start-1 @2xl:h-auto"
+          className="@container relative h-[24rem] overflow-hidden rounded-2xl bg-background @2xl:col-start-1 @2xl:row-start-1 @2xl:h-auto"
         >
           <canvas
             key={up}
@@ -455,7 +455,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 </fieldset>
               )}
               <Status tone="info">Simulation, not the real thing</Status>
-              <span className="text-xs text-muted-foreground">
+              {/* What is plainly so is not written out: only who cannot see the picture is told. */}
+              <span
+                className={
+                  preview || tried || state.frame || spread > 0 || cut ? "text-xs text-muted-foreground" : "sr-only"
+                }
+              >
                 {preview
                   ? `As it would be at the start. Not applied: ${preview.fix.text}`
                   : tried
@@ -483,7 +488,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               </div>
               {!preview && !only && <Undrawn drawn={shaped} />}
             </div>
-            <div className="ml-auto grid justify-items-end gap-1.5">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
+            <div
+              className="ml-auto grid justify-items-end gap-1.5"
+              onKeyDown={(e) => e.key === "Escape" && setListed(false)}
+            >
               <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
                 {project.instances.length > 0 && (
                   <Button
@@ -513,10 +522,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                       size="sm"
                       className={TOOL}
                       aria-expanded={under?.name === name}
+                      title={name}
                       onClick={() => open(name)}
                     >
                       <Icon aria-hidden />
-                      {name}
+                      {/* A narrow view keeps one row of controls. The name is still read out. */}
+                      <span className={name === "Export" ? "@max-2xl:sr-only" : undefined}>{name}</span>
                     </Button>
                   ))}
                 {project.instances.length > 0 && (
@@ -525,10 +536,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     size="sm"
                     className={TOOL}
                     aria-pressed={explain}
+                    title="Explain"
                     onClick={() => setExplain(!explain)}
                   >
                     {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
-                    Explain
+                    <span className="@max-2xl:sr-only">Explain</span>
                   </Button>
                 )}
                 <OpenIn />

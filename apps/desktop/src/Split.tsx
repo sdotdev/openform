@@ -36,7 +36,7 @@ export function Split({ chat, full, children }: { chat: ReactNode; full: boolean
     <div
       key="chat"
       // Put away rather than taken out, so that what is typed and where it was read stay.
-      className="h-2/5 shrink-0 border-t sm:h-auto sm:w-(--chat) sm:min-w-64 sm:border-t-0"
+      className="side h-2/5 shrink-0 border-t border-edge bg-background text-foreground sm:h-auto sm:w-(--chat) sm:min-w-64 sm:border-t-0"
       hidden={full}
       style={{ "--chat": `${share}%` } as CSSProperties}
     >
@@ -55,7 +55,7 @@ export function Split({ chat, full, children }: { chat: ReactNode; full: boolean
       aria-valuenow={Math.round(share)}
       tabIndex={0}
       hidden={full}
-      className="hidden w-1 shrink-0 cursor-col-resize sm:block touch-none border-l hover:bg-ring focus-visible:bg-ring"
+      className="hidden w-1 shrink-0 cursor-col-resize sm:block touch-none border-l border-edge hover:bg-ring focus-visible:bg-ring"
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();

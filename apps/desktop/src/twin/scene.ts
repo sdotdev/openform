@@ -608,8 +608,10 @@ export class View {
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
         const on = at.clone().project(this.#camera);
-        label.style.left = `${((on.x + 1) / 2) * clientWidth}px`;
-        label.style.top = `${((1 - on.y) / 2) * clientHeight}px`;
+        // The words stay whole inside the view.
+        const within = (at: number, size: number, room: number) => Math.min(room - size / 2, Math.max(size / 2, at));
+        label.style.left = `${within(((on.x + 1) / 2) * clientWidth, label.offsetWidth, clientWidth)}px`;
+        label.style.top = `${within(((1 - on.y) / 2) * clientHeight, label.offsetHeight, clientHeight)}px`;
       }
       this.#arrows?.drawn(
         {

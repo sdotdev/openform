@@ -120,16 +120,18 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   if (!simulation) {
     return (
       <>
-        <div data-show="run" className="flex justify-center rounded-full bg-card p-1 @2xl:col-start-1 @2xl:row-start-2">
-          <Button variant="ghost" size="sm" className="rounded-full" aria-expanded={open} onClick={toggle}>
+        {/* Gone while the panel is open, which has its own button to start and one to close. */}
+        <div data-show="run" hidden={open} className="justify-self-center @2xl:col-start-1 @2xl:row-start-2">
+          <Button variant="secondary" size="sm" aria-expanded={open} onClick={toggle}>
             <PlayIcon aria-hidden />
             Set up a run
           </Button>
         </div>
         <div hidden={!open} className={side}>
           <div className="float-right ml-2">{close}</div>
-          <FirstRun twin={store} />
-          <Firmware />
+          <FirstRun twin={store}>
+            <Firmware />
+          </FirstRun>
           {realBoard && <RealBoard />}
         </div>
       </>

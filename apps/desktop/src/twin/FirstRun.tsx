@@ -3,7 +3,7 @@
 import type { Simulation } from "@openform/contracts";
 import { firstRun, type Missing, withNewest } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
@@ -45,7 +45,7 @@ const Wrong = ({ text }: { text: string | undefined }) =>
     </p>
   ) : null;
 
-export function FirstRun({ twin }: { twin: TwinStore }) {
+export function FirstRun({ twin, children }: { twin: TwinStore; children: ReactNode }) {
   const { opened } = useProject();
   const { write, writing, problem, now, writable } = useWrite(twin);
   const plan = useMemo(() => firstRun(opened.project), [opened.project]);
@@ -64,36 +64,52 @@ export function FirstRun({ twin }: { twin: TwinStore }) {
     if (wanted) go();
   }, [wanted]);
   // With no parts there is nothing to list or to ask for: the product is still to be said.
-  if (!plan.ready) return <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />;
+  // The firmware stands open only while the run waits for something. It stays one
+  // element, so that a build and what came of it are not lost when that changes.
+  const [wasMissing] = useState(!plan.ready);
+  const rest = (
+    <details open={wasMissing || undefined} className="mt-3">
+      <summary className="cursor-pointer font-medium">Build the firmware</summary>
+      <div className="pt-2">{children}</div>
+    </details>
+  );
   const set = () => {
     const at = firstRun(now());
     return at.ready ? at.simulation : undefined;
   };
+  // One shape for both states: the firmware keeps its place, so React keeps what a build said.
   return (
-    <section aria-labelledby="first-run" className="grid content-start justify-items-start gap-2">
-      <h2 id="first-run" className="font-medium">
-        This design can run
-      </h2>
-      <ul className="list-disc pl-5">
-        {plan.does.map((text) => (
-          <li key={text}>{plain(text)}</li>
-        ))}
-      </ul>
-      {plan.without.map((text) => (
-        <p key={text} className="text-muted-foreground">
-          {plain(text)}
-        </p>
-      ))}
-      <Button disabled={writing || !writable} onClick={() => void write(set, true)}>
-        Set up the run and start it
-      </Button>
-      <p className="text-muted-foreground">
-        {writable
-          ? "It is a simulation, and no real board is used. The run is saved in the project."
-          : "This project is open for reading only, so no run can be added to it."}
-      </p>
-      <Wrong text={problem} />
-    </section>
+    <>
+      {plan.ready ? (
+        <section aria-labelledby="first-run" className="grid content-start justify-items-start gap-2">
+          <h2 id="first-run" className="font-medium">
+            This design can run
+          </h2>
+          <ul className="list-disc pl-5">
+            {plan.does.map((text) => (
+              <li key={text}>{plain(text)}</li>
+            ))}
+          </ul>
+          {plan.without.map((text) => (
+            <p key={text} className="text-muted-foreground">
+              {plain(text)}
+            </p>
+          ))}
+          <Button disabled={writing || !writable} onClick={() => void write(set, true)}>
+            Set up the run and start it
+          </Button>
+          <p className="text-muted-foreground">
+            {writable
+              ? "It is a simulation, and no real board is used. The run is saved in the project."
+              : "This project is open for reading only, so no run can be added to it."}
+          </p>
+          <Wrong text={problem} />
+        </section>
+      ) : (
+        <StillMissing missing={plan.missing} empty={opened.project.parts.length === 0} />
+      )}
+      {rest}
+    </>
   );
 }
 
