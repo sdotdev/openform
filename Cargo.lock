@@ -3266,6 +3266,7 @@ name = "openform-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "crc32fast",
  "flate2",
  "jiff 1.1.1",
  "openform-adapters",
@@ -3278,6 +3279,7 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "tar",
  "tempfile",

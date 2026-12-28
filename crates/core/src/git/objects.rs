@@ -1,0 +1,523 @@
+//! What a Git repository holds: contents, folders and commits, each named by its SHA-1.
+
+use std::cell::OnceCell;
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+use flate2::Compression;
+use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
+use sha1::{Digest, Sha1};
+
+use super::place::Place;
+use super::{At as _, GitError, Id, Kind, hex, unhex};
+use crate::files::{self, fault};
+
+/// Folders and commits are far smaller. A damaged file must not fill the memory.
+const MOST_READ: u64 = 64 << 20;
+/// The list of a pack with some 18 million objects.
+const MOST_LISTED: u64 = 512 << 20;
+/// How often one is described by its difference to another. Git itself stops at 4095.
+const DEEPEST: usize = 4096;
+/// A pack that is this large is closed, so that no place in it needs more than 31 bits.
+const FULL: u64 = 1 << 30;
+
+pub struct Objects<'a> {
+    git: &'a Place,
+    packs: OnceCell<Vec<Index>>,
+}
+
+const PACKS: &str = "objects/pack";
+
+fn loose(id: &Id) -> String {
+    let name = hex(id);
+    format!("objects/{}/{}", &name[..2], &name[2..])
+}
+
+fn damaged(id: &Id) -> GitError {
+    GitError::Damaged(format!(".git/{}", loose(id)))
+}
+
+/// The list of what is in a pack, and where.
+struct Index {
+    /// From the `.git` folder.
+    pack: String,
+    bytes: Vec<u8>,
+    count: usize,
+}
+
+impl Index {
+    fn read(git: &Place, name: &str) -> Result<Self, GitError> {
+        let bytes = git.read(name, MOST_LISTED)?.unwrap_or_default();
+        let count = number(&bytes, 8 + 255 * 4).unwrap_or(0) as usize;
+        // Git has written this form since 2008.
+        let is_known = bytes.starts_with(b"\xfftOc\0\0\0\x02");
+        if !is_known || bytes.len() < 8 + 1024 + count * 28 + 40 {
+            return Err(GitError::Damaged(format!(".git/{name}")));
+        }
+        let pack = name.replace(".idx", ".pack");
+        Ok(Self { pack, bytes, count })
+    }
+
+    fn id(&self, n: usize) -> &[u8] {
+        let at = 8 + 1024 + n * 20;
+        &self.bytes[at..at + 20]
+    }
+
+    /// Where an object starts in the pack.
+    fn find(&self, id: &Id) -> Option<u64> {
+        let (mut low, mut high) = (0, self.count);
+        while low < high {
+            let middle = usize::midpoint(low, high);
+            if self.id(middle) < &id[..] {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        if low == self.count || self.id(low) != id {
+            return None;
+        }
+        let starts = 8 + 1024 + self.count * 24;
+        let start = number(&self.bytes, starts + low * 4)?;
+        if start & 0x8000_0000 == 0 {
+            return Some(start.into());
+        }
+        // Those past 2 GB have a longer number further down.
+        let long = starts + self.count * 4 + (start & 0x7fff_ffff) as usize * 8;
+        let high = u64::from(number(&self.bytes, long)?);
+        Some(high << 32 | u64::from(number(&self.bytes, long + 4)?))
+    }
+}
+
+fn number(bytes: &[u8], at: usize) -> Option<u32> {
+    let four = bytes.get(at..at.checked_add(4)?)?;
+    four.try_into().ok().map(u32::from_be_bytes)
+}
+
+impl<'a> Objects<'a> {
+    pub fn new(git: &'a Place) -> Self {
+        Self {
+            git,
+            packs: OnceCell::new(),
+        }
+    }
+
+    fn packs(&self) -> Result<&[Index], GitError> {
+        if let Some(packs) = self.packs.get() {
+            return Ok(packs);
+        }
+        let folder = self.git.at(PACKS)?;
+        let entries = match fs::read_dir(&folder) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![],
+            found => found
+                .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+                .at(&folder)?,
+        };
+        let mut packs = Vec::new();
+        for entry in entries {
+            let name = entry.file_name();
+            if let Some(name) = name.to_str().filter(|name| name.ends_with(".idx")) {
+                packs.push(Index::read(self.git, &format!("{PACKS}/{name}"))?);
+            }
+        }
+        Ok(self.packs.get_or_init(|| packs))
+    }
+
+    pub fn has(&self, id: &Id) -> Result<bool, GitError> {
+        let is_packed = self.packs()?.iter().any(|p| p.find(id).is_some());
+        Ok(is_packed || self.git.has(&loose(id))?)
+    }
+
+    /// Whatever has this name. It must be what it says, because anyone can have
+    /// written it.
+    pub fn read(&self, id: &Id) -> Result<(Kind, Vec<u8>), GitError> {
+        let (kind, bytes) = match self.packed(id)? {
+            Some(found) => found,
+            None => self.read_loose(id)?,
+        };
+        if id_of(kind, &bytes) != *id {
+            return Err(damaged(id));
+        }
+        Ok((kind, bytes))
+    }
+
+    fn read_loose(&self, id: &Id) -> Result<(Kind, Vec<u8>), GitError> {
+        let (file, _) = self.git.open(&loose(id))?.ok_or_else(|| damaged(id))?;
+        let bytes = inflate(file).map_err(|_| damaged(id))?;
+        let read = || {
+            let end = bytes.iter().position(|b| *b == 0)?;
+            let (name, _) = std::str::from_utf8(&bytes[..end]).ok()?.split_once(' ')?;
+            Some((Kind::named(name)?, bytes[end + 1..].to_vec()))
+        };
+        read().ok_or_else(|| damaged(id))
+    }
+
+    fn packed(&self, id: &Id) -> Result<Option<(Kind, Vec<u8>)>, GitError> {
+        for index in self.packs()? {
+            if let Some(start) = index.find(id) {
+                return self.unpack(index, start).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    fn unpack(&self, index: &Index, mut start: u64) -> Result<(Kind, Vec<u8>), GitError> {
+        let bad = || GitError::Damaged(format!(".git/{}", index.pack));
+        let (mut file, _) = self.git.open(&index.pack)?.ok_or_else(bad)?;
+        let mut changes = Vec::new();
+        let (kind, mut bytes) = loop {
+            if changes.len() > DEEPEST {
+                return Err(bad());
+            }
+            file.seek(SeekFrom::Start(start)).map_err(|_| bad())?;
+            let mut from = BufReader::new(&mut file);
+            let first = byte(&mut from).map_err(|_| bad())?;
+            let mut last = first;
+            while last & 0x80 != 0 {
+                last = byte(&mut from).map_err(|_| bad())?;
+            }
+            match first >> 4 & 7 {
+                // The difference to one further ahead in this pack.
+                6 => {
+                    let mut last = byte(&mut from).map_err(|_| bad())?;
+                    let mut back = u64::from(last & 0x7f);
+                    while last & 0x80 != 0 {
+                        last = byte(&mut from).map_err(|_| bad())?;
+                        let more = back.checked_add(1).filter(|b| *b < 1 << 56);
+                        back = more.ok_or_else(bad)? << 7 | u64::from(last & 0x7f);
+                    }
+                    changes.push(inflate(from).map_err(|_| bad())?);
+                    start = start
+                        .checked_sub(back)
+                        .filter(|_| back > 0)
+                        .ok_or_else(bad)?;
+                }
+                7 => {
+                    let mut base = Id::default();
+                    from.read_exact(&mut base).map_err(|_| bad())?;
+                    changes.push(inflate(from).map_err(|_| bad())?);
+                    start = index.find(&base).ok_or_else(bad)?;
+                }
+                n => {
+                    let kind = Kind::numbered(n).ok_or_else(bad)?;
+                    break (kind, inflate(from).map_err(|_| bad())?);
+                }
+            }
+        };
+        for change in changes.iter().rev() {
+            bytes = apply(&bytes, change).ok_or_else(bad)?;
+        }
+        Ok((kind, bytes))
+    }
+}
+
+fn byte(from: &mut impl Read) -> io::Result<u8> {
+    let mut one = [0];
+    from.read_exact(&mut one).map(|()| one[0])
+}
+
+fn inflate(from: impl Read) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    ZlibDecoder::new(from)
+        .take(MOST_READ + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MOST_READ {
+        return Err(io::Error::other("it is larger than 64 MB"));
+    }
+    Ok(bytes)
+}
+
+/// Makes one from another and what is different in it.
+fn apply(base: &[u8], change: &[u8]) -> Option<Vec<u8>> {
+    let mut rest = change.iter().copied();
+    let mut size = || {
+        let (mut size, mut shift) = (0u64, 0);
+        loop {
+            let b = rest.next()?;
+            size |= u64::from(b & 0x7f).checked_shl(shift)?;
+            shift += 7;
+            if b & 0x80 == 0 {
+                return Some(size);
+            }
+        }
+    };
+    let (from, to) = (size()?, size()?);
+    if from != base.len() as u64 || to > MOST_READ {
+        return None;
+    }
+    let mut out = Vec::new();
+    while let Some(what) = rest.next() {
+        if what & 0x80 == 0 {
+            // So many new ones follow. None at all is kept for later use by Git.
+            let before = out.len();
+            out.extend(rest.by_ref().take(what.into()));
+            if what == 0 || out.len() - before != what as usize {
+                return None;
+            }
+        } else {
+            let mut place = [0u32; 2];
+            for n in 0..7 {
+                if what & 1 << n != 0 {
+                    let (which, shift) = if n < 4 { (0, n * 8) } else { (1, (n - 4) * 8) };
+                    place[which] |= u32::from(rest.next()?) << shift;
+                }
+            }
+            let [start, count] = place.map(|n| n as usize);
+            let count = if count == 0 { 0x10000 } else { count };
+            out.extend_from_slice(base.get(start..start + count)?);
+        }
+        if out.len() as u64 > to {
+            return None;
+        }
+    }
+    (out.len() as u64 == to).then_some(out)
+}
+
+pub fn id_of(kind: Kind, bytes: &[u8]) -> Id {
+    let mut sum = Sha1::new();
+    sum.update(format!("{} {}\0", kind.name(), bytes.len()));
+    sum.update(bytes);
+    sum.finalize().into()
+}
+
+/// The name of a file's contents, and how many bytes that were.
+fn id_of_file(file: &mut File) -> io::Result<(Id, u64)> {
+    let size = file.metadata()?.len();
+    let mut sum = Sha1::new();
+    sum.update(format!("blob {size}\0"));
+    let read = io::copy(&mut file.take(size + 1), &mut Hashing(&mut sum))?;
+    if read != size {
+        return Err(io::Error::other("it changed while it was read"));
+    }
+    Ok((sum.finalize().into(), size))
+}
+
+struct Hashing<'a>(&'a mut Sha1);
+
+impl Write for Hashing<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Adds objects, all in one file, because thousands of small ones are slow to write
+/// and to remove, above all on Windows.
+pub struct Pack<'a> {
+    objects: &'a Objects<'a>,
+    /// The one that is being written.
+    now: Option<Writing>,
+    /// Where each object starts, and a checksum of it as it is stored.
+    list: HashMap<Id, (u32, u32)>,
+    /// Those of packs that are done.
+    done: std::collections::HashSet<Id>,
+}
+
+struct Writing {
+    path: PathBuf,
+    file: File,
+    size: u64,
+    check: crc32fast::Hasher,
+}
+
+impl Write for Writing {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let n = self.file.write(bytes)?;
+        self.check.update(&bytes[..n]);
+        self.size += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+const HEAD: u64 = 12;
+const DRAFT: &str = "objects/pack/tmp_openform";
+const DRAFT_LIST: &str = "objects/pack/tmp_openform_idx";
+
+impl<'a> Pack<'a> {
+    pub fn new(objects: &'a Objects<'a>) -> Self {
+        Self {
+            objects,
+            now: None,
+            list: HashMap::new(),
+            done: std::collections::HashSet::new(),
+        }
+    }
+
+    fn is_there(&self, id: &Id) -> Result<bool, GitError> {
+        Ok(self.list.contains_key(id) || self.done.contains(id) || self.objects.has(id)?)
+    }
+
+    pub fn add(&mut self, kind: Kind, bytes: &[u8]) -> Result<Id, GitError> {
+        let id = id_of(kind, bytes);
+        if !self.is_there(&id)? {
+            self.write(id, kind, bytes.len() as u64, |out| out.write_all(bytes))?;
+        }
+        Ok(id)
+    }
+
+    /// The contents of a file, piece by piece, because it can be larger than the memory.
+    pub fn add_file(&mut self, mut file: File, path: &Path) -> Result<Id, GitError> {
+        let (id, size) = id_of_file(&mut file).at(path)?;
+        if !self.is_there(&id)? {
+            fault::before("read again", path);
+            file.seek(SeekFrom::Start(0)).at(path)?;
+            let mut sum = Sha1::new();
+            sum.update(format!("blob {size}\0"));
+            self.write(id, Kind::Blob, size, |out| {
+                let mut piece = vec![0; 1 << 16];
+                loop {
+                    let n = file.read(&mut piece)?;
+                    if n == 0 {
+                        return Ok(());
+                    }
+                    sum.update(&piece[..n]);
+                    out.write_all(&piece[..n])?;
+                }
+            })?;
+            if Id::from(sum.finalize()) != id {
+                return Err(GitError::Changed(path.display().to_string()));
+            }
+        }
+        Ok(id)
+    }
+
+    fn write(
+        &mut self,
+        id: Id,
+        kind: Kind,
+        mut size: u64,
+        write: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+    ) -> Result<(), GitError> {
+        if self.now.as_ref().is_some_and(|now| now.size > FULL) {
+            self.finish()?;
+        }
+        if self.now.is_none() {
+            self.objects.git.make_folder(PACKS)?;
+            let (mut file, path) = self.objects.git.create(DRAFT)?;
+            file.write_all(&[0; HEAD as usize]).at(&path)?;
+            self.now = Some(Writing {
+                path,
+                file,
+                size: HEAD,
+                check: crc32fast::Hasher::new(),
+            });
+        }
+        let Some(now) = &mut self.now else {
+            return Ok(());
+        };
+        let start = now.size as u32;
+        now.check = crc32fast::Hasher::new();
+        let path = now.path.clone();
+        let put = || -> io::Result<()> {
+            let mut byte = kind.number() << 4 | (size & 0xf) as u8;
+            size >>= 4;
+            while size > 0 {
+                now.write_all(&[byte | 0x80])?;
+                byte = (size & 0x7f) as u8;
+                size >>= 7;
+            }
+            now.write_all(&[byte])?;
+            let mut squeeze = ZlibEncoder::new(&mut *now, Compression::fast());
+            write(&mut squeeze)?;
+            squeeze.finish().map(drop)
+        };
+        put().at(&path)?;
+        let check = now.check.clone().finalize();
+        self.list.insert(id, (start, check));
+        Ok(())
+    }
+
+    /// Puts what was written in place, on the disk for good.
+    pub fn finish(&mut self) -> Result<(), GitError> {
+        let Some(mut now) = self.now.take() else {
+            return Ok(());
+        };
+        let list = std::mem::take(&mut self.list);
+        let mut sum = Sha1::new();
+        let mut close = || -> io::Result<Id> {
+            now.file.seek(SeekFrom::Start(0))?;
+            now.file.write_all(b"PACK\0\0\0\x02")?;
+            now.file.write_all(&(list.len() as u32).to_be_bytes())?;
+            now.file.seek(SeekFrom::Start(0))?;
+            io::copy(&mut now.file, &mut Hashing(&mut sum))?;
+            let id: Id = sum.finalize_reset().into();
+            now.file.write_all(&id)?;
+            fault::step("pack written, not flushed", &now.path)?;
+            files::flush(&now.file, &now.path)?;
+            Ok(id)
+        };
+        let id = close().at(&now.path)?;
+        drop(now.file);
+
+        let mut all: Vec<_> = list.into_iter().collect();
+        all.sort_unstable();
+        let mut index = b"\xfftOc\0\0\0\x02".to_vec();
+        for first in 0..=255u8 {
+            let up_to = all.partition_point(|(id, _)| id[0] <= first);
+            index.extend((up_to as u32).to_be_bytes());
+        }
+        all.iter().for_each(|(id, _)| index.extend(id));
+        let numbers = |of: fn(&(u32, u32)) -> u32| {
+            let each = all.iter().flat_map(move |(_, one)| of(one).to_be_bytes());
+            each.collect::<Vec<u8>>()
+        };
+        index.extend(numbers(|one| one.1));
+        index.extend(numbers(|one| one.0));
+        index.extend(id);
+        index.extend(Id::from(Sha1::digest(&index)));
+
+        let git = self.objects.git;
+        let name = format!("{PACKS}/pack-{}", hex(&id));
+        git.write_draft(DRAFT_LIST, &index)?;
+        git.put(DRAFT, &format!("{name}.pack"))?;
+        // Git takes a pack for there once its list is.
+        git.put(DRAFT_LIST, &format!("{name}.idx"))?;
+        let folder = git.at(PACKS)?;
+        files::flush_folder(&folder).at(&folder)?;
+        self.done.extend(all.into_iter().map(|(id, _)| id));
+        Ok(())
+    }
+}
+
+impl Drop for Pack<'_> {
+    fn drop(&mut self) {
+        if let Some(now) = self.now.take() {
+            drop(now.file);
+            let _ = files::remove(&now.path);
+        }
+    }
+}
+
+/// What a commit says of itself.
+pub struct Said {
+    pub tree: Id,
+    pub parent: Option<Id>,
+}
+
+impl Objects<'_> {
+    pub fn commit(&self, id: &Id) -> Result<Said, GitError> {
+        let bad = || damaged(id);
+        let (kind, bytes) = self.read(id)?;
+        let text = String::from_utf8_lossy(&bytes);
+        let mut lines = text.lines();
+        let mut next = |name: &str| unhex(lines.next()?.strip_prefix(name)?);
+        if kind != Kind::Commit {
+            return Err(bad());
+        }
+        Ok(Said {
+            tree: next("tree ").ok_or_else(bad)?,
+            parent: next("parent "),
+        })
+    }
+}

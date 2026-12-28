@@ -42,7 +42,7 @@ pub fn append(path: &Path, size: u64, bytes: &[u8]) -> io::Result<()> {
 
 /// The only place that waits for the disk. The tests count these calls, and on
 /// Linux they check that the system saw as many.
-fn flush(file: &File, path: &Path) -> io::Result<()> {
+pub fn flush(file: &File, path: &Path) -> io::Result<()> {
     file.sync_all()?;
     fault::flushed(path);
     Ok(())
@@ -191,7 +191,7 @@ pub fn fingerprint(bytes: &[u8]) -> String {
 
 /// Outside of tests, all of this is nothing.
 #[cfg(not(test))]
-mod fault {
+pub mod fault {
     use std::path::Path;
 
     #[inline(always)]
