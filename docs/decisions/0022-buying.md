@@ -64,6 +64,6 @@ and the link that it shows, and nothing opens unless the list still holds exactl
 ## Making it to sell (4.9)
 
 - The sum is the core's (`selling.rs`). The batch sizes and every cost that is not a part are on the buying list, so they are saved, judged and kept like the rest of it. An agent cannot write them.
-- Each batch takes, for each line, the cheapest of the user's own offers and the one they took, with packs, minimum orders, price steps and spoilt pieces counted. The rule of as few shops as can be is for one person's order, so it is not used here.
+- Each batch takes, for each line, the cheapest of the user's own offers and the one they took, with packs, minimum orders, price steps and spoilt pieces counted. With a share of pieces spoilt, `needed * 100 / (100 - share)` are bought, rounded up, so the share is 99 at most. Delivery is weighed once for a shop when an offer is picked. The rule of as few shops as can be is for one person's order, so it is not used here.
 - A kind of cost that nobody said anything about is named, and the total is only "at least". "There is no such cost" is a statement of the user's. A quote for a batch counts for its size only. What is paid one time is shown beside the batch and not added to it.
 - There is no margin and no selling price, and nothing is estimated.

@@ -98,7 +98,9 @@ fn batch(
     let unknown = |reason: &str| LineCost::Unknown {
         reason: reason.into(),
     };
-    let lines = tally(project, Some(&at_this_size), today)
+    let found = tally(project, Some(&at_this_size), today);
+    let mut old = 0;
+    let lines = found
         .lines
         .into_iter()
         .map(|line| {
@@ -106,8 +108,11 @@ fn batch(
                 Some(id) => &i.id == id,
                 None => i.part == line.part,
             });
-            // Spoilt pieces are bought too, rounded up.
-            let needed = line.needed.saturating_mul(100 + scrap).div_ceil(100);
+            // So many are bought that enough are left when some are spoilt, rounded up.
+            let needed = line
+                .needed
+                .saturating_mul(100)
+                .div_ceil(100 - scrap.min(99));
             let cost = match item.map_or(&Supply::Bought, |i| &i.supply) {
                 Supply::Have => unknown("What you have may not be enough for a batch."),
                 Supply::Printed { per_kg: None } => {
@@ -154,6 +159,7 @@ fn batch(
                                     .entry(shop(offer))
                                     .or_insert_with(|| (offer.shop.trim().to_owned(), None));
                                 at.1 = at.1.max(offer.delivery);
+                                old += u32::from(found.old.contains(&offer.id));
                                 LineCost::Offer {
                                     offer: offer.id.clone(),
                                     packs,
@@ -259,6 +265,7 @@ fn batch(
         lines,
         totals,
         unpriced,
+        old,
         missing,
         scrap_unknown,
         at_least,

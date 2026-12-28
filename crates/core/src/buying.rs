@@ -80,8 +80,8 @@ fn check_selling(selling: &Selling) -> Result<(), String> {
             return Err(format!("has the batch of {units} twice"));
         }
     }
-    if selling.scrap_percent.is_some_and(|p| p > 100) {
-        return Err("has more than 100 pieces spoilt in a hundred".into());
+    if selling.scrap_percent.is_some_and(|p| p > 99) {
+        return Err("has more than 99 pieces spoilt in a hundred".into());
     }
     if selling.costs.len() > 100 {
         return Err("has more than 100 costs".into());

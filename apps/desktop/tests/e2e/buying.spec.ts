@@ -284,6 +284,7 @@ test("costs of making to sell are typed, saved and shown as at least", async ({ 
         },
       ],
       unpriced: 1,
+      old: 2,
       missing: ["testing", "duty"],
       scrap_unknown: true,
       at_least: true,
@@ -294,6 +295,7 @@ test("costs of making to sell are typed, saved and shown as at least", async ({ 
   const batch = page.getByRole("listitem", { name: "100 to sell" });
   await expect(batch).toContainText("At least £140.00");
   await expect(batch).toContainText("Not in it, because nobody has said: testing, duty.");
+  await expect(batch).toContainText("2 prices in it were seen more than 30 days ago");
   const form = page.getByRole("form", { name: "Add a cost" });
   await form.getByLabel("Amount").fill("0.40");
   await form.getByRole("button", { name: "Add the cost" }).click();

@@ -105,12 +105,13 @@ fn nothing_is_worked_out_until_it_is_asked_for() {
 
 #[test]
 fn spoilt_pieces_are_bought_too_and_packs_round_up() {
-    // 3 each for 100 is 300. 2 in a hundred spoilt: 306. Packs of 100 at 250p:
-    // 4 packs, 400 pieces, £10.00. 94 of 400 are not needed: £2.35.
+    // 3 each for 100 is 300 good ones. With 2 in a hundred spoilt, 300 × 100 / 98
+    // is 306.1, so 307. Packs of 100 at 250p: 4 packs, 400 pieces, £10.00.
+    // 93 of 400 are not needed: £2.325.
     let selling = selling(&[100], Some(2), nothing_else(&[]));
     let list = list(3, vec![offer("a", "Shop", 250, 100)], selling);
     let batch = &worked(&list)[0];
-    assert_eq!(batch.lines[0].needed, 306);
+    assert_eq!(batch.lines[0].needed, 307);
     assert!(matches!(
         batch.lines[0].cost,
         LineCost::Offer {
@@ -120,7 +121,7 @@ fn spoilt_pieces_are_bought_too_and_packs_round_up() {
         }
     ));
     assert_eq!(batch.totals[0].batch, gbp(10_000_000));
-    assert_eq!(batch.totals[0].unused, 2_350_000);
+    assert_eq!(batch.totals[0].unused, 2_325_000);
     assert_eq!(batch.totals[0].each, 100_000);
     assert!(!batch.at_least);
 }
@@ -266,7 +267,7 @@ fn very_large_numbers_do_not_wrap() {
     let list = list(
         1_000_000,
         vec![dear],
-        selling(&[1_000_000], Some(100), costs),
+        selling(&[1_000_000], Some(99), costs),
     );
     let batch = &worked(&list)[0];
     assert!(batch.at_least && batch.unpriced == 1);
@@ -284,7 +285,7 @@ fn a_list_that_cannot_be_right_is_refused() {
     refused(|s| s.batches.clear());
     refused(|s| s.batches = vec![100, 100]);
     refused(|s| s.batches = vec![0]);
-    refused(|s| s.scrap_percent = Some(101));
+    refused(|s| s.scrap_percent = Some(100));
     refused(|s| {
         s.costs = vec![cost(
             "x",
@@ -329,4 +330,23 @@ fn delivery_is_weighed_when_an_offer_is_picked() {
         selling(&[1], Some(0), nothing_else(&[])),
     );
     assert_eq!(worked(&list)[0].totals[0].batch, gbp(11_000_000));
+}
+
+#[test]
+fn enough_good_pieces_are_left_when_some_are_spoilt() {
+    // 100 good ones: none spoilt needs 100, 10 in 100 needs 111.1 so 112,
+    // half needs 200, and 99 in 100 needs 10,000.
+    for (spoilt, needed) in [(0, 100), (10, 112), (50, 200), (99, 10_000)] {
+        let selling = selling(&[100], Some(spoilt), nothing_else(&[]));
+        let list = list(1, vec![offer("a", "Shop", 1, 1)], selling);
+        assert_eq!(worked(&list)[0].lines[0].needed, needed, "{spoilt}");
+    }
+}
+
+#[test]
+fn old_prices_that_are_counted_are_said() {
+    let mut old = offer("a", "Shop", 1, 1);
+    old.seen = jiff::civil::date(2026, 11, 1);
+    let list = list(1, vec![old], selling(&[10], Some(0), nothing_else(&[])));
+    assert_eq!(worked(&list)[0].old, 1);
 }

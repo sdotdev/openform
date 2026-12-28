@@ -163,8 +163,8 @@ function Sizes({ list, save, locked }: { list: BuyingList; save: Save; locked: b
     const made = sizes(batches);
     if (typeof made === "string") return setWrong(made);
     const spoilt = scrap.trim() ? Number(scrap.trim()) : undefined;
-    if (spoilt !== undefined && !(Number.isInteger(spoilt) && spoilt >= 0 && spoilt <= 100))
-      return setWrong("Spoilt pieces are a whole number from 0 to 100, or left empty.");
+    if (spoilt !== undefined && !(Number.isInteger(spoilt) && spoilt >= 0 && spoilt <= 99))
+      return setWrong("Spoilt pieces are a whole number from 0 to 99, or left empty.");
     setWrong("");
     void save({
       ...list,
@@ -283,6 +283,15 @@ function Result({ batch, scrapKnown }: { batch: SellingBatch; scrapKnown: boolea
           </div>
         );
       })}
+      {batch.totals.length > 1 && (
+        <p>{batch.totals.length === 2 ? "Both" : "All of these"} are to be paid: they are in different currencies.</p>
+      )}
+      {batch.old > 0 && (
+        <p>
+          {batch.old} {batch.old === 1 ? "price in it was" : "prices in it were"} seen more than 30 days ago and may
+          have changed.
+        </p>
+      )}
       {batch.unpriced > 0 && (
         <p>
           {batch.unpriced} {batch.unpriced === 1 ? "thing has" : "things have"} no price for this batch.

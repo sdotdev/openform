@@ -41,7 +41,7 @@ pub struct BuyingList {
 pub struct Selling {
     /// How many to make at a time, each shown beside the others.
     pub batches: Vec<u32>,
-    /// Pieces that are spoilt, in a hundred. Absent when not known.
+    /// Pieces that are spoilt, in a hundred, 99 at most. Absent when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrap_percent: Option<u32>,
     pub costs: Vec<SellingCost>,
@@ -106,6 +106,8 @@ pub struct SellingBatch {
     pub totals: Vec<SellingTotal>,
     /// Lines with no price.
     pub unpriced: u32,
+    /// Prices counted in it that were seen too long ago to rely on.
+    pub old: u32,
     /// Kinds of cost that nobody has said anything about, for this size.
     pub missing: Vec<SellingCostKind>,
     pub scrap_unknown: bool,

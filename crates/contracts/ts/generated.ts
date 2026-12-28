@@ -1580,7 +1580,7 @@ export type Selling = {
  */
 batches: Array<number>, 
 /**
- * Pieces that are spoilt, in a hundred. Absent when not known.
+ * Pieces that are spoilt, in a hundred, 99 at most. Absent when not known.
  */
 scrap_percent?: number, costs: Array<SellingCost>, };
 
@@ -1600,6 +1600,10 @@ totals: Array<SellingTotal>,
  * Lines with no price.
  */
 unpriced: number, 
+/**
+ * Prices counted in it that were seen too long ago to rely on.
+ */
+old: number, 
 /**
  * Kinds of cost that nobody has said anything about, for this size.
  */
