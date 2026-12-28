@@ -141,10 +141,12 @@ fn a_crash_in_a_merge_is_told_once_and_as_the_agents() {
     let open = || {
         let data = base.join("data");
         let computer = Computer {
+            engines: |_| openform_adapters::installed::Engines::default(),
             path: "".into(),
             home: base.join("home"),
             supervisor: supervisor(),
             sandbox: super::apart,
+            tools: None,
             usual: &[],
             keychain: super::no_keychain(),
         };

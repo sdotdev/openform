@@ -9317,6 +9317,9 @@ export const replies: Reply[] = [
             "reply": "ready"
           },
           "key_since": "1970-01-01T00:00:00Z",
+          "gets": [
+            "codex"
+          ],
           "choice": {
             "on": true,
             "pays": "plan",
@@ -9348,6 +9351,9 @@ export const replies: Reply[] = [
           "state": "off",
           "says": "You turned it off",
           "busy": "signing_in",
+          "gets": [
+            "codex"
+          ],
           "choice": {
             "on": false,
             "crew_on_plan": false

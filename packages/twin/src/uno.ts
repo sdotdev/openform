@@ -72,7 +72,6 @@ const DRIVES: Record<PinState, Drive> = {
 export class Uno implements Chip {
   readonly pins = [...UNO_PLACES.keys()];
   readonly levels = UNO_LEVELS;
-  readonly i2c = { data: "a4", clock: "a5" };
   bus: I2cBus | undefined;
   onDrive: (pin: string) => void = () => {};
   onSerial: (byte: number) => void = () => {};
@@ -131,7 +130,7 @@ export class Uno implements Chip {
         after(1, () => twi.completeStop());
       },
       connectToSlave: (address, write) =>
-        after(9, () => twi.completeConnect(this.bus?.connect(address, write) ?? false)),
+        after(9, () => twi.completeConnect(this.bus?.connect(address, write, { data: "a4", clock: "a5" }) ?? false)),
       writeByte: (byte) => after(9, () => twi.completeWrite(this.bus?.write(byte) ?? false)),
       readByte: () => after(9, () => twi.completeRead(this.bus?.read() ?? 0xff)),
     };
@@ -179,6 +178,13 @@ export class Uno implements Chip {
   #feedSerial() {
     const next = this.#waiting[0];
     if (next !== undefined && this.#usart.writeByte(next)) this.#waiting.shift();
+  }
+
+  leavesOut() {
+    return [
+      "An input pin with nothing wired to it keeps what it read last, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
+      "With analogWrite, pins 5 and 6 are on for 1 part in 256 less than on a real Uno.",
+    ];
   }
 
   /** All of its memory, to compare two runs. */

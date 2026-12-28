@@ -40,7 +40,7 @@
 | 24 | Chat | The brief showed its Markdown heading marks ("# Desk arm") | minor | Design audit | Fixed in the chat's bubble. The request box keeps the text as written, because it is what is sent |
 | 25 | Chat | "install it first" does not say how | minor | App shell | Fixed: AI connections says how |
 | 26 | Chat, a long question | The question to start OpenCode opens scrolled to its buttons, so its title and command are out of sight at 1280 × 800 ([picture](D/app-1280-dark.jpg)). A person can answer without having seen what is asked | major | App shell | Open |
-| 27 | Team | After a session has done work, the tab still says "No agent has worked on this project yet" | major | Crew | Open |
+| 27 | Team | After a session has done work, the tab still says "No agent has worked on this project yet" | major | Crew | Fixed: each chat stands there as one agent, with what it was asked and what it changed |
 | 28 | Team | Tasks said "openform cannot run agents yet", which is no longer true | major | Design audit | Fixed |
 | 29 | Chat | The "AI connections" button stands indented under "Start a session", out of line with the rest of the column | minor | App shell | Open |
 

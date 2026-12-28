@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import type { Artifact, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { checkWires, type WorkerLike } from "@openform/twin";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { thread } from "../../../../packages/cad/tests/thread";
 import { serve } from "../../../../packages/twin/src/serve";
+import { button, esp, plan } from "../../../../packages/twin/tests/build";
 import { STARTER } from "../cad/starter";
 import { Checks, type Context, type Reply } from "./answer";
 import { readQuestion } from "./question";
@@ -19,6 +21,8 @@ const arm: Project = { ...example, artifacts: [...example.artifacts, ...artifact
 
 // The CAD engine loads in the first test that needs it.
 vi.setConfig({ testTimeout: 60_000 });
+const twinFile = (path: string) =>
+  new Uint8Array(readFileSync(new URL(`../../../../packages/twin/${path}`, import.meta.url)));
 /** The real twin behind the same messages, without a thread. */
 function twin(): WorkerLike {
   let open = true;
@@ -30,6 +34,10 @@ function twin(): WorkerLike {
     now: () => performance.now(),
     soon: (work) => setTimeout(() => open && work(), 0),
     later: (work, ms) => setTimeout(() => open && work(), ms),
+    esp32s3: async () => ({
+      chip: twinFile("esp32-s3/dist/esp32-s3.wasm"),
+      rom: twinFile("esp32-s3/dist/rom.elf"),
+    }),
     send: (data) => open && worker.onmessage?.({ data }),
   });
   return worker;
@@ -244,6 +252,28 @@ describe("run", () => {
       missing: [{ text: expect.any(String), what_to_do: expect.any(String) }],
     });
     expect(reply.not_checked).toEqual(["How the product behaves, because nothing ran."]);
+  });
+
+  test("runs a macropad with an ESP32-S3 and says what it types", async () => {
+    const pieces = { esp, k1: button, k2: button };
+    const { project } = plan({
+      pieces,
+      wires: ["esp.io10 k1.a1", "k1.b1 esp.io12", "esp.io10 k2.a1", "k2.b1 esp.io13"],
+    });
+    const firmware = {
+      ...(arm.artifacts.find((a) => a.kind === "firmware") as Artifact),
+      about: undefined,
+    } as unknown as Artifact;
+    const files = [{ path: "firmware/macropad.bin", bytes: 1, sha256: "0".repeat(64) }];
+    const latest = { ...firmware.latest, files };
+    const design = { ...project, artifacts: [{ ...firmware, latest }], simulations: [] };
+    const read = async () => new Uint8Array(gunzipSync(twinFile("tests/firmware/macropad.bin.gz")));
+    const reply = await ask({ check: "run" }, { project: design, read, versionOf: async () => latest });
+    const said = good(reply);
+    expect(said.what_it_does.join(" ")).toContain("k1 and k2");
+    expect(said.typed_over_usb.sent.length).toBeGreaterThan(1);
+    expect(said.typed_over_usb.warning).toContain("not compared with a real board");
+    expect(reply.not_checked.join(" ")).toContain("model of USB");
   });
 
   test("a firmware that cannot be read is a problem, and a shape that cannot be read is said", async () => {

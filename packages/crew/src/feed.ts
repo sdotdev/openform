@@ -13,7 +13,7 @@ import {
   StreamReader,
 } from "@openform/contracts";
 import { useSyncExternalStore } from "react";
-import { applyEvent, type Crew, emptyCrew, type RunEnd, runEnd } from "./crew";
+import { applyChat, applyEvent, CHATS, type Crew, emptyCrew, type RunEnd, runEnd } from "./crew";
 
 export interface CrewRun {
   id: RunId;
@@ -27,6 +27,8 @@ export interface CrewRun {
 
 export interface CrewFeedState {
   crew: Crew;
+  /** The user’s own chats, each as one agent. They belong to no run. */
+  chats: Crew;
   /** Every run in the project, oldest first. */
   runs: readonly CrewRun[];
   /** Set while events are missing, so the crew on screen may be out of date. */
@@ -77,6 +79,8 @@ export class CrewFeed {
   #chosen: RunId | undefined;
   #reader: StreamReader;
   #crew: Crew;
+  #chats = emptyCrew(CHATS);
+  readonly #program: ((provider: string) => string) | undefined;
   #runs: readonly CrewRun[] = [];
   /** The ids of recent events by their sequence, and the same ids to look up. */
   #ids = new Map<number, EventId>();
@@ -93,8 +97,17 @@ export class CrewFeed {
   #noticed: Noticed = { skipped: 0, reused: 0, repeated: 0 };
   #state: CrewFeedState;
 
-  /** `send` is the app's own way to reach the core. The feed asks for the events so far at once. */
-  constructor(projectId: ProjectId, send: (command: Command) => Promise<Reply>, runId?: RunId) {
+  /**
+   * `send` is the app's own way to reach the core. The feed asks for the events so far at once.
+   * `program` gives the name that people know an agent program by.
+   */
+  constructor(
+    projectId: ProjectId,
+    send: (command: Command) => Promise<Reply>,
+    runId?: RunId,
+    program?: (provider: string) => string,
+  ) {
+    this.#program = program;
     this.#stream = { stream: "project", project_id: projectId };
     this.#send = send;
     this.#chosen = runId;
@@ -102,6 +115,7 @@ export class CrewFeed {
     this.#crew = emptyCrew(runId);
     this.#state = {
       crew: this.#crew,
+      chats: this.#chats,
       runs: [],
       catchingUp: { have: 0, of: 0 },
       problem: undefined,
@@ -189,6 +203,7 @@ export class CrewFeed {
     this.#noticed = { ...this.#noticed, repeated: 0 };
     this.#reader = new StreamReader(this.#stream);
     this.#crew = emptyCrew(this.#chosen);
+    this.#chats = emptyCrew(CHATS);
     this.#runs = [];
     this.#ids = new Map();
     this.#seen = new Set();
@@ -239,6 +254,7 @@ export class CrewFeed {
     if (this.#doubt) return void this.#ask();
     this.#whole = true;
     if (this.#crew.history < this.#crew.sequence) this.#crew = { ...this.#crew, history: this.#crew.sequence };
+    if (this.#chats.history < this.#chats.sequence) this.#chats = { ...this.#chats, history: this.#chats.sequence };
     this.#publish();
   }
 
@@ -262,6 +278,7 @@ export class CrewFeed {
       if (isKnown(e) && e.kind === "run.started") this.#mark(run, { name: e.payload.name });
       if (isKnown(e) && e.kind === "run.ended") this.#mark(run, { ended: runEnd(e.payload) });
       this.#crew = applyEvent(this.#crew, e);
+      this.#chats = applyChat(this.#chats, e, this.#crew, this.#program);
     }
   }
 
@@ -277,6 +294,7 @@ export class CrewFeed {
     const same = this.#chosen === undefined || old.crew.runId === this.#chosen;
     const next: CrewFeedState = {
       crew: !behind ? this.#crew : same ? old.crew : emptyCrew(this.#chosen),
+      chats: !behind ? this.#chats : old.chats,
       runs: !behind ? this.#runs : old.runs,
       catchingUp: behind ? { have: last, of: Math.max(last, this.#head) } : undefined,
       problem: problem ?? (behind && !this.#asking ? old.problem : undefined),
@@ -284,6 +302,7 @@ export class CrewFeed {
     };
     if (
       next.crew === old.crew &&
+      next.chats === old.chats &&
       next.runs === old.runs &&
       next.problem === old.problem &&
       next.noticed === old.noticed &&

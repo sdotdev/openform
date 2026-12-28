@@ -82,8 +82,8 @@ pub trait Programs: Send + Sync + 'static {
 /// One agent's program. Any thread can call it, also while another one waits in it.
 pub trait Program: Send + Sync {
     /// Waits until a prompt may be sent, or says why none ever may. A start that the
-    /// user did not allow is [`ErrorCode::NotAllowed`]. Returns when it is closed
-    /// meanwhile.
+    /// user did not allow is [`ErrorCode::NotAllowed`]. Returns when it ends or
+    /// is closed meanwhile.
     ///
     /// It is asked again before every prompt and after every word on the account,
     /// because the user can sign in to something else in the middle. So it says how the
@@ -343,6 +343,8 @@ struct Hand {
     /// It was ready once.
     open: bool,
     ending: bool,
+    /// It ended before it was ready, and why.
+    shut: Option<String>,
     /// The program is gone and why, but not yet known is which of the turns that ended
     /// was the answer to its prompt.
     gone: Option<String>,
@@ -716,6 +718,7 @@ impl Work {
             said: Default::default(),
             open: false,
             ending: false,
+            shut: None,
             gone: None,
         };
         let words = self.words.clone();
@@ -764,6 +767,12 @@ impl Work {
         let Some(hand) = self.hands.get_mut(id).filter(|hand| !hand.ending) else {
             return;
         };
+        if ready.is_ok()
+            && let Some(why) = hand.shut.take()
+        {
+            self.end(id, why);
+            return;
+        }
         let news = match ready {
             Ok(pays) => match as_chosen(&hand.model, pays) {
                 Ok(()) => {
@@ -918,6 +927,9 @@ impl Work {
                     _ => self.turn_over(id, turn),
                 }
             }
+            // `ready` returns now as well, and only its answer says whether another try
+            // can help. Ended here, a program that is not signed in would start again.
+            Event::Closed(why) if !hand.open && !hand.ending => hand.shut = Some(why),
             Event::Closed(why) => self.end(id, why),
         }
     }

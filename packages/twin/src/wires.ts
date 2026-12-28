@@ -1,7 +1,7 @@
 // Checks the wiring of a product without running it, so that no firmware is needed.
 import type { PinRole, Project } from "@openform/contracts";
-import { UNO_LEVELS, UNO_PLACES } from "./board.ts";
 import { checkFigures } from "./figures.ts";
+import { boardOf } from "./parts/index.ts";
 import { type Problem, Problems } from "./problems.ts";
 import { checkWiring, readWiring } from "./wiring.ts";
 
@@ -22,15 +22,18 @@ export function checkWires(project: Project): WireCheck {
       limits: ["The rest of the wiring is not checked until that figure is corrected."],
     };
   }
-  const boards = project.instances.filter(
-    (i) => project.parts.find((p) => p.id === i.part_id)?.twin_model === "uno-r3",
-  );
+  const kindOf = (partId: string) => {
+    const part = project.parts.find((p) => p.id === partId);
+    return part && boardOf(part);
+  };
+  const boards = project.instances.filter((i) => kindOf(i.part_id));
   const limits = new Set<string>();
   const found = new Map<string, WireCheck["problems"][number]>();
   // Each board counts from its own ground, so with several the wiring is looked at from each of them.
   for (const board of boards.length ? boards : [undefined]) {
     const problems = new Problems();
-    const chip = board && { id: board.id, pins: [...UNO_PLACES.keys()], mostVolts: UNO_LEVELS.mostVolts };
+    const kind = board && kindOf(board.part_id);
+    const chip = board && kind && { id: board.id, pins: kind.pins, mostVolts: kind.mostVolts };
     checkWiring(project, readWiring(project, board?.id), chip, problems, limits);
     for (const { kind, text, pins } of problems.list()) {
       // Of another board it says that it has no firmware, and here none has.
@@ -52,7 +55,7 @@ export function checkWires(project: Project): WireCheck {
     const part = project.parts.find((p) => p.id === part_id);
     const has = (role: PinRole) => part?.pins.some((p) => p.role === role);
     // What gives power and has pins that firmware sets is a board.
-    if (part?.twin_model === "uno-r3" || !wired.has(id) || !has("source") || !has("input_or_output")) continue;
+    if (kindOf(part_id) || !wired.has(id) || !has("source") || !has("input_or_output")) continue;
     limits.add(
       `openform does not know the board ${name} yet, so whether one of its pins is used twice is not checked.`,
     );

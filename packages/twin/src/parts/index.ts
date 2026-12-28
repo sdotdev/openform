@@ -1,4 +1,5 @@
 import type { Part } from "@openform/contracts";
+import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
 import type { PartModel } from "./model.ts";
 import { driver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
@@ -9,8 +10,49 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
   [button, resistor, light, dial, servo, motor, driver, characterScreen, pixelScreen].map((m) => [m.name, m]),
 );
 
-/** The one board that the twin runs, by the `twin_model` in its part. */
-export const BOARD = "uno-r3";
+/** Every board that the twin runs, by the `twin_model` in its part, with the kind of file that it runs. */
+export const BOARDS: ReadonlyMap<
+  string,
+  {
+    name: string;
+    file: ".hex" | ".bin";
+    todo: string;
+    /** The ids that its pins must have, in words and as they are. */
+    called: string;
+    pins: readonly string[];
+    mostVolts: number;
+    /** How long a first run waits before the first press, so that the start of the program is seen as well. */
+    before: number;
+  }
+> = new Map([
+  [
+    "uno-r3",
+    {
+      name: "Arduino Uno",
+      file: ".hex",
+      todo: "Build the sketch for the Arduino Uno. openform runs the built file, which ends in .hex.",
+      called: "d0 to d13 and a0 to a5",
+      pins: [...UNO_PLACES.keys()],
+      mostVolts: UNO_LEVELS.mostVolts,
+      before: 0.5,
+    },
+  ],
+  [
+    "esp32-s3",
+    {
+      name: "ESP32-S3",
+      file: ".bin",
+      todo: "Build the sketch for the ESP32-S3. openform runs the merged file of the whole flash, which ends in .merged.bin.",
+      called: "io0 to io21 and io33 to io48",
+      pins: ESP32_S3_NUMBERS.map((n) => `io${n}`),
+      mostVolts: ESP32_S3_LEVELS.mostVolts,
+      // Its keyboard is a new device to the computer, which takes most of this to get to know it.
+      before: 1,
+    },
+  ],
+]);
+
+export const boardOf = ({ twin_model }: Part) => BOARDS.get(twin_model ?? "");
 
 /** The model of a part, when its record has the pins that the model needs. */
 export function modelOf({ twin_model, pins }: Part): PartModel | undefined {
