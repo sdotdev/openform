@@ -56,7 +56,8 @@ export function tuckBox(inside: Size, card: number): Box {
   const tuck = between(w * 0.3, 8, 20);
   const dust = Math.min(l / 2, w * 0.6);
   const slant = glue * Math.tan(Math.PI / 12);
-  const corner = tuck * 0.5;
+  // The two corners of a tongue may not reach each other on a narrow lid.
+  const corner = Math.min(tuck * 0.5, l / 4);
   const nick = 1;
 
   const top = w + tuck;

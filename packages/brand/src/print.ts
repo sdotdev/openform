@@ -33,6 +33,7 @@ export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): s
   const { back, top } = panels;
   const size = Math.min(back.width, back.height) * 0.055;
   const paper = `<polygon points="${box.cut.map((p) => `${n(p.x)},${n(p.y)}`).join(" ")}" fill="${brand.paper}"/>`;
+  const lidMark = Math.min(top.height, top.width) * 0.5;
   const art =
     face(brand, panels.front) +
     line(brand.name, back.x + back.width / 2, back.y + size * 2.5, size * 1.2, back.width * 0.86, brand.ink, 600) +
@@ -41,12 +42,7 @@ export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): s
         line(fact, back.x + back.width / 2, back.y + size * (4.5 + i * 1.6), size, back.width * 0.86, brand.ink),
       )
       .join("") +
-    markShapes(
-      brand,
-      top.x + (top.width - top.height * 0.5) / 2,
-      top.y + top.height * 0.25,
-      Math.min(top.height * 0.5, top.width * 0.5),
-    ) +
+    markShapes(brand, top.x + (top.width - lidMark) / 2, top.y + (top.height - lidMark) / 2, lidMark) +
     line(
       "Not tested by folding. Print at 100% and try one.",
       back.x + back.width / 2,

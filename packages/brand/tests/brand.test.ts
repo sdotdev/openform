@@ -37,6 +37,28 @@ describe("the box", () => {
     }
   });
 
+  it("has a cut line that never crosses itself at any mix of extreme sizes", () => {
+    const sides = [10, 11, 25, 66, 200, 2000];
+    for (const length of sides)
+      for (const width of sides)
+        for (const card of [0.1, 2]) {
+          const { cut } = tuckBox({ length, width, height: 10 }, card);
+          const edges = cut.map((p, i) => [p, cut[(i + 1) % cut.length] as P] as const);
+          const crossed = edges.some(([a, b]) => edges.some(([c, d]) => cross(a, b, c, d)));
+          expect(crossed, `${length} × ${width}, card ${card}`).toBe(false);
+        }
+  });
+
+  it("keeps the mark on its lid when the lid is deeper than it is wide", () => {
+    const box = tuckBox({ length: 60, width: 200, height: 40 }, 0.4);
+    const round = boxSvg(box, { ...brand, shape: "circle" });
+    const { top } = box.panels;
+    const marks = [...round.matchAll(/<circle cx="([\d.]+)" cy="[\d.]+" r="([\d.]+)"/g)];
+    const [x, r] = [Number(marks.at(-1)?.[1]), Number(marks.at(-1)?.[2])];
+    expect(x - r).toBeGreaterThanOrEqual(top.x);
+    expect(x + r).toBeLessThanOrEqual(top.x + top.width);
+  });
+
   it("is as large as its room and its card", () => {
     const box = tuckBox({ length: 120, width: 80, height: 60 }, 0.5);
     expect(box.panels.front).toMatchObject({ width: 120.5, height: 60.5 });
@@ -80,6 +102,13 @@ describe("what a person typed", () => {
       expect(svg).not.toContain("\u0000");
       expect(svg.match(/<\/svg>/g)).toHaveLength(1);
     }
+  });
+
+  it("is not drawn when it could not be kept", () => {
+    const bad = { ...brand, ink: "url(https://example.com/x)" };
+    expect(() => markSvg(bad)).toThrow(RangeError);
+    expect(() => labelSvg(bad)).toThrow(RangeError);
+    expect(() => boxSvg(tuckBox({ length: 100, width: 80, height: 60 }, 0.4), bad)).toThrow(RangeError);
   });
 
   it("may not put anything but a colour where a colour goes", () => {

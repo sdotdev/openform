@@ -30,6 +30,9 @@ export function brandProblem(brand: Brand): string | undefined {
 
 /** The mark in a square of `size` whose top left corner is at x, y. */
 export function markShapes(brand: Brand, x: number, y: number, size: number): string {
+  // Every drawing has the mark, so no other choices than good ones are ever drawn.
+  const problem = brandProblem(brand);
+  if (problem) throw new RangeError(problem);
   const middle = { x: x + size / 2, y: y + size / 2 };
   const r = size / 2;
   const shape =
