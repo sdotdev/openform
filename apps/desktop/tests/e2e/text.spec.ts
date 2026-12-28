@@ -55,6 +55,8 @@ test("the window stays open while the text cannot be saved, until it is discarde
   await closeWindow(page);
   await expect(page.getByText("The window stayed open")).toBeVisible();
   expect(await answers(page)).toEqual([false]);
+  // The keyboard moves to the Brief a frame later, and would take the key away from the button.
+  await expect(page.locator("#panel-brief")).toBeFocused();
   await page.getByRole("button", { name: "Discard the unsaved text" }).press("Enter");
   await closeWindow(page);
   await expect.poll(() => answers(page)).toEqual([false, true]);
