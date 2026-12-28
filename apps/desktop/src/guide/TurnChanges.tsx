@@ -121,8 +121,8 @@ export function TurnChanges({ turn }: { turn: string }) {
     </ul>
   );
   return (
-    <div className="grid min-w-0 gap-2 text-sm">
-      <details>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm *:basis-full">
+      <details className="min-w-0 basis-auto! open:basis-full!">
         <summary className="cursor-pointer py-1 text-muted-foreground">
           {change.undone ? "Undone: " : "Changed in your project: "}
           {counts}
@@ -147,7 +147,7 @@ export function TurnChanges({ turn }: { turn: string }) {
         <Button
           variant="ghost"
           size="sm"
-          className="justify-self-start"
+          className="basis-auto!"
           disabled={busy || readOnly}
           onClick={() => void undo(false)}
         >
