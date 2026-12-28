@@ -75,9 +75,9 @@ describe("a change from an AI", () => {
     const part = from.project.parts.find((p) => p.id === "lid");
     if (!part) throw new Error("The example has no lid.");
     const size = { kind: "resize_part" as const, text: "Smaller.", changes: [], records: [], look_at: [] };
-    const shape = (y: number) => ({
+    const shape = (y: number, deep = 4) => ({
       part,
-      solids: b.box(100, 4, 20, [0, 20, y]),
+      solids: b.box(100, deep, 20, [0, 20, y]),
       closeness: { past_mm: 0, mesh_mm: 0 },
       size: "Height",
       before: "70 mm",
@@ -87,6 +87,14 @@ describe("a change from an AI", () => {
     expect(away).toMatchObject({ works: true, kind: "resize_part" });
     expect(away.look_at.join()).toContain("Lid gets another shape");
     expect(tryChange(search(from, PIECES), size, shape(0)).works).toBe(false);
+    // With half a millimetre of room to the arm it is no fix either when it reaches into the base.
+    const near = tryChange(search(from, PIECES), size, shape(18.5));
+    expect(near.works).toBe(true);
+    expect(near.look_at.join()).toContain("closer than 1 mm");
+    expect(tryChange(search(from, PIECES), size, shape(18.5, 150))).toMatchObject({
+      works: false,
+      why_not: expect.stringContaining("inside another one"),
+    });
   });
 
   it("that stops the joint is judged by the run too, and keeps who said the figure", () => {

@@ -7,9 +7,9 @@ import {
   aboutShape,
   type Fix,
   FURTHEST,
+  growsInto,
   judge,
   lookAtMove,
-  lookAtSize,
   NOISE,
   outlineOf,
   PRESSED,
@@ -151,7 +151,7 @@ export function tryChange(from: Search, change: Change, resized?: Resized): Fix 
   ];
   const fix = judge(from, { ...change, look_at }, after);
   if (!fix.works) return fix;
-  const inside = resized ? lookAtSize(from, resized).inside : meets(setup, shape, by);
+  const inside = resized ? growsInto(from, after, resized.part.id) : meets(setup, shape, by);
   return inside
     ? { ...fix, works: false, why_not: "A piece would sit inside another one that it does not touch now." }
     : fix;

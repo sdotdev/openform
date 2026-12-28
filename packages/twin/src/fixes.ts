@@ -242,7 +242,7 @@ export function lookAtSize(from: Search, resized: Resized): Fit {
  * does not look at pieces that are joined, so those are looked at in every
  * position that their joint had in it. All others are looked at as they start.
  */
-function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolean {
+export function growsInto({ setup, reached }: Search, now: Setup, part: PartId): boolean {
   const { instances, joints } = setup.project;
   const mechanism = new Mechanism(setup.project, setup.simulation.start, new Set());
   const outlines = (from: Setup) =>
