@@ -69,6 +69,7 @@ export function StartRun({
   projectName,
   planning,
   bare,
+  planned,
   onStart,
   onClose,
 }: {
@@ -78,16 +79,19 @@ export function StartRun({
   planning: boolean;
   /** Neither a brief nor a requirement is there to plan from. */
   bare: boolean;
+  /** Shown to the user, because the agent reads it. */
+  planned: string | undefined;
   onStart: (run: NewRun, wish: string) => Promise<CommandError | undefined>;
   onClose: () => void;
 }) {
   const [setups, setSetups] = useState<ConnectionSetup[]>();
   const [form, setForm] = useKept<Plan | undefined>(planning ? "team.plan" : "team.start", undefined);
-  const [wish, setWish] = useKept("team.wish", "");
+  const [wish, setWish] = useKept<string | undefined>("team.wish", undefined);
   const [failed, setFailed] = useState<CommandError>();
   const [wrong, setWrong] = useState<string[]>([]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: what was wrong says nothing about what stands there now.
   useEffect(() => setWrong([]), [form]);
+  const told = wish ?? planned ?? "";
   const [starting, setStarting] = useState(false);
   const [more, setMore] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -137,11 +141,11 @@ export function StartRun({
     }
     setWrong([]);
     setStarting(true);
-    const problem = await onStart(made.run, wish.trim());
+    const problem = await onStart(made.run, told.trim());
     setStarting(false);
     if (problem) setFailed(problem);
     else {
-      if (planning) setWish("");
+      if (planning) setWish(undefined);
       onClose();
     }
   };
@@ -195,7 +199,7 @@ export function StartRun({
                   </p>
                 )}
                 <Field label="What it should think of (optional)">
-                  {(id) => <Textarea id={id} value={wish} onChange={(e) => setWish(e.target.value)} />}
+                  {(id) => <Textarea id={id} value={told} onChange={(e) => setWish(e.target.value)} />}
                 </Field>
               </>
             )}

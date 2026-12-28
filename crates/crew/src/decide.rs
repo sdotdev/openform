@@ -186,9 +186,9 @@ impl Crew {
         attempt: &AttemptId,
         seen: &str,
         now: jiff::Timestamp,
-    ) -> Result<(), CrewError> {
+    ) -> Result<Fits, CrewError> {
         match self.prepare(project, attempt, now)? {
-            Prepared::Fits(fits) if fits.seen == seen => Ok(()),
+            Prepared::Fits(fits) if fits.seen == seen => Ok(fits),
             _ => Err(CrewError::OutOfDate),
         }
     }

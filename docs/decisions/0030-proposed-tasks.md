@@ -10,6 +10,8 @@ Planning is an ordinary task of the kind "lead". It has a run of its own, with o
 - **The file has to be right.** Each task has a title, a kind, what it waits for, the id of the requirement that it is for, and at least one way to tell that it is done: a command, or the user who judges. When something is missing or cannot be read, the agent hears what, and tries again. openform guesses nothing. At most 40 tasks, in 64 KB.
 - **openform gives the ids.** The agent uses names of its own, so it can never mean a task that exists by accident.
 - **The yes covers exactly the tasks in it.** `take_tasks` carries them whole, as the user changed them. The others are dropped. A task that was not proposed there is refused, and so is one that waits for a task that was left out.
+- **A command is shown as it is.** Words with blanks or signs stand in quotes. One with a line break or another control character is refused, because what follows could look like a comment.
+- **All or nothing.** When something else about the planning is still open, no task is added.
 - **Nothing is written over.** A task whose id exists stays as it is. So the same yes twice, as after a crash, adds nothing twice.
 - **Nothing starts by itself.** A run can be only for some tasks (`only`), and the one for planning ends with it. The new tasks wait until the user starts a run.
 - **A gap shows.** The window names each requirement that no task is for, also after the user left a task out.

@@ -77,6 +77,13 @@ export function sideText(side: Side): string {
   }
 }
 
+/**
+ * A command so that it cannot pass for another one: anything but plain words stands in quotes,
+ * with a line break written out as `\\n`. Otherwise what follows it could look like a comment.
+ */
+export const commandText = ({ program, arguments: rest }: { program: string; arguments: readonly string[] }) =>
+  [program, ...rest].map((word) => (/^[\w@%+=:,./\\-]+$/.test(word) ? word : visible(JSON.stringify(word)))).join(" ");
+
 /** What still has to come before the work is a part of the project, in a few words. */
 export function openText(open: OpenWork): { forUser: string[]; forChecks: number } {
   const unmet = open.conditions.filter((c) => !c.met);

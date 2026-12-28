@@ -1,12 +1,20 @@
 import type { ConflictAt, OpenWork, RunNow, Side } from "@openform/contracts";
 import { expect, it } from "vitest";
-import { isPin, openText, placeText, sideText, usedText } from "./words";
+import { commandText, isPin, openText, placeText, sideText, usedText } from "./words";
 
 const run = (used: Partial<RunNow["used"]>, budget: RunNow["budget"] = {}): RunNow => ({
   run_id: "r",
   state: "going",
   budget,
   used: { money: [], tokens: 0, prompts: 0, cost_unknown: 0, ...used },
+});
+
+it("shows a command so that it cannot pass for another one", () => {
+  const shown = (...[program = "", ...rest]: string[]) => commandText({ program, arguments: rest });
+  expect(shown("make", "check", "--jobs=2", "src/a.c")).toBe("make check --jobs=2 src/a.c");
+  expect(shown("sh", "-c", "echo ok #\nrm -rf x")).toBe('sh -c "echo ok #\\nrm -rf x"');
+  expect(shown("echo", "a b", "")).toBe('echo "a b" ""');
+  expect(shown("echo", "a\tb", 'c"d', "\u202Ex")).toBe('echo "a\\tb" "c\\"d" "[U+202E]x"');
 });
 
 it("says what a run used, and never takes an unknown cost for nothing", () => {

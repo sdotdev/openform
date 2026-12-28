@@ -84,6 +84,16 @@ pub struct Fits {
     pub seen: String,
 }
 
+impl Fits {
+    /// Whether nothing holds the work up, apart from tasks that it proposes.
+    pub(crate) fn settled(&self) -> bool {
+        self.unmet.is_empty()
+            && self.obeyed.is_empty()
+            && self.left_out.is_empty()
+            && self.conditions_before.is_none()
+    }
+}
+
 /// A change to a file that makes another program do things, such as an agent's own
 /// settings or a hook.
 #[derive(Debug, Clone, PartialEq)]
@@ -689,12 +699,28 @@ impl Crew {
             let (base, mut tree, mut left_out) = self.collect(&row)?;
             if plans.get() {
                 let text = propose::read(&self.copy_folder(attempt))?;
+                // The project can have a file of that name, and it stays as it is there.
+                let is_it = |tree: &Tree| {
+                    let mut all = tree.iter();
+                    all.find(|(path, _)| path.as_str() == propose::FILE)
+                        .map(|(_, entry)| entry.clone())
+                };
+                let before = is_it(&base);
+                if before.is_some() && before == is_it(&tree) {
+                    return Err(CrewError::Proposal(format!(
+                        "{} is still the one that was in the project before. Write your own tasks into it.",
+                        propose::FILE
+                    )));
+                }
                 tree.retain(|path, _| path.as_str() != propose::FILE);
-                if tree != base {
+                let mut rest = base.clone();
+                rest.retain(|path, _| path.as_str() != propose::FILE);
+                if tree != rest {
                     return Err(CrewError::NotForAgents(
                         "change anything while it plans. Put the files back as they were, and write only proposed-tasks.json",
                     ));
                 }
+                tree.clone_from(&base);
                 row.proposed = propose::tasks(&text, project.project())?;
                 row.proposal = Some(text);
                 // The copy goes with all that lies in it, and nobody needs to ask.
@@ -1429,15 +1455,7 @@ impl Crew {
         for _ in 0..TRIES {
             let (fit, mut row) = self.fit(project, attempt, now)?;
             let plan = match fit {
-                Fit::Fits { fits, plan }
-                    if fits.unmet.is_empty()
-                        && fits.obeyed.is_empty()
-                        && fits.left_out.is_empty()
-                        && fits.conditions_before.is_none()
-                        && fits.proposed.is_empty() =>
-                {
-                    plan
-                }
+                Fit::Fits { fits, plan } if fits.settled() && fits.proposed.is_empty() => plan,
                 fit => {
                     self.deliver(project)?;
                     return Ok(Outcome::NotYet(Self::prepared(fit)));

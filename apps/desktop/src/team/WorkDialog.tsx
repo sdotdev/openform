@@ -30,7 +30,7 @@ import type { Ask } from "../session";
 import { ALLOW_AFTER_MS } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
 import { Proposed } from "./Proposed";
-import { isPin, placeText, sideText } from "./words";
+import { commandText, isPin, placeText, sideText } from "./words";
 
 const box =
   "max-h-60 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-words whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -68,7 +68,7 @@ function Conditions({ label, all }: { label: string; all: readonly PassCondition
               {visible(text)}
               <span className="block text-xs break-all text-muted-foreground">
                 {checked_by.by === "command" ? (
-                  <span className="font-mono">{visible([checked_by.program, ...checked_by.arguments].join(" "))}</span>
+                  <span className="font-mono">{commandText(checked_by)}</span>
                 ) : checked_by.by === "user" ? (
                   "You judge this."
                 ) : (
@@ -305,7 +305,7 @@ export function WorkDialog({
                     </p>
                     {condition.checked_by.by === "command" && (
                       <p className="font-mono text-xs break-all text-muted-foreground">
-                        {visible([condition.checked_by.program, ...condition.checked_by.arguments].join(" "))}
+                        {commandText(condition.checked_by)}
                       </p>
                     )}
                     {evidence && (

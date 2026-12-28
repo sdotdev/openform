@@ -21,6 +21,7 @@ export function RunBar({
   toDo,
   bare,
   onPlan,
+  planned,
   writable,
 }: {
   held: RunHeld;
@@ -33,6 +34,8 @@ export function RunBar({
   /** Nobody has said yet what the product must be. */
   bare: boolean;
   onPlan: (run: NewRun, wish: string) => Promise<CommandError | undefined>;
+  /** What the planning that still waits was told. */
+  planned: string | undefined;
   writable: boolean;
 }) {
   const { run, asking, act } = held;
@@ -109,6 +112,7 @@ export function RunBar({
           projectName={projectName}
           planning={starting === "plan"}
           bare={bare}
+          planned={planned}
           onStart={(run, wish) =>
             starting === "plan"
               ? onPlan(run, wish)

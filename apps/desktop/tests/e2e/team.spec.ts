@@ -643,6 +643,47 @@ test("an agent plans the work in a run of its own, and nothing stays behind when
   expect(problems).toEqual([]);
 });
 
+test("planning takes up only a task of its own, and shows what that one was told", async ({ page }) => {
+  const lead = { ...task, state: "queued" as const, discipline: "lead" as const, detail: "Written by hand" };
+  const asks = {
+    read_run: [noRun],
+    read_connections: [connections(setup("codex", "ChatGPT"))],
+    start_run: [run("going")],
+  };
+  const box = page.getByLabel("What it should think of (optional)");
+  const plan = async () => {
+    await press(page, "Plan the work");
+    await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("codex");
+  };
+  // One that the user made by hand is not touched.
+  await open(page, asks, [], "queued", (p) => ({ ...p, tasks: [{ ...lead, id: "by-hand" }] }));
+  await plan();
+  await expect(box).toHaveValue("");
+  await press(page, "Start planning");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const [made] = await written(page);
+  expect(made?.record?.value).toMatchObject({ id: expect.stringMatching(/^plan-/) });
+});
+
+test("a planning that did not start is taken up again, with its text in sight", async ({ page }) => {
+  const old = { ...task, id: "plan-1", state: "queued" as const, discipline: "lead" as const, detail: "No soldering" };
+  const waits = { ...old, waits_for: ["gone"] };
+  const asks = {
+    read_run: [noRun],
+    read_connections: [connections(setup("codex", "ChatGPT"))],
+    start_run: [run("going")],
+  };
+  await open(page, asks, [], "queued", (p) => ({ ...p, tasks: [waits] }));
+  await press(page, "Plan the work");
+  await expect(page.getByLabel("What it should think of (optional)")).toHaveValue("No soldering");
+  await page.getByLabel("What it should think of (optional)").fill("");
+  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("codex");
+  await press(page, "Start planning");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const [made] = await written(page);
+  expect(made?.record?.value).toMatchObject({ id: "plan-1", detail: "", waits_for: [], done_when: [] });
+});
+
 test("the user takes exactly the proposed tasks that are on screen, as they changed them", async ({ page }) => {
   const [requirement] = example.requirements;
   if (!requirement) throw new Error("the example has no requirement");

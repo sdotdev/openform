@@ -8,6 +8,9 @@ import { RunBar } from "./RunBar";
 import { Tasks } from "./Tasks";
 import { useRun } from "./useRun";
 
+/** How the ids of planning tasks begin that "Plan the work" made. */
+const PLANNING = "plan-";
+
 export function Team({ feed }: { feed: CrewFeed }) {
   const { session, opened } = useProject();
   const { crew, runs, tries } = useCrewFeed(feed);
@@ -18,20 +21,19 @@ export function Team({ feed }: { feed: CrewFeed }) {
   const toDo = tasks.filter((t) => !["accepted", "cancelled"].includes(t.state)).length;
   /** Nobody has said yet what the product must be. */
   const bare = !opened.project.brief.trim() && opened.project.requirements.length === 0;
+  /** One of this button's that was sent back, or whose run could not start, is taken up again. No other. */
+  const waiting = tasks.find((t) => t.id.startsWith(PLANNING) && t.state === "queued");
   /** Planning is a task of its own, with a run that does nothing else. */
   const planWork = async (run: NewRun, detail: string) => {
-    // One that was sent back, or whose run could not start, is taken up again.
-    const waiting = tasks.find((t) => t.discipline === "lead" && t.state === "queued");
     const task: Task = {
-      id: waiting?.id ?? crypto.randomUUID(),
+      id: waiting?.id ?? `${PLANNING}${crypto.randomUUID()}`,
       title: "Plan the work",
       state: "queued",
       waits_for: [],
       requirements: [],
       discipline: "lead",
       done_when: [],
-      ...waiting,
-      detail: detail || waiting?.detail || "",
+      detail,
     };
     const unsaved = await session.write([{ record: "task", value: task }]);
     if (unsaved) return unsaved;
@@ -53,6 +55,7 @@ export function Team({ feed }: { feed: CrewFeed }) {
           toDo={toDo}
           bare={bare}
           onPlan={planWork}
+          planned={waiting?.detail}
           writable={opened.access.mode === "read_write"}
         />
       )}

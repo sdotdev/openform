@@ -7,6 +7,7 @@ import { Button, Input, Label, Textarea } from "@openform/ui";
 import { useId } from "react";
 import { useKept } from "../kept";
 import { visible } from "../sessions/visible";
+import { commandText } from "./words";
 
 /** What the user changed in one of them. */
 export interface Change {
@@ -166,7 +167,7 @@ function One({
                       <span
                         className={`block font-mono text-xs break-all text-muted-foreground ${mine.includes(text) ? "line-through" : ""}`}
                       >
-                        {visible([checked_by.program, ...checked_by.arguments].join(" "))}
+                        {commandText(checked_by)}
                       </span>
                       <label className="flex items-start gap-2 text-muted-foreground">
                         <input

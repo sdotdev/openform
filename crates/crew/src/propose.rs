@@ -4,7 +4,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::fs;
 use std::io::Read as _;
 use std::path::Path;
 
@@ -12,6 +11,7 @@ use openform_contracts::id::{AttemptId, TaskId};
 use openform_contracts::kinds::{ChangedBy, Discipline, TaskState};
 use openform_contracts::project::{Checker, PassCondition, Project, Task};
 use openform_contracts::record::{Edit, ProjectRecord};
+use openform_contracts::run::AttemptState;
 use openform_core::ProjectStore;
 use serde::Deserialize;
 
@@ -59,11 +59,12 @@ struct Check {
 pub fn read(copy: &Path) -> Result<String, CrewError> {
     let missing = || CrewError::Proposal(format!("There is no file {FILE} in your folder."));
     let at = disk::locate(copy, FILE);
-    if !disk::no_link(copy, FILE)? || !at.is_file() {
+    if !disk::no_link(copy, FILE)? {
         return Err(missing());
     }
     let mut text = Vec::new();
-    fs::File::open(&at)
+    // The agent's program still runs, and can put something else there at any moment.
+    disk::open_no_link(&at)
         .and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut text))
         .map_err(|_| missing())?;
     if text.len() as u64 > MOST_BYTES {
@@ -121,6 +122,11 @@ pub fn tasks(text: &str, project: &Project) -> Result<Vec<Task>, CrewError> {
                     "comes after \u{201C}{name}\u{201D}, which is no task."
                 ));
             };
+            if known.is_some_and(|t| t.state == TaskState::Cancelled) {
+                return of(&format!(
+                    "comes after \u{201C}{name}\u{201D}, which was dropped, so it could never start."
+                ));
+            }
             waits_for.insert(id.clone());
         }
         let mut requirements = Vec::new();
@@ -143,6 +149,12 @@ pub fn tasks(text: &str, project: &Project) -> Result<Vec<Task>, CrewError> {
             let text = check.text.trim();
             let checked_by = match check.command.as_deref() {
                 None => Checker::User,
+                // The user says yes to a command that they can read in one line.
+                Some(words) if words.iter().any(|w| w.contains(char::is_control)) => {
+                    return of(
+                        "has a command with a line break or another control character in it. Let an earlier task put it into a file of the project, and name that.",
+                    );
+                }
                 Some([program, arguments @ ..]) if !program.trim().is_empty() => Checker::Command {
                     program: program.clone(),
                     arguments: arguments.to_vec(),
@@ -270,7 +282,11 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         let not = |why: &str| Err(CrewError::NotNow(why.into()));
-        self.still(project, attempt, seen, now)?;
+        let fits = self.still(project, attempt, seen, now)?;
+        // Said before anything is written: it is all of this or nothing.
+        if !fits.settled() {
+            return not("Something about this work is still open. Decide that first.");
+        }
         let mut row = self.attempt(attempt)?;
         if row.proposed.is_empty() {
             return not("No proposed tasks wait here.");
@@ -314,14 +330,23 @@ impl Crew {
             let done = project.change(&edits, &ChangedBy::User)?;
             self.note(done.notices);
         }
-        row.proposed.clear();
+        let proposed = std::mem::take(&mut row.proposed);
         self.book
             .change(|page| page.save_attempt(&self.project, &row))?;
-        match self.merge(project, attempt, now)? {
-            Outcome::Merged => Ok(()),
-            Outcome::NotYet(_) => {
-                not("Something about this work is still open. Decide that first.")
-            }
+        let merged = self.merge(project, attempt, now);
+        if matches!(merged, Ok(Outcome::Merged)) {
+            return Ok(());
         }
+        // The same yes again then ends it, and adds none of them twice.
+        let mut row = self.attempt(attempt)?;
+        if row.attempt.state == AttemptState::Submitted {
+            row.proposed = proposed;
+            self.book
+                .change(|page| page.save_attempt(&self.project, &row))?;
+        }
+        merged?;
+        not(
+            "The project changed just now. The tasks are in it, and the planning is not finished yet. Press once more.",
+        )
     }
 }

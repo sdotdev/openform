@@ -229,6 +229,114 @@ fn a_proposal_that_goes_back_is_the_start_of_the_next_one() {
     app.accepted("a");
 }
 
+/// The project can have a file of the same name, whatever it is for.
+#[test]
+fn a_file_of_that_name_in_the_project_stays_and_is_no_proposal() {
+    const MINE: &str = "[\"mine\"]";
+    for (acts, told) in [
+        (vec![Act::Proposes], "cannot be read"),
+        (vec![Act::Nothing], "was in the project before"),
+    ] {
+        let works = acts == [Act::Proposes];
+        let app = App::with(&[("a", &acts)], |bench| {
+            put(bench.root(), "proposed-tasks.json", MINE);
+            bench.set_task("a", |t| t.discipline = Some(Discipline::Lead));
+        });
+        app.start(NewRun {
+            only: vec![id("a")],
+            ..new(vec![plan()])
+        })
+        .unwrap();
+        if works {
+            let (attempt, open) = proposed(&app);
+            take(&app, &attempt, &open, open.proposed.clone()).unwrap();
+            app.accepted("a");
+        } else {
+            until("the second try", || app.asked() > 1);
+        }
+        let agents = app.world.agents.lock().unwrap();
+        let asked = agents[0].asked.lock().unwrap();
+        assert!(asked[1].contains(told), "{}", asked[1]);
+        drop(asked);
+        drop(agents);
+        assert_eq!(app.file("proposed-tasks.json").as_deref(), Some(MINE));
+    }
+}
+
+/// The user made the planning task by hand, and it has a condition of its own.
+#[test]
+fn tasks_are_added_only_when_that_ends_the_planning() {
+    let looks_right = PassCondition {
+        text: "It is a good plan".into(),
+        checked_by: Checker::User,
+    };
+    let app = App::with(&[("a", &[Act::Proposes])], |bench| {
+        bench.set_task("a", |t| {
+            t.discipline = Some(Discipline::Lead);
+            t.done_when = vec![looks_right.clone()];
+        });
+    });
+    app.start(NewRun {
+        only: vec![id("a")],
+        ..new(vec![plan()])
+    })
+    .unwrap();
+    let (attempt, open) = proposed(&app);
+    let count = tasks(&app).len();
+    let e = take(&app, &attempt, &open, open.proposed.clone()).unwrap_err();
+    assert!(e.message.contains("still open"), "{e:?}");
+    assert_eq!(tasks(&app).len(), count);
+    let confirm = WorkDecision::Confirm {
+        condition: looks_right,
+        seen: open.seen.unwrap(),
+        note: String::new(),
+    };
+    app.decide(&attempt, confirm).unwrap();
+    let (_, open) = proposed(&app);
+    assert_eq!(open.proposed.len(), 2);
+    take(&app, &attempt, &open, open.proposed.clone()).unwrap();
+    app.accepted("a");
+    assert_eq!(tasks(&app).len(), count + 2);
+}
+
+/// A run for planning looks at no other work, so what the user decides about that has
+/// to take effect without it.
+#[test]
+fn finished_work_is_decided_while_another_run_plans() {
+    let looks_right = PassCondition {
+        text: "It looks right".into(),
+        checked_by: Checker::User,
+    };
+    let app = App::with(&[("a", &[Act::Proposes])], |bench| {
+        bench.set_task("a", |t| t.discipline = Some(Discipline::Lead));
+        bench.set_task("b", |t| t.done_when = vec![looks_right.clone()]);
+    });
+    let begin = |task| {
+        let only = vec![id(task)];
+        let new = NewRun {
+            only,
+            ..new(vec![plan()])
+        };
+        app.start(new).unwrap().run_id
+    };
+    let first = begin("b");
+    let (work, _, open) = app.waits("b");
+    app.runs.stop(&app.id, &first).unwrap();
+    until("the end", || app.read().is_none());
+    begin("a");
+    let _planned = proposed(&app);
+    let e = app.decide(&work, WorkDecision::CheckAgain).unwrap_err();
+    assert!(e.message.contains("only for other tasks"), "{e:?}");
+    let confirm = WorkDecision::Confirm {
+        condition: looks_right,
+        seen: open.seen.unwrap(),
+        note: String::new(),
+    };
+    app.decide(&work, confirm).unwrap();
+    assert_eq!(app.state("b"), TaskState::Accepted);
+    assert_eq!(app.file("notes/b.txt").as_deref(), Some("done"));
+}
+
 #[test]
 fn a_run_for_a_task_that_is_not_there_does_not_begin() {
     let app = App::new(&[]);
