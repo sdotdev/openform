@@ -10,6 +10,7 @@ import { today } from "../cad/store";
 import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
+import type { picture } from "./picture";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
 import { run, type VersionOf } from "./run";
 
@@ -24,7 +25,11 @@ export interface Context {
 }
 
 /** Text from the project is in both as data. `not_checked` belongs to the answer, and is passed on with it. */
-export type Reply = ({ answer: object } | { problem: string }) & { not_checked: string[] };
+export type Reply = ({ answer: object } | { problem: string }) & {
+  not_checked: string[];
+  /** PNG files in base64, which the tool gives to the agent as pictures. */
+  pictures?: string[];
+};
 
 /** For all the code of one question, as for one change in the app. */
 const CODE_S = 180;
@@ -73,8 +78,11 @@ export class Checks {
 
   readonly #twin: () => WorkerLike;
 
+  readonly #draw?: typeof picture;
+
   /** They have workers of their own, so that a question never stands in the way of what the user does. */
-  constructor(worker: () => CadWorker, twin: () => WorkerLike, own: Scripts = scripts) {
+  constructor(worker: () => CadWorker, twin: () => WorkerLike, own: Scripts = scripts, draws?: typeof picture) {
+    this.#draw = draws;
     this.#twin = twin;
     this.#scripts = own;
     this.#client = new CadClient(worker, { idle_s: 20 });
@@ -125,6 +133,7 @@ export class Checks {
     const { volume, centre } = made.geometry;
     const contact = contactDoubt(made.contact);
     return {
+      ...(this.#draw && { pictures: [await this.#draw(made.view)] }),
       answer: {
         makes_a_shape: true,
         size_mm: min.map((from, i) => round((max[i] as number) - from)),

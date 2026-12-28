@@ -7,6 +7,7 @@ import { fromBase64 } from "../cad/files";
 import { versionOf } from "../results/versions";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
+import { picture } from "./picture";
 
 export interface Asked {
   id: string;
@@ -71,4 +72,6 @@ export const windowChecks = () =>
   new Checks(
     () => new Worker(new URL("@openform/cad/worker", import.meta.url), { type: "module" }) as unknown as CadWorker,
     () => new Worker(new URL("@openform/twin/worker", import.meta.url), { type: "module" }) as unknown as WorkerLike,
+    undefined,
+    picture,
   );

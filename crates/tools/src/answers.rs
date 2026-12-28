@@ -68,7 +68,7 @@ pub const TOOLS: [(&str, &str); 9] = [
     ),
     (
         "shape",
-        "Builds part code and says whether it makes a shape, how big it is and what is wrong with it. Try code with this before you save it. It saves nothing.",
+        "Builds part code and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides. Try code with this and look at the picture before you save it. It saves nothing.",
     ),
     (
         "run",
