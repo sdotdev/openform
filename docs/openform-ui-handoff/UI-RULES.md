@@ -46,6 +46,16 @@ The owner approved it on 28 December 2026. Every UI change follows [PIXEL-STYLE.
 - A simulation is always labelled as one. Never show a made-up measurement, price or check result.
 - Do not build a backend to make a screen look finished. If the data does not exist, show the empty state and list what is missing.
 
+## In use
+From the first real session (28 December 2026). Each was broken there.
+1. Every screen offers one next step, and never one already done.
+2. While the AI works, something visible changes every few seconds and names the thing.
+3. Nothing is called added or done until it can be seen.
+4. No file paths, commands or ids unless Details is opened.
+5. Nothing moves what is being read or is about to be clicked.
+
+Before each installer, do the run in [WALK.md](WALK.md).
+
 ## Reference folder
 `reference/` shows the intended look and flow. It is a mock: fake data, a stand-in 3D renderer and stand-in animation code.
 Copy layout, wording and spacing from it. Do not copy its code. Ignore the "Prototype tour" bar.
