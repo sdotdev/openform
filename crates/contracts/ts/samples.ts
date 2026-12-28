@@ -2111,101 +2111,52 @@ export const requests: Request[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             }
           }
         },
@@ -2471,7 +2422,7 @@ export const replies: Reply[] = [
       "answer": "about",
       "value": {
         "version": "0.1.0",
-        "project_schema": 2,
+        "project_schema": 3,
         "event_schema": 1
       }
     }
@@ -2484,7 +2435,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 2,
+            "schema_version": 3,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -3343,156 +3294,105 @@ export const replies: Reply[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             },
             {
               "id": "build",
               "name": "Arm firmware",
               "kind": "firmware",
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
+              "latest": {
+                "version": 1,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
+                },
+                "tool": {
+                  "name": "arduino-cli",
+                  "version": "1.5.1"
+                },
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
                       },
-                      "revision": "5f1c"
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.hex",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
-                }
-              ]
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
+                    },
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.hex",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ]
+              }
             }
           ]
         },
@@ -3576,7 +3476,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 2,
+            "schema_version": 3,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -4435,156 +4335,105 @@ export const replies: Reply[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             },
             {
               "id": "build",
               "name": "Arm firmware",
               "kind": "firmware",
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
+              "latest": {
+                "version": 1,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
+                },
+                "tool": {
+                  "name": "arduino-cli",
+                  "version": "1.5.1"
+                },
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
                       },
-                      "revision": "5f1c"
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.hex",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
-                }
-              ]
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
+                    },
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.hex",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ]
+              }
             }
           ]
         },
@@ -4627,7 +4476,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 2,
+            "schema_version": 3,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -5486,156 +5335,105 @@ export const replies: Reply[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             },
             {
               "id": "build",
               "name": "Arm firmware",
               "kind": "firmware",
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
+              "latest": {
+                "version": 1,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
+                },
+                "tool": {
+                  "name": "arduino-cli",
+                  "version": "1.5.1"
+                },
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
                       },
-                      "revision": "5f1c"
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.hex",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
-                }
-              ]
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
+                    },
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.hex",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ]
+              }
             }
           ]
         },
@@ -5659,7 +5457,7 @@ export const replies: Reply[] = [
           "why": {
             "reason": "newer_version",
             "found": 9,
-            "known": 2
+            "known": 3
           }
         },
         "notices": []
@@ -5674,7 +5472,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 2,
+            "schema_version": 3,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -6533,156 +6331,105 @@ export const replies: Reply[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             },
             {
               "id": "build",
               "name": "Arm firmware",
               "kind": "firmware",
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
+              "latest": {
+                "version": 1,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
+                },
+                "tool": {
+                  "name": "arduino-cli",
+                  "version": "1.5.1"
+                },
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
                       },
-                      "revision": "5f1c"
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.hex",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
-                }
-              ]
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
+                    },
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.hex",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ]
+              }
             }
           ]
         },
@@ -6719,7 +6466,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 2,
+            "schema_version": 3,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -7578,156 +7325,105 @@ export const replies: Reply[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             },
             {
               "id": "build",
               "name": "Arm firmware",
               "kind": "firmware",
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
+              "latest": {
+                "version": 1,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
+                },
+                "tool": {
+                  "name": "arduino-cli",
+                  "version": "1.5.1"
+                },
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
                       },
-                      "revision": "5f1c"
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.hex",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
-                }
-              ]
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
+                    },
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.hex",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ]
+              }
             }
           ]
         },
@@ -7766,7 +7462,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 2,
+            "schema_version": 3,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -8625,156 +8321,105 @@ export const replies: Reply[] = [
                 "record": "part",
                 "id": "servo"
               },
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
-                    },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
+              "latest": {
+                "version": 2,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
                 },
-                {
-                  "version": 2,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
+                      },
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "revision": "5f1c"
                   },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
-                      },
-                      "revision": "5f1c"
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.ino",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ],
-                  "restored_from": 1
-                }
-              ]
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.ino",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ],
+                "restored_from": 1,
+                "follows": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
             },
             {
               "id": "build",
               "name": "Arm firmware",
               "kind": "firmware",
-              "versions": [
-                {
-                  "version": 1,
-                  "made_at": "2026-12-27T04:00:00Z",
-                  "made_by": {
-                    "who": "user"
-                  },
-                  "tool": {
-                    "name": "arduino-cli",
-                    "version": "1.5.1"
-                  },
-                  "sources": [
-                    {
-                      "source": {
-                        "from": "record",
-                        "target": {
-                          "record": "wire",
-                          "id": "w1"
-                        },
-                        "fields": [
-                          "from",
-                          "to"
-                        ]
+              "latest": {
+                "version": 1,
+                "made_at": "2026-12-27T04:00:00Z",
+                "made_by": {
+                  "who": "user"
+                },
+                "tool": {
+                  "name": "arduino-cli",
+                  "version": "1.5.1"
+                },
+                "sources": [
+                  {
+                    "source": {
+                      "from": "record",
+                      "target": {
+                        "record": "wire",
+                        "id": "w1"
                       },
-                      "revision": "5f1c"
+                      "fields": [
+                        "from",
+                        "to"
+                      ]
                     },
-                    {
-                      "source": {
-                        "from": "artifact",
-                        "artifact_id": "shape"
-                      },
-                      "revision": "5f1c"
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "artifact",
+                      "artifact_id": "shape"
                     },
-                    {
-                      "source": {
-                        "from": "file",
-                        "path": "firmware/arm.ino"
-                      },
-                      "revision": "5f1c"
-                    }
-                  ],
-                  "files": [
-                    {
-                      "path": "firmware/arm.hex",
-                      "bytes": 12,
-                      "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
-                    }
-                  ]
-                }
-              ]
+                    "revision": "5f1c"
+                  },
+                  {
+                    "source": {
+                      "from": "file",
+                      "path": "firmware/arm.ino"
+                    },
+                    "revision": "5f1c"
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "firmware/arm.hex",
+                    "bytes": 12,
+                    "sha256": "5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c5f1c"
+                  }
+                ]
+              }
             }
           ]
         },

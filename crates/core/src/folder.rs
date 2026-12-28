@@ -230,7 +230,8 @@ fn holds(list: &str) -> &'static [&'static str] {
         "wires" => &["from", "to", "colour"],
         "friction" => &["materials", "at_rest", "sliding"],
         "simulations" => &["boards", "start", "contact", "inputs", "seconds"],
-        "artifacts" => &["kind", "versions"],
+        // The last one until format 2.
+        "artifacts" => &["kind", "latest", "versions"],
         _ => &[],
     }
 }
@@ -313,13 +314,17 @@ pub fn fits(project: &Project) -> Result<(), ProjectError> {
 /// Reads a project in the current format. Anything unexpected is an error, because the
 /// next save would lose it. Does not ask whether the records fit together.
 pub fn decode_each(files: &Files) -> Result<Project, ProjectError> {
-    decode_with(files, &mut |path, why| match why.strip_prefix(EXTRA) {
+    decode_with(files, &mut strictly)
+}
+
+fn strictly(path: &str, why: String) -> Result<(), ProjectError> {
+    match why.strip_prefix(EXTRA) {
         Some(field) => Err(ProjectError::UnknownField {
             file: path.into(),
             field: field.into(),
         }),
         None => Err(ProjectError::damaged(path, why)),
-    })
+    }
 }
 
 /// Reads what it can of a project that holds something unknown, to look at only.
@@ -399,7 +404,12 @@ fn read_list<T: DeserializeOwned + Serialize>(
     complain: Complain,
 ) -> Result<Vec<T>, ProjectError> {
     let mut all = Vec::new();
-    for path in files.keys().filter(|p| p.starts_with(list)) {
+    // An upgrade puts the older versions of results among them, in a folder of their own.
+    let is_in = |path: &&String| {
+        path.strip_prefix(list)
+            .is_some_and(|name| !name.contains('/'))
+    };
+    for path in files.keys().filter(is_in) {
         let Some(item) = read::<T>(files, path, complain)? else {
             continue;
         };
@@ -419,6 +429,16 @@ fn read_list<T: DeserializeOwned + Serialize>(
     Ok(all)
 }
 
+/// Reads one file in the current format, as strictly as [`decode_each`].
+pub fn decode_one<T: DeserializeOwned + Serialize>(
+    path: &str,
+    bytes: &[u8],
+) -> Result<T, ProjectError> {
+    let files = Files::from([(path.to_owned(), bytes.to_owned())]);
+    let read = read(&files, path, &mut strictly)?;
+    read.ok_or_else(|| ProjectError::damaged(path, "it is empty"))
+}
+
 fn read<T: DeserializeOwned + Serialize>(
     files: &Files,
     path: &str,
@@ -435,7 +455,7 @@ fn read<T: DeserializeOwned + Serialize>(
         }
     };
     // `serde_json` keeps the last of two values with one name, and drops the first.
-    if let Err(e) = parse::<NoRepeats>(bytes) {
+    if let Err(e) = no_repeats(bytes) {
         complain(path, e.to_string())?;
         return Ok(None);
     }
@@ -445,6 +465,11 @@ fn read<T: DeserializeOwned + Serialize>(
         complain(path, format!("{EXTRA}{name}"))?;
     }
     Ok(Some(item))
+}
+
+/// Fails when a file gives two values one name.
+pub fn no_repeats(bytes: &[u8]) -> serde_json::Result<()> {
+    parse::<NoRepeats>(bytes).map(drop)
 }
 
 /// Reads any JSON, and refuses two values with one name.
@@ -545,7 +570,7 @@ pub mod tests {
 
     /// The example project that every package tests against.
     pub fn sample() -> Project {
-        decode_each(&read_all(&fixture("v2")).unwrap().0).unwrap()
+        decode_each(&read_all(&fixture("v3")).unwrap().0).unwrap()
     }
 
     /// The frozen project from before version 2, brought up to date.
@@ -580,7 +605,7 @@ pub mod tests {
     fn a_record_is_known_by_more_than_one_field() {
         for list in RECORD_FOLDERS {
             let mut count = 0;
-            for entry in fs::read_dir(fixture("v2").join(list)).unwrap() {
+            for entry in fs::read_dir(fixture("v3").join(list)).unwrap() {
                 let path = entry.unwrap().path();
                 if path.extension().is_none_or(|e| e != "json") {
                     continue;

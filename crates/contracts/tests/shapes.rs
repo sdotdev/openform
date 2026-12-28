@@ -101,9 +101,9 @@ fn typescript_samples_match_what_rust_writes() {
     same_as_file("samples.ts", &text);
 }
 
-/// The project in `tests/fixtures/projects/v2`, which every package tests against.
+/// The project in `tests/fixtures/projects/v3`, which every package tests against.
 fn example() -> Project {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v2");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v3");
     fn read<T: DeserializeOwned>(path: PathBuf) -> T {
         serde_json::from_slice(&std::fs::read(&path).unwrap())
             .unwrap_or_else(|e| panic!("{path:?}: {e}"))
@@ -137,7 +137,7 @@ fn the_example_project_is_the_same_in_typescript() {
     example.check().unwrap();
     round_trip(&example);
     let text = format!(
-        "// Written from tests/fixtures/projects/v2 by `pnpm contracts`. Do not edit by hand.\n\
+        "// Written from tests/fixtures/projects/v3 by `pnpm contracts`. Do not edit by hand.\n\
          import type {{ Project }} from \"./generated\";\n\n\
          /** The project that every package tests against. Not a real product. */\n\
          export const example: Project = {};\n",
@@ -1009,7 +1009,7 @@ fn a_product_that_cannot_be_put_together_is_refused() {
         (
             "a build of two files",
             |p| {
-                let files = &mut p.artifacts[1].versions[0].files;
+                let files = &mut p.artifacts[1].latest.files;
                 files.push(files[0].clone());
                 files[1].path = "firmware/other.hex".parse().unwrap();
             },
@@ -1019,7 +1019,7 @@ fn a_product_that_cannot_be_put_together_is_refused() {
             "two results at one place",
             |p| {
                 let path = "Firmware/ARM.ino".parse().unwrap();
-                p.artifacts[1].versions[0].files[0].path = path;
+                p.artifacts[1].latest.files[0].path = path;
             },
             |b| matches!(b, BadProject::SamePath { .. }),
         ),
@@ -1027,7 +1027,7 @@ fn a_product_that_cannot_be_put_together_is_refused() {
             "a file inside the file of another result",
             |p| {
                 let path = "Firmware/ARM.ino/deep/arm.hex".parse().unwrap();
-                p.artifacts[1].versions[0].files[0].path = path;
+                p.artifacts[1].latest.files[0].path = path;
             },
             |b| matches!(b, BadProject::PathInPath { above, .. } if above == "firmware/arm.ino"),
         ),
@@ -1093,7 +1093,7 @@ fn rings_are_refused_and_named() {
     let ring = p.check().unwrap_err().to_string();
     assert!(ring.ends_with("ring: B → C → B"), "{ring}");
 
-    // Results: only what the newest version was made from counts.
+    // Results.
     let mut p = project();
     let from = |name: &str| SourceAt {
         source: SourceRef::Artifact {
@@ -1103,13 +1103,12 @@ fn rings_are_refused_and_named() {
     };
     let mut other = p.artifacts[0].clone();
     other.id = id("other");
-    other.versions[1].files.clear();
-    other.versions[0].sources = vec![from("sketch")];
-    other.versions[1].sources = vec![];
-    p.artifacts[0].versions[1].sources = vec![from("other")];
+    other.latest.files.clear();
+    other.latest.sources = vec![];
+    p.artifacts[0].latest.sources = vec![from("other")];
     p.artifacts.insert(1, other);
     p.check().unwrap();
-    p.artifacts[1].versions[1].sources = vec![from("sketch")];
+    p.artifacts[1].latest.sources = vec![from("sketch")];
     assert!(matches!(p.check(), Err(BadProject::Ring(_))));
 
     // Materials. One that is based on something from the library is fine.
@@ -1130,8 +1129,8 @@ fn a_long_chain_of_results_is_not_slow() {
         .map(|n| {
             let mut a = one.clone();
             a.id = id(&format!("a{n}"));
-            a.versions[1].files[0].path = format!("firmware/{n}.ino").parse().unwrap();
-            a.versions[1].sources = vec![SourceAt {
+            a.latest.files[0].path = format!("firmware/{n}.ino").parse().unwrap();
+            a.latest.sources = vec![SourceAt {
                 source: SourceRef::Artifact {
                     artifact_id: id(&format!("a{}", n + 1)),
                 },
@@ -1150,71 +1149,69 @@ fn a_long_chain_of_results_is_not_slow() {
 fn a_result_with_a_false_history_is_refused() {
     type Case = (fn(&mut Artifact), fn(&BadArtifact) -> bool);
     let cases: &[Case] = &[
-        (|a| a.versions.clear(), |b| *b == BadArtifact::Versions),
+        (|a| a.latest.version = 0, |b| *b == BadArtifact::Versions),
+        (|a| a.latest.follows = None, |b| *b == BadArtifact::Versions),
+        (|a| a.latest.version = 1, |b| *b == BadArtifact::Versions),
         (
-            |a| a.versions[1].version = 3,
-            |b| *b == BadArtifact::Versions,
-        ),
-        (
-            |a| a.versions[1].restored_from = Some(2),
+            |a| a.latest.restored_from = Some(2),
             |b| *b == BadArtifact::Restored(2),
         ),
         (
             |a| {
-                let again = a.versions[0].sources[0].clone();
-                a.versions[0].sources.push(again);
+                let again = a.latest.sources[0].clone();
+                a.latest.sources.push(again);
             },
-            |b| *b == BadArtifact::SameSource(1),
+            |b| *b == BadArtifact::SameSource(2),
         ),
         (
             |a| {
-                if let SourceRef::Record { fields, .. } = &mut a.versions[0].sources[0].source {
+                if let SourceRef::Record { fields, .. } = &mut a.latest.sources[0].source {
                     fields.push(RecordField::Mass);
                 }
             },
-            |b| matches!(b, BadArtifact::Field { version: 1, field } if field == "mass"),
+            |b| matches!(b, BadArtifact::Field { version: 2, field } if field == "mass"),
         ),
         (
             |a| {
-                a.versions[0].sources[0].source = SourceRef::Record {
+                a.latest.sources[0].source = SourceRef::Record {
                     target: RecordRef::Artifact(id("other")),
                     fields: vec![],
                 }
             },
-            |b| *b == BadArtifact::ArtifactAsRecord(1),
+            |b| *b == BadArtifact::ArtifactAsRecord(2),
         ),
         (
-            |a| a.versions[0].files[0].sha256 = "5f1c".into(),
+            |a| a.latest.files[0].sha256 = "5f1c".into(),
             |b| matches!(b, BadArtifact::Fingerprint(_)),
         ),
         (
             |a| {
-                let mut again = a.versions[0].files[0].clone();
+                let mut again = a.latest.files[0].clone();
                 again.path = "firmware/ARM.INO".parse().unwrap();
-                a.versions[0].files.push(again);
+                a.latest.files.push(again);
             },
-            |b| matches!(b, BadArtifact::SamePath { version: 1, .. }),
+            |b| matches!(b, BadArtifact::SamePath { version: 2, .. }),
         ),
         // One letter, and a letter with an accent after it. macOS sees one file.
         (
             |a| {
-                let mut again = a.versions[0].files[0].clone();
-                a.versions[0].files[0].path = "h\u{F6}he.txt".parse().unwrap();
+                let mut again = a.latest.files[0].clone();
+                a.latest.files[0].path = "h\u{F6}he.txt".parse().unwrap();
                 again.path = "HO\u{308}HE.txt".parse().unwrap();
-                a.versions[0].files.push(again);
+                a.latest.files.push(again);
             },
-            |b| matches!(b, BadArtifact::SamePath { version: 1, .. }),
+            |b| matches!(b, BadArtifact::SamePath { version: 2, .. }),
         ),
         (
-            |a| a.versions[0].files[0].path = "Tasks/T1.JSON".parse().unwrap(),
+            |a| a.latest.files[0].path = "Tasks/T1.JSON".parse().unwrap(),
             |b| matches!(b, BadArtifact::RecordPath(_)),
         ),
         (
-            |a| a.versions[0].files[0].path = ".github/Workflows/ci.yml".parse().unwrap(),
+            |a| a.latest.files[0].path = ".github/Workflows/ci.yml".parse().unwrap(),
             |b| matches!(b, BadArtifact::Obeyed { why, .. } if why.contains("GitHub")),
         ),
         (
-            |a| a.versions[0].files[0].sha256 = "../../x".into(),
+            |a| a.latest.files[0].sha256 = "../../x".into(),
             |b| matches!(b, BadArtifact::Fingerprint(_)),
         ),
     ];

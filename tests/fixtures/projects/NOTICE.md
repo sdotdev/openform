@@ -1,6 +1,6 @@
 # Code from others in these projects
 
-`v2/firmware/arm.hex`, and the same file under `v2/artifacts/files`, is `arm.ino` built for an Arduino Uno. The build holds code from:
+`v3/firmware/arm.hex`, and the same file under `v3/artifacts/files` and in `v2`, is `arm.ino` built for an Arduino Uno. The build holds code from:
 
 | Library | Version | Licence | Source |
 | --- | --- | --- | --- |
@@ -12,4 +12,4 @@ To build it again, also with a changed library, compile `arm.ino` for `arduino:a
 
 # Shapes for the desk arm
 
-`v2-shapes` holds only what is added to `v2`: copy it on top of a copy of `v2`. The base, the arm and the lid are then parts made by code, with the files as the core and the CAD engine wrote them, and the lid has the weight figures of its shape. `v2` itself has none, because other tests count on that. `packages/cad/tests/example.test.ts` checks that the code still gives these shapes.
+`v3-shapes` holds only what is added to `v3`: copy it on top of a copy of `v3`. The base, the arm and the lid are then parts made by code, with the files as the core and the CAD engine wrote them, and the lid has the weight figures of its shape. `v3` itself has none, because other tests count on that. `packages/cad/tests/example.test.ts` checks that the code still gives these shapes.

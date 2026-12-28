@@ -96,6 +96,11 @@ fn current(store: &ProjectStore, name: &str) -> Artifact {
     all.iter().find(|a| a.id.as_str() == name).unwrap().clone()
 }
 
+/// From old to new.
+fn versions(store: &ProjectStore, name: &str) -> Vec<ArtifactVersion> {
+    store.readable_versions(&current(store, name))
+}
+
 fn old(store: &mut ProjectStore) -> Vec<String> {
     let all = store.out_of_date().unwrap();
     all.iter().map(|o| o.artifact_id.to_string()).collect()
@@ -473,7 +478,7 @@ fn a_ring_is_refused_and_named() {
             error.contains("one → two") || error.contains("two → one"),
             "{error}"
         );
-        assert_eq!(current(&store, "one").versions.len(), 1);
+        assert_eq!(versions(&store, "one").len(), 1);
         assert_eq!(text(dir.path(), "out/1"), "1");
         assert!(kept(dir.path()) <= kept_before + 1);
     }
@@ -496,7 +501,7 @@ fn five_thousand_results_update_in_under_a_second() {
     let from_r = |n: usize| SourceAt {
         source: from(&format!("r{n}")),
         revision: Revision(results::sha256(
-            format!("{} out/r{n}\n", base.versions[0].files[0].sha256).as_bytes(),
+            format!("{} out/r{n}\n", base.latest.files[0].sha256).as_bytes(),
         )),
     };
     drop(store);
@@ -504,9 +509,9 @@ fn five_thousand_results_update_in_under_a_second() {
     for n in 1..5000 {
         let mut new = base.clone();
         new.id = id(&format!("r{n}"));
-        new.versions[0].files[0].path = path(&format!("out/r{n}"));
+        new.latest.files[0].path = path(&format!("out/r{n}"));
         // A long line, and many that lean on one.
-        new.versions[0].sources = vec![from_r(if n % 2 == 0 { n - 2 } else { 0 })];
+        new.latest.sources = vec![from_r(if n % 2 == 0 { n - 2 } else { 0 })];
         let to = dir.path().join(format!("artifacts/r{n}.json"));
         fs::write(to, folder::json(&new).unwrap()).unwrap();
         // Or opening the project would make each copy, and wait for the disk.
@@ -542,7 +547,7 @@ fn every_version_is_kept_and_the_current_one_is_readable() {
     fs::remove_file(dir.path().join("artifacts/files/.gitattributes")).unwrap();
     let saved = make(&mut store, &[("out/a.txt", "one"), ("out/b.txt", "same")]);
     assert_eq!(saved.result, at("report", 1));
-    assert_eq!(current(&store, "report").versions[0].made_by, USER);
+    assert_eq!(versions(&store, "report")[0].made_by, USER);
     let contents = kept(dir.path());
     let saved = make(&mut store, &[("out/a.txt", "two"), ("out/b.txt", "same")]);
     assert_eq!(saved.result, at("report", 2));
@@ -668,7 +673,7 @@ fn damaged_contents_are_never_given_out() {
     let mut store = open(dir.path());
     let kind = ArtifactKind::Document;
     make(&mut store, "doc", kind, &[], &[("out/x.txt", "good")]).unwrap();
-    let sha256 = current(&store, "doc").versions[0].files[0].sha256.clone();
+    let sha256 = versions(&store, "doc")[0].files[0].sha256.clone();
     let contents = locate(dir.path(), &format!("artifacts/files/{sha256}"));
     for bad in [Some("evil"), Some("longer than it was"), None] {
         match bad {
@@ -692,10 +697,8 @@ fn a_version_without_its_contents_is_refused() {
     let dir = fixture();
     let mut store = open(dir.path());
     let mut sketch = current(&store, "sketch");
-    let mut next = sketch.versions[1].clone();
-    next.version = 3;
-    next.files[0].sha256 = "0".repeat(64);
-    sketch.versions.push(next);
+    sketch.latest.version = 3;
+    sketch.latest.files[0].sha256 = "0".repeat(64);
     let edit = write(&store, ProjectRecord::Artifact(sketch));
     let error = store.change(&[edit], &USER).unwrap_err();
     assert!(error.to_string().contains("with its files"), "{error}");
@@ -809,7 +812,7 @@ fn an_agent_signs_its_own_versions() {
     store
         .save_result(new, &mara, jiff::Timestamp::now())
         .unwrap();
-    assert_eq!(current(&store, "x").versions[0].made_by, mara);
+    assert_eq!(versions(&store, "x")[0].made_by, mara);
 }
 
 /// Another program may hold a readable copy for a while.
@@ -830,7 +833,7 @@ fn a_copy_that_cannot_be_made_yet_holds_up_nothing_else() {
     assert_eq!(text(dir.path(), "out/y.txt"), "mine");
     // It is known before a save that this can never work.
     make(&mut store, "doc", kind, &[], &[("out/x.txt", "two")]).unwrap_err();
-    assert_eq!(current(&store, "doc").versions.len(), 1);
+    assert_eq!(versions(&store, "doc").len(), 1);
     drop(store);
     let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
     assert!(
@@ -925,7 +928,7 @@ fn the_last_copy_of_a_version_is_put_back() {
         let mut store = open(dir.path());
         let kind = ArtifactKind::Document;
         make(&mut store, "doc", kind, &[], &[("out/x.txt", "only")]).unwrap();
-        let sha256 = &current(&store, "doc").versions[0].files[0].sha256;
+        let sha256 = &versions(&store, "doc")[0].files[0].sha256;
         let contents = locate(dir.path(), &format!("artifacts/files/{sha256}"));
         match damage {
             Some(bad) => fs::write(&contents, bad).unwrap(),
@@ -959,7 +962,7 @@ fn a_file_that_was_moved_is_told_also_after_a_crash() {
         drop(store);
         let (store, notices) = ProjectStore::open(dir.path()).unwrap();
         assert_eq!(copies_of(dir.path(), "my own"), 1, "step {n}");
-        let versions = current(&store, "doc").versions.len();
+        let versions = versions(&store, "doc").len();
         let at_kept = kept_aside(&notices);
         assert_eq!(at_kept.len(), versions - 1, "step {n}: {notices:?}");
         assert!(!aside || versions == 2, "step {n}");
@@ -1162,11 +1165,12 @@ fn a_version_from_outside_is_told_over_an_edit() {
         make(&mut store, "parts", K::Document, &[], &[(table, "two")]).unwrap();
         let mut two: Artifact = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
         make(&mut store, "parts", K::Document, &[], &[(table, "one")]).unwrap();
-        let one = current(&store, "parts").versions;
+        let last = versions(&store, "parts").pop().unwrap();
         // Version 3 has the contents of the first.
-        let mut third = two.versions[0].clone();
-        third.version = 3;
-        two.versions = [one, vec![third]].concat();
+        two.latest.version = 3;
+        two.latest.follows = Some(rules::revision_of_version(&last).unwrap());
+        let older = folder::json(&last).unwrap();
+        fs::write(dir.path().join("artifacts/older/parts/2.json"), older).unwrap();
 
         fs::write(dir.path().join(table), "by hand").unwrap();
         make(
@@ -1444,10 +1448,8 @@ fn two_results_that_change_places_set_nothing_aside() {
         }
         let edits = [("a", "out/y"), ("b", "out/x")].map(|(name, to)| {
             let mut new = current(&store, name);
-            let mut version = new.versions[0].clone();
-            version.version = 2;
-            version.files[0].path = path(to);
-            new.versions.push(version);
+            new.latest.version = 2;
+            new.latest.files[0].path = path(to);
             write(&store, ProjectRecord::Artifact(new))
         });
         let changed = store.change(&edits, &USER).unwrap();
@@ -1497,7 +1499,7 @@ fn a_copy_that_waits_outlives_a_save_that_does_not_count() {
             false => store,
         };
         change_part(&mut store, "servo", |p| p.count += 1);
-        let versions = current(&store, "parts").versions.len();
+        let versions = versions(&store, "parts").len();
         assert_eq!(
             text(dir.path(), table),
             ["two", "three"][versions - 2],
@@ -1603,10 +1605,8 @@ fn an_agent_cannot_pass_a_result_off_as_something_else() {
     let test = current(&store, "test");
     let next = |change: &dyn Fn(&mut ArtifactVersion)| {
         let mut new = test.clone();
-        let mut version = test.versions[0].clone();
-        version.version = 2;
-        change(&mut version);
-        new.versions.push(version);
+        new.latest.version = 2;
+        change(&mut new.latest);
         new
     };
     let with = |change: &dyn Fn(&mut Artifact)| {
@@ -1614,7 +1614,7 @@ fn an_agent_cannot_pass_a_result_off_as_something_else() {
         change(&mut new);
         new
     };
-    let good = current(&store, "good").versions[0].files.clone();
+    let good = versions(&store, "good")[0].files.clone();
     let ours = |name: &str| {
         Some(Tool {
             name: name.into(),
@@ -1656,17 +1656,16 @@ fn an_agent_cannot_pass_a_result_off_as_something_else() {
         ),
     ];
     for (n, (new, user_may)) in tries.into_iter().enumerate() {
-        let restores =
-            new.versions.len() == 2 && user_may && new.versions[1].tool == test.versions[0].tool;
+        let restores = new.latest.version == 2 && user_may && new.latest.tool == test.latest.tool;
         let edit = write(&store, ProjectRecord::Artifact(new));
         let done = store.change(std::slice::from_ref(&edit), &mara);
         assert_eq!(done.is_ok(), restores, "{n}: {done:?}");
         if restores {
-            let made = &current(&store, "test").versions[1];
+            let made = &versions(&store, "test")[1];
             assert_eq!(made.made_by, mara);
             continue;
         }
-        assert_eq!(current(&store, "test").versions.len() == 1, n < 5, "{n}");
+        assert_eq!(versions(&store, "test").len() == 1, n < 5, "{n}");
         // On a copy, so that each begins with the same.
         let dir = fixture();
         let mut store = open(dir.path());
@@ -1678,7 +1677,9 @@ fn an_agent_cannot_pass_a_result_off_as_something_else() {
         let ProjectRecord::Artifact(mut new) = *record else {
             panic!("{record:?}");
         };
-        new.versions[0] = current(&store, "test").versions[0].clone();
+        if new.latest.version == 1 {
+            new.latest = current(&store, "test").latest;
+        }
         let edit = write(&store, ProjectRecord::Artifact(new));
         let done = store.change(&[edit], &USER);
         assert_eq!(done.is_ok(), user_may, "{n}, the user: {done:?}");
@@ -1728,7 +1729,7 @@ fn an_agent_may_rename_its_own_result_and_restore_any() {
         .save_result(new("y", "cc", "4"), &mara, now())
         .unwrap();
     store.restore_result(&at("x", 3), &mara, now()).unwrap();
-    assert_eq!(current(&store, "x").versions[4].made_by, mara);
+    assert_eq!(versions(&store, "x")[4].made_by, mara);
     // It is not its own alone any more, since the user added a version.
     let renamed = store.save_result(new("passed", "cc", "5"), &mara, now());
     assert!(matches!(renamed, Err(ProjectError::NotForAgents(_))));
@@ -1748,13 +1749,11 @@ fn the_core_dates_each_version() {
     let mut store = open(dir.path());
     make(&mut store, "x", ArtifactKind::Other, &[], &[("out/x", "1")]).unwrap();
     let mut new = current(&store, "x");
-    let mut next = new.versions[0].clone();
-    next.version = 2;
-    next.made_at = "2001-01-01T00:00:00Z".parse().unwrap();
-    new.versions.push(next);
+    new.latest.version = 2;
+    new.latest.made_at = "2001-01-01T00:00:00Z".parse().unwrap();
     let edit = write(&store, ProjectRecord::Artifact(new));
     store.change(&[edit], &USER).unwrap();
-    let all = current(&store, "x").versions;
+    let all = versions(&store, "x");
     assert!(all[1].made_at >= all[0].made_at, "{:?}", all[1]);
 }
 
@@ -1771,12 +1770,12 @@ fn an_old_version_comes_back_as_a_new_one() {
     make(&mut store, "doc", kind, sources, &[("out/x.txt", "one")]).unwrap();
     change_part(&mut store, "servo", |p| p.count += 1);
     make(&mut store, "doc", kind, sources, &[("out/x.txt", "two")]).unwrap();
-    let before = current(&store, "doc").versions;
+    let before = versions(&store, "doc");
     assert_eq!(why(&mut store, "doc"), []);
 
     let saved = store.restore_result(&at("doc", 1), &USER, now()).unwrap();
     assert_eq!(saved.result, at("doc", 3));
-    let after = current(&store, "doc").versions;
+    let after = versions(&store, "doc");
     assert_eq!(after[..2], before);
     assert_eq!(after[2].restored_from, Some(1));
     assert_eq!(after[2].files, after[0].files);
@@ -1988,10 +1987,12 @@ fn ten_thousand_versions_do_not_slow_a_save() {
     make(&mut store, "doc", kind, &[], &[("out/a", "0")]).unwrap();
     let mut doc = current(&store, "doc");
     drop(store);
-    for n in 2..=10_000 {
-        let mut next = doc.versions[0].clone();
-        next.version = n;
-        doc.versions.push(next);
+    fs::create_dir_all(dir.path().join("artifacts/older/doc")).unwrap();
+    for n in 1..10_000 {
+        let older = folder::json(&doc.latest).unwrap();
+        fs::write(dir.path().join(older::path(&doc.id, n)), older).unwrap();
+        doc.latest.follows = Some(rules::revision_of_version(&doc.latest).unwrap());
+        doc.latest.version = n + 1;
     }
     let record = dir.path().join("artifacts/doc.json");
     fs::write(record, folder::json(&doc).unwrap()).unwrap();
@@ -2032,7 +2033,7 @@ fn a_save_that_is_cut_short_leaves_the_old_version_or_the_new_one() {
             "step {n}"
         );
         let (mut store, _) = ProjectStore::open(dir.path()).unwrap();
-        let versions = current(&store, "doc").versions.len();
+        let versions = versions(&store, "doc").len();
         seen[versions - 1] += 1;
         for version in 1..=versions as u32 {
             store
@@ -2366,7 +2367,7 @@ fn a_shape_with_too_many_solids() {
     // Someone else may have written it.
     shape(&mut store, "made", &[], "1");
     let record = dir.path().join("artifacts/made.json");
-    let size = current(&store, "made").versions[0].files[0].bytes;
+    let size = versions(&store, "made")[0].files[0].bytes;
     let text = fs::read_to_string(&record).unwrap();
     let edited = text.replace(&format!("\"bytes\": {size}"), "\"bytes\": 600000");
     assert_ne!(edited, text);

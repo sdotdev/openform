@@ -26,7 +26,7 @@ use crate::mass;
 
 /// A copy of the example project, beside a file of the user's own.
 pub fn fixture() -> TempDir {
-    copy_of("v2")
+    copy_of("v3")
 }
 
 /// A project as an openform from before wires and joints saved it.
@@ -908,12 +908,11 @@ fn versions_of_a_result_are_added_and_never_changed() {
     let dir = fixture();
     let mut store = open(dir.path());
     let old = result(&store, "sketch");
-    let spoil: [fn(&mut Artifact); 3] = [
-        |a| a.versions[0].files.clear(),
-        |a| {
-            a.versions.pop();
-        },
-        |a| a.versions[1].made_by = ChangedBy::Openform,
+    let first = store.readable_versions(&old)[0].clone();
+    let spoil: [&dyn Fn(&mut Artifact); 3] = [
+        &|a| a.latest.files.clear(),
+        &|a| a.latest = first.clone(),
+        &|a| a.latest.made_by = ChangedBy::Openform,
     ];
     for by in [ChangedBy::User, mara()] {
         for spoil in spoil {
@@ -932,33 +931,32 @@ fn versions_of_a_result_are_added_and_never_changed() {
 
     // Restoring the first adds a third. It says who really did it.
     let mut new = old.clone();
-    let mut third = old.versions[0].clone();
+    let mut third = first.clone();
     third.version = 3;
     third.restored_from = Some(1);
     third.made_by = ChangedBy::User;
-    new.versions.push(third);
+    new.latest = third;
     let edit = write(&store, ProjectRecord::Artifact(new));
     store.change(&[edit], &mara()).unwrap();
     let now = result(&store, "sketch");
-    assert_eq!(now.versions[..2], old.versions);
-    assert_eq!(now.versions[2].made_by, mara());
+    assert_eq!(
+        store.readable_versions(&now)[..2],
+        [first, old.latest.clone()]
+    );
+    assert_eq!(now.latest.made_by, mara());
     store.change(&[gone], &ChangedBy::User).unwrap();
 }
 
 /// The results whose sources are not what they were.
 fn out_of_date(store: &ProjectStore) -> Vec<String> {
     let changed = |a: &Artifact| {
-        let sources = &a.current().unwrap().sources;
+        let sources = &a.latest.sources;
         sources.iter().any(|s| match &s.source {
             SourceRef::Record { target, fields } => {
                 store.revision_of(target, fields).unwrap().as_ref() != Some(&s.revision)
             }
             SourceRef::Artifact { artifact_id } => {
-                let files = &result(store, artifact_id.as_str())
-                    .current()
-                    .unwrap()
-                    .files
-                    .clone();
+                let files = &result(store, artifact_id.as_str()).latest.files.clone();
                 let line = |f: &StoredFile| format!("{} {}\n", f.sha256, f.path);
                 let all: String = files.iter().map(line).collect();
                 sha256(all.as_bytes()) != s.revision.0
@@ -1020,7 +1018,7 @@ fn the_examples_results_are_real() {
     let dir = fixture();
     let store = open(dir.path());
     for artifact in &store.project().artifacts {
-        for version in &artifact.versions {
+        for version in store.readable_versions(artifact) {
             for file in &version.files {
                 let kept = locate(dir.path(), &format!("artifacts/files/{}", file.sha256));
                 let bytes = fs::read(kept).unwrap();
@@ -1028,11 +1026,11 @@ fn the_examples_results_are_real() {
                 assert_eq!(bytes.len() as u64, file.bytes);
             }
         }
-        for file in &artifact.current().unwrap().files {
+        for file in &artifact.latest.files {
             let bytes = fs::read(locate(dir.path(), file.path.as_str())).unwrap();
             assert_eq!(sha256(&bytes), file.sha256, "{}", file.path);
         }
-        for source in &artifact.current().unwrap().sources {
+        for source in &artifact.latest.sources {
             if let SourceRef::Record { target, fields } = &source.source {
                 let now = store.revision_of(target, fields).unwrap().unwrap();
                 assert_eq!(source.revision, now, "{target:?}");
@@ -2236,10 +2234,10 @@ fn put_result(root: &Path, name: &str, kind: &str, about: Option<&str>, files: &
         .collect();
     let mut artifact = serde_json::json!({
         "id": name, "name": name, "kind": kind,
-        "versions": [{
+        "latest": {
             "version": 1, "made_at": "2026-12-27T00:00:00Z", "made_by": { "who": "user" },
             "sources": [], "files": files,
-        }],
+        },
     });
     if let Some(part) = about {
         artifact["about"] = serde_json::to_value(RecordRef::Part(id(part))).unwrap();
@@ -2265,7 +2263,7 @@ fn a_firmware_is_read_as_it_was_built() {
     let hex = fs::read(dir.path().join("firmware/arm.hex")).unwrap();
     let path = id("firmware/arm.hex");
     let newest = result(&store, "firmware");
-    let at = version_of("firmware", newest.versions.last().unwrap().version);
+    let at = version_of("firmware", newest.latest.version);
     // What is in the readable place does not matter: this version is asked for.
     fs::write(dir.path().join("firmware/arm.hex"), "by hand").unwrap();
     assert_eq!(store.read_result(&at, &path).unwrap(), hex);
@@ -2296,7 +2294,7 @@ fn a_kept_file_that_was_changed_is_never_handed_out() {
         &[("out/x.txt", b"one")],
     );
     let mut store = open(dir.path());
-    let sha256 = result(&store, "doc").versions[0].files[0].sha256.clone();
+    let sha256 = result(&store, "doc").latest.files[0].sha256.clone();
     let kept = dir.path().join("artifacts/files").join(sha256);
     let mut read = || store.read_result(&version_of("doc", 1), &id("out/x.txt"));
     assert_eq!(read().unwrap(), b"one");
@@ -2413,11 +2411,13 @@ fn a_shape_is_read_as_the_folder_is_now() {
     let first = fs::read(&record).unwrap();
     let files: [(&str, &[u8]); 2] = [("s/arm.solids.json", long.as_bytes()), files[1]];
     put_result(root, "arm-s", "shape", Some("arm"), &files);
-    let [mut both, second] =
-        [first, fs::read(&record).unwrap()].map(|b| folder::parse::<Json>(&b).unwrap());
-    let mut second = second["versions"][0].clone();
-    second["version"] = 2.into();
-    both["versions"].as_array_mut().unwrap().push(second);
+    let [first, mut both] =
+        [first, fs::read(&record).unwrap()].map(|b| folder::parse::<Artifact>(&b).unwrap());
+    both.latest.version = 2;
+    both.latest.follows = Some(rules::revision_of_version(&first.latest).unwrap());
+    fs::create_dir_all(root.join("artifacts/older/arm-s")).unwrap();
+    let older = folder::json(&first.latest).unwrap();
+    fs::write(root.join("artifacts/older/arm-s/1.json"), older).unwrap();
     fs::write(&record, folder::json(&both).unwrap()).unwrap();
     let read = store.read_shapes().unwrap();
     let [

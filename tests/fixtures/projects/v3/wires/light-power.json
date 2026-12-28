@@ -1,0 +1,12 @@
+{
+  "id": "light-power",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d13"
+  },
+  "to": {
+    "instance_id": "resistor",
+    "pin_id": "a"
+  },
+  "colour": "green"
+}
