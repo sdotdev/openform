@@ -9,6 +9,8 @@ const ROWS = 320;
 /** What each order needs after it before it means anything. The others work at once. */
 const FIGURES: Record<number, number> = { 42: 4, 43: 4, 51: 6, 54: 1, 55: 2, 58: 1 };
 
+const NOTHING = new Uint8ClampedArray(0);
+
 /** Five or six bits as the eight that a computer uses, so that the most stays the most. */
 const spread = (value: number, most: number) => Math.round((value * 255) / most);
 
@@ -261,7 +263,7 @@ export const colourScreen: PartModel = {
           }
           picture = pixels;
         }
-        return { kind: "colours", on: lit, width, height, rgba: lit ? picture : new Uint8ClampedArray(0) };
+        return { kind: "colours", on: lit, width, height, rgba: lit ? picture : NOTHING };
       },
     };
   },
