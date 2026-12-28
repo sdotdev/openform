@@ -29,9 +29,9 @@ struct Word {
 struct Command {
     words: Vec<Word>,
     /// Files that what it prints is written to.
-    into: Vec<String>,
+    into: Vec<Word>,
     /// Files that it reads in the place of what is typed.
-    from: Vec<String>,
+    from: Vec<Word>,
 }
 
 /// The commands of a line, each on its own.
@@ -56,8 +56,8 @@ fn split(line: &str, shell: Shell) -> Option<Vec<Command>> {
         () => {
             if let Some(word) = word.take() {
                 match redirect.take() {
-                    Some('>') => now.into.push(word.text),
-                    Some(_) => now.from.push(word.text),
+                    Some('>') => now.into.push(word),
+                    Some(_) => now.from.push(word),
                     None => now.words.push(word),
                 }
             }
@@ -253,6 +253,9 @@ impl Args<'_> {
         self.0
             .iter()
             .any(|a| all.iter().any(|b| a.eq_ignore_ascii_case(b)))
+    }
+    fn has_exactly(&self, all: &[&str]) -> bool {
+        self.0.iter().any(|a| all.contains(&&**a))
     }
     fn begins(&self, all: &[&str]) -> bool {
         self.0
@@ -473,6 +476,14 @@ fn named_to_reach(name: &str) -> Option<Why> {
     }
 }
 
+/// A name to write to that stands for no other file than itself.
+fn one_file(path: &str) -> Result<(), Why> {
+    match path.contains(['*', '?', '[']) {
+        true => Err(Why::Unreadable),
+        false => Ok(()),
+    }
+}
+
 /// Matches `*` and `?` against one name.
 fn like(pattern: &[char], name: &[char]) -> bool {
     match pattern {
@@ -619,6 +630,7 @@ impl Line<'_> {
 
     /// A file that the command would write: a new one, or one the agent made.
     fn new_or_made(&self, path: &str) -> Result<PathBuf, Why> {
+        one_file(path)?;
         let real = self.project.place(&self.at, path)?;
         if real.is_file() && !self.project.made.contains(&real) {
             return Err(Why::Overwrites);
@@ -628,6 +640,7 @@ impl Line<'_> {
 
     /// What a build makes is made over each time.
     fn built(&self, path: &str) -> Result<(), Why> {
+        one_file(path)?;
         let real = self.project.place(&self.at, path)?;
         let outputs = [
             "o", "a", "so", "elf", "hex", "bin", "uf2", "map", "out", "exe", "stl", "3mf", "step",
@@ -658,17 +671,26 @@ impl Line<'_> {
         if program.wild {
             return Err(Why::Unreadable);
         }
-        for path in &command.into {
-            self.new_or_made(path)?;
+        // The shell may open another file than the one that is written here.
+        for word in &command.into {
+            if word.wild {
+                return Err(Why::Unreadable);
+            }
+            self.new_or_made(&word.text)?;
         }
-        for path in &command.from {
-            self.stays(&Word {
-                text: path.clone(),
-                wild: false,
-            })?;
+        for word in &command.from {
+            self.stays(word)?;
         }
         if let Some(why) = reaches(&name) {
             return Err(why);
+        }
+        // `-Name:value` hands PowerShell a path that is not seen as one.
+        if self.shell == Shell::Pwsh
+            && args
+                .iter()
+                .any(|w| w.text.starts_with('-') && w.text.contains(':'))
+        {
+            return Err(Why::Unreadable);
         }
         let texts: Vec<String> = args.iter().map(|w| w.text.clone()).collect();
         let flags = Args(&texts);
@@ -715,6 +737,17 @@ impl Line<'_> {
         }
     }
 
+    /// Whether a flag names where the files go, so that it is not the last word.
+    fn turned_around(&self, args: &[Word], flags: &Args) -> bool {
+        if self.shell == Shell::Unix {
+            return flags.short('t') || flags.begins(&["--t"]);
+        }
+        let to = args
+            .iter()
+            .position(|w| w.text.to_lowercase().starts_with("-des"));
+        to.is_some_and(|at| at + 2 != args.len())
+    }
+
     /// Where the last word is a folder, the files land in it under their names.
     fn lands(&self, from: &str, to: &str) -> Result<(), Why> {
         let target = self.project.place(&self.at, to)?;
@@ -757,6 +790,11 @@ impl Line<'_> {
                     .ok_or(Why::Unreadable)?;
                 self.project.place(&self.at, path).map(drop)
             }
+            "cp" | "copy" | "copy-item" | "cpi" | "mv" | "move" | "move-item" | "mi"
+                if self.turned_around(args, flags) =>
+            {
+                Err(Why::Overwrites)
+            }
             "cp" | "copy" | "copy-item" | "cpi" => match &*names {
                 [from, to] if args.iter().all(|w| !w.wild) => {
                     let folder = self
@@ -789,14 +827,26 @@ impl Line<'_> {
                 }
             }
             "set-content" | "add-content" | "out-file" | "sc.exe" | "tee" | "tee-object" => {
-                let at = flags.0.iter().position(|a| {
-                    ["-path", "-filepath", "-literalpath"].contains(&&*a.to_lowercase())
-                });
-                let path = match at {
-                    Some(at) => flags.0.get(at + 1).map(String::as_str),
-                    None => names.first().copied(),
-                };
-                self.new_or_made(path.ok_or(Why::Unreadable)?).map(drop)
+                // Every word that is not a flag may be a file that is written, but
+                // for those that a flag says are something else.
+                let other = ["-value", "-encoding", "-variable", "-inputobject", "-width"];
+                let mut files = 0;
+                let mut before = "";
+                for arg in args {
+                    let flag = arg.text.starts_with('-');
+                    if !flag && !other.iter().any(|o| before.eq_ignore_ascii_case(o)) {
+                        if arg.wild {
+                            return Err(Why::Unreadable);
+                        }
+                        self.new_or_made(&arg.text)?;
+                        files += 1;
+                    }
+                    before = &arg.text;
+                }
+                match files {
+                    0 => Err(Why::Unreadable),
+                    _ => Ok(()),
+                }
             }
             "chmod" => match flags.first() {
                 "+x" | "u+x" | "755" => Ok(()),
@@ -873,23 +923,32 @@ impl Line<'_> {
                 ]) {
                     return Err(Why::Unknown);
                 }
-                // A file that is written onto the flag is not seen below.
-                if flags.0.iter().any(|a| a.len() > 2 && a.starts_with("-o")) {
+                // A file that is written onto the flag is not seen below, and these
+                // write one of their own.
+                if flags.0.iter().any(|a| a.len() > 2 && a.starts_with("-o"))
+                    || flags.has_exactly(&["-MF", "-aux-info", "-Xlinker"])
+                    || flags
+                        .0
+                        .iter()
+                        .any(|a| a.starts_with("-Wl,") && (a.contains("Map") || a.contains(",-o")))
+                {
                     return Err(Why::Unreadable);
                 }
-                match flags.0.iter().position(|a| a == "-o") {
-                    Some(at) => self.built(flags.0.get(at + 1).ok_or(Why::Unreadable)?),
-                    None => Ok(()),
-                }
+                self.outputs(flags).map(drop)
             }
             "avr-size" | "avr-objdump" | "arm-none-eabi-size" => Ok(()),
             "avr-objcopy" | "arm-none-eabi-objcopy" => match names.last() {
+                _ if flags.begins(&["--dump"]) => Err(Why::Unknown),
                 Some(to) => self.built(to),
                 None => Err(Why::Unreadable),
             },
-            "openscad" => match flags.0.iter().position(|a| a == "-o") {
-                Some(at) => self.built(flags.0.get(at + 1).ok_or(Why::Unreadable)?),
-                None => Err(Why::Unknown),
+            // `-m` names a program that it runs, and `-d` writes a file.
+            "openscad" if flags.short('m') || flags.short('d') || flags.begins(&["--o"]) => {
+                Err(Why::Unknown)
+            }
+            "openscad" => match self.outputs(flags)? {
+                0 => Err(Why::Unknown),
+                _ => Ok(()),
             },
             "pio" | "platformio" => match flags.first() {
                 _ if flags.short('t') && flags.has(&["upload", "uploadfs", "erase", "program"]) => {
@@ -912,6 +971,16 @@ impl Line<'_> {
             },
             _ => Err(Why::Unknown),
         }
+    }
+
+    /// Every file that a `-o` names, of which a line may hold several.
+    fn outputs(&self, flags: &Args) -> Result<usize, Why> {
+        let mut count = 0;
+        for (at, _) in flags.0.iter().enumerate().filter(|(_, a)| *a == "-o") {
+            self.built(flags.0.get(at + 1).ok_or(Why::Unreadable)?)?;
+            count += 1;
+        }
+        Ok(count)
     }
 
     fn reads(&mut self, name: &str, args: &[Word], flags: &Args) -> Result<(), Why> {
@@ -939,7 +1008,27 @@ impl Line<'_> {
             "sort" if flags.short('o') || flags.begins(&["--o", "--co", "/o"]) => {
                 return Err(Why::Overwrites);
             }
-            "uniq" | "xxd" if self.names(args).len() > 1 => return Err(Why::Overwrites),
+            // The second name is written to. A `-` stands for what is typed.
+            "uniq" | "xxd"
+                if args
+                    .iter()
+                    .filter(|w| w.text == "-" || !w.text.starts_with('-'))
+                    .count()
+                    > 1 =>
+            {
+                return Err(Why::Overwrites);
+            }
+            // A log file is written, and `+` hands it a command.
+            "less" | "more"
+                if flags.short('o')
+                    || flags.short('O')
+                    || flags.begins(&["--log"])
+                    || flags.0.iter().any(|a| a.starts_with('+')) =>
+            {
+                return Err(Why::Unknown);
+            }
+            // In a Unix shell `fc` runs an earlier line again.
+            "fc" if self.shell == Shell::Unix => return Err(Why::Unknown),
             "tree" if flags.short('o') => return Err(Why::Overwrites),
             "date" if flags.short('s') || flags.begins(&["--s"]) => return Err(Why::System),
             _ => {}

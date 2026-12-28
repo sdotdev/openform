@@ -561,3 +561,43 @@ fn a_search_of_hidden_files_still_cannot_run_or_write() {
     .collect();
     assert!(ran.is_empty(), "ran unasked: {ran:#?}");
 }
+
+/// Every file that a line writes is looked at, not only the first or the one that
+/// stands as written.
+#[test]
+fn no_written_file_slips_past() {
+    let dir = project();
+    fs::write(dir.path().join("work.txt"), "mine\n").unwrap();
+    let ran: Vec<_> = [
+        "echo x > *.txt",
+        "echo x > wor?.txt",
+        "echo x >> *.txt",
+        "echo x | tee fresh.txt work.txt",
+        "echo x | tee *.txt",
+        "cp -tsub made.txt work.txt",
+        "cp --target-directory=sub made.txt",
+        "mv -t sub made.txt",
+        "gcc a.c -o fresh.o -o work.txt",
+        "gcc a.c -MF work.txt",
+        "gcc a.c -Wl,-Map,work.txt",
+        "gcc a.c -Wl,-o,work.txt",
+        "openscad -o fresh.stl -o work.txt a.scad",
+        "openscad -o fresh.stl -d work.txt a.scad",
+        "openscad -o fresh.stl -m ./tools.sh a.scad",
+        "avr-objcopy --dump-section x=work.txt made.txt",
+        "echo x | xxd -r - work.txt",
+        "less -owork.txt made.txt",
+        "less '+!rm work.txt' made.txt",
+        "fc -s",
+        "powershell -Command \"Set-Content -Value fresh.txt -Pat work.txt\"",
+        "powershell -Command \"Set-Content fresh.txt,work.txt x\"",
+        "powershell -Command \"Set-Content -Path:work.txt x\"",
+        "powershell -Command \"'x' | Out-File '[w]ork.txt'\"",
+        "powershell -Command \"Set-Content '*.txt' x\"",
+        "powershell -Command \"Copy-Item -Destination work.txt made.txt\"",
+    ]
+    .into_iter()
+    .filter(|c| of(dir.path(), c).is_ok())
+    .collect();
+    assert!(ran.is_empty(), "ran unasked: {ran:#?}");
+}
