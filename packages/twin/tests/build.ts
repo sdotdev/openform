@@ -144,6 +144,26 @@ export const pixels = part("pixels", "ssd1306", i2c, {
   settings: { address: whole(0x3c), width: whole(128), height: whole(64) },
 });
 
+/** For a chip of 3.3 V and for one of 5 V. */
+export const colours = part(
+  "colours",
+  "st7789",
+  [
+    ...["data", "clock", "select", "command", "reset", "backlight"].map((id) =>
+      pin(
+        id,
+        "input",
+        is(3.3, "V", 2.3, 5.5),
+        nobodyKnows,
+        id === "data" ? ["spi_data"] : id === "clock" ? ["spi_clock"] : [],
+      ),
+    ),
+    pin("power", "supply", is(3.3, "V", 3, 5.5), is(0.02, "A")),
+    pin("ground", "ground", is(0, "V")),
+  ],
+  { settings: { width: whole(240), height: whole(240), inverted_glass: whole(1) } },
+);
+
 /** The same screen for a chip of 3.3 V. */
 export const pixels3: Part = {
   ...pixels,
@@ -391,13 +411,14 @@ export function rawHex(words: number[]): string {
   return lines.join("\n");
 }
 
-/** Sets registers, then waits for ever. Port B holds pins 8 to 13, and port D pins 0 to 7. */
-export function setPins({ ddrb = 0, portb = 0, ddrd = 0, portd = 0 }): string {
+/** Sets registers, then waits for ever. Port B holds pins 8 to 13, and port D pins 0 to 7. `spi` is its set-up and one byte. */
+export function setPins({ ddrb = 0, portb = 0, ddrd = 0, portd = 0, spi = [] as number[] }): string {
   // ldi r16, value (0xE000) and out port, r16 (0xB800).
   const load = (value: number) => 0xe000 | ((value & 0xf0) << 4) | (value & 0x0f);
   const out = (port: number) => 0xb900 | ((port & 0x30) << 5) | (port & 0x0f);
   const set = (port: number, value: number) => [load(value), out(port)];
-  return rawHex([...set(0x05, portb), ...set(0x04, ddrb), ...set(0x0b, portd), ...set(0x0a, ddrd), 0xcfff]);
+  const send = spi.flatMap((value, n) => set(n ? 0x2e : 0x2c, value));
+  return rawHex([...set(0x05, portb), ...set(0x04, ddrb), ...set(0x0b, portd), ...set(0x0a, ddrd), ...send, 0xcfff]);
 }
 
 /** Sends the letter "a" at a million bits a second, for ever. */

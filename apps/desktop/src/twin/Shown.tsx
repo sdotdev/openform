@@ -1,26 +1,36 @@
-// What a simulated board shows and types: the dots of a small screen, and what a computer got over USB.
+// What a simulated board shows and types: what a small screen shows, and what a computer got over USB.
 import { type Reading, USB_WARNING, type UsbNow } from "@openform/twin";
 import { useEffect, useRef } from "react";
 import { visible } from "../sessions/visible";
 
-/** A screen of dots, as a picture. The dots are light and the rest is dark on the real ones too. */
-export function Dots({ name, screen }: { name: string; screen: Extract<Reading, { kind: "pixels" }> }) {
+type Screen = Extract<Reading, { kind: "pixels" | "colours" }>;
+
+/** What each dot is, in red, green, blue and how much one sees of it. */
+function drawn(screen: Screen): ImageDataArray {
+  const { width, height } = screen;
+  if (screen.kind === "colours") return new Uint8ClampedArray(screen.rgba);
+  const image = new Uint8ClampedArray(4 * width * height);
+  const stride = Math.ceil(width / 8);
+  for (let i = 0; i < width * height; i++) {
+    const x = i % width;
+    const y = (i - x) / width;
+    // The dots are light and the rest is dark on the real ones too.
+    const lit = ((screen.bits[y * stride + (x >> 3)] ?? 0) >> (7 - (x & 7))) & 1;
+    image.fill(lit ? 255 : 0, 4 * i, 4 * i + 3);
+    image[4 * i + 3] = 255;
+  }
+  return image;
+}
+
+/** What a screen shows, as a picture. */
+export function Shown({ name, screen }: { name: string; screen: Screen }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { width, height, bits } = screen;
+  const { width, height } = screen;
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
     if (!context || width === 0 || height === 0) return;
-    const image = context.createImageData(width, height);
-    const stride = Math.ceil(width / 8);
-    for (let i = 0; i < width * height; i++) {
-      const x = i % width;
-      const y = (i - x) / width;
-      const lit = ((bits[y * stride + (x >> 3)] ?? 0) >> (7 - (x & 7))) & 1;
-      image.data.fill(lit ? 255 : 0, 4 * i, 4 * i + 3);
-      image.data[4 * i + 3] = 255;
-    }
-    context.putImageData(image, 0, 0);
-  }, [width, height, bits]);
+    context.putImageData(new ImageData(drawn(screen), width, height), 0, 0);
+  }, [width, height, screen]);
   return (
     <canvas
       ref={canvas}

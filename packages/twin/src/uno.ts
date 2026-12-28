@@ -29,7 +29,7 @@ import {
   watchdogConfig,
 } from "avr8js";
 import { UNO_LEVELS, UNO_PLACES } from "./board.ts";
-import type { Chip, Drive, I2cBus } from "./chip.ts";
+import type { Chip, Drive, I2cBus, SpiBus } from "./chip.ts";
 
 const HZ = 16_000_000;
 const FLASH_BYTES = 32 * 1024;
@@ -73,6 +73,7 @@ export class Uno implements Chip {
   readonly pins = [...UNO_PLACES.keys()];
   readonly levels = UNO_LEVELS;
   bus: I2cBus | undefined;
+  spi: SpiBus | undefined;
   onDrive: (pin: string) => void = () => {};
   onSerial: (byte: number) => void = () => {};
   onAnalogRead: (pin: string) => void = () => {};
@@ -91,7 +92,7 @@ export class Uno implements Chip {
     new AVRWatchdog(cpu, watchdogConfig, clock);
     for (const config of [timer0Config, timer1Config, timer2Config]) new AVRTimer(cpu, config);
     new AVREEPROM(cpu, new EEPROMMemoryBackend(1024), eepromConfig);
-    new AVRSPI(cpu, spiConfig, HZ);
+    this.#connectSpi(new AVRSPI(cpu, spiConfig, HZ));
     this.#adc = new AVRADC(cpu, adcConfig);
     const convert = this.#adc.onADCRead;
     this.#adc.onADCRead = (input) => {
@@ -133,6 +134,21 @@ export class Uno implements Chip {
         after(9, () => twi.completeConnect(this.bus?.connect(address, write, { data: "a4", clock: "a5" }) ?? false)),
       writeByte: (byte) => after(9, () => twi.completeWrite(this.bus?.write(byte) ?? false)),
       readByte: () => after(9, () => twi.completeRead(this.bus?.read() ?? 0xff)),
+    };
+  }
+
+  #connectSpi(spi: AVRSPI) {
+    // Its hardware only reaches the wires of pins that the sketch made outputs.
+    const wire = (pin: string) => (["high", "low"].includes(this.drive(pin)) ? [pin] : []);
+    spi.onTransfer = (byte) => {
+      if (!spi.isMaster) return 0xff;
+      let sent = byte;
+      if (spi.dataOrder === "lsbFirst") {
+        sent = 0;
+        for (let bit = 0; bit < 8; bit++) sent |= ((byte >> bit) & 1) << (7 - bit);
+      }
+      this.spi?.send(Uint8Array.of(sent), { data: wire("d11"), clock: wire("d13"), selects: [] });
+      return 0xff;
     };
   }
 
