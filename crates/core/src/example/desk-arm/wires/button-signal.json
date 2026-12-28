@@ -1,0 +1,12 @@
+{
+  "id": "button-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d2"
+  },
+  "to": {
+    "instance_id": "button",
+    "pin_id": "a1"
+  },
+  "colour": "yellow"
+}

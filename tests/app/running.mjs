@@ -11,6 +11,9 @@ let log;
 /** Where a spec makes its projects. Removed with the profile. */
 export const projects = () => join(profile, "projects");
 
+/** Where the app itself makes a project when nobody says where. */
+export const projectsFolder = () => join(profile, "home", "openform");
+
 export async function start(logFile) {
   profile = newProfile();
   mkdirSync(projects());

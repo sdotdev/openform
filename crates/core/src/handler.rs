@@ -668,6 +668,13 @@ impl Core {
                 notices.extend(store.untold());
                 Ok((store, notices))
             }),
+            Command::CreateExample { parent } => self.opened(full_path(&parent)?, |parent| {
+                let (mut store, mut notices) =
+                    ProjectStore::create_example(parent, jiff::Timestamp::now())?;
+                store.start_apart(&self.apart);
+                notices.extend(store.untold());
+                Ok((store, notices))
+            }),
             Command::OpenProject { folder } => self.open(full_path(&folder)?),
             Command::ChangeProject { project_id, edits } => {
                 // Agents do not come this way, so this is the user.
