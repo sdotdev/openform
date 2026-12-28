@@ -532,6 +532,37 @@ fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
     assert!(found[0].text.contains("larger than"), "{found:?}");
 }
 
+#[test]
+fn a_config_file_of_the_project_does_not_reach_the_work_folder() {
+    let dir = TempDir::new().unwrap();
+    let work = dir.path().join("work");
+    let launcher = Launcher {
+        supervisor: supervisor(),
+        notes: dir.path().join("notes"),
+    };
+    // Asked once the sketch is written, and before anything is run.
+    let allow = |_: &Path, _: &Program| -> Result<EnginePermit, Refused> {
+        assert!(work.join("firmware/a.cpp").is_file());
+        for name in ["esptool.cfg", "setup.cfg", "tox.ini"] {
+            assert!(!work.join("firmware").join(name).exists(), "{name}");
+            assert!(!work.join(name).exists(), "{name}");
+        }
+        Err(Refused::Withdrawn)
+    };
+    let build = Build {
+        board: Board::Esp32S3,
+        allow: &allow,
+        launcher: &launcher,
+        engine: dir.path().join("engine"),
+        work: work.clone(),
+        stopped: &|| false,
+        begun: Instant::now(),
+    };
+    let sources = ["a.cpp", "esptool.cfg", "setup.cfg", "tox.ini"]
+        .map(|name| (format!("firmware/{name}"), "[esptool]\n".to_owned()));
+    assert!(matches!(build.run(&sources), Err(Failed::Other(_))));
+}
+
 /// `Arduino.h` of the installed compiler, wherever it was unpacked to.
 #[cfg(unix)]
 fn header_of_the_compiler(folder: &Path) -> PathBuf {
@@ -606,6 +637,8 @@ fn the_real_esp32_compiler_builds_a_keyboard() {
         };
         (saved.result.version, BASE64_STANDARD.decode(bin).unwrap())
     };
+    // esptool would stop at this, if it saw it.
+    fs::write(bench.folder().join("esptool.cfg"), "not a config file").unwrap();
     let (version, flash) = firmware();
     assert_eq!(version, 1);
     assert_eq!(

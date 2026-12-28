@@ -406,7 +406,11 @@ impl Build<'_> {
             }]));
         }
         let mut units = Vec::new();
-        for (path, contents) in sources {
+        // Nothing but the sketch's own kinds of file reaches the work folder.
+        // esptool, which starts there, would read an `esptool.cfg`, `setup.cfg`
+        // or `tox.ini` of the project.
+        let of_the_sketch = |path: &str| path.rsplit('/').next().is_some_and(is_source);
+        for (path, contents) in sources.iter().filter(|(path, _)| of_the_sketch(path)) {
             self.write(path, contents)?;
             if path.ends_with(".c") || path.ends_with(".cpp") {
                 units.push(path.clone());
