@@ -323,9 +323,16 @@ fn a_file_changed_while_the_question_is_open_is_not_run_under_that_yes() {
     fs::write(folder.join("vite.config.ts"), config).unwrap();
     fs::create_dir(folder.join("plugins")).unwrap();
     fs::write(folder.join("plugins/mine.js"), "export default 1;").unwrap();
+    fs::write(
+        folder.join("postcss.config.js"),
+        "require('./plugins/style');",
+    )
+    .unwrap();
+    fs::write(folder.join("plugins/style.js"), "module.exports = 1;").unwrap();
     for (at, changed) in [
         "vite.config.ts",
         "plugins/mine.js",
+        "plugins/style.js",
         "vite.config.js",
         "node_modules/vite/dist/node/index.js",
     ]

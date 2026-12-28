@@ -308,8 +308,16 @@ fn seen(root: &Path) -> Result<Files, String> {
         if files.len() >= MOST_FILES || in_all > MOST_IN_ALL {
             return Err("openform did not start the preview, because the Vite config names more files, or larger ones, than openform can check first.".into());
         }
-        // Only what a config names is followed, and what those name in turn.
-        let follows = !ALSO_READ.iter().any(|name| path == root.join(name));
+        // What a config names is followed, and what those name in turn: Vite's own
+        // config, and also the PostCSS and Tailwind ones. A package's files and
+        // Vite's way in name much that is not run first.
+        let follows = ![
+            "package.json",
+            "node_modules/vite/package.json",
+            "node_modules/vite/dist/node/index.js",
+        ]
+        .iter()
+        .any(|name| path == root.join(name));
         if let (true, Some(bytes), Some(folder)) = (follows, &bytes, path.parent()) {
             // Whatever is quoted and starts with a dot and a slash may be run by it.
             for named in String::from_utf8_lossy(bytes).split(['"', '\'', '`']) {
