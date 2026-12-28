@@ -162,6 +162,7 @@ function Sessions({ store }: { store: SessionStore }) {
     if (card === "design") return "The plan is above. Add it if you like it, or say here what to change.";
     if (card === "circuit")
       return "The wiring is above. See what it would change, or say here what should be different.";
+    if (card === "build") return "The sketch is above. Build it, or say here what to change.";
     if (askedBack) return "The agent asked you something. Write your answer, then press Send.";
     if (turn.ended?.outcome === "completed")
       return "Your turn. Ask for a change, or say what to do next, then press Send.";
