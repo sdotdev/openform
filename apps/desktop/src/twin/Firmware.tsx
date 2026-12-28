@@ -5,8 +5,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useProject } from "../context";
 import { link as engines } from "../engines/manager";
 import { useEngines } from "../engines/use";
-import { send } from "../transport";
 import { visible } from "../sessions/visible";
+import { send } from "../transport";
 
 /** `waiting` is for the compiler, after a press that found none. */
 type State = { busy?: boolean; waiting?: boolean; built?: FirmwareBuild; problem?: string };
