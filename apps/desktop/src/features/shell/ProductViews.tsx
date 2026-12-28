@@ -1,6 +1,6 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
-import { Button, Sprite, useGlow } from "@openform/ui";
+import { Button, Sprite } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { PANELS } from "../../panels";
@@ -24,7 +24,6 @@ export function ProductViews({ views }: { views: Views }) {
   last.current[group.id] = view;
   const side = useRef<HTMLDivElement>(null);
   const down = useRef(false);
-  const glow = useGlow<HTMLDivElement>();
   useEffect(() => {
     views.shown.atWork = () => {
       const focused = document.activeElement;
@@ -76,10 +75,7 @@ export function ProductViews({ views }: { views: Views }) {
       onWheelCapture={views.shown.touched}
     >
       <AgentCursor shown={views.shown} />
-      <div
-        ref={glow}
-        className="pixel-rule flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5"
-      >
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (
             <Trigger key={g.id} id={g.id} title={g.title} />
