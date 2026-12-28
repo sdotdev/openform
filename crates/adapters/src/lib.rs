@@ -82,6 +82,9 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// The file in which that server notes the name of each tool that is called, for
+    /// a program whose names for them openform does not know.
+    pub called: Option<String>,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.
@@ -108,6 +111,7 @@ pub const TOOLS_FLAG: &str = "--tools";
 /// argument, which others on the computer can read.
 pub const TOOLS_ASKS: &str = "OPENFORM_ASKS";
 pub const TOOLS_ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
+pub const CALLED_FLAG: &str = "--called";
 /// The folder as the server is given it. A program may read the text of an argument:
 /// Claude Code puts the value of a variable in the place of `${NAME}`, and a
 /// folder can have any name. Letters that stand for bytes have none of that.

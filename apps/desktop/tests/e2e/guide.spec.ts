@@ -84,7 +84,7 @@ const prompts = async (page: Page) =>
 test("questions one at a time, then a first design that one press adds and one takes out", async ({ page }) => {
   const problems = await open(page);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat).toContainText("What do you want to make?");
+  await expect(chat).toContainText("What do you want to change?");
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   const box = page.getByRole("textbox", { name: "Request" });
@@ -328,7 +328,9 @@ test("an agent's sketch is built from the chat, and its mistakes go back to it",
     build: {
       mistakes: [{ file: "firmware/main.ino", line: 3, text: "'nope' was not declared in this scope" }],
       flash_bytes: 0,
+      flash_most: 32256,
       ram_bytes: 0,
+      ram_most: 2048,
     },
   });
   await start(page);

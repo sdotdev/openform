@@ -580,7 +580,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 ? "This computer cannot draw the 3D view. The pieces are in the list."
                 : lost
                   ? "The computer took the graphics away. The view is drawn again when they are back."
-                  : "Nothing to draw: no placed piece has a 3D shape yet. Open a CAD file or make a part in Parts."}
+                  : project.parts.length === 0
+                    ? "Nothing to draw yet. Say in the chat what you want to make."
+                    : "Nothing to draw: no placed piece has a 3D shape yet. Open a CAD file or make a part in Parts."}
             </p>
           )}
 

@@ -235,8 +235,9 @@ pub enum Command {
         after: u64,
     },
 
-    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
-    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// Builds the sketch in the project's `firmware` folder for its board, an
+    /// ESP32-S3 or else an Arduino Uno, and saves the firmware as a result. It
+    /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {
         project_id: ProjectId,
@@ -421,6 +422,12 @@ pub enum Command {
     ReadPreview {
         project_id: ProjectId,
     },
+    /// Turns picking on or off in a preview that is on. While it is on, one click
+    /// in the preview's window names a file and a line for the user's request.
+    PickInPreview {
+        project_id: ProjectId,
+        on: bool,
+    },
     /// To an approval from an agent or from openform itself.
     Answer {
         approval_id: ApprovalId,
@@ -510,6 +517,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     // openform ends a program that has not stopped after 10 seconds.
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
+    ("pick_in_preview", 15_000),
     // These join the work with the project, or put files in place.
     ("read_work", 60_000),
     ("decide_work", 60_000),

@@ -29,7 +29,7 @@ use windows_sys::Win32::System::Threading::{
     WaitForSingleObject,
 };
 
-use crate::{Ended, FORCE, Launcher, POLITE, Program, Rest, Running, StartError, State};
+use crate::{Caps, Ended, FORCE, Launcher, POLITE, Program, Rest, Running, StartError, State};
 
 /// The short name of a folder that exists, when it has one.
 pub fn short(folder: &std::path::Path) -> Option<std::path::PathBuf> {
@@ -46,12 +46,17 @@ pub fn short(folder: &std::path::Path) -> Option<std::path::PathBuf> {
 
 pub struct Handle(Arc<Job>);
 
-pub fn start(_: &Launcher, program: &Program) -> Result<Running, StartError> {
+pub fn start(_: &Launcher, program: &Program, caps: Caps) -> Result<Running, StartError> {
     let unwatched = |why| StartError::NotWatched {
         program: program.path.clone(),
         why,
     };
     let job = Arc::new(Job::new().map_err(unwatched)?);
+    if caps.memory > 0 {
+        // Without it the program still runs, only without a cap.
+        job.memory.store(caps.memory, Ordering::Relaxed);
+        let _ = job.limit(false);
+    }
     let mut child = Command::new(&program.path)
         .args(&program.args)
         .current_dir(&program.folder)
@@ -99,15 +104,6 @@ impl Handle {
             let ended = state.wait(Some(Duration::from_millis(500)));
             ended.unwrap_or(Ended { code: None, rest })
         })
-    }
-}
-
-impl Handle {
-    /// Caps the memory of each program in the box.
-    pub fn limit_memory(&self, memory: u64) {
-        self.0.memory.store(memory, Ordering::Relaxed);
-        // Without it the program still runs, only without a cap.
-        let _ = self.0.limit(false);
     }
 }
 
