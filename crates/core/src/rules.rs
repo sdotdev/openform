@@ -88,12 +88,11 @@ pub fn add_versions(
             new.name
         ))
     };
-    let mut next = old.map_or(1, |o| o.version + 1);
-    for version in &added {
+    let next = old.map_or(1, |o| o.version + 1);
+    for (version, next) in added.iter().zip(next..) {
         if version.version != next {
             return changed();
         }
-        next += 1;
     }
     let unknown = *by == ChangedBy::Outside;
     let agent = unknown || matches!(by, ChangedBy::Agent { .. });

@@ -21,13 +21,13 @@ use super::*;
 use crate::files::fault::{self, Then};
 use crate::folder::tests::copy;
 
-const USER: ChangedBy = ChangedBy::User;
+pub const USER: ChangedBy = ChangedBy::User;
 
-fn path(text: &str) -> ProjectPath {
+pub fn path(text: &str) -> ProjectPath {
     text.parse().unwrap()
 }
 
-fn at(name: &str, version: u32) -> ArtifactRef {
+pub fn at(name: &str, version: u32) -> ArtifactRef {
     ArtifactRef {
         artifact_id: id(name),
         version,
@@ -52,7 +52,7 @@ fn field(part: &str, field: RecordField) -> SourceRef {
 }
 
 /// Makes a result from what its sources are now.
-fn make(
+pub fn make(
     store: &mut ProjectStore,
     name: &str,
     kind: ArtifactKind,
@@ -91,13 +91,13 @@ fn save(
     store.save_result(new, &USER, jiff::Timestamp::now())
 }
 
-fn current(store: &ProjectStore, name: &str) -> Artifact {
+pub fn current(store: &ProjectStore, name: &str) -> Artifact {
     let all = &store.project().artifacts;
     all.iter().find(|a| a.id.as_str() == name).unwrap().clone()
 }
 
 /// From old to new.
-fn versions(store: &ProjectStore, name: &str) -> Vec<ArtifactVersion> {
+pub fn versions(store: &ProjectStore, name: &str) -> Vec<ArtifactVersion> {
     store.readable_versions(&current(store, name))
 }
 
@@ -119,12 +119,12 @@ fn change_part(store: &mut ProjectStore, name: &str, change: impl FnOnce(&mut Pa
     store.change(&[edit], &USER).unwrap();
 }
 
-fn text(root: &Path, name: &str) -> String {
+pub fn text(root: &Path, name: &str) -> String {
     fs::read_to_string(locate(root, name)).unwrap()
 }
 
 /// How many contents are kept.
-fn kept(root: &Path) -> usize {
+pub fn kept(root: &Path) -> usize {
     let names = folder::names(root, "artifacts/files").unwrap();
     names.iter().filter(|n| n.len() == 64).count()
 }

@@ -18,7 +18,7 @@ export function SavedRun({ twin, simulation }: { twin: TwinStore; simulation: Si
   const { project, access } = opened;
   useEffect(() => void store.look(project), [store, project]);
   const result = resultOf(project, simulation);
-  const version = result?.versions.at(-1);
+  const version = result?.latest;
   const since = result && store.since(project, simulation, result);
   const when = version && new Date(version.made_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
   return (

@@ -10,6 +10,7 @@ import type {
   SourceRef,
 } from "@openform/contracts";
 import type { Ask } from "../session";
+import { versionOf } from "./versions";
 
 /** The sources as they were before the run, or why nobody can say what they were. */
 export type Tested = { sources: SourceAt[] } | { unknown: string };
@@ -83,11 +84,15 @@ export async function lookUp(ask: Ask, opened: OpenedProject, simulation: Simula
   if (now.some(({ source, revision }) => read.has(key(source)) && read.get(key(source)) !== revision))
     return { unknown: "The project folder has changed since openform read it. Reload the project, and run again." };
   for (const { firmware } of simulation.boards) {
-    const versions = project.artifacts.find((a) => a.id === firmware.artifact_id)?.versions;
-    const used = versions?.find((v) => v.version === firmware.version);
     const source = sources.find(({ source: s }) => s.from === "artifact" && s.artifact_id === firmware.artifact_id);
     // The run names the version of its firmware. The folder can have a newer one, that this screen has not read yet.
-    if (used && source) source.revision = await revisionOf(used);
+    if (!source) continue;
+    try {
+      const used = await versionOf(ask, project, firmware);
+      if (used) source.revision = await revisionOf(used);
+    } catch (error) {
+      return { unknown: error instanceof Error ? error.message : String(error) };
+    }
   }
   return { sources };
 }

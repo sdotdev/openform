@@ -1,9 +1,8 @@
 //! The versions of results, also those that are not the newest. Everything that needs
 //! an older one asks here.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use openform_contracts::artifact::{Artifact, ArtifactRef, ArtifactVersion, StoredFile};
 use openform_contracts::id::ArtifactId;
@@ -24,7 +23,7 @@ const MOST_AT_ONCE: u32 = 100;
 
 /// What was read of older versions, and need not be read again.
 #[derive(Default)]
-pub struct PastOf(RefCell<HashMap<ArtifactId, Arc<Past>>>);
+pub struct PastOf(Mutex<HashMap<ArtifactId, Arc<Past>>>);
 
 /// What is remembered of all older versions of one result. What each was made from
 /// is not, because that is most of it.
@@ -37,6 +36,12 @@ struct Past {
 struct One {
     revision: Revision,
     files: Vec<StoredFile>,
+}
+
+impl PastOf {
+    fn all(&self) -> MutexGuard<'_, HashMap<ArtifactId, Arc<Past>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 fn has(files: &[StoredFile], folded: &str, sha256: &str) -> bool {
@@ -52,7 +57,7 @@ impl ProjectStore {
 
     /// Reads only what was not read before. Fails when one is missing or was changed.
     fn past(&self, artifact: &Artifact) -> Result<Arc<Past>, ProjectError> {
-        let known = self.past.0.borrow().get(&artifact.id).cloned();
+        let known = self.past.all().get(&artifact.id).cloned();
         let known = known.unwrap_or_else(|| Arc::new(Past { all: vec![] }));
         let mut follows = artifact.latest.follows.clone();
         // After `git checkout` it can be another line of versions.
@@ -79,8 +84,7 @@ impl ProjectStore {
         let mut all = known.all[..count.min(known.all.len())].to_vec();
         all.extend(new.into_iter().rev());
         let past = Arc::new(Past { all });
-        let mut noted = self.past.0.borrow_mut();
-        noted.insert(artifact.id.clone(), past.clone());
+        self.past.all().insert(artifact.id.clone(), past.clone());
         Ok(past)
     }
 
@@ -111,16 +115,15 @@ impl ProjectStore {
         most: u32,
     ) -> Result<Vec<ArtifactVersion>, ProjectError> {
         self.catch_up(false)?;
-        let latest = super::results::find(&self.project, id)?.latest.version;
-        let first = before.map_or(latest, |before| latest.min(before.saturating_sub(1)));
-        let numbers = (1..=first).rev().take(most.min(MOST_AT_ONCE) as usize);
-        let one = |version| {
-            self.version(&ArtifactRef {
-                artifact_id: id.clone(),
-                version,
-            })
+        let artifact = super::results::find(&self.project, id)?;
+        // From the newest on, and no further than was asked.
+        let all = std::iter::once(Ok(artifact.latest.clone())).chain(self.older(artifact));
+        let is_later = |v: &Result<ArtifactVersion, _>| match (v, before) {
+            (Ok(v), Some(before)) => v.version >= before,
+            _ => false,
         };
-        numbers.map(one).collect()
+        let most = most.min(MOST_AT_ONCE) as usize;
+        all.skip_while(is_later).take(most).collect()
     }
 
     /// The versions of a result, from old to new, back to one that cannot be read.
@@ -244,33 +247,34 @@ impl ProjectStore {
     /// Removes the older versions that no result leads to, which were left behind by one
     /// that was removed. Says how many bytes that freed.
     pub(super) fn clean_up_versions(&self) -> Result<u64, ProjectError> {
-        let latest: BTreeMap<&str, u32> = self
-            .project
-            .artifacts
-            .iter()
-            .map(|a| (a.id.as_str(), a.latest.version))
-            .collect();
+        let all = self.project.artifacts.iter();
+        let latest: BTreeMap<&str, u32> = all.map(|a| (a.id.as_str(), a.latest.version)).collect();
         let mut freed = 0;
         for id in folder::names(&self.root, OLDER)? {
-            let at = format!("{OLDER}/{id}");
-            if !locate(&self.root, &at).is_dir() {
+            if locate(&self.root, OLDER).join(&id).is_dir() {
+                let first = latest.get(&*id).copied().unwrap_or(1);
+                freed += self.remove_versions(&id, first)?;
+            }
+        }
+        Ok(freed)
+    }
+
+    /// Removes the files of one result's versions, from `first` on.
+    pub(super) fn remove_versions(&self, id: &str, first: u32) -> Result<u64, ProjectError> {
+        let at = format!("{OLDER}/{id}");
+        let mut freed = 0;
+        for name in folder::names(&self.root, &at)? {
+            let path = format!("{at}/{name}");
+            // Whatever else is there is not openform's.
+            if older::at(&path).is_none_or(|(_, version)| version < first) {
                 continue;
             }
-            for name in folder::names(&self.root, &at)? {
-                let path = format!("{at}/{name}");
-                let Some((id, version)) = older::at(&path) else {
-                    continue;
-                };
-                if latest.get(id.as_str()).is_some_and(|l| version < *l) {
-                    continue;
-                }
-                let place = locate(&self.root, &path);
-                let bytes = place.metadata().map_or(0, |m| m.len());
-                files::remove(&place).at(&path)?;
-                freed += bytes;
-            }
-            let _ = files::remove_empty(&locate(&self.root, &at), &locate(&self.root, OLDER));
+            let place = locate(&self.root, &path);
+            let bytes = place.metadata().map_or(0, |m| m.len());
+            files::remove(&place).at(&path)?;
+            freed += bytes;
         }
+        let _ = files::remove_empty(&locate(&self.root, &at), &locate(&self.root, OLDER));
         Ok(freed)
     }
 

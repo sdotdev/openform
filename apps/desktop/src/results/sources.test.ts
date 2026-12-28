@@ -10,6 +10,10 @@ const opened = (project: Project = example, revisions: OpenedProject["revisions"
 const core =
   (changed?: string) =>
   async (command: Command): Promise<Reply> => {
+    if (command.command === "read_versions") {
+      const value = example.artifacts.filter((a) => a.id === command.args.artifact_id).map((a) => a.latest);
+      return { command_id: "c", result: "done", answer: { answer: "versions", value } };
+    }
     if (command.command !== "look_up_sources") throw new Error(command.command);
     const value = command.args.sources.map((source) => {
       const words = JSON.stringify(source);
@@ -57,14 +61,12 @@ it("looks them all up, and refuses when the folder no longer holds what is on sc
 
 it("keeps the version of the firmware that ran, also when there is a newer one", async () => {
   const firmware = example.artifacts.find((a) => a.id === "firmware") as Project["artifacts"][number];
-  const [first] = firmware.versions;
-  if (!first) throw new Error("The example has no firmware.");
+  const first = firmware.latest;
   // As the core has it for this version: see `reach.json` among the fixtures.
   expect(await revisionOf(first)).toBe(
-    example.artifacts.find((a) => a.id === "reach")?.versions[0]?.sources.find((s) => s.source.from === "artifact")
-      ?.revision,
+    example.artifacts.find((a) => a.id === "reach")?.latest.sources.find((s) => s.source.from === "artifact")?.revision,
   );
-  const newer = { ...firmware, versions: [first, { ...first, version: 2, files: [] }] };
+  const newer = { ...firmware, latest: { ...first, version: 2, files: [] } };
   const project = { ...example, artifacts: example.artifacts.map((a) => (a.id === "firmware" ? newer : a)) };
   const revision = async (of: Project) => {
     const tested = await lookUp(core(), opened(of), simulation);
@@ -73,6 +75,16 @@ it("keeps the version of the firmware that ran, also when there is a newer one",
   expect(await revision(project)).toBe(await revisionOf(first));
   // Nor does it take the folder's word for what is newest: another program can have added one since the project was read.
   expect(await revision(example)).toBe(await revisionOf(first));
+});
+
+it("says why, when the version of the firmware that ran cannot be read", async () => {
+  const firmware = example.artifacts.find((a) => a.id === "firmware") as Project["artifacts"][number];
+  const newer = { ...firmware, latest: { ...firmware.latest, version: 2 } };
+  const project = { ...example, artifacts: example.artifacts.map((a) => (a.id === "firmware" ? newer : a)) };
+  const error = { code: "damaged", message: "Version 1 is missing.", next_step: "Restore it.", conflicts: [] };
+  const ask = async (command: Command) =>
+    command.command === "read_versions" ? ({ command_id: "c", result: "failed", error } as Reply) : core()(command);
+  expect(await lookUp(ask, opened(project), simulation)).toEqual({ unknown: "Version 1 is missing. Restore it." });
 });
 
 it("finds what was added since, and says it in the user's words", () => {

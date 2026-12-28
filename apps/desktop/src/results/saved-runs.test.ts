@@ -15,16 +15,14 @@ const saved: Artifact = {
   name: "My run",
   kind: "motion",
   about: { record: "simulation", id: simulation.id },
-  versions: [
-    {
-      version: 1,
-      made_at: "2026-12-27T12:00:00Z",
-      made_by: { who: "user" },
-      tool: { name: "openform twin", version: "1" },
-      sources,
-      files: [{ path: "tests/mine.json", bytes: 1, sha256: "a" }],
-    },
-  ],
+  latest: {
+    version: 1,
+    made_at: "2026-12-27T12:00:00Z",
+    made_by: { who: "user" },
+    tool: { name: "openform twin", version: "1" },
+    sources,
+    files: [{ path: "tests/mine.json", bytes: 1, sha256: "a" }],
+  },
 };
 
 function make(project: Project = example, access: OpenedProject["access"] = { mode: "read_write" }) {
@@ -133,7 +131,8 @@ it("tells what changed and what was added, and nothing while it does not know", 
 });
 
 it("does not take somebody else's result for its own", () => {
-  const theirs = { ...saved, versions: saved.versions.map(({ tool: _tool, ...v }) => v) };
+  const { tool: _tool, ...latest } = saved.latest;
+  const theirs = { ...saved, latest };
   expect(resultOf({ ...example, artifacts: [theirs] }, simulation)).toBeUndefined();
   expect(resultOf(withSaved, simulation)?.id).toBe("run-1");
 });

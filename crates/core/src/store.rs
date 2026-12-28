@@ -513,6 +513,10 @@ impl ProjectStore {
             self.saved_late.extend(mine);
         }
         saved?;
+        // A new result has nothing to do with the versions of one that was removed.
+        for new in filing.iter().filter(|a| a.result.latest.version == 1) {
+            let _ = self.remove_versions(new.result.id.as_str(), 1);
+        }
         // The change counts from here on, whatever becomes of the copies.
         self.make_copies(|id| results.contains(id));
         Ok(Changed {
@@ -830,7 +834,10 @@ fn understand_all(files: &Files) -> Result<(Project, Files), ProjectError> {
     let project = folder::decode_each(&new)?;
     new.retain(|path, _| older::at(path).is_some());
     for (path, bytes) in &mut new {
-        *bytes = folder::json(&folder::decode_one::<ArtifactVersion>(path, bytes)?)?;
+        // It has no file of its own yet, so the user is told of the one it is in.
+        let id = older::at(path).map(|(id, _)| id);
+        let file = id.map_or_else(|| path.clone(), |id| format!("artifacts/{id}.json"));
+        *bytes = folder::json(&folder::decode_one::<ArtifactVersion>(&file, bytes)?)?;
     }
     Ok((project, new))
 }
@@ -1094,3 +1101,7 @@ mod buying_tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod example_tests;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod version_tests;

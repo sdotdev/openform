@@ -96,12 +96,12 @@ pub fn changed_meanwhile() -> TempDir {
     dir
 }
 
-fn aside(store: &ProjectStore) -> Vec<(RecordRef, NotTaken)> {
+pub fn aside(store: &ProjectStore) -> Vec<(RecordRef, NotTaken)> {
     let all = store.list_set_aside().unwrap();
     all.into_iter().map(|a| (a.target, a.why)).collect()
 }
 
-fn one(store: &ProjectStore) -> SetAside {
+pub fn one(store: &ProjectStore) -> SetAside {
     let mut all = store.list_set_aside().unwrap();
     assert_eq!(all.len(), 1, "{all:?}");
     all.remove(0)

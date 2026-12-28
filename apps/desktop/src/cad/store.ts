@@ -713,9 +713,7 @@ export class Cad {
     const project = this.session.getState().opened?.project;
     if (!project || project === this.#seen || this.#closed) return;
     this.#seen = project;
-    const current = new Set(
-      project.artifacts.flatMap((a) => a.versions.at(-1)?.files.map((f) => `${f.sha256} ${f.path}`)),
-    );
+    const current = new Set(project.artifacts.flatMap((a) => a.latest.files.map((f) => `${f.sha256} ${f.path}`)));
     for (const key of this.#read.keys()) if (!current.has(key)) this.#read.delete(key);
     const all = project.parts.flatMap((p) => {
       const { made } = filesOf(project, p.id);

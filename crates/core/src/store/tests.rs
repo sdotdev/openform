@@ -34,7 +34,7 @@ fn old_fixture() -> TempDir {
     copy_of("v1")
 }
 
-fn copy_of(version: &str) -> TempDir {
+pub fn copy_of(version: &str) -> TempDir {
     let dir = TempDir::new().unwrap();
     copy(&folder::tests::fixture(version), dir.path());
     fs::write(dir.path().join("parts/notes.txt"), "mine").unwrap();
@@ -138,6 +138,10 @@ fn a_new_project_reopens_as_it_was_saved() {
     copy(
         &example.path().join("artifacts/files"),
         &root.join("artifacts/files"),
+    );
+    copy(
+        &example.path().join("artifacts/older"),
+        &root.join("artifacts/older"),
     );
     let edits: Vec<Edit> = from
         .records
@@ -1275,7 +1279,7 @@ fn an_older_project_is_upgraded_and_kept() {
     let [
         Notice::Upgraded {
             from: 1,
-            to: 2,
+            to: 3,
             backup,
         },
     ] = &notices[..]
@@ -1314,7 +1318,7 @@ fn a_newer_project_can_be_read_but_never_written() {
     };
     change(
         MANIFEST,
-        "\"schema_version\": 2",
+        "\"schema_version\": 3",
         "\"schema_version\": 9, \"theme\": \"dark\"",
     );
     change("parts/servo.json", "\"count\": 3", "\"count\": \"three\"");
@@ -1322,7 +1326,7 @@ fn a_newer_project_can_be_read_but_never_written() {
     let before = folder::read_all(dir.path()).unwrap().0;
 
     let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
-    let why = ReadOnlyReason::NewerVersion { found: 9, known: 2 };
+    let why = ReadOnlyReason::NewerVersion { found: 9, known: 3 };
     assert_eq!(store.view(vec![]).access, Access::ReadOnly { why });
     let left_out: Vec<&str> = notices
         .iter()
@@ -1387,7 +1391,7 @@ fn what_a_save_would_lose_is_not_opened() {
         ("tasks/t1.json", "\"accepted\"", "\"finished\"", "finished"),
         (
             MANIFEST,
-            "\"schema_version\": 2",
+            "\"schema_version\": 3",
             "\"schema\": 1",
             "schema_version",
         ),
@@ -1408,7 +1412,7 @@ fn what_a_save_would_lose_is_not_opened() {
 #[test]
 fn a_field_it_does_not_know_opens_to_read() {
     let (new, old) = (folder::tests::sample(), folder::tests::old_sample());
-    for (start, number, expected) in [(fixture as fn() -> TempDir, 2, new), (old_fixture, 1, old)] {
+    for (start, number, expected) in [(fixture as fn() -> TempDir, 3, new), (old_fixture, 1, old)] {
         for (from, to, field) in [
             ("\"name\"", "\"colour\": \"red\", \"name\"", "colour"),
             (
@@ -1440,7 +1444,7 @@ fn a_field_it_does_not_know_opens_to_read() {
             assert_eq!(folder::read_all(dir.path()).unwrap().0, before);
             assert!(!dir.path().join(PRIVATE).exists());
             // The user takes it out, and works on.
-            if number == 2 {
+            if number == 3 {
                 fs::write(dir.path().join("parts/lid.json"), text).unwrap();
                 assert_eq!(open(dir.path()).view(vec![]).access, Access::ReadWrite);
             }
