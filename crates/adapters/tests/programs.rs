@@ -1642,6 +1642,9 @@ fn openforms_tools_answer_in_every_program() {
         .unwrap();
         let mut wanted = place.wanted(None);
         wanted.tools = Some(server.clone());
+        let asks = place.desk.home().join("asks");
+        fs::create_dir_all(&asks).unwrap();
+        wanted.asks = Some(asks.to_str().unwrap().to_owned());
         let agent = place.desk.open(wanted);
         let turn = agent
             .prompt(&model::steps(&json!([{ "say": "Hi" }])))
@@ -1687,7 +1690,52 @@ fn openforms_tools_answer_in_every_program() {
             place.name(),
             place.desk.timeline(),
         );
+
+        // A tool that asks openform's window, which the test stands in for. The
+        // server has to be told its folder, and be let write there.
+        let window = std::thread::spawn(move || window_answers_once(&asks));
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["wiring", {}, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__wiring", {}] }),
+            _ => json!({ "use": ["openform_app_wiring", {}] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        let (asked, end) = place.desk.wait_for(&turn, |seen| {
+            seen.end.clone().map(|end| (seen.asked.len(), end))
+        });
+        assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
+        assert!(
+            window.join().unwrap(),
+            "{}: nothing was asked",
+            place.name()
+        );
+        assert!(
+            place.model_was_told("answered by the window of the test"),
+            "{}: {}",
+            place.name(),
+            place.desk.timeline(),
+        );
     }
+}
+
+/// Stands in for openform's window: takes one question and answers it. Says no
+/// when none came.
+fn window_answers_once(asks: &Path) -> bool {
+    let question = asks.join("question.json");
+    for _ in 0..600 {
+        if let Ok(text) = fs::read_to_string(&question) {
+            let said: Value = serde_json::from_str(&text).unwrap();
+            fs::remove_file(&question).unwrap();
+            let reply = json!({ "answer": "answered by the window of the test" });
+            let answer = json!({ "id": said["id"], "reply": reply });
+            fs::write(asks.join("answer.new"), answer.to_string()).unwrap();
+            fs::rename(asks.join("answer.new"), asks.join("answer.json")).unwrap();
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
 }
 
 /// A chat goes on when the tools cannot start, and the user is told once.

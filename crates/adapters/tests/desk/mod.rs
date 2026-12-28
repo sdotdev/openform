@@ -194,6 +194,7 @@ pub struct Wanted {
     pub limits: Limits,
     pub access: Access,
     pub tools: Option<String>,
+    pub asks: Option<String>,
 }
 
 impl Wanted {
@@ -206,6 +207,7 @@ impl Wanted {
         };
         Self {
             tools: None,
+            asks: None,
             provider,
             args: vec![],
             resume: None,
@@ -457,7 +459,7 @@ impl Desk {
                 model,
                 resume: wanted.resume,
                 tools: wanted.tools,
-                asks: None,
+                asks: wanted.asks,
             },
             sandbox: provider.sandbox(),
             context: self.context.clone(),
