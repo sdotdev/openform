@@ -66,4 +66,16 @@ describe("the jobs of the chats", () => {
     const jobs = jobsOf([turn("1", { files: ["desk_lamp.ino"] })], () => undone, none);
     expect(jobs.map((j) => [j.kind, j.did])).toEqual([["program", ["1 file written"]]]);
   });
+
+  it("credits a sketch to the program, and no chat with what two made at once", () => {
+    const added: TurnChange = {
+      added: [{ target: { record: "artifact", id: "s" }, name: "Sketch" }],
+      changed: [],
+      removed: [],
+      now: {},
+    };
+    const project = { artifacts: [{ id: "s", kind: "sketch" }] } as Parameters<typeof jobsOf>[2];
+    expect(jobsOf([turn("1", {})], () => added, project).map((j) => j.kind)).toEqual(["program"]);
+    expect(jobsOf([turn("1", {})], () => ({ ...added, together: ["2"] }), project)).toEqual([]);
+  });
 });

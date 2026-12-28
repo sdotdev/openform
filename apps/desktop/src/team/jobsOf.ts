@@ -130,8 +130,9 @@ export function jobsOf(
       checks.set(tool, (checks.get(tool) ?? 0) + 1);
     }
     const change = changes(turn.turn);
-    // A turn that was undone left nothing behind.
-    if (!change || change.undone) continue;
+    // A turn that was undone left nothing behind. When two answers were at work at
+    // once, what differs cannot be told apart, so only each one's own steps count.
+    if (!change || change.undone || change.together) continue;
     for (const [verb, list] of [
       ["added", change.added],
       ["changed", change.changed],
