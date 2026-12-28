@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { useMeshes } from "../../cad/use-meshes";
 import { useProject } from "../../context";
 import { ViewsContext } from "../shell/views";
-import { render } from "./render";
+import { render } from "./studio";
 
 export default function Render() {
   const { project } = useProject().opened;
