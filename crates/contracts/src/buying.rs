@@ -29,6 +29,109 @@ pub struct BuyingList {
     /// How many products are to be made.
     pub units: u32,
     pub items: Vec<BuyingItem>,
+    /// Making it to sell. Absent until the user asks what that costs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selling: Option<Selling>,
+}
+
+/// What the user says about making many to sell. openform estimates none of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct Selling {
+    /// How many to make at a time, each shown beside the others.
+    pub batches: Vec<u32>,
+    /// Pieces that are spoilt, in a hundred. Absent when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrap_percent: Option<u32>,
+    pub costs: Vec<Cost>,
+}
+
+/// A cost that is not a part.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct Cost {
+    pub id: String,
+    pub kind: CostKind,
+    pub how: CostHow,
+    /// Who quoted it, or how the user knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Always `https`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "string")]
+    pub seen: Option<jiff::civil::Date>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CostKind {
+    Assembly,
+    Testing,
+    Packaging,
+    Freight,
+    /// Putting the parts on a circuit board.
+    BoardAssembly,
+    Duty,
+    Certification,
+    Tooling,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "how", rename_all = "snake_case")]
+pub enum CostHow {
+    /// The user says that there is no such cost.
+    Nothing,
+    /// For each one that is made.
+    Each { amount: Money },
+    /// Work on each one, at a rate for an hour.
+    Time { seconds: u32, per_hour: Money },
+    /// A quote for a batch of one size. It holds for no other size.
+    Batch { units: u32, total: Money },
+    /// Paid one time, however many are made.
+    Once { total: Money },
+}
+
+/// What a batch of one size comes to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Batch {
+    pub units: u32,
+    /// The parts of it, with spoilt pieces in the number needed.
+    pub lines: Vec<TallyLine>,
+    /// One for each currency. They are never added together.
+    pub totals: Vec<BatchTotal>,
+    /// Lines with no price.
+    pub unpriced: u32,
+    /// Kinds of cost that nobody has said anything about, for this size.
+    pub missing: Vec<CostKind>,
+    pub scrap_unknown: bool,
+    /// What will be paid may be more. A screen says "at least".
+    pub at_least: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BatchTotal {
+    /// The whole batch, without what is paid one time.
+    pub batch: Money,
+    /// One of the batch, rounded up.
+    #[ts(type = "number")]
+    pub each: u64,
+    /// Of the batch, what is paid for pieces that are not needed.
+    #[ts(type = "number")]
+    pub unused: u64,
+    /// Paid one time.
+    #[ts(type = "number")]
+    pub once: u64,
+    /// What is paid one time, divided by this batch and rounded up.
+    #[ts(type = "number")]
+    pub once_each: u64,
+    pub delivery_unknown: Vec<String>,
+    pub tax_on_top: bool,
+    pub tax_unknown: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -142,6 +245,10 @@ pub struct Buying {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<Revision>,
     pub tally: Tally,
+    /// One for each batch size of `selling`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Batch>>", optional)]
+    pub batches: Vec<Batch>,
     /// What the user should be told. Each thing is given once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Notice>>", optional)]

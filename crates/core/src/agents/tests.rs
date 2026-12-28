@@ -2063,6 +2063,7 @@ fn offers_that_an_agent_looks_for_come_in_as_proposals() {
     let core = bench.core();
     let project = bench.project(&core);
     let list = BuyingList {
+        selling: None,
         format: BUYING_FORMAT,
         currency: "GBP".into(),
         country: None,

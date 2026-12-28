@@ -15,6 +15,7 @@ use crate::error::{At as _, ProjectError};
 use crate::files::{self, fingerprint};
 use crate::folder::{self, PRIVATE, locate};
 use crate::journal;
+use crate::selling;
 
 const NAME: &str = "buying.json";
 const MOST_BYTES: u64 = 1 << 20;
@@ -129,6 +130,7 @@ impl ProjectStore {
         let (bytes, list) = self.list_now()?;
         Ok(Buying {
             tally: buying::tally(self.project(), list.as_ref(), today),
+            batches: selling::batches(self.project(), list.as_ref(), today),
             revision: bytes.map(|b| Revision(fingerprint(&b))),
             list,
             notices: self.untold(),
