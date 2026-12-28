@@ -35,7 +35,7 @@ Styles that React or motion set on an element are allowed.
 | --- | --- |
 | KokonutUI, five items | They declare only `lucide-react`, `motion`, `@base-ui/react`. No Radix. They use `zinc-*` and other palette classes (50 to 90 each), to be replaced with tokens |
 | `ai-tool-approval` | Has a "Don't ask again" box. It has to be removed (UI rules) |
-| assistant-ui | **Use `https://r.assistant-ui.com/base/thread.json`, not `@assistant-ui/thread`** if that alias resolves to the plain URL: the plain one adds `radix-ui`. The `base/` one does not |
+| assistant-ui | Install from `https://r.assistant-ui.com/base/thread.json`. The plain `thread.json` adds `radix-ui`; the `base/` one does not |
 | assistant-ui packages | `@assistant-ui/react`, `@assistant-ui/react-markdown`, `remark-gfm`, `tw-shimmer` |
 | `@/lib/utils` | The project already uses the `cn` package. Point the alias at it rather than add `clsx` and `tailwind-merge`, if the registry files allow |
 | Reduced motion | The KokonutUI files do not ask about it. One `MotionConfig reducedMotion="user"` at the root covers motion |
