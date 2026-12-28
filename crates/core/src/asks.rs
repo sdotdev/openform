@@ -472,7 +472,7 @@ impl Asks {
                 Err("openform.json names another project than this session's, so nothing was checked.".into())
             }
         });
-        let seen = seen.map(|seen| (named_older(&root, &seen.project), seen));
+        let seen = seen.map(|seen| (named_older(&root, &seen), seen));
         let mut waiting = self.waiting();
         let name = format!("{}/{}", question.session, question.id);
         if waiting.handed.as_ref().is_none_or(|h| h.name() != name) {
@@ -561,8 +561,8 @@ fn sweep(folder: &Path) {
 
 /// One that is missing or was changed is left out, and the check says that it
 /// could not read it.
-fn named_older(root: &Path, project: &Project) -> Vec<(ArtifactId, ArtifactVersion)> {
-    let unfiled = Default::default();
+fn named_older(root: &Path, seen: &look::Seen) -> Vec<(ArtifactId, ArtifactVersion)> {
+    let project = &seen.project;
     let mut found = Vec::new();
     for artifact in &project.artifacts {
         let named: HashSet<u32> = project
@@ -576,7 +576,7 @@ fn named_older(root: &Path, project: &Project) -> Vec<(ArtifactId, ArtifactVersi
         let Some(&first) = named.iter().min() else {
             continue;
         };
-        for version in Older::of(root, &unfiled, artifact).map_while(Result::ok) {
+        for version in Older::of(root, &seen.unfiled, artifact).map_while(Result::ok) {
             let number = version.version;
             if named.contains(&number) {
                 found.push((artifact.id.clone(), version));
@@ -745,9 +745,50 @@ mod tests {
             firmware.latest.version = number;
         }
         let id = firmware.id.clone();
-        assert_eq!(named_older(root.path(), &project), [(id.clone(), first)]);
+        let seen = look::Seen {
+            project,
+            left_out: vec![],
+            newer: None,
+            unfiled: Default::default(),
+        };
+        assert_eq!(named_older(root.path(), &seen), [(id.clone(), first)]);
         std::fs::remove_file(root.path().join(older::path(&id, 1))).unwrap();
-        assert_eq!(named_older(root.path(), &project), []);
+        assert_eq!(named_older(root.path(), &seen), []);
+    }
+
+    /// A project of format 2 keeps all versions in one record, and reading it
+    /// writes nothing.
+    #[test]
+    fn an_older_version_of_an_old_project_goes_with_the_question_too() {
+        let root = tempfile::tempdir().unwrap();
+        let project = crate::example::project("Arm", jiff::Timestamp::now()).unwrap();
+        let firmware = project.artifacts.iter();
+        let firmware = firmware
+            .into_iter()
+            .find(|a| a.id.as_str() == "firmware")
+            .unwrap();
+        let first = serde_json::to_value(&firmware.latest).unwrap();
+        let mut second = first.clone();
+        second["version"] = json!(2);
+        let mut record = serde_json::to_value(firmware).unwrap();
+        record.as_object_mut().unwrap().remove("latest");
+        record["versions"] = json!([first, second]);
+        let manifest = json!({ "schema_version": 2, "id": "pad", "name": "Pad", "created_at": "2026-12-28T00:00:00Z", "up": [0.0, 1.0, 0.0] });
+        let run = serde_json::to_value(&project.simulations[0]).unwrap();
+        for (file, value) in [
+            ("openform.json", manifest),
+            ("artifacts/firmware.json", record),
+            ("simulations/press.json", run),
+        ] {
+            let file = root.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, value.to_string()).unwrap();
+        }
+        let seen = look::project(root.path()).unwrap();
+        let older = named_older(root.path(), &seen);
+        assert_eq!(older.len(), 1, "{:?}", seen.left_out);
+        assert_eq!(older[0].1, firmware.latest);
+        assert!(!root.path().join(older::OLDER).exists());
     }
 
     #[test]
