@@ -49,7 +49,7 @@ export function next(c: ConnectionSetup): string {
   if (unpaid(c)) return `${c.title} is here. Choose how it is paid for.`;
   if (keyless(c)) return `${c.title} is here. Add your key.`;
   const signIn = c.facts.can_sign_in && c.choice.pays === "plan" && c.check?.account !== "signed_in";
-  return `${c.title} is here. Press ${signIn ? "Sign in" : "Check"}.`;
+  return `${c.title} is here. Press ${signIn ? "Sign in" : "Connect"}.`;
 }
 
 export const testCost = (c: ConnectionSetup) =>
