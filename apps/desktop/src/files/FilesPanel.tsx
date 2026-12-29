@@ -11,7 +11,6 @@ import { ViewsContext } from "../features/shell/views";
 import { visible } from "../sessions/visible";
 import { diff } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
-import { Editor } from "./Editor";
 import { languageOf } from "./language";
 import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
 
@@ -19,6 +18,7 @@ const nothing = () => () => {};
 const none = () => undefined;
 
 const Coloured = lazy(() => import("./Coloured"));
+const Editor = lazy(() => import("./Editor"));
 
 const WHY: Record<Withheld, string> = {
   private: "Kept by Git or openform",
@@ -554,12 +554,14 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             comparing && conflict && current !== undefined ? (
               <Compare from={current} to={draft.text} />
             ) : (
-              <Editor
-                text={draft.text}
-                name={path}
-                change={(text) => keep({ ...draft, text })}
-                save={() => void (!conflict && changed && save())}
-              />
+              <Suspense fallback={said("Reading…")}>
+                <Editor
+                  text={draft.text}
+                  name={path}
+                  change={(text) => keep({ ...draft, text })}
+                  save={() => void (!conflict && changed && save())}
+                />
+              </Suspense>
             )
           ) : !file ? (
             said("Reading…")

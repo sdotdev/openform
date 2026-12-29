@@ -198,19 +198,28 @@ test("when the engine finds nothing where two pieces are in each other, there is
   // The way it fails: it hands back what it was given, as if the two were far from each other.
   let far = box(1, 1, 1).translate([900, 0, 0]).wrapped;
   const { BRepAlgoAPI_Common: Common, BRepAlgoAPI_Cut: Cut, BRepExtrema_DistShapeShape: Dist } = engine.oc;
+  // Asked with two solids it compares at once, and asked with none it takes them afterwards. Blind both ways.
+  const blinded = (Made: typeof Common | typeof Cut) =>
+    class {
+      constructor(...given: [Shape["wrapped"], unknown, never] | []) {
+        if (given.length) {
+          // biome-ignore lint/correctness/noConstructorReturn: it stands for a class of the engine
+          return new Made(given[0], far, given[2]);
+        }
+        const does = new Made();
+        const tools = does.SetTools.bind(does);
+        does.SetTools = () => {
+          const list = new engine.oc.NCollection_List_TopoDS_Shape();
+          list.Append(far);
+          tools(list);
+        };
+        // biome-ignore lint/correctness/noConstructorReturn: it stands for a class of the engine
+        return does;
+      }
+    };
   const blind = {
-    BRepAlgoAPI_Common: class {
-      constructor(a: Shape["wrapped"], _: unknown, range: never) {
-        // biome-ignore lint/correctness/noConstructorReturn: it stands for a class of the engine
-        return new Common(a, far, range);
-      }
-    },
-    BRepAlgoAPI_Cut: class {
-      constructor(a: Shape["wrapped"], _: unknown, range: never) {
-        // biome-ignore lint/correctness/noConstructorReturn: it stands for a class of the engine
-        return new Cut(a, far, range);
-      }
-    },
+    BRepAlgoAPI_Common: blinded(Common),
+    BRepAlgoAPI_Cut: blinded(Cut),
   } as unknown as Partial<Engine["oc"]>;
   expect(asked(blind)).toBe("not_checked");
   // Only one of the two is wrong.
@@ -228,3 +237,73 @@ test("when the engine finds nothing where two pieces are in each other, there is
   }
   expect(asked({ BRepExtrema_DistShapeShape: Wide as never }, 13)).toBe("not_checked");
 });
+
+/** A tube of the shape of a lamp's neck: a ring swept along a curve that starts upright and bends over. */
+const PATH = [
+  [0, 0],
+  [0, 16],
+  [-3.6, 32],
+  [-13.2, 24],
+] as const;
+function neck(points: readonly (readonly [number, number])[] = PATH, [outside, inside] = [2, 1.4]) {
+  const [start, one, two, end] = points as unknown as [
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+  ];
+  const path = cad.draw(start).bezierCurveTo(end, [one, two]).done().sketchOnPlane("YZ") as InstanceType<
+    typeof cad.Sketch
+  >;
+  const swept = (radius: number) =>
+    path
+      .clone()
+      .sweepSketch(
+        (plane, origin) =>
+          cad.drawCircle(radius).sketchOnPlane(plane as never, origin) as InstanceType<typeof cad.Sketch>,
+      ) as Shape;
+  return swept(outside as number).cut(swept(inside as number)) as Shape;
+}
+/** What the tube holds: its ring times the length of the curve (Pappus). */
+function held() {
+  const at = (t: number, i: 0 | 1) =>
+    PATH.reduce((sum, p, n) => sum + p[i] * ([1, 3, 3, 1][n] as number) * t ** n * (1 - t) ** (3 - n), 0);
+  let length = 0;
+  for (let n = 0; n < 10_000; n++)
+    length += Math.hypot(at((n + 1) / 1e4, 0) - at(n / 1e4, 0), at((n + 1) / 1e4, 1) - at(n / 1e4, 1));
+  return Math.PI * (2 ** 2 - 1.4 ** 2) * length;
+}
+
+test("a swept tube is compared with other shapes, and what is shared has its true size", async () => {
+  const tube = neck();
+  const same = only(await two(tube, tube));
+  if (same.fit !== "overlap") return expect.fail(same.fit);
+  expect(same.shared_mm3 / held()).toBeCloseTo(1, 5);
+  // A screw along the tube that sits in its wall, a block around its foot, and a ball across it.
+  const screw = only(await two(tube, rod(0.5, 5), { at: [0, -1.7, -1.6] }));
+  expect(screw.fit).toBe("overlap");
+  expect(only(await two(tube, box(6, 6, 3), { at: [0, 0, -1.5] })).fit).toBe("overlap");
+  expect(only(await two(tube, cad.makeSphere(3) as Shape, { at: [0, -3.2, 21] })).fit).toBe("overlap");
+  // A pin in the bore, where it is still nearly straight.
+  const pin = only(await two(tube, rod(1.2, 1.2)));
+  expect(pin).toMatchObject({ fit: "apart", gap_mm: expect.closeTo(0.2, 1) });
+}, 120_000);
+
+test("two swept tubes that cross, where the engine first finds nothing, are compared with a little play", async () => {
+  const tube = neck();
+  const pair = only(await two(tube, tube, { at: [0, -12, 0], turn: around(180) }));
+  if (pair.fit !== "overlap") return expect.fail(pair.fit);
+  expect(pair.thick_mm).toBeGreaterThan(0.05);
+}, 120_000);
+
+test("volumes of a swept tube are added up closely enough to agree", async () => {
+  // At the size of a lamp's neck, the engine's usual way is out by more than the check allows.
+  const lamp: [number, number][] = [
+    [0, 0],
+    [0, 130],
+    [-30, 260],
+    [-110, 198],
+  ];
+  const screw = only(await two(neck(lamp, [7, 5.4]), rod(1.5, 20), { at: [0, -6, -5] }));
+  expect(screw.fit).toBe("overlap");
+}, 180_000);
