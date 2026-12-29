@@ -1330,11 +1330,20 @@ impl Crew {
                 });
             }
             page.save_attempt(&self.project, &row)?;
+            let (command, version) = match &condition.checked_by {
+                Checker::Command { program, arguments } => (
+                    Some(format!("{program} {}", arguments.join(" ")).trim().into()),
+                    Some(Marks::of(&base, &work).on(condition)),
+                ),
+                Checker::Reviewer | Checker::User => (None, None),
+            };
             let body = Body::TestRecorded(TestRecorded {
                 name: condition.text.clone(),
                 passed,
                 evidence: evidence.into(),
                 tested: vec![],
+                command,
+                version,
             });
             self.say(page, self.about(&row.attempt), body, now)
         })?;
@@ -1376,6 +1385,8 @@ impl Crew {
                 passed: true,
                 evidence: String::new(),
                 tested: vec![],
+                command: None,
+                version: None,
             });
             self.say(page, self.about(&row.attempt), body, now)
         })?;

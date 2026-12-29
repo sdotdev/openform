@@ -81,3 +81,39 @@ test("what was decided is kept in a file, shown in the brief and changed as any 
   await expect(decisions.getByText("USB-C, as it is on every desk.")).toBeVisible();
   await expect((await new AxeBuilder({ page }).include("#panel-brief").analyze()).violations).toEqual([]);
 });
+
+test("a source is added to a requirement with the day it was looked at, opened and taken out", async ({ page }) => {
+  await openBrief(page, dossier);
+  const requirements = page.getByRole("region", { name: "Requirements" });
+  await requirements.getByRole("button", { name: "Add source" }).first().click();
+  const form = requirements.getByRole("form", { name: "Add a source" });
+  await form.getByLabel("Link").fill("http://plain.example");
+  await form.getByRole("button", { name: "Add" }).click();
+  await expect(form.getByRole("alert")).toContainText("starts with https://");
+  await form.getByLabel("Link").fill("https://docs.example/servo");
+  await form.getByLabel("What it is (optional)").fill("Servo datasheet");
+  await form.getByRole("button", { name: "Add" }).click();
+  await expect(requirements.getByText(/Servo datasheet, docs\.example, seen \d{4}-\d\d-\d\d/)).toBeVisible();
+  expect((await new AxeBuilder({ page }).include("#panel-requirements").analyze()).violations).toEqual([]);
+  await requirements.getByRole("button", { name: "Take out the source Servo datasheet" }).click();
+  await expect(requirements.getByText("Servo datasheet,")).toHaveCount(0);
+});
+
+test("a source whose address is broken is shown as it is stored, and can be taken out", async ({ page }) => {
+  const sources = [{ url: "https://[bad", title: "Typed by hand", seen: "2026-12-29" }];
+  const requirements = [{ id: "r1", text: "Lifts 200 g", priority: "must", sources }];
+  await fakeCore(page, {
+    example: true,
+    extra: deskArm(),
+    change: (project) => ({ ...project, requirements: requirements as typeof project.requirements }),
+  });
+  await page.goto("/");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await expect(page.getByText("Typed by hand, https://[bad, seen 2026-12-29")).toBeVisible();
+  await page.getByRole("button", { name: "Take out the source Typed by hand" }).click();
+  await expect(page.getByText("Typed by hand,")).toHaveCount(0);
+});

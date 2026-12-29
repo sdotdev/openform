@@ -227,6 +227,7 @@ export function App({
             ask={ask}
             onBatch={onBatch}
             project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
+            pickFolder={pickFolder}
           />
         )}
       </div>
@@ -237,6 +238,7 @@ export function App({
         projects={projects}
         views={views}
         onSettings={openSettings}
+        onSkills={() => setSettings("skills")}
         onChat={closeSettings}
         onNew={newProject}
         onOpenFolder={() => void openFolder()}

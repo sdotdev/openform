@@ -4,9 +4,9 @@
 
 ## Decision
 
-Every agent gets a tool server from openform, in the Model Context Protocol, with openform's skills and its own checks. It is openform's own program, started as `openform --tools <folder>` (`crates/tools`). Its name for the programs is `openform_app` (for some with an ending, see below), which nobody's own settings use, so that none of theirs is joined with it.
+Every agent gets a tool server from openform, in the Model Context Protocol, with openform's skills and its own checks. It is openform's own program, started as `openform --tools <folder>` (`crates/tools`). With `--skills <file>` it also gives the user's own skills that are on in this project ([0045](0045-your-own-skills.md)). Its name for the programs is `openform_app` (for some with an ending, see below), which nobody's own settings use, so that none of theirs is joined with it.
 
-- **It changes nothing, and reads only that one project:** openform's record files and `buying.json`, at most 64 MB together, each opened one step at a time without following a link.
+- **It changes nothing, and reads only that one project:** openform's record files and `buying.json`, at most 64 MB together, each opened one step at a time without following a link. The user's own skills come from openform's data, where no agent writes.
 - **The folder is given as the bytes in hex.** A program may read an argument's text: Claude Code replaces `${NAME}` by a variable's value, so a folder's name could put a key on the command line. It takes no lock, opens no port and starts no program. The one file that it writes is a question for the window.
 - **The agent program starts it** as its own child, so it is inside what the gate allowed for the agent, and ends with it. Codex takes it as a setting of the session, the others through ACP's `mcpServers`.
 - **Its eleven tools run without a question,** as reading a file in the project does. Codex goes by their read-only mark. Claude Code and OpenCode are told each tool by name, OpenCode only when it is given the server. openform's own watch for a tool that did not ask lets these names through, and only when it gave the server. Claude Code's rule to ask for every tool server (`mcp__*`) is gone, because it would win over these names. Another server's tools still ask by default, and none is loaded but those that openform names.

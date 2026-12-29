@@ -20,6 +20,8 @@ import type {
   Part,
   Project,
   ReadOnlyReason,
+  SkillReview,
+  Skills,
   SourceRef,
   Wire,
 } from "../../../../crates/contracts/ts/generated";
@@ -121,6 +123,8 @@ declare global {
       /** The list is never answered. */
       hang?: boolean;
     };
+    /** The user's own skills, and what each folder holds. */
+    openformSkills?: Skills & { folders: Record<string, SkillReview> };
   }
 }
 
@@ -191,6 +195,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
       const others = window.openformAgents ?? { list: { source: "", agents: [], left_out: [] }, about: {} };
+      const skills = window.openformSkills ?? { kept: [], found: [], folders: {} };
+      window.openformSkills = skills;
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -778,6 +784,54 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const picked = clicked_in === project_id ? {} : { picked: undefined };
             return done({ answer: "preview", value: { project_id, ...value, ...picked } });
           }
+          case "read_skills":
+          case "keep_skill":
+          case "choose_skill":
+          case "remove_skill": {
+            const { kept, found, folders } = skills;
+            if (request.command === "keep_skill") {
+              const review = folders[request.args.folder];
+              if (review?.sha256 !== request.args.sha256)
+                return failed({
+                  code: "conflict",
+                  message: "The skill's folder changed since you looked at it, so openform did not keep it.",
+                  next_step: "Look at it again.",
+                });
+              if (!review) break;
+              const { name, description } = review.skill;
+              skills.kept = [
+                ...kept.filter((k) => k.name !== name),
+                {
+                  name,
+                  description,
+                  sha256: review.sha256,
+                  folder: review.folder,
+                  kept_at: "2026-12-28T14:00:00Z",
+                  on: request.args.project_id !== undefined,
+                },
+              ];
+              skills.found = found.filter((f) => f.folder !== review.folder);
+            } else if (request.command === "remove_skill") {
+              skills.kept = kept.filter((k) => k.name !== request.args.name);
+            } else if (request.command === "choose_skill") {
+              for (const one of kept) if (one.name === request.args.name) one.on = request.args.on;
+            }
+            return done({ answer: "skills", value: structuredClone({ kept: skills.kept, found: skills.found }) });
+          }
+          case "look_at_skill": {
+            const review = skills.folders[request.args.folder];
+            if (review) return done({ answer: "skill", value: structuredClone(review) });
+            return failed({
+              code: "invalid",
+              message: "openform cannot use this folder as a skill: it has no file with the name SKILL.md.",
+              next_step: "Change it, or choose another folder.",
+            });
+          }
+          case "read_skill":
+            return done({
+              answer: "skill",
+              value: Object.values(skills.folders).find((r) => r.skill.name === request.args.name),
+            });
           case "read_asking":
             return done({ answer: "asking", value: false });
           case "set_asking":

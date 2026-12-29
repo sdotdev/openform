@@ -106,6 +106,8 @@ fn note(id: &ProjectId, n: usize) -> Draft {
             name: format!("test {n}"),
             passed: true,
             evidence: "é \u{0} \"quoted\" \n 🙂 ".repeat(8),
+            command: None,
+            version: None,
         }),
     )
 }
@@ -339,6 +341,8 @@ fn what_does_not_belong_is_refused_whole() {
                 name: "x".into(),
                 passed: true,
                 evidence: "x".repeat(300_000),
+                command: None,
+                version: None,
             }),
         ),
     ];
@@ -1268,6 +1272,8 @@ pub fn filled_for(id: &ProjectId, count: usize) -> (Place, Vec<Event>) {
                 name: "long".into(),
                 passed: true,
                 evidence: "0123456789".repeat(1500 + start),
+                command: None,
+                version: None,
             }),
         );
         stream.add(drafts).unwrap();

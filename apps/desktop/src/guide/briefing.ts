@@ -168,6 +168,8 @@ Rules for a design:
 
 ${BUILD_EXAMPLE}
 
+For software of the project that talks to the board: write it as a web page that uses Web Serial (navigator.serial) with lines of text, served by Vite. openform's preview then joins it to the simulated board or a real one. Test the exchange with the "talk" steps of "run".
+
 openform shows a button, and builds only when the user presses it. So do not say that it built, or run a compiler yourself for this. You see the mistakes only if the user sends them to you. Other boards cannot be built in openform yet.
 
 Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:

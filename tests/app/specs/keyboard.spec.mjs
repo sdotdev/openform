@@ -107,6 +107,7 @@ describe("by keyboard alone", () => {
     await tabTo("AI connections");
     await browser.keys("ArrowDown");
     await browser.keys("ArrowDown");
+    await browser.keys("ArrowDown");
     await browser.keys("Enter");
     await expect($('//h2[.="Engines and storage"]')).toExist();
     await press("Download File search (ripgrep)");

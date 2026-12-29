@@ -266,8 +266,7 @@ impl Codex {
         }
         // openform's own tools. They only read, and say so, and then Codex runs
         // them without a question.
-        if let Some(program) = &self.open.tools {
-            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+        if let Some((program, args)) = self.open.server() {
             // A check builds shapes and runs the product, which takes longer than
             // the minute that Codex gives a tool.
             let mut server = json!({ "command": program, "args": args, "tool_timeout_sec": 300 });

@@ -187,6 +187,21 @@ pub struct Requirement {
     pub id: RequirementId,
     pub text: String,
     pub priority: Priority,
+    /// The pages that back it up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<RequirementSource>>", optional)]
+    pub sources: Vec<RequirementSource>,
+}
+
+/// A page that backs up a requirement, and the day it was looked at. A page can
+/// change, so the day is part of what was seen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RequirementSource {
+    /// Always `https`.
+    pub url: String,
+    pub title: String,
+    #[ts(type = "string")]
+    pub seen: jiff::civil::Date,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

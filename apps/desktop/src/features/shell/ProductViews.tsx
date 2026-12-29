@@ -3,7 +3,18 @@
 
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { AppWindow, Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
+import {
+  AppWindow,
+  Box,
+  CircuitBoard,
+  CodeXml,
+  FileText,
+  FlaskConical,
+  Maximize2,
+  Minimize2,
+  Package,
+  Tag,
+} from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";
 import { focused } from "../../focused";
@@ -16,11 +27,19 @@ import { GROUPS, groupOf, shows, type ViewId, type Views } from "./views";
 
 const APART = "Open in a new window";
 
-const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, brand: Tag };
+const ICONS = {
+  brief: FileText,
+  model: Box,
+  circuit: CircuitBoard,
+  code: CodeXml,
+  build: Package,
+  brand: Tag,
+  tests: FlaskConical,
+};
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
 const DRAWN = new Set<ViewId>(["view3d"]);
 const PILL =
-  "h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
+  "h-8 flex-none rounded-full border-transparent px-2.5 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
 
 export function ProductViews({ views }: { views: Views }) {
   const chosen = useSyncExternalStore(views.subscribe, views.current);

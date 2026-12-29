@@ -344,6 +344,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 4.7 | [Buying the parts](briefs/buying.md) and building it | Product and brand studio | A personal project shows where to buy each part, with a link and a dated price, a total that openform adds up itself, alternatives, and a step-by-step build guide |
 | 4.8 | Test lab | Test engineer | Every result shows its command, version, time and log |
 | 4.9 | [Costs of making it to sell](briefs/buying.md) | Product and brand studio | The cost for one is shown at each batch size, with price steps, minimum orders, tooling, assembly and what is still unknown |
+| 4.10 | The app talks to the board | Software studio, Living twin | A web page in the preview reads and writes the simulated or a real board through Web Serial, unchanged, and a scripted talk passes or fails. Text only; programs outside the preview are not connected yet |
 | 5.1 | Context One controller | Electronics, CAD, Software studio | Firmware, case, companion app and wiring share one set of sizes and pins |
 | 5.2 | Habit app | Software studio, Brand | Built, tested and exported without fetching any hardware engine |
 | 5.3 | Real against twin | Living twin | Readings from the real board appear beside the simulated ones |

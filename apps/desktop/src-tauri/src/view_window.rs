@@ -29,6 +29,7 @@ const VIEWS: &[(&str, &str)] = &[
     ("buy", "Buy"),
     ("guide", "Guide"),
     ("brand", "Brand"),
+    ("tests", "Tests"),
     ("agents", "Team"),
 ];
 
@@ -105,6 +106,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::ListenBoard { .. }
         | Command::ReadBoard { .. }
         | Command::LeaveBoard
+        | Command::SayBoard { .. }
         | Command::InstallEngine { .. }
         | Command::CancelEngine { .. }
         | Command::RemoveEngine { .. }
@@ -141,10 +143,18 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
         | Command::PickInPreview { .. }
+        | Command::PreviewSerial { .. }
         | Command::WriteFile { .. }
         | Command::MarkStep { .. }
         | Command::ReadPreview { .. }
         | Command::Answer { .. }
+        // The user's own skills: a view window shows none and chooses none.
+        | Command::ReadSkills { .. }
+        | Command::LookAtSkill { .. }
+        | Command::ReadSkill { .. }
+        | Command::KeepSkill { .. }
+        | Command::ChooseSkill { .. }
+        | Command::RemoveSkill { .. }
         | Command::Stop { .. } => false,
     }
 }
@@ -321,8 +331,10 @@ mod tests {
         assert!(!may_look(&of("mark_step", mark), &mine));
         assert!(may_look(&of("read_guide", id(&mine)), &mine));
         for name in ["list_board_ports", "leave_board"] {
-            assert!(!may_look(&of(name, serde_json::json!({})), &mine), "{name}");
+            let text = serde_json::json!({ "command_id": CommandId::new(), "command": name });
+            assert!(!may_look(&command(text), &mine), "{name}");
         }
+        assert!(!may_look(&of("read_skills", serde_json::json!({})), &mine));
         let listen = serde_json::json!({ "project_id": mine, "port": "COM3", "baud": 9600 });
         assert!(!may_look(&of("listen_board", listen), &mine));
         let pick = serde_json::json!({ "project_id": mine, "on": true });

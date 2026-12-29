@@ -79,6 +79,16 @@ function FilesPanel() {
   );
 }
 
+const TestLab = preloadable(async () => (await import("./results/TestLab")).TestLab);
+
+function TestsPanel() {
+  return (
+    <Panel id="tests" title="Tests">
+      <TestLab fallback={<Empty>Loading the results…</Empty>} />
+    </Panel>
+  );
+}
+
 function BuyPanel() {
   return (
     <Panel id="buy" title="Buy">
@@ -164,5 +174,6 @@ export const PANELS = [
   { id: "buy", title: "Buy", view: BuyPanel },
   { id: "guide", title: "Guide", view: GuidePanel },
   { id: "brand", title: "Brand", view: BrandPanel },
+  { id: "tests", title: "Tests", view: TestsPanel },
   { id: "agents", title: "Team", view: TeamPanel },
 ] as const;

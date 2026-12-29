@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "pick_folder",
     "projects_folder",
     "open_offer",
+    "open_source",
     "programs_here",
     "open_in",
     "open_preview",

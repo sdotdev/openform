@@ -46,6 +46,7 @@ use crate::open_in;
 use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
+use crate::skills;
 use crate::store::{Apart, ProjectStore};
 use crate::units;
 use openform_contracts::artifact::ArtifactRef;
@@ -70,6 +71,7 @@ pub struct Core {
     /// How far the build that runs is.
     build_step: Mutex<Option<BuildStep>>,
     previews: Previews,
+    skills: Arc<skills::Store>,
     pub(crate) ports: Arc<dyn board::Ports>,
     /// Held by whatever opens or writes a port, so that only one does at a time.
     board_use: Mutex<()>,
@@ -235,6 +237,7 @@ impl Core {
     pub fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
         let engines = Arc::new(Manager::new(engines::folder(&app_data), engines::catalog()));
+        let skills = Arc::new(skills::Store::new(&app_data, &computer.home));
         let core = Self {
             registry: Registry::new(&app_data),
             agents: Agents::new(
@@ -243,10 +246,12 @@ impl Core {
                 source,
                 computer,
                 engines.clone(),
+                skills.clone(),
             ),
             engines,
             building: Mutex::new(app_data.join("builds")),
             build_stops: AtomicU64::new(0),
+            skills,
             build_step: Mutex::new(None),
             previews: Previews::new(app_data.join("preview")),
             ports: Arc::new(board::System),
@@ -770,6 +775,34 @@ impl Core {
         Ok(link)
     }
 
+    /// The address of one source of a requirement, for the shell to open. It is
+    /// given back only when the requirement holds it and it starts with `https://`,
+    /// so the page cannot have any other address opened.
+    pub fn source_link(
+        &self,
+        project_id: &ProjectId,
+        requirement: &str,
+        shown: &str,
+    ) -> Result<String, CommandError> {
+        let mut found = false;
+        self.with(project_id, |store| {
+            let mut all = store.project().requirements.iter();
+            found = all
+                .any(|r| r.id.as_str() == requirement && r.sources.iter().any(|s| s.url == shown));
+            Ok(Answer::Done)
+        })?;
+        if !found || !shown.starts_with("https://") {
+            return Err(CommandError {
+                code: ErrorCode::NotFound,
+                message: "That is not an https source of the requirement, so it was not opened."
+                    .into(),
+                next_step: "Look at the source again.".into(),
+                conflicts: vec![],
+            });
+        }
+        Ok(shown.to_owned())
+    }
+
     /// A project's folder, and one of its results, for [`Core::open_in`].
     pub(crate) fn files_of(
         &self,
@@ -1131,6 +1164,16 @@ impl Core {
                 baud,
             } => self.listen_board(&project_id, &port, baud),
             Command::ReadBoard { after } => Ok(Answer::Said(hold(&self.board).said(after))),
+            Command::SayBoard { project_id, text } => {
+                self.is_open(&project_id)?;
+                if !hold(&self.board).say(project_id.as_str(), text.into_bytes()) {
+                    return Err(board_broke(
+                        "openform is not listening to a board.".into(),
+                        "Connect to the board again.",
+                    ));
+                }
+                Ok(Answer::Done)
+            }
             Command::LeaveBoard => {
                 hold(&self.board).leave();
                 Ok(Answer::Done)
@@ -1166,6 +1209,10 @@ impl Core {
                 self.previews.pick(&project_id, on);
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
+            }
+            Command::PreviewSerial { project_id, tell } => {
+                self.look_for_preview(&project_id)?;
+                Ok(Answer::AppSerial(self.previews.serial(&project_id, &tell)))
             }
             Command::ReadPreview { project_id } => {
                 self.look_for_preview(&project_id)?;
@@ -1320,6 +1367,34 @@ impl Core {
                 self.agents.stop(&project_id, &session_id)?;
                 Ok(Answer::Done)
             }
+            Command::ReadSkills { project_id } => self.skills_now(project_id.as_ref()),
+            Command::LookAtSkill { folder } => {
+                Ok(Answer::Skill(Box::new(self.skills.look(&folder)?)))
+            }
+            Command::ReadSkill { name } => Ok(Answer::Skill(Box::new(self.skills.read(&name)?))),
+            Command::KeepSkill {
+                folder,
+                sha256,
+                project_id,
+            } => {
+                self.root_of(project_id.as_ref())?;
+                // Agents do not come this way, so this is the user.
+                self.skills.keep(&folder, &sha256, project_id.as_ref())?;
+                self.skills_now(project_id.as_ref())
+            }
+            Command::ChooseSkill {
+                project_id,
+                name,
+                on,
+            } => {
+                self.is_open(&project_id)?;
+                self.skills.choose(&project_id, &name, on)?;
+                self.skills_now(Some(&project_id))
+            }
+            Command::RemoveSkill { name, project_id } => {
+                self.skills.remove(&name)?;
+                self.skills_now(project_id.as_ref())
+            }
             Command::ReadConnections => self.agents.connections().map(Answer::Connections),
             Command::CheckConnection { provider, ask_ai } => {
                 self.agents.check(&provider, ask_ai)?;
@@ -1466,6 +1541,23 @@ impl Core {
             all.insert(old.store.project().manifest.id.clone(), old);
         }
         opened
+    }
+
+    /// Where the project is. Nothing without one, and an error when it is not open.
+    fn root_of(&self, project: Option<&ProjectId>) -> Result<Option<PathBuf>, CommandError> {
+        let all = hold(&self.open);
+        let root = |id| {
+            all.get(id)
+                .map(|p| p.store.root().to_owned())
+                .ok_or_else(not_open)
+        };
+        project.map(root).transpose()
+    }
+
+    fn skills_now(&self, project: Option<&ProjectId>) -> Result<Answer, CommandError> {
+        let root = self.root_of(project)?;
+        let project = project.zip(root.as_deref());
+        Ok(Answer::Skills(self.skills.all(project)?))
     }
 
     fn read_events(&self, stream: &StreamId, after: u64) -> Result<Answer, CommandError> {
@@ -2264,6 +2356,31 @@ mod tests {
         assert!(core.offer_link(&id, "o1", "file:///etc/passwd").is_err());
         fs::remove_file(&file).unwrap();
         assert!(core.offer_link(&id, "o1", shown).is_err());
+    }
+
+    #[test]
+    fn only_an_https_source_of_that_requirement_is_given_to_be_opened() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let good = "https://standards.example/uno";
+        fs::create_dir_all(folder.join("requirements")).unwrap();
+        fs::write(
+            folder.join("requirements/r1.json"),
+            format!(
+                r#"{{"id":"r1","text":"Runs from USB","priority":"must","sources":[{{"url":"{good}","title":"Uno","seen":"2026-12-29"}},{{"url":"file:///etc/passwd","title":"No","seen":"2026-12-29"}}]}}"#
+            ),
+        )
+        .unwrap();
+        opened(&core, open(&folder));
+        assert_eq!(core.source_link(&id, "r1", good).unwrap(), good);
+        assert!(core.source_link(&id, "r2", good).is_err());
+        assert!(
+            core.source_link(&id, "r1", "https://other.example/")
+                .is_err()
+        );
+        assert!(core.source_link(&id, "r1", "file:///etc/passwd").is_err());
     }
 
     #[test]
