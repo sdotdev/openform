@@ -634,7 +634,7 @@ test("a part can be written to a file without a 3D view, and before it has a pla
   };
   await plates(page, { unplaced: true });
   await tab(page, "Model");
-  await expect(page.locator("#panel-view3d")).toContainText("Nothing to draw");
+  await expect(page.locator("#panel-view3d")).toContainText("2 pieces are not drawn");
   await expect(page.getByRole("button", { name: "Check fit" })).toHaveCount(0);
   await writes();
   await accessible(page);
