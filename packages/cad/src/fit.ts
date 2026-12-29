@@ -16,7 +16,7 @@ import type { Fit, FitPair, Jobs, Point } from "./wire.ts";
  */
 
 /** Goes up when the same pieces would get other answers. */
-const VERSION = "1";
+const VERSION = "2";
 
 /** In mm. Pieces that are closer than this, or in each other by less, touch. The known cases of `fit.test.ts` are right to a tenth of it. */
 export const TOUCH_MM = 0.001;
@@ -24,7 +24,18 @@ export const TOUCH_MM = 0.001;
 const NEAR_MM = 5;
 /** How far the shared volume may miss what the two make by the other way round, as a share of the smaller one. */
 const SAME = 1e-6;
+/**
+ * Where the engine fails on the two as they are, it is asked again with this much play, in mm: faces that lie so close
+ * count as one. It stays within what counts as touching, and the answer goes through the same two checks.
+ */
+const PLAY_MM = [TOUCH_MM / 2, TOUCH_MM];
 
+/**
+ * How closely each face's share of a volume is added up, as a share of it. The engine's usual way takes a set number
+ * of points on a face, and on a swept or other free surface that can be far off: a lamp's neck came out 1.6 mm3 small,
+ * and what is shared and what is left then did not make up the whole.
+ */
+const VOLUME_EPS = 1e-9;
 /** How far the triangles for the second opinion may be from the surface, in mm, as long as they are not too many. */
 const FINE_MM = 0.01;
 const MOST = 500_000;
@@ -170,26 +181,61 @@ function distance(tools: Tools, a: Solid, b: Solid): { gap: number; at: [Point, 
   };
 }
 
-/** What two solids share, or nothing when the engine contradicts itself. */
-function common(tools: Tools, a: Solid, b: Solid): { volume: number; thick: number; box: Placed["box"] } | undefined {
+type Common = { volume: number; thick: number; box: Placed["box"] };
+
+/** What two solids share, or nothing when the engine contradicts itself, also with a little play. */
+function common(tools: Tools, a: Solid, b: Solid): Common | undefined {
+  for (const play of [0, ...PLAY_MM]) {
+    const both = shared_of(tools, a, b, play);
+    if (both) return both;
+  }
+}
+
+function shared_of(tools: Tools, a: Solid, b: Solid, play: number): Common | undefined {
   const { oc, cad, keep } = tools.engine;
+  // Not a number when the engine cannot add it up, and then nothing below holds.
   const volume = (shape: { wrapped: Solid["wrapped"] }) => {
     const all = keep.it(new oc.GProp_GProps());
-    oc.BRepGProp.VolumeProperties(shape.wrapped, all, true, false, false);
-    return all.Mass();
+    const off = oc.BRepGProp.VolumePropertiesGK(shape.wrapped, all, VOLUME_EPS, true, false, false, false, false);
+    // It also answers -1 for what has no faces, which is what two solids share when they share nothing.
+    if (off >= 0) return all.Mass();
+    const faces = keep.it(
+      new oc.TopExp_Explorer(shape.wrapped, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE),
+    );
+    return faces.More() ? Number.NaN : 0;
   };
   const made = (tool: "BRepAlgoAPI_Common" | "BRepAlgoAPI_Cut") => {
-    const does = keep.it(new oc[tool](a.wrapped, b.wrapped, keep.it(new oc.Message_ProgressRange())));
+    const range = () => keep.it(new oc.Message_ProgressRange());
+    let does: InstanceType<(typeof oc)[typeof tool]>;
+    if (!play) does = keep.it(new oc[tool](a.wrapped, b.wrapped, range()));
+    else {
+      does = keep.it(new oc[tool]());
+      const [first, second] = [a, b].map((solid) => {
+        const list = keep.it(new oc.NCollection_List_TopoDS_Shape());
+        list.Append(solid.wrapped);
+        return list;
+      }) as [
+        InstanceType<typeof oc.NCollection_List_TopoDS_Shape>,
+        InstanceType<typeof oc.NCollection_List_TopoDS_Shape>,
+      ];
+      does.SetArguments(first);
+      does.SetTools(second);
+      does.SetFuzzyValue(play);
+      // The solids are compared with others after this, so they stay as they are.
+      does.SetNonDestructive(true);
+      does.Build(range());
+    }
     return does.IsDone() && !does.HasErrors() ? keep.it(does.Shape()) : undefined;
   };
   const [both, rest] = [made("BRepAlgoAPI_Common"), made("BRepAlgoAPI_Cut")];
   if (!both || !rest) return undefined;
   const [shared, left, whole, other] = [volume({ wrapped: both }), volume({ wrapped: rest }), volume(a), volume(b)];
-  // What is shared and what is left have to make up the whole. If they do not, one of the two is wrong.
-  if (Math.abs(shared + left - whole) > SAME * Math.min(whole, other) + 1e-9) return undefined;
   const sides = keep.it(new oc.GProp_GProps());
   oc.BRepGProp.SurfaceProperties(both, sides, false, false);
   const area = sides.Mass();
+  // What is shared and what is left have to make up the whole. If they do not, one of the two is wrong.
+  // With play, the sides of what they share may have moved by that much.
+  if (!(Math.abs(shared + left - whole) <= SAME * Math.min(whole, other) + play * area + 1e-9)) return undefined;
   const [p, q] = [roughOf(tools, a), roughOf(tools, b)];
   if (!p || !q) return undefined;
   const second = keep.it(p.body.intersect(q.body));
