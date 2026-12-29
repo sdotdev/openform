@@ -72,7 +72,33 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm -r run build
+      # Each of these runs even when one before it failed, so that one Mac shows
+      # every fault there is.
+      - name: Lint what differs by system
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm test
       # Opens the real window and reads what the core answered from the page.
       - name: The window opens
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: pnpm smoke
+      - name: Drive the app
+        id: app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm --filter @openform/app-tests e2e
+        env:
+          OPENFORM_SCREENS: report
+      # The real agent programs, as in agent-programs.yml.
+      - name: Agent programs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          (cd crates/adapters/programs && npm ci --no-audit --no-fund && node unpack.mjs)
+          cargo test --locked -p openform-adapters --test programs -- --ignored --test-threads 2
+      # A screenshot, the page, what the app printed, and WebdriverIO's logs.
+      - if: ${{ !cancelled() && (steps.app.outcome == 'failure' || hashFiles('tests/app/results/*.now.png') != '') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: failure-mac
+          path: tests/app/results/

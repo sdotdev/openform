@@ -78,7 +78,9 @@ fn read(window: &WebviewWindow, script: &str) -> Option<String> {
             let _ = tell.send(text);
         })
         .ok()?;
-    told.recv_timeout(Duration::from_secs(5)).ok()
+    let json = told.recv_timeout(Duration::from_secs(5)).ok()?;
+    // A text arrives as JSON, and a Mac writes each `/` in it as `\/`.
+    Some(serde_json::from_str(&json).unwrap_or(json))
 }
 
 /// A second window, once with openform's own page and once with a page from a
@@ -98,14 +100,13 @@ fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
             if start.elapsed() >= LIMIT {
                 return Err(format!("The window {label} never answered."));
             }
-            // It arrives as JSON, so a text is in quotes.
             match read(&window, ASK) {
                 Some(text) if text.contains("close_answer ") => break text,
                 _ => std::thread::sleep(Duration::from_millis(100)),
             }
         };
         println!("The window {label} was told: {answers}");
-        let mut each = answers.trim_matches('"').split(", ");
+        let mut each = answers.split(", ");
         if !each.all(|answer| answer.ends_with(" refused")) {
             return Err(format!("The window {label} was not refused every command."));
         }
@@ -185,7 +186,7 @@ fn preview_gets_nothing(app: &AppHandle, start: Instant) -> Result<(), String> {
             }
         };
         println!("The preview window was told: {answers}");
-        let mut each = answers.trim_matches('"').split(", ");
+        let mut each = answers.split(", ");
         if !each.all(|answer| answer.ends_with(" refused")) {
             return Err("The preview window was not refused all of it.".into());
         }
@@ -223,7 +224,7 @@ fn preview_gets_nothing(app: &AppHandle, start: Instant) -> Result<(), String> {
     at_home(start, &window, &remote)?;
     let kept = read(&window, KEPT).unwrap_or_default();
     println!("A new preview window found: {kept}");
-    if kept.trim_matches('"') != "null no-cookie" {
+    if kept != "null no-cookie" {
         return Err("The preview window kept web data.".into());
     }
     window.destroy().map_err(|why| why.to_string())
@@ -248,26 +249,9 @@ fn opened(app: &AppHandle, shows: &str, url: &str) -> Result<(String, WebviewWin
 }
 
 fn at_home(start: Instant, window: &WebviewWindow, home: &str) -> Result<(), String> {
-    let mut tries = 0;
-    let shown = until(start, "The preview window never showed its page", || {
-        let at = read(window, "location.href");
-        tries += 1;
-        if tries % 5 == 1 {
-            println!(
-                "DIAG {} try {tries} read {at:?}, url {:?}, visible {:?}",
-                window.label(),
-                window.url(),
-                window.is_visible()
-            );
-        }
-        // Does going there again help?
-        if tries == 4 {
-            println!("DIAG goes again: {:?}", home.parse().map(|to| window.navigate(to)));
-        }
-        at.is_some_and(|at| at.trim_matches('"') == home)
-    });
-    println!("DIAG {} after {tries} tries: {shown:?}", window.label());
-    shown
+    until(start, "The preview window never showed its page", || {
+        read(window, "location.href").is_some_and(|at| at == home)
+    })
 }
 
 /// Opening what is open keeps the window, and opening something else leaves one.
@@ -314,7 +298,7 @@ fn stays_at_home(window: &WebviewWindow, home: &str) -> Result<(), String> {
     println!(
         "The preview window stayed at {at}. The other server was asked {times} times, and its page was shown {shown} times"
     );
-    if at.trim_matches('"') != home || shown > 0 {
+    if at != home || shown > 0 {
         return Err("The preview window left its own address.".into());
     }
     // WebView2 sends a refused navigation's request without waiting, so on Windows
