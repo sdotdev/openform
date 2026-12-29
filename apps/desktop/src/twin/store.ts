@@ -1,7 +1,7 @@
 // The one twin of the open project. It outlives the panels, so that a run goes on
 // while the user moves between them, and pauses when none of them is on screen.
 
-import type { Project, Simulation } from "@openform/contracts";
+import type { InstanceId, Project, Simulation } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
@@ -102,6 +102,8 @@ export class TwinStore {
   #stops = 0;
   /** Where the steps asked for so far will end. */
   #stepped = 0;
+  /** Something outside talks to the run, so it goes on until it is stopped. */
+  #live = false;
   /** Start was pressed, and nothing has run yet. */
   #asked = false;
 
@@ -271,7 +273,16 @@ export class TwinStore {
     // A run that reached its end starts again from the beginning.
     if (this.#finished(frame)) client.reset();
     // Nothing may run unseen, so a run asked for just before leaving waits.
-    if (this.#watchers > 0) client.run(speed);
+    if (this.#watchers > 0) client.run(speed, this.#live ? "stopped" : "its_end");
+  }
+
+  setLive(on: boolean) {
+    this.#live = on;
+  }
+
+  /** Text that arrives at a board from outside. Nothing takes it while no run is open. */
+  say(instance_id: InstanceId, text: string) {
+    this.#client?.give({ input: "serial", instance_id, text });
   }
 
   pause() {

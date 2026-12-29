@@ -34,7 +34,7 @@ use crate::id::{
 use crate::kinds::{Decision, NotTaken};
 use crate::material::MassReport;
 use crate::path::ProjectPath;
-use crate::preview::PreviewNow;
+use crate::preview::{AppSerial, PreviewNow};
 use crate::project::{Notice, OpenedProject};
 use crate::record::{
     Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
@@ -309,6 +309,11 @@ pub enum Command {
     },
     /// Lets the port go.
     LeaveBoard,
+    /// Sends text to the board that this project listens to.
+    SayBoard {
+        project_id: ProjectId,
+        text: String,
+    },
 
     /// How far the build that runs is. Ask again while one does.
     ReadBuild,
@@ -553,6 +558,13 @@ pub enum Command {
         project_id: ProjectId,
         on: bool,
     },
+    /// Carries the talk between the preview's page and whatever openform joins it
+    /// to: `tell` goes to the page, and the answer is what the page sent since
+    /// the last call.
+    PreviewSerial {
+        project_id: ProjectId,
+        tell: String,
+    },
     /// To an approval from an agent or from openform itself.
     Answer {
         approval_id: ApprovalId,
@@ -644,6 +656,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("listen_board", 15_000),
     ("read_board", 5_000),
     ("leave_board", 5_000),
+    ("say_board", 5_000),
     ("read_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
@@ -663,6 +676,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
     ("pick_in_preview", 15_000),
+    ("preview_serial", 5_000),
     // These join the work with the project, or put files in place.
     ("read_work", 60_000),
     ("decide_work", 60_000),
@@ -742,6 +756,7 @@ pub enum Answer {
     Run(Option<Box<RunNow>>),
     /// To every command about a preview.
     Preview(PreviewNow),
+    AppSerial(AppSerial),
     Work(Box<Work>),
     Skills(Skills),
     Skill(Box<SkillReview>),

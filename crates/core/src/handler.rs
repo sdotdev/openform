@@ -1136,6 +1136,16 @@ impl Core {
                 baud,
             } => self.listen_board(&project_id, &port, baud),
             Command::ReadBoard { after } => Ok(Answer::Said(hold(&self.board).said(after))),
+            Command::SayBoard { project_id, text } => {
+                self.is_open(&project_id)?;
+                if !hold(&self.board).say(project_id.as_str(), text.into_bytes()) {
+                    return Err(board_broke(
+                        "openform is not listening to a board.".into(),
+                        "Connect to the board again.",
+                    ));
+                }
+                Ok(Answer::Done)
+            }
             Command::LeaveBoard => {
                 hold(&self.board).leave();
                 Ok(Answer::Done)
@@ -1171,6 +1181,10 @@ impl Core {
                 self.previews.pick(&project_id, on);
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
+            }
+            Command::PreviewSerial { project_id, tell } => {
+                self.look_for_preview(&project_id)?;
+                Ok(Answer::AppSerial(self.previews.serial(&project_id, &tell)))
             }
             Command::ReadPreview { project_id } => {
                 self.look_for_preview(&project_id)?;
