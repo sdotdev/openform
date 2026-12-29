@@ -1,30 +1,12 @@
-//! The check that stands between an agent and the user in "Auto" (record 0054).
-//! Ordinary code reads what an agent wants to do. What it can read in full and
-//! finds harmless goes without a question. Everything else is asked about, with
-//! the reason.
+//! What stands between an agent and the user in "Auto" (record 0055). Reading,
+//! and changing files of the project, goes without a question. What deletes,
+//! leaves the project, reads keys or sends something out is the user's. A small
+//! model judges the rest ([`crate::Judge`]).
 //!
-//! It lets through a list, and does not stop one: whatever it does not know is
-//! asked about. `commands.rs` reads command lines, `cases.rs` holds what it must
-//! say about many of them.
-//!
-//! It is no sandbox. A program or script of the project can do anything that the
-//! user's account can. So where the agent's maker keeps none around it, running
-//! one is asked about, once for each version of the project's code.
+//! It is no sandbox, and a list of words can miss a way to delete or to send.
 
-mod commands;
-mod flags;
-
-#[cfg(test)]
-mod attacks;
-#[cfg(test)]
-mod attacks_later;
-#[cfg(test)]
-mod cases;
-
-use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 
 use openform_contracts::kinds::{ApprovalDetails, ToolKind};
@@ -46,14 +28,6 @@ pub struct Wish<'a> {
     pub made: &'a BTreeSet<PathBuf>,
     /// It is a search of the web by words, and opens no address that it names.
     pub searches_web: bool,
-    /// The command is for PowerShell, and no line says so by itself.
-    pub powershell: bool,
-    /// The agent's maker keeps what its commands run inside the project.
-    pub sandboxed: bool,
-    /// Versions of the project's code that the user already let run.
-    pub approved: &'a BTreeSet<u64>,
-    /// Set by [`check`]: the version that a yes to this question would let run.
-    pub version: &'a Cell<Option<u64>>,
 }
 
 /// Why the user is asked.
@@ -62,20 +36,16 @@ pub enum Why {
     /// openform cannot read all of what it says.
     Unreadable,
     /// It is not on openform's list.
-    Unknown,
     Deletes,
     Overwrites,
     Outside,
     Secret,
     Sends,
-    Network,
-    Installs,
     System,
-    Board,
     /// A file that a program, an editor or an agent takes its orders from.
     Steers,
-    /// Code of the project, with no sandbox around it.
-    Code,
+    /// The model that checks was not sure, or could not be asked.
+    Unsure,
 }
 
 impl Why {
@@ -83,18 +53,14 @@ impl Why {
     pub fn says(self) -> &'static str {
         match self {
             Self::Unreadable => "openform could not read all of it, so it did not check it.",
-            Self::Unknown => "openform does not know what this does.",
             Self::Deletes => "It deletes or undoes work that may be yours.",
             Self::Overwrites => "It replaces a file that openform could not keep a copy of.",
             Self::Outside => "It reaches outside your project.",
             Self::Secret => "It can read keys or passwords.",
             Self::Sends => "It sends something out to others.",
-            Self::Network => "It reaches the internet.",
-            Self::Installs => "It installs software.",
             Self::System => "It changes settings or programs of this computer.",
-            Self::Board => "It writes to a real board.",
             Self::Steers => "It changes what a program or an agent is told to run.",
-            Self::Code => "It runs code from your project, which openform cannot check.",
+            Self::Unsure => "openform was not sure that this is fine to do without you.",
         }
     }
 
@@ -102,12 +68,7 @@ impl Why {
     pub fn is_dangerous(self) -> bool {
         matches!(
             self,
-            Self::Deletes
-                | Self::Overwrites
-                | Self::Outside
-                | Self::Sends
-                | Self::System
-                | Self::Board
+            Self::Deletes | Self::Overwrites | Self::Outside | Self::Sends | Self::System
         )
     }
 }
@@ -130,28 +91,45 @@ pub fn summary(wish: &Wish) -> String {
     }
 }
 
-/// Puts on a question what the card says of it. True when nothing speaks against a
-/// yes.
-pub fn explain(details: &mut ApprovalDetails, summary: String, checked: Result<(), Why>) -> bool {
+/// Puts on a question what the card says of it.
+pub fn explain(details: &mut ApprovalDetails, summary: String, checked: &Check) {
     details.summary = Some(summary);
-    if let Err(why) = checked {
-        details.why_asked = Some(why.says().into());
-        details.danger = why.is_dangerous().then_some(true);
-    }
-    checked.is_ok()
+    let why = match checked {
+        Check::Yes => return,
+        Check::Judge => Why::Unsure,
+        Check::Ask(why) => *why,
+    };
+    details.why_asked = Some(why.says().into());
+    details.danger = why.is_dangerous().then_some(true);
 }
 
-/// Whether this goes without a question, and if not, why not.
-pub fn check(wish: &Wish) -> Result<(), Why> {
+/// What becomes of a wish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// It goes without a question.
+    Yes,
+    /// The small model says whether it goes.
+    Judge,
+    Ask(Why),
+}
+
+pub fn check(wish: &Wish) -> Check {
+    match read(wish) {
+        Ok(check) => check,
+        Err(why) => Check::Ask(why),
+    }
+}
+
+fn read(wish: &Wish) -> Result<Check, Why> {
     let details = wish.details;
-    if details.hosts.is_some() {
-        return Err(Why::Network);
+    // What a command says of itself can only be that it reaches further.
+    if details.raw["input"]["dangerouslyDisableSandbox"] == true {
+        return Err(Why::Outside);
     }
     let project = Project::of(wish.folder, wish.made).ok_or(Why::Unreadable)?;
     let files = details.files.as_deref().unwrap_or_default();
     match (wish.kind, &details.command) {
-        (ToolKind::Web, None) if wish.searches_web && files.is_empty() => Ok(()),
-        (ToolKind::Web, _) => Err(Why::Network),
+        (ToolKind::Web, None) if wish.searches_web && files.is_empty() => Ok(Check::Yes),
         (ToolKind::Edit, None) => {
             // OpenCode also names the folder that it works in, which is no file.
             let changed: Vec<_> = files
@@ -164,105 +142,65 @@ pub fn check(wish: &Wish) -> Result<(), Why> {
                 })
                 .collect();
             if changed.is_empty() {
-                return Err(Why::Unknown);
+                return Err(Why::Unreadable);
             }
             for file in changed {
                 // Where a file is moved to is named without a change.
                 if file.diff.is_none() && !wish.removes {
-                    return Err(Why::Unknown);
+                    return Err(Why::Unreadable);
                 }
                 let real = project.may_write(&file.path)?;
                 if wish.removes && real.exists() && !project.made.contains(&real) {
                     return Err(Why::Deletes);
                 }
             }
-            Ok(())
+            Ok(Check::Yes)
         }
-        (ToolKind::Command, Some(command)) if files.is_empty() => {
-            // What a command says of itself can only be that it reaches further.
-            if details.extra_access.is_some()
-                || details.raw["input"]["dangerouslyDisableSandbox"] == true
-            {
-                return Err(Why::Outside);
-            }
+        (ToolKind::Command, Some(command)) => {
             if wish.removes {
                 return Err(Why::Deletes);
             }
-            let folder = details.folder.as_deref().unwrap_or(wish.folder);
-            let at = project.resolve(&project.root, folder).ok_or(Why::Outside)?;
-            let mut runs = vec![];
-            commands::check(&project, &at, command, wish.powershell, &mut runs)?;
-            if runs.is_empty() || wish.sandboxed {
-                return Ok(());
-            }
-            // Asked once for each version of the code that this would run.
-            let line = format!("{folder}\n{command}");
-            let version = version(&project.root, &line, &runs).ok_or(Why::Code)?;
-            wish.version.set(Some(version));
-            match wish.approved.contains(&version) {
-                true => Ok(()),
-                false => Err(Why::Code),
-            }
+            important(command).map_or(Ok(Check::Judge), Err)
         }
-        _ => Err(Why::Unknown),
+        (ToolKind::Read, None) => match files.iter().any(|file| is_secret(Path::new(&file.path))) {
+            true => Err(Why::Secret),
+            false => Ok(Check::Judge),
+        },
+        _ => Ok(Check::Judge),
     }
 }
 
-/// One number for what would run: the line, the commands in it, and every file of
-/// the project that could be part of it, as they are now. Only plain data is left
-/// out, because a program can take its orders from a file of almost any name.
-/// `None` where there is too much to read.
-fn version(root: &Path, line: &str, runs: &[String]) -> Option<u64> {
-    const DATA: [&str; 16] = [
-        "txt", "md", "csv", "tsv", "log", "json", "png", "jpg", "jpeg", "gif", "svg", "pdf", "stl",
-        "3mf", "step", "stp",
-    ];
-    const NOT_DATA: [&str; 4] = [
-        "package.json",
-        "tsconfig.json",
-        "cmakelists.txt",
-        "requirements.txt",
-    ];
-    let mut found = vec![];
-    let mut folders = vec![root.to_path_buf()];
-    let (mut seen, mut bytes) = (0, 0);
-    while let Some(folder) = folders.pop() {
-        for file in fs::read_dir(folder).ok()?.flatten() {
-            seen += 1;
-            if seen > 20_000 {
-                return None;
+/// What in a command is the user's to decide, whatever a model would say. It looks
+/// at words, so it can ask once too often.
+fn important(command: &str) -> Option<Why> {
+    let line = command.to_lowercase();
+    let words: Vec<&str> = line
+        .split(|c: char| c.is_whitespace() || ";|&()<>{}\"'`$=,".contains(c))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let mut git = false;
+    for word in &words {
+        if is_secret(Path::new(&word.replace('\\', "/"))) {
+            return Some(Why::Secret);
+        }
+        let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
+        let name = name.strip_suffix(".exe").unwrap_or(name);
+        git |= name == "git";
+        match name {
+            "rm" | "rmdir" | "rd" | "del" | "erase" | "remove-item" | "ri" | "unlink" | "shred"
+            | "truncate" | "clear-content" | "-delete" => return Some(Why::Deletes),
+            "clean" | "reset" | "restore" | "checkout" | "rebase" if git => {
+                return Some(Why::Deletes);
             }
-            let path = file.path();
-            let name = file.file_name().to_string_lossy().to_lowercase();
-            if file.file_type().ok()?.is_dir() {
-                // openform's own records change by themselves.
-                if ![".git", ".openform", "__pycache__"].contains(&&*name) {
-                    folders.push(path);
-                }
-                continue;
-            }
-            let data = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| DATA.contains(&&*e.to_lowercase()));
-            if !data || NOT_DATA.contains(&&*name) || runs.iter().any(|r| Path::new(r) == path) {
-                bytes += file.metadata().ok()?.len();
-                if bytes > 16 * 1024 * 1024 {
-                    return None;
-                }
-                found.push(path);
-            }
+            "push" | "send-pack" if git => return Some(Why::Sends),
+            "publish" | "deploy" | "scp" | "rsync" | "sftp" | "ssh" => return Some(Why::Sends),
+            "sudo" | "doas" | "runas" | "su" | "shutdown" | "reboot" | "diskpart" | "mkfs"
+            | "dd" | "format" | "format-volume" | "takeown" | "icacls" | "setx" | "reg"
+            | "schtasks" | "systemctl" => return Some(Why::System),
+            _ => {}
         }
     }
-    found.sort();
-    let mut all = DefaultHasher::new();
-    line.hash(&mut all);
-    runs.hash(&mut all);
-    for path in found {
-        path.hash(&mut all);
-        fs::read(&path).ok()?.hash(&mut all);
-    }
-    Some(all.finish())
+    None
 }
 
 /// What these changes would make that is not there yet.
@@ -386,4 +324,36 @@ fn has_other_names(about: &fs::Metadata) -> bool {
 #[cfg(not(unix))]
 fn has_other_names(_: &fs::Metadata) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_matters_is_the_users() {
+        for (command, why) in [
+            ("rm -rf build", Why::Deletes),
+            ("ls && /bin/rm x", Why::Deletes),
+            ("powershell -c \"Remove-Item a\"", Why::Deletes),
+            ("find . -name x -delete", Why::Deletes),
+            ("git -C . push", Why::Sends),
+            ("git reset --hard", Why::Deletes),
+            ("npm publish", Why::Sends),
+            ("sudo apt install x", Why::System),
+            ("type .env", Why::Secret),
+            ("cat ~/.ssh/id_rsa", Why::Secret),
+        ] {
+            assert_eq!(important(command), Some(why), "{command}");
+        }
+        for command in [
+            "npm install",
+            "python sim.py",
+            "cargo build",
+            "git status",
+            "ls",
+        ] {
+            assert_eq!(important(command), None, "{command}");
+        }
+    }
 }

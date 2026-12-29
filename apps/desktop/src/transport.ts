@@ -4,8 +4,10 @@
 import { type Batch, type Send, sendWith } from "@openform/contracts";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Asked, Desk, Stopped } from "./checks/serve";
+import { viewWindow } from "./view-window";
 
-const overTauri: Send = (request) => invoke("request", { request });
+// A view's window has a command of its own, which only reads.
+const overTauri: Send = (request) => invoke(viewWindow ? "view_request" : "request", { request });
 
 /** Every command has a time limit, from the contracts. */
 export const send = sendWith(overTauri);
@@ -60,7 +62,9 @@ export const projectsFolder = () => invoke<string>("projects_folder");
  * from the project's list itself, and opens it only if it is the one `shown`.
  */
 export const openOffer = (projectId: string, offer: string, shown: string) =>
-  invoke<null>("open_offer", { projectId, offer, shown });
+  viewWindow
+    ? Promise.reject("Open the link from openform's main window.")
+    : invoke<null>("open_offer", { projectId, offer, shown });
 
 /** Programs on this computer that openform can open a file in, each with its own icon where the system gives one. */
 export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: string | null][]>("programs_here");
@@ -68,6 +72,9 @@ export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: 
 /** Asks the user, then opens a result of the project in that program. */
 export const openIn = (projectId: string, program: string, artifact: string) =>
   invoke<string>("open_in", { projectId, program, artifact });
+
+/** Opens a view of a project in a window of its own, or brings the one that is there to the front. */
+export const openView = (projectId: string, view: string) => invoke<null>("open_view", { projectId, view });
 
 /** Opens the window of a preview that is on. The shell takes its address from the core. */
 export const openPreview = (projectId: string) => invoke<null>("open_preview", { projectId });

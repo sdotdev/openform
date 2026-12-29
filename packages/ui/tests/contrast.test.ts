@@ -23,6 +23,8 @@ function ratio(a: string, b: string) {
 }
 
 const surfaces = ["background", "surface", "card", "popover"];
+// A quiet button is a fill alone, so the fill has to stand off what it is on.
+const fills: [string, string[]][] = [["secondary", ["background", "card"]]];
 const text: [string, string[]][] = [
   ["foreground", [...surfaces, "muted", "accent"]],
   ["muted-foreground", [...surfaces, "muted", "accent"]],
@@ -43,17 +45,22 @@ const controls: [string, string[]][] = [
   ["ink", surfaces],
 ];
 
-describe.each([":root", ".dark"])("%s", (selector) => {
-  const t = tokens(selector);
-  const check = (pairs: [string, string[]][], least: number) => {
-    for (const [front, backs] of pairs) {
-      for (const back of backs) {
-        const [a, b] = [t[front], t[back]];
-        expect(a && b, `${front} and ${back} are both set`).toBeTruthy();
-        expect(ratio(a as string, b as string), `${front} on ${back}`).toBeGreaterThanOrEqual(least);
+// The chat's side overrides some surfaces of its theme.
+describe.each([[":root"], [".dark"], [":root", ".side"], [".dark", ".dark .side"]] as [string, string?][])(
+  "%s %s",
+  (selector, side) => {
+    const t = { ...tokens(selector), ...(side?.startsWith(".") ? tokens(side) : {}) };
+    const check = (pairs: [string, string[]][], least: number) => {
+      for (const [front, backs] of pairs) {
+        for (const back of backs) {
+          const [a, b] = [t[front], t[back]];
+          expect(a && b, `${front} and ${back} are both set`).toBeTruthy();
+          expect(ratio(a as string, b as string), `${front} on ${back}`).toBeGreaterThanOrEqual(least);
+        }
       }
-    }
-  };
-  it("keeps text readable", () => check(text, 4.5));
-  it("keeps controls visible", () => check(controls, 3));
-});
+    };
+    it("keeps text readable", () => check(text, 4.5));
+    it("keeps controls visible", () => check(controls, 3));
+    it("keeps quiet buttons visible", () => check(fills, 1.14));
+  },
+);

@@ -34,3 +34,12 @@ describe("readable", () => {
       expect(readable(words)).toBeUndefined();
   });
 });
+
+it("openform's checks are named by what they do, and a command without its shell", () => {
+  expect(stepName("openform_app: fit").name).toBe("Checked that the pieces fit");
+  expect(
+    stepName("\"C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -Command 'Get-Content a.json'").name,
+  ).toBe("Get-Content a.json");
+  expect(stepName("/bin/bash -lc 'ls cad'").name).toBe("ls cad");
+  expect(stepName("pnpm test").name).toBe("pnpm test");
+});

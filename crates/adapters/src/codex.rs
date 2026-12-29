@@ -4,25 +4,25 @@
 //! strict: one new word in a message could make all of it unreadable, and then a
 //! turn would never end.
 
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
-    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+    IgnoredReason, ModelPicked, ModelsListed, OfferedModel, Problem, ProblemKind, ToolKind,
+    TurnOutcome, WorkSize,
 };
 use openform_contracts::stream::PreviewOf;
-use openform_gate::Sandbox;
 use serde_json::{Value as Json, json};
 
 use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
+use crate::pick;
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn, error};
 use crate::usage;
-use crate::{Access, Adapter, Open, Output, Provider, limits};
+use crate::{Access, Adapter, Open, Output, limits};
 
 pub const NAME: &str = "codex";
 
@@ -31,6 +31,8 @@ enum Pending {
     Initialize,
     Account,
     Open,
+    Settings,
+    Models,
     /// The session was archived, and is brought back to go on with it.
     Unarchive,
     Prompt,
@@ -42,6 +44,13 @@ pub struct Codex {
     rpc: Rpc<Pending>,
     turn: Turn,
     open: Open,
+    /// What Codex lists, while openform picks the model for each request.
+    models: Vec<pick::Listed>,
+    /// The model of the user's own, from the settings of their Codex.
+    own_model: Option<String>,
+    /// The largest work so far. The model never gets smaller within a chat,
+    /// because another model reads the whole conversation again.
+    reached: Option<WorkSize>,
     account: Option<AccountStatus>,
     /// Whether it was told to open the session.
     opening: bool,
@@ -175,6 +184,9 @@ impl Codex {
             rpc: Rpc::new(false),
             turn: Turn::new(NAME),
             open,
+            models: Vec::new(),
+            reached: None,
+            own_model: None,
             account: None,
             opening: false,
             unarchived: false,
@@ -193,6 +205,51 @@ impl Codex {
         self.turn.push(Output::Send(message));
     }
 
+    fn models_listed(&mut self, result: &Json) {
+        let all = pick::listed(result);
+        if all.is_empty() {
+            return self.open_once();
+        }
+        self.turn.event(Body::ModelsListed(ModelsListed {
+            provider: NAME.into(),
+            models: all
+                .iter()
+                .map(|m| OfferedModel {
+                    id: m.name.clone(),
+                    name: m.title.clone(),
+                })
+                .collect(),
+        }));
+        let off = self.open.models_off.as_deref().unwrap_or_default();
+        self.models = all.into_iter().filter(|m| !off.contains(&m.name)).collect();
+        if self.models.is_empty() {
+            return self.unusable(
+                ProblemKind::Other,
+                "Every model of Codex is switched off. Switch one on where Codex is set up in openform.",
+            );
+        }
+        self.open_once();
+    }
+
+    fn off(&self, model: &str) -> bool {
+        let off = self.open.models_off.as_deref().unwrap_or_default();
+        off.iter().any(|one| one == model)
+    }
+
+    /// What stands in for a model that is off: what Codex would use by itself, when
+    /// that may be used, and else another that may.
+    fn instead(&self) -> Option<String> {
+        let by_itself = self.open.model.as_ref().or(self.own_model.as_ref());
+        let held = match by_itself {
+            Some(model) => self.off(model),
+            // Its default is off when it is not among those that may be used.
+            None => !self.models.is_empty() && !self.models.iter().any(pick::Listed::is_default),
+        };
+        held.then(|| pick::pick(&self.models, WorkSize::Hard))
+            .flatten()
+            .map(|(model, _)| model)
+    }
+
     /// The limits are sent with every start. A resumed session must not fall back
     /// to looser ones from a settings file.
     fn open(&mut self) {
@@ -203,7 +260,7 @@ impl Codex {
             "approvalsReviewer": "user",
             "sandbox": SANDBOX,
         });
-        if let Some(model) = &self.open.model {
+        if let Some(model) = self.instead().or_else(|| self.open.model.clone()) {
             params["model"] = json!(model);
         }
         // openform's own tools. They only read, and say so, and then Codex runs
@@ -326,10 +383,21 @@ impl Codex {
                 if let Some(why) = self.pays_otherwise(&result, status) {
                     return self.unusable(ProblemKind::SignInNeeded, why);
                 }
-                self.open_once();
+                // Before the session, so that the first request finds the list.
+                if self.open.pick_models || self.open.models_off.is_some() {
+                    let folder = json!({ "cwd": self.open.folder });
+                    self.request("config/read", folder, Pending::Settings);
+                } else {
+                    self.open_once();
+                }
             }
             Pending::Open => self.opened(&result),
             Pending::Unarchive => self.open(),
+            Pending::Settings => {
+                self.own_model = owned(&result["config"]["model"]);
+                self.request("model/list", json!({}), Pending::Models);
+            }
+            Pending::Models => self.models_listed(&result),
             Pending::Prompt => {
                 if let Some(turn) = result["turn"]["id"].as_str() {
                     self.known(turn);
@@ -404,6 +472,7 @@ impl Codex {
             );
         }
         self.thread = Some(thread.into());
+        // A model of the user's own, from the settings of their Codex, stays.
         self.turn.push(Output::Ready {
             session: thread.into(),
             resumed: self.open.resume.is_some(),
@@ -470,6 +539,22 @@ impl Codex {
             // The turn can end before the interrupt arrives. If it did not, the
             // deadline for Stop sees to it.
             Pending::Interrupt => {}
+            // With a model switched off, its own might be that one.
+            Pending::Settings | Pending::Models
+                if self
+                    .open
+                    .models_off
+                    .as_ref()
+                    .is_some_and(|off| !off.is_empty()) =>
+            {
+                let why = found.message;
+                self.unusable(
+                    found.kind,
+                    format!("Codex does not say which models it has, so openform cannot keep off the ones you switched off: {why}"),
+                );
+            }
+            // Without them Codex goes on with its own model.
+            Pending::Settings | Pending::Models => self.open_once(),
         }
     }
 
@@ -741,14 +826,14 @@ impl Codex {
         }
         answers.push((Decision::Refuse, no));
         let mut details = details;
-        let (ordinary, version) = self.judge(call, edit, about, &mut details);
+        let check = self.judge(call, edit, about, &mut details);
         // A file that is moved or deleted on the way is not one that the agent made.
         let makes = if edit {
             ordinary::makes(&self.open.folder, &details)
         } else {
             vec![]
         };
-        let makes = if self.removes(call) && !ordinary {
+        let makes = if self.removes(call) && check != ordinary::Check::Yes {
             vec![]
         } else {
             makes
@@ -758,16 +843,15 @@ impl Codex {
             title,
             details,
             about,
-            ordinary,
+            check,
             makes,
-            version,
             answers,
             // Refuses, and stops the turn as well.
             withdraw: say(&self.rpc, "cancel"),
         });
     }
 
-    /// Whether openform may say yes by itself (record 0054). Where it may not, the
+    /// Whether openform may say yes by itself (record 0055). Where it may not, the
     /// question gets the reason.
     fn judge(
         &self,
@@ -775,8 +859,7 @@ impl Codex {
         edit: bool,
         about: About,
         details: &mut ApprovalDetails,
-    ) -> (bool, Option<u64>) {
-        let version = Cell::new(None);
+    ) -> ordinary::Check {
         let wish = ordinary::Wish {
             kind: if edit {
                 ToolKind::Edit
@@ -788,20 +871,19 @@ impl Codex {
             removes: self.removes(call),
             made: &self.turn.made,
             searches_web: false,
-            powershell: false,
-            sandboxed: Provider::Codex.sandbox() == Sandbox::Maker,
-            approved: &self.turn.ran,
-            version: &version,
         };
         // A way out of the sandbox, the network and a whole folder are the user's.
         let checked = if about != About::Use || !details.raw["grantRoot"].is_null() {
-            Err(ordinary::Why::Outside)
+            ordinary::Check::Ask(ordinary::Why::Outside)
         } else {
             ordinary::check(&wish)
         };
         let summary = ordinary::summary(&wish);
-        let yes = ordinary::explain(details, summary, checked) && !self.open.every_change;
-        (yes, version.get())
+        ordinary::explain(details, summary, &checked);
+        match self.open.every_change {
+            true => ordinary::Check::Ask(ordinary::Why::Unsure),
+            false => checked,
+        }
     }
 
     /// A change also removes when it deletes or moves a file.
@@ -1009,7 +1091,35 @@ impl Adapter for Codex {
     fn prompt(&mut self, text: &str) -> Vec<Output> {
         self.turn.begin();
         let input = json!([{ "type": "text", "text": text }]);
-        let params = json!({ "threadId": self.thread, "input": input });
+        let mut params = json!({ "threadId": self.thread, "input": input });
+        let size = pick::size(text);
+        let size = match self.reached.max(Some(size)) {
+            Some(reached) => (reached, size),
+            None => (size, size),
+        };
+        self.reached = Some(size.0);
+        // A model that the user named, here or in the settings of their Codex, stays.
+        let picks = self.open.pick_models && self.own_model.is_none();
+        let model = match self.instead() {
+            Some(other) if !picks => Some(other),
+            _ => picks
+                .then(|| pick::pick(&self.models, size.0).map(|(model, _)| model))
+                .flatten(),
+        };
+        let effort = pick::pick(&self.models, size.1)
+            .and_then(|(_, effort)| effort)
+            .filter(|_| picks);
+        if let Some(model) = model {
+            params["model"] = json!(model);
+            if let Some(effort) = &effort {
+                params["effort"] = json!(effort);
+            }
+            self.turn.event(Body::ModelPicked(ModelPicked {
+                model,
+                effort,
+                size: size.1,
+            }));
+        }
         self.request("turn/start", params, Pending::Prompt);
         self.turn.take()
     }

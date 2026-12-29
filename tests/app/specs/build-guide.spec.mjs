@@ -29,7 +29,9 @@ describe("the build guide", () => {
     await expect(panel).toHaveText(expect.stringContaining("Step 1 of 1 · 0 done"), { wait: 30_000 });
     // openform's own warning, which the file did not give.
     await expect(panel).toHaveText(expect.stringContaining("Hot tool"));
-    await expect(panel.$("canvas")).toHaveAttribute("data-shown", expect.stringMatching(/\d/), { wait: 60_000 });
+    await expect(panel.$('canvas[role="img"]')).toHaveAttribute("data-shown", expect.stringMatching(/\d/), {
+      wait: 60_000,
+    });
     await browser.saveScreenshot(join(import.meta.dirname, "../results/build-guide.png"));
     const files = () => readdirSync(folder, { recursive: true }).filter((f) => !String(f).startsWith(".openform"));
     const before = files();

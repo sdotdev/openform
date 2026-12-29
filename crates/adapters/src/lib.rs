@@ -23,6 +23,7 @@ mod ordinary;
 pub mod other;
 mod own;
 mod paths;
+mod pick;
 mod provider;
 pub mod registry;
 mod rpc;
@@ -35,7 +36,7 @@ use openform_contracts::stream::PreviewOf;
 use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
-pub use connection::{Connection, IN_PROJECT, Limits, Record, Start};
+pub use connection::{Connection, IN_PROJECT, Judge, Limits, Record, Start, ToJudge};
 pub use installed::{Installed, Launch, find};
 pub use limits::clean;
 pub use paths::{Disk, Files, NoFiles, Now};
@@ -53,6 +54,12 @@ pub enum Output {
         of: PreviewOf,
         block: String,
         text: String,
+    },
+    /// The small model is to look at a question that is held back.
+    Judge {
+        approval: openform_contracts::id::ApprovalId,
+        title: String,
+        details: Box<openform_contracts::kinds::ApprovalDetails>,
     },
     /// The session can take prompts. `session` is the program's own name for it.
     Ready {
@@ -83,11 +90,17 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// openform may pick the model for each request, because the user named none
+    /// for this chat (0047).
+    pub pick_models: bool,
+    /// The models that the user switched off. With it the program is asked for its
+    /// list, and none of these is used. None only in tests of other things.
+    pub models_off: Option<Vec<String>>,
     /// The file in which that server notes the name of each tool that is called, for
     /// a program whose names for them openform does not know.
     pub called: Option<String>,
     /// The user's setting is "Manual", so openform answers no question
-    /// of the agent's by itself. Record 0054.
+    /// of the agent's by itself. Record 0055.
     pub every_change: bool,
 }
 
@@ -123,9 +136,21 @@ pub fn tools_folder(folder: &str) -> String {
     folder.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 10] = [
-    "skill", "overview", "check", "weight", "costs", "wiring", "fit", "shape", "run", "show",
+/// The tools that it has. All only read but "save_shape", which can be undone.
+pub const TOOLS: [&str; 13] = [
+    "skill",
+    "known_parts",
+    "overview",
+    "check",
+    "weight",
+    "costs",
+    "wiring",
+    "fit",
+    "shape",
+    "save_shape",
+    "look",
+    "run",
+    "show",
 ];
 
 /// Translates between one kind of program and openform. It never touches a

@@ -18,8 +18,8 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, ProviderKey, Source};
 use openform_contracts::id::{ApprovalId, SessionId, TurnId};
 use openform_contracts::kinds::{
-    Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind, ProblemReported,
-    SessionReady, TurnEnded, TurnOutcome, TurnStarted,
+    ApprovalDetails, Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind,
+    ProblemReported, SessionReady, TurnEnded, TurnOutcome, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox, Secret};
@@ -81,8 +81,20 @@ impl Default for Limits {
     }
 }
 
+/// What the small model is shown: the user's own words and what the agent wants
+/// to do, and nothing that the agent says for itself.
+pub struct ToJudge {
+    pub request: String,
+    pub title: String,
+    pub details: ApprovalDetails,
+}
+
+/// Whether it may go without the user. False when in doubt.
+pub type Judge = Arc<dyn Fn(&ToJudge) -> bool + Send + Sync>;
+
 /// Everything a connection needs. It is kept, to start the program again after a
 /// Stop that it did not obey.
+#[derive(Clone)]
 pub struct Start {
     pub provider: Provider,
     /// Every start goes through it, also one after a Stop.
@@ -114,11 +126,17 @@ pub struct Start {
     /// How a question learns what a change replaces. It only reads.
     pub files: Arc<dyn Files>,
     pub limits: Limits,
+    /// Without one, what the rules do not settle is the user's.
+    pub judge: Option<Judge>,
 }
 
 type Done<T> = Sender<Result<T, CommandError>>;
 
 enum Call {
+    Judged {
+        approval: ApprovalId,
+        yes: bool,
+    },
     Prompt {
         text: String,
         asked_by: Asker,
@@ -708,6 +726,8 @@ struct Worker {
     owed: Vec<SessionId>,
     /// The turn that runs carries them.
     giving: bool,
+    /// The last request, for the small model that judges a question.
+    request_words: String,
 }
 
 /// An event before it has its context.
@@ -748,6 +768,7 @@ impl Worker {
                 .adapter(start.open.clone(), start.files.clone()),
             owed,
             giving: false,
+            request_words: String::new(),
             start,
             secrets,
             calls,
@@ -1006,6 +1027,10 @@ impl Worker {
             } => {
                 let _ = done.send(self.prompt(&text, asked_by));
             }
+            Call::Judged { approval, yes } => {
+                let outputs = self.adapter.turn().judged(&approval, yes);
+                let _ = self.perform(outputs);
+            }
             Call::Answer {
                 approval,
                 decision,
@@ -1036,6 +1061,9 @@ impl Worker {
         }
         self.adapter.can_prompt()?;
         let asked_by_user = matches!(asked_by, Asker::User);
+        // Its end, because openform's own words about the project come first.
+        let from = text.floor_char_boundary(text.len().saturating_sub(2000));
+        self.request_words = text[from..].into();
         let mut sent = match asked_by_user {
             true => text.into(),
             false => limits::no_command(text),
@@ -1115,6 +1143,22 @@ impl Worker {
         let _ = self.perform(outputs);
     }
 
+    /// Asks on a thread of its own, so that Stop and the program are still heard.
+    fn judge(&self, approval: ApprovalId, title: String, details: ApprovalDetails) {
+        let judge = self.start.judge.clone();
+        let request = self.request_words.clone();
+        let calls = self.calls.clone();
+        let asked = ToJudge {
+            request,
+            title,
+            details,
+        };
+        let _ = thread::Builder::new().name("judge".into()).spawn(move || {
+            let yes = judge.is_some_and(|judge| judge(&asked));
+            let _ = calls.send((0, Input::Call(Call::Judged { approval, yes })));
+        });
+    }
+
     /// Does what the adapter wants, in its order. When something cannot be
     /// recorded, the program is ended, because it must not work without a record.
     fn perform(&mut self, outputs: Vec<Output>) -> Result<(), CommandError> {
@@ -1149,6 +1193,11 @@ impl Worker {
             self.save(std::mem::take(&mut events))?;
             match send {
                 Output::Event(..) => {}
+                Output::Judge {
+                    approval,
+                    title,
+                    details,
+                } => self.judge(approval, title, *details),
                 Output::Send(message) => {
                     let mut line = message.to_string().into_bytes();
                     line.push(b'\n');
@@ -1475,7 +1524,7 @@ fn refuse(call: Call) {
         Call::Answer { done, .. } => done.send(Err(closed())).is_ok(),
         // It has stopped for certain.
         Call::Stop { done } => done.send(Ok(())).is_ok(),
-        Call::Close => true,
+        Call::Close | Call::Judged { .. } => true,
     };
 }
 
@@ -1563,6 +1612,8 @@ mod tests {
                 every_change: true,
                 tools: None,
                 asks: None,
+                pick_models: false,
+                models_off: None,
                 called: None,
             },
             sandbox: Sandbox::None,
@@ -1572,6 +1623,7 @@ mod tests {
             record: Arc::new(Nothing),
             files: Arc::new(crate::NoFiles),
             limits: Limits::default(),
+            judge: None,
         };
         let (calls, input) = sync_channel(1);
         let mut worker = Worker::new(start, calls, input, channel().0);

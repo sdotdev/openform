@@ -1,13 +1,22 @@
-// Code and files: the project's folder on the left, the file that is open beside it. It only reads.
+// Code and files: the project's folder on the left, the file that is open beside it.
+// A text file can be edited and saved. A save never goes over a change made meanwhile.
 
-import type { FileEntry, FolderList, ProjectFile, ProjectPath, Withheld } from "@openform/contracts";
+import type { FileEntry, FolderList, ProjectFile, ProjectPath, Revision, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { ChevronRightIcon, CopyIcon, FileIcon, FileTextIcon, FolderIcon, LockIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
+import { ViewsContext } from "../features/shell/views";
 import { visible } from "../sessions/visible";
+import { diff } from "./diff";
+import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
+import { Editor } from "./Editor";
 import { languageOf } from "./language";
+import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
+
+const nothing = () => () => {};
+const none = () => undefined;
 
 const Coloured = lazy(() => import("./Coloured"));
 
@@ -24,10 +33,22 @@ const size = (bytes: number) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+/** How often the open file is looked at again, as an agent or another program may change it. */
+const LOOK_EVERY_MS = 2000;
+
+/** The file that was open last in each project, so that it is open again. */
+const lastOpen = new Map<string, ProjectPath>();
+
+/**
+ * The last text typed into each file, also when it is back to what it started from
+ * and so is no draft. A save that was on its way meanwhile must not take it away.
+ */
+const typedLast = new Map<string, string>();
+
 /** The top folder has no path. */
 const TOP = "";
 
-type Read<T> = T | { wrong: string };
+type Read<T> = T | { wrong: string; gone?: boolean };
 const wrong = <T,>(read: Read<T> | undefined): read is { wrong: string } =>
   typeof read === "object" && read !== null && "wrong" in read;
 
@@ -41,6 +62,8 @@ export function FilesPanel() {
   const [file, setFile] = useState<Read<ProjectFile>>();
   // The answer for a file that is no longer asked for is dropped.
   const wanted = useRef<ProjectPath>(undefined);
+  // And so is one that was asked for before the last save.
+  const saves = useRef(0);
 
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -72,19 +95,37 @@ export function FilesPanel() {
 
   const show = useCallback(
     async (path: ProjectPath) => {
+      // The same file read again keeps what is on screen until the answer is there.
+      if (wanted.current !== path) setFile(undefined);
       wanted.current = path;
+      lastOpen.set(id, path);
       setChosen(path);
-      setFile(undefined);
+      const before = saves.current;
       const reply = await session.ask({ command: "read_file", args: { project_id: id, path } });
-      if (wanted.current !== path) return;
-      setFile(
+      if (wanted.current !== path || saves.current !== before) return;
+      const next: Read<ProjectFile> =
         reply.result === "done" && reply.answer.answer === "project_file"
           ? reply.answer.value
-          : { wrong: reply.result === "failed" ? `${reply.error.message} ${reply.error.next_step}` : "" },
-      );
+          : reply.result === "failed"
+            ? { wrong: `${reply.error.message} ${reply.error.next_step}`, gone: reply.error.code === "not_found" }
+            : { wrong: "" };
+      // An unchanged answer changes nothing on screen.
+      setFile((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
     },
     [session, id],
   );
+
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState === "visible" && wanted.current) void show(wanted.current);
+    };
+    const timer = setInterval(look, LOOK_EVERY_MS);
+    window.addEventListener("focus", look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", look);
+    };
+  }, [show]);
 
   // What is on screen is read again when the project is, so that it never shows an older folder.
   const openNow = useRef(open);
@@ -96,14 +137,64 @@ export function FilesPanel() {
     if (wanted.current) void show(wanted.current);
   }, [project, list, show]);
 
+  // The program is what the user asked for, so it is open before anything else, and in sight.
+  // It is looked for once, and this comes before the effect below, which then has nothing to do.
+  const looked = useRef(false);
+  useEffect(() => {
+    const listed = folders.get(TOP);
+    if (looked.current || picked.has(id) || !listed || wrong(listed)) return;
+    // A result may name a file that is no longer there.
+    const recorded = programOf(project.artifacts);
+    let path = listed.entries.some((e) => e.name === recorded?.split("/")[0]) ? recorded : undefined;
+    path ??= programIn(listed.entries);
+    if (!path && listed.entries.some((e) => e.name === FIRMWARE && e.kind === "folder" && e.path)) {
+      const inside = folders.get(FIRMWARE);
+      if (!inside) {
+        void list(FIRMWARE);
+        return;
+      }
+      if (!wrong(inside)) path = programIn(inside.entries);
+    }
+    looked.current = true;
+    if (!path) return;
+    const above = foldersAbove(path);
+    setOpen((before) => new Set([...before, ...above]));
+    for (const folder of above) void list(folder);
+    void show(path);
+  }, [folders, project, id, list, show]);
+
+  // openform's own records are folded away until asked for.
+  const [records, setRecords] = useState(false);
+
   // Something to read is shown at once, so that the screen does not start empty.
   const top = folders.get(TOP);
   useEffect(() => {
     if (wanted.current || !top || wrong(top)) return;
+    // What was open before, or has text that is not saved, comes first.
+    const before = lastOpen.get(id) ?? (unsavedFiles(id).values().next().value as ProjectPath | undefined);
+    if (before) {
+      void show(before);
+      return;
+    }
     const readable = top.entries.filter((e) => e.kind === "file" && e.path);
     const first = readable.find((e) => /^readme/i.test(e.name)) ?? readable[0];
     if (first?.path) void show(first.path);
-  }, [top, show]);
+  }, [top, show, id]);
+
+  // The file that the chat's agent works on is opened, with the folders above it.
+  const views = useContext(ViewsContext);
+  const followed = useSyncExternalStore(
+    views?.shown.subscribe ?? nothing,
+    views ? () => views.shown.state().file : none,
+  );
+  useEffect(() => {
+    if (!followed) return;
+    const steps = followed.path.split("/").slice(0, -1);
+    const above = steps.map((_, i) => steps.slice(0, i + 1).join("/") as ProjectPath);
+    setOpen((before) => new Set([...before, ...above]));
+    for (const path of [TOP, ...above]) void list(path);
+    void show(followed.path as ProjectPath);
+  }, [followed, list, show]);
 
   const toggle = (path: ProjectPath) => {
     const next = new Set(open);
@@ -113,6 +204,11 @@ export function FilesPanel() {
     }
     setOpen(next);
   };
+
+  const unsaved = unsavedFiles(id);
+  // The list marks files with unsaved text, so it is drawn again when one gets or loses it.
+  const [, setMarks] = useState(0);
+  const marked = useCallback(() => setMarks((n) => n + 1), []);
 
   const rows = (path: string, depth: number) => {
     const read = folders.get(path);
@@ -131,19 +227,25 @@ export function FilesPanel() {
         </li>
       );
     }
+    const folded = path === TOP && read.entries.some(isRecords);
     return (
       <>
-        {read.entries.map((entry) => (
+        {(folded && !records ? read.entries.filter((e) => !isRecords(e)) : read.entries).map((entry) => (
           <Entry
             key={entry.name}
+            at={entry.path && `file-${entry.path}`}
             entry={entry}
             inset={inset}
             open={entry.path !== undefined && open.has(entry.path)}
             chosen={entry.path !== undefined && entry.path === chosen}
+            unsaved={entry.path !== undefined && unsaved.has(entry.path)}
             press={() => {
               if (!entry.path) return;
               if (entry.kind === "folder") toggle(entry.path);
-              else void show(entry.path);
+              else {
+                picked.add(id);
+                void show(entry.path);
+              }
             }}
           >
             {entry.kind === "folder" && entry.path && open.has(entry.path) && <ul>{rows(entry.path, depth + 1)}</ul>}
@@ -152,6 +254,21 @@ export function FilesPanel() {
         {read.left_out > 0 && (
           <li style={inset} className="py-1 text-xs text-muted-foreground">
             {read.left_out} more are not listed
+          </li>
+        )}
+        {folded && (
+          <li>
+            <Button
+              variant="ghost"
+              size="sm"
+              style={inset}
+              className="w-full justify-start gap-1.5 rounded-md font-normal text-muted-foreground"
+              aria-expanded={records}
+              onClick={() => setRecords(!records)}
+            >
+              <ChevronRightIcon aria-hidden className={records ? "rotate-90" : ""} />
+              {records ? "Hide record folders" : "Show record folders"}
+            </Button>
           </li>
         )}
       </>
@@ -170,23 +287,42 @@ export function FilesPanel() {
           {copied ? "Copied" : "Copy folder path"}
         </Button>
       </nav>
-      <Open file={file} path={chosen} />
+      <Open
+        key={chosen}
+        file={file}
+        path={chosen}
+        writable={opened.access.mode === "read_write"}
+        saved={(now) => {
+          saves.current += 1;
+          if (wanted.current === now.path) setFile(now);
+        }}
+        reread={() => {
+          if (wanted.current) void show(wanted.current);
+          void list(TOP);
+        }}
+        marked={marked}
+      />
     </div>
   );
 }
 
 function Entry({
+  at,
   entry,
   inset,
   open,
   chosen,
+  unsaved,
   press,
   children,
 }: {
+  /** The `data-show` that the agent's cursor finds it by. */
+  at: string | undefined;
   entry: FileEntry;
   inset: { paddingLeft: string };
   open: boolean;
   chosen: boolean;
+  unsaved: boolean;
   press: () => void;
   children?: React.ReactNode;
 }) {
@@ -205,11 +341,18 @@ function Entry({
         aria-current={chosen ? "true" : undefined}
         aria-disabled={held || undefined}
         title={why}
+        data-show={at}
         onClick={press}
       >
         <ChevronRightIcon aria-hidden className={folder && !held ? (open ? "rotate-90" : "") : "invisible"} />
         <Icon aria-hidden className="text-muted-foreground" />
         <span className="truncate">{visible(entry.name)}</span>
+        {unsaved && (
+          <>
+            <span aria-hidden className="ml-auto size-1.5 shrink-0 rounded-full bg-primary" />
+            <span className="sr-only">, not saved</span>
+          </>
+        )}
         {why && <span className="sr-only">, {why}</span>}
       </Button>
       {children}
@@ -217,28 +360,206 @@ function Entry({
   );
 }
 
-function Open({ file, path }: { file: Read<ProjectFile> | undefined; path: ProjectPath | undefined }) {
+type OpenProps = {
+  file: Read<ProjectFile> | undefined;
+  path: ProjectPath | undefined;
+  writable: boolean;
+  /** Takes the file as a save left it. */
+  saved: (file: ProjectFile) => void;
+  reread: () => void;
+  marked: () => void;
+};
+
+/** Screen text ends its lines with `\n` alone, and has no mark at its start. */
+const typed = (text: string) => text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+/** How a file on disk is written, to write it the same way again. */
+const writtenAs = (disk: string) => ({ crlf: disk.includes("\r\n"), bom: disk.startsWith("\uFEFF") });
+const asBefore = ({ text, crlf, bom }: Draft) => {
+  const ends = crlf ? text.replace(/\n/g, "\r\n") : text;
+  return bom ? `\uFEFF${ends}` : ends;
+};
+
+function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
+  const { session, opened } = useProject();
+  const id = opened.project.manifest.id;
+  const [draft, setDraft] = useState<Draft | undefined>(() => (path ? readDraft(id, path) : undefined));
+  const [editing, setEditing] = useState(draft !== undefined);
+  const [comparing, setComparing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string>();
+
+  const found = file && !wrong(file) ? file : undefined;
+  const disk = found?.text;
+  const current = disk === undefined ? undefined : typed(disk);
+  const gone = wrong(file) && file.gone === true;
+  // Hidden characters are shown as codes, and codes must not be saved in their place.
+  const hidden = current !== undefined && visible(current) !== current;
+  // The editor knows one kind of line ending, so a save would change lines nobody touched.
+  const mixed = disk?.includes("\r\n") === true && /(^|[^\r])\n/.test(disk);
+  const unfit = hidden || mixed;
+  const editable = writable && found?.revision !== undefined && !unfit;
+
+  const keep = useCallback(
+    (next: Draft | undefined) => {
+      if (!path) return;
+      const had = readDraft(id, path) !== undefined;
+      // Only text that differs from what it started from is worth keeping.
+      const worth = next && next.text !== next.base ? next : undefined;
+      keepDraft(id, path, worth);
+      if (next) typedLast.set(`${id}\n${path}`, next.text);
+      else typedLast.delete(`${id}\n${path}`);
+      setDraft(next);
+      if (had !== (worth !== undefined)) marked();
+    },
+    [id, path, marked],
+  );
+
+  // The file on disk moved on. Without typing of one's own, the new text is taken.
+  // With it, both are kept and the user picks.
+  const moved = draft !== undefined && ((found !== undefined && found.revision !== draft.revision) || gone);
+  const changed = draft !== undefined && draft.text !== draft.base;
+  useEffect(() => {
+    if (!moved || !draft) return;
+    if (found?.revision !== undefined && current !== undefined && !unfit && (!changed || draft.text === current)) {
+      keep({ text: current, base: current, revision: found.revision, ...writtenAs(disk ?? "") });
+    } else if (!changed) {
+      keep(undefined);
+      setEditing(false);
+    }
+  }, [moved, changed, draft, found, current, disk, unfit, keep]);
+  const conflict = moved && changed && draft.text !== current;
+
+  /** `over` is the file that is there now, which the user chose to save over. */
+  const save = async (over?: { revision: string | undefined }) => {
+    if (!path || !draft || saving) return;
+    setSaving(true);
+    setFailed(undefined);
+    const text = asBefore(draft);
+    const revision = over ? over.revision : draft.revision;
+    const reply = await session.ask({
+      command: "write_file",
+      args: {
+        project_id: id,
+        path,
+        text,
+        ...(revision === undefined ? {} : { based_on: revision as Revision }),
+      },
+    });
+    setSaving(false);
+    if (reply.result === "done" && reply.answer.answer === "project_file" && reply.answer.value.revision) {
+      // What was typed while it was on its way is still not saved.
+      const latest = typedLast.get(`${id}\n${path}`) ?? draft.text;
+      saved(reply.answer.value);
+      keep({ ...draft, text: latest, base: draft.text, revision: reply.answer.value.revision });
+      return;
+    } else if (reply.result === "failed" && reply.error.code !== "conflict") {
+      setFailed(`${reply.error.message} ${reply.error.next_step}`);
+    }
+    reread();
+  };
+
+  const start = () => {
+    if (current === undefined || found?.revision === undefined) return;
+    const fresh = { text: current, base: current, revision: found.revision, ...writtenAs(disk ?? "") };
+    keep(readDraft(id, path as string) ?? fresh);
+    setEditing(true);
+  };
+  const stop = () => {
+    keep(undefined);
+    setEditing(false);
+    setComparing(false);
+    setFailed(undefined);
+  };
+
   const said = (words: string) => (
     <div className="grid min-h-40 flex-1 place-items-center p-6 text-center text-muted-foreground">
       <p>{words}</p>
     </div>
   );
+  const open = editing && draft !== undefined;
   return (
     <section aria-label="Open file" className="mx-auto flex min-h-64 w-full max-w-3xl min-w-0 flex-1 flex-col">
       {path === undefined ? (
         said("Pick a file to read it.")
       ) : (
         <>
-          <header className="flex items-center gap-2 px-4 py-2">
+          <header className="flex flex-wrap items-center gap-2 px-4 py-2">
             <h2 className="min-w-0 flex-1 truncate font-mono text-xs">{visible(path)}</h2>
             {path.endsWith(".ino") && (
               <span className="flex flex-wrap items-center justify-end">
                 <OpenIn only="arduino" />
               </span>
             )}
-            {file && !wrong(file) && <span className="text-xs text-muted-foreground">{size(file.size)}</span>}
+            {open ? (
+              <>
+                <span role="status" className="text-xs text-muted-foreground">
+                  {saving
+                    ? "Saving…"
+                    : !changed
+                      ? "Saved"
+                      : draftLasts(id, path)
+                        ? "Not saved"
+                        : "Not saved, and lost if openform closes"}
+                </span>
+                <Button variant="ghost" size="sm" onClick={stop}>
+                  {changed ? "Discard changes" : "Done"}
+                </Button>
+                <Button size="sm" disabled={!changed || conflict || saving} onClick={() => void save()}>
+                  Save
+                </Button>
+              </>
+            ) : (
+              <>
+                {found && <span className="text-xs text-muted-foreground">{size(found.size)}</span>}
+                {editable && (
+                  <Button variant="secondary" size="sm" onClick={start}>
+                    Edit
+                  </Button>
+                )}
+              </>
+            )}
           </header>
-          {!file ? (
+          {open && conflict && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs text-status-warn">
+              <p className="min-w-48 flex-1">
+                {gone
+                  ? "This file was removed after you started editing it."
+                  : "An agent or another program changed this file after you started editing it."}
+              </p>
+              {current !== undefined && (
+                <Button variant="ghost" size="sm" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>
+                  Compare
+                </Button>
+              )}
+              {(gone || editable) && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => void save({ revision: found?.revision })}
+                >
+                  {gone ? "Save it again" : "Save mine over it"}
+                </Button>
+              )}
+            </div>
+          )}
+          {failed && (
+            <p role="alert" className="px-4 py-2 text-xs text-destructive">
+              {visible(failed)}
+            </p>
+          )}
+          {open ? (
+            comparing && conflict && current !== undefined ? (
+              <Compare from={current} to={draft.text} />
+            ) : (
+              <Editor
+                text={draft.text}
+                name={path}
+                change={(text) => keep({ ...draft, text })}
+                save={() => void (!conflict && changed && save())}
+              />
+            )
+          ) : !file ? (
             said("Reading…")
           ) : wrong(file) ? (
             said(visible(file.wrong))
@@ -251,13 +572,44 @@ function Open({ file, path }: { file: Read<ProjectFile> | undefined; path: Proje
           ) : (
             <Text text={file.text} path={path} />
           )}
-          {file && !wrong(file) && file.cut && (
+          {found?.cut && (
             <p className="px-4 py-2 text-xs text-status-warn">
-              Only the first {size(file.cap)} of this file are shown.
+              Only the first {size(found.cap)} of this file are shown.
+            </p>
+          )}
+          {!open && writable && found?.text !== undefined && !editable && !found.cut && (
+            <p className="px-4 py-2 text-xs text-muted-foreground">
+              {hidden
+                ? "It has hidden characters, so it cannot be edited here."
+                : mixed
+                  ? "It mixes two kinds of line ending, so it cannot be edited here."
+                  : "openform does not save this file."}
             </p>
           )}
         </>
       )}
+    </section>
+  );
+}
+
+/** What saving over the file would change: its lines marked -, one's own marked +. */
+function Compare({ from, to }: { from: string; to: string }) {
+  return (
+    <section
+      aria-label="Differences"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+      tabIndex={0}
+      className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5"
+    >
+      {diff(from, to).map((line, i) => (
+        <pre
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines have no names, and are never moved.
+          key={i}
+          className={line.mark === "+" ? "bg-muted" : line.mark === "-" ? "text-muted-foreground line-through" : ""}
+        >
+          {line.mark === "…" ? "…" : `${line.mark} ${visible(line.text)}`}
+        </pre>
+      ))}
     </section>
   );
 }
@@ -268,17 +620,21 @@ function Text({ text, path }: { text: string; path: string }) {
   const lines = shown.endsWith("\n") ? shown.slice(0, -1) : shown;
   const count = lines.split("\n").length;
   const language = languageOf(path, lines);
-  const plain = <pre className="min-w-0">{lines}</pre>;
+  // Prose wraps to the width there is. Without one row for each line, numbers would not line up.
+  const prose = /\.(md|markdown|txt)$/i.test(path);
+  const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
     <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5" tabIndex={0}>
       <div className="flex gap-4">
-        <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
-          {Array.from({ length: count }, (_, i) => i + 1).join("\n")}
-        </pre>
+        {!prose && (
+          <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
+            {Array.from({ length: count }, (_, i) => i + 1).join("\n")}
+          </pre>
+        )}
         {language ? (
           <Suspense fallback={plain}>
-            <Coloured code={lines} language={language} />
+            <Coloured code={lines} language={language} wrap={prose} />
           </Suspense>
         ) : (
           plain

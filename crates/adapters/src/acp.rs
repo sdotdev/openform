@@ -4,7 +4,6 @@
 //! field. A word that openform does not know costs that word, not the message.
 //! What one program does differently is in its [`Habits`].
 
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -12,7 +11,7 @@ use openform_contracts::command::CommandError;
 use openform_contracts::id::ApprovalId;
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
-    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+    IgnoredReason, ModelsListed, OfferedModel, Problem, ProblemKind, ToolKind, TurnOutcome,
 };
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
@@ -762,6 +761,23 @@ fn model_in(options: &Json) -> Option<&Json> {
         .find(|o| o["category"] == "model")
 }
 
+/// The models in the option, which may be in groups. "default" is no model of its own.
+fn offered(option: &Json) -> Vec<OfferedModel> {
+    let all = option["options"].as_array().into_iter().flatten();
+    all.flat_map(|one| match one["options"].as_array() {
+        Some(group) => group.iter().collect(),
+        None => vec![one],
+    })
+    .filter_map(|one| {
+        let id = one["value"].as_str().filter(|&id| id != "default")?;
+        Some(OfferedModel {
+            id: id.into(),
+            name: one["name"].as_str().unwrap_or(id).into(),
+        })
+    })
+    .collect()
+}
+
 impl Acp {
     pub fn new(habits: Habits, open: Open, files: Arc<dyn Files>) -> Self {
         let mut server = crate::TOOLS_SERVER.to_owned();
@@ -984,6 +1000,35 @@ impl Acp {
     fn choose_model(&mut self, options: &Json) {
         let option = model_in(options);
         let now = option.and_then(|m| owned(&m["currentValue"]));
+        let offered = option.map(offered).unwrap_or_default();
+        if !offered.is_empty() {
+            self.turn.event(Body::ModelsListed(ModelsListed {
+                provider: self.habits.provider.into(),
+                models: offered.clone(),
+            }));
+        }
+        let off = self.open.models_off.clone().unwrap_or_default();
+        let is_off = |id: &str| off.iter().any(|one| one == id);
+        // "default" can stand for a model that is off, so it is not trusted then.
+        let held = !off.is_empty()
+            && !offered.is_empty()
+            && now
+                .as_deref()
+                .is_none_or(|now| now == "default" || is_off(now));
+        match &self.open.model {
+            Some(model) if is_off(model) => {}
+            None if held => {}
+            _ => return self.choose(option, now),
+        }
+        let Some(other) = offered.iter().find(|m| !is_off(&m.id)) else {
+            let message = "Every model of this agent is switched off. Switch one on where it is set up in openform.";
+            return self.unusable(ProblemKind::Other, message);
+        };
+        self.open.model = Some(other.id.clone());
+        self.choose(option, now);
+    }
+
+    fn choose(&mut self, option: Option<&Json>, now: Option<String>) {
         let Some(wanted) = self.open.model.clone().filter(|w| Some(w) != now.as_ref()) else {
             return self.ready(now);
         };
@@ -1618,7 +1663,7 @@ impl Acp {
             folder: folder_in(&known.input, &self.open.folder),
             request: asked.clone(),
         });
-        // Three of openform's tools take nothing, so there is no more to say of them.
+        // Some of openform's tools take nothing, so there is no more to say of them.
         // Then the server has to have seen the call in the end.
         known.by_name = known.kind == ToolKind::Other
             && !known.names.is_empty()
@@ -1669,7 +1714,6 @@ impl Acp {
         // asks, so its commands stay questions.
         let provider = self.habits.provider;
         let removes = matches!(known.called.as_deref(), Some("delete" | "move"));
-        let version = Cell::new(None);
         let wish = ordinary::Wish {
             kind: known.kind,
             details: &details,
@@ -1679,27 +1723,23 @@ impl Acp {
             searches_web: known.kind == ToolKind::Web
                 && known.input["query"].is_string()
                 && known.input["url"].is_null(),
-            // Claude Code says which shell. The others use PowerShell on Windows.
-            powershell: asked["_meta"]["claudeCode"]["toolName"] == "PowerShell"
-                || cfg!(windows) && provider != "claude",
-            // None of these keeps a command inside the project.
-            sandboxed: false,
-            approved: &self.turn.ran,
-            version: &version,
         };
         let checked = if details.extra_access.is_some() {
             // What leads elsewhere is told beside the question, and is the user's.
-            Err(ordinary::Why::Outside)
-        } else if !["claude", "gemini", "grok", "opencode"].contains(&provider)
-            || provider == "opencode" && known.kind == ToolKind::Command
-        {
-            Err(ordinary::Why::Unknown)
+            ordinary::Check::Ask(ordinary::Why::Outside)
+        } else if !["claude", "gemini", "grok", "opencode"].contains(&provider) {
+            // openform does not know what that one's tools do.
+            ordinary::Check::Ask(ordinary::Why::Unsure)
         } else {
             ordinary::check(&wish)
         };
         let summary = ordinary::summary(&wish);
         let mut details = details;
-        let ordinary = ordinary::explain(&mut details, summary, checked) && !self.open.every_change;
+        ordinary::explain(&mut details, summary, &checked);
+        let check = match self.open.every_change {
+            true => ordinary::Check::Ask(ordinary::Why::Unsure),
+            false => checked,
+        };
         let makes = if known.kind == ToolKind::Edit && !removes {
             ordinary::makes(&self.open.folder, &details)
         } else {
@@ -1710,8 +1750,7 @@ impl Acp {
             title,
             details,
             about: About::Use,
-            ordinary,
-            version: version.get(),
+            check,
             makes,
             answers,
             withdraw: no,
@@ -1743,7 +1782,9 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // For a command, a location is only the folder that it runs in.
     if known.kind != ToolKind::Command {
         for path in &known.places {
-            if !files.iter().any(|f| f.path == *path) {
+            // Beside its changes, the project's own folder is where the tool runs, not a file.
+            let folder = !files.is_empty() && path == session;
+            if !folder && !files.iter().any(|f| f.path == *path) {
                 files.push(FileChange {
                     path: path.clone(),
                     diff: None,
@@ -1766,9 +1807,12 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // OpenCode asks for these first, and then once more for the command itself.
     let outside = asked["rawInput"]["directories"].as_array();
     let outside = outside.into_iter().flatten().filter_map(Json::as_str);
+    // Its title need not say so, and a path alone looks like any other change.
+    let gone = (known.called.as_deref() == Some("delete")).then(|| "This deletes files".to_owned());
     let outside: Vec<_> = outside
         .map(|folder| format!("Use a folder outside the project: {folder}"))
         .chain(known.wider.iter().cloned())
+        .chain(gone)
         .collect();
     // A name that the agent made up must not stand for a command.
     let title = if known.kind == ToolKind::Command && command.is_none() && says_what {

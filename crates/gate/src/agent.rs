@@ -109,7 +109,7 @@ impl Gate {
         why: &str,
         asking: &Asking,
     ) -> Result<Permit, Refused> {
-        // Connecting an agent was the user's yes to starting it (record 0054). What
+        // Connecting an agent was the user's yes to starting it (record 0055). What
         // it can do without a sandbox stands on its card. A program that may have
         // come with the project is asked about, whatever the setting.
         let warnings = agent.warnings();

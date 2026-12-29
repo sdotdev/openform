@@ -39,6 +39,8 @@ fn open() -> Open {
         every_change: true,
         tools: None,
         asks: None,
+        pick_models: false,
+        models_off: None,
         called: None,
     }
 }
@@ -352,6 +354,8 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
             every_change: true,
             tools: None,
             asks: None,
+            pick_models: false,
+            models_off: None,
             called: None,
             ..open()
         };
@@ -2688,6 +2692,8 @@ fn a_plan_is_not_used_with_another_service() {
                 every_change: true,
                 tools: None,
                 asks: None,
+                pick_models: false,
+                models_off: None,
                 called: None,
                 ..open()
             };
@@ -3281,6 +3287,119 @@ fn a_program_that_can_only_load_a_session_says_it_again_unheard() {
     assert!(talk.is_ready());
 }
 
+/// A chat where the user named no model (0047): each request gets one that fits,
+/// and a model of the user's own stays.
+#[test]
+fn codex_picks_a_model_for_each_request_unless_the_user_named_one() {
+    let listed = json!({ "data": [
+        { "model": "g-astra", "isDefault": true, "supportedReasoningEfforts": [{ "reasoningEffort": "medium" }] },
+        { "model": "g-luna", "supportedReasoningEfforts": [{ "reasoningEffort": "low" }] },
+    ] });
+    for (own, first) in [(Value::Null, Some("g-luna")), (json!("mine"), None)] {
+        let open = Open {
+            pick_models: true,
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("config/read", &json!({ "config": { "model": own } }));
+        talk.reply("model/list", &listed);
+        talk.reply("thread/start", &codex_session());
+        assert!(talk.is_ready());
+        for (request, model) in [
+            ("What is this?", first),
+            ("Design a lamp", first.and(Some("g-astra"))),
+            // It does not get smaller again, so nothing is read twice.
+            ("And that?", first.and(Some("g-astra"))),
+        ] {
+            talk.all.extend(talk.adapter.prompt(request));
+            let turn = talk.sent().rfind(|m| m["method"] == "turn/start").unwrap();
+            assert_eq!(turn["params"]["model"].as_str(), model, "{request}");
+            talk.reply("turn/start", &json!({ "turn": { "id": request } }));
+            let done =
+                json!({ "threadId": "s1", "turn": { "id": request, "status": "completed" } });
+            talk.hear(&json!({ "method": "turn/completed", "params": done }));
+        }
+    }
+}
+
+/// Switched off is never used: not when openform picks, not as Codex's own default,
+/// and not when the user's Codex settings name it (0047).
+#[test]
+fn codex_never_uses_a_model_that_is_switched_off() {
+    let listed = json!({ "data": [
+        { "model": "g-astra", "isDefault": true },
+        { "model": "g-sol" },
+    ] });
+    for (picks, own) in [
+        (true, Value::Null),
+        (false, Value::Null),
+        (true, json!("g-astra")),
+    ] {
+        let open = Open {
+            pick_models: picks,
+            models_off: Some(vec!["g-astra".into()]),
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("config/read", &json!({ "config": { "model": own } }));
+        talk.reply("model/list", &listed);
+        let start = talk
+            .sent()
+            .rfind(|m| m["method"] == "thread/start")
+            .unwrap();
+        assert_eq!(start["params"]["model"], "g-sol", "{picks} {own}");
+        talk.reply("thread/start", &codex_session());
+        talk.all.extend(talk.adapter.prompt("Design a lamp"));
+        let turn = talk.sent().rfind(|m| m["method"] == "turn/start").unwrap();
+        assert_eq!(turn["params"]["model"], "g-sol", "{picks} {own}");
+    }
+    let open = Open {
+        models_off: Some(vec!["g-astra".into(), "g-sol".into()]),
+        ..open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("config/read", &json!({ "config": {} }));
+    talk.reply("model/list", &listed);
+    assert!(talk.unusable().unwrap().contains("switched off"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+
+    // A list that cannot be read must not fall back to one that is off.
+    let open = Open {
+        models_off: Some(vec!["g-astra".into()]),
+        ..self::open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("config/read", &json!({ "config": {} }));
+    let id = talk.sent().rfind(|m| m["method"] == "model/list").unwrap()["id"].clone();
+    talk.hear(&json!({ "id": id, "error": { "code": -32601, "message": "no such method" } }));
+    assert!(talk.unusable().unwrap().contains("switched off"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+}
+
+/// Claude's "default" can stand for a model that is off, so it is not left at that.
+#[test]
+fn an_agent_over_acp_is_moved_off_a_model_that_is_switched_off() {
+    let options = |now: &str| {
+        json!([{ "id": "model", "category": "model", "currentValue": now, "options": [
+            { "value": "default", "name": "Default" },
+            { "value": "opus", "name": "Opus" },
+            { "value": "sonnet", "name": "Sonnet" },
+        ] }])
+    };
+    let open = Open {
+        models_off: Some(vec!["opus".into()]),
+        ..open()
+    };
+    let mut talk = Talk::begin(OPENCODE, open);
+    talk.reply(
+        "session/new",
+        &json!({ "sessionId": "s1", "configOptions": options("default") }),
+    );
+    let set = talk.sent().next_back().unwrap();
+    assert_eq!(set["method"], "session/set_config_option");
+    assert_eq!(set["params"]["value"], "sonnet");
+}
+
 /// `show` moves the screen for these programs too: what it is asked lies inside the
 /// input of their one tool, or is all of the input of a program that openform does
 /// not know.
@@ -3310,4 +3429,43 @@ fn show_moves_the_screen_for_programs_that_name_the_tools_their_own_way() {
     assert!(shown(
         &talk.uses("tool_call_update", &ends("c1", "completed"))
     ));
+}
+
+/// In Auto a command is nobody's question until the small model has looked, and
+/// what deletes never goes to it (record 0055).
+#[test]
+fn auto_holds_a_command_for_the_small_model() {
+    for yes in [true, false] {
+        let open = Open {
+            every_change: false,
+            folder: env!("CARGO_MANIFEST_DIR").into(),
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("thread/start", &codex_session());
+        let turn = "t1";
+        talk.prompt(turn);
+        let asked = talk.asks(turn, "c1", "q1", &json!({ "command": "npm test" }));
+        assert!(question(&asked).is_none());
+        let id = asked.iter().find_map(|output| match output {
+            Output::Judge { approval, .. } => Some(approval.clone()),
+            _ => None,
+        });
+        let id = id.unwrap();
+        // Nobody was shown it, so nobody can press.
+        assert!(
+            talk.adapter
+                .turn()
+                .answer(&id, Decision::AllowOnce)
+                .is_err()
+        );
+        let after = talk.adapter.turn().judged(&id, yes);
+        assert!(question(&after).is_some());
+        let sent = after.iter().any(|o| matches!(o, Output::Send(_)));
+        assert_eq!(sent, yes);
+
+        let asked = talk.asks(turn, "c2", "q2", &json!({ "command": "rm -r x" }));
+        assert!(question(&asked).is_some());
+        assert!(!asked.iter().any(|o| matches!(o, Output::Judge { .. })));
+    }
 }

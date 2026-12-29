@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use openform_core::Core;
 
-use crate::preview_window;
+use crate::{preview_window, view_window};
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Manager, RunEvent, State, Window, WindowEvent, Wry};
 
@@ -23,10 +23,16 @@ pub struct Closing {
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    // A preview does not outlive openform's own window.
+    if let WindowEvent::Destroyed = event
+        && window.label().starts_with(view_window::LABEL)
+    {
+        view_window::gone(window.app_handle(), window.label());
+    }
+    // A preview and a view's window do not outlive openform's own window.
     if let WindowEvent::Destroyed = event
         && window.label() == "main"
     {
+        view_window::close(window.app_handle(), None);
         for (label, preview) in window.app_handle().webview_windows() {
             if label.starts_with(preview_window::LABEL)
                 && let Err(failed) = preview.destroy()

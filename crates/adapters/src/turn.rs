@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use crate::ordinary::{Check, Why};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{ProviderKey, ProviderKeyParts};
 use openform_contracts::id::ApprovalId;
@@ -65,12 +66,10 @@ pub struct Question {
     pub title: String,
     pub details: ApprovalDetails,
     pub about: About,
-    /// openform may say yes to it once by itself (record 0054).
-    pub ordinary: bool,
+    /// Whether openform may say yes to it once by itself (record 0055).
+    pub check: Check,
     /// Files that are not there yet and that a yes lets the agent make.
     pub makes: Vec<PathBuf>,
-    /// The version of the project's code that a yes lets run.
-    pub version: Option<u64>,
     /// The message to send for each choice that is offered.
     pub answers: Vec<(Decision, Json)>,
     /// The message that says nobody will answer. It must never allow anything.
@@ -82,6 +81,8 @@ struct Open {
     question: Question,
     /// Its answer says whether the tool may run at all.
     decides: bool,
+    /// The question, while the small model looks and nobody is shown it.
+    held: Option<Body>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,8 +136,6 @@ pub struct Turn {
     remembered: Vec<ToolKind>,
     /// What the agent made in this session, which it may take away again.
     pub(crate) made: BTreeSet<PathBuf>,
-    /// Versions of the project's code that the user let run.
-    pub(crate) ran: BTreeSet<u64>,
     /// What the last piece of text belonged to, and the number of its block.
     block: Option<(PreviewOf, String)>,
     blocks: u32,
@@ -165,7 +164,6 @@ impl Turn {
             finished: BTreeMap::new(),
             before: BTreeMap::new(),
             made: BTreeSet::new(),
-            ran: BTreeSet::new(),
             remembered: vec![],
             block: None,
             blocks: 0,
@@ -482,13 +480,15 @@ impl Turn {
         let Some(at) = at else {
             return false;
         };
-        let Open { id, question, .. } = self.questions.remove(at);
+        let Open {
+            id, question, held, ..
+        } = self.questions.remove(at);
+        self.show_held(held);
         self.closed(id, ApprovalOutcome::Withdrawn, None, false);
         self.asked(Question {
             title,
             details,
-            ordinary: false,
-            version: None,
+            check: Check::Ask(Why::Unsure),
             ..question
         });
         true
@@ -638,7 +638,7 @@ impl Turn {
             return self.refuse(Some(&question.call), question.withdraw, why);
         };
         let id = ApprovalId::new();
-        self.event(Body::ApprovalRequested(ApprovalRequested {
+        let asked = Body::ApprovalRequested(ApprovalRequested {
             approval_id: id.clone(),
             asked_by: ApprovalAsker::Agent,
             call: Some(question.call.clone()),
@@ -646,7 +646,7 @@ impl Turn {
             details,
             choices: question.answers.iter().map(|(d, _)| *d).collect(),
             for_run: None,
-        }));
+        });
         let mut decides = true;
         if question.about == About::Use {
             // From here on this one says whether the tool may be used.
@@ -668,20 +668,57 @@ impl Turn {
             }
         }
         // Never a wider yes: the network and a way out of a sandbox are the user's.
-        let goes = question.ordinary && decides && question.about == About::Use;
-        let once = question
-            .answers
-            .iter()
-            .any(|(d, _)| *d == Decision::AllowOnce);
+        let may_go = decides
+            && question.about == About::Use
+            && question
+                .answers
+                .iter()
+                .any(|(d, _)| *d == Decision::AllowOnce);
+        let goes = may_go && question.check == Check::Yes;
+        let held = if may_go && question.check == Check::Judge {
+            self.out.push(Output::Judge {
+                approval: id.clone(),
+                title: question.title.clone(),
+                details: Box::new(question.details.clone()),
+            });
+            Some(asked)
+        } else {
+            self.event(asked);
+            None
+        };
         self.questions.push(Open {
             id: id.clone(),
             question,
             decides,
+            held,
         });
         // Both are recorded, and then the program is told, as with a press.
-        if goes && once {
+        if goes {
             // It was just put there, so it is found.
             let _ = self.settle(&id, Decision::AllowOnce, true);
+        }
+    }
+
+    /// The small model has looked at a question that was held back.
+    pub fn judged(&mut self, approval: &ApprovalId, yes: bool) -> Vec<Output> {
+        let open = self.questions.iter_mut().find(|q| q.id == *approval);
+        // Else it was withdrawn meanwhile.
+        if let Some(mut asked) = open.and_then(|q| q.held.take()) {
+            if yes && let Body::ApprovalRequested(new) = &mut asked {
+                // Nothing speaks against it, so the record says nothing of the kind.
+                new.details.why_asked = None;
+            }
+            self.event(asked);
+            if yes {
+                let _ = self.settle(approval, Decision::AllowOnce, true);
+            }
+        }
+        self.take()
+    }
+
+    fn show_held(&mut self, held: Option<Body>) {
+        if let Some(asked) = held {
+            self.event(asked);
         }
     }
 
@@ -719,13 +756,17 @@ impl Turn {
             ));
         };
         let reply = reply.clone();
+        // Nobody was shown it yet, so nobody can have pressed.
+        if !by_rule && self.questions[at].held.is_some() {
+            return Err(error(
+                ErrorCode::NotFound,
+                "That question is no longer open.",
+                "Nothing was allowed. If the agent still needs it, it will ask again.",
+            ));
+        }
         if decision != Decision::Refuse {
             let makes = &self.questions[at].question.makes;
             self.made.extend(makes.iter().cloned());
-            // Only the user's own yes holds for the next time.
-            if !by_rule {
-                self.ran.extend(self.questions[at].question.version);
-            }
         }
         let Open {
             question, decides, ..
@@ -787,11 +828,13 @@ impl Turn {
             id,
             question,
             decides,
+            held,
         } in close
         {
             if let Some(tool) = self.find(&question.call).filter(|_| decides) {
                 tool.asked = Asked::Withdrawn;
             }
+            self.show_held(held);
             self.closed(id, ApprovalOutcome::Withdrawn, None, false);
             replies.push(question.withdraw);
         }

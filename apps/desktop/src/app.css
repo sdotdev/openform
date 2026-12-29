@@ -150,3 +150,74 @@
     transform: translateY(-3px);
   }
 }
+
+/* What turns up in the chat while it is watched comes in softly, and what the
+   agent is busy with breathes. With less motion asked for, it is simply there. */
+.working {
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .word-in {
+    animation: fade-in 0.3s ease-out both;
+  }
+  .arrive {
+    animation: arrive 0.25s ease-out both;
+  }
+  .working {
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes breathe {
+  50% {
+    color: var(--foreground);
+  }
+}
+
+/* The agent's cursor, while it is at work somewhere. */
+@media (prefers-reduced-motion: no-preference) {
+  .agent-busy {
+    animation: agent-busy 2.4s ease-in-out infinite;
+  }
+}
+@keyframes agent-busy {
+  25% {
+    transform: translate(10px, -4px);
+  }
+  50% {
+    transform: translate(3px, 7px);
+  }
+  75% {
+    transform: translate(-8px, 1px);
+  }
+}
+
+/* How far a build of firmware is. */
+.build-progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 99px;
+  background: var(--muted);
+}
+.build-progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+.build-progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.build-progress::-moz-progress-bar {
+  background: var(--primary);
+}

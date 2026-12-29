@@ -5,7 +5,13 @@ import type { Reply } from "./answer";
 import { userRuns } from "./first";
 import { type Asked, type Stopped, serveQuestions } from "./serve";
 
-const question = (id: string): Asked => ({ id, project_id: "pad", project: example, question: { check: "wiring" } });
+const question = (id: string): Asked => ({
+  id,
+  project_id: "pad",
+  project: example,
+  older: [],
+  question: { check: "wiring" },
+});
 
 vi.stubGlobal("reportError", (error: unknown) => console.error(error));
 
@@ -118,7 +124,7 @@ it("only reads through the core, whatever a check reads", async () => {
         if (result) {
           const ref = { artifact_id: result.id, version: result.latest.version };
           await versionOf({ ...ref, version: 1 }).catch(() => {});
-          await read(ref, "any").catch(() => {});
+          await read(ref, result.latest.files[0]?.path ?? "").catch(() => {});
         }
         return { answer: {}, not_checked: [] };
       },
@@ -130,4 +136,47 @@ it("only reads through the core, whatever a check reads", async () => {
   await serving;
   expect(at.sent.length).toBeGreaterThan(0);
   for (const command of at.sent) expect(command).toMatch(/^read_/);
+});
+
+/** "abc", and its SHA-256. */
+const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+it("refuses a file of the user's project that is not the one in the agent's records", async () => {
+  const at = desk();
+  const [result] = example.artifacts;
+  if (!result) throw new Error("The example has no result.");
+  const version = (number: number, sha256: string) => ({
+    ...result.latest,
+    version: number,
+    files: [{ path: "out/x", bytes: 3, sha256 }],
+  });
+  at.waiting.push({
+    ...question("a"),
+    project: { ...example, artifacts: [{ ...result, latest: version(2, ABC) }] },
+    older: [[result.id, version(1, "0".repeat(64))]],
+  });
+  const got: unknown[] = [];
+  const serving = serveQuestions(
+    at.desk,
+    async () =>
+      ({
+        command_id: "",
+        result: "done",
+        answer: { answer: "file", value: { as: "text", content: "abc" } },
+      }) as CoreReply,
+    {
+      answer: async (_, { read }) => {
+        for (const number of [2, 1]) {
+          const ref = { artifact_id: result.id, version: number };
+          got.push(await read(ref, "out/x").then(String, (error: Error) => error.message));
+        }
+        return { answer: {}, not_checked: [] };
+      },
+    },
+    at.stop.signal,
+  );
+  await expect.poll(() => at.answered).toEqual(["a"]);
+  at.stop.abort();
+  await serving;
+  expect(got).toEqual(["97,98,99", expect.stringContaining("not the same file")]);
 });

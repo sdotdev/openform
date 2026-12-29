@@ -281,6 +281,8 @@ fn play(lines: &[Value]) -> Player {
             every_change: true,
             tools: None,
             asks: None,
+            pick_models: false,
+            models_off: None,
             called: None,
         })
         .collect();

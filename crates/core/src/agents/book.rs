@@ -12,6 +12,7 @@ use openform_contracts::kinds::{
 };
 use openform_contracts::stream::PreviewOf;
 
+use super::models::Models;
 use super::usage::Usages;
 use crate::history::{HistoryError, Stream, Text, said};
 use crate::hold;
@@ -50,6 +51,7 @@ pub struct Books {
     histories: Arc<Histories>,
     source: Source,
     pub usage: Usages,
+    pub models: Models,
 }
 
 type Asked = Arc<Mutex<HashMap<ApprovalId, Question>>>;
@@ -65,7 +67,7 @@ pub struct Question {
 }
 
 impl Books {
-    pub fn new(source: Source, histories: Arc<Histories>) -> Self {
+    pub fn new(source: Source, histories: Arc<Histories>, models: Models) -> Self {
         Self {
             all: Mutex::default(),
             asked: Arc::default(),
@@ -73,6 +75,7 @@ impl Books {
             source,
             projects: Mutex::default(),
             usage: Usages::default(),
+            models,
         }
     }
 
@@ -83,6 +86,7 @@ impl Books {
             asked: self.asked.clone(),
             source: self.source,
             usage: self.usage.clone(),
+            models: self.models.clone(),
         })
     }
 
@@ -141,6 +145,7 @@ pub struct Pen {
     asked: Asked,
     source: Source,
     usage: Usages,
+    models: Models,
 }
 
 impl Pen {
@@ -169,22 +174,19 @@ impl Record for Pen {
     }
 
     fn add(&self, mut events: Vec<Draft>) -> Result<(), CommandError> {
-        // The screen reads the connections again when a program's numbers changed.
+        // The screen reads the connections again when a program's numbers or models changed.
         let news: Vec<_> = events
             .iter()
-            .filter_map(|event| match &event.body {
-                Body::UsageReported(report) if self.usage.note(report) => {
-                    let provider = report.provider.clone();
-                    let body = Body::ConnectionChanged(ConnectionChanged { provider });
-                    let context = Context::default();
-                    Some(Draft::new(
-                        self.source,
-                        jiff::Timestamp::now(),
-                        context,
-                        body,
-                    ))
-                }
-                _ => None,
+            .filter_map(|event| {
+                let provider = match &event.body {
+                    Body::UsageReported(report) if self.usage.note(report) => &report.provider,
+                    Body::ModelsListed(report) if self.models.note(report) => &report.provider,
+                    _ => return None,
+                };
+                let provider = provider.clone();
+                let body = Body::ConnectionChanged(ConnectionChanged { provider });
+                let now = jiff::Timestamp::now();
+                Some(Draft::new(self.source, now, Context::default(), body))
             })
             .collect();
         events.extend(news);

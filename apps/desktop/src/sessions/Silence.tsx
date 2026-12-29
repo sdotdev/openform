@@ -24,7 +24,7 @@ export function Silence({ session, turn, onStop }: { session: AgentSession; turn
       : `Nothing from the agent for ${minutes(session.heard)} minutes.`;
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 text-status-warn">
-      <span className="break-all">{words}</span>
+      <span className="min-w-0 wrap-anywhere">{words}</span>
       {onStop && (
         <Button type="button" size="sm" variant="outline" onClick={onStop}>
           Stop the agent

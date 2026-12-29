@@ -68,7 +68,7 @@ pub struct Gate {
     history: Arc<dyn History>,
     state: Mutex<State>,
     changed: Condvar,
-    /// The user's setting is "Auto" (record 0054).
+    /// The user's setting is "Auto" (record 0055).
     starts_unasked: AtomicBool,
 }
 
@@ -261,6 +261,17 @@ impl Gate {
     /// as the public list of agents. It is recorded, and fits that host alone.
     pub fn read_by_hand(&self, title: &str, host: (&str, u16)) -> Result<Permit, Refused> {
         self.by_hand(&Context::default(), Wanted::network(title, &[host]))
+    }
+
+    /// For the one device that the user just pressed a button for, which the button
+    /// named. It is recorded, and fits that device alone.
+    pub fn device_by_hand(
+        &self,
+        context: &Context,
+        title: &str,
+        device: &str,
+    ) -> Result<Permit, Refused> {
+        self.by_hand(context, Wanted::device(title, &[device]))
     }
 
     /// For building with an engine, at the user's own press. The yes to its

@@ -3,7 +3,7 @@
 // is ready to build. The text is untrusted, so everything is checked, and anything that is
 // not exactly right is shown as the plain text that it is (record 0034).
 
-import type { Dossier, PinRole, Priority } from "@openform/contracts";
+import type { Dossier, DossierPlace, PinRole, Priority } from "@openform/contracts";
 import { known, LIBRARY, nameFor, wrongChoice } from "@openform/library";
 import { reachOfMotor } from "../cad/holding";
 
@@ -39,6 +39,10 @@ export interface DesignPart {
   chosen?: Record<string, number>;
   /** The code of its shape, in openform's form. */
   shape?: string;
+  /** What the code of the shape is in. Without it, part code. */
+  language?: "build123d";
+  /** Bought, not made: its shape only shows where it sits and is not printed. */
+  bought?: boolean;
   /** Where each piece stands, in mm. Only as many as are given. */
   at: [number, number, number][];
 }
@@ -290,8 +294,25 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
 function design(raw: Json): Design {
   const parts = list(raw.parts, "parts", 1, 40).map((entry, n): DesignPart => {
     const here = `parts[${n}]`;
-    const p = object(entry, here, ["id", "name", "count", "known", "chosen", "pins", "shape", "at"]);
+    const p = object(entry, here, [
+      "id",
+      "name",
+      "count",
+      "known",
+      "chosen",
+      "pins",
+      "shape",
+      "language",
+      "bought",
+      "at",
+    ]);
+    must(p.bought === undefined || typeof p.bought === "boolean", `${here}.bought`, "true or false");
     must(p.chosen === undefined || p.known !== undefined, `${here}.chosen`, "only for a known part");
+    must(
+      p.language === undefined || p.language === "part code" || p.language === "build123d",
+      `${here}.language`,
+      '"part code" or "build123d"',
+    );
     const from = p.known === undefined ? undefined : library(p, here);
     const count = p.count === undefined ? 1 : whole(p.count, `${here}.count`, 1, 64);
     const pins = list(p.pins ?? [], `${here}.pins`, 0, 64).map((each, i): DesignPin => {
@@ -314,6 +335,9 @@ function design(raw: Json): Design {
       ...(from && { known: from.known, chosen: from.chosen }),
       at: places,
       ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
+      ...(p.language === "build123d" && !from && { language: "build123d" as const }),
+      // A known part is bought already, and openform knows what that means for it.
+      ...(p.bought === true && !from && { bought: true }),
     };
   });
   once(
@@ -397,6 +421,7 @@ const drawing = (value: unknown, at: string): string => {
   // A picture without this is not drawn at all.
   return svg && !/\sxmlns\s*=/.test(svg) ? svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"') : svg;
 };
+const PLACES: DossierPlace[] = ["buy", "circuit", "code"];
 
 function writeup(raw: Json): Writeup {
   const concepts = list(raw.concepts ?? [], "concepts", 0, MOST_CONCEPTS).map((entry, n) => {
@@ -418,7 +443,19 @@ function writeup(raw: Json): Writeup {
       open: optional(a.open, `${at}.open`, 140),
     };
   });
+  const links = list(raw.links ?? [], "links", 0, 28).map((entry, n) => {
+    const at = `links[${n}]`;
+    const l = object(entry, at, ["of", "parts", "also"]);
+    const parts = lines(l.parts, `${at}.parts`, 8, 60);
+    const also = list(l.also ?? [], `${at}.also`, 0, PLACES.length).map((place, i) => {
+      must(PLACES.includes(place as DossierPlace), `${at}.also[${i}]`, `one of ${PLACES.join(", ")}`);
+      return place as DossierPlace;
+    });
+    // An empty list is left out, as it is in the saved file.
+    return { of: text(l.of, `${at}.of`, 200), ...(parts.length && { parts }), ...(also.length && { also }) };
+  });
   return {
+    ...(links.length && { links }),
     kind: "brief",
     tagline: text(raw.tagline, "tagline", 80),
     summary: text(raw.summary, "summary", 400),
@@ -508,7 +545,9 @@ function read(source: string): Block | { wrong: string } {
     }
     if (kind === "brief") {
       const fields = ["kind", "tagline", "summary", "concepts", "areas"];
-      return writeup(object(raw, "the block", [...fields, "constraints", "assumptions", "questions", "requirements"]));
+      return writeup(
+        object(raw, "the block", [...fields, "constraints", "assumptions", "questions", "requirements", "links"]),
+      );
     }
     if (kind === "fix")
       return remedy(object(raw, "the block", ["kind", "pieces", "summary", "sizes", "moves", "stops"]));
