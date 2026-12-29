@@ -1000,6 +1000,18 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await expect(cursor).toContainText("Thinking");
   await selected("Brief");
 
+  // A step with no place among the views is pointed at in the chat, not in a corner of them.
+  await step("x1", "command", "ls");
+  await expect(cursor).toContainText("Running a command");
+  const chat = await page.getByRole("region", { name: "Chat" }).boundingBox();
+  await expect
+    .poll(async () => {
+      const at = await cursor.boundingBox();
+      return at && chat && at.x >= chat.x && at.x < chat.x + chat.width;
+    })
+    .toBe(true);
+  await events(page, [["tool.ended", { call: "x1", outcome: "completed", interrupted: false }, now()]]);
+
   await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
   await expect(cursor).toContainText("Writing arm.ino");
   await selected("Code and files");
