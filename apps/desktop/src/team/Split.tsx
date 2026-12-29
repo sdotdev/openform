@@ -3,14 +3,16 @@
 // it from what happened, so it costs no prompt.
 
 import type { ProjectId, Task, TaskState } from "@openform/contracts";
-import { type Agent, type CrewFeed, type Try, useCrewFeed } from "@openform/crew";
+import { type Agent, AgentCharacter, type AgentStatus, type CrewFeed, type Try, useCrewFeed } from "@openform/crew";
 import { Button } from "@openform/ui";
 import { stepName } from "@openform/ui/readable";
 import { useContext } from "react";
 import { CrewContext } from "../crew";
+import { AGENTS, type Role } from "../features/shell/activity";
 import { ShowTab } from "../guide/context";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
+import { Reply } from "../sessions/Reply";
 import { visible } from "../sessions/visible";
 import { providerName } from "../sessions/words";
 import { ASKED } from "./splitting";
@@ -27,6 +29,18 @@ const SAID: Record<TaskState, string> = {
   accepted: "done",
   failed: "failed",
   cancelled: "left out",
+};
+/** How its face moves. */
+const FACE: Record<TaskState, AgentStatus> = {
+  queued: "queued",
+  running: "working",
+  blocked: "blocked",
+  awaiting_approval: "waiting",
+  interrupted: "interrupted",
+  submitted: "review",
+  accepted: "done",
+  failed: "failed",
+  cancelled: "ready",
 };
 /** States that only the user can move on from. */
 const STUCK: readonly TaskState[] = ["blocked", "awaiting_approval", "interrupted", "failed"];
@@ -88,19 +102,28 @@ function Story({
         {tasks.map((task) => {
           const who = agent?.(task);
           const says = now(task, who, tries?.get(task.id));
+          const role = (task.discipline ?? "lead") as Role;
           return (
-            <li key={task.id} className="grid gap-0.5 rounded-xl border px-3 py-2">
-              <p className="flex justify-between gap-3">
-                <span className="font-medium">{task.title}</span>
-                <span className="text-muted-foreground">{SAID[task.state]}</span>
-              </p>
-              {who && (
-                <p className="text-xs text-muted-foreground">
-                  {providerName(who.provider)}
-                  {who.model && `, ${visible(who.model)}`}
+            <li key={task.id} className="flex gap-2 rounded-xl border px-3 py-2">
+              <span className="shrink-0">
+                <AgentCharacter discipline={role} status={FACE[task.state]} size={28} />
+              </span>
+              <div className="grid min-w-0 flex-1 gap-0.5">
+                <p className="flex justify-between gap-3">
+                  <span className="font-medium">{task.title}</span>
+                  <span className="text-muted-foreground">{SAID[task.state]}</span>
                 </p>
-              )}
-              {says && <p className="line-clamp-3 text-xs break-words">{visible(says)}</p>}
+                <p className="text-xs text-muted-foreground">
+                  {AGENTS[role]}
+                  {who && ` · ${providerName(who.provider)}`}
+                  {who?.model && `, ${visible(who.model)}`}
+                </p>
+                {says && (
+                  <div className="text-xs">
+                    <Reply text={says} />
+                  </div>
+                )}
+              </div>
             </li>
           );
         })}

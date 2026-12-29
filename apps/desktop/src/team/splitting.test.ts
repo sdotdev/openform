@@ -34,7 +34,12 @@ describe("sharing a first request between agents", () => {
   it("is asked only for a first product with electronics in it", () => {
     expect(isBig("Design me a desk lamp that waves", empty)).toBe(true);
     expect(isBig("Make me a phone stand", empty)).toBe(false);
+    expect(isBig("Make an LED blink", empty)).toBe(false);
+    expect(isBig("Build a simple lamp", empty)).toBe(false);
     expect(isBig("How would you build a lamp?", empty)).toBe(false);
+    expect(isBig("How do I make a robot arm", empty)).toBe(false);
+    expect(isBig("Should I build the lamp with a servo", empty)).toBe(false);
+    expect(isBig("Can you make me a robot arm with two servos?", empty)).toBe(true);
     expect(isBig("Make the lamp head smaller", example as Project)).toBe(false);
   });
 

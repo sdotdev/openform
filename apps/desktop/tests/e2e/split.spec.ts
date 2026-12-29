@@ -140,6 +140,7 @@ test("a big first request goes to agents with no question, and can be stopped", 
   await expect.poll(async () => (await sent(page, "change_project")).length).toBeGreaterThan(0);
   await tell(page);
   await expect(agents).toContainText("Codex, gpt-6.2-sol");
+  await expect(agents.locator(".crew-character")).toHaveCount(4);
   await expect(agents).toContainText("I added the lamp head.");
   // An agent of the run is not taken for a chat of the user's own.
   await expect(page.locator("#panel-session")).not.toContainText("This session has ended");

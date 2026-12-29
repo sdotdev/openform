@@ -38,7 +38,7 @@ import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
-import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { AGENTS, firstRole, type Role, rolesOf, wordsOf } from "../shell/activity";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
@@ -378,7 +378,12 @@ const Answer = memo(function Answer({
         );
       })}
       {turn.items.filter((i) => !work.has(i)).map(draw)}
-      {quiet && agents.length === 0 && <p className="working justify-self-start">Thinking…</p>}
+      {quiet && agents.length === 0 && (
+        <p className="flex items-center gap-2">
+          <AgentCharacter discipline={roles.at(-1) ?? firstRole(turn.prompt)} status="working" size={22} />
+          <span className="working">Thinking…</span>
+        </p>
+      )}
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (

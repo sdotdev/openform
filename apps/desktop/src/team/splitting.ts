@@ -9,20 +9,30 @@ import { AUTO, plan, toRun } from "./start";
 export const SPLIT = "split-";
 
 const MAKE = /\b(design|build|make|create)\b/i;
-/** Something that needs a circuit and a program. */
+/** Something that needs a circuit and a program, and is more than one light or button. */
 const ELECTRIC =
-  /\b(arduino|esp32|servo|motor|leds?|light(s|ing)?|lamp|sensor|buzzer|speaker|screen|display|relay|pump|fan|robot|electronics?|waves?|moves?|spins?|blinks?|beeps?)\b/i;
+  /\b(arduino|esp32|servo|motor|lamp|sensor|speaker|screen|display|relay|pump|fan|robot|electronics?|waves?|moves?|spins?)\b/i;
+
+/** Said to be small, so one agent does it. */
+const SIMPLE = /\b(simple|basic|quick|tiny)\b/i;
+
+/** Asked, not ordered: answered in the chat. "Can you make me a robot?" is still an order. */
+const ASKING =
+  /^(how|what|why|which|when|where|who|is|are|does|do (i|you|we)|should|would it|will it|can i|could i|explain|tell me)\b/i;
+const ORDER = /^(please\s+)?(can|could|would|will) you\b/i;
 
 /**
- * Whether it is worth asking. Only for a project with nothing in it yet: a change
+ * Whether it is worth sharing. Only for a project with nothing in it yet: a change
  * to a design is one agent's work. Without a circuit and a program there is
  * nothing to make side by side.
  */
 export const isBig = (words: string, project: Project) =>
   project.parts.length === 0 &&
   project.tasks.length === 0 &&
-  !words.trim().endsWith("?") &&
+  !ASKING.test(words.trim()) &&
+  (ORDER.test(words.trim()) || !words.trim().endsWith("?")) &&
   MAKE.test(words) &&
+  !SIMPLE.test(words) &&
   ELECTRIC.test(words);
 
 /** What each agent does. The circuit comes before the program, which needs its pins. */
