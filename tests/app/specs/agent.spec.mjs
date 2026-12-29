@@ -35,14 +35,14 @@ describe("an agent in the app", () => {
     await allow();
     await expect(asks("openform asks", "Start OpenCode")).not.toExist();
 
-    await expect(asks("The agent asks", "notes.txt")).toExist();
+    await expect(asks("The agent asks", "a file")).toExist();
     expect(existsSync(join(folder, "notes.txt"))).toBe(false);
     await allow();
     await said("Done.");
     expect(onDisk(folder, "notes.txt")).not.toBe("");
 
     await send("fake:approve");
-    await expect(asks("The agent asks", "Run a command")).toExist();
+    await expect(asks("The agent asks", "to run")).toExist();
     await button("Deny").click();
     await said("Refused");
     await sendKey().waitForEnabled({ reverse: true });

@@ -44,7 +44,7 @@ describe("a project with parts", () => {
   it("adds a wire to the folder, and takes it away again", async () => {
     const files = () => readdirSync(join(folder, "wires"));
     const before = files();
-    await button("Add a wire").click();
+    await button("Add from a list").click();
     // The driver cannot open the list of the system.
     const choose = (id, text) =>
       browser.execute(

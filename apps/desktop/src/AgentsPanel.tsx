@@ -21,10 +21,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "./context";
 import { ToBrief } from "./NextStep";
 import { DRAW } from "./sessions/Reply";
+import { Jobs, useJobs } from "./team/Jobs";
 
 /** Below this width the whole crew fits only as small print. */
 const MAP_NEEDS_PX = 760;
-const views = { map: "Map", list: "List", timeline: "Timeline" } as const;
+const views = { jobs: "Jobs", map: "Map", list: "List", timeline: "Timeline" } as const;
 type ViewName = keyof typeof views;
 /** More chats than these are only small print, and each is still in the chat itself. */
 const CHATS_SHOWN = 12;
@@ -50,7 +51,6 @@ export function AgentsView({ feed, toBrief }: { feed: CrewFeed; toBrief: boolean
     if (root.current) observer.observe(root.current);
     return () => observer.disconnect();
   }, []);
-  const view = picked ?? (narrow === undefined ? undefined : narrow ? "list" : "map");
   const [chosen, setChosen] = useState<AgentId>();
   /** Whether the timeline shows only the chosen agent. */
   const [only, setOnly] = useState(false);
@@ -60,6 +60,11 @@ export function AgentsView({ feed, toBrief }: { feed: CrewFeed; toBrief: boolean
   const both = state.crew.agents.size > 0 && chats.agents.size > 0;
   const inChats = both ? whose === "chats" : chats.agents.size > 0;
   const crew = inChats ? chats : state.crew;
+  // What the chats did, job by job. A run of agents has its tasks for that.
+  const jobs = useJobs(state.chats);
+  const byJob = inChats && jobs.length > 0;
+  const usual = byJob ? "jobs" : narrow === undefined ? undefined : narrow ? "list" : "map";
+  const view = picked && (picked !== "jobs" || byJob) ? picked : usual;
   const { artifacts, manifest } = opened.project;
   const partOfFile = useMemo(() => partOfFileIn(artifacts), [artifacts]);
   // Events hold only ids. The names are in the project's records.
@@ -111,19 +116,22 @@ export function AgentsView({ feed, toBrief }: { feed: CrewFeed; toBrief: boolean
           )}
           <fieldset className="flex gap-1">
             <legend className="sr-only">View</legend>
-            {(Object.keys(views) as ViewName[]).map((v) => (
-              <Button
-                key={v}
-                size="sm"
-                variant={view === v ? "secondary" : "ghost"}
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-              >
-                {views[v]}
-              </Button>
-            ))}
+            {(Object.keys(views) as ViewName[])
+              .filter((v) => v !== "jobs" || byJob)
+              .map((v) => (
+                <Button
+                  key={v}
+                  size="sm"
+                  variant={view === v ? "secondary" : "ghost"}
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                >
+                  {views[v]}
+                </Button>
+              ))}
           </fieldset>
           <div className="min-h-64 flex-1">
+            {view === "jobs" && <Jobs jobs={jobs} chats={state.chats} />}
             {view === "map" && <CrewMap key={inChats ? "chats" : "crew"} {...shown} />}
             {view === "list" && <CrewList {...shown} />}
             {view === "timeline" && (
@@ -144,16 +152,18 @@ export function AgentsView({ feed, toBrief }: { feed: CrewFeed; toBrief: boolean
               These are the {CHATS_SHOWN} chats that you used last. The others are in the chat.
             </p>
           )}
-          <AgentDetails
-            crew={crew}
-            agentId={chosen}
-            artifactName={artifactName}
-            partName={partName}
-            draw={DRAW}
-            partOfFile={partOfFile}
-            onStop={stop}
-            readChange={(sequence, path) => feed.readChange(sequence, path)}
-          />
+          {view !== "jobs" && (
+            <AgentDetails
+              crew={crew}
+              agentId={chosen}
+              artifactName={artifactName}
+              partName={partName}
+              draw={DRAW}
+              partOfFile={partOfFile}
+              onStop={stop}
+              readChange={(sequence, path) => feed.readChange(sequence, path)}
+            />
+          )}
           <CrewNews crew={crew} artifactName={artifactName} />
         </>
       )}

@@ -1,6 +1,6 @@
-//! Builds the project's sketch for an Arduino Uno with openform's compiler. The
-//! steps are those of Arduino's `platform.txt`, which trial 0.7 showed give the
-//! same firmware as arduino-cli.
+//! Builds the project's sketch for its board, an Arduino Uno or an ESP32-S3,
+//! with openform's compilers. The steps are those of the cores' `platform.txt`.
+//! What differs for the ESP32-S3 is in `esp32.rs`.
 //!
 //! The sketch is every `.ino`, `.cpp`, `.c` and `.h` file directly in the
 //! project's `firmware` folder. It may include only its own files and those of
@@ -22,6 +22,7 @@
 //!   from.
 //! - Mistakes never quote a source file.
 
+mod esp32;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -29,15 +30,19 @@ mod tests;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
-use openform_contracts::firmware::Mistake;
-use openform_engines::{UNO_COMPILER, UNO_CORE, UNO_LIBRARIES, UNO_VARIANT};
+use openform_contracts::firmware::{BuildStage, BuildStep, Mistake};
+use openform_engines::{
+    ESP32_BOOT_APP, ESP32_COMPILER, ESP32_ESPTOOL, UNO_COMPILER, UNO_CORE, UNO_LIBRARIES,
+    UNO_VARIANT,
+};
 use openform_gate::{EnginePermit, Refused};
-use openform_processes::{Environment, Launcher, Program};
+use openform_processes::{Caps, Environment, Launcher, Program};
 
 /// The folder of the sketch, in the project.
 pub(crate) const FOLDER: &str = "firmware";
@@ -84,6 +89,9 @@ const REFUSED: [&str; 7] = [
     ".altmacro",
     ".mri",
 ];
+/// The day of the ESP32 core's release, so that the same sketch gives the same
+/// firmware.
+const CORE_DATE: &str = "1794700800";
 /// openform's own empty header, which every file of the sketch includes first.
 /// `+` keeps it apart from the sketch's names.
 const FIRST: &str = "openform+first.h";
@@ -101,11 +109,58 @@ const LINK: &str = "the name of another file for the linker to open";
 /// How many of the compiler's own files are compiled at once.
 const AT_ONCE: usize = 4;
 
+/// The board that a build is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Board {
+    Uno,
+    Esp32S3,
+}
+
+impl Board {
+    /// Its compiler's engine.
+    pub(crate) fn engine(self) -> &'static str {
+        match self {
+            Self::Uno => crate::engines::UNO,
+            Self::Esp32S3 => crate::engines::ESP32,
+        }
+    }
+
+    pub(crate) fn compiler(self) -> &'static str {
+        match self {
+            Self::Uno => "Arduino compiler",
+            Self::Esp32S3 => "ESP32-S3 compiler",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Uno => "an Uno",
+            Self::Esp32S3 => "an ESP32-S3",
+        }
+    }
+
+    /// The most program and memory that fit.
+    pub(crate) fn room(self) -> (u32, u32) {
+        match self {
+            Self::Uno => (FLASH, RAM),
+            Self::Esp32S3 => (esp32::FLASH, esp32::RAM),
+        }
+    }
+
+    fn machine(self) -> &'static str {
+        match self {
+            Self::Uno => "-mmcu=atmega328p",
+            Self::Esp32S3 => esp32::MACHINE,
+        }
+    }
+}
+
 /// One file of the sketch: its path in the project, and its text.
 pub(crate) type Source = (String, String);
 
 pub(crate) struct Built {
-    pub hex: Vec<u8>,
+    /// An Uno's `.hex`, or the whole flash of an ESP32-S3.
+    pub firmware: Vec<u8>,
     pub flash: u32,
     pub ram: u32,
 }
@@ -119,6 +174,7 @@ pub(crate) enum Failed {
 
 /// What one build needs.
 pub(crate) struct Build<'a> {
+    pub board: Board,
     /// Asks the gate to let the compiler's programs run. Given the engine's
     /// folder and the first program.
     pub allow: &'a (dyn Fn(&Path, &Program) -> Result<EnginePermit, Refused> + Sync),
@@ -127,6 +183,8 @@ pub(crate) struct Build<'a> {
     pub engine: PathBuf,
     /// An empty folder of openform's own, which the caller removes.
     pub work: PathBuf,
+    /// Told how far the build is.
+    pub tell: &'a (dyn Fn(BuildStep) + Sync),
     /// Whether the user has stopped this build.
     pub stopped: &'a (dyn Fn() -> bool + Sync),
     /// When it was begun.
@@ -152,14 +210,15 @@ fn mistake(text: impl Into<String>) -> Failed {
 }
 
 fn broken(why: impl std::fmt::Display) -> Failed {
-    let mut message = format!("openform could not run its Arduino compiler: {why}");
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        message.push_str(" On this Mac it needs Apple's Rosetta.");
-    }
     Failed::Other(CommandError {
         code: ErrorCode::Internal,
-        message,
-        next_step: "Remove the Arduino compiler in Settings and download it again.".into(),
+        message: format!("openform could not run its compiler: {why}"),
+        next_step: match cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            // Arduino's compiler for the Uno is made for Intel Macs.
+            true => "Remove the compiler in Settings and download it again. The Arduino Uno's needs Apple's Rosetta.",
+            false => "Remove the compiler in Settings and download it again.",
+        }
+        .into(),
         conflicts: vec![],
     })
 }
@@ -180,30 +239,33 @@ struct Compiler<'a> {
 }
 
 impl Compiler<'_> {
-    fn tool(&self, name: &str) -> PathBuf {
-        let name = format!("avr-{name}{}", std::env::consts::EXE_SUFFIX);
-        self.build.engine.join(UNO_COMPILER).join(name)
-    }
-
     fn run(&self, tool: &str, args: Vec<String>) -> Result<Ran, Failed> {
         let work = &self.build.work;
         let mut environment = Environment::clean();
         for name in ["TMPDIR", "TEMP", "TMP"] {
             environment = environment.with(name, work);
         }
+        // The core of an ESP32-S3 says when it was built. The sketch's own files
+        // still get the true time.
+        if args.iter().any(|arg| arg == "-DARDUINO_CORE_BUILD") {
+            environment = environment.with("SOURCE_DATE_EPOCH", CORE_DATE);
+        }
         let program = Program {
-            path: self.tool(tool),
+            path: self.build.tool(tool),
             args: args.into_iter().map(Into::into).collect(),
             folder: work.clone(),
             environment: environment.with("LC_ALL", "C"),
         };
         self.go_on()?;
+        let caps = Caps {
+            memory: MEMORY,
+            file: LARGEST,
+        };
         let mut running = self
             .permit
-            .start(self.build.launcher, &program)
+            .start_capped(self.build.launcher, &program, caps)
             .map_err(broken)?;
         running.close_input();
-        running.limit(MEMORY, LARGEST);
         let read = |from: Option<Box<dyn Read + Send>>| {
             thread::spawn(move || {
                 let mut said = Vec::new();
@@ -248,6 +310,16 @@ impl Compiler<'_> {
         })
     }
 
+    fn tell(&self, stage: BuildStage, done: usize, total: usize, file: Option<&Path>) {
+        let name = file.and_then(|f| f.file_name());
+        (self.build.tell)(BuildStep {
+            stage,
+            done: done.try_into().unwrap_or(u32::MAX),
+            total: total.try_into().unwrap_or(u32::MAX),
+            file: name.map(|n| n.to_string_lossy().into_owned()),
+        });
+    }
+
     /// Fails once the user has stopped the build, or it has taken too long.
     fn go_on(&self) -> Result<(), Failed> {
         if (self.build.stopped)() {
@@ -269,6 +341,58 @@ fn text(path: &Path) -> String {
 }
 
 impl Build<'_> {
+    fn tool(&self, name: &str) -> PathBuf {
+        let exe = std::env::consts::EXE_SUFFIX;
+        let (folder, name) = match self.board {
+            Board::Uno => (UNO_COMPILER, format!("avr-{name}{exe}")),
+            Board::Esp32S3 if name == "esptool" => {
+                return self.engine.join(format!("{ESP32_ESPTOOL}{exe}"));
+            }
+            Board::Esp32S3 => (ESP32_COMPILER, format!("xtensa-esp32s3-elf-{name}{exe}")),
+        };
+        self.engine.join(folder).join(name)
+    }
+
+    /// The arguments that every file of a language gets.
+    fn flags(&self, source: &str) -> (&'static str, Vec<String>) {
+        let (tool, language) = match source.rsplit_once('.').map(|s| s.1) {
+            Some("cpp") => ("g++", "cpp"),
+            Some("S") => ("gcc", "asm"),
+            _ => ("gcc", "c"),
+        };
+        let mut args = match self.board {
+            Board::Uno => {
+                let flags: &[&str] = match language {
+                    "cpp" => &CPP,
+                    "asm" => &[],
+                    _ => &C,
+                };
+                // A caret line quotes the source file, which `#line` can point anywhere.
+                let always = [
+                    "-g",
+                    "-Os",
+                    "-w",
+                    "-ffunction-sections",
+                    "-fdata-sections",
+                    "-fno-diagnostics-show-caret",
+                    // A file is named by the folder it was found in, not by where links lead.
+                    "-fno-canonical-system-headers",
+                ];
+                always
+                    .iter()
+                    .chain(flags)
+                    .chain(&DEFINES)
+                    .map(|a| (*a).to_owned())
+                    .collect()
+            }
+            Board::Esp32S3 => esp32::flags(&self.engine, &self.work, language),
+        };
+        if language == "asm" {
+            args.extend(["-x", "assembler-with-cpp"].map(String::from));
+        }
+        (tool, args)
+    }
+
     pub(crate) fn run(&self, sources: &[Source]) -> Result<Built, Failed> {
         let tabs: Vec<Source> = sources
             .iter()
@@ -295,7 +419,11 @@ impl Build<'_> {
             }]));
         }
         let mut units = Vec::new();
-        for (path, contents) in sources {
+        // Nothing but the sketch's own kinds of file reaches the work folder.
+        // esptool, which starts there, would read an `esptool.cfg`, `setup.cfg`
+        // or `tox.ini` of the project.
+        let of_the_sketch = |path: &str| path.rsplit('/').next().is_some_and(is_source);
+        for (path, contents) in sources.iter().filter(|(path, _)| of_the_sketch(path)) {
             self.write(path, contents)?;
             if path.ends_with(".c") || path.ends_with(".cpp") {
                 units.push(path.clone());
@@ -311,13 +439,17 @@ impl Build<'_> {
             )));
         }
         self.write(FIRST, "")?;
-        let libraries = sketch::libraries(sources.iter().map(|(_, text)| text.as_str()));
+        let texts = sources.iter().map(|(_, text)| text.as_str());
+        let libraries: Vec<PathBuf> = match self.board {
+            Board::Uno => sketch::libraries(texts)
+                .into_iter()
+                .map(|name| self.engine.join(UNO_LIBRARIES).join(name).join("src"))
+                .collect(),
+            Board::Esp32S3 => esp32::libraries(&self.engine, texts),
+        };
 
         let first = Program {
-            path: self
-                .engine
-                .join(UNO_COMPILER)
-                .join(format!("avr-g++{}", std::env::consts::EXE_SUFFIX)),
+            path: self.tool("g++"),
             args: Vec::new(),
             folder: self.work.clone(),
             environment: Environment::clean(),
@@ -328,21 +460,29 @@ impl Build<'_> {
             permit,
         };
 
-        let mut includes = vec![
-            format!("-I{}", text(&self.engine.join(UNO_CORE))),
-            format!("-I{}", text(&self.engine.join(UNO_VARIANT))),
-        ];
-        let library = |name: &str| self.engine.join(UNO_LIBRARIES).join(name).join("src");
-        includes.extend(libraries.iter().map(|l| format!("-I{}", text(&library(l)))));
+        let (core, mut includes) = match self.board {
+            Board::Uno => (
+                self.engine.join(UNO_CORE),
+                vec![
+                    format!("-I{}", text(&self.engine.join(UNO_CORE))),
+                    format!("-I{}", text(&self.engine.join(UNO_VARIANT))),
+                ],
+            ),
+            Board::Esp32S3 => (
+                self.engine.join(openform_engines::ESP32_CORE),
+                esp32::includes(&self.engine),
+            ),
+        };
+        includes.extend(libraries.iter().map(|l| format!("-I{}", text(l))));
         // Only the sketch may include from its folder: a header there named like
         // one of the compiler's must not reach the compiler's own files.
         let mut own = includes.clone();
         own.push(format!("-I{FOLDER}"));
 
         // The folders that the sketch's files may come from, as gcc writes them.
-        let mut ask: Vec<String> = ["-E", "-v", "-x", "c++", "-mmcu=atmega328p", "-o", "first.i"]
-            .map(String::from)
-            .into();
+        // With the same flags, as they choose among the compiler's own folders.
+        let (_, mut ask) = self.flags("sketch.cpp");
+        ask.extend(["-E", "-v", "-x", "c++", "-o", "first.i"].map(String::from));
         ask.extend(own.iter().cloned());
         ask.push(FIRST.into());
         let ran = compiler.run("g++", ask)?;
@@ -356,6 +496,17 @@ impl Build<'_> {
         let mut objects = Vec::new();
         let mut mistakes = Vec::new();
         for (index, unit) in units.iter().enumerate() {
+            // The joined tabs are openform's own file, and are named as the sketch.
+            let shown = tabs
+                .first()
+                .filter(|_| unit == "sketch.cpp")
+                .map_or(unit.as_str(), |(path, _)| path.as_str());
+            compiler.tell(
+                BuildStage::Sketch,
+                index,
+                units.len(),
+                Some(Path::new(shown)),
+            );
             let checked = format!("user{index}.s");
             let found = self.check(&compiler, unit, &checked, &own, &folders)?;
             if !found.is_empty() {
@@ -372,42 +523,37 @@ impl Build<'_> {
         }
 
         let mut theirs = Vec::new();
-        for name in &libraries {
-            for source in files(&library(name)) {
+        for library in &libraries {
+            for source in files(library) {
                 let object = format!("lib{}.o", theirs.len());
                 theirs.push((source, object));
             }
         }
         objects.extend(theirs.iter().map(|(_, object)| object.clone()));
-        let mut core = vec!["rcs".to_owned(), "core.a".to_owned()];
-        for (index, source) in files(&self.engine.join(UNO_CORE)).into_iter().enumerate() {
+        let mut archive = vec!["rcs".to_owned(), "core.a".to_owned()];
+        for (index, source) in files(&core).into_iter().enumerate() {
             let object = format!("core{index}.o");
-            core.push(object.clone());
+            archive.push(object.clone());
             theirs.push((source, object));
         }
         compile_all(&compiler, &theirs, &includes)?;
-        let ran = compiler.run("gcc-ar", core)?;
+        compiler.tell(BuildStage::Link, 0, 0, None);
+        // The Uno's files hold code for link-time optimisation, which its plain
+        // `ar` cannot list.
+        let ar = match self.board {
+            Board::Uno => "gcc-ar",
+            Board::Esp32S3 => "ar",
+        };
+        let ran = compiler.run(ar, archive)?;
         if !ran.ok {
             return Err(broken("it could not put its own files together"));
         }
 
-        let mut link: Vec<String> = [
-            "-w",
-            "-Os",
-            "-g",
-            "-flto",
-            "-fuse-linker-plugin",
-            "-fno-diagnostics-show-caret",
-            "-Wl,--gc-sections",
-            "-mmcu=atmega328p",
-            "-o",
-            "firmware.elf",
-        ]
-        .map(String::from)
-        .into();
-        link.extend(objects);
-        link.extend(["core.a", "-L.", "-lm"].map(String::from));
-        let ran = compiler.run("gcc", link)?;
+        let (tool, link) = match self.board {
+            Board::Uno => ("gcc", uno_link(objects)),
+            Board::Esp32S3 => ("g++", esp32::link(&self.engine, &self.work, objects)),
+        };
+        let ran = compiler.run(tool, link)?;
         if !ran.ok {
             return Err(Failed::Sketch(self.said(&ran.err)));
         }
@@ -415,14 +561,34 @@ impl Build<'_> {
         if !ran.ok {
             return Err(broken("it could not measure the firmware"));
         }
-        let (flash, ram) = sizes(&ran.out);
-        for (used, most, what) in [(flash, FLASH, "program space"), (ram, RAM, "memory")] {
+        let (flash, ram) = match self.board {
+            Board::Uno => sizes(&ran.out),
+            Board::Esp32S3 => esp32::sizes(&ran.out),
+        };
+        let (most_flash, most_ram) = self.board.room();
+        for (used, most, what) in [
+            (flash, most_flash, "program space"),
+            (ram, most_ram, "memory"),
+        ] {
             if used > most {
                 return Err(mistake(format!(
-                    "The sketch is too big for an Uno: it needs {used} bytes of {what}, and there are {most}."
+                    "The sketch is too big for {}: it needs {used} bytes of {what}, and there are {most}.",
+                    self.board.name()
                 )));
             }
         }
+        let firmware = match self.board {
+            Board::Uno => self.hex(&compiler)?,
+            Board::Esp32S3 => self.image(&compiler)?,
+        };
+        Ok(Built {
+            firmware,
+            flash,
+            ram,
+        })
+    }
+
+    fn hex(&self, compiler: &Compiler<'_>) -> Result<Vec<u8>, Failed> {
         let args = [
             "-O",
             "ihex",
@@ -435,8 +601,28 @@ impl Build<'_> {
         if !ran.ok {
             return Err(broken("it could not write the firmware"));
         }
-        let hex = fs::read(self.work.join("firmware.hex")).map_err(broken)?;
-        Ok(Built { hex, flash, ram })
+        fs::read(self.work.join("firmware.hex")).map_err(broken)
+    }
+
+    /// The merged flash of an ESP32-S3.
+    fn image(&self, compiler: &Compiler<'_>) -> Result<Vec<u8>, Failed> {
+        let steps = [
+            (esp32::bootloader(&self.engine), "bootloader.bin"),
+            ("firmware.elf".to_owned(), "app.bin"),
+        ];
+        for (index, (from, to)) in steps.into_iter().enumerate() {
+            let ran = compiler.run("esptool", esp32::image(from, to, index == 1))?;
+            if !ran.ok {
+                return Err(broken("it could not write the firmware"));
+            }
+        }
+        let read = |path: PathBuf| fs::read(path).map_err(broken);
+        esp32::merge(
+            &read(self.work.join("bootloader.bin"))?,
+            &read(self.engine.join(ESP32_BOOT_APP))?,
+            &read(self.work.join("app.bin"))?,
+        )
+        .ok_or_else(|| broken("its parts do not fit in the flash"))
     }
 
     fn write(&self, path: &str, contents: &str) -> Result<(), Failed> {
@@ -508,7 +694,7 @@ impl Build<'_> {
     ) -> Result<Vec<Mistake>, Failed> {
         let opened = format!("{object}.d");
         let list = format!("-Wa,--MD,{opened}");
-        let args = ["-c", "-mmcu=atmega328p", &list, "-o", object, checked];
+        let args = ["-c", self.board.machine(), &list, "-o", object, checked];
         let ran = compiler.run("gcc", args.map(String::from).into())?;
         if !ran.ok {
             // The assembler lists nothing when it fails, so only what it says
@@ -557,7 +743,10 @@ impl Build<'_> {
                 file: None,
                 line: None,
                 column: None,
-                text: format!("The assembler code in {unit} makes far more than an Uno holds."),
+                text: format!(
+                    "The assembler code in {unit} makes far more than {} holds.",
+                    self.board.name()
+                ),
             }]);
         }
         let bytes = fs::read(made).map_err(broken)?;
@@ -604,6 +793,24 @@ impl Build<'_> {
                 })
                 .take(5)
                 .collect();
+            // The linker says some things without the word "error", such as a
+            // library that it cannot find.
+            let mut words: Vec<String> = words.into_iter().map(str::to_owned).collect();
+            if words.iter().all(|w| w.starts_with("ld returned")) {
+                let engine = text(&self.engine);
+                let engines = [format!("{engine}/"), format!("{engine}\\"), engine];
+                let linker = lines.iter().filter_map(|line| {
+                    let at = ["ld: ", "ld.exe: "]
+                        .iter()
+                        .find_map(|mark| line.split_once(mark).map(|(_, said)| said))?;
+                    Some(
+                        engines
+                            .iter()
+                            .fold(at.to_owned(), |line, folder| line.replace(folder, "")),
+                    )
+                });
+                words.splice(0..0, linker.take(5));
+            }
             let text = match words.is_empty() {
                 true => "The compiler stopped without saying why.".into(),
                 false => words.join("\n"),
@@ -726,32 +933,31 @@ fn run_compiler(
     extra: &[&str],
     includes: &[String],
 ) -> Result<Ran, Failed> {
-    let (tool, flags): (_, &[&str]) = match source.rsplit_once('.').map(|s| s.1) {
-        Some("cpp") => ("g++", &CPP),
-        Some("S") => ("gcc", &["-x", "assembler-with-cpp"]),
-        _ => ("gcc", &C),
-    };
-    // A caret line quotes the source file, which `#line` can point anywhere.
-    let always = [
-        "-g",
-        "-Os",
-        "-w",
-        "-ffunction-sections",
-        "-fdata-sections",
-        "-fno-diagnostics-show-caret",
-        // A file is named by the folder it was found in, not by where links lead.
-        "-fno-canonical-system-headers",
-    ];
-    let mut args: Vec<String> = always
-        .iter()
-        .chain(flags)
-        .chain(&DEFINES)
-        .map(|a| (*a).to_owned())
-        .collect();
+    let (tool, mut args) = compiler.build.flags(source);
     args.extend(includes.iter().cloned());
     args.extend(extra.iter().map(|a| (*a).to_owned()));
     args.push(source.to_owned());
     compiler.run(tool, args)
+}
+
+fn uno_link(objects: Vec<String>) -> Vec<String> {
+    let mut link: Vec<String> = [
+        "-w",
+        "-Os",
+        "-g",
+        "-flto",
+        "-fuse-linker-plugin",
+        "-fno-diagnostics-show-caret",
+        "-Wl,--gc-sections",
+        "-mmcu=atmega328p",
+        "-o",
+        "firmware.elf",
+    ]
+    .map(String::from)
+    .into();
+    link.extend(objects);
+    link.extend(["core.a", "-L.", "-lm"].map(String::from));
+    link
 }
 
 /// Compiles the compiler's own files, a few at once.
@@ -761,13 +967,24 @@ fn compile_all(
     includes: &[String],
 ) -> Result<(), Failed> {
     let next = AtomicUsize::new(0);
+    // One lock for the count and the telling of it, so that it never goes back.
+    let done = Mutex::new(0);
+    compiler.tell(BuildStage::Arduino, 0, files.len(), None);
     let work = || {
         while let Some((source, object)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-            let extra = ["-c", "-flto", "-o", object];
-            let ran = run_compiler(compiler, &text(source), &extra, includes)?;
+            let extra: &[&str] = match compiler.build.board {
+                Board::Uno => &["-c", "-flto", "-o", object],
+                Board::Esp32S3 => &["-c", "-DARDUINO_CORE_BUILD", "-o", object],
+            };
+            let ran = run_compiler(compiler, &text(source), extra, includes)?;
             if !ran.ok {
                 return Err(broken("it did not compile its own files"));
             }
+            let mut done = done
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *done += 1;
+            compiler.tell(BuildStage::Arduino, *done, files.len(), Some(source));
         }
         Ok(())
     };

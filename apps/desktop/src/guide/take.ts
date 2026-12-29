@@ -1,0 +1,229 @@
+// What an agent made goes into the project by itself, as soon as its answer has
+// ended. The user takes out what they do not want, in the Brief or with Undo.
+
+import type { CommandError, Dossier, ProjectRecord, RecordRef } from "@openform/contracts";
+import type { Cad } from "../cad/store";
+import { keep, read } from "../own";
+import type { Session } from "../session";
+import type { SessionStore } from "../sessions/store";
+import { visible } from "../sessions/visible";
+import { providerName } from "../sessions/words";
+import { newRequirements, planned, revisionsOf } from "./apply";
+import { type Design, readParts, shownReply, type Writeup } from "./blocks";
+import { joined, turnChange } from "./changes";
+import { anyGap, designRequest, type Gaps, stillMissing } from "./gaps";
+import { changeAt, changeKey, keepChange } from "./kept-changes";
+
+export interface Added {
+  records: RecordRef[];
+  /** Shapes that could not be made, each with why. */
+  failed?: string[];
+}
+
+export const takenKey = (project: string, turn: string) => `openform.guide.${project}.${turn}`;
+
+export function readAdded(key: string): Added | undefined {
+  try {
+    return JSON.parse(read(key)) as Added;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether any of what was added is still in the project. */
+export const stillThere = (added: Added, revisions: Parameters<typeof revisionsOf>[1]) =>
+  !added.records.length || Object.keys(revisionsOf(added.records, revisions)).length > 0;
+
+// What the cards show: which answers are being taken in, and what went wrong.
+const listeners = new Set<() => void>();
+const busy = new Map<string, Promise<void>>();
+const problems = new Map<string, CommandError>();
+let version = 0;
+const changed = () => {
+  version += 1;
+  for (const listener of listeners) listener();
+};
+export const listenTaking = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+export const takingVersion = () => version;
+export const isTaking = (key: string) => busy.has(key);
+export const takingProblem = (key: string) => problems.get(key);
+
+/** One at a time for each answer or card. */
+function once(key: string, work: () => Promise<void>): Promise<void> {
+  const running = busy.get(key);
+  if (running) return running;
+  problems.delete(key);
+  const made = work()
+    .catch((error) => {
+      problems.set(key, {
+        code: "internal",
+        message: `openform could not add this: ${error instanceof Error ? error.message : error}`,
+        next_step: "Try again, or ask the agent to repair it and tell it these words.",
+      });
+    })
+    .finally(() => {
+      busy.delete(key);
+      changed();
+    });
+  busy.set(key, made);
+  changed();
+  return made;
+}
+
+/** Writes, and once more on top of what is there when somebody else was quicker. */
+async function written(session: Session, records: () => ProjectRecord[]) {
+  const refused = await session.write(records());
+  return refused?.conflicts?.length ? session.write(records()) : refused;
+}
+
+const refsOf = (records: ProjectRecord[]) =>
+  records.flatMap((r): RecordRef[] => {
+    if (r.record === "dossier") return [{ record: "dossier" }];
+    return typeof r.value === "object" && "id" in r.value ? [{ record: r.record, id: r.value.id } as RecordRef] : [];
+  });
+
+const writable = (session: Session) => {
+  const { opened } = session.getState();
+  return opened?.access.mode === "read_write" ? opened : undefined;
+};
+
+export function takeBrief(session: Session, block: Writeup, by: string, key: string): Promise<void> {
+  return once(key, async () => {
+    const { kind, requirements, ...rest } = block;
+    const value: Dossier = { ...rest, by };
+    let records: ProjectRecord[] = [];
+    const refused = await written(session, () => {
+      const project = writable(session)?.project;
+      records = [
+        { record: "dossier", value },
+        ...newRequirements(requirements, project ?? { requirements: [] }).map(
+          (r): ProjectRecord => ({ record: "requirement", value: { id: crypto.randomUUID(), ...r } }),
+        ),
+      ];
+      return records;
+    });
+    if (refused) return void problems.set(key, refused);
+    keep(key, JSON.stringify({ records: refsOf(records) } satisfies Added));
+  });
+}
+
+export function takeDesign(
+  session: Session,
+  cad: () => Promise<Cad | undefined>,
+  design: Design,
+  by: string,
+  key: string,
+): Promise<void> {
+  return once(key, async () => {
+    // Before anything is written, as a shape needs it.
+    const made = await cad();
+    const opened = writable(session);
+    if (!made || !opened) return;
+    let plan = planned(design, by, opened.project, () => crypto.randomUUID());
+    if (!plan.records.length && !plan.shapes.length) {
+      keep(key, JSON.stringify({ records: [] } satisfies Added));
+      return;
+    }
+    const refused = await written(session, () => {
+      plan = planned(design, by, writable(session)?.project ?? opened.project, () => crypto.randomUUID());
+      return plan.records;
+    });
+    if (refused) return void problems.set(key, refused);
+    const rewritten = new Set(refsOf(plan.before).map((r) => JSON.stringify(r)));
+    const added: Added = { records: refsOf(plan.records).filter((r) => !rewritten.has(JSON.stringify(r))) };
+    keep(key, JSON.stringify(added));
+    // A product that nothing is written about yet gets the plan's one line.
+    const { brief, opened: now } = session.getState();
+    if (now && !now.project.dossier && !brief.text.trim() && !brief.theirs) {
+      session.type(design.summary);
+      await session.save();
+    }
+    const whys = await Promise.all(
+      plan.shapes.map(async ({ partId, name, code, language }) => {
+        const why = await made.shape(partId, code, language);
+        return why && `${name}: ${why}`;
+      }),
+    );
+    const failed = whys.filter((why) => why !== undefined);
+    if (failed.length) keep(key, JSON.stringify({ ...added, failed } satisfies Added));
+  });
+}
+
+/** The same on a press, which Undo under the answer takes back as well. */
+export async function byHand(session: Session, turn: string, take: () => Promise<void>) {
+  const before = session.getState().opened;
+  await take();
+  const after = session.getState().opened;
+  const change = before && after && turnChange(before, after);
+  if (!change) return;
+  const key = changeKey(after.project.manifest.id, turn.split(".")[0] as string);
+  keepChange(key, joined(changeAt(key), change));
+}
+
+/**
+ * Takes in what an answer that has just ended holds. Only from a chat that
+ * openform told how to hand things over, and only the brief and a design: what
+ * changes a design that is there still waits for the user's press.
+ */
+export async function takeAnswer(
+  session: Session,
+  sessions: SessionStore,
+  cad: () => Promise<Cad | undefined>,
+  turn: string,
+) {
+  const project = session.getState().opened?.project.manifest.id;
+  const from = sessions.getState().sessions.find((s) => s.turns.some((t) => t.id === turn));
+  const found = from?.turns.find((t) => t.id === turn);
+  if (!project || !from?.told || !found) return;
+  const by = providerName(from.provider);
+  /** The last design of this answer, and the shapes that could not be made. */
+  let design: Design | undefined;
+  const failed: string[] = [];
+  for (const item of found.items) {
+    if (item.kind !== "reply") continue;
+    const parts = readParts(item.text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
+    for (const [n, { block }] of parts.entries()) {
+      const key = takenKey(project, `${turn}.${item.block}${n ? `.${n}` : ""}`);
+      if (readAdded(key)) continue;
+      if (block?.kind === "brief") await takeBrief(session, block, by, key);
+      if (block?.kind !== "design") continue;
+      await takeDesign(session, cad, block, by, key);
+      const added = readAdded(key);
+      if (!added) continue;
+      design = block;
+      failed.push(...(added.failed ?? []));
+    }
+  }
+  const now = session.getState().opened?.project;
+  if (design && now) askForRest(sessions, from.id, turn, project, stillMissing(design, now), failed);
+}
+
+/** How often openform asks by itself before it only says what is missing. */
+const MOST_ASKS = 2;
+
+/**
+ * Sends an incomplete design back to the agent. Not while the user has begun to
+ * write, or has moved to another chat, and at most twice in a row.
+ */
+function askForRest(
+  sessions: SessionStore,
+  session: string,
+  turn: string,
+  project: string,
+  gaps: Gaps,
+  failed: string[],
+) {
+  const key = `openform.gaps.${project}.${session}`;
+  if (!anyGap(gaps) && !failed.length) return keep(key, "");
+  const asked = Number(read(key)) || 0;
+  const { drafts, busy } = sessions.getState();
+  const current = sessions.current();
+  if (asked >= MOST_ASKS || busy || current?.id !== session || drafts[session]?.trim()) return;
+  if (current.turns.at(-1)?.id !== turn) return;
+  keep(key, String(asked + 1));
+  sessions.type(designRequest(gaps, failed));
+  void sessions.prompt();
+}

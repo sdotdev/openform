@@ -22,6 +22,7 @@ mod limits;
 pub mod other;
 mod own;
 mod paths;
+mod pick;
 mod provider;
 pub mod registry;
 mod rpc;
@@ -84,6 +85,15 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// openform may pick the model for each request, because the user named none
+    /// for this chat (0047).
+    pub pick_models: bool,
+    /// The models that the user switched off. With it the program is asked for its
+    /// list, and none of these is used. None only in tests of other things.
+    pub models_off: Option<Vec<String>>,
+    /// The file in which that server notes the name of each tool that is called, for
+    /// a program whose names for them openform does not know.
+    pub called: Option<String>,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.
@@ -110,6 +120,7 @@ pub const TOOLS_FLAG: &str = "--tools";
 /// argument, which others on the computer can read.
 pub const TOOLS_ASKS: &str = "OPENFORM_ASKS";
 pub const TOOLS_ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
+pub const CALLED_FLAG: &str = "--called";
 /// The folder as the server is given it. A program may read the text of an argument:
 /// Claude Code puts the value of a variable in the place of `${NAME}`, and a
 /// folder can have any name. Letters that stand for bytes have none of that.
@@ -117,9 +128,21 @@ pub fn tools_folder(folder: &str) -> String {
     folder.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 10] = [
-    "skill", "overview", "check", "weight", "costs", "wiring", "fit", "shape", "run", "show",
+/// The tools that it has. All only read but "save_shape", which can be undone.
+pub const TOOLS: [&str; 13] = [
+    "skill",
+    "known_parts",
+    "overview",
+    "check",
+    "weight",
+    "costs",
+    "wiring",
+    "fit",
+    "shape",
+    "save_shape",
+    "look",
+    "run",
+    "show",
 ];
 
 /// Translates between one kind of program and openform. It never touches a

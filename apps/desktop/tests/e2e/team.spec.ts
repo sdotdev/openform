@@ -172,9 +172,9 @@ test("work starts with what the user chose, and with nothing that they did not",
   const window = page.getByRole("dialog", { name: "Start work" });
   await expect(window).toContainText("Grok needs you to sign in.");
   await expect(window.getByRole("heading", { name: "Start work" })).toBeFocused();
-  // Two can work, so neither is chosen for the user.
-  await window.getByRole("button", { name: "Start", exact: true }).press("Enter");
-  await expect(window.getByRole("alert")).toContainText("Choose an agent.");
+  // openform picks unless the user does, and says from what before anything starts.
+  await expect(window.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
+  await expect(window).toContainText("openform picks for each task from ChatGPT, Claude (sonnet, opus).");
   expect(await sent(page, "start_run")).toEqual([]);
 
   await window.getByRole("combobox", { name: "Agent" }).selectOption("codex");
@@ -235,7 +235,8 @@ test("a paid key asks for limits, and what was typed stays when the core refuses
   });
   await press(page, "Start work");
   const window = page.getByRole("dialog");
-  await expect(window).toContainText("every prompt costs money");
+  // With no plan connected, Auto runs on the key and says so.
+  await expect(window).toContainText("Every prompt with a key costs money.");
   const start = window.getByRole("button", { name: "Start", exact: true });
   await start.press("Enter");
   await expect(window.getByRole("alert")).toContainText("The limit on money must be an amount");
@@ -250,7 +251,15 @@ test("a paid key asks for limits, and what was typed stays when the core refuses
   expect(starts[1]?.args).toMatchObject({
     run: {
       budget: { money: { millionths: 5_000_000, currency: "USD" } },
-      models: [{ models: [{ paid: "key", most_per_prompt: { millionths: 500_000 } }] }],
+      models: [
+        {
+          auto: true,
+          models: [
+            { model: "sonnet", paid: "key", most_per_prompt: { millionths: 500_000 } },
+            { model: "opus", paid: "key", most_per_prompt: { millionths: 500_000 } },
+          ],
+        },
+      ],
     },
   });
 });
@@ -613,11 +622,10 @@ test("an agent plans the work in a run of its own, and nothing stays behind when
   await press(page, "Plan the work");
   const window = page.getByRole("dialog", { name: "Plan the work" });
   await expect(window).toContainText("no task is added before you say which ones you want");
-  // One agent, and the user says which.
+  // One agent, and openform picks it unless the user does.
   await expect(window.getByRole("button", { name: "Add an agent" })).toHaveCount(0);
   const start = window.getByRole("button", { name: "Start planning" });
-  await start.press("Enter");
-  await expect(window.getByRole("alert")).toContainText("Choose an agent.");
+  await expect(window.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
   expect(await written(page)).toEqual([]);
   await window.getByRole("combobox", { name: "Agent" }).selectOption("claude");
   await expect(window).toContainText("Paid by your plan.");
@@ -651,7 +659,7 @@ test("planning takes up only a task of its own, and shows what that one was told
   const box = page.getByLabel("What it should think of (optional)");
   const plan = async () => {
     await press(page, "Plan the work");
-    await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("codex");
+    await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
   };
   // One that the user made by hand is not touched.
   await open(page, asks, [], "queued", (p) => ({ ...p, tasks: [{ ...lead, id: "by-hand" }] }));
@@ -675,7 +683,7 @@ test("a planning that did not start is taken up again, with its text in sight", 
   await press(page, "Plan the work");
   await expect(page.getByLabel("What it should think of (optional)")).toHaveValue("No soldering");
   await page.getByLabel("What it should think of (optional)").fill("");
-  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("codex");
+  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
   await press(page, "Start planning");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const [made] = await written(page);

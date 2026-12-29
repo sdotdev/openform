@@ -4,21 +4,41 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use openform_contracts::command::{Reply, Request};
+use openform_contracts::command::{Command, CommandResult, Reply, Request};
+use openform_contracts::event::StreamId;
 use openform_contracts::id::ProjectId;
 use openform_contracts::stream::Batch;
 use openform_core::{Core, Next};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+
+use crate::view_window::{self, Looking};
 
 /// Passes a request to the core, away from the thread that draws the window.
 #[tauri::command]
-pub async fn request(core: State<'_, Arc<Core>>, request: Request) -> Result<Reply, String> {
+pub async fn request(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    request: Request,
+) -> Result<Reply, String> {
     let core = Arc::clone(&core);
-    tauri::async_runtime::spawn_blocking(move || core.handle(request))
+    // A project that is closed, or goes on under another id, leaves no window of it.
+    let ends = match &request.command {
+        Command::CloseProject { project_id } | Command::MakeIndependent { project_id } => {
+            Some(project_id.clone())
+        }
+        _ => None,
+    };
+    let reply = tauri::async_runtime::spawn_blocking(move || core.handle(request))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    if let Some(project) = ends
+        && matches!(reply.result, CommandResult::Done { .. })
+    {
+        view_window::close(&app, Some(&project));
+    }
+    Ok(reply)
 }
 
 /// The next question that an agent's tools have for the window, waited for a while.
@@ -43,12 +63,29 @@ pub async fn answer_question(
         .map_err(|error| error.to_string())
 }
 
-/// Sends every batch of events to the page from now on. A page that was loaded
-/// again asks again, and takes the place of the old one.
+/// Sends every batch of events to the window's page from now on. A page that was
+/// loaded again asks again, and takes the place of the old one. A view window
+/// hears only of its own project.
 #[tauri::command]
-pub fn listen(core: State<'_, Arc<Core>>, batches: Channel<Batch>) {
-    // It fails only when the page is gone, and then nobody misses anything.
-    core.listen(move |batch| drop(batches.send(batch)));
+pub fn listen(
+    window: WebviewWindow,
+    core: State<'_, Arc<Core>>,
+    looking: State<'_, Looking>,
+    batches: Channel<Batch>,
+) {
+    // Sending fails only when the page is gone, and then nobody misses anything.
+    if window.label() == "main" {
+        core.listen(move |batch| drop(batches.send(batch)));
+        return;
+    }
+    let Some(shows) = looking.of(window.label()) else {
+        return;
+    };
+    core.listen_as(window.label(), move |batch| {
+        if matches!(&batch.stream, StreamId::Project { project_id } if *project_id == shows) {
+            drop(batches.send(batch));
+        }
+    });
 }
 
 /// The system's folder chooser. The page gets only the folder the user picked,

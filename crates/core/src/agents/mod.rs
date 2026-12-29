@@ -7,6 +7,7 @@
 mod book;
 mod choices;
 mod keys;
+mod models;
 mod others;
 mod setups;
 #[cfg(test)]
@@ -24,7 +25,6 @@ use std::time::Duration;
 use std::{env, fs};
 
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
-use openform_adapters::other::NO_TOOLS;
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{
     Access, AsksAt, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start,
@@ -249,8 +249,9 @@ impl Agents {
         computer: Computer,
         engines: Arc<Manager>,
     ) -> Self {
-        let books = Arc::new(Books::new(source, histories.clone()));
         let folder = app_data.join("agents");
+        let models = models::Models::new(folder.join("models.json"));
+        let books = Arc::new(Books::new(source, histories.clone(), models));
         Self {
             others: Others {
                 folder: folder.clone(),
@@ -483,6 +484,19 @@ impl Agents {
         self.gate.ask(context, wanted)
     }
 
+    /// As [`Gate::device_by_hand`], for a board that an open project's screen uses.
+    pub fn device_by_hand(
+        &self,
+        place: &Place,
+        context: &Context,
+        title: &str,
+        device: &str,
+    ) -> Result<Permit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate.device_by_hand(context, title, device)
+    }
+
     /// As [`Gate::engine_by_hand`], for a build in an open project.
     pub fn engine_by_hand(
         &self,
@@ -609,6 +623,15 @@ impl Agents {
             // Someone else was just as quick.
             return Ok(());
         }
+        // The user's own agents are the ones whose words openform does not know.
+        let called = match provider {
+            Provider::Other(_) => {
+                let called = self.called(&session);
+                files::write(&called, b"").at(&called)?;
+                called.to_str().map(str::to_owned)
+            }
+            _ => None,
+        };
         // Before the start, because the gate asks at once.
         let book = Book {
             project: place.history,
@@ -627,6 +650,9 @@ impl Agents {
                     key: given.key,
                 })
             });
+        if kept.folder.is_some() {
+            self.asks.in_copy(session.as_str());
+        }
         let start = Start {
             before: kept.before.clone(),
             provider,
@@ -640,10 +666,13 @@ impl Agents {
             open: Open {
                 folder: folder.into(),
                 model: kept.model.clone(),
+                pick_models: kept.run.is_none() && kept.model.is_none(),
+                models_off: Some(self.books.models.off(provider.name())?),
                 access,
                 resume: kept.name.clone(),
                 tools: self.tools.clone(),
                 asks,
+                called,
             },
             sandbox: (self.sandbox)(provider),
             context: context.clone(),
@@ -900,6 +929,7 @@ impl Agents {
             gets,
             choice,
             usage: self.books.usage.of(provider.name()),
+            models: self.books.models.of(provider.name()),
             facts,
         }
     }
@@ -910,7 +940,8 @@ impl Agents {
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
         let (start, engines) = self.trial(provider, access)?;
-        let work = move |work: &setups::Work| looked(start, ask_ai, work);
+        let models = self.books.models.clone();
+        let work = move |work: &setups::Work| looked(start, ask_ai, &models, work);
         self.begin(provider, ConnectionWork::Checking, engines, work)
     }
 
@@ -946,6 +977,7 @@ impl Agents {
         };
         let program = provider.sign_in(plain, &start.own).ok_or_else(closed)?;
         self.forget(provider);
+        let models = self.books.models.clone();
         self.begin(
             provider,
             ConnectionWork::SigningIn,
@@ -957,7 +989,7 @@ impl Agents {
                 &start.launcher,
                 work,
             ) {
-                Ok(()) => looked(start, false, work),
+                Ok(()) => looked(start, false, &models, work),
                 Err(says) => Checked {
                     state: ConnectionState::NotChecked,
                     says: Some(says),
@@ -990,6 +1022,19 @@ impl Agents {
                 "Close other programs that use it, then sign out again.",
             )
         })
+    }
+
+    /// Whether openform may use this model. Chats that are open with its program
+    /// are ended when it is switched off.
+    pub fn switch_model(&self, provider: &str, model: &str, on: bool) -> Result<(), CommandError> {
+        let provider = self.known(provider)?;
+        let _choosing = hold(&self.choosing);
+        self.books.models.switch(provider.name(), model, on)?;
+        if !on {
+            self.end_those(|live| live.provider.name() == provider.name());
+        }
+        self.changed(provider);
+        Ok(())
     }
 
     /// Keeps the user's choice, and ends what it no longer allows.
@@ -1099,6 +1144,9 @@ impl Agents {
                 resume: None,
                 tools: None,
                 asks: None,
+                pick_models: false,
+                models_off: Some(self.books.models.off(provider.name())?),
+                called: None,
             },
             sandbox: (self.sandbox)(provider),
             context: Context::default(),
@@ -1298,6 +1346,8 @@ impl Agents {
                 now.remove(session);
                 self.books.close(session);
                 self.asks.close(session.as_str());
+                // It holds nothing that anybody needs again, and most have none.
+                let _ = fs::remove_file(self.called(session));
             }
         }
     }
@@ -1311,6 +1361,12 @@ impl Agents {
         self.folder.join("choices.json")
     }
 
+    /// Where openform's tool server notes the calls of a session, for a program that
+    /// openform does not know.
+    fn called(&self, session: &SessionId) -> PathBuf {
+        self.note(session).with_extension("called")
+    }
+
     fn note(&self, session: &SessionId) -> PathBuf {
         let name = format!("{}.json", session.as_str());
         self.folder.join("sessions").join(name)
@@ -1318,7 +1374,7 @@ impl Agents {
 }
 
 /// With one short prompt to its AI when `ask_ai`.
-fn looked(start: Start, ask_ai: bool, work: &setups::Work) -> Checked {
+fn looked(start: Start, ask_ai: bool, models: &models::Models, work: &setups::Work) -> Checked {
     let patience = ask_ai.then_some(Duration::from_secs(60));
     let opened = |agent: &Arc<Connection>| {
         let agent = Arc::downgrade(agent);
@@ -1328,7 +1384,11 @@ fn looked(start: Start, ask_ai: bool, work: &setups::Work) -> Checked {
             }
         });
     };
-    setup::check(start, &[], patience, &opened).into()
+    let found = setup::check(start, &[], patience, &opened);
+    if let Some(listed) = &found.models {
+        models.note(listed);
+    }
+    found.into()
 }
 
 /// Tells the screen to read the connections again.
@@ -1365,10 +1425,7 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         costs: facts.costs.into(),
         data: facts.data.into(),
         links: facts.links.iter().map(|&link| link.into()).collect(),
-        at_start: match provider {
-            Provider::Other(_) => format!("{IN_PROJECT}. {NO_TOOLS}."),
-            _ => format!("{IN_PROJECT}."),
-        },
+        at_start: format!("{IN_PROJECT}."),
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
         plan_warning: facts.plan_warning.map(Into::into),

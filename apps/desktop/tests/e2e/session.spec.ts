@@ -369,7 +369,8 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
   await begin(page);
   await events(page, [approval("ap-1", "Run a command")]);
   await expect(deny(page)).toBeFocused();
-  await expect(page.getByText("rm -r build")).toBeVisible();
+  await expect(page.getByText("This command looks like it deletes files.")).toBeVisible();
+  await expect(page.getByText("rm -r build")).toBeHidden();
   await expect(page.getByRole("button", { name: "Allow once" })).toBeEnabled();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Allow once" })).toBeFocused();
@@ -392,11 +393,8 @@ test("from another panel, the notice and the palette both land on Deny", async (
   };
   await away();
   await events(page, [approval("ap-1", "Run a command")]);
-  await expect(page.getByText("Waiting for your answer: Run a command")).toBeVisible();
-  await page.getByRole("button", { name: "Review" }).press("Enter");
-  await expect(deny(page)).toBeFocused();
-
-  await away();
+  // The chat is beside the Brief, so the question is not said a second time.
+  await expect(page.getByText("Waiting for your answer")).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("Ask an agent");
   await page.getByRole("option", { name: "Ask an agent", exact: true }).press("Enter");
@@ -411,7 +409,8 @@ test("a second question takes the focus once the first is answered", async ({ pa
   await events(page, [
     ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "refused", interrupted: false }],
   ]);
-  await expect(page.getByRole("heading", { name: "The agent asks: Second" })).toBeVisible();
+  await expect(page.locator('[data-approval="ap-2"]')).toBeVisible();
+  await expect(page.locator('[data-approval="ap-1"]')).toHaveCount(0);
   await expect(deny(page)).toBeFocused();
 });
 
@@ -466,7 +465,8 @@ test("a press meant for one question cannot allow the next", async ({ page }) =>
     ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "allowed", interrupted: false }],
   ]);
   // The next question has moved under the pointer.
-  await expect(page.getByRole("heading", { name: "The agent asks: Second" })).toBeVisible();
+  await expect(page.locator('[data-approval="ap-2"]')).toBeVisible();
+  await expect(page.locator('[data-approval="ap-1"]')).toHaveCount(0);
   await press();
   await expect(allow).toBeDisabled();
   expect(await sent(page, "answer")).toHaveLength(1);
@@ -492,7 +492,6 @@ test("Deny goes through while something else is still being sent", async ({ page
 test("hidden characters are shown, and long text says it is long", async ({ page }) => {
   await open(page);
   await begin(page);
-  const command = Array.from({ length: 48 }, (_, i) => `echo ${i}`).join("\n");
   const title = `Run \u202Etxt.exe ${"long ".repeat(60)}END`;
   await events(page, [
     [
@@ -501,21 +500,17 @@ test("hidden characters are shown, and long text says it is long", async ({ page
         approval_id: "ap-1",
         asked_by: "agent",
         title,
-        details: { command, hosts: ["exa\u200Bmple.org"], raw: { a: "\u2066" } },
+        details: { hosts: ["exa\u200Bmple.org"], raw: { a: "\u2066" } },
         choices: ["allow_once"],
       },
     ],
   ]);
   const card = page.getByRole("region", { name: /^The agent asks/ });
-  await expect(card.getByRole("heading")).toContainText("Run [U+202E]txt.exe");
-  await expect(card.getByRole("heading")).not.toContainText("END");
-  await expect(card).toContainText("Only the beginning is shown.");
-  await expect(card).toContainText("exa[U+200B]mple.org");
+  await expect(card.getByRole("heading")).toContainText("exa[U+200B]mple.org");
   await expect(card).not.toContainText("END");
   await card.getByRole("button", { name: "Details" }).press("Enter");
   await expect(card).toContainText("END");
-  await expect(card).toContainText("48 lines, scroll to read all of it.");
-  await expect(page.getByText(/^Waiting for your answer/)).toContainText("[U+202E]");
+  await expect(card.locator("pre").first()).toContainText("Run [U+202E]txt.exe");
   await accessible(page);
 });
 
@@ -546,16 +541,17 @@ test("a question is small, says the danger, and keeps the rest behind Details", 
   ]);
   const [first, second] = [
     page.getByRole("region", { name: "openform asks: Start Codex" }),
-    page.getByRole("region", { name: "The agent asks: Run a command" }),
+    page.getByRole("region", { name: "The agent asks to run rm" }),
   ];
   await expect(first.getByText("Codex has no sandbox on this computer.")).toBeVisible();
   await expect(first.getByText("/opt/codex app-server")).toBeHidden();
   await expect(first.getByText("It is given its own PATH")).toBeHidden();
   expect((await first.boundingBox())?.height).toBeLessThan(200);
-  await expect(second.getByText("rm -r build").first()).toBeVisible();
+  await expect(second.getByText("rm -r build")).toBeHidden();
+  await expect(second.getByText("This command looks like it deletes files.")).toBeVisible();
   await expect(second.getByText("A command can change or delete your files")).toBeVisible();
   // The wider yes is not beside the narrow one.
-  await expect(second.getByRole("button", { name: "Allow for this session" })).toBeHidden();
+  await expect(second.getByRole("button", { name: "Allow for this chat" })).toBeHidden();
   await accessible(page);
 
   const allow = first.getByRole("button", { name: "Allow once" });
@@ -566,7 +562,7 @@ test("a question is small, says the danger, and keeps the rest behind Details", 
   expect(await allow.boundingBox()).toEqual(before);
   await second.getByRole("button", { name: "Details" }).press("Enter");
   await expect(second.getByText("To start again")).toBeVisible();
-  await expect(second.getByRole("button", { name: "Allow for this session" })).toBeVisible();
+  await expect(second.getByRole("button", { name: "Allow for this chat" })).toBeVisible();
   await accessible(page);
 });
 
@@ -693,7 +689,7 @@ test("coming back to the chat brings the first question into view, with Deny foc
   const long = { command: "run it\n".repeat(60), reason: "To start again. ".repeat(40), raw: {} };
   await events(
     page,
-    ["a1", "a2", "a3"].map((id) => {
+    ["a1", "a2", "a3", "a4", "a5", "a6"].map((id) => {
       const [kind, payload] = approval(id, `Question ${id}`);
       return [kind, { ...payload, details: long }];
     }),
@@ -812,12 +808,15 @@ test("what is typed while a session starts is kept", async ({ page }) => {
   expect(await sent(page, "prompt")).toEqual([]);
 });
 
-test("a question says where it runs even when no folder was given", async ({ page }) => {
+test("a question says where it runs under Details, even when no folder was given", async ({ page }) => {
   await open(page);
   await begin(page);
   const [kind, payload] = approval("ap-1", "Look something up");
   await events(page, [[kind, { ...payload, details: { reason: "To look" } }]]);
-  await expect(page.locator("dl").first()).toContainText("WhereNot stated");
+  const question = page.getByRole("region", { name: "The agent asks: Look something up" });
+  await expect(question).not.toContainText("Not stated");
+  await question.getByRole("button", { name: "Details" }).press("Enter");
+  await expect(question.locator("dl")).toContainText("WhereNot stated");
 });
 
 // Words for a screen reader, inside a view that scrolls, once made the window taller than itself.
@@ -977,4 +976,118 @@ test("an agent that takes words while it works gets them after its step", async 
   await events(page, [["turn.added", { text: "Make it blue" }]]);
   await expect(page.getByRole("list", { name: "Waiting for the agent" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Requests and replies" })).toContainText("Added: Make it blue");
+});
+
+/** Makes a project from words on the first screen. */
+async function make(page: Page, words: string) {
+  await fakeCore(page, { events: "live" });
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/pad");
+  await page.getByRole("textbox", { name: "What do you want to make?" }).fill(words);
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
+}
+
+const asked = async (page: Page) => (await sent(page, "prompt")).map((s) => (s.args as { text: string }).text);
+
+test("Send on the first screen sends the words to the AI, with no second Send", async ({ page }) => {
+  await make(page, "A macropad");
+  await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
+  await ready(page);
+  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
+});
+
+test("with no AI that knows who pays, the chat asks that and then sends the words", async ({ page }) => {
+  await page.addInitScript(
+    (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
+    usual.filter((c) => c.provider !== "opencode"),
+  );
+  await make(page, "A macropad");
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("Who pays for Codex?");
+  await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("A macropad");
+  expect(await sent(page, "start_session")).toEqual([]);
+  await chat.getByRole("button", { name: "My plan" }).press("Enter");
+  await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
+  await ready(page);
+  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+});
+
+test("words that were changed while they waited are not sent without a press", async ({ page }) => {
+  await page.addInitScript(
+    (list) => Object.assign(window, { openformConnections: { list, app: [] } }),
+    usual.filter((c) => c.provider !== "opencode"),
+  );
+  await make(page, "A macropad");
+  await page.getByRole("textbox", { name: "Request" }).fill("A macropad with a knob");
+  await page.getByRole("region", { name: "Chat" }).getByRole("button", { name: "Connect an AI" }).press("Enter");
+  const codex = page.getByRole("region", { name: "Settings" }).getByRole("listitem", { name: "Codex" });
+  await codex.getByText("Codex", { exact: true }).click();
+  await codex.getByRole("radio", { name: "My plan" }).check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  expect(await sent(page, "start_session")).toEqual([]);
+});
+
+test("the cursor goes where the agent works, and lets go when the user takes over", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  const step = (call: string, tool: string, label: string, ended?: object) =>
+    events(page, [
+      ["tool.started", { call, tool, label }, now()],
+      ...(ended
+        ? [
+            ["tool.ended", { call, outcome: "completed", interrupted: false, ...ended }, now()] as unknown as [
+              string,
+              object,
+            ],
+          ]
+        : []),
+    ]);
+  const cursor = page.getByTestId("agent-cursor");
+  const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+  await events(page, [["turn.started", { prompt: "Write the program" }, now()]]);
+  await expect(cursor).toContainText("Thinking");
+  await selected("Brief");
+
+  await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
+  await expect(cursor).toContainText("Writing arm.ino");
+  await selected("Code and files");
+
+  // It stays with a step that runs, and goes on when that one is over.
+  await events(page, [["tool.ended", { call: "w1", outcome: "completed", interrupted: false }, now()]]);
+  await step("c1", "other", "openform_app: wiring", {});
+  await expect(cursor).toContainText("Checked the wiring");
+  await selected("Circuit");
+
+  // A reply that is writing a design says what it is at, and opens nothing.
+  const design = '```openform\n{"kind":"design","parts":[{"id":"head","name":"Lamp head",';
+  await events(
+    page,
+    [],
+    [{ session_id: "ses-1", turn_id: "turn-1", of: "reply", block: "b1", piece: 0, text: design }],
+  );
+  await expect(cursor).toContainText("Designing: Lamp head");
+  await selected("Circuit");
+
+  // The user goes elsewhere: the agent's work no longer takes them away. A press
+  // right after the agent changed the view is not acted on, so this one waits.
+  await page.waitForTimeout(800);
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await step("c2", "other", "openform_app: fit", {});
+  await expect(cursor).toContainText("Checked the fit");
+  await selected("Brief");
+  await page.getByRole("button", { name: "Follow the AI" }).click();
+  await selected("3D model");
+
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, now()]]);
+  await expect(cursor).toBeHidden();
+  await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
 });

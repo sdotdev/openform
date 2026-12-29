@@ -1,13 +1,14 @@
 // The panels of an open project. Each shows what the core read from the folder.
 
 import { Status } from "@openform/ui";
-import { lazy, type ReactNode, Suspense, useContext } from "react";
+import { type ReactNode, useContext } from "react";
 import { Buying } from "./buying/Buying";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
 import { BriefPanel } from "./features/brief/Brief";
 import { FilesPanel as Files } from "./files/FilesPanel";
 import { ToBrief } from "./NextStep";
+import { preloadable } from "./preloadable";
 import { taskStateText, taskTone } from "./words";
 
 export function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -26,39 +27,44 @@ export function Panel({ id, title, children }: { id: string; title: string; chil
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground">{children}</p>;
 
 // Weights come from the materials package, so it loads when first shown.
-const Parts = lazy(async () => ({ default: (await import("./cad/PartsPanel")).Parts }));
+const Parts = preloadable(async () => (await import("./cad/PartsPanel")).Parts);
 
 function PartsPanel() {
   return (
     <Panel id="parts" title="Parts">
-      <Suspense fallback={<Empty>Loading the parts…</Empty>}>
-        <Parts />
-      </Suspense>
+      <Parts fallback={<Empty>Loading the parts…</Empty>} />
     </Panel>
   );
 }
 
 // The check brings the rules of the simulator, so it loads when first shown.
-const Wiring = lazy(async () => ({ default: (await import("./wiring/WiringPanel")).Wiring }));
+const Wiring = preloadable(async () => (await import("./wiring/WiringPanel")).Wiring);
 
 function WiringPanel() {
   return (
     <Panel id="wiring" title="Wiring">
-      <Suspense fallback={<Empty>Loading the wiring…</Empty>}>
-        <Wiring />
-      </Suspense>
+      <Wiring fallback={<Empty>Loading the wiring…</Empty>} />
     </Panel>
   );
 }
 
-const Brand = lazy(async () => ({ default: (await import("./brand/Brand")).Brand }));
+// The picture brings the 3D view, so it loads when first shown.
+const Steps = preloadable(async () => (await import("./features/build-guide/BuildGuide")).BuildGuide);
+
+function GuidePanel() {
+  return (
+    <Panel id="guide" title="Guide">
+      <Steps fallback={<Empty>Loading the steps…</Empty>} />
+    </Panel>
+  );
+}
+
+const Brand = preloadable(async () => (await import("./brand/Brand")).Brand);
 
 function BrandPanel() {
   return (
     <Panel id="brand" title="Brand">
-      <Suspense fallback={<Empty>Loading the branding…</Empty>}>
-        <Brand />
-      </Suspense>
+      <Brand fallback={<Empty>Loading the branding…</Empty>} />
     </Panel>
   );
 }
@@ -111,53 +117,39 @@ function Tasks() {
 }
 
 // The library of figures is large, so it loads when first shown.
-const Materials = lazy(async () => ({ default: (await import("./materials/MaterialsPanel")).Materials }));
+const Materials = preloadable(async () => (await import("./materials/MaterialsPanel")).Materials);
 
 function MaterialsPanel() {
   return (
     <Panel id="materials" title="Materials">
-      <Suspense fallback={<Empty>Loading the materials…</Empty>}>
-        <Materials />
-      </Suspense>
+      <Materials fallback={<Empty>Loading the materials…</Empty>} />
     </Panel>
   );
 }
 
 // The map brings a graph library, so it loads when the panel is first shown.
-const Team = lazy(async () => ({ default: (await import("./team/Team")).Team }));
+const Team = preloadable(async () => (await import("./team/Team")).Team);
 
 function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
     <Panel id="agents" title="Team">
-      {feed ? (
-        <Suspense fallback={<Empty>Loading the agents…</Empty>}>
-          <Team feed={feed} />
-        </Suspense>
-      ) : (
-        <Tasks />
-      )}
+      {feed ? <Team feed={feed} fallback={<Empty>Loading the agents…</Empty>} /> : <Tasks />}
     </Panel>
   );
 }
 
-/** Takes a hidden panel off the page, so that it does no work. */
 // Three.js and the simulator are large, so they load when first shown.
-const View3d = lazy(async () => ({ default: (await import("./twin/View3d")).View3d }));
-const Run = lazy(async () => ({ default: (await import("./twin/RunPanel")).Run }));
+const View3d = preloadable(async () => (await import("./twin/View3d")).View3d);
+const Run = preloadable(async () => (await import("./twin/RunPanel")).Run);
 
 function ModelPanel() {
   return (
     <Panel id="view3d" title="Model">
-      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>
-        <View3d
-          run={(side) => (
-            <Suspense fallback={<Empty>Loading the simulator…</Empty>}>
-              <Run {...side} />
-            </Suspense>
-          )}
-        />
-      </Suspense>
+      <View3d
+        fallback={<Empty>Loading the 3D view…</Empty>}
+        run={(side) => <Run {...side} fallback={<Empty>Loading the simulator…</Empty>} />}
+      />
     </Panel>
   );
 }
@@ -170,6 +162,7 @@ export const PANELS = [
   { id: "files", title: "Code and files", view: FilesPanel },
   { id: "parts", title: "Parts", view: PartsPanel },
   { id: "buy", title: "Buy", view: BuyPanel },
+  { id: "guide", title: "Guide", view: GuidePanel },
   { id: "brand", title: "Brand", view: BrandPanel },
   { id: "agents", title: "Team", view: TeamPanel },
 ] as const;

@@ -20,7 +20,7 @@ export const providerName = (key: string) => providers[key] ?? key;
 
 const allowWords: Record<Exclude<Decision, "refuse">, string> = {
   allow_once: "Allow once",
-  allow_for_session: "Allow for this session",
+  allow_for_session: "Allow for this chat",
   allow_for_run: "Allow for this run",
 };
 

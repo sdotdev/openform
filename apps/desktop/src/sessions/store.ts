@@ -19,6 +19,7 @@ import {
   type SessionId,
   type Show,
   StreamReader,
+  type ToolKind,
   type ToolOutcome,
   type TurnEnded,
   type TurnId,
@@ -47,6 +48,8 @@ export type Item =
       kind: "tool";
       call: string;
       label: string;
+      /** What sort of tool it is. */
+      tool: ToolKind;
       /** Undefined while it runs. */
       outcome: ToolOutcome | undefined;
       interrupted: boolean;
@@ -103,6 +106,8 @@ export interface SessionsState {
   sessions: AgentSession[];
   /** Questions that wait for an answer, oldest first. */
   approvals: Approval[];
+  /** What happened before this screen was there has been read. */
+  loaded: boolean;
   /** The session on screen. */
   chosen: SessionId | undefined;
   /** Text typed and not yet sent, for each session. */
@@ -139,6 +144,7 @@ const strange: CommandError = {
 const empty: SessionsState = {
   sessions: [],
   approvals: [],
+  loaded: false,
   chosen: undefined,
   drafts: {},
   unsent: undefined,
@@ -186,7 +192,7 @@ export class SessionStore {
       this.#loaded = true;
       // The newest, and it stays while others come.
       const chosen = this.#state.chosen ?? this.#state.sessions.at(-1)?.id;
-      if (chosen && !this.#closed) this.#set({ chosen });
+      if (!this.#closed) this.#set({ chosen, loaded: true });
     });
   }
 
@@ -666,7 +672,7 @@ export class SessionStore {
       }
       case "tool.started": {
         if (!sid || !tid) return;
-        const { call, label } = e.payload;
+        const { call, label, tool } = e.payload;
         this.#set({ sessions: this.#with(sid, (s) => ({ ...s, since: { ...s.since, [call]: at } })) });
         this.#set({
           sessions: this.#turn(sid, tid, (t) => ({
@@ -677,6 +683,7 @@ export class SessionStore {
                 kind: "tool",
                 call,
                 label,
+                tool,
                 outcome: undefined,
                 interrupted: false,
                 output: "",
@@ -712,6 +719,10 @@ export class SessionStore {
           void this.add(sid, next.id);
         return;
       }
+      case "model.picked":
+        if (!sid) return;
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, model: e.payload.model })) });
+        return;
       case "turn.ended":
         if (!sid || !tid) return;
         // Not this turn's own yet: the screen can still draw it once more as it was before it ended.

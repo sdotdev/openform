@@ -12,7 +12,7 @@ use openform_contracts::kinds::{
     ExactProgram, RunLimits,
 };
 use openform_contracts::stream::EVENT_LIMIT_BYTES;
-use openform_processes::{Launcher, Program, Running, StartError};
+use openform_processes::{Caps, Launcher, Program, Running, StartError};
 
 use crate::copies::{Copies, Wide};
 use crate::folder::Folder;
@@ -247,6 +247,17 @@ impl Gate {
     /// as the public list of agents. It is recorded, and fits that host alone.
     pub fn read_by_hand(&self, title: &str, host: (&str, u16)) -> Result<Permit, Refused> {
         self.by_hand(&Context::default(), Wanted::network(title, &[host]))
+    }
+
+    /// For the one device that the user just pressed a button for, which the button
+    /// named. It is recorded, and fits that device alone.
+    pub fn device_by_hand(
+        &self,
+        context: &Context,
+        title: &str,
+        device: &str,
+    ) -> Result<Permit, Refused> {
+        self.by_hand(context, Wanted::device(title, &[device]))
     }
 
     /// For building with an engine, at the user's own press. The yes to its
@@ -601,16 +612,22 @@ pub struct EnginePermit {
 }
 
 impl EnginePermit {
-    /// Starts a program that is inside the engine's folder, behind any links.
+    /// Starts a program that is inside the engine's folder, behind any links,
+    /// with its caps set before it runs.
     #[allow(clippy::disallowed_methods)]
-    pub fn start(&self, launcher: &Launcher, program: &Program) -> Result<Running, NotAllowed> {
+    pub fn start_capped(
+        &self,
+        launcher: &Launcher,
+        program: &Program,
+        caps: Caps,
+    ) -> Result<Running, NotAllowed> {
         let name = || program.path.display().to_string();
         let real =
             std::fs::canonicalize(&program.path).map_err(|_| NotAllowed::NotCovered(name()))?;
         if !program.path.is_absolute() || !real.starts_with(&self.engine) {
             return Err(NotAllowed::NotCovered(name()));
         }
-        let start = || launcher.start(program);
+        let start = || launcher.start_capped(program, caps);
         let over = || NotAllowed::Over(name());
         let start = || self.permit.asking.0.during(start);
         Ok(self

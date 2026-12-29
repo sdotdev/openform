@@ -141,13 +141,13 @@ function Part({
           {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
           {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
           {block?.kind === "circuit" && <Handed block={block} turn={turn} onSend={onAnswer} />}
-          {block?.kind === "brief" && <Writing block={block} by={by} />}
+          {block?.kind === "brief" && <Writing block={block} by={by} turn={turn} />}
           {block?.kind === "fix" && (
             <Suspense fallback={<p className="text-muted-foreground">Reading the change…</p>}>
               <Proposal block={block} />
             </Suspense>
           )}
-          {block?.kind === "build" && <BuildCard onSend={onAnswer} />}
+          {block?.kind === "build" && <BuildCard turn={turn} onSend={onAnswer} />}
           {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
         </div>
       )}

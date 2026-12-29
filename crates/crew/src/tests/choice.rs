@@ -125,14 +125,17 @@ fn work_goes_only_to_models_that_the_user_chose_for_it() {
     let (first, second, other) = (on_plan("one"), on_plan("two"), on_plan("three"));
     let approved = Approved(vec![
         Rule {
+            auto: false,
             work: None,
             models: vec![first.clone(), second.clone()],
         },
         Rule {
+            auto: false,
             work: Some(Discipline::Firmware),
             models: vec![other.clone()],
         },
         Rule {
+            auto: false,
             work: Some(Discipline::Brand),
             models: vec![],
         },
@@ -297,10 +300,12 @@ fn without_a_stand_in_only_that_work_waits() {
             &bench.project,
             &Approved(vec![
                 Rule {
+                    auto: false,
                     work: None,
                     models: vec![one.clone()],
                 },
                 Rule {
+                    auto: false,
                     work: Some(Discipline::Firmware),
                     models: vec![two.clone()],
                 },
@@ -1157,4 +1162,53 @@ fn a_prompt_that_is_paid_in_two_currencies_counts_in_both() {
     crew.after_prompt(store, &prompt, unknown, Tokens::default(), None, at(2))
         .unwrap();
     assert_eq!(crew.used(&run).unwrap().money.len(), 2);
+}
+
+#[test]
+fn auto_takes_the_model_that_fits_and_the_plan_with_the_most_left() {
+    let mut bench = Bench::new();
+    let (mut sonnet, mut opus) = (on_plan("claude"), on_plan("claude"));
+    sonnet.name = Some("sonnet".into());
+    opus.name = Some("opus".into());
+    let codex = on_plan("codex");
+    let approved = Approved(vec![Rule {
+        auto: true,
+        work: None,
+        models: vec![opus.clone(), sonnet.clone(), codex.clone()],
+    }]);
+    bench
+        .crew
+        .approve(&bench.project, &approved, &ChangedBy::User)
+        .unwrap();
+    bench.set_task("b", |t| t.discipline = Some(Discipline::Tester));
+    bench.start();
+    let pick =
+        |bench: &Bench, task: &str| bench.crew.pick(&bench.project, &id(task), at(0)).unwrap();
+    // Nothing is known of either plan, so the list's order holds among equals.
+    assert_eq!(pick(&bench, "a"), sonnet);
+    assert_eq!(pick(&bench, "b"), opus);
+    let used = |percent| Usage {
+        windows: vec![Window {
+            name: "week".into(),
+            used_percent: Some(percent),
+            resets: None,
+        }],
+        at: at(0),
+    };
+    bench
+        .crew
+        .usage_reported(&sonnet.account(), used(80.0))
+        .unwrap();
+    bench
+        .crew
+        .usage_reported(&codex.account(), used(20.0))
+        .unwrap();
+    assert_eq!(pick(&bench, "a"), codex);
+    // Hard work stays with the model for it while its plan has anything left.
+    assert_eq!(pick(&bench, "b"), opus);
+    bench
+        .crew
+        .usage_reported(&sonnet.account(), used(100.0))
+        .unwrap();
+    assert_eq!(pick(&bench, "b"), codex);
 }

@@ -20,6 +20,8 @@ if (process.platform !== "win32" || !bundle || !out) throw new Error("On Windows
 mkdirSync(out, { recursive: true });
 
 const PORT = 9222;
+/** A project's tab is closed by "Close <its name>". The window's own button is "Close". */
+const CLOSE = /^Close ./;
 const report = [];
 const note = (step, found) => {
   report.push({ step, ...found });
@@ -88,6 +90,34 @@ const bytes = (path) =>
   statSync(path).isDirectory()
     ? readdirSync(path).reduce((sum, name) => sum + bytes(join(path, name)), 0)
     : statSync(path).size;
+
+/**
+ * MB (1,000,000 bytes) that openform and its web view hold: the private working set, as
+ * the limit counts it on Windows. The median of three readings of a window left alone.
+ * The walk's own debugging port is part of the figure.
+ */
+async function memory() {
+  const script =
+    `$all = Get-CimInstance Win32_Process; $ids = @(${app.pid}); ` +
+    "do { $n = $ids.Count; $ids += @($all | Where-Object { $ids -contains $_.ParentProcessId -and " +
+    "$ids -notcontains $_.ProcessId } | ForEach-Object ProcessId) } while ($ids.Count -gt $n); " +
+    "$private = @{}; Get-CimInstance Win32_PerfRawData_PerfProc_Process | " +
+    "ForEach-Object { $private[[int]$_.IDProcess] = $_.WorkingSetPrivate }; " +
+    "ConvertTo-Json -Compress @($all | Where-Object { $ids -contains $_.ProcessId } | ForEach-Object { " +
+    "@{ name = $_.Name; kind = [regex]::Match([string]$_.CommandLine, '--type=([a-z-]+)').Groups[1].Value; " +
+    "bytes = $private[[int]$_.ProcessId] } })";
+  await sleep(30_000);
+  const readings = [];
+  for (let i = 0; i < 3; i++) {
+    const processes = JSON.parse(powershell(script)).map(({ name, kind, bytes }) => ({
+      name: kind ? `${name} (${kind})` : name,
+      mb: Math.round(bytes / 1e6),
+    }));
+    readings.push({ mb: processes.reduce((sum, p) => sum + p.mb, 0), processes });
+    await sleep(5000);
+  }
+  return readings.sort((a, b) => a.mb - b.mb)[1];
+}
 
 let app;
 let browser;
@@ -187,10 +217,19 @@ try {
 
   note("First start", { seconds: await startInstalled(program) });
   await picture("1-first-screen");
+  note("Memory, first screen", await memory());
+
+  // Measured early, so that a later step that fails still leaves the figure.
+  await page.getByRole("button", { name: "Open an example" }).click();
+  await page.getByRole("tab", { name: "3D model", exact: true }).click();
+  const model = await memory();
+  await picture("1b-the-example-with-its-model");
+  note("Memory, one project with the 3D model on screen", { ...model, limit: 350 });
+  await page.getByRole("button", { name: CLOSE }).click();
 
   await page.getByRole("textbox").first().fill("A desk arm that lifts a flag when I press a button");
   await page.getByRole("button", { name: "Send message" }).click();
-  await page.getByRole("button", { name: "Close project" }).waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: CLOSE }).waitFor({ timeout: 30_000 });
   await sleep(2000);
   await picture("2-new-project");
   note("A new project", { screen: await words(), added: traces().filter((path) => !before.includes(path)) });
@@ -203,7 +242,7 @@ try {
   await picture("3-no-agent");
   note("Asking for an agent with none installed", { screen: await words() });
 
-  await page.getByRole("button", { name: "Close project" }).click();
+  await page.getByRole("button", { name: CLOSE }).click();
   // No example comes with the app, so the walk brings the one the tests use.
   const example = join(homedir(), "Documents", "example-arm");
   cpSync(join(root, "tests/fixtures/projects/v2"), example, { recursive: true });
@@ -214,6 +253,9 @@ try {
   await sleep(2000);
   await picture("4-example-before");
   await page.getByRole("button", { name: "Start", exact: true }).click();
+  // The saved result stands in the run's panel, which is closed until it is asked for. An error opens it by itself.
+  const findings = page.locator("#run-bar").getByRole("button", { name: /Results|problem/ });
+  if ((await findings.getAttribute("aria-expanded")) !== "true") await findings.click();
   let ran = "the result was saved";
   await page
     .getByRole("region", { name: "Saved result" })

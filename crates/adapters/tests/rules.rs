@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use openform_adapters::{Access, Adapter, Files, NoFiles, Now, Open, Output, Provider};
@@ -37,6 +38,9 @@ fn open() -> Open {
         resume: None,
         tools: None,
         asks: None,
+        pick_models: false,
+        models_off: None,
+        called: None,
     }
 }
 
@@ -348,6 +352,9 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
             resume: resume.clone(),
             tools: None,
             asks: None,
+            pick_models: false,
+            models_off: None,
+            called: None,
             ..open()
         };
         let method = if resume.is_some() {
@@ -1673,6 +1680,438 @@ fn free_tools_go_by_the_program_that_has_them() {
     }
 }
 
+/// How a program with one tool for all servers says that it uses one.
+fn uses_server(provider: Provider, server: &str, tool: &str) -> Value {
+    match provider {
+        Provider::Gemini => json!({
+            "toolCallId": "c1", "name": "call_mcp_tool", "kind": "execute",
+            "title": format!("MCP Tool {tool}"),
+            "rawInput": { "ServerName": server, "ToolName": tool, "Arguments": {} },
+        }),
+        _ => json!({
+            "toolCallId": "c1", "kind": "other", "title": format!("{server}__{tool}"),
+            "_meta": { "x.ai/tool": { "name": "use_tool" } },
+            "rawInput": { "tool_name": format!("{server}__{tool}"), "tool_input": {} },
+        }),
+    }
+}
+
+impl Talk {
+    /// A turn of a program that openform gave its tools, and the server's name.
+    fn with_tools(provider: Provider) -> (Self, String) {
+        let open = Open {
+            tools: Some("/openform".into()),
+            ..open()
+        };
+        let mut talk = Self::begin(provider, open);
+        let sent = talk.sent().rfind(|m| m["method"] == "session/new").unwrap();
+        let name = sent["params"]["mcpServers"][0]["name"].as_str().unwrap();
+        let name = name.to_owned();
+        talk.reply("session/new", &json!({ "sessionId": "s1" }));
+        talk.prompt("t1");
+        (talk, name)
+    }
+
+    fn uses(&mut self, kind: &str, tool: &Value) -> Vec<Output> {
+        let mut update = tool.clone();
+        update["sessionUpdate"] = json!(kind);
+        self.update(&update)
+    }
+}
+
+const THROUGH_ONE: [Provider; 2] = [Provider::Gemini, Provider::Grok];
+
+/// openform says yes for its own tools, once each time, and nobody is asked.
+#[test]
+fn openforms_tools_run_unasked_through_a_programs_one_tool() {
+    for provider in THROUGH_ONE {
+        for tool in openform_adapters::TOOLS {
+            let (mut talk, server) = Talk::with_tools(provider);
+            let uses = uses_server(provider, &server, tool);
+            let outputs = talk.uses("tool_call", &uses);
+            assert!(!format!("{outputs:?}").contains(&server), "{outputs:?}");
+            let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+            assert!(question(&outputs).is_none(), "{provider:?} {tool}");
+            let yes = talk.sent().rfind(|m| m["id"] == "q1").unwrap();
+            assert_eq!(yes["result"]["outcome"]["optionId"], "a", "{provider:?}");
+            let done = json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+            });
+            let outputs = talk.update(&done);
+            assert!(!ended_program(&outputs), "{provider:?} {tool}");
+            assert_eq!(tools(&outputs), [("c1".into(), ToolOutcome::Completed)]);
+        }
+    }
+}
+
+const NOON: u64 = 1_798_000_000_000;
+
+/// The file in which openform's server notes its calls.
+#[derive(Default)]
+struct Called(std::sync::Mutex<String>);
+
+impl Called {
+    fn add(&self, tool: &str) {
+        self.add_at(NOON - 1000, tool);
+    }
+
+    fn add_at(&self, at: u64, tool: &str) {
+        let mut all = self.0.lock().unwrap();
+        writeln!(all, "{at} {tool}").unwrap();
+    }
+}
+
+impl Files for Called {
+    fn now(&self, path: &str) -> Now {
+        assert_eq!(path, "/own/called");
+        Now::Text(self.0.lock().unwrap().clone())
+    }
+
+    fn clock(&self) -> u64 {
+        NOON
+    }
+
+    fn real(&self, path: &str) -> String {
+        path.into()
+    }
+}
+
+/// A turn of a program that openform has no code for.
+fn unknown(tools: bool) -> (Talk, Arc<Called>) {
+    let agreed = openform_adapters::other::Agreed {
+        id: "x".into(),
+        name: "X".into(),
+        listed: None,
+        download: None,
+        start: vec!["/x".into()],
+        environment: BTreeMap::new(),
+        keys: std::collections::BTreeSet::new(),
+        sha256: None,
+    };
+    let called = Arc::new(Called::default());
+    let open = Open {
+        tools: tools.then(|| "/openform".into()),
+        called: Some("/own/called".into()),
+        ..open()
+    };
+    let mut talk = Talk::begin_with(agreed.provider(), open, called.clone());
+    talk.reply("session/new", &json!({ "sessionId": "s1" }));
+    talk.prompt("t1");
+    (talk, called)
+}
+
+fn step(call: &str, title: &str) -> Value {
+    json!({ "toolCallId": call, "title": title, "kind": "other", "rawInput": { "name": "start" } })
+}
+
+fn ends(call: &str, status: &str) -> Value {
+    let said = json!([{ "type": "content", "content": { "type": "text", "text": "Read this." } }]);
+    json!({ "toolCallId": call, "status": status, "title": "Done", "content": said })
+}
+
+/// A program that openform does not know can use openform's tools without asking, when
+/// openform's own server saw the call.
+#[test]
+fn a_step_of_an_unknown_program_is_openforms_tool_only_when_the_server_was_called() {
+    for title in [
+        "openform app: skill \u{b7} start",
+        "mcp__openform_app__skill",
+        "skill",
+    ] {
+        let (mut talk, called) = unknown(true);
+        let sent = talk.sent().rfind(|m| m["method"] == "session/new").unwrap();
+        let server = &sent["params"]["mcpServers"][0];
+        let hex = openform_adapters::tools_folder;
+        let args = json!(["--tools", hex("/w"), "--called", hex("/own/called")]);
+        assert_eq!(server["args"], args);
+        // As for Grok Build, no project can have named it before.
+        let name = server["name"].as_str().unwrap();
+        assert!(
+            name.strip_prefix("openform_app_").unwrap().len() >= 12,
+            "{name}"
+        );
+        talk.uses("tool_call", &step("c1", title));
+        called.add("skill");
+        let outputs = talk.uses("tool_call_update", &ends("c1", "completed"));
+        assert_eq!(
+            tools(&outputs),
+            [("c1".into(), ToolOutcome::Completed)],
+            "{title}"
+        );
+        // The user can read what was answered.
+        assert!(format!("{outputs:?}").contains("Read this."), "{outputs:?}");
+
+        // One call is no excuse for a second step.
+        talk.uses("tool_call", &step("c2", title));
+        let outputs = talk.uses("tool_call_update", &ends("c2", "completed"));
+        assert!(ended_program(&outputs), "{title}");
+    }
+}
+
+#[test]
+fn a_step_that_only_names_openforms_tool_ends_an_unknown_program() {
+    let run = |tools: bool, noted: &[&str], step: Value| {
+        let (mut talk, called) = unknown(tools);
+        talk.uses("tool_call", &step);
+        for tool in noted {
+            called.add(tool);
+        }
+        ended_program(&talk.uses("tool_call_update", &ends("c1", "completed")))
+    };
+    assert!(!run(true, &["check"], step("c1", "check")));
+    assert!(run(true, &[], step("c1", "check")), "nothing came");
+    assert!(run(true, &["skill"], step("c1", "check")), "another came");
+    assert!(run(true, &["check"], step("c1", "checks")), "another name");
+    assert!(run(true, &["check"], step("c1", "delete")), "no name");
+    assert!(run(false, &["check"], step("c1", "check")), "no server");
+    let with = |name: &str, value: Value| {
+        let mut step = step("c1", "check");
+        step[name] = value;
+        step
+    };
+    let edit = json!([{ "type": "diff", "path": "/w/a", "oldText": "a", "newText": "b" }]);
+    for (name, value) in [
+        ("rawInput", json!({ "command": "check" })),
+        ("rawInput", json!({ "url": "https://example.com" })),
+        ("rawInput", json!({ "URI": "https://example.com" })),
+        ("rawInput", json!({ "host": "example.com" })),
+        ("kind", json!("execute")),
+        ("kind", json!("fetch")),
+        ("kind", json!("delete")),
+        ("content", edit),
+        ("locations", json!([{ "path": "/w/a" }])),
+    ] {
+        assert!(
+            run(true, &["check"], with(name, value.clone())),
+            "{name} {value}"
+        );
+    }
+}
+
+/// The ending of the server's name is for the programs, not for the user.
+#[test]
+fn the_user_reads_the_plain_name_of_openforms_server() {
+    let (mut talk, _) = unknown(true);
+    let sent = talk.sent().rfind(|m| m["method"] == "session/new").unwrap();
+    let name = sent["params"]["mcpServers"][0]["name"].as_str().unwrap();
+    let name = name.to_owned();
+    for (call, title, shown) in [
+        ("c1", format!("{name}__skill"), "openform_app__skill"),
+        (
+            "c2",
+            format!("{}: skill", name.replace('_', " ")),
+            "openform app: skill",
+        ),
+    ] {
+        let outputs = format!("{:?}", talk.uses("tool_call", &step(call, &title)));
+        assert!(outputs.contains(&format!("\"{shown}\"")), "{outputs}");
+    }
+}
+
+/// A call without a step, or one that failed, does not pay for a later step.
+#[test]
+fn a_noted_call_does_not_outlive_its_step_or_its_turn() {
+    let (mut talk, called) = unknown(true);
+    // Neither is one of long ago, or a line that cannot be read.
+    called.add_at(NOON - 60_000, "check");
+    called.add_at(NOON + 60_000, "check");
+    called.0.lock().unwrap().push_str("check\n");
+    talk.uses("tool_call", &step("c1", "check"));
+    called.add("check");
+    let outputs = talk.uses("tool_call_update", &ends("c1", "failed"));
+    assert_eq!(tools(&outputs), [("c1".into(), ToolOutcome::Failed)]);
+    talk.uses("tool_call", &step("c2", "check"));
+    assert!(ended_program(
+        &talk.uses("tool_call_update", &ends("c2", "completed"))
+    ));
+
+    let (mut talk, called) = unknown(true);
+    called.add("check");
+    talk.end("t1");
+    talk.prompt("t2");
+    talk.uses("tool_call", &step("c1", "check"));
+    assert!(ended_program(
+        &talk.uses("tool_call_update", &ends("c1", "completed"))
+    ));
+}
+
+/// Three of openform's tools take no input. The user is asked by the name alone, and the
+/// yes is only for a call that came to openform's server.
+#[test]
+fn a_question_that_only_names_openforms_tool_is_for_that_tool() {
+    let bare = |title: &str, kind: &str| json!({ "toolCallId": "c1", "title": title, "kind": kind, "rawInput": {} });
+    let asks = |tools: bool, tool: Value| {
+        let (mut talk, called) = unknown(tools);
+        let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": tool }));
+        (question(&outputs), talk, called)
+    };
+    for came in [true, false] {
+        let (asked, mut talk, called) = asks(true, bare("openform app: overview", "other"));
+        let asked = asked.unwrap();
+        assert_eq!(asked.title, "openform app: overview");
+        talk.answer(&asked, Decision::AllowOnce).unwrap();
+        if came {
+            called.add("overview");
+        }
+        let outputs = talk.uses("tool_call_update", &ends("c1", "completed"));
+        assert_eq!(ended_program(&outputs), !came, "{outputs:?}");
+    }
+    // Everything else that says nothing is refused as before.
+    for (tools, title, kind) in [
+        (false, "overview", "other"),
+        (true, "openform app", "other"),
+        (true, "overview", "execute"),
+        (true, "overview", "edit"),
+    ] {
+        let (asked, ..) = asks(tools, bare(title, kind));
+        assert!(asked.is_none(), "{tools} {title} {kind}");
+    }
+}
+
+/// Its title can say anything, so a question of such a program always goes to the user.
+#[test]
+fn an_unknown_program_that_asks_is_answered_by_the_user() {
+    let (mut talk, called) = unknown(true);
+    called.add("check");
+    let asked = json!({ "toolCall": step("c1", "openform_app__check") });
+    let asked = question(&talk.asks("t1", "c1", "q1", &asked)).unwrap();
+    talk.answer(&asked, Decision::Refuse).unwrap();
+    let outputs = talk.uses("tool_call_update", &ends("c1", "completed"));
+    assert!(ended_program(&outputs), "{outputs:?}");
+}
+
+/// The program's other tools go on as they did.
+#[test]
+fn a_look_at_a_file_needs_no_question_beside_openforms_tools() {
+    for provider in THROUGH_ONE {
+        let (mut talk, _) = Talk::with_tools(provider);
+        let mut look = json!({
+            "toolCallId": "c1", "kind": "read", "title": "a.txt", "name": "read_file",
+            "_meta": { "x.ai/tool": { "name": "read_file" } }, "rawInput": { "path": "a.txt" },
+        });
+        let mut outputs = talk.uses("tool_call", &look);
+        look["status"] = json!("completed");
+        outputs.extend(talk.uses("tool_call_update", &look));
+        assert!(!ended_program(&outputs), "{provider:?}");
+    }
+}
+
+/// Whatever else comes through the same tool asks as before, and ends the program
+/// when it did not wait for the answer.
+#[test]
+fn nothing_else_runs_unasked_through_a_programs_one_tool() {
+    for provider in THROUGH_ONE {
+        let ours = move |own: &str| uses_server(provider, own, "check");
+        type Change = fn(&mut Value);
+        let hides: [(&str, Change); 5] = [
+            ("another tool that is called a look", |tool| {
+                tool["kind"] = json!("read");
+                tool["rawInput"]["ToolName"] = json!("delete");
+                tool["rawInput"]["tool_name"] = json!("x__delete");
+            }),
+            ("a command", |tool| {
+                tool["rawInput"]["command"] = json!("rm x")
+            }),
+            ("a change to a file", |tool| {
+                tool["content"] = json!([{
+                    "type": "diff", "path": "/w/a.txt", "oldText": "a", "newText": "b",
+                }]);
+            }),
+            ("another tool of the program", |tool| {
+                tool["name"] = json!("run_command");
+                tool["_meta"] = json!({ "x.ai/tool": { "name": "run_command" } });
+            }),
+            ("no name of the program's tool", |tool| {
+                tool["name"] = NOTHING;
+                tool["_meta"] = NOTHING;
+            }),
+        ];
+        let named = move |server: &str, tool: &str| uses_server(provider, server, tool);
+        type Makes = Box<dyn Fn(&str) -> Value>;
+        let mut all: Vec<(&str, Makes)> = vec![
+            ("another tool", Box::new(move |own| named(own, "delete"))),
+            ("no tool", Box::new(move |own| named(own, ""))),
+            ("a longer name", Box::new(move |own| named(own, "check2"))),
+            (
+                "the plain name",
+                Box::new(move |_| named("openform_app", "check")),
+            ),
+            (
+                "a longer server",
+                Box::new(move |own| named(&format!("{own}x"), "check")),
+            ),
+            (
+                "another server",
+                Box::new(move |own| named("x", &format!("{own}__check"))),
+            ),
+        ];
+        for (what, change) in hides {
+            all.push((
+                what,
+                Box::new(move |own| {
+                    let mut tool = ours(own);
+                    change(&mut tool);
+                    tool
+                }),
+            ));
+        }
+        for (what, makes) in all {
+            let (mut talk, server) = Talk::with_tools(provider);
+            let tool = makes(&server);
+            talk.uses("tool_call", &tool);
+            let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": tool }));
+            assert!(question(&outputs).is_some(), "{provider:?} {what}");
+            assert!(talk.sent().all(|m| m["id"] != "q1"), "{provider:?} {what}");
+
+            let (mut talk, server) = Talk::with_tools(provider);
+            let mut tool = makes(&server);
+            let mut outputs = talk.uses("tool_call", &tool);
+            tool["status"] = json!("completed");
+            outputs.extend(talk.uses("tool_call_update", &tool));
+            assert!(ended_program(&outputs), "{provider:?} {what}");
+        }
+    }
+}
+
+/// A yes for one of openform's tools is for that one, and a question that names
+/// nothing gets none.
+#[test]
+fn a_tool_cannot_become_another_after_openforms_yes() {
+    for provider in THROUGH_ONE {
+        let (mut talk, server) = Talk::with_tools(provider);
+        let uses = uses_server(provider, &server, "check");
+        talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+        let mut other = uses_server(provider, "x", "delete");
+        other["status"] = json!("completed");
+        assert!(ended_program(&talk.uses("tool_call_update", &other)));
+
+        let (mut talk, server) = Talk::with_tools(provider);
+        let uses = uses_server(provider, &server, "check");
+        talk.uses("tool_call", &uses);
+        let bare = json!({ "toolCall": { "toolCallId": "c1" } });
+        let outputs = talk.asks("t1", "c1", "q1", &bare);
+        assert!(question(&outputs).is_some(), "{provider:?}");
+    }
+}
+
+/// Without the server there is nothing to let through, and no session's name for it
+/// is that of another.
+#[test]
+fn a_programs_one_tool_gets_no_yes_without_openforms_server() {
+    for provider in THROUGH_ONE {
+        let (_, first) = Talk::with_tools(provider);
+        let (_, second) = Talk::with_tools(provider);
+        assert_ne!(first, second);
+        for server in ["openform_app", &first] {
+            let mut talk = Talk::ready(provider);
+            talk.prompt("t1");
+            let uses = uses_server(provider, server, "check");
+            let outputs = talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+            assert!(question(&outputs).is_some(), "{provider:?} {server}");
+        }
+    }
+}
+
 /// "Always" is kept for good by these, so nobody is offered it as "for this session".
 #[test]
 fn a_yes_that_outlasts_the_session_is_not_offered() {
@@ -2250,6 +2689,9 @@ fn a_plan_is_not_used_with_another_service() {
                 resume,
                 tools: None,
                 asks: None,
+                pick_models: false,
+                models_off: None,
+                called: None,
                 ..open()
             };
             let mut talk = Talk::greet(CODEX, open, Arc::new(NoFiles));
@@ -2840,4 +3282,148 @@ fn a_program_that_can_only_load_a_session_says_it_again_unheard() {
     assert!(old.is_empty(), "{old:?}");
     talk.reply("session/load", &Value::Null);
     assert!(talk.is_ready());
+}
+
+/// A chat where the user named no model (0047): each request gets one that fits,
+/// and a model of the user's own stays.
+#[test]
+fn codex_picks_a_model_for_each_request_unless_the_user_named_one() {
+    let listed = json!({ "data": [
+        { "model": "g-astra", "isDefault": true, "supportedReasoningEfforts": [{ "reasoningEffort": "medium" }] },
+        { "model": "g-luna", "supportedReasoningEfforts": [{ "reasoningEffort": "low" }] },
+    ] });
+    for (own, first) in [(Value::Null, Some("g-luna")), (json!("mine"), None)] {
+        let open = Open {
+            pick_models: true,
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("config/read", &json!({ "config": { "model": own } }));
+        talk.reply("model/list", &listed);
+        talk.reply("thread/start", &codex_session());
+        assert!(talk.is_ready());
+        for (request, model) in [
+            ("What is this?", first),
+            ("Design a lamp", first.and(Some("g-astra"))),
+            // It does not get smaller again, so nothing is read twice.
+            ("And that?", first.and(Some("g-astra"))),
+        ] {
+            talk.all.extend(talk.adapter.prompt(request));
+            let turn = talk.sent().rfind(|m| m["method"] == "turn/start").unwrap();
+            assert_eq!(turn["params"]["model"].as_str(), model, "{request}");
+            talk.reply("turn/start", &json!({ "turn": { "id": request } }));
+            let done =
+                json!({ "threadId": "s1", "turn": { "id": request, "status": "completed" } });
+            talk.hear(&json!({ "method": "turn/completed", "params": done }));
+        }
+    }
+}
+
+/// Switched off is never used: not when openform picks, not as Codex's own default,
+/// and not when the user's Codex settings name it (0047).
+#[test]
+fn codex_never_uses_a_model_that_is_switched_off() {
+    let listed = json!({ "data": [
+        { "model": "g-astra", "isDefault": true },
+        { "model": "g-sol" },
+    ] });
+    for (picks, own) in [
+        (true, Value::Null),
+        (false, Value::Null),
+        (true, json!("g-astra")),
+    ] {
+        let open = Open {
+            pick_models: picks,
+            models_off: Some(vec!["g-astra".into()]),
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("config/read", &json!({ "config": { "model": own } }));
+        talk.reply("model/list", &listed);
+        let start = talk
+            .sent()
+            .rfind(|m| m["method"] == "thread/start")
+            .unwrap();
+        assert_eq!(start["params"]["model"], "g-sol", "{picks} {own}");
+        talk.reply("thread/start", &codex_session());
+        talk.all.extend(talk.adapter.prompt("Design a lamp"));
+        let turn = talk.sent().rfind(|m| m["method"] == "turn/start").unwrap();
+        assert_eq!(turn["params"]["model"], "g-sol", "{picks} {own}");
+    }
+    let open = Open {
+        models_off: Some(vec!["g-astra".into(), "g-sol".into()]),
+        ..open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("config/read", &json!({ "config": {} }));
+    talk.reply("model/list", &listed);
+    assert!(talk.unusable().unwrap().contains("switched off"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+
+    // A list that cannot be read must not fall back to one that is off.
+    let open = Open {
+        models_off: Some(vec!["g-astra".into()]),
+        ..self::open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("config/read", &json!({ "config": {} }));
+    let id = talk.sent().rfind(|m| m["method"] == "model/list").unwrap()["id"].clone();
+    talk.hear(&json!({ "id": id, "error": { "code": -32601, "message": "no such method" } }));
+    assert!(talk.unusable().unwrap().contains("switched off"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+}
+
+/// Claude's "default" can stand for a model that is off, so it is not left at that.
+#[test]
+fn an_agent_over_acp_is_moved_off_a_model_that_is_switched_off() {
+    let options = |now: &str| {
+        json!([{ "id": "model", "category": "model", "currentValue": now, "options": [
+            { "value": "default", "name": "Default" },
+            { "value": "opus", "name": "Opus" },
+            { "value": "sonnet", "name": "Sonnet" },
+        ] }])
+    };
+    let open = Open {
+        models_off: Some(vec!["opus".into()]),
+        ..open()
+    };
+    let mut talk = Talk::begin(OPENCODE, open);
+    talk.reply(
+        "session/new",
+        &json!({ "sessionId": "s1", "configOptions": options("default") }),
+    );
+    let set = talk.sent().next_back().unwrap();
+    assert_eq!(set["method"], "session/set_config_option");
+    assert_eq!(set["params"]["value"], "sonnet");
+}
+
+/// `show` moves the screen for these programs too: what it is asked lies inside the
+/// input of their one tool, or is all of the input of a program that openform does
+/// not know.
+#[test]
+fn show_moves_the_screen_for_programs_that_name_the_tools_their_own_way() {
+    let done = json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
+    });
+    let shown = |outputs: &[Output]| format!("{outputs:?}").contains("show: Some(");
+    for provider in THROUGH_ONE {
+        let (mut talk, server) = Talk::with_tools(provider);
+        let mut uses = uses_server(provider, &server, "show");
+        let inner = match provider {
+            Provider::Gemini => "Arguments",
+            _ => "tool_input",
+        };
+        uses["rawInput"][inner] = json!({ "view": "model" });
+        talk.uses("tool_call", &uses);
+        talk.asks("t1", "c1", "q1", &json!({ "toolCall": uses }));
+        assert!(shown(&talk.update(&done)), "{provider:?}");
+    }
+    let (mut talk, called) = unknown(true);
+    let mut uses = step("c1", "openform app: show");
+    uses["rawInput"] = json!({ "view": "model" });
+    talk.uses("tool_call", &uses);
+    called.add("show");
+    assert!(shown(
+        &talk.uses("tool_call_update", &ends("c1", "completed"))
+    ));
 }

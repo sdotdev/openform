@@ -17,14 +17,16 @@ use crate::artifact::{
     ArtifactRef, ArtifactVersion, Comparison, Content, Links, NewResult, OutOfDate, PartShape,
     SourceAt, SourceRef,
 };
+use crate::board::{BoardPort, BoardSaid, BoardWritten};
 use crate::brand::{Brand, BrandFile};
 use crate::browse::{FolderList, ProjectFile};
 use crate::buying::{Buying, BuyingList, OffersTaken};
 use crate::connection::{ConnectionChoice, ConnectionSetup, TypedKey};
 use crate::engine::Engines;
 use crate::event::StreamId;
-use crate::firmware::FirmwareBuild;
+use crate::firmware::{BuildStep, FirmwareBuild};
 use crate::git::GitNow;
+use crate::guide::Guide;
 use crate::id::{
     AgentId, ApprovalId, ArtifactId, AttemptId, CommandId, ProjectId, RunId, SessionId, SetAsideId,
     TaskId, TurnId,
@@ -105,6 +107,16 @@ pub enum Command {
         project_id: ProjectId,
         path: ProjectPath,
     },
+    /// Writes one text file of the project's folder, as the user saves what they
+    /// edited. Refused with `conflict` when the file is no longer what `based_on` says.
+    /// Leave that out only when there is none. Not for what openform keeps itself.
+    WriteFile {
+        project_id: ProjectId,
+        path: ProjectPath,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based_on: Option<Revision>,
+    },
     /// Reads what is noted of the versions of a result, newest first. `before` leaves
     /// out that version and all that came later. At most 100 come at once.
     ReadVersions {
@@ -179,6 +191,30 @@ pub enum Command {
         file: Box<BrandFile>,
         based_on: Option<Revision>,
     },
+    /// The build guide: the steps, their gaps and what the user ticked.
+    ReadGuide {
+        project_id: ProjectId,
+    },
+    /// The user's photo of one step, a JPEG file in base64, or nothing.
+    ReadStepPhoto {
+        project_id: ProjectId,
+        step_id: String,
+    },
+    /// Keeps what the user says of one step. Only the user's own press sends it.
+    /// What is left out stays as it is, so one change never undoes another.
+    MarkStep {
+        project_id: ProjectId,
+        step_id: String,
+        /// The `revision` of the step as it was on screen.
+        revision: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        done: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        /// A JPEG file in base64. Empty removes the one there is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        photo: Option<String>,
+    },
     /// The shape of every part that has one.
     ReadShapes {
         project_id: ProjectId,
@@ -235,8 +271,9 @@ pub enum Command {
         after: u64,
     },
 
-    /// Builds the sketch in the project's `firmware` folder for an Arduino Uno,
-    /// and saves the firmware as a result. It takes some seconds. Without the
+    /// Builds the sketch in the project's `firmware` folder for its board, an
+    /// ESP32-S3 or else an Arduino Uno, and saves the firmware as a result. It
+    /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {
         project_id: ProjectId,
@@ -245,6 +282,35 @@ pub enum Command {
     /// Stops the builds of firmware that run or wait. Each then says that it was
     /// stopped.
     StopBuild,
+
+    /// The serial ports of the computer's USB devices. It opens none of them.
+    ListBoardPorts,
+    /// Puts one version of the project's firmware on the Arduino Uno at this port,
+    /// and reads it back. This changes the user's board, so send it only at their
+    /// own press on a button that names the port.
+    WriteBoard {
+        project_id: ProjectId,
+        port: String,
+        version: u32,
+    },
+    /// Listens to what the board at this port says. Opening the port starts its
+    /// program again, so send it only at the user's own press. A port that was
+    /// listened to is let go.
+    ListenBoard {
+        project_id: ProjectId,
+        port: String,
+        baud: u32,
+    },
+    /// What the board has said after `after`, which is 0 at first.
+    ReadBoard {
+        #[ts(type = "number")]
+        after: u64,
+    },
+    /// Lets the port go.
+    LeaveBoard,
+
+    /// How far the build that runs is. Ask again while one does.
+    ReadBuild,
 
     /// The engines, and how far each download is. Ask again while one runs.
     ReadEngines,
@@ -293,6 +359,13 @@ pub enum Command {
     ChooseConnection {
         provider: String,
         choice: ConnectionChoice,
+    },
+    /// Whether openform may use this model of the program. It holds for every chat
+    /// and crew from the next request that starts a session.
+    SwitchModel {
+        provider: String,
+        model: String,
+        on: bool,
     },
     /// Keeps the user's key in the system's keychain, in the place of an earlier one.
     /// It is not tried: that is `check_connection`. Sessions that use the earlier one
@@ -470,6 +543,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("read_result", 60_000),
     ("list_files", 15_000),
     ("read_file", 15_000),
+    ("write_file", 15_000),
     ("read_versions", 15_000),
     ("read_shapes", 60_000),
     ("read_git", 15_000),
@@ -481,6 +555,9 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("drop_set_aside", 15_000),
     ("read_buying", 15_000),
     ("read_brand", 15_000),
+    ("read_guide", 15_000),
+    ("mark_step", 15_000),
+    ("read_step_photo", 15_000),
     ("save_brand", 15_000),
     ("save_buying", 15_000),
     ("find_offers", 15_000),
@@ -492,6 +569,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("sign_in", 30_000),
     ("sign_out", 30_000),
     ("choose_connection", 30_000),
+    ("switch_model", 30_000),
     // The system can ask the user to unlock their keychain first.
     ("keep_key", 120_000),
     ("forget_key", 120_000),
@@ -506,6 +584,13 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("install_engine", 15_000),
     ("cancel_engine", 15_000),
     ("stop_build", 5_000),
+    ("list_board_ports", 15_000),
+    // Some seconds over the cable, and more for a board that answers late.
+    ("write_board", 90_000),
+    ("listen_board", 15_000),
+    ("read_board", 5_000),
+    ("leave_board", 5_000),
+    ("read_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
     ("remove_leftovers", 60_000),
@@ -580,9 +665,16 @@ pub enum Answer {
     Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
     Brand(Brand),
+    Guide(Box<Guide>),
+    StepPhoto(Option<String>),
     Offers(Box<OffersTaken>),
     Engines(Engines),
     Built(Box<FirmwareBuild>),
+    BoardPorts(Vec<BoardPort>),
+    Written(BoardWritten),
+    Said(BoardSaid),
+    /// To `read_build`. Null when nothing is being built.
+    Building(Option<BuildStep>),
     /// To `remove_everything`. The text is for the user, about what openform could not
     /// look for. Null when it looked everywhere.
     Removed(Option<String>),

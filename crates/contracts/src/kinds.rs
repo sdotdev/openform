@@ -100,6 +100,8 @@ kinds! {
     "account.changed" AccountChanged(AccountChanged) needs APP app_only;
     /// How much of a plan is used, only as its program reported it.
     "usage.reported" UsageReported(UsageReported) needs APP app_only;
+    /// The models that a program offers for the user's account, as it listed them.
+    "models.listed" ModelsListed(ModelsListed) needs APP app_only;
     /// What `read_connections` gives for it is no longer the same.
     "connection.changed" ConnectionChanged(ConnectionChanged) needs APP app_only;
 
@@ -109,6 +111,8 @@ kinds! {
     "turn.ended" TurnEnded(TurnEnded) needs TURN;
     /// The user's words that the program took while the turn ran.
     "turn.added" TurnAdded(TurnAdded) needs TURN;
+    /// openform picked the model for this request, because the user named none.
+    "model.picked" ModelPicked(ModelPicked) needs TURN;
     /// A piece of the agent's answer, joined from many small ones.
     "reply.text" ReplyText(ReplyText) needs TURN;
     "tool.started" ToolStarted(ToolStarted) needs TURN;
@@ -266,6 +270,37 @@ pub struct TurnStarted {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct TurnAdded {
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ModelsListed {
+    pub provider: String,
+    pub models: Vec<OfferedModel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct OfferedModel {
+    /// What the program takes.
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ModelPicked {
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<String>,
+    pub size: WorkSize,
+}
+
+/// How much thought a request seems to ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkSize {
+    Quick,
+    Normal,
+    Hard,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

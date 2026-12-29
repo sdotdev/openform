@@ -3,7 +3,7 @@
 
 import { type Batch, type CommandError, isKnown, type ProjectId } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
@@ -22,12 +22,24 @@ async function readProject(session: Session) {
   return session.getState().opened;
 }
 
-/** Notes the project as each turn starts, and what differs when it ends. */
-export function useTurnChanges(session: Session, projectId: ProjectId | undefined, onBatch: OnBatch) {
+/**
+ * Notes the project as each turn starts, and what differs when it ends. `ended`
+ * runs first for a turn that completed, so that what it writes is listed too.
+ */
+export function useTurnChanges(
+  session: Session,
+  projectId: ProjectId | undefined,
+  onBatch: OnBatch,
+  ended?: (turn: string) => Promise<void>,
+) {
+  const first = useRef(ended);
+  first.current = ended;
   useEffect(() => {
     if (!projectId) return;
     let gone = false;
     const running = new Map<string, { was: Opened; together: Set<string> }>();
+    // One answer is taken in at a time.
+    let taking = Promise.resolve();
     const take = ({ stream, events }: Batch) => {
       if (stream.stream !== "project" || stream.project_id !== projectId) return;
       for (const event of events) {
@@ -42,16 +54,21 @@ export function useTurnChanges(session: Session, projectId: ProjectId | undefine
         if (event.kind !== "turn.ended") continue;
         const at = running.get(turn);
         if (!at) continue;
+        if (event.payload.outcome === "completed" && !event.payload.interrupted) {
+          taking = taking.then(() => first.current?.(turn)).catch(() => {});
+        }
         // Read the folder once more: the last files can have been written just now.
         // The turn counts as at work until then, as what starts meanwhile can be in what is read.
-        void readProject(session).then((now) => {
-          running.delete(turn);
-          if (gone || !now || now.project.manifest.id !== projectId) return;
-          const change = turnChange(at.was, now);
-          if (!change) return;
-          if (at.together.size) change.together = [...at.together];
-          keepChange(changeKey(projectId, turn), change);
-        });
+        void taking
+          .then(() => readProject(session))
+          .then((now) => {
+            running.delete(turn);
+            if (gone || !now || now.project.manifest.id !== projectId) return;
+            const change = turnChange(at.was, now);
+            if (!change) return;
+            if (at.together.size) change.together = [...at.together];
+            keepChange(changeKey(projectId, turn), change);
+          });
       }
     };
     const deafen = onBatch(take);

@@ -17,8 +17,12 @@ const failed = (message: string): CommandError => ({ code: "internal", message, 
 
 export type Preview = ReturnType<typeof usePreview>;
 
-/** What the core says of the preview, asked again and again, because it sends no event of it. */
-export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
+/**
+ * What the core says of the preview, asked again and again, because it sends no event of it.
+ * `showChat` brings the chat back when a view fills the window. `inFront` is whether the
+ * project is the one on screen.
+ */
+export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat: () => void, inFront: boolean) {
   const [now, setNow] = useState<PreviewNow>();
   const [problem, setProblem] = useState<CommandError>();
   const [shown, setShown] = useState(false);
@@ -69,6 +73,8 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
   }, [send, every]);
 
   // What was clicked goes into the chat's box, once, for the user to finish and send.
+  // The box is that of the project on screen, so a click in the preview of another
+  // stays with the core until the user is back in its project.
   const picked = now && now.project_id === projectId ? now.picked : undefined;
   const taken = useRef(false);
   useEffect(() => {
@@ -76,20 +82,24 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask) {
       taken.current = false;
       return;
     }
-    if (taken.current) return;
+    if (!inFront || taken.current) return;
     taken.current = true;
     if (picked.found === "unknown") {
       setShown(true);
       setUnknown(true);
-    } else say(`In \`${visible(picked.file)}\`, line ${picked.line}: `);
+    } else {
+      showChat();
+      say(`In \`${visible(picked.file)}\`, line ${picked.line}: `);
+    }
     void send("pick_in_preview");
-  }, [picked, send]);
+  }, [picked, send, showChat, inFront]);
 
   return {
     now: now && now.project_id === projectId ? now : undefined,
     problem,
     shown,
     unknown,
+    showChat,
     show(open: boolean) {
       setProblem(undefined);
       setUnknown(false);
@@ -138,6 +148,7 @@ export function PreviewButton({ preview }: { preview: Preview }) {
     if (then?.state.state !== "asking") return;
     // The question is in the chat, and its Deny takes the focus.
     preview.show(false);
+    preview.showChat();
     setTimeout(() => document.getElementById("panel-session")?.focus());
   };
   const point = async () => {

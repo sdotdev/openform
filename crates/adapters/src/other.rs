@@ -21,10 +21,6 @@ use crate::turn::error;
 /// True of every agent without a sandbox, whatever it says or asks.
 pub const NO_SANDBOX: &str = "This program can read and change anything your account can";
 
-/// The user is told so before the yes, and on its card.
-pub const NO_TOOLS: &str =
-    "It does not get openform's own tools yet, so it can only work with the project's files";
-
 /// The names of one such agent, for as long as openform runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Named {
@@ -155,7 +151,7 @@ impl Agreed {
             format!("{NO_SANDBOX}."),
             "That includes the sign-ins and keys that your other AI programs keep on this computer.".into(),
             "openform has not tried it, and cannot confirm that it asks before it acts.".into(),
-            format!("{NO_TOOLS}."),
+            "openform gives it openform's own tools, and sees for certain only the calls to those.".into(),
         ];
         if let Some(listed) = &self.listed {
             all.push("Its name, publisher and licence are what its publisher says. openform has not checked them.".into());

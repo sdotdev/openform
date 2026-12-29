@@ -280,6 +280,9 @@ fn play(lines: &[Value]) -> Player {
             resume: c["session"].as_str().map(str::to_owned),
             tools: None,
             asks: None,
+            pick_models: false,
+            models_off: None,
+            called: None,
         })
         .collect();
     let mut player = Player::new(provider, opens.pop_front().unwrap());

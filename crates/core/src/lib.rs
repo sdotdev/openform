@@ -4,6 +4,7 @@
 mod agents;
 mod aside;
 pub mod asks;
+mod board;
 mod browse;
 mod buying;
 pub mod copies;
@@ -15,6 +16,7 @@ mod files;
 mod firmware;
 mod folder;
 mod git;
+mod guide;
 mod handler;
 pub mod history;
 mod journal;

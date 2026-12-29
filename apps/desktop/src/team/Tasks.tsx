@@ -44,7 +44,17 @@ function useOpenWork(waiting: readonly Try[], on: boolean) {
   return (attempt: string) => works.get(attempt)?.work;
 }
 
-export function Tasks({ tries, going, can }: { tries: ReadonlyMap<TaskId, Try>; going: boolean; can: boolean }) {
+export function Tasks({
+  tries,
+  going,
+  can,
+  byChats,
+}: {
+  tries: ReadonlyMap<TaskId, Try>;
+  going: boolean;
+  can: boolean;
+  byChats: boolean;
+}) {
   const { session, opened } = useProject();
   const { project, access } = opened;
   const { tasks } = project;
@@ -104,7 +114,7 @@ export function Tasks({ tries, going, can }: { tries: ReadonlyMap<TaskId, Try>; 
         )}
       </div>
       {tasks.length === 0 ? (
-        <p className="text-muted-foreground">No tasks yet.</p>
+        !byChats && <p className="text-muted-foreground">No tasks yet.</p>
       ) : (
         <ul className="divide-y">
           {tasks.map((task) => (

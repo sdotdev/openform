@@ -119,6 +119,9 @@ const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one)
 
 const same = (a: Piece, b: Piece | undefined) => a.id === b?.id && a.colour === b.colour && looks(a) === looks(b);
 
+/** How long it takes to move the pieces apart, or together, in ms. */
+const PARTING = 500;
+
 export class View {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
@@ -154,8 +157,11 @@ export class View {
   #floor: GridHelper | undefined;
   readonly #cut = new Cut();
   #section: Section | undefined;
-  /** How far the pieces are moved apart, from 0 to 1. */
+  /** How far the pieces are moved apart, from 0 to 1, as drawn now. */
   #apart = 0;
+  /** Where they are on the way to, and the frame that takes them there. */
+  #wanted = 0;
+  #parting = 0;
   /** The room that the product takes as designed, along its own axes. Sections keep to it while a run moves the pieces. */
   #home = new Box3();
   #places: Places = {};
@@ -502,14 +508,30 @@ export class View {
     return away;
   }
 
-  /** Moves the pieces apart, from 0 for as designed to 1. Only the picture changes. */
+  /** Moves the pieces apart, from 0 for as designed to 1, gliding there. Only the picture changes. */
   explode(share: number) {
-    if (share === this.#apart) return;
-    this.#apart = share;
-    this.#fitted = false;
-    this.place(this.#places, this.#moving, true);
+    if (share === this.#wanted) return;
+    this.#wanted = share;
     // For tests: how far they are moved.
     this.#renderer.domElement.dataset.apart = String(share);
+    cancelAnimationFrame(this.#parting);
+    const from = this.#apart;
+    let start: number | undefined;
+    const move = (to: number) => {
+      this.#apart = to;
+      this.#fitted = false;
+      this.place(this.#places, this.#moving, true);
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return move(share);
+    const step = (time: number) => {
+      start ??= time;
+      const t = Math.min(1, (time - start) / PARTING);
+      // Slow at both ends.
+      const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      move(t < 1 ? from + (share - from) * eased : share);
+      if (t < 1) this.#parting = requestAnimationFrame(step);
+    };
+    this.#parting = requestAnimationFrame(step);
   }
 
   /** Cuts the picture open, or closes it again. Gives how far along the cut is, in mm. */
@@ -608,8 +630,10 @@ export class View {
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
         const on = at.clone().project(this.#camera);
-        label.style.left = `${((on.x + 1) / 2) * clientWidth}px`;
-        label.style.top = `${((1 - on.y) / 2) * clientHeight}px`;
+        // The words stay whole inside the view.
+        const within = (at: number, size: number, room: number) => Math.min(room - size / 2, Math.max(size / 2, at));
+        label.style.left = `${within(((on.x + 1) / 2) * clientWidth, label.offsetWidth, clientWidth)}px`;
+        label.style.top = `${within(((1 - on.y) / 2) * clientHeight, label.offsetHeight, clientHeight)}px`;
       }
       this.#arrows?.drawn(
         {
@@ -695,6 +719,7 @@ export class View {
     this.#unlisten();
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);
+    cancelAnimationFrame(this.#parting);
     this.#clear();
     this.#cut.dispose();
     this.#forget(this.#drawn);

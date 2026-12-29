@@ -20,6 +20,7 @@ export function RunBar({
   runs,
   toDo,
   bare,
+  byChats,
   onPlan,
   planned,
   writable,
@@ -33,6 +34,8 @@ export function RunBar({
   toDo: number;
   /** Nobody has said yet what the product must be. */
   bare: boolean;
+  /** The chats have done jobs, which the Team view lists. */
+  byChats: boolean;
   onPlan: (run: NewRun, wish: string) => Promise<CommandError | undefined>;
   /** What the planning that still waits was told. */
   planned: string | undefined;
@@ -80,11 +83,13 @@ export function RunBar({
           run === null && (
             <>
               <span className="text-muted-foreground">
-                {toDo > 0
-                  ? "No agent works now."
-                  : bare
-                    ? "No agent works now. Let one plan the work."
-                    : "No agent works now. Let one plan the work, or add a task yourself."}
+                {byChats && toDo === 0
+                  ? "Your chat did the work below."
+                  : toDo > 0
+                    ? "No agent works now."
+                    : bare
+                      ? "No agent works now. Let one plan the work."
+                      : "No agent works now. Let one plan the work, or add a task yourself."}
               </span>
               {writable && (
                 <span className="ml-auto flex gap-2">

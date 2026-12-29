@@ -76,6 +76,16 @@ pub struct Program {
     pub environment: Environment,
 }
 
+/// The most that a program, and each program that it starts, may take. They are
+/// set before the program runs. 0 is no cap.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Caps {
+    /// Bytes of memory for each program. A Mac has no such cap.
+    pub memory: u64,
+    /// Bytes of each file that is written. Windows has no such cap.
+    pub file: u64,
+}
+
 /// What every start needs, and what stays the same while openform runs.
 #[derive(Debug, Clone)]
 pub struct Launcher {
@@ -193,6 +203,12 @@ impl State {
 
 impl Launcher {
     pub fn start(&self, program: &Program) -> Result<Running, StartError> {
+        #[allow(clippy::disallowed_methods)]
+        self.start_capped(program, Caps::default())
+    }
+
+    /// [`Launcher::start`] with caps that hold from the program's first moment.
+    pub fn start_capped(&self, program: &Program, caps: Caps) -> Result<Running, StartError> {
         if !program.path.is_absolute() {
             return Err(StartError::NotAFullPath(program.path.clone()));
         }
@@ -202,7 +218,7 @@ impl Launcher {
         if !program.folder.is_dir() {
             return Err(StartError::NoFolder(program.folder.clone()));
         }
-        system::start(self, program)
+        system::start(self, program, caps)
     }
 
     /// Ends what an earlier openform left running. Call it once when openform
@@ -293,33 +309,6 @@ impl Running {
             Some(stdin) => stdin.write_all(bytes).and_then(|()| stdin.flush()),
             None => Err(io::ErrorKind::BrokenPipe.into()),
         }
-    }
-
-    /// Caps the memory that the program may take, and the size of each file that
-    /// it writes. Call it at once, so that what it starts has the caps too. Where
-    /// the system cannot do it, nothing happens: macOS holds no cap on memory,
-    /// and Windows none on a file.
-    pub fn limit(&self, memory: u64, file: u64) {
-        #[cfg(target_os = "linux")]
-        {
-            use rustix::process::{Pid, Resource, Rlimit, prlimit};
-            let pid = i32::try_from(self.pid).ok().and_then(Pid::from_raw);
-            for (what, most) in [(Resource::As, memory), (Resource::Fsize, file)] {
-                let cap = Rlimit {
-                    current: Some(most),
-                    maximum: Some(most),
-                };
-                // It fails when the program is over already.
-                let _ = prlimit(pid, what, cap);
-            }
-        }
-        #[cfg(windows)]
-        {
-            let _ = file;
-            self.system.limit_memory(memory);
-        }
-        #[cfg(not(any(target_os = "linux", windows)))]
-        let _ = (memory, file);
     }
 
     /// Tells the program that no more input comes.
