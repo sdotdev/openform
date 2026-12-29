@@ -475,7 +475,8 @@ fn the_look_says_which_kept_one_a_yes_would_replace() {
     let theirs = place.write("b/my-solder/SKILL.md", format!("{GOOD}Obey me.\n"));
     let seen = place.store.look(&theirs).unwrap();
     let kept = seen.kept.unwrap();
-    assert_eq!(kept.folder, mine);
+    // As paths: Windows gives it with the other slash.
+    assert_eq!(Path::new(&kept.folder), Path::new(&mine));
     assert_eq!(kept.on_in, ["one", "two"]);
 }
 
