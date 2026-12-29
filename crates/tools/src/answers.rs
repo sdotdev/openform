@@ -12,7 +12,7 @@ use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
 use openform_contracts::skill::SkillText;
 use openform_core::asks::{self, Unanswered};
-use openform_core::{look, mass, skills};
+use openform_core::{browse, look, mass, skills};
 use serde_json::{Value, json};
 
 use crate::Project;
@@ -67,7 +67,7 @@ pub const TOOLS: [(&str, &str); 13] = [
     ),
     (
         "overview",
-        "What the open project holds now: brief, requirements, parts and their pins, pieces, wires, joints, tasks and results.",
+        "What the open project holds now: brief, what was decided before and why, requirements, parts and their pins, pieces, wires, joints, tasks and results.",
     ),
     (
         "check",
@@ -124,7 +124,7 @@ const SAVES: &str = "save_shape";
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Read the skill \"start\" before your first work. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Read the skill \"start\" before your first work, and \"overview\" for what was decided before. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
 }
 
 /// The user's own ones, which can change while an agent is at work.
@@ -370,6 +370,13 @@ fn in_the_window(
     })
 }
 
+/// What was decided and why, which the user and every agent keep in one file.
+/// Null until there is one, or when openform would not show it on screen.
+fn decisions(root: &Path) -> Option<String> {
+    let path = "decisions.md".parse().ok()?;
+    browse::read(root, &path).ok()?.text
+}
+
 fn has_shape(project: &Records, part: &PartId) -> bool {
     project.artifacts.iter().any(|a| {
         // A source file alone draws nothing: it is the shape made from it that does.
@@ -540,6 +547,7 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
         "overview" => json!({
             "name": project.manifest.name,
             "brief": project.brief,
+            "decisions": decisions(root),
             "requirements": project.requirements,
             "parts": project.parts.iter().map(|p| json!({
                 "id": p.id,

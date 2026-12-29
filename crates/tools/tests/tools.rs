@@ -142,6 +142,24 @@ fn every_example_in_a_skill_is_a_good_record() {
 }
 
 #[test]
+fn what_was_decided_is_in_the_overview() {
+    let folder = project();
+    assert_eq!(
+        answered(folder.path(), "overview")["decisions"],
+        json!(null)
+    );
+    write(
+        folder.path(),
+        "decisions.md",
+        "- USB-C, as it is on every desk.\n",
+    );
+    assert_eq!(
+        answered(folder.path(), "overview")["decisions"],
+        "- USB-C, as it is on every desk.\n"
+    );
+}
+
+#[test]
 fn it_names_what_is_wrong_and_writes_nothing() {
     let folder = project();
     write(
