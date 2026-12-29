@@ -139,10 +139,12 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
 
   const part = work?.view === view ? work?.part : undefined;
   const busy = work !== undefined;
-  // What has no place among the views on screen is seen in the chat. Between steps it stays where it was.
-  const inChat = busy && work.view !== view && work.words !== "Thinking";
+  // Work in a view that is not the one on screen is pointed at by that view's tab.
+  const elsewhere = busy && work.view !== undefined && work.view !== view ? work.view : undefined;
+  // What has no place in any view is seen in the chat. Between steps it stays where it was.
+  const inChat = busy && work.view === undefined && work.words !== "Thinking";
   /** Nothing is being done to anything in view: it waits, and is seen to. */
-  const waiting = busy && !showing && (inChat || work.words === "Thinking");
+  const waiting = busy && !showing && (inChat || elsewhere !== undefined || work.words === "Thinking");
   useEffect(() => {
     if (!showing && !busy) return setAt(undefined);
     const look = () => {
@@ -150,9 +152,15 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       if (!all) return;
       // Never on the tabs: what a tab stands for is pointed at inside its view.
       const stop = showing?.startsWith("tab-") ? undefined : showing;
-      let to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [part, "view"]);
+      const tab = elsewhere && `tab-${groupOf(elsewhere).id}`;
+      let to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [tab, part, "view"]);
       const page =
-        !showing && !inChat && !still && work?.words !== "Thinking" && all.querySelector('[data-show="view"]');
+        !showing &&
+        !inChat &&
+        !elsewhere &&
+        !still &&
+        work?.words !== "Thinking" &&
+        all.querySelector('[data-show="view"]');
       const box = page ? page.getBoundingClientRect() : undefined;
       if (box?.width) {
         const [x, y] = ROAMS[Math.floor(Date.now() / ROAM_MS) % ROAMS.length] as (typeof ROAMS)[number];
@@ -172,7 +180,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, busy, inChat, part, side, still, work?.words]);
+  }, [showing, busy, inChat, elsewhere, part, side, still, work?.words]);
 
   const spot = marked?.cursor ?? at;
   if (!spot) return null;
