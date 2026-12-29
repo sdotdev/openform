@@ -192,15 +192,15 @@ function drafting(reply: string): Omit<Activity, "key"> | undefined {
   const kind = /"kind"\s*:\s*"(\w+)"/.exec(block)?.[1];
   if (kind === "brief") return { words: "Writing the Brief", ...all("brief") };
   if (kind === "questions") return { words: "Writing questions for you" };
-  if (kind === "circuit") return { words: "Drawing up the wires", view: "wiring", on: [DRAWING] };
+  if (kind === "circuit") return { words: "Drawing up the wires", view: "wiring", on: [DRAWING], open: true };
   if (kind === "fix") return { words: "Working out a change" };
   if (kind !== "design") return undefined;
   const parts = block.indexOf('"parts"');
   const wires = block.indexOf('"wires"');
-  if (wires >= 0 && wires > parts) return { words: "Drawing up the wires", view: "wiring", on: [DRAWING] };
+  if (wires >= 0 && wires > parts) return { words: "Drawing up the wires", view: "wiring", on: [DRAWING], open: true };
   const named =
     parts < 0 ? undefined : [...block.slice(parts).matchAll(/"name"\s*:\s*"((?:[^"\\\n]){1,40})"/g)].at(-1)?.[1];
-  return { words: named ? `Designing: ${visible(named)}` : "Designing", view: "view3d", on: [MODEL] };
+  return { words: named ? `Designing: ${visible(named)}` : "Designing", view: "view3d", on: [MODEL], open: true };
 }
 
 /** What the agent of the chat on screen is doing and who it is shown as, or nothing when it is at rest. */

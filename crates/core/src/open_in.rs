@@ -55,6 +55,15 @@ impl App {
         }
     }
 
+    /// The maker's own page to get it from.
+    fn page(self) -> &'static str {
+        match self {
+            Self::Bambu => "https://bambulab.com/en/download/studio",
+            Self::Arduino => "https://www.arduino.cc/en/software/",
+            Self::Fusion => "https://www.autodesk.com/products/fusion-360/personal",
+        }
+    }
+
     fn takes(self) -> &'static str {
         match self {
             Self::Bambu => ".3mf",
@@ -62,6 +71,11 @@ impl App {
             Self::Fusion => ".step",
         }
     }
+}
+
+/// Where to get a program, by the name the page uses for it.
+pub fn page_of(id: &str) -> Option<&'static str> {
+    APPS.into_iter().find(|app| app.id() == id).map(App::page)
 }
 
 /// The programs that are on this computer, by the names the page uses, and where

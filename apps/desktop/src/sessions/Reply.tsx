@@ -22,6 +22,8 @@ const SHORT_PIECE = 200;
 const TIME = 40;
 /** Quotes and lists inside each other, before the rest is shown as it was written. */
 const DEEPEST = 12;
+/** Code up to this many lines is shown at once. */
+const SHORT_CODE = 4;
 
 /** The parts of a text, or nothing when it cannot be read in time. */
 export function parts(text: string, now = () => performance.now()): Token[] | undefined {
@@ -104,8 +106,9 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
       return <hr className="my-2" />;
     case "codespan":
       return <code className={mono}>{token.text}</code>;
-    case "code":
-      return (
+    case "code": {
+      const lines = token.text.split("\n").length;
+      const block = (
         <pre
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
           tabIndex={0}
@@ -115,6 +118,16 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
           {token.text}
         </pre>
       );
+      // A long one is folded, so that the answer reads as words.
+      return lines <= SHORT_CODE ? (
+        block
+      ) : (
+        <details className="min-w-0">
+          <summary className="cursor-pointer text-muted-foreground">Code, {lines} lines</summary>
+          {block}
+        </details>
+      );
+    }
     case "blockquote":
       return <blockquote className="grid gap-2 border-l-2 pl-3 text-muted-foreground">{inside()}</blockquote>;
     case "list": {

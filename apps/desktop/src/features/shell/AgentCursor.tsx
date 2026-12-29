@@ -115,13 +115,18 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       shown.follow(work.view, work.view === "files" ? work.file : undefined);
   }, [work?.key, left, shown]);
 
+  // Work in a view that is not the one on screen is pointed at by that view's tab.
+  const elsewhere = work?.view !== undefined && work.view !== view ? work.view : undefined;
   useEffect(() => {
-    if (!showing) return setAt(undefined);
+    if (!showing && !elsewhere) return setAt(undefined);
     const look = () => {
-      // Never on the tabs: what a tab stands for is pointed at inside its view.
-      const stop = showing.startsWith("tab-") ? undefined : showing;
-      const to = side.current && spotOf(side.current, [stop, "view"]);
-      setAt((before) => (before && to && before.x === to.x && before.y === to.y ? before : (to ?? before)));
+      // Shown things are never pointed at on the tabs: what a tab stands for is inside its view.
+      const stop = showing?.startsWith("tab-") ? undefined : showing;
+      const names = elsewhere && !showing ? [`tab-${groupOf(elsewhere).id}`] : [stop, "view"];
+      const to = side.current && spotOf(side.current, names);
+      // Just under a tab, so that its name is still read.
+      const next = to && elsewhere && !showing ? { x: to.x, y: to.y + 14 } : to;
+      setAt((before) => (before && next && before.x === next.x && before.y === next.y ? before : (next ?? before)));
     };
     const first = setTimeout(look, 30);
     const again = setInterval(look, LOOK_MS);
@@ -129,10 +134,10 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, side]);
+  }, [showing, elsewhere, side]);
 
-  // Only where there is something to point at. Thinking, replying and work that is
-  // not in view are told in the chat: a cursor over empty room says nothing.
+  // Only where there is something to point at. Thinking, replying and work that has
+  // no place in any view are told in the chat: a cursor over empty room says nothing.
   const to = marked?.cursor ?? at;
   if (!to) return null;
   const words = showing ? undefined : work?.words;

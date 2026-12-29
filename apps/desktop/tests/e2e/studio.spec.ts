@@ -696,7 +696,9 @@ test("the printable parts and the sketch open in the programs that are there", a
   await tab(page, "Model");
   const other = page.getByRole("group", { name: "Open in another program" });
   const said = page.locator("#panel-view3d p[role=status]").filter({ hasText: "Sent" });
-  await expect(other.getByRole("button", { name: "Open in Fusion" })).toHaveCount(0);
+  // One that is not here leads to where to get it.
+  await other.getByRole("button", { name: "Get Fusion" }).click();
+  await expect.poll(async () => (await sent(page, "get_program")).length).toBe(1);
 
   await other.getByRole("button", { name: "Open in Bambu Studio" }).click();
   await expect(said).toHaveText("Sent to the program.", { timeout: 30_000 });

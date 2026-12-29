@@ -324,6 +324,7 @@ test("under the box is the core's own note on what an agent can do", async ({ pa
     usual.map((c) => ({ ...c, facts: { ...c.facts, at_start: `Words of the core for ${c.title}.` } })),
   );
   await open(page);
+  await page.locator("#panel-session").getByText("What OpenCode can do here").click();
   await expect(page.locator("#panel-session").getByText("Words of the core for OpenCode.")).toBeVisible();
   await accessible(page);
 });
@@ -1089,22 +1090,22 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await expect(cursor).toContainText("Checked the wiring");
   await selected("Circuit");
 
-  // A reply that is writing a design says what it is at, and opens nothing.
+  // A reply that is writing a design says what it is at, and opens where it goes.
   const design = '```openform\n{"kind":"design","parts":[{"id":"head","name":"Lamp head",';
   await events(
     page,
     [],
     [{ session_id: "ses-1", turn_id: "turn-1", of: "reply", block: "b1", piece: 0, text: design }],
   );
-  await expect(cursor).toBeHidden();
-  await selected("Circuit");
+  await expect(cursor).toContainText("Designing: Lamp head");
+  await selected("3D model");
 
   // The user goes elsewhere: the agent's work no longer takes them away. A press
   // right after the agent changed the view is not acted on, so this one waits.
   await page.waitForTimeout(800);
   await page.getByRole("tab", { name: "Brief" }).click();
   await step("c2", "other", "openform_app: fit", {});
-  await expect(cursor).toBeHidden();
+  await expect(cursor).toContainText("Checked the fit");
   await selected("Brief");
   await page.getByRole("button", { name: "Follow the AI" }).click();
   await selected("3D model");
@@ -1148,7 +1149,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
     await expect(box).toBeHidden();
     await read("r2", "Read firmware/arm.ino");
     await selected("Brief");
-    await expect(page.getByTestId("agent-cursor")).toBeHidden();
+    // In a view that is not on screen, so the cursor is at that view's tab.
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
     await expect(box).toBeHidden();
   });
 

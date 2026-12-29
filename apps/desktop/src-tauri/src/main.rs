@@ -145,6 +145,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             transport::open_offer,
             transport::open_source,
             transport::programs_here,
+            transport::get_program,
             transport::open_in,
             preview_window::open_preview,
             view_window::open_view,

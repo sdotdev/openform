@@ -29,7 +29,7 @@ import { readAnswers } from "../../guide/answers";
 import { BuildCard } from "../../guide/BuildCard";
 import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
-import { Asking, Broken, Plan } from "../../guide/Guide";
+import { Asking, Broken, Plan, UNREAD } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
 import { Writing } from "../../guide/Writing";
@@ -150,7 +150,7 @@ function Part({
             </Suspense>
           )}
           {block?.kind === "build" && <BuildCard turn={turn} onSend={onAnswer} />}
-          {broken && <Broken why={broken.why} source={broken.text} onSend={onAnswer} />}
+          {broken && <Broken why={broken.why} onSend={onAnswer} />}
         </div>
       )}
       {after && <Arriving text={after} arriving={arriving} />}
@@ -213,7 +213,10 @@ function Asked() {
   const [rise] = useState(!turn.ended);
   return (
     <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
-      <Said label="Asked" words={request.words} />
+      <Said
+        label="Asked"
+        words={request.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : request.words}
+      />
       {request.told && <Told />}
     </MessagePrimitive.Root>
   );
