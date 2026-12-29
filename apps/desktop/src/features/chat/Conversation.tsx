@@ -8,6 +8,7 @@ import {
   useAuiState,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
+import { AgentCharacter } from "@openform/crew";
 import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
 import { ArrowDown } from "lucide-react";
 import {
@@ -37,6 +38,7 @@ import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
+import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
@@ -183,11 +185,25 @@ function Said({ label, words }: { label: string; words: string }) {
         {read.rest && <p className="whitespace-pre-wrap">{visible(read.rest)}</p>}
       </div>
     );
+  return <Folded label={label} words={visible(words)} />;
+}
+
+/** Folded when it is long. */
+function Folded({ label, words }: { label: string; words: string }) {
+  const [whole, setWhole] = useState(false);
+  const long = words.length > 320 || words.split("\n").length > 5;
   return (
-    <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
-      <span className="sr-only">{label}: </span>
-      {visible(words)}
-    </p>
+    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm">
+      <p className={`break-words whitespace-pre-wrap ${long && !whole ? "line-clamp-4" : ""}`}>
+        <span className="sr-only">{label}: </span>
+        {words}
+      </p>
+      {long && (
+        <Button variant="link" size="sm" className="h-auto p-0 pt-1" onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : "Show more"}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -212,7 +228,7 @@ function Answered() {
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
   const { folder } = useProject().opened;
-  const { name, own } = stepName(shortly(item.label, folder));
+  const { own } = stepName(shortly(item.label, folder));
   const tone: StepTone = item.interrupted
     ? "warning"
     : item.outcome === "completed"
@@ -220,11 +236,11 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
       : item.outcome === "failed"
         ? "failed"
         : "quiet";
-  // A long command is cut off on the line, so it is given whole inside.
-  const whole = !own && (item.label.length > 40 || item.label.includes("\n"));
+  // The line says what kind of step it is. What exactly ran is inside.
+  const whole = !own;
   const more = whole || item.summary || item.output || item.files.length > 0;
   return (
-    <Step name={visible(name)} state={toolState(item.outcome, item.interrupted)} tone={tone}>
+    <Step name={visible(wordsOf(item, folder))} state={toolState(item.outcome, item.interrupted)} tone={tone}>
       {more ? (
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
@@ -264,24 +280,32 @@ function onTheWay(items: Item[]) {
   );
 }
 
-/** A run of done steps, so that a long one takes one line and its newest is in sight. */
-function runs(items: Item[]): (Item | Item[])[] {
-  const out: (Item | Item[])[] = [];
-  let run: Item[] = [];
-  const close = () => {
-    if (run.length > 3) out.push(run.slice(0, -1), ...run.slice(-1));
-    else out.push(...run);
-    run = [];
-  };
-  for (const item of items) {
-    if (item.kind === "tool" && item.outcome === "completed") run.push(item);
-    else {
-      close();
-      out.push(item);
-    }
-  }
-  close();
-  return out;
+/** One agent's work in a turn: a row that says what it does, and its own stream inside. */
+function AgentRow({
+  role,
+  doing,
+  failed,
+  children,
+}: {
+  role: Role;
+  /** Missing when it is done. */
+  doing: string | undefined;
+  failed: number;
+  children: ReactNode;
+}) {
+  return (
+    <details className="min-w-0 text-sm">
+      <summary className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
+        <span className="shrink-0">
+          <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={22} />
+        </span>
+        <span className="shrink-0 font-medium text-foreground">{AGENTS[role]}</span>
+        <span className={`truncate ${doing ? "working" : ""}`}>{doing ? `${doing}…` : "Done"}</span>
+        {failed > 0 && <span className="shrink-0 text-destructive">{failed} failed</span>}
+      </summary>
+      <div className={`${within} mt-1 ml-3 gap-1 border-l pl-3`}>{children}</div>
+    </details>
+  );
 }
 
 /** Only a turn that changed is drawn again. */
@@ -299,13 +323,16 @@ const Answer = memo(function Answer({
   const end = turn.ended && turnEndText(turn.ended);
   const [watched] = useState(!turn.ended);
   const work = onTheWay(turn.items);
-  // Once it has ended, the way there folds to one line above the answer.
-  const fold = turn.ended !== undefined && work.size > 1;
-  const failed = turn.items.filter((i) => i.kind === "tool" && i.outcome === "failed").length;
-  const steps = turn.items.filter((i) => i.kind === "tool").length;
+  const { folder } = useProject().opened;
+  const roles = rolesOf(turn.prompt, turn.items, folder);
+  const agents = [...new Set(roles.filter((_, at) => work.has(turn.items[at] as Item)))];
   const last = turn.items.at(-1);
+  const now = turn.ended ? undefined : roles.at(-1);
+  const doing = last?.kind === "tool" && last.outcome === undefined ? wordsOf(last, folder) : "Thinking";
   /** Nothing on screen is moving, so say that the agent still is. */
   const quiet = !turn.ended && (!last || (last.kind === "tool" && last.outcome !== undefined));
+  /** The row says what goes on: not while the answer's own words are arriving below it. */
+  const live = !turn.ended && last?.kind !== "reply";
   const draw = (item: Item) => {
     if (item.kind === "tool")
       return (
@@ -337,32 +364,21 @@ const Answer = memo(function Answer({
   };
   return (
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
-      {fold ? (
-        <>
-          <details className="min-w-0 text-sm">
-            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-              Worked through {steps} {steps === 1 ? "step" : "steps"}
-              {failed > 0 && <span className="text-destructive">, {failed} failed</span>}
-            </summary>
-            <div className={`${within} mt-2 gap-2`}>{turn.items.filter((i) => work.has(i)).map(draw)}</div>
-          </details>
-          {turn.items.filter((i) => !work.has(i)).map(draw)}
-        </>
-      ) : (
-        runs(turn.items).map((item) =>
-          Array.isArray(item) ? (
-            <details key={`run-${item[0]?.kind === "tool" && item[0].call}`} className="min-w-0 text-sm">
-              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                {item.length} earlier steps
-              </summary>
-              <div className={`${within} mt-2 gap-2`}>{item.map(draw)}</div>
-            </details>
-          ) : (
-            draw(item)
-          ),
-        )
-      )}
-      {quiet && <p className="working justify-self-start">Thinking…</p>}
+      {agents.map((role) => {
+        const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
+        return (
+          <AgentRow
+            key={role}
+            role={role}
+            doing={role === now && live ? doing : undefined}
+            failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
+          >
+            {own.map(draw)}
+          </AgentRow>
+        );
+      })}
+      {turn.items.filter((i) => !work.has(i)).map(draw)}
+      {quiet && agents.length === 0 && <p className="working justify-self-start">Thinking…</p>}
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (

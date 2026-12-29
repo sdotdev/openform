@@ -410,7 +410,7 @@ test("a design that leaves a part undrawn goes back to the agent by itself, twic
   await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(2);
   await events(page, [turn("t3", (await prompts(page))[1] as string), ...reply("t3", block)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat.getByRole("button", { name: /to add them/ })).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: /add them/ })).toBeVisible({ timeout: 30_000 });
   await expect(chat).toContainText("Not drawn: Lamp head.");
   expect(await prompts(page)).toHaveLength(2);
   await accessible(page);

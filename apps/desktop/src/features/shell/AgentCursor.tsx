@@ -68,6 +68,22 @@ function useSeconds(step: string | undefined) {
 
 const took = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
 
+/** Places in a view it moves between while it has nothing smaller to point at. */
+const ROAMS = [
+  [0.35, 0.3],
+  [0.6, 0.45],
+  [0.45, 0.65],
+  [0.25, 0.5],
+] as const;
+const ROAM_MS = 1_500;
+
+/** Below every row of tabs: the cursor on a tab reads as "press here", which nothing asks. */
+function underTabs(side: HTMLElement, spot: Spot): Spot {
+  const rows = [...side.querySelectorAll('[role="tablist"]')].map((row) => row.getBoundingClientRect().bottom);
+  const floor = Math.max(0, ...rows) + 12;
+  return spot.y < floor ? { x: spot.x, y: floor } : spot;
+}
+
 /** The middle of the first of these that is on screen. */
 function spotOf(side: HTMLElement, names: (string | undefined)[]): Spot | undefined {
   for (const name of names) {
@@ -134,7 +150,17 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       if (!all) return;
       // Never on the tabs: what a tab stands for is pointed at inside its view.
       const stop = showing?.startsWith("tab-") ? undefined : showing;
-      const to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [part, "view"]);
+      let to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [part, "view"]);
+      const page =
+        !showing && !inChat && !still && work?.words !== "Thinking" && all.querySelector('[data-show="view"]');
+      const box = page ? page.getBoundingClientRect() : undefined;
+      if (box?.width) {
+        const [x, y] = ROAMS[Math.floor(Date.now() / ROAM_MS) % ROAMS.length] as (typeof ROAMS)[number];
+        to = {
+          x: Math.min(box.left + box.width * x, innerWidth - ROOM.x),
+          y: Math.min(box.top + box.height * y, innerHeight - ROOM.y),
+        };
+      }
       setAt((before) => {
         const next = to ?? before ?? spotInChat();
         return before && next && before.x === next.x && before.y === next.y ? before : next;
@@ -146,10 +172,11 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, busy, inChat, part, side]);
+  }, [showing, busy, inChat, part, side, still, work?.words]);
 
-  const to = marked?.cursor ?? at;
-  if (!to) return null;
+  const spot = marked?.cursor ?? at;
+  if (!spot) return null;
+  const to = side.current && !inChat ? underTabs(side.current, spot) : spot;
   const words = showing ? undefined : work?.words;
   // A step that is over, or that waits for the user, takes no longer.
   const timed = words !== undefined && /ing\b/.test(words) && work?.key !== "asks" && seconds >= SHOWS_TIME_S;
@@ -177,7 +204,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
         <div className={waiting ? "agent-waits" : !marked && words ? "agent-busy" : undefined}>
           <MousePointer2Icon className="size-5 fill-current drop-shadow" />
           <span className="absolute top-3 left-3 flex items-center gap-1">
-            <AgentCharacter discipline="chat" status="working" size={28} />
+            <AgentCharacter discipline={work?.agent ?? "lead"} status="working" size={28} />
             {words && (
               <span className="max-w-56 truncate rounded-full bg-primary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground shadow">
                 {words}

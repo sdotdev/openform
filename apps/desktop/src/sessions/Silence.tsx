@@ -3,6 +3,7 @@
 
 import { Button } from "@openform/ui";
 import { useEffect, useState } from "react";
+import { wordsOf } from "../features/shell/activity";
 import type { AgentSession, Turn } from "./store";
 import { visible } from "./visible";
 
@@ -20,7 +21,7 @@ export function Silence({ session, turn, onStop }: { session: AgentSession; turn
   // A long build is no fault, so a running tool is named instead.
   const words =
     tool?.kind === "tool"
-      ? `Running for ${minutes(session.since[tool.call] ?? session.heard)} minutes: ${visible(tool.label)}`
+      ? `${visible(wordsOf(tool, ""))} for ${minutes(session.since[tool.call] ?? session.heard)} minutes.`
       : `Nothing from the agent for ${minutes(session.heard)} minutes.`;
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 text-status-warn">

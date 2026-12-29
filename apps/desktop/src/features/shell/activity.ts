@@ -27,6 +27,47 @@ export interface Activity {
   read?: boolean;
   /** The lines of the file, when the program said which. */
   lines?: [number, number];
+  /** Who of the crew is shown doing it. */
+  agent?: Role;
+}
+
+/** The agents as they are shown. The chat's one AI takes each on for that work. */
+export const AGENTS = {
+  lead: "Lead agent",
+  mechanical: "Modelling agent",
+  electronics: "Circuit agent",
+  firmware: "Code agent",
+  brand: "Brand agent",
+} as const;
+export type Role = keyof typeof AGENTS;
+
+const ROLES: Partial<Record<ViewId, Role>> = {
+  view3d: "mechanical",
+  materials: "mechanical",
+  wiring: "electronics",
+  files: "firmware",
+  brand: "brand",
+};
+
+/** A request to draw what the model leaves out is the modelling agent's from its first moment. */
+export const firstRole = (prompt: string): Role => (/model does not show/i.test(prompt) ? "mechanical" : "lead");
+
+/** Who each step of a turn is shown as. One with no place of its own is the one before's. */
+export function rolesOf(prompt: string, items: Item[], folder: string): Role[] {
+  let role = firstRole(prompt);
+  return items.map((item) => {
+    const view =
+      item.kind === "tool" ? ofTool({ ...item, outcome: item.outcome && "completed" }, folder)?.view : undefined;
+    if (view) role = ROLES[view] ?? "lead";
+    return role;
+  });
+}
+
+/** A step in plain words, never the command itself. */
+export function wordsOf(item: Tool, folder: string): string {
+  const done = item.outcome !== undefined;
+  const words = ofTool({ ...item, outcome: item.outcome && "completed" }, folder)?.words;
+  return words ?? (done ? "Worked" : "Working");
 }
 
 type Place = Pick<Activity, "view" | "part" | "file" | "on" | "read" | "open">;
@@ -162,8 +203,21 @@ function drafting(reply: string): Omit<Activity, "key"> | undefined {
   return { words: named ? `Designing: ${visible(named)}` : "Designing", view: "view3d", on: [MODEL] };
 }
 
-/** What the agent of the chat on screen is doing, or nothing when it is at rest. */
+/** What the agent of the chat on screen is doing and who it is shown as, or nothing when it is at rest. */
 export function activityOf(
+  state: SessionsState,
+  session: AgentSession | undefined,
+  folder: string,
+  said: (turnId: TurnId, block: string, saved: string, lastPiece: number) => string,
+): Activity | undefined {
+  const work = doing(state, session, folder, said);
+  const turn = session?.turns.at(-1);
+  if (!work || !turn) return work;
+  const agent = (work.view && ROLES[work.view]) ?? rolesOf(turn.prompt, turn.items, folder).at(-1);
+  return { ...work, agent: agent ?? firstRole(turn.prompt) };
+}
+
+function doing(
   state: SessionsState,
   session: AgentSession | undefined,
   folder: string,
