@@ -19,6 +19,13 @@ test("branding is added at a press, changed and saved", async ({ page }) => {
   await expect(page.getByRole("img", { name: /^Logo of / })).toBeVisible();
   await expect(page.getByRole("img", { name: "The label" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Export files" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved in exports/brand." })).toBeVisible();
+  const [written] = await sent(page, "save_result");
+  expect(written).toMatchObject({
+    args: { result: { files: [{ path: "exports/brand/logo.svg" }, { path: "exports/brand/label.svg" }] } },
+  });
+
   await page.getByText("Change", { exact: true }).click();
   await page.getByLabel("Line under the name").fill("Lifts its flag when you press");
   await page.getByRole("button", { name: "Circle" }).click();

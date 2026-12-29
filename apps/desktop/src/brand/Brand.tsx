@@ -13,7 +13,7 @@ import {
   SHAPES,
   tuckBox,
 } from "@openform/brand";
-import type { BrandFile, Brand as Found } from "@openform/contracts";
+import { type BrandFile, type Brand as Found, newCommandId } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
@@ -194,7 +194,47 @@ export function Brand() {
         <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
       </Card>
 
+      {!readOnly && (
+        <Export
+          files={{
+            "logo.svg": markSvg(look),
+            ...(box && { "box.svg": boxSvg(box, look, facts) }),
+            "label.svg": labelSvg(look, facts),
+          }}
+        />
+      )}
       {!readOnly && <Change file={file} save={save} />}
+    </div>
+  );
+}
+
+const TOOL = "openform brand";
+
+/** Writes what is drawn here into the project's folder, for other programs. */
+function Export({ files }: { files: Record<string, string> }) {
+  const { session, opened } = useProject();
+  const [news, setNews] = useState("");
+  const write = async () => {
+    const old = opened.project.artifacts.find((a) => a.latest.tool?.name === TOOL);
+    const failed = await session.saveResult({
+      id: old?.id ?? newCommandId(),
+      name: "Branding files",
+      kind: "other",
+      tool: { name: TOOL, version: "1" },
+      sources: [],
+      files: Object.entries(files).map(([name, content]) => ({
+        path: `exports/brand/${name}`,
+        content: { as: "text", content },
+      })),
+    });
+    setNews(failed ? `${failed.message} ${failed.next_step}` : "Saved in exports/brand. The text uses the Geist font.");
+  };
+  return (
+    <div className="flex items-center gap-3">
+      <Button onClick={() => void write()}>Export files</Button>
+      <p role="status" className="text-xs text-muted-foreground">
+        {news}
+      </p>
     </div>
   );
 }

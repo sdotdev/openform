@@ -135,7 +135,7 @@ export async function toStl(
   const { positions, triangles } = step ? stepMesh(await engine(), ask, mesh_mm) : fromStl(ask).shapes.solid;
   const count = triangles.length / 3;
   const stl = writeStl(count, trianglesOf({ positions, triangles }));
-  return { stl, triangles: count };
+  return { stl, triangles: (stl.length - 84) / 50 };
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
