@@ -38,7 +38,9 @@ export function Out({ what, onClick }: { what: string; onClick: () => void }) {
 }
 
 export function Row({ children }: { children: ReactNode }) {
-  return <li className="flex min-h-9 items-center gap-2 break-words">{children}</li>;
+  return (
+    <li className="-mx-2 flex min-h-9 items-center gap-2 rounded-lg px-2 break-words hover:bg-muted/60">{children}</li>
+  );
 }
 
 export function Parts() {
@@ -70,7 +72,8 @@ export function Parts() {
         Parts <span className="text-xs font-normal text-muted-foreground">{project.parts.length}</span>
       </h3>
       <Problem error={problem} />
-      <ul>
+      {/* Each in a box of its own, so that its button is beside its name. */}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
         {project.parts.map((part) => {
           const name = visible(part.name);
           const wires = wiresOf(part.id);
@@ -78,7 +81,10 @@ export function Parts() {
             .filter(Boolean)
             .join(" and ");
           return (
-            <Row key={part.id}>
+            <li
+              key={part.id}
+              className={`flex min-h-11 items-center gap-2 rounded-xl bg-card py-1 pr-1.5 pl-3 break-words ${asked === part.id ? "col-span-full" : ""}`}
+            >
               <span className="min-w-0 flex-1">
                 {name}
                 {part.count > 1 && <span className="text-muted-foreground"> × {part.count}</span>}
@@ -101,7 +107,7 @@ export function Parts() {
               ) : (
                 !readOnly && <Out what={name} onClick={() => (goes ? setAsked(part.id) : remove(part.id))} />
               )}
-            </Row>
+            </li>
           );
         })}
       </ul>

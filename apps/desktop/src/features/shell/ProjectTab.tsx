@@ -58,7 +58,8 @@ export function ProjectTab({
       </div>
       {children}
       {readOnly && <Status tone="locked">Read only</Status>}
-      <p role="status" className="max-w-48 truncate text-muted-foreground">
+      {/* A reading in the background is not shown: the words would push the keys beside them. */}
+      <p role="status" className={busy?.startsWith("Reading") ? "sr-only" : "max-w-48 truncate text-muted-foreground"}>
         {busy}
       </p>
     </li>

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { frame } from "./window-link";
 
 // As tall as the bar and against its edge, so that a flick to the corner closes.
-const BUTTON = "h-10 w-11 rounded-none text-muted-foreground hover:text-foreground";
+const BUTTON = "h-12 w-11 rounded-none text-muted-foreground hover:text-foreground";
 
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);

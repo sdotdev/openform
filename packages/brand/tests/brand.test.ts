@@ -8,6 +8,8 @@ import {
   insideFor,
   labelSvg,
   markSvg,
+  notInPdf,
+  sheetPdf,
   tuckBox,
 } from "../src/index.ts";
 
@@ -136,4 +138,29 @@ describe("the picture of the box", () => {
     expect(svg).toContain('viewBox="0 0 136 84"');
     expect(svg).toContain("Desk arm");
   });
+});
+
+it("the box as a PDF is one page at true size, with its layers and words", () => {
+  const box = tuckBox({ length: 100, width: 40, height: 60 }, 0.5);
+  const brand = {
+    name: "Desk (arm) é",
+    tagline: "A & B",
+    shape: "square",
+    letters: "DA",
+    ink: "#14285a",
+    paper: "#f4f1ea",
+  } as const;
+  const pdf = sheetPdf(boxSvg(box, brand, [brand.tagline]));
+  const [, width] = /\/MediaBox \[0 0 ([\d.]+)/.exec(pdf) as unknown as string[];
+  expect(Number(width)).toBeCloseTo((box.sheet.width * 72) / 25.4, 2);
+  expect(pdf).toContain("(Desk \\(arm\\) é) Tj");
+  expect(pdf).toContain("(A & B) Tj");
+  for (const name of ["print", "cut", "fold"]) expect(pdf).toContain(`/Name (${name})`);
+  expect(pdf).toContain("[2 1.5] 0 d");
+  // Every object is where the table says.
+  const table = [...pdf.matchAll(/^(\d{10}) 00000 n/gm)].map((m) => Number(m[1]));
+  table.forEach((at, i) => {
+    expect(pdf.slice(at, at + 8)).toContain(`${i + 1} 0 obj`);
+  });
+  expect(notInPdf(["Łódź – €5", "図"])).toBe("Łź図");
 });
