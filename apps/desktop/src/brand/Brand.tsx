@@ -10,7 +10,9 @@ import {
   type Brand as Look,
   labelSvg,
   markSvg,
+  notInPdf,
   SHAPES,
+  sheetPdf,
   tuckBox,
 } from "@openform/brand";
 import { type BrandFile, type Brand as Found, newCommandId } from "@openform/contracts";
@@ -201,6 +203,8 @@ export function Brand() {
             ...(box && { "box.svg": boxSvg(box, look, facts) }),
             "label.svg": labelSvg(look, facts),
           }}
+          icon={(pixels) => markSvg(look, pixels)}
+          {...(box && { box: boxSvg(box, look, facts), unshown: notInPdf([look.name, look.letters, ...facts]) })}
         />
       )}
       {!readOnly && <Change file={file} save={save} />}
@@ -210,24 +214,69 @@ export function Brand() {
 
 const TOOL = "openform brand";
 
+const ICONS = [16, 32, 180, 512, 1024];
+
+/** A square drawing as the base64 of a PNG of that many pixels. */
+async function png(svg: string, pixels: number): Promise<string> {
+  const picture = new Image();
+  picture.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  await picture.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = pixels;
+  canvas.getContext("2d")?.drawImage(picture, 0, 0, pixels, pixels);
+  return canvas.toDataURL("image/png").split(",")[1] as string;
+}
+
 /** Writes what is drawn here into the project's folder, for other programs. */
-function Export({ files }: { files: Record<string, string> }) {
+function Export({
+  files,
+  icon,
+  box,
+  unshown,
+}: {
+  files: Record<string, string>;
+  icon: (pixels: number) => string;
+  box?: string;
+  unshown?: string;
+}) {
   const { session, opened } = useProject();
   const [news, setNews] = useState("");
   const write = async () => {
     const old = opened.project.artifacts.find((a) => a.latest.tool?.name === TOOL);
+    let icons: [string, string][];
+    try {
+      icons = await Promise.all(
+        ICONS.map(async (size): Promise<[string, string]> => [`icon-${size}.png`, await png(icon(size), size)]),
+      );
+    } catch {
+      return setNews("The icons could not be drawn, so nothing was saved. Try again.");
+    }
+    // The PDF is all one byte to a character, which is what btoa takes.
+    if (box && !unshown) icons.push(["box.pdf", btoa(sheetPdf(box))]);
     const failed = await session.saveResult({
       id: old?.id ?? newCommandId(),
       name: "Branding files",
       kind: "other",
       tool: { name: TOOL, version: "1" },
       sources: [],
-      files: Object.entries(files).map(([name, content]) => ({
-        path: `exports/brand/${name}`,
-        content: { as: "text", content },
-      })),
+      files: [
+        ...Object.entries(files).map(([name, content]) => ({
+          path: `exports/brand/${name}`,
+          content: { as: "text" as const, content },
+        })),
+        ...icons.map(([name, content]) => ({
+          path: `exports/brand/${name}`,
+          content: { as: "base64" as const, content },
+        })),
+      ],
     });
-    setNews(failed ? `${failed.message} ${failed.next_step}` : "Saved in exports/brand. The text uses the Geist font.");
+    if (failed) return setNews(`${failed.message} ${failed.next_step}`);
+    const pdf = !box
+      ? ""
+      : unshown
+        ? ` No box.pdf: it cannot show ${unshown}. Use box.svg.`
+        : " Print box.pdf at 100%; its text is in Helvetica.";
+    setNews(`Saved in exports/brand. The SVG text uses the Geist font.${pdf}`);
   };
   return (
     <div className="flex items-center gap-3">
