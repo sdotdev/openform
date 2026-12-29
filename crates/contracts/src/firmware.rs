@@ -34,3 +34,28 @@ pub struct FirmwareBuild {
     pub ram_bytes: u32,
     pub ram_most: u32,
 }
+
+/// What a running build is at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildStage {
+    /// The files of the sketch.
+    Sketch,
+    /// The libraries and the files of Arduino itself.
+    Arduino,
+    /// Putting them together.
+    Link,
+}
+
+/// How far a running build is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct BuildStep {
+    pub stage: BuildStage,
+    /// Files of this stage that are built, and how many it has. Both 0 while linking.
+    pub done: u32,
+    pub total: u32,
+    /// The file that was begun last, by its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}

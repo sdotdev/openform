@@ -972,6 +972,7 @@ fn an_agent_that_takes_less_passes_one_that_does_not_fit() {
     let mut bench = Bench::new();
     let (large, small) = (on_plan("opencode"), on_plan("codex"));
     let rule = |work, model| crate::Rule {
+        auto: false,
         work,
         models: vec![model],
     };

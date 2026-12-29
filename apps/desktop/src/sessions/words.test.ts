@@ -1,6 +1,6 @@
 import type { RunLimits } from "@openform/contracts";
-import { expect, test } from "vitest";
-import { allowText, asksBack, beginning, risks, runText } from "./words";
+import { describe, expect, it, test } from "vitest";
+import { allowText, asksBack, beginning, risks, runText, shortly } from "./words";
 
 const agents: RunLimits = {
   allows: {
@@ -67,4 +67,15 @@ test("an answer that ends with a question waits for the user", () => {
   expect(asksBack(reply("Which servo? I took the SG90."))).toBe(false);
   expect(asksBack([...reply("Which?"), { kind: "tool" }])).toBe(false);
   expect(asksBack([])).toBe(false);
+});
+
+describe("a step's line", () => {
+  it("names a file of the project from the project's folder", () => {
+    expect(shortly("Edit /work/arm/firmware/arm.ino", "/work/arm")).toBe("Edit firmware/arm.ino");
+    expect(shortly("Edit C:\\Users\\s\\arm\\a.json", "C:\\Users\\s\\arm")).toBe("Edit a.json");
+  });
+  it("leaves every other path whole", () => {
+    expect(shortly("Edit /work/armory/a", "/work/arm")).toBe("Edit /work/armory/a");
+    expect(shortly("Read /etc/hosts", "")).toBe("Read /etc/hosts");
+  });
 });

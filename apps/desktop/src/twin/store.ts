@@ -55,6 +55,22 @@ export const made = ({ brief: _brief, requirements: _requirements, tasks: _tasks
     artifacts: records.artifacts.filter(({ kind }) => kind !== "motion" && kind !== "test_report"),
   });
 
+export const jointName = (project: Project, id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
+
+const pieceName = (project: Project, id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
+
+export const heldText = (project: Project, id: string, held: NonNullable<Frame["joints"][string]["held_by"]>) =>
+  `${jointName(project, id)} is held by ${held.by === "contact" ? `contact between ${held.with.map((p) => pieceName(project, p)).join(" and ")}` : "its stop"}.`;
+
+/** Everything a run found, in words: electrical problems, clashes and held joints. */
+const foundIn = (project: Project, frame: Frame) => [
+  ...frame.problems.map((p) => p.text),
+  ...(frame.touches ?? []).map((t) => `${t.pieces.map((p) => pieceName(project, p)).join(" touches ")}.`),
+  ...Object.entries(frame.joints ?? {}).flatMap(([id, { held_by }]) =>
+    held_by ? [heldText(project, id, held_by)] : [],
+  ),
+];
+
 /** A run that reached its end, and what it was made from. */
 export interface Ended {
   project: Project;
@@ -121,6 +137,7 @@ export class TwinStore {
    */
   use(project: Project) {
     if (project === this.#project) return;
+    const was = this.#project;
     this.#project = project;
     const now = made(project);
     if (now === this.#made) return;
@@ -129,8 +146,8 @@ export class TwinStore {
     const { frame } = this.#state;
     // A change ends the run, but what it found is not forgotten.
     const earlier =
-      frame && frame.seconds > 0
-        ? { seconds: frame.seconds, problems: frame.problems.map((p) => p.text) }
+      was && frame && frame.seconds > 0
+        ? { seconds: frame.seconds, problems: foundIn(was, frame) }
         : this.#state.earlier;
     this.#drop();
     const simulation = project.simulations.find((s) => s.id === this.#state.simulation?.id) ?? project.simulations[0];

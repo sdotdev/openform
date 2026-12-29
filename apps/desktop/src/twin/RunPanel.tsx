@@ -12,16 +12,20 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Applied, Clashes } from "../clash/Clashes";
+import { useProject } from "../context";
 import { useKept } from "../kept";
 import { useExplain } from "../learn/explain";
 import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
-import { Firmware } from "./Firmware";
+import { boardOf, Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
+import { FixRun } from "./FixRun";
 import { Issue } from "./Issue";
+import { RealBoard } from "./RealBoard";
 import { Shown, UsbSent } from "./Shown";
+import { heldText, jointName } from "./store";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -57,15 +61,16 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   useEffect(() => {
     if (state.error && !open) toggle();
   }, [state.error]);
+  // Only an Uno can be written yet, and only from a window that may change the project.
+  const realBoard = useProject().opened.access.mode === "read_write" && boardOf(project).engine === "arduino-uno";
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
-  const joint = (id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
   const problems = frame?.problems ?? [];
   const stops = Object.entries(frame?.joints ?? {}).flatMap(([id, { held_by }]) =>
     held_by
       ? [
           {
-            title: `${joint(id)} is held`,
-            text: `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+            title: `${jointName(project, id)} is held`,
+            text: heldText(project, id, held_by),
             pieces: held_by.by === "contact" ? held_by.with : [],
           },
         ]
@@ -127,6 +132,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <FirstRun twin={store}>
             <Firmware />
           </FirstRun>
+          {realBoard && <RealBoard />}
         </div>
       </>
     );
@@ -323,6 +329,10 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               )}
             </section>
           )}
+          {/* A clash has its own key, with what openform tried for it. */}
+          {!frame?.touches.length && (
+            <FixRun problems={[...problems, ...stops].map((found) => found.text)} seconds={simulation.seconds} />
+          )}
           <section aria-labelledby="problems">
             {found === 0 ? (
               <p className="text-muted-foreground">
@@ -360,6 +370,14 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               <Firmware simulation={simulation} />
             </div>
           </details>
+          {realBoard && (
+            <details>
+              <summary className="cursor-pointer font-medium">On a real board</summary>
+              <div className="pt-2">
+                <RealBoard simulated={frame?.serial.text} />
+              </div>
+            </details>
+          )}
           {frame && Object.keys(frame.readings).length > 0 && (
             // A screen or lights in the run are something to watch, so they are not folded away.
             <details open={Object.values(frame.readings).some((r) => "on" in r && r.on) || undefined}>

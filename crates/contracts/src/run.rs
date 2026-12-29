@@ -406,6 +406,11 @@ pub struct ModelsFor {
     pub discipline: Option<Discipline>,
     /// The first choice first. The next one takes over when a limit is reached.
     pub models: Vec<WorkModel>,
+    /// openform's "Auto" (0047): the order of `models` is not the user's, so openform
+    /// orders them for each task. Each of them was still shown to the user.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub auto: bool,
 }
 
 /// One way to have work done. The same model on a plan and with a paid key are two of

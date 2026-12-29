@@ -249,6 +249,17 @@ impl Gate {
         self.by_hand(&Context::default(), Wanted::network(title, &[host]))
     }
 
+    /// For the one device that the user just pressed a button for, which the button
+    /// named. It is recorded, and fits that device alone.
+    pub fn device_by_hand(
+        &self,
+        context: &Context,
+        title: &str,
+        device: &str,
+    ) -> Result<Permit, Refused> {
+        self.by_hand(context, Wanted::device(title, &[device]))
+    }
+
     /// For building with an engine, at the user's own press. The yes to its
     /// download said that its programs are run later. This is recorded once for
     /// one piece of work, and allows only programs that are inside that folder.

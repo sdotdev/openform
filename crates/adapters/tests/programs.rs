@@ -1757,16 +1757,43 @@ fn openforms_tools_answer_in_every_program() {
         });
         assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
         assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
-        assert!(
-            answered.join().unwrap().0,
-            "{}: nothing was asked",
-            place.name()
-        );
+        let answered_window = answered.join().unwrap();
+        assert!(answered_window.0, "{}: nothing was asked", place.name());
         assert!(
             place.model_was_told("answered by the window of the test"),
             "{}: {}",
             place.name(),
             place.desk.timeline(),
+        );
+
+        // The one tool that changes the project runs without a question too: the user can undo it.
+        let (_, window) = answered_window;
+        let answered = std::thread::spawn(move || (window_answers_once(&window), window));
+        let shape = json!({ "name": "Peg", "code": "function main(cad) {}" });
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["save_shape", shape, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__save_shape", shape] }),
+            Provider::Gemini | Provider::Grok => {
+                let mut step = through(provider, &place.tool_server(), "save_shape");
+                let inner = match provider {
+                    Provider::Gemini => "Arguments",
+                    _ => "tool_input",
+                };
+                step["use"][1][inner] = shape;
+                step
+            }
+            _ => json!({ "use": ["openform_app_save_shape", shape] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        let (asked, end) = place.desk.wait_for(&turn, |seen| {
+            seen.end.clone().map(|end| (seen.asked.len(), end))
+        });
+        assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
+        assert!(
+            answered.join().unwrap().0,
+            "{}: nothing was asked",
+            place.name()
         );
 
         // What `show` is asked reaches the screen, however the program hands it on.

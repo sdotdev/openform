@@ -5,7 +5,8 @@ import { keep, read, TAB } from "../../own";
 import { Shown } from "./shown";
 
 /** A view has its own section, `panel-<id>`. */
-export type ViewId = "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "brand" | "agents";
+export type ViewId =
+  "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "guide" | "brand" | "agents";
 
 /** The tabs over the views, and the views under each. A project starts with words. */
 export const GROUPS = [
@@ -13,7 +14,7 @@ export const GROUPS = [
   { id: "model", title: "3D model", views: ["view3d", "materials"] },
   { id: "circuit", title: "Circuit", views: ["wiring"] },
   { id: "code", title: "Code and files", views: ["files"] },
-  { id: "build", title: "Build", views: ["parts", "buy"] },
+  { id: "build", title: "Build", views: ["parts", "buy", "guide"] },
   { id: "brand", title: "Brand", views: ["brand"] },
   { id: "team", title: "Team", views: ["agents"] },
 ] as const satisfies readonly { id: string; title: string; views: readonly ViewId[] }[];
@@ -39,12 +40,27 @@ export class Views {
   };
   current = () => this.#current;
 
+  /** The view fills the window, and the chat is put away until it is wanted. */
+  #full = false;
+  full = () => this.#full;
+  fill = (full: boolean) => {
+    if (full === this.#full) return;
+    this.#full = full;
+    for (const changed of this.#listeners) changed();
+  };
+  /** Brings the chat back, and moves the keyboard to it or to a part of it. */
+  chat = (part = "panel-session") => {
+    this.fill(false);
+    focusWhenDrawn(part);
+  };
+
   go = (view: ViewId, byAgent = false) => {
     if (view === this.#current) return false;
     // The user went elsewhere, by a tab, a key or the command menu.
     if (!byAgent) this.shown.touched();
     this.#current = view;
-    keep(TAB, view);
+    // Only the user's own choice is kept, so that a new project does not open where an agent went.
+    if (!byAgent) keep(TAB, view);
     for (const changed of this.#listeners) changed();
     return true;
   };

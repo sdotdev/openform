@@ -1,20 +1,23 @@
-//! Lists and reads the files of a project's folder, for the user to look at.
+//! Lists, reads and saves the files of a project's folder, for the user.
 //!
-//! Nothing here writes, and nothing a file says is followed. Each step is taken from
+//! Only what the user saves is written, and nothing a file says is followed. Each step is taken from
 //! the project's folder, which is held open, so a link cannot lead out of it. What
 //! was opened is then asked where it really is, so a link or another spelling cannot
 //! reach git's folder or openform's either.
 
 use std::fs::File;
-use std::io::{self, Read as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use openform_contracts::browse::{EntryKind, FileEntry, FolderList, ProjectFile, Withheld};
 use openform_contracts::path::{ProjectPath, is_private};
+use openform_contracts::record::Revision;
 
 use crate::error::{At, ProjectError};
+use crate::files::{self, fingerprint};
+use crate::store::ProjectStore;
 
 /// The most of a file that is read for the screen.
 const CAP: u32 = 1024 * 1024;
@@ -125,6 +128,7 @@ pub fn read(root: &Path, path: &ProjectPath) -> Result<ProjectFile, ProjectError
         cut: false,
         cap: CAP,
         withheld: None,
+        revision: None,
     };
     // Asked before it is opened, because Windows only says "access denied" about a
     // folder in the place of a file.
@@ -158,6 +162,7 @@ pub fn read(root: &Path, path: &ProjectPath) -> Result<ProjectFile, ProjectError
     if answer.withheld.is_some() {
         return Ok(answer);
     }
+    let own = top.own_place(&file).at(at)?.is_some() && !found.permissions().readonly();
     let mut bytes = Vec::new();
     file.take(u64::from(CAP) + 1)
         .read_to_end(&mut bytes)
@@ -166,9 +171,138 @@ pub fn read(root: &Path, path: &ProjectPath) -> Result<ProjectFile, ProjectError
     bytes.truncate(CAP as usize);
     // It may have grown since it was looked at.
     answer.size = found.len().max(bytes.len() as u64);
+    let revision = (!answer.cut).then(|| Revision(fingerprint(&bytes)));
     answer.text = text(bytes, answer.cut);
     answer.binary = answer.text.is_none();
+    if answer.text.is_some() && own {
+        answer.revision = revision;
+    }
     Ok(answer)
+}
+
+impl ProjectStore {
+    /// Saves what the user edited. A file that an agent or another program changed
+    /// since it was read is not written over.
+    pub fn write_file(
+        &mut self,
+        path: &ProjectPath,
+        new: &str,
+        based_on: Option<&Revision>,
+    ) -> Result<ProjectFile, ProjectError> {
+        self.keep_the_lock()?;
+        self.may_write()?;
+        write(self.root(), path, new, based_on)?;
+        read(self.root(), path)
+    }
+}
+
+fn write(
+    root: &Path,
+    path: &ProjectPath,
+    new: &str,
+    based_on: Option<&Revision>,
+) -> Result<(), ProjectError> {
+    let at = path.as_str();
+    let refused = || ProjectError::Invalid(format!("openform does not save {at}"));
+    if new.len() > CAP as usize {
+        return Err(ProjectError::Invalid(
+            "the text is larger than 1 MB, so openform could not open it again".into(),
+        ));
+    }
+    let top = Top::open(root)?;
+    // What is there now, and where it really is: a link is saved through.
+    let (place, mode) = match top.open_file(at) {
+        Ok(file) => {
+            let found = file.metadata().at(at)?;
+            if !found.is_file() || found.len() > u64::from(CAP) || found.permissions().readonly() {
+                return Err(refused());
+            }
+            let place = top.own_place(&file).at(at)?.ok_or_else(refused)?;
+            let mut now = Vec::new();
+            file.take(u64::from(CAP) + 1).read_to_end(&mut now).at(at)?;
+            if based_on.is_none_or(|b| b.0 != fingerprint(&now)) {
+                return Err(ProjectError::Conflict(Vec::new()));
+            }
+            (place, Some(found.permissions()))
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            // It was taken away since it was read.
+            if based_on.is_some() {
+                return Err(ProjectError::Conflict(Vec::new()));
+            }
+            // A new file is only made where its own name says, in a folder that is there.
+            let (above, name) = at.rsplit_once('/').unwrap_or(("", at));
+            let above = if above.is_empty() { "." } else { above };
+            let folder = top.dir.open_dir(above).map_err(|e| top.not_opened(at, e))?;
+            let folder = folder.into_std_file();
+            let place = top.own_place(&folder).at(at)?.ok_or_else(refused)?;
+            let place = if place.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{place}/{name}")
+            };
+            let place = place.parse::<ProjectPath>().map_err(|_| refused())?;
+            if private(name).is_some() || place.is_a_records() {
+                return Err(refused());
+            }
+            (place.as_str().to_owned(), None)
+        }
+        Err(e) => return Err(top.not_opened(at, e)),
+    };
+
+    // Written whole beside its place, then moved over it in one step.
+    let (above, name) = place.rsplit_once('/').unwrap_or(("", &place));
+    let folder = if above.is_empty() {
+        top.dir.try_clone().at(at)?
+    } else {
+        top.dir.open_dir(above).at(at)?
+    };
+    let draft = format!(".openform-save-{}", std::process::id());
+    let save = || -> io::Result<()> {
+        // What a crash left behind goes. It is never written through.
+        match folder.remove_file(&draft) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        let mut file = folder.open_with(&draft, &options)?.into_std();
+        file.write_all(new.as_bytes())?;
+        if let Some(mode) = mode.clone() {
+            file.set_permissions(mode)?;
+        }
+        files::flush(&file, &root.join(above).join(&draft))?;
+        drop(file);
+        Ok(())
+    };
+    // The last look and the move, as another program can write while the draft is made.
+    let put = || -> Result<(), ProjectError> {
+        save().at(at)?;
+        let (beside, over) = (root.join(above).join(&draft), root.join(&place));
+        files::fault::before("draft written", &over);
+        let changed = || ProjectError::Conflict(Vec::new());
+        if mode.is_none() {
+            // Never over one that is there by now.
+            return files::put_in_free_place(&beside, &over).or_else(|e| {
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    Err(changed())
+                } else {
+                    Err(e).at(at)
+                }
+            });
+        }
+        let mut now = Vec::new();
+        match top.open_file(at) {
+            Ok(file) => file.take(u64::from(CAP) + 1).read_to_end(&mut now).at(at)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(changed()),
+            Err(e) => return Err(e).at(at),
+        };
+        if based_on.is_none_or(|b| b.0 != fingerprint(&now)) {
+            return Err(changed());
+        }
+        files::replace_by(&beside, &over, || folder.rename(&draft, &folder, name)).at(at)
+    };
+    put().inspect_err(|_| drop(folder.remove_file(&draft)))
 }
 
 /// The bytes as text, unless they are not. A cut can fall inside a letter.
@@ -223,6 +357,23 @@ impl Top {
             rustix::fs::OFlags::NONBLOCK.bits().cast_signed(),
         );
         Ok(self.dir.open_with(path, &options)?.into_std())
+    }
+
+    /// Where what was opened really is in the project, when the user may save there:
+    /// not out of it, and nothing that openform or Git keeps.
+    fn own_place(&self, open: &File) -> io::Result<Option<String>> {
+        if self.why_not(open)?.is_some() {
+            return Ok(None);
+        }
+        let place = openform_gate::place(open)?;
+        let Ok(inside) = place.strip_prefix(&self.real) else {
+            return Ok(None);
+        };
+        let parts: Option<Vec<_>> = inside.iter().map(|part| part.to_str()).collect();
+        let Some(parts) = parts else { return Ok(None) };
+        let place = parts.join("/");
+        let kept = place.parse::<ProjectPath>().is_ok_and(|p| p.is_a_records());
+        Ok((!kept).then_some(place))
     }
 
     /// Why what was opened may not be shown, by where it really is.
@@ -441,6 +592,122 @@ mod tests {
         let top = list(root, None).unwrap();
         assert!(top.entries.iter().all(|e| e.name != "zz"));
         assert_eq!((top.entries.len(), top.left_out), (MOST, 1));
+    }
+
+    #[cfg(unix)]
+    fn save(root: &Path, at: &str, new: &str) -> Result<(), ProjectError> {
+        let revision = read(root, &path(at)).unwrap().revision;
+        write(root, &path(at), new, revision.as_ref())
+    }
+
+    #[test]
+    fn a_file_is_saved_and_one_changed_meanwhile_is_left_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        fs::create_dir(root.join("firmware")).unwrap();
+        let at = path("firmware/arm.ino");
+        fs::write(root.join("firmware/arm.ino"), "int a;\n").unwrap();
+        let first = read(root, &at).unwrap().revision.unwrap();
+        write(root, &at, "int b;\n", Some(&first)).unwrap();
+        assert_eq!(read(root, &at).unwrap().text.as_deref(), Some("int b;\n"));
+
+        // Another program, and the save that does not know of it.
+        fs::write(root.join("firmware/arm.ino"), "theirs\n").unwrap();
+        for based_on in [Some(&first), None] {
+            assert!(matches!(
+                write(root, &at, "mine\n", based_on),
+                Err(ProjectError::Conflict(_))
+            ));
+        }
+        assert_eq!(read(root, &at).unwrap().text.as_deref(), Some("theirs\n"));
+        // Taken away: not made again by a save that expects it, but by one that knows.
+        fs::remove_file(root.join("firmware/arm.ino")).unwrap();
+        assert!(matches!(
+            write(root, &at, "mine\n", Some(&first)),
+            Err(ProjectError::Conflict(_))
+        ));
+        write(root, &at, "mine\n", None).unwrap();
+        // No draft stays behind.
+        assert_eq!(fs::read_dir(root.join("firmware")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn what_another_program_writes_during_a_save_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let file = root.join("a.ino");
+        // Once over a file that is there, and once where there was none.
+        for start in [Some("old"), None] {
+            let _ = fs::remove_file(&file);
+            if let Some(text) = start {
+                fs::write(&file, text).unwrap();
+            }
+            let revision = start.map(|text| Revision(fingerprint(text.as_bytes())));
+            let theirs = file.clone();
+            files::fault::meanwhile("draft written", "a.ino", move || {
+                fs::write(theirs, "theirs").unwrap();
+            });
+            let saved = write(root, &path("a.ino"), "mine", revision.as_ref());
+            assert!(matches!(saved, Err(ProjectError::Conflict(_))), "{start:?}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), "theirs");
+            assert_eq!(fs::read_dir(root).unwrap().count(), 1, "{start:?}");
+        }
+    }
+
+    #[test]
+    fn what_openform_keeps_itself_is_not_saved_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        for at in ["openform.json", "brief.md", "parts/a.json", ".git/config"] {
+            fs::create_dir_all(root.join(at).parent().unwrap()).unwrap();
+            fs::write(root.join(at), "{}").unwrap();
+        }
+        for at in ["openform.json", "brief.md", "parts/a.json"] {
+            assert_eq!(read(root, &path(at)).unwrap().revision, None, "{at}");
+            assert!(write(root, &path(at), "x", None).is_err(), "{at}");
+        }
+        for at in ["parts/new.json", "Brief.md"] {
+            assert!(write(root, &path(at), "x", None).is_err(), "{at}");
+        }
+        assert_eq!(fs::read_to_string(root.join("parts/a.json")).unwrap(), "{}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_save_follows_no_link_out_and_keeps_what_the_file_may_do() {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("key"), "secret").unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".git/config"), "secret").unwrap();
+        symlink(outside.path(), root.join("out")).unwrap();
+        symlink(outside.path().join("key"), root.join("key")).unwrap();
+        symlink(".git/config", root.join("config")).unwrap();
+        for at in ["key", "out/key", "out/new", "config", ".openform"] {
+            // Some of these are no path at all, which refuses them as well.
+            if let Ok(to) = at.parse::<ProjectPath>() {
+                assert!(write(root, &to, "x", None).is_err(), "{at}");
+            }
+        }
+        assert_eq!(
+            fs::read_to_string(outside.path().join("key")).unwrap(),
+            "secret"
+        );
+        assert!(!outside.path().join("new").exists());
+
+        fs::write(root.join("run.sh"), "a").unwrap();
+        fs::set_permissions(root.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        symlink("run.sh", root.join("also")).unwrap();
+        save(root, "also", "b").unwrap();
+        assert_eq!(fs::read_to_string(root.join("run.sh")).unwrap(), "b");
+        assert!(root.join("also").is_symlink());
+        let mode = fs::metadata(root.join("run.sh"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
     }
 
     #[cfg(unix)]
