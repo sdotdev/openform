@@ -3,6 +3,7 @@ import type { ReceivedEvent } from "@openform/contracts";
 import { Status } from "@openform/ui";
 import { useEffect, useState } from "react";
 import { useProject } from "../context";
+import { onBatch } from "../transport";
 import { allTests, type TestRun } from "./tests";
 
 export function TestLab() {
@@ -10,7 +11,18 @@ export function TestLab() {
   const { project } = opened;
   const [events, setEvents] = useState<ReceivedEvent[]>([]);
   const [problem, setProblem] = useState("");
-  // Read again when the project was read again, which follows each check that ran.
+  // A check is recorded without a change to the project, so listen for it too.
+  const [heard, setHeard] = useState(0);
+  const id = project.manifest.id;
+  useEffect(
+    () =>
+      onBatch(({ stream, events }) => {
+        if (stream.stream === "project" && stream.project_id === id && events.some((e) => e.kind === "test.recorded"))
+          setHeard((n) => n + 1);
+      }),
+    [id],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `project` and `heard` ask for another read
   useEffect(() => {
     let gone = false;
     const stream = { stream: "project", project_id: project.manifest.id } as const;
@@ -31,7 +43,7 @@ export function TestLab() {
     return () => {
       gone = true;
     };
-  }, [session, project]);
+  }, [session, project, heard]);
   const runs = allTests(project, events);
   return (
     <div className="h-full min-h-0 overflow-y-auto">
