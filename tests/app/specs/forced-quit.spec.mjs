@@ -9,6 +9,8 @@ describe("a forced quit", () => {
 
     // Appended, because setValue empties the field first, and that alone is saved.
     await brief().addValue(" And never saved.");
+    // WebKit writes what the app keeps to disk half a second later, so a quit sooner than that loses it on a Mac.
+    await browser.pause(2000);
     await killAndRestart();
     // The app must not have had time to save it, or this proves nothing.
     expect(onDisk(folder)).toBe("Saved before.");
