@@ -727,6 +727,10 @@ impl Crew {
             Ok(row)
         };
         let mut row = self.book.read(ready)?;
+        // Kept for the agents whose tasks wait for this one.
+        if !said.trim().is_empty() {
+            row.said.push(crate::choice::short(said));
+        }
         let handed_in;
         let same_as_given;
         {

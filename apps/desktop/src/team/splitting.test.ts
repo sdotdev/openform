@@ -43,10 +43,10 @@ describe("sharing a first request between agents", () => {
     expect(isBig("Make the lamp head smaller", example as Project)).toBe(false);
   });
 
-  it("makes the circuit first, then the shapes and the program side by side", () => {
+  it("makes the circuit and the shapes side by side, and the program after the circuit", () => {
     const [brief, circuit, shapes, program] = splitTasks("Build a lamp", "x");
     expect(circuit?.waits_for).toEqual([brief?.id]);
-    expect(shapes?.waits_for).toEqual([circuit?.id]);
+    expect(shapes?.waits_for).toEqual([brief?.id]);
     expect(program?.waits_for).toEqual([circuit?.id]);
     expect(brief?.detail).toContain("Build a lamp");
   });
