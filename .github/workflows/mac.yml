@@ -1,33 +1,53 @@
 name: Mac
 
 # Everything that needs an Apple silicon Mac, in one job, because GitHub has very
-# few of them (docs/decisions/0025-mac-checks.md). It checks main and not pull
-# requests, so one Mac can cover several changes at once. A failure here is
-# repaired before anything else, and nothing is released without a pass.
+# few of them (docs/decisions/0025-mac-checks.md). It checks main once a night, so one
+# run covers the day's changes. A failure here is repaired before anything else, and
+# nothing is released without a pass.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["docs/**", "trials/**", "*.md"]
-  # Once a night too, in case GitHub had no Mac by day.
   schedule:
-    - cron: "43 4 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
-
-# A run that waits or works is never cut off by a newer push. Of the pushes that
-# come meanwhile only the newest is kept, and it runs next.
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: never
   NO_COLOR: "1"
 
 jobs:
+  # GitHub starts scheduled runs hours late, so the timer rings every hour and this lets one
+  # run a night through, in the quiet hours of GitHub's Macs (packaging/night.mjs).
+  night:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.night.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: night
+        run: node packaging/night.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW: mac.yml
+
   mac:
+    needs: night
+    if: needs.night.outputs.run == 'true'
+    # A run that waits or works is not cut off by a newer one.
+    concurrency:
+      group: mac-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: macos-latest
     timeout-minutes: 90
     defaults:

@@ -27,11 +27,42 @@ const browser = [
   /^\.github\/workflows\/check\.yml$/,
 ];
 
+/** What a package's tests read that pnpm does not know they depend on. */
+const reads = [
+  [/^apps\/desktop\/src\/guide\/briefing\.ts$/, ["cad"]],
+  [/^apps\/desktop\/src-tauri\/src\/main\.rs$/, ["script"]],
+  [/^crates\/tools\//, ["cad", "library", "script", "twin"]],
+  [/^crates\/core\/src\/units\.rs$/, ["materials"]],
+  [/^crates\/core\/src\/preview\/serve\.mjs$/, ["desktop"]],
+];
+/** Changes that reach no TypeScript test but through `reads`. */
+const apart = [/^crates\/(?!contracts\/)/, /^packaging\//, /^\.github\/workflows\/(?!check\.yml$)/];
+
+/** What `pnpm` is told to test: `-r` for everything, or nothing at all. */
+function tests(files) {
+  const names = new Set();
+  for (const file of files) {
+    const own = /^(?:packages\/([^/]+)|apps\/(desktop))\//.exec(file);
+    const read = reads.filter(([pattern]) => pattern.test(file)).flatMap(([, packages]) => packages);
+    if (own) names.add(own[1] ?? own[2]);
+    for (const name of read) names.add(name);
+    if (!own && !read.length && !apart.some((pattern) => pattern.test(file))) return "-r";
+  }
+  // The dots take in every package that depends on the one named.
+  return [...names]
+    .sort()
+    .map((name) => `--filter ...@openform/${name}`)
+    .join(" ");
+}
+
 export function affected(files) {
   const code = files.filter((file) => !nothing.some((pattern) => pattern.test(file)));
   return {
     // The crew package has browser tests, which are only worth their minutes here.
-    packages: files.some((file) => file.startsWith("packages/") || file === "pnpm-lock.yaml"),
+    crew: files.some((file) =>
+      /^(packages\/(crew|ui|brand)\/|crates\/contracts\/|pnpm-lock\.yaml$|\.github\/workflows\/check\.yml$)/.test(file),
+    ),
+    tests: tests(code),
     screen: files.some((file) => browser.some((pattern) => pattern.test(file))),
     code: code.length > 0,
     rust: code.some((file) => !screen.some((pattern) => pattern.test(file))),
@@ -48,8 +79,8 @@ function main() {
             .split("\n")
             .filter(Boolean),
         )
-      : { packages: true, screen: true, code: true, rust: true };
-  const lines = Object.entries(result).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+      : { crew: true, tests: "-r", screen: true, code: true, rust: true };
+  const lines = Object.entries(result).map(([key, value]) => `${key}=${value}`);
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }

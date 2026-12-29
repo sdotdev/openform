@@ -3,7 +3,7 @@ name: Agent programs
 # The five real agent programs, in the versions that openform offers, against a
 # stand-in for the model on the same machine. No account and no secrets. They are
 # large, so this runs only when something about them changes. The Mac runs them on
-# main (mac.yml).
+# main every night (mac.yml).
 on:
   pull_request:
     # "closed" only to end the jobs in progress (`stop`).
@@ -94,6 +94,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # What Check compiled on main.
+          shared-key: check
           save-if: false
       - run: npm ci --no-audit --no-fund
         working-directory: crates/adapters/programs

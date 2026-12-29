@@ -4,7 +4,7 @@ import { affected } from "./affected.mjs";
 
 test("documents and trials run nothing", () => {
   const files = ["docs/build-plan.md", "trials/0.1/x.rs", "README.md", "LICENSE", ".github/workflows/trial-0.7.yml"];
-  assert.deepEqual(affected(files), { packages: false, screen: false, code: false, rust: false });
+  assert.deepEqual(affected(files), { crew: false, tests: "", screen: false, code: false, rust: false });
 });
 
 test("a change to the screen alone leaves the Rust tests out", () => {
@@ -15,7 +15,8 @@ test("a change to the screen alone leaves the Rust tests out", () => {
     "packages/ui/button.tsx",
     "docs/README.md",
   ];
-  assert.deepEqual(affected(files), { packages: true, screen: true, code: true, rust: false });
+  const tests = "--filter ...@openform/desktop --filter ...@openform/ui";
+  assert.deepEqual(affected(files), { crew: true, tests, screen: true, code: true, rust: false });
 });
 
 test("Rust, lockfiles, fixtures and workflows run everything", () => {
@@ -29,13 +30,33 @@ test("Rust, lockfiles, fixtures and workflows run everything", () => {
     "pnpm-lock.yaml",
     ".github/workflows/check.yml",
   ]) {
-    const screen = /contracts|pnpm-lock|check\.yml/.test(file);
-    assert.deepEqual(affected([file]), { packages: file === "pnpm-lock.yaml", screen, code: true, rust: true }, file);
+    const { code, rust, screen } = affected([file]);
+    assert.deepEqual(
+      { code, rust, screen },
+      { code: true, rust: true, screen: /contracts|pnpm-lock|check\.yml/.test(file) },
+      file,
+    );
+  }
+});
+
+test("only the TypeScript tests that a change can reach run", () => {
+  const of = (file) => affected([file]).tests;
+  assert.equal(of("crates/crew/src/live.rs"), "");
+  assert.equal(of("packages/cad/src/a.ts"), "--filter ...@openform/cad");
+  assert.equal(of("crates/core/src/units.rs"), "--filter ...@openform/materials");
+  for (const file of ["crates/contracts/ts/generated.ts", "tests/fixtures/a.json", "pnpm-lock.yaml", "new.txt"]) {
+    assert.equal(of(file), "-r", file);
   }
 });
 
 test("a path nobody listed counts as affecting everything", () => {
-  assert.deepEqual(affected(["something/new.txt"]), { packages: false, screen: false, code: true, rust: true });
+  assert.deepEqual(affected(["something/new.txt"]), {
+    crew: false,
+    tests: "-r",
+    screen: false,
+    code: true,
+    rust: true,
+  });
 });
 
 test("the browser tests also run for what they read from outside the screen", () => {

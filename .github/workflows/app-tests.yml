@@ -2,8 +2,7 @@ name: App tests
 
 # The whole-app tests (tests/app) drive the real app, which takes too long for
 # every pull request on every system. A pull request and a push to main run them on
-# Linux (check.yml). Here a push to main runs them on Windows, and once a night on
-# all three. After a push the Mac runs them with its other checks (mac.yml).
+# Linux (check.yml). Here they run once a night on all three.
 #
 # A screen that no longer matches its accepted picture is reported and does not fail.
 #
@@ -13,12 +12,8 @@ name: App tests
 # look, with "pictures" ticked, then download the three "screens-" artifacts into
 # tests/app/screens/ and commit them.
 on:
-  push:
-    branches: [main]
-    # The same as for the Mac: documents change nothing here.
-    paths-ignore: ["docs/**", "trials/**", "*.md"]
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "11 * * * *"
   workflow_dispatch:
     inputs:
       pictures:
@@ -33,21 +28,42 @@ on:
 permissions:
   contents: read
 
-# Only the newest main matters, so a newer push cancels the run of an older one. A run started by hand or by night is left alone.
-concurrency:
-  group: app-tests-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
-
 env:
   CARGO_TERM_COLOR: never
   NO_COLOR: "1"
 
 jobs:
+  # GitHub starts scheduled runs hours late, so the timer rings every hour and this lets one
+  # run a night through, in the quiet hours of GitHub's Macs (packaging/night.mjs).
+  night:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.night.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: night
+        run: node packaging/night.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW: app-tests.yml
+
   app:
+    needs: night
+    if: needs.night.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || '["ubuntu-24.04","windows-latest","macos-latest"]') }}
+        os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -102,7 +118,8 @@ jobs:
   # takes too long for a pull request (crates/crew/src/tests/kills.rs). Nightly, and
   # by hand when asked for.
   kills:
-    if: github.event_name == 'schedule' || inputs.kills
+    needs: night
+    if: needs.night.outputs.run == 'true' && (github.event_name == 'schedule' || inputs.kills)
     strategy:
       fail-fast: false
       matrix:
