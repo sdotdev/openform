@@ -121,7 +121,10 @@ export function ProductViews({ views }: { views: Views }) {
       <AgentCursor views={views} side={side} />
       {working && <AsciiGlow />}
       <div className="@container flex shrink-0 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap max-sm:overflow-x-auto px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
-        <TabsList aria-label="Views of the product" className="h-auto! flex-wrap gap-0.5 max-sm:flex-nowrap rounded-3xl bg-muted p-0.5">
+        <TabsList
+          aria-label="Views of the product"
+          className="h-auto! flex-wrap gap-0.5 max-sm:flex-nowrap rounded-3xl bg-muted p-0.5"
+        >
           {groups
             .filter((g) => g.id !== "team")
             .map((g) => (
