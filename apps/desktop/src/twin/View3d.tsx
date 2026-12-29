@@ -41,7 +41,7 @@ import { freshText, useFresh } from "./fresh";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
-import { Undrawn } from "./Undrawn";
+import { Undrawn, useUndrawn } from "./Undrawn";
 import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
@@ -173,8 +173,10 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const { shapes } = state;
   const meshes = useMeshes();
   const shaped = (partId: string) => meshes[partId] !== undefined || shapes[partId] !== undefined;
+  const gaps = useUndrawn(shaped);
   // A change that somebody looks at before saying yes to it.
   const { preview, looking: searching } = useFixes(store).state;
+  const undrawn = preview || only ? undefined : gaps;
   // How a piece would move on what holds it, for as long as somebody tries that.
   const [tried, setTried] = useState<Places>();
   useEffect(() => {
@@ -537,7 +539,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   </Status>
                 ))}
               </div>
-              {!preview && !only && <Undrawn drawn={shaped} />}
+              {undrawn && <Undrawn gaps={undrawn} />}
             </div>
             {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
             <div
@@ -661,7 +663,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             </div>
           </div>
 
-          {(failed || lost || drawn === 0) && (
+          {/* The card of what is left out says it already, and the two would lie on each other. */}
+          {(failed || lost || (drawn === 0 && !undrawn)) && (
             <p className="pointer-events-none absolute inset-0 m-auto h-fit max-w-md p-3 text-center text-muted-foreground">
               {failed
                 ? "This computer cannot draw the 3D view. The pieces are in the list."
