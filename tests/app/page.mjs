@@ -1,6 +1,6 @@
 // What a person does on openform's screens, in one place.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { projects } from "./running.mjs";
 
 export const button = (name) => $(`button=${name}`);
@@ -71,9 +71,20 @@ export async function editBrief() {
 
 export async function openProject(folder) {
   await ready();
-  await button("Open a folder").click();
-  await $("#folder").setValue(folder);
-  await button("Open").click();
+  // "Open a folder" shows the system's chooser, which no test can drive. So the folder
+  // is put on the list of recent projects, and opened from there with the palette.
+  const name = basename(folder);
+  await browser.execute(
+    (folder, name) => {
+      const kept = JSON.parse(localStorage.getItem("openform.recent") ?? "[]");
+      const rest = kept.filter((x) => x.folder !== folder);
+      localStorage.setItem("openform.recent", JSON.stringify([{ folder, name }, ...rest].slice(0, 5)));
+    },
+    folder,
+    name,
+  );
+  await $('button[aria-keyshortcuts="Control+K Meta+K"]').click();
+  await $(`//*[@role="option"][normalize-space()="Open ${name}"]`).click();
   // The app comes back to the tab it was on last, which need not be the brief.
   await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist();
 }

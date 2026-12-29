@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, key, onDisk, pieces, ready, tab } from "../page.mjs";
+import { button, createProject, key, onDisk, openProject, pieces, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
@@ -48,10 +48,7 @@ describe("the user's own CAD files", () => {
 
   it("are there after a restart, and drawn", async () => {
     await closeAndRestart();
-    await ready();
-    await $("button=Open a folder").click();
-    await $("#folder").setValue(folder);
-    await button("Open").click();
+    await openProject(folder);
     // It opens at the tab it was left in.
     await shows("44 × 10 × 8 mm");
     await tab("Model");
