@@ -89,6 +89,8 @@ export const TIME_LIMITS_MS = {
   take_offers: 15000,
   read_events: 15000,
   read_connections: 15000,
+  read_asking: 15000,
+  set_asking: 15000,
   check_connection: 15000,
   sign_in: 30000,
   sign_out: 30000,
@@ -210,7 +212,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "board_ports", "value": Array<BoardPort> } | { "answer": "written", "value": BoardWritten } | { "answer": "said", "value": BoardSaid } | { "answer": "building", "value": BuildStep | null } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "asking", "value": boolean } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "board_ports", "value": Array<BoardPort> } | { "answer": "written", "value": BoardWritten } | { "answer": "said", "value": BoardSaid } | { "answer": "building", "value": BuildStep | null } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -218,7 +220,12 @@ export type ApprovalClosed = { approval_id: ApprovalId, asked_by: ApprovalAsker,
 /**
  * The answer that was given. Absent when nobody answered.
  */
-decision?: Decision, interrupted: boolean, };
+decision?: Decision, interrupted: boolean, 
+/**
+ * openform gave the yes by itself, because what was asked is ordinary work in
+ * the project and the user's setting allows that. Nobody pressed anything.
+ */
+by_rule?: boolean, };
 
 /**
  * What is really being allowed.
@@ -227,6 +234,18 @@ decision?: Decision, interrupted: boolean, };
  * An empty list means it said there are none.
  */
 export type ApprovalDetails = { 
+/**
+ * What would happen, as one plain sentence without commands or whole paths.
+ */
+summary?: string, 
+/**
+ * Why openform's check did not let it through by itself, as one sentence.
+ */
+why_asked?: string, 
+/**
+ * It could not be undone, or it leaves this computer.
+ */
+danger?: boolean, 
 /**
  * The exact command, never shortened. A command too long to keep whole is
  * refused, because nobody could check it.
@@ -646,7 +665,7 @@ photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectI
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "list_board_ports" } | { "command": "write_board", "args": { project_id: ProjectId, port: string, version: number, } } | { "command": "listen_board", "args": { project_id: ProjectId, port: string, baud: number, } } | { "command": "read_board", "args": { after: number, } } | { "command": "leave_board" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "switch_model", "args": { provider: string, model: string, on: boolean, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "list_board_ports" } | { "command": "write_board", "args": { project_id: ProjectId, port: string, version: number, } } | { "command": "listen_board", "args": { project_id: ProjectId, port: string, baud: number, } } | { "command": "read_board", "args": { after: number, } } | { "command": "leave_board" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "read_asking" } | { "command": "set_asking", "args": { every_change: boolean, } } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "switch_model", "args": { provider: string, model: string, on: boolean, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
 /**
  * The names of the keys that it may have, and never a key.
  */
@@ -2197,7 +2216,7 @@ photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectI
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "list_board_ports" } | { "command": "write_board", "args": { project_id: ProjectId, port: string, version: number, } } | { "command": "listen_board", "args": { project_id: ProjectId, port: string, baud: number, } } | { "command": "read_board", "args": { after: number, } } | { "command": "leave_board" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "switch_model", "args": { provider: string, model: string, on: boolean, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "list_board_ports" } | { "command": "write_board", "args": { project_id: ProjectId, port: string, version: number, } } | { "command": "listen_board", "args": { project_id: ProjectId, port: string, baud: number, } } | { "command": "read_board", "args": { after: number, } } | { "command": "leave_board" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "read_asking" } | { "command": "set_asking", "args": { every_change: boolean, } } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "switch_model", "args": { provider: string, model: string, on: boolean, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
 /**
  * The names of the keys that it may have, and never a key.
  */

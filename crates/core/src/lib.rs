@@ -5,7 +5,7 @@ mod agents;
 mod aside;
 pub mod asks;
 mod board;
-mod browse;
+pub mod browse;
 mod buying;
 pub mod copies;
 mod crews;

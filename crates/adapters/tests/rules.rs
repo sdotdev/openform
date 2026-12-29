@@ -36,6 +36,7 @@ fn open() -> Open {
         model: None,
         access: Access::Key,
         resume: None,
+        every_change: true,
         tools: None,
         asks: None,
         pick_models: false,
@@ -350,6 +351,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
     for resume in [None, Some("s1".to_owned())] {
         let open = || Open {
             resume: resume.clone(),
+            every_change: true,
             tools: None,
             asks: None,
             pick_models: false,
@@ -2687,6 +2689,7 @@ fn a_plan_is_not_used_with_another_service() {
             let open = Open {
                 access,
                 resume,
+                every_change: true,
                 tools: None,
                 asks: None,
                 pick_models: false,
@@ -3426,4 +3429,69 @@ fn show_moves_the_screen_for_programs_that_name_the_tools_their_own_way() {
     assert!(shown(
         &talk.uses("tool_call_update", &ends("c1", "completed"))
     ));
+}
+
+/// In Auto a command is nobody's question until the small model has looked, and
+/// what deletes never goes to it (record 0055).
+#[test]
+fn auto_holds_a_command_for_the_small_model() {
+    for yes in [true, false] {
+        let open = Open {
+            every_change: false,
+            folder: env!("CARGO_MANIFEST_DIR").into(),
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("thread/start", &codex_session());
+        let turn = "t1";
+        talk.prompt(turn);
+        let asked = talk.asks(turn, "c1", "q1", &json!({ "command": "npm test" }));
+        assert!(question(&asked).is_none());
+        let id = asked.iter().find_map(|output| match output {
+            Output::Judge { approval, .. } => Some(approval.clone()),
+            _ => None,
+        });
+        let id = id.unwrap();
+        // Nobody was shown it, so nobody can press.
+        assert!(
+            talk.adapter
+                .turn()
+                .answer(&id, Decision::AllowOnce)
+                .is_err()
+        );
+        let after = talk.adapter.turn().judged(&id, yes);
+        assert!(question(&after).is_some());
+        let sent = after.iter().any(|o| matches!(o, Output::Send(_)));
+        assert_eq!(sent, yes);
+
+        let asked = talk.asks(turn, "c2", "q2", &json!({ "command": "rm -r x" }));
+        assert!(question(&asked).is_some());
+        assert!(!asked.iter().any(|o| matches!(o, Output::Judge { .. })));
+    }
+}
+
+/// What is hidden from the record cannot be got back, so it is not written over
+/// unasked.
+#[test]
+fn auto_asks_before_a_password_is_written_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    std::fs::write(&path, "password=hunter2\n").unwrap();
+    let open = Open {
+        every_change: false,
+        folder: folder.path().to_str().unwrap().into(),
+        ..open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("thread/start", &codex_session());
+    talk.prompt("t1");
+    let change = json!([{ "path": path, "kind": { "type": "update" },
+        "diff": "@@ -1 +1 @@\n-password=hunter2\n+x\n" }]);
+    let item = json!({ "type": "fileChange", "id": "c1", "changes": change });
+    talk.codex("t1", "item/started", json!({ "item": item }));
+    let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });
+    let method = "item/fileChange/requestApproval";
+    let asked = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
+    assert!(question(&asked).unwrap().details.why_asked.is_some());
+    assert!(!asked.iter().any(|o| matches!(o, Output::Send(_))));
 }

@@ -54,6 +54,9 @@ const HARD: &[&str] = &[
 /// Guessed from the words alone, so that no prompt is spent on asking. A wrong
 /// guess costs speed or depth, never more than the user allowed.
 pub(crate) fn size(request: &str) -> WorkSize {
+    if request.contains(crate::setup::JUDGE) {
+        return WorkSize::Quick;
+    }
     let text = request.to_lowercase();
     let asks_for_work = text
         .split(|c: char| !c.is_alphanumeric())

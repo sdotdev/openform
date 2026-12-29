@@ -473,6 +473,7 @@ impl Desk {
             called.to_str().unwrap().to_owned()
         });
         Start {
+            judge: None,
             before: Vec::new(),
             provider,
             gate: self.starts.gate().clone(),
@@ -487,6 +488,7 @@ impl Desk {
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
+                every_change: true,
                 called: wanted.tools.as_ref().and(called),
                 tools: wanted.tools,
                 asks: wanted.asks,

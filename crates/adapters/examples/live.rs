@@ -134,6 +134,7 @@ struct Setup {
 impl Setup {
     fn open(&self, seen: &Arc<Seen>, resume: Option<String>) -> Any<Connection> {
         let agent = Connection::open(Start {
+            judge: None,
             before: Vec::new(),
             provider: self.provider,
             gate: self.gate.clone(),
@@ -150,6 +151,7 @@ impl Setup {
                 model: self.model.clone(),
                 access: self.access,
                 resume,
+                every_change: true,
                 tools: None,
                 asks: None,
                 pick_models: false,

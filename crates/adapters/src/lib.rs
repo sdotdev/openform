@@ -19,6 +19,7 @@ mod grok;
 mod hiding;
 pub mod installed;
 mod limits;
+mod ordinary;
 pub mod other;
 mod own;
 mod paths;
@@ -35,7 +36,7 @@ use openform_contracts::stream::PreviewOf;
 use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
-pub use connection::{Connection, IN_PROJECT, Limits, Record, Start};
+pub use connection::{Connection, IN_PROJECT, Judge, Limits, Record, Start, ToJudge};
 pub use installed::{Installed, Launch, find};
 pub use limits::clean;
 pub use paths::{Disk, Files, NoFiles, Now};
@@ -53,6 +54,12 @@ pub enum Output {
         of: PreviewOf,
         block: String,
         text: String,
+    },
+    /// The small model is to look at a question that is held back.
+    Judge {
+        approval: openform_contracts::id::ApprovalId,
+        title: String,
+        details: Box<openform_contracts::kinds::ApprovalDetails>,
     },
     /// The session can take prompts. `session` is the program's own name for it.
     Ready {
@@ -94,6 +101,9 @@ pub struct Open {
     /// The file in which that server notes the name of each tool that is called, for
     /// a program whose names for them openform does not know.
     pub called: Option<String>,
+    /// The user's setting is "Manual", so openform answers no question
+    /// of the agent's by itself. Record 0055.
+    pub every_change: bool,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.

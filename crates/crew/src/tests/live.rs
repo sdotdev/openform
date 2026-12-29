@@ -121,6 +121,9 @@ impl Desk {
     /// openform starts, and opens the project.
     fn open(&mut self) {
         let data = self.dir.path().join("data");
+        // These tests are about the questions, so all of them are asked.
+        fs::create_dir_all(data.join("agents")).unwrap();
+        fs::write(data.join("agents/ask-every-change"), "true").unwrap();
         let computer = Computer {
             list: String::new(),
             path: self.dir.path().join("bin").into(),
