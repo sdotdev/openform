@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use openform_contracts::event::Context;
 use openform_contracts::id::{AgentId, AttemptId, RunId, TaskId};
+use openform_contracts::kinds::Discipline;
 use openform_contracts::kinds::{
     Asker, Body, ChangedBy, FileChange, MessagePublic, Problem, ProblemKind, ProblemReported,
 };
@@ -176,11 +177,15 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<Result<Model, Wait>, CrewError> {
         let approved = page.approved(&self.project)?;
-        let models = approved.models(self.task(project, task)?.discipline);
+        let work = self.task(project, task)?.discipline;
+        let mut models = approved.models(work).to_vec();
+        if approved.rule(work).is_some_and(|rule| rule.auto) {
+            self.order(page, task, work, &mut models, now)?;
+        }
         let mut soonest: Option<Wait> = None;
         let mut guess: Option<String> = None;
         let mut ask = None;
-        for model in models {
+        for model in &models {
             let account = page.account(&model.account())?;
             let Some(wait) = account.wait(now) else {
                 // What only a log says is too little to spend the user's money on.
@@ -219,6 +224,47 @@ impl Crew {
             wait.ask = Some(key);
         }
         Ok(Err(wait))
+    }
+
+    /// The order of "Auto": a full plan last, then the model that fits how hard the
+    /// task is, then the plan with the most left. Hard is what the lead and the tester
+    /// do, and a task whose work a check or the user turned down. A limit or a crash
+    /// makes nothing harder.
+    fn order(
+        &self,
+        page: &Page,
+        task: &TaskId,
+        work: Option<Discipline>,
+        models: &mut [Model],
+        now: jiff::Timestamp,
+    ) -> Result<(), CrewError> {
+        let hard = matches!(work, Some(Discipline::Lead | Discipline::Tester))
+            || page
+                .attempts_at(&self.project, task)?
+                .iter()
+                .any(|row| row.attempt.state == AttemptState::Rejected);
+        let mut ranked = Vec::new();
+        for model in models.iter() {
+            let usage = page.account(&model.account())?.usage;
+            let used = usage
+                .iter()
+                .flat_map(|u| u.seen_at(now).windows)
+                .filter_map(|w| w.used_percent)
+                .reduce(f64::max);
+            // Where nothing was reported, nothing is guessed either way.
+            let used = used.unwrap_or(50.0);
+            let rank = (used >= 100.0, model.is_for_hard_work() != hard, used);
+            ranked.push((rank, model.clone()));
+        }
+        ranked.sort_by(|(a, _), (b, _)| {
+            (a.0, a.1)
+                .cmp(&(b.0, b.1))
+                .then_with(|| a.2.total_cmp(&b.2))
+        });
+        for (to, (_, model)) in models.iter_mut().zip(ranked) {
+            *to = model;
+        }
+        Ok(())
     }
 
     /// How long a task rests that was refused again and again, whatever the providers
@@ -261,6 +307,13 @@ impl Crew {
         now: jiff::Timestamp,
     ) -> Result<(), CrewError> {
         self.may_ask(page, project, task, model, now)?;
+        // With "Auto" no order is the user's, and numbers that came in since the choice
+        // must not turn an agent away.
+        let work = self.task(project, task)?.discipline;
+        let approved = page.approved(&self.project)?;
+        if approved.rule(work).is_some_and(|rule| rule.auto) {
+            return Ok(());
+        }
         match self.first_model(page, project, task, now)? {
             Ok(first) if first == *model => Ok(()),
             _ => Err(CrewError::NotNow(format!(

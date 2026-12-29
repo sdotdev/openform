@@ -17,7 +17,7 @@ describe("AI connections in the app", () => {
     await row("Codex").click();
     await row("OpenCode").click();
     await expect($('input[type="radio"]:checked')).not.toExist();
-    await $('[aria-label="Check: OpenCode"]').click();
+    await $('[aria-label="Connect: OpenCode"]').click();
     await expect($('//h2[starts-with(., "openform asks") and contains(., "OpenCode")]')).toExist();
     // A new question takes a yes only after a moment.
     await button("Allow once").waitForEnabled();
@@ -44,11 +44,12 @@ describe("AI connections in the app", () => {
     await button("Add My Agent").click();
     await expect(card(added)).toExist();
     await row(added).click();
-    await $(`[aria-label="Check: ${added}"]`).click();
+    await $(`[aria-label="Connect: ${added}"]`).click();
     await expect($('//h2[starts-with(., "openform asks") and contains(., "My Agent")]')).toExist();
     await button("Allow once").waitForEnabled();
     await button("Allow once").click();
     await expect(card(added)).toHaveText(expect.stringContaining("Ready"));
+    await card(added).$("summary*=More").click();
     await $(`[aria-label="Remove: ${added}"]`).click();
     await expect(card(added)).not.toExist();
   });

@@ -47,8 +47,7 @@ describe("the first chat", () => {
     const card = () => $('li[aria-label="Codex"]');
     await $('li[aria-label="Codex"] > details > summary').click();
     await card().$("label*=My plan").click();
-    await $('[aria-label="Check: Codex"]').waitForEnabled();
-    await $('[aria-label="Check: Codex"]').click();
+    // Saying who pays checks by itself.
     await untilReady(card, "Ready");
     await browser.keys("Escape");
     // What was set up is offered first, before an OpenCode that is there too.
@@ -71,5 +70,16 @@ describe("the first chat", () => {
     await untilReady(panel, "The sketch is above.");
     await remembers("Make a macropad. fake:reply", 2);
     await expect(panel()).not.toHaveText(expect.stringContaining("began anew"));
+  });
+
+  it("sends the words of the first screen with that one press", async () => {
+    await closeProject();
+    // The first screen is drawn a moment after the project closes.
+    await $("#idea").waitForDisplayed();
+    await $("#idea").setValue("A lid for a jar. fake:reply");
+    await $('button[aria-label="Send message"]').click();
+    await untilReady(panel, "Your turn.");
+    await expect(panel()).toHaveText(expect.stringContaining("A lid for a jar."));
+    await expect(prompt()).toHaveValue("");
   });
 });

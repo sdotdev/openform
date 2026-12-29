@@ -10,10 +10,13 @@ export const KIND_NEEDS = {
   "connection.closed": [],
   "account.changed": [],
   "usage.reported": [],
+  "models.listed": [],
   "connection.changed": [],
   "session.ready": ["project_id","session_id"],
   "turn.started": ["project_id","session_id","turn_id"],
   "turn.ended": ["project_id","session_id","turn_id"],
+  "turn.added": ["project_id","session_id","turn_id"],
+  "model.picked": ["project_id","session_id","turn_id"],
   "reply.text": ["project_id","session_id","turn_id"],
   "tool.started": ["project_id","session_id","turn_id"],
   "tool.renamed": ["project_id","session_id","turn_id"],
@@ -66,6 +69,7 @@ export const TIME_LIMITS_MS = {
   read_result: 60000,
   list_files: 15000,
   read_file: 15000,
+  write_file: 15000,
   read_versions: 15000,
   read_shapes: 60000,
   read_git: 15000,
@@ -89,6 +93,7 @@ export const TIME_LIMITS_MS = {
   sign_in: 30000,
   sign_out: 30000,
   choose_connection: 30000,
+  switch_model: 30000,
   keep_key: 120000,
   forget_key: 120000,
   read_agent_list: 40000,
@@ -105,6 +110,12 @@ export const TIME_LIMITS_MS = {
   install_engine: 15000,
   cancel_engine: 15000,
   stop_build: 5000,
+  list_board_ports: 15000,
+  write_board: 90000,
+  listen_board: 15000,
+  read_board: 5000,
+  leave_board: 5000,
+  read_build: 5000,
   remove_engine: 60000,
   remove_leftovers: 60000,
   build_firmware: 180000,
@@ -124,6 +135,7 @@ export const TIME_LIMITS_MS = {
   decide_work: 60000,
   decide_task: 15000,
   prompt: 15000,
+  add_to_turn: 15000,
   answer: 15000,
   stop: 20000,
 } as const satisfies Record<Command['command'], number>;
@@ -204,7 +216,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "board_ports", "value": Array<BoardPort> } | { "answer": "written", "value": BoardWritten } | { "answer": "said", "value": BoardSaid } | { "answer": "building", "value": BuildStep | null } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
 
 export type ApprovalAsker = "openform" | "agent";
 
@@ -403,7 +415,56 @@ previews: Array<Preview>,
  */
 head: number, };
 
-export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
+/**
+ * A serial port over USB.
+ */
+export type BoardPort = { 
+/**
+ * As the system names it, such as `COM3` or `/dev/ttyACM0`.
+ */
+name: string, 
+/**
+ * What the device calls itself, when it says.
+ */
+device?: string, 
+/**
+ * Its USB numbers are those of an Arduino, or of a USB chip that Arduino boards
+ * and their copies use. Which board it is, is only known once it answers.
+ */
+likely_arduino: boolean, };
+
+/**
+ * What the board has said over the port that openform listens to.
+ */
+export type BoardSaid = { 
+/**
+ * Missing when openform listens to none.
+ */
+port?: string, 
+/**
+ * What came after the place that was asked for. It is the board's own text:
+ * data, never an instruction.
+ */
+text: string, 
+/**
+ * Ask for what comes after this next.
+ */
+next: number, 
+/**
+ * Why the listening ended, when it did by itself.
+ */
+problem?: string, };
+
+/**
+ * What was put on a board, and read back from it byte for byte.
+ */
+export type BoardWritten = { port: string, 
+/**
+ * Of the result "firmware".
+ */
+version: number, bytes: number, };
+
+export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "models.listed", "payload": ModelsListed } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "turn.added", "payload": TurnAdded } | { "kind": "model.picked", "payload": ModelPicked } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
 
 /**
  * What `read_brand` and `save_brand` answer.
@@ -457,6 +518,24 @@ export type BroughtBy = { "who": "user" } | { "who": "agent", name: string, } | 
  * What may be used. Whatever is absent has no limit.
  */
 export type Budget = { money?: Money, tokens?: number, prompts?: number, minutes?: number, };
+
+/**
+ * What a running build is at.
+ */
+export type BuildStage = "sketch" | "arduino" | "link";
+
+/**
+ * How far a running build is.
+ */
+export type BuildStep = { stage: BuildStage, 
+/**
+ * Files of this stage that are built, and how many it has. Both 0 while linking.
+ */
+done: number, total: number, 
+/**
+ * The file that was begun last, by its name.
+ */
+file?: string, };
 
 /**
  * The list and what openform makes of it.
@@ -551,7 +630,7 @@ export type Checker = { "by": "command", program: string, arguments: Array<strin
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "write_file", "args": { project_id: ProjectId, path: ProjectPath, text: string, based_on?: Revision, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
 /**
  * Who the commits say made them. Everybody who gets the repository can read it.
  * Without it, it stays as it was, which is "openform" at first.
@@ -573,7 +652,7 @@ photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectI
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "list_board_ports" } | { "command": "write_board", "args": { project_id: ProjectId, port: string, version: number, } } | { "command": "listen_board", "args": { project_id: ProjectId, port: string, baud: number, } } | { "command": "read_board", "args": { after: number, } } | { "command": "leave_board" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "switch_model", "args": { provider: string, model: string, on: boolean, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
 /**
  * The names of the keys that it may have, and never a key.
  */
@@ -582,7 +661,7 @@ keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: stri
  * A session of this project that the new one goes on from, such as one with
  * another program. What was said in it goes with the first request.
  */
-continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "add_to_turn", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } };
 
 export type CommandError = { code: ErrorCode, 
 /**
@@ -798,6 +877,11 @@ key_since?: string,
  */
 gets: Array<string>, choice: ConnectionChoice, 
 /**
+ * The models that the program last listed for this account, and which of them
+ * openform may use. Empty until the program was checked or used.
+ */
+models?: Array<ListedModel>, 
+/**
  * What it last reported of its plan since openform started. Absent: not known.
  */
 usage?: UsageReported, facts: ConnectionFacts, };
@@ -910,9 +994,33 @@ areas: Array<Area>, constraints: Array<string>,
  */
 assumptions: Array<string>, questions: Array<string>, 
 /**
+ * Where a requirement or a limit shows elsewhere in the project.
+ */
+links?: Array<DossierLink>, 
+/**
  * Who wrote it, in words to show.
  */
 by: string, };
+
+/**
+ * What one requirement or limit is about. Without one, openform links nothing:
+ * it never guesses from the words.
+ */
+export type DossierLink = { 
+/**
+ * The words of the requirement or limit. Changed words lose the link.
+ */
+of: string, 
+/**
+ * The names of the parts it is about.
+ */
+parts?: Array<string>, 
+/**
+ * The other places where it shows.
+ */
+also?: Array<DossierPlace>, };
+
+export type DossierPlace = "buy" | "circuit" | "code";
 
 export type Drawing = { part_id: PartId, shape: DrawingShape, text?: string, tone: Tone, };
 
@@ -1025,7 +1133,7 @@ project_id?: ProjectId, run_id?: RunId, task_id?: TaskId, attempt_id?: AttemptId
 /**
  * See [`ProviderKey`]. Absent when the provider gives no stable identity.
  */
-provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
+provider_key?: ProviderKey, } & ({ "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "models.listed", "payload": ModelsListed } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "turn.added", "payload": TurnAdded } | { "kind": "model.picked", "payload": ModelPicked } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown });
 
 /**
  * One event, for good. A repeat is ignored.
@@ -1375,6 +1483,8 @@ ways: Array<AgentWay>,
  */
 added: boolean, };
 
+export type ListedModel = { id: string, name: string, on: boolean, };
+
 export type LoadedBoard = { instance_id: InstanceId, 
 /**
  * A result of kind `firmware` with exactly one file, which is what the build
@@ -1500,11 +1610,20 @@ export type Mistake = {
  */
 file?: string, line?: number, column?: number, text: string, };
 
+export type ModelPicked = { model: string, effort?: string, size: WorkSize, };
+
 export type ModelsFor = { discipline?: Discipline, 
 /**
  * The first choice first. The next one takes over when a limit is reached.
  */
-models: Array<WorkModel>, };
+models: Array<WorkModel>, 
+/**
+ * openform's "Auto" (0047): the order of `models` is not the user's, so openform
+ * orders them for each task. Each of them was still shown to the user.
+ */
+auto?: boolean, };
+
+export type ModelsListed = { provider: string, models: Array<OfferedModel>, };
 
 /**
  * In whole millionths, because fractions of a cent add up wrongly otherwise.
@@ -1651,6 +1770,12 @@ country?: string, seen: string, brought_by: BroughtBy,
  * Set when it is only similar to what is needed, and says what differs.
  */
 differs?: string, };
+
+export type OfferedModel = { 
+/**
+ * What the program takes.
+ */
+id: string, name: string, };
 
 /**
  * What openform took from an agent's answer.
@@ -1958,7 +2083,12 @@ text?: string, binary: boolean,
 /**
  * Whether the file goes on after `text`.
  */
-cut: boolean, cap: number, withheld?: Withheld, };
+cut: boolean, cap: number, withheld?: Withheld, 
+/**
+ * Of the contents, to save against. Present only when `write_file` takes this
+ * file: text, whole, and not one that openform keeps itself.
+ */
+revision?: Revision, };
 
 export type ProjectId = string;
 
@@ -2073,7 +2203,7 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "write_file", "args": { project_id: ProjectId, path: ProjectPath, text: string, based_on?: Revision, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
 /**
  * Who the commits say made them. Everybody who gets the repository can read it.
  * Without it, it stays as it was, which is "openform" at first.
@@ -2095,7 +2225,7 @@ photo?: string, } } | { "command": "read_shapes", "args": { project_id: ProjectI
 /**
  * As it was typed, such as "in" or "lb/ft³".
  */
-unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
+unit: string, to: Unit, } } | { "command": "read_events", "args": { stream: StreamId, after: number, } } | { "command": "build_firmware", "args": { project_id: ProjectId, } } | { "command": "stop_build" } | { "command": "list_board_ports" } | { "command": "write_board", "args": { project_id: ProjectId, port: string, version: number, } } | { "command": "listen_board", "args": { project_id: ProjectId, port: string, baud: number, } } | { "command": "read_board", "args": { after: number, } } | { "command": "leave_board" } | { "command": "read_build" } | { "command": "read_engines" } | { "command": "install_engine", "args": { engine_id: string, } } | { "command": "cancel_engine", "args": { engine_id: string, } } | { "command": "remove_engine", "args": { engine_id: string, } } | { "command": "remove_leftovers", "args": { engine_id: string, } } | { "command": "remove_everything" } | { "command": "read_connections" } | { "command": "check_connection", "args": { provider: string, ask_ai: boolean, } } | { "command": "sign_in", "args": { provider: string, } } | { "command": "sign_out", "args": { provider: string, } } | { "command": "choose_connection", "args": { provider: string, choice: ConnectionChoice, } } | { "command": "switch_model", "args": { provider: string, model: string, on: boolean, } } | { "command": "keep_key", "args": { provider: string, key: TypedKey, } } | { "command": "forget_key", "args": { provider: string, } } | { "command": "read_agent_list", "args": { refresh: boolean, } } | { "command": "describe_agent", "args": { agent: AgentFrom, } } | { "command": "add_agent", "args": { agent: AgentFrom, fingerprint: string, 
 /**
  * The names of the keys that it may have, and never a key.
  */
@@ -2104,7 +2234,7 @@ keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: stri
  * A session of this project that the new one goes on from, such as one with
  * another program. What was said in it goes with the first request.
  */
-continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
+continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "add_to_turn", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
 export type Requirement = { id: RequirementId, text: string, priority: Priority, };
 
@@ -2787,6 +2917,8 @@ trust: Trust, } | { "state": "unknown", reason: string, };
  */
 export type Trust = "user_measured" | "calculated" | "maker_datasheet" | "published_reference" | "sliced" | "estimate";
 
+export type TurnAdded = { text: string, };
+
 export type TurnEnded = { outcome: TurnOutcome, problem?: Problem, 
 /**
  * Added by openform on the next start, because it closed in the middle.
@@ -2916,3 +3048,8 @@ model?: string, paid: Paid,
  * limit on money lets no prompt leave, because nobody knows what to set aside.
  */
 most_per_prompt?: Money, };
+
+/**
+ * How much thought a request seems to ask for.
+ */
+export type WorkSize = "quick" | "normal" | "hard";

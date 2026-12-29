@@ -1,10 +1,11 @@
 // The chat beside the product. It talks to a real agent, or says plainly that
 // there is none to talk to. It never answers by itself.
-import { lazy, Suspense, useContext } from "react";
+import { useContext } from "react";
 import { useProject } from "./context";
+import { preloadable } from "./preloadable";
 import { SessionsContext } from "./sessions/context";
 
-const Talk = lazy(() => import("./sessions/SessionPanel"));
+const Talk = preloadable(async () => (await import("./sessions/SessionPanel")).default);
 
 function NoAgents() {
   const { state } = useProject();
@@ -33,9 +34,5 @@ export function Chat() {
   const agents = useContext(SessionsContext);
   if (!agents) return <NoAgents />;
   // It draws its own section, so that focus moved to it can go on to Deny.
-  return (
-    <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the chat…</p>}>
-      <Talk />
-    </Suspense>
-  );
+  return <Talk fallback={<p className="p-4 text-muted-foreground">Loading the chat…</p>} />;
 }

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::{fs, io};
 
@@ -97,7 +97,12 @@ impl Store {
         ];
         for (base, in_project) in places.into_iter().flatten() {
             for [one, two] in USUAL {
-                found.extend(around(&base.join(one).join(two), in_project));
+                let folder = base.join(one).join(two);
+                if !in_project {
+                    found.extend(around(&folder, None));
+                } else if stays_within(base, &folder) {
+                    found.extend(around(&folder, Some(base)));
+                }
             }
         }
         let mut seen = Vec::new();
@@ -412,13 +417,17 @@ fn refused(why: &str) -> CommandError {
 }
 
 /// The folders in `folder` that hold a `SKILL.md`.
-fn around(folder: &Path, in_project: bool) -> Vec<FoundSkill> {
+fn around(folder: &Path, project: Option<&Path>) -> Vec<FoundSkill> {
+    let in_project = project.is_some();
     let mut found: Vec<_> = fs::read_dir(folder)
         .into_iter()
         .flatten()
         .take(500)
         .flatten()
-        .filter(|entry| entry.path().join(MAIN).is_file())
+        // Somebody else's project: nothing opens a link before its text is judged.
+        .filter(|entry| project.is_none_or(|root| stays_within(root, &entry.path())))
+        // A SKILL.md that is a link is refused at the look, so it is not followed here.
+        .filter(|entry| fs::symlink_metadata(entry.path().join(MAIN)).is_ok_and(|m| m.is_file()))
         .filter_map(|entry| {
             let name = entry.file_name().to_str()?.to_owned();
             let folder = real(&entry.path()).ok()?.to_str()?.to_owned();
@@ -431,6 +440,60 @@ fn around(folder: &Path, in_project: bool) -> Vec<FoundSkill> {
         .collect();
     found.sort_by(|a, b| a.name.cmp(&b.name));
     found
+}
+
+/// Whether `path`, in `root`, stays in it through every link on the way. Judged from
+/// the text of each link: on Windows, only looking at a network share signs in there.
+fn stays_within(root: &Path, path: &Path) -> bool {
+    let real_root = real(root).ok();
+    let inside = |path: &Path| {
+        path.strip_prefix(root)
+            .ok()
+            .or_else(|| path.strip_prefix(real_root.as_deref()?).ok())
+            .map(Path::to_path_buf)
+    };
+    let Some(mut rest) = inside(path) else {
+        return false;
+    };
+    // So many links, one behind another, and no more.
+    'link: for _ in 0..16 {
+        let mut here = root.to_path_buf();
+        let mut parts = rest.components();
+        while let Some(part) = parts.next() {
+            here.push(part);
+            let Ok(meta) = fs::symlink_metadata(&here) else {
+                return false;
+            };
+            if !meta.is_symlink() {
+                continue;
+            }
+            let Ok(to) = fs::read_link(&here) else {
+                return false;
+            };
+            here.pop();
+            let mut next = here;
+            for step in to.components() {
+                match step {
+                    Component::CurDir => {}
+                    Component::ParentDir => {
+                        if !next.pop() {
+                            return false;
+                        }
+                    }
+                    // A root or a drive takes the place of what was there.
+                    other => next.push(other),
+                }
+            }
+            next.extend(parts);
+            let Some(next) = inside(&next) else {
+                return false;
+            };
+            rest = next;
+            continue 'link;
+        }
+        return true;
+    }
+    false
 }
 
 /// Where a folder really is, in the form that people know.

@@ -153,6 +153,8 @@ impl Setup {
                 tools: None,
                 asks: None,
                 skills: None,
+                pick_models: false,
+                models_off: None,
                 called: None,
             },
             sandbox: self.provider.sandbox(),

@@ -32,6 +32,7 @@ async function unfold(page: Page) {
   await expect(rows.first()).toBeVisible();
   for (const row of await rows.all())
     if ((await row.getAttribute("open")) === null) await row.locator("> summary").click();
+  for (const more of await rows.locator("> div > details > summary").all()) await more.click();
 }
 
 const card = (page: Page, name: string) => page.getByRole("listitem", { name });
@@ -92,8 +93,8 @@ test("no payer is chosen for the user, and nothing is checked or turned on by lo
   await expect(codex.getByRole("radio", { name: "My plan" })).not.toBeChecked();
   await expect(codex.getByRole("radio", { name: "An API key" })).not.toBeChecked();
   await expect(codex).toContainText("A test sends one short request, which uses your plan or your key.");
-  await expect(codex.getByRole("button", { name: "Check: Codex" })).toBeDisabled();
-  await expect(codex.getByRole("button", { name: "Test with a short request: Codex" })).toBeDisabled();
+  await expect(codex.getByRole("button", { name: "Check: Codex" })).toHaveCount(0);
+  await expect(codex.getByRole("button", { name: "Test with a short request: Codex" })).toHaveCount(0);
   expect(await commands(page)).toEqual([]);
   // Turning one on says nothing about who pays.
   await card(page, "Grok Build").getByRole("button", { name: "Turn on: Grok Build" }).press("Enter");
@@ -117,12 +118,17 @@ test("after choosing, a check and a test are each a press", async ({ page }) => 
   await expect(codex).toContainText("Signed in.");
   await codex.getByRole("button", { name: "Test with a short request: Codex" }).press("Enter");
   await expect(codex).toContainText("Its answer: ready");
-  expect((await sent(page, "check_connection")).map((s) => s.args)).toEqual([
-    { provider: "codex", ask_ai: false },
-    { provider: "codex", ask_ai: true },
-  ]);
   await codex.getByRole("radio", { name: "An API key" }).check();
   await expect(codex).toContainText("charged to your key.");
+  await expect.poll(async () => (await sent(page, "check_connection")).length).toBe(4);
+  expect((await sent(page, "check_connection")).map((s) => s.args)).toEqual([
+    // Saying who pays checks by itself.
+    { provider: "codex", ask_ai: false },
+    { provider: "codex", ask_ai: false },
+    { provider: "codex", ask_ai: true },
+    // And so does saying it anew.
+    { provider: "codex", ask_ai: false },
+  ]);
   await codex.getByText("What it needs, costs and who sees your data").press("Enter");
   await expect(codex).toContainText("Its maker gets your prompts.");
   await accessible(page);
@@ -135,7 +141,7 @@ test("what cannot be done is not offered, and says so", async ({ page }) => {
   const claude = card(page, "Claude Code");
   await expect(claude).toContainText("Not checked");
   await claude.getByRole("radio", { name: "My plan" }).check();
-  await expect(claude.getByRole("radio", { name: "An API key" })).toBeDisabled();
+  await expect(claude.getByRole("radio", { name: "An API key" })).toHaveCount(0);
   await expect(claude).toContainText("openform cannot keep a key for it yet.");
   await expect(claude).toContainText("Sign in within the program.");
   await expect(claude.getByRole("button", { name: /Sign in/ })).toHaveCount(0);
@@ -166,9 +172,8 @@ test("a crew may use the plan only after a press", async ({ page }) => {
 });
 
 test("a sign-in is a press, and a failure is said", async ({ page }) => {
-  await open(page);
+  await open(page, [connection({ state: "signed_out", choice: { pays: "plan" } }), ...list.slice(1)]);
   const codex = card(page, "Codex");
-  await codex.getByRole("radio", { name: "My plan" }).check();
   await page.evaluate(() => Object.assign(window.openformConnections ?? {}, { refuse: "sign_in" }));
   await codex.getByRole("button", { name: "Sign in: Codex" }).press("Enter");
   await expect(codex.getByRole("alert")).toHaveText("The program did not start. Try again.");
@@ -214,7 +219,7 @@ test("a key is typed once, never shown again, and only the core gets it", async 
   const problems = await open(page, [connection({ provider: "claude", title: "Claude Code", facts })]);
   const claude = card(page, "Claude Code");
   await claude.getByRole("radio", { name: "An API key" }).check();
-  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toBeDisabled();
+  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toHaveCount(0);
   const field = claude.getByLabel("Your API key");
   await expect(field).toHaveAttribute("type", "password");
   await field.fill(typed);
@@ -233,7 +238,7 @@ test("a key is typed once, never shown again, and only the core gets it", async 
   await accessible(page);
   await claude.getByRole("button", { name: "Remove the key: Claude Code" }).click();
   await expect(claude.getByLabel("Your API key")).toBeVisible();
-  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toBeDisabled();
+  await expect(claude.getByRole("button", { name: "Check: Claude Code" })).toHaveCount(0);
   expect(problems).toEqual([]);
 });
 
@@ -443,10 +448,11 @@ test("a program that is missing is fetched with one press, and what comes next i
   await expect(codex.getByRole("status")).toHaveText("Codex is here. Choose how it is paid for.");
   await expect(codex.getByRole("button", { name: /^Get/ })).toHaveCount(0);
   await codex.getByRole("radio", { name: "My plan" }).check();
-  await expect(codex.getByRole("status")).toHaveText("Codex is here. Press Sign in.");
-  await expect(codex.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await expect(codex.getByRole("status")).toHaveText(
+    "Codex works. Close Settings, and start a session with it in your project.",
+  );
   // Nothing was started, chosen or signed in to by the download.
-  expect((await commands(page)).length).toBe(1);
+  expect((await commands(page)).length).toBe(2);
   expect(problems).toEqual([]);
 });
 
@@ -566,8 +572,9 @@ test("another AI program is read about first, and joins only with a yes to just 
   ]);
   const added = page.getByRole("list", { name: "Connections" }).getByRole("listitem", { name: "Sample" });
   await added.locator("summary").first().click();
-  await expect(added.getByRole("button", { name: "Check" })).toBeEnabled();
+  await expect(added.getByRole("button", { name: "Connect: Sample" })).toBeEnabled();
   await expect(card(page, "Codex").getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await added.getByText("More").click();
   await added.getByRole("button", { name: "Remove: Sample" }).click();
   await expect(added).toHaveCount(0);
   expect(await args(page, "remove_agent")).toEqual([{ provider: "other/sample" }]);
@@ -604,4 +611,21 @@ test("a program is added by its path, and one that changed since is not", async 
   const boxed = page.getByRole("region", { name: "About Boxed" });
   await expect(boxed).toContainText("Install it from its maker");
   await expect(boxed.getByRole("button")).toHaveCount(1);
+});
+
+test("the user chooses which of the account's models openform may use", async ({ page }) => {
+  const models = [
+    { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", on: true },
+    { id: "gpt-6-luna", name: "GPT-6 Luna", on: false },
+  ];
+  const problems = await open(page, [connection({ models }), ...list.slice(1)]);
+  const codex = card(page, "Codex");
+  await expect(codex.getByRole("group", { name: "Models openform may use" })).toBeVisible();
+  await expect(codex.getByRole("checkbox", { name: "GPT-6 Luna" })).not.toBeChecked();
+  await codex.getByRole("checkbox", { name: "GPT-6.3 Astra" }).press(" ");
+  await expect
+    .poll(async () => (await sent(page, "switch_model"))[0]?.args)
+    .toEqual({ provider: "codex", model: "gpt-6.3-astra", on: false });
+  await accessible(page);
+  expect(problems).toEqual([]);
 });

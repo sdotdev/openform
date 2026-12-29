@@ -7,6 +7,7 @@ import { Details } from "../engines/Details";
 import { Progress } from "../engines/Downloads";
 import { link } from "../engines/manager";
 import { useCommand, useEngines } from "../engines/use";
+import { size } from "../engines/words";
 import { visible } from "../sessions/visible";
 import type { ConnectionsStore } from "./store";
 
@@ -43,7 +44,20 @@ export function Get({ of, onGet }: { of: ConnectionSetup; onGet: () => void }) {
       {missing.map((e) => (
         <div key={e.id} className="grid gap-1">
           <p className="font-medium">{e.name}</p>
-          {e.state === "downloading" ? <Progress engine={e} /> : <Details engine={e} />}
+          {e.state === "downloading" ? (
+            <Progress engine={e} />
+          ) : (
+            <>
+              {/* Size and hosts stay in sight, the rest of what the yes is for is one press away. */}
+              <p className="break-words text-muted-foreground">
+                {size(e.downloadBytes)} from {e.hosts.join(", ")}
+              </p>
+              <details>
+                <summary className="min-h-6 cursor-pointer text-muted-foreground">What is downloaded</summary>
+                <Details engine={e} />
+              </details>
+            </>
+          )}
           {e.problem && <p className="break-words text-status-warn">{visible(e.problem)}</p>}
         </div>
       ))}

@@ -150,3 +150,135 @@
     transform: translateY(-3px);
   }
 }
+
+/* What turns up in the chat while it is watched comes in softly, and what the
+   agent is busy with breathes. With less motion asked for, it is simply there. */
+.working {
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .word-in {
+    animation: fade-in 0.3s ease-out both;
+  }
+  .arrive {
+    animation: arrive 0.25s ease-out both;
+  }
+  .working {
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes breathe {
+  50% {
+    color: var(--foreground);
+  }
+}
+
+/* The agent's cursor, while it is at work somewhere. */
+@media (prefers-reduced-motion: no-preference) {
+  .agent-busy {
+    animation: agent-busy 2.4s ease-in-out infinite;
+  }
+}
+@keyframes agent-busy {
+  25% {
+    transform: translate(10px, -4px);
+  }
+  50% {
+    transform: translate(3px, 7px);
+  }
+  75% {
+    transform: translate(-8px, 1px);
+  }
+}
+
+/* How far a build of firmware is. */
+.build-progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 99px;
+  background: var(--muted);
+}
+.build-progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+.build-progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.build-progress::-moz-progress-bar {
+  background: var(--primary);
+}
+
+/* The agent's cursor, while it has nothing in view to work on: it floats in place, and dots come one by one. */
+@media (prefers-reduced-motion: no-preference) {
+  .agent-waits {
+    animation: agent-waits 1.8s ease-in-out infinite;
+  }
+  .agent-dots i {
+    animation: agent-dot 1.2s steps(1) infinite;
+  }
+  .agent-dots i:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .agent-dots i:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+.agent-dots i {
+  font-style: normal;
+}
+@keyframes agent-waits {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes agent-dot {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+/* The box round what the agent reads or changes: a dashed edge with a pixel at each corner. */
+.agent-mark {
+  --pixel: linear-gradient(var(--primary) 0 0);
+  outline: 1px dashed var(--primary);
+  outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+  background-image: var(--pixel), var(--pixel), var(--pixel), var(--pixel);
+  background-position:
+    0 0,
+    100% 0,
+    0 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-mark {
+    animation: agent-mark 240ms ease-out;
+  }
+}
+@keyframes agent-mark {
+  from {
+    opacity: 0;
+    scale: 1.03;
+  }
+}

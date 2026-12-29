@@ -101,11 +101,15 @@ fn it_starts_as_the_programs_ask() {
     assert_eq!(replies[1]["result"]["protocolVersion"], "2025-06-18");
     let tools = replies[2]["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), openform_tools::TOOLS.len());
-    assert!(
-        tools
-            .iter()
-            .all(|t| t["annotations"]["readOnlyHint"] == true)
-    );
+    // Only one tool changes the project, and it says so. None says that it may destroy or reach out.
+    for tool in tools {
+        assert_eq!(
+            tool["annotations"]["readOnlyHint"] == true,
+            tool["name"] != "save_shape"
+        );
+        assert_eq!(tool["annotations"]["destructiveHint"], false);
+        assert_eq!(tool["annotations"]["openWorldHint"], false);
+    }
 }
 
 /// What a skill shows as an example has to pass openform's own checks.
@@ -180,6 +184,25 @@ fn a_skill_or_a_tool_that_is_not_there_says_so() {
             .0
             .contains("openform")
     );
+}
+
+#[test]
+fn each_known_part_is_listed_and_its_record_passes_the_check() {
+    let folder = project();
+    let (list, is_error) = call(folder.path(), "known_parts", json!({}));
+    assert!(!is_error, "{list}");
+    let ids: Vec<_> = list
+        .lines()
+        .map(|line| line.strip_prefix("- ").unwrap().split_once(':').unwrap().0)
+        .collect();
+    assert!(ids.contains(&"push-button"), "{list}");
+    for id in ids {
+        let (record, is_error) = call(folder.path(), "known_parts", json!({ "id": id }));
+        assert!(!is_error, "{record}");
+        write(folder.path(), &format!("parts/{id}.json"), &record);
+    }
+    assert_eq!(answered(folder.path(), "check")["problems"], json!([]));
+    assert!(call(folder.path(), "known_parts", json!({ "id": "none" })).1);
 }
 
 /// The programs are started with these, and openform answers to them.
@@ -357,7 +380,7 @@ fn a_project_too_large_is_not_read() {
 #[test]
 fn a_check_of_the_window_says_so_when_it_is_closed() {
     let folder = project();
-    for tool in ["wiring", "fit", "shape", "run"] {
+    for tool in ["wiring", "fit", "shape", "save_shape", "look", "run"] {
         let (text, is_error) = call(folder.path(), tool, json!({}));
         assert!(is_error && text.contains("window is closed"), "{text}");
     }
@@ -482,5 +505,27 @@ fn a_skill_of_the_users_is_named_read_and_marked_as_theirs() {
     assert_eq!(
         tools()["name"]["enum"].as_array().unwrap().len(),
         openform_tools::SKILLS.len()
+    );
+}
+
+#[test]
+fn the_check_names_what_the_model_cannot_draw() {
+    let folder = project();
+    let unknown = json!({ "state": "unknown", "reason": "not said" });
+    write(
+        folder.path(),
+        "parts/head.json",
+        &json!({ "id": "head", "name": "Lamp head", "count": 1, "mass": { "from": "supplied", "mass": unknown, "centre_of_gravity": unknown, "inertia": unknown }, "pins": [], "joined_pins": [], "shared_limits": [], "settings": {} }).to_string(),
+    );
+    write(
+        folder.path(),
+        "instances/head1.json",
+        &json!({ "id": "head1", "part_id": "head", "name": "Lamp head", "place": unknown, "held": false }).to_string(),
+    );
+    let report = answered(folder.path(), "check");
+    assert_eq!(report["problems"], json!([]));
+    assert_eq!(
+        report["not_drawn"],
+        json!([{ "piece": "Lamp head", "why": "its part has no shape" }])
     );
 }

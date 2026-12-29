@@ -15,7 +15,8 @@ import { Selling } from "./Selling";
 function useBuying() {
   const { opened, session } = useProject();
   const id = opened.project.manifest.id;
-  const [found, setFound] = useState<Found>();
+  // What was read last is shown at once on coming back, and read again behind it.
+  const [found, setFound] = useKept<Found | undefined>("buying:found", undefined);
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const read = useCallback(async () => {
@@ -25,7 +26,7 @@ function useBuying() {
     setFound(result.answer.value);
     for (const notice of result.answer.value.notices ?? []) session.tell(notice);
     setProblem("");
-  }, [id, session]);
+  }, [id, session, setFound]);
   // The parts may have changed here, and the file in another program.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a changed part changes the sum.
   useEffect(() => {

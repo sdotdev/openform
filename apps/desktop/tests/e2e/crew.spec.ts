@@ -177,8 +177,42 @@ test("a project's card on the start screen shows its model, as it was drawn", as
   const problems = await open(page, story, "Model");
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).join())).toContain("openform.picture:");
   await page.getByRole("button", { name: "Close project" }).click();
-  const card = page.getByRole("button", { name: /desk-arm/ });
+  const card = page.getByTitle("/work/desk-arm", { exact: true });
   await expect(card.locator("img")).toHaveAttribute("src", /^data:image\/png/);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home.png` });
+  expect(problems).toEqual([]);
+});
+
+test("the Team tab lists each job that a chat did, and opens its view", async ({ page }) => {
+  const done = (sequence: number, call: string, label: string, files: string[] = []) => [
+    talk(sequence, "tool.started", { call, tool: "other", label }),
+    talk(sequence + 1, "tool.ended", {
+      call,
+      outcome: "completed",
+      interrupted: false,
+      ...(files.length && { files: files.map((path) => ({ path, diff: "+1" })) }),
+    }),
+  ];
+  const problems = await open(
+    page,
+    [
+      ...chat.slice(0, 2),
+      ...done(3, "a", "Write head.json", ["instances/head.json"]),
+      ...done(5, "b", "openform_app: fit"),
+      ...done(7, "c", "Write lamp.ino", ["artifacts/files/lamp/lamp.ino"]),
+      talk(9, "turn.ended", { outcome: "completed", interrupted: false }),
+    ],
+    "Team",
+  );
+  const jobs = page.getByRole("list", { name: "Jobs" });
+  await expect(jobs.getByRole("heading")).toHaveText(["3D model", "Program", "Checks"]);
+  await expect(jobs).toContainText("checked the fit");
+  await expect(jobs).toContainText("Chat 1, Codex, a-model");
+  await expect(page.locator("#panel-agents")).not.toContainText("No tasks yet");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/jobs.png` });
+  const { violations } = await new AxeBuilder({ page: page as never }).include("#panel-agents").analyze();
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target)}`)).toEqual([]);
+  await jobs.getByRole("button", { name: "Open Program" }).click();
+  await expect(page.getByRole("tab", { name: "Code and files" })).toHaveAttribute("aria-selected", "true");
   expect(problems).toEqual([]);
 });

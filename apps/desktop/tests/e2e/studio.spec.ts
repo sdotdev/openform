@@ -79,6 +79,7 @@ test("a piece is picked in the list and in the picture, and turning the view pic
   await expect(picked).toHaveCount(0);
 
   // It stays picked behind another tab, and a piece without a shape can be picked too.
+  await openPieces(page);
   await pieces(page).getByRole("button", { name: "Uno" }).click();
   await tab(page, "Brief");
   await tab(page, "Model");
@@ -156,6 +157,7 @@ test("a cut shows where the inside is, on the side and at the place that was ask
   const problems = await open(page, { example: true }, { base: tube });
   await tab(page, "Model");
   await expect(canvas(page)).toHaveAttribute("aria-label", /1 of 8 pieces/);
+  await openPieces(page);
   await pieces(page).getByRole("button", { name: "Base", exact: true }).click();
   await expect.poll(() => lit(page)).toBeTruthy();
   expect(await pixels(page, BLUE)).toBe(0);
@@ -238,6 +240,14 @@ test("bodies that overlap are filled once, and one cut piece does not colour ano
   expect(await area({ arm: box(200, 200, 200), base: other }, "Arm")).toBeGreaterThan(whole / 2);
   // The cut goes through a piece where it stands, and not where its own file has it.
   expect(await area({ arm: box(40, 2, 40) }, "Arm")).toBeGreaterThan(200);
+});
+
+test("a press outside the list of pieces puts it away", async ({ page }) => {
+  await open(page, { example: true }, { base: box(40, 20, 40) });
+  await tab(page, "Model");
+  await expect(pieces(page)).toBeVisible();
+  await canvas(page).click({ position: { x: 20, y: 200 } });
+  await expect(pieces(page)).toBeHidden();
 });
 
 test("pieces are moved apart in the picture alone, and not while a run has them", async ({ page }) => {
@@ -353,9 +363,16 @@ test("the fit is checked on the exact shapes, and says what it did not check", a
   await expect(fit(page)).toContainText(
     "This is about an earlier design. Changed since: where Plate 2 is, Plate 2, the shape.",
   );
+  // The old results are folded away, so that they are not read as true now.
+  await expect(fit(page).getByText("1 is apart.", { exact: false })).toBeHidden();
+  await fit(page).getByText("Results for the earlier design").click();
+  await expect(fit(page).getByText("1 is apart.", { exact: false })).toBeVisible();
   await fit(page).getByRole("button", { name: "Check again" }).click();
   await expect(pairs(page)).toContainText(["OverlapPlate and Plate 2"], { timeout: 30_000 });
   const area = 60 * 40 - (4 - Math.PI) * 9 - 4 * Math.PI * 4;
+  await expect(pairs(page)).toContainText("About 0.099 mm into each other.");
+  // The rest of the numbers are one press away.
+  await pairs(page).getByText("Numbers").click();
   await expect(pairs(page)).toContainText(
     `They share ${Math.round(area / 10)} mm³, about 0.099 mm thick, around 0, 0, 4.95 mm.`,
   );
@@ -453,6 +470,7 @@ test("a click on the face of a cut picks the piece that fills it, not one hidden
   await where.focus();
   for (let i = 0; i < 15; i++) await page.keyboard.press("ArrowLeft");
   await expect(where).toHaveValue("35");
+  await openPieces(page);
   await pieces(page).getByRole("button", { name: "Arm", exact: true }).click();
   await expect(page.getByRole("region", { name: "Picked: Arm" })).toBeVisible();
   expect(await pixels(page, BLUE)).toBe(0);
@@ -639,6 +657,7 @@ test("the printable parts are looked at alone, without the bought ones", async (
   const full = page.getByRole("button", { name: "Full assembly" });
   const printable = page.getByRole("button", { name: "Printable parts" });
   await expect(full).toHaveAttribute("aria-pressed", "true");
+  await openPieces(page);
   await expect(pieces(page).getByRole("button", { name: "Uno", exact: true })).toBeVisible();
 
   const picture = () =>
@@ -653,9 +672,12 @@ test("the printable parts are looked at alone, without the bought ones", async (
   await page.getByRole("button", { name: "Turn and zoom" }).click();
   await page.getByRole("button", { name: "Turn left" }).click();
   expect(await picture()).toBe(whole);
+  await openPieces(page);
   await expect(pieces(page).getByRole("button", { name: "Base", exact: true })).toBeVisible();
+  await openPieces(page);
   await expect(pieces(page).getByRole("button", { name: "Uno", exact: true })).toHaveCount(0);
   await expect(canvas(page)).not.toHaveAttribute("aria-label", /of 8 pieces/);
+  await expect(page.getByText(/Only the .* to print\. .* hidden\./)).toBeVisible();
   await accessible(page);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/printable.png` });
 

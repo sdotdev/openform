@@ -19,13 +19,16 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState
 import EmptyState from "@/components/kokonutui/empty-state";
 import { useMeshes } from "../cad/use-meshes";
 import { useProject } from "../context";
+import { useKept } from "../kept";
+import { Later } from "../preloadable";
 import { send } from "../transport";
 import { drawnSize } from "./size";
 
 function useBrand() {
   const { opened } = useProject();
   const id = opened.project.manifest.id;
-  const [found, setFound] = useState<Found>();
+  // What was read last is shown at once on coming back, and read again behind it.
+  const [found, setFound] = useKept<Found | undefined>("brand:found", undefined);
   const [problem, setProblem] = useState("");
   const read = useCallback(async () => {
     const result = await send({ command: "read_brand", args: { project_id: id } });
@@ -33,7 +36,7 @@ function useBrand() {
     if (result.answer.answer !== "brand") return;
     setFound(result.answer.value);
     setProblem("");
-  }, [id]);
+  }, [id, setFound]);
   // The file may have been changed by another program.
   useEffect(() => {
     void read();
@@ -109,7 +112,15 @@ export function Brand() {
       {problem}
     </p>
   );
-  if (!found) return alert || <p className="text-muted-foreground">Loading the branding…</p>;
+  if (!found) {
+    return (
+      alert || (
+        <Later>
+          <p className="text-muted-foreground">Loading the branding…</p>
+        </Later>
+      )
+    );
+  }
   const { file } = found;
   if (!file) {
     return (

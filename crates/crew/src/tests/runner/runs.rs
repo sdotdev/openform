@@ -138,6 +138,7 @@ fn new(models: Vec<WorkModel>) -> NewRun {
     NewRun {
         name: "Build the desk arm".into(),
         models: vec![ModelsFor {
+            auto: false,
             discipline: None,
             models,
         }],
@@ -350,6 +351,7 @@ fn what_the_user_did_not_choose_is_refused_before_anything_begins() {
         ("two different prices", {
             let mut run = limit(new(vec![key(Some(1.0))]), 5.0);
             run.models.push(ModelsFor {
+                auto: false,
                 discipline: Some(Discipline::Tester),
                 models: vec![key(Some(2.0))],
             });

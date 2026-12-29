@@ -309,6 +309,38 @@ fn a_link_in_it_is_not_followed_and_one_to_it_is() {
     assert!(place.refused(&folder).contains("is a link"));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_project_is_not_followed_out_of_its_folder() {
+    use std::os::unix::fs::symlink;
+    let place = place();
+    let base = place.base();
+    let skill = GOOD.replace("my-solder", "inner");
+    place.write("proj/kept/inner/SKILL.md", &skill);
+    place.write("out/SKILL.md", GOOD);
+    let skills = base.join("proj/.claude/skills");
+    fs::create_dir_all(&skills).unwrap();
+    symlink("../../kept/inner", skills.join("within")).unwrap();
+    symlink(base.join("out"), skills.join("out")).unwrap();
+    symlink("../../../out", skills.join("up")).unwrap();
+    symlink("out", skills.join("by-way-of")).unwrap();
+    let project = "pad".parse().unwrap();
+    let found = || {
+        let all = place
+            .store
+            .all(Some((&project, &base.join("proj"))))
+            .unwrap();
+        all.found.into_iter().map(|f| f.name).collect::<Vec<_>>()
+    };
+    assert_eq!(found(), ["within"]);
+    // The folder of the skills itself as a link out.
+    fs::create_dir_all(base.join("elsewhere/other")).unwrap();
+    fs::write(base.join("elsewhere/other/SKILL.md"), GOOD).unwrap();
+    fs::remove_dir_all(&skills).unwrap();
+    symlink(base.join("elsewhere"), &skills).unwrap();
+    assert!(found().is_empty());
+}
+
 #[test]
 fn a_folder_that_is_no_skill_says_why() {
     let place = place();

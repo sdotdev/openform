@@ -15,6 +15,8 @@
 // - no grey outline round the box; with the keyboard in it, one thin edge
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
+// - no running count of tokens while typing
+// - `sendWhileBusy` added: with it, words typed during a run get a Send key beside Stop
 
 /**
  * @author: @kokonutui
@@ -157,6 +159,8 @@ interface AIComposerProps
   /** Buttons beside the model menu. */
   tools?: ReactNode;
   disabled?: boolean;
+  /** Send works during a run too, and what it sends waits for the agent. */
+  sendWhileBusy?: boolean;
   /** The text stays after Send, for a send that can fail. */
   keepOnSubmit?: boolean;
   /** File types to take, as in an input's accept: "image/*,.pdf". */
@@ -1010,7 +1014,7 @@ function BarStatus({
       </span>
     );
   }
-  return totalTokens > 0 ? <>{formatTokens(totalTokens)} tokens</> : null;
+  return null;
 }
 
 /** Everything the model will read with this message, and the run reading it. */
@@ -1314,6 +1318,7 @@ export default function AIComposer({
   modelExtra,
   tools,
   disabled = false,
+  sendWhileBusy = false,
   keepOnSubmit = false,
   accept,
   maxFiles = 8,
@@ -1398,7 +1403,10 @@ export default function AIComposer({
     ? status === "submitted" || status === "streaming"
     : pending;
   const canSend =
-    (allowEmpty || value.trim().length > 0 || uploads.length > 0) && !busy && !overLimit && !disabled;
+    (allowEmpty || value.trim().length > 0 || uploads.length > 0) &&
+    (!busy || sendWhileBusy) &&
+    !overLimit &&
+    !disabled;
 
   useLayoutEffect(() => {
     const next = pendingCaretRef.current;
@@ -1891,6 +1899,10 @@ export default function AIComposer({
               )}
               {tools}
               <div className="flex-1" />
+              {/* Left of Stop, which stays where it was. */}
+              {busy && canSend && (
+                <SendKey enabled face="send" onClick={submit} pressed={keyDown} />
+              )}
               <SendKey
                 enabled={busy ? !stopping : canSend && !ended}
                 face={keyFace}

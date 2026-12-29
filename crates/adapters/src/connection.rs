@@ -19,7 +19,7 @@ use openform_contracts::event::{Context, Draft, ProviderKey, Source};
 use openform_contracts::id::{ApprovalId, SessionId, TurnId};
 use openform_contracts::kinds::{
     Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind, ProblemReported,
-    SessionReady, TurnEnded, TurnOutcome, TurnStarted,
+    SessionReady, TurnAdded, TurnEnded, TurnOutcome, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox, Secret};
@@ -124,6 +124,11 @@ enum Call {
         asked_by: Asker,
         done: Done<TurnId>,
     },
+    /// Words for the turn that runs.
+    Add {
+        text: String,
+        done: Done<()>,
+    },
     Answer {
         approval: ApprovalId,
         decision: Decision,
@@ -134,6 +139,14 @@ enum Call {
     },
     /// Says nothing when it is done: the thread ends then.
     Close,
+}
+
+fn not_added() -> CommandError {
+    error(
+        ErrorCode::NotSupported,
+        "The agent cannot take more words now. They were not sent.",
+        "They are sent when it has finished.",
+    )
 }
 
 enum Input {
@@ -270,6 +283,14 @@ impl Connection {
             asked_by,
             done,
         })
+    }
+
+    /// Hands the program more of the user's words while it works. It fails with
+    /// `NotSupported` when they did not reach it, and they are recorded only when
+    /// it took them.
+    pub fn add(&self, text: &str) -> Result<(), CommandError> {
+        let text = text.to_owned();
+        self.call(|done| Call::Add { text, done })
     }
 
     /// Answers a question from the agent. The answer is recorded before it is
@@ -708,6 +729,8 @@ struct Worker {
     owed: Vec<SessionId>,
     /// The turn that runs carries them.
     giving: bool,
+    /// Words that the program was handed and has not yet said it took.
+    adding: Option<(String, Done<()>)>,
 }
 
 /// An event before it has its context.
@@ -748,6 +771,7 @@ impl Worker {
                 .adapter(start.open.clone(), start.files.clone()),
             owed,
             giving: false,
+            adding: None,
             start,
             secrets,
             calls,
@@ -1006,6 +1030,7 @@ impl Worker {
             } => {
                 let _ = done.send(self.prompt(&text, asked_by));
             }
+            Call::Add { text, done } => self.add(text, done),
             Call::Answer {
                 approval,
                 decision,
@@ -1051,6 +1076,8 @@ impl Worker {
         if let Some(said) = said {
             sent.insert_str(0, &said);
         }
+        // Of an earlier turn, and never answered.
+        self.adding = None;
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -1066,6 +1093,44 @@ impl Worker {
         // From now on the program's name for the session is worth keeping.
         self.publish_name();
         Ok(turn)
+    }
+
+    fn add(&mut self, text: String, done: Done<()>) {
+        let turn = self.adapter.turn();
+        // Not while something waits for the user: nothing may look like their answer.
+        let now = turn.is_running() && !turn.is_asking() && !turn.is_stopping();
+        // A command of the program is obeyed only at the start of a request.
+        let command = text.trim_start().starts_with('/');
+        if !now || command || self.adding.is_some() || !self.adapter.can_add() {
+            let _ = done.send(Err(not_added()));
+            return;
+        }
+        let outputs = self.adapter.add(&text);
+        self.adding = Some((text, done));
+        let _ = self.perform(outputs);
+    }
+
+    /// The program said whether it took the words.
+    fn added(&mut self, taken: bool) -> Result<(), CommandError> {
+        let Some((text, done)) = self.adding.take() else {
+            return Ok(());
+        };
+        let answer = match (taken, self.adapter.turn().is_running()) {
+            (false, _) => Err(not_added()),
+            (true, true) => {
+                let added = TurnAdded {
+                    text: limits::prompt(&text),
+                };
+                self.record(vec![(Body::TurnAdded(added), None)])
+            }
+            (true, false) => Err(error(
+                ErrorCode::Internal,
+                "The request ended as your words were sent, so the agent may not have read them.",
+                "Look at its answer, and send them again if they are still needed.",
+            )),
+        };
+        let _ = done.send(answer);
+        Ok(())
     }
 
     fn said_before(&self) -> Option<String> {
@@ -1148,6 +1213,7 @@ impl Worker {
             };
             self.save(std::mem::take(&mut events))?;
             match send {
+                Output::Added(taken) => self.added(taken)?,
                 Output::Event(..) => {}
                 Output::Send(message) => {
                     let mut line = message.to_string().into_bytes();
@@ -1472,7 +1538,7 @@ fn with_problem(mut body: Body, problem: Option<Problem>) -> Body {
 fn refuse(call: Call) {
     let _ = match call {
         Call::Prompt { done, .. } => done.send(Err(closed())).is_ok(),
-        Call::Answer { done, .. } => done.send(Err(closed())).is_ok(),
+        Call::Add { done, .. } | Call::Answer { done, .. } => done.send(Err(closed())).is_ok(),
         // It has stopped for certain.
         Call::Stop { done } => done.send(Ok(())).is_ok(),
         Call::Close => true,
@@ -1563,6 +1629,8 @@ mod tests {
                 tools: None,
                 asks: None,
                 skills: None,
+                pick_models: false,
+                models_off: None,
                 called: None,
             },
             sandbox: Sandbox::None,

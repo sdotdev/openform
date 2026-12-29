@@ -4,6 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use openform_contracts::artifact::ArtifactKind;
+use openform_contracts::assembly::Place;
+use openform_contracts::id::PartId;
+use openform_contracts::project::Project;
+use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
 use openform_contracts::skill::SkillText;
 use openform_core::asks::{self, Unanswered};
@@ -51,10 +56,14 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 10] = [
+pub const TOOLS: [(&str, &str); 13] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
+    ),
+    (
+        "known_parts",
+        "The exact products that openform knows, with their pins, figures with sources and simple shapes. Use one of them when it fits, because only known parts run in the simulation. Without \"id\" it lists them. With \"id\" it gives the whole record to save as parts/<id>.json.",
     ),
     (
         "overview",
@@ -82,7 +91,15 @@ pub const TOOLS: [(&str, &str); 10] = [
     ),
     (
         "shape",
-        "Builds part code and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides. Try code with this and look at the picture before you save it. It saves nothing.",
+        "Builds part code or a build123d script and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides, cut open if you ask. Try code with this and look at the picture. It saves nothing.",
+    ),
+    (
+        "save_shape",
+        "Builds code as \"shape\" does and keeps it as a part's shape, so that it is in the 3D model. A part that is not there is made. The user can undo it.",
+    ),
+    (
+        "look",
+        "A picture of the whole product from four sides, every piece where it stands and in its own colour, cut open if you ask. With the box around each piece, and the pieces that hang in the air or are not drawn.",
     ),
     (
         "run",
@@ -94,14 +111,20 @@ pub const TOOLS: [(&str, &str); 10] = [
     ),
 ];
 
+/// Written from the app's library by `packages/library/tests/agents.test.ts`.
+const KNOWN_PARTS: &str = include_str!("../known-parts.json");
+
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 4] = ["wiring", "fit", "shape", "run"];
+const IN_THE_WINDOW: [&str; 6] = ["wiring", "fit", "shape", "save_shape", "look", "run"];
+
+/// The only one that changes the project.
+const SAVES: &str = "save_shape";
 
 /// Far more than a project by hand holds, and little beside what a model can read.
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Read the skill \"start\" before your first work. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. No tool changes the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Read the skill \"start\" before your first work. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
 }
 
 /// The user's own ones, which can change while an agent is at work.
@@ -118,8 +141,34 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
             let code = json!({ "type": "string", "description": "The part's code, as the skill \"shapes\" says." });
             let language = json!({ "type": "string", "enum": ["part code", "build123d"] });
             let sizes = json!({ "type": "object", "additionalProperties": { "type": "number" }, "description": "Other values for the sizes that the code names." });
+            let cut = json!({
+                "type": "object",
+                "description": "Takes away the half towards you, to show the inside.",
+                "properties": {
+                    "across": { "type": "string", "enum": ["width", "height", "depth"] },
+                    "at": { "type": "integer", "minimum": 0, "maximum": 100, "description": "How far along, in percent." },
+                },
+                "required": ["across", "at"],
+                "additionalProperties": false,
+            });
             let properties = if *name == "shape" {
-                json!({ "code": code, "language": language, "sizes": sizes })
+                json!({ "code": code, "language": language, "sizes": sizes, "cut": cut })
+            } else if *name == "save_shape" {
+                json!({
+                    "part_id": { "type": "string", "description": "The part whose shape this is, from overview." },
+                    "name": { "type": "string", "description": "Or its name. When no part is called so, one is made." },
+                    "code": code,
+                    "language": language,
+                    "sizes": sizes,
+                    "at": {
+                        "type": "array",
+                        "description": "Where each piece of the part stands: [x, y, z] in mm, z up, the place of the shape's zero point. Pieces that are lacking are made.",
+                        "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                    },
+                    "cut": cut,
+                })
+            } else if *name == "look" {
+                json!({ "cut": cut })
             } else if *name == "wiring" {
                 json!({
                     "code": { "type": "string", "description": "A SKiDL script to try, as the skill \"circuits\" says. Without it, the wiring as it is." },
@@ -139,7 +188,9 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                 json!({ "simulation_id": { "type": "string", "description": "A run of the project. Without it, the first run, or the one that openform would set up." } })
             } else if *name == "show" {
                 shown()
-                        } else if skill {
+            } else if *name == "known_parts" {
+                json!({ "id": { "type": "string", "description": "A part of the list. Without it, the list." } })
+            } else if skill {
                 let mut list = SKILLS
                     .iter()
                     .map(|(n, about, _)| format!("{n}: {about}"))
@@ -172,13 +223,14 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                     "properties": properties,
                     "required": match *name {
                         "skill" => vec!["name"],
-                        "shape" => vec!["code"],
+                        "shape" | "save_shape" => vec!["code"],
                         _ => vec![],
                     },
                 },
-                // True of all of them, and Codex asks the user about a tool without it.
+                // Codex asks the user about a tool that may destroy or reach out. None does:
+                // a saved shape keeps the version before it, and the user can undo it.
                 "annotations": {
-                    "readOnlyHint": true,
+                    "readOnlyHint": *name != SAVES,
                     "destructiveHint": false,
                     "openWorldHint": false,
                 },
@@ -318,6 +370,57 @@ fn in_the_window(
     })
 }
 
+fn has_shape(project: &Project, part: &PartId) -> bool {
+    project.artifacts.iter().any(|a| {
+        // A source file alone draws nothing: it is the shape made from it that does.
+        let holds = |name: &str| {
+            let files = &a.latest.files;
+            files
+                .iter()
+                .any(|f| f.path.as_str().rsplit('/').next() == Some(name))
+        };
+        a.kind == ArtifactKind::Shape
+            && a.about == Some(RecordRef::Part(part.clone()))
+            && holds("shape.json")
+            && holds("view.bin")
+            && !holds("source.json")
+    })
+}
+
+/// The pieces that the 3D model leaves out, and why. A piece is drawn only with
+/// a shape and a place.
+fn not_drawn(project: &Project) -> Vec<Value> {
+    project
+        .instances
+        .iter()
+        .filter_map(|piece| {
+            let why = match (has_shape(project, &piece.part_id), &piece.place) {
+                (false, _) => "its part has no shape",
+                (true, Place::Known { .. }) => return None,
+                (true, _) => "it has no place",
+            };
+            Some(json!({ "piece": piece.name, "why": why }))
+        })
+        .collect()
+}
+
+/// What the brief says the product is made of, and no part is called.
+fn in_brief_only(project: &Project) -> Vec<&str> {
+    let there: Vec<String> = project
+        .parts
+        .iter()
+        .map(|p| p.name.trim().to_lowercase())
+        .collect();
+    project
+        .dossier
+        .iter()
+        .flat_map(|d| &d.areas)
+        .flat_map(|a| &a.parts)
+        .filter(|name| !there.contains(&name.trim().to_lowercase()))
+        .map(String::as_str)
+        .collect()
+}
+
 /// What a tool says.
 pub(crate) struct Answered {
     pub text: String,
@@ -385,6 +488,20 @@ pub(crate) fn call(project: Project, name: &str, arguments: &Value) -> Result<An
     })
 }
 
+/// openform's own words, so they are not set apart as data.
+fn known_parts(id: Option<&str>) -> Result<String, String> {
+    let all: Value = serde_json::from_str(KNOWN_PARTS).map_err(|why| why.to_string())?;
+    let Some(id) = id.filter(|id| !id.is_empty()) else {
+        return Ok(all["list"].as_str().unwrap_or_default().to_owned());
+    };
+    match all["records"].get(id) {
+        Some(record) => Ok(record.to_string()),
+        None => {
+            Err("openform knows no part with that id. Leave \"id\" out to see the list.".into())
+        }
+    }
+}
+
 fn read(project: Project, name: &str, arguments: &Value) -> Result<String, String> {
     if name == "skill" {
         let wanted = arguments["name"].as_str().unwrap_or_default();
@@ -406,6 +523,9 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
     if !TOOLS.iter().any(|(tool, _)| *tool == name) {
         return Err("openform has no such tool.".into());
     }
+    if name == "known_parts" {
+        return known_parts(arguments["id"].as_str());
+    }
     if name == "show" {
         return show(root, arguments);
     }
@@ -426,8 +546,9 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
                 "name": p.name,
                 "count": p.count,
                 "pins": p.pins.iter().map(|pin| &pin.label).collect::<Vec<_>>(),
+                "has_shape": has_shape(project, &p.id),
             })).collect::<Vec<_>>(),
-            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name })).collect::<Vec<_>>(),
+            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name, "place": x.place })).collect::<Vec<_>>(),
             "wires": project.wires,
             "joints": project.joints,
             "tasks": project.tasks,
@@ -452,6 +573,8 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
             return Ok(data(&json!({
                 "problems": problems,
                 "guide_gaps": guide_gaps,
+                "not_drawn": not_drawn(project),
+                "in_brief_only": in_brief_only(project),
                 "checked": "That openform can read each record, and that the records fit together.",
                 "not_checked": [
                     "The electrical rules of the wiring, which the tool \"wiring\" checks",

@@ -11,7 +11,7 @@ use openform_contracts::command::CommandError;
 use openform_contracts::id::ApprovalId;
 use openform_contracts::kinds::{
     AccountChanged, AccountStatus, ApprovalDetails, Body, ConnectionOpened, Decision, FileChange,
-    IgnoredReason, Problem, ProblemKind, ToolKind, TurnOutcome,
+    IgnoredReason, ModelsListed, OfferedModel, Problem, ProblemKind, ToolKind, TurnOutcome,
 };
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
@@ -33,6 +33,7 @@ enum Pending {
     Model,
     /// Its reply is what ends the turn.
     Prompt,
+    Add,
 }
 
 /// What is known of a tool so far. Agents tell it bit by bit.
@@ -236,6 +237,8 @@ pub struct Acp {
     can_resume: bool,
     /// The other way to go on, which first says the whole old conversation again.
     can_load: bool,
+    /// It takes more words while a turn runs.
+    steers: bool,
     /// It is saying it again now, and all of it is in the history already.
     loading: bool,
     tools: BTreeMap<String, Known>,
@@ -760,6 +763,23 @@ fn model_in(options: &Json) -> Option<&Json> {
         .find(|o| o["category"] == "model")
 }
 
+/// The models in the option, which may be in groups. "default" is no model of its own.
+fn offered(option: &Json) -> Vec<OfferedModel> {
+    let all = option["options"].as_array().into_iter().flatten();
+    all.flat_map(|one| match one["options"].as_array() {
+        Some(group) => group.iter().collect(),
+        None => vec![one],
+    })
+    .filter_map(|one| {
+        let id = one["value"].as_str().filter(|&id| id != "default")?;
+        Some(OfferedModel {
+            id: id.into(),
+            name: one["name"].as_str().unwrap_or(id).into(),
+        })
+    })
+    .collect()
+}
+
 impl Acp {
     pub fn new(habits: Habits, open: Open, files: Arc<dyn Files>) -> Self {
         let mut server = crate::TOOLS_SERVER.to_owned();
@@ -782,6 +802,7 @@ impl Acp {
             account: None,
             can_resume: false,
             can_load: false,
+            steers: false,
             loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
@@ -792,6 +813,17 @@ impl Acp {
             woken_tools: BTreeMap::new(),
             shortened: None,
         }
+    }
+
+    /// The user's words, as the program is given them.
+    fn written(&self, text: &str) -> Json {
+        let text = if self.habits.sends_named_files {
+            // The model still reads it, and can read the file with its tool.
+            text.replace('@', "@\u{200b}")
+        } else {
+            text.to_owned()
+        };
+        json!([{ "type": "text", "text": text }])
     }
 
     fn request(&mut self, method: &str, params: Json, what: Pending) {
@@ -823,6 +855,7 @@ impl Acp {
                     }
                 }
                 return match to {
+                    Pending::Add => self.turn.push(Output::Added(false)),
                     Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
                     _ => self.turn.push(Output::Unusable(found)),
                 };
@@ -856,6 +889,10 @@ impl Acp {
                 self.unusable(ProblemKind::Other, message);
             }
             Pending::Prompt => self.finished(&result),
+            Pending::Add => {
+                let taken = result["outcome"] == "injected";
+                self.turn.push(Output::Added(taken));
+            }
         }
     }
 
@@ -870,6 +907,7 @@ impl Acp {
         let agent = &result["agentInfo"];
         let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
         self.can_resume = can_resume;
+        self.steers = result["_meta"]["steering"]["supported"] == true;
         self.can_load = result["agentCapabilities"]["loadSession"] == true;
         let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
@@ -974,6 +1012,35 @@ impl Acp {
     fn choose_model(&mut self, options: &Json) {
         let option = model_in(options);
         let now = option.and_then(|m| owned(&m["currentValue"]));
+        let offered = option.map(offered).unwrap_or_default();
+        if !offered.is_empty() {
+            self.turn.event(Body::ModelsListed(ModelsListed {
+                provider: self.habits.provider.into(),
+                models: offered.clone(),
+            }));
+        }
+        let off = self.open.models_off.clone().unwrap_or_default();
+        let is_off = |id: &str| off.iter().any(|one| one == id);
+        // "default" can stand for a model that is off, so it is not trusted then.
+        let held = !off.is_empty()
+            && !offered.is_empty()
+            && now
+                .as_deref()
+                .is_none_or(|now| now == "default" || is_off(now));
+        match &self.open.model {
+            Some(model) if is_off(model) => {}
+            None if held => {}
+            _ => return self.choose(option, now),
+        }
+        let Some(other) = offered.iter().find(|m| !is_off(&m.id)) else {
+            let message = "Every model of this agent is switched off. Switch one on where it is set up in openform.";
+            return self.unusable(ProblemKind::Other, message);
+        };
+        self.open.model = Some(other.id.clone());
+        self.choose(option, now);
+    }
+
+    fn choose(&mut self, option: Option<&Json>, now: Option<String>) {
         let Some(wanted) = self.open.model.clone().filter(|w| Some(w) != now.as_ref()) else {
             return self.ready(now);
         };
@@ -1608,7 +1675,7 @@ impl Acp {
             folder: folder_in(&known.input, &self.open.folder),
             request: asked.clone(),
         });
-        // Three of openform's tools take nothing, so there is no more to say of them.
+        // Some of openform's tools take nothing, so there is no more to say of them.
         // Then the server has to have seen the call in the end.
         known.by_name = known.kind == ToolKind::Other
             && !known.names.is_empty()
@@ -1689,7 +1756,9 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // For a command, a location is only the folder that it runs in.
     if known.kind != ToolKind::Command {
         for path in &known.places {
-            if !files.iter().any(|f| f.path == *path) {
+            // Beside its changes, the project's own folder is where the tool runs, not a file.
+            let folder = !files.is_empty() && path == session;
+            if !folder && !files.iter().any(|f| f.path == *path) {
                 files.push(FileChange {
                     path: path.clone(),
                     diff: None,
@@ -1712,9 +1781,12 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // OpenCode asks for these first, and then once more for the command itself.
     let outside = asked["rawInput"]["directories"].as_array();
     let outside = outside.into_iter().flatten().filter_map(Json::as_str);
+    // Its title need not say so, and a path alone looks like any other change.
+    let gone = (known.called.as_deref() == Some("delete")).then(|| "This deletes files".to_owned());
     let outside: Vec<_> = outside
         .map(|folder| format!("Use a folder outside the project: {folder}"))
         .chain(known.wider.iter().cloned())
+        .chain(gone)
         .collect();
     // A name that the agent made up must not stand for a command.
     let title = if known.kind == ToolKind::Command && command.is_none() && says_what {
@@ -1765,15 +1837,24 @@ impl Adapter for Acp {
         self.turn.begin();
         // What was called before has nothing to do with this turn.
         self.matched = (0..self.noted().len()).collect();
-        let text = if self.habits.sends_named_files {
-            // The model still reads it, and can read the file with its tool.
-            text.replace('@', "@\u{200b}")
-        } else {
-            text.to_owned()
-        };
-        let prompt = json!([{ "type": "text", "text": text }]);
+        let prompt = self.written(text);
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         self.request("session/prompt", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn can_add(&self) -> bool {
+        self.steers
+    }
+
+    fn add(&mut self, text: &str) -> Vec<Output> {
+        // "Promptrequired": with no turn running it keeps nothing, and begins none.
+        let params = json!({
+            "sessionId": self.session,
+            "prompt": self.written(text),
+            "_meta": { "steering": { "idleBehavior": "promptRequired" } },
+        });
+        self.request("_session/steering", params, Pending::Add);
         self.turn.take()
     }
 

@@ -30,15 +30,25 @@
   --primary-foreground: #ffffff;
   /* The accent as words. In the dark theme it is lighter than the fill, to be read. */
   --primary-ink: #1e40af;
-  --secondary: #f0f0f1;
+  /* The fill of a quiet button. It has to be seen on a card and on the chat. */
+  --secondary: #e2e2e5;
   --secondary-foreground: #18181b;
   --border: rgb(0 0 0 / 7%);
+  /* Where the chat ends and the product begins. */
+  --edge: rgb(0 0 0 / 14%);
   --input: #85858d;
   --ring: #1e40af;
 
   /* Lines of the drawing: what is shown, and what measures it. */
   --ink: #2a2a30;
   --line: #85858d;
+  /* Tell the pieces of the 3D model apart. No red or blue: those mark a clash and a pick. */
+  --part-1: #9aa0ac;
+  --part-2: #5f9276;
+  --part-3: #a68b55;
+  --part-4: #8d6f9e;
+  --part-5: #478d94;
+  --part-6: #7d7f5c;
   /* The thumb of a scrollbar, seen only under the pointer. */
   --scroll-thumb: rgb(0 0 0 / 25%);
 
@@ -70,15 +80,22 @@
   --primary: #2b59c3;
   --primary-foreground: #ffffff;
   --primary-ink: #8fb0ff;
-  --secondary: #1f1f22;
+  --secondary: #333338;
   --secondary-foreground: #f4f4f5;
   --border: rgb(255 255 255 / 5%);
+  --edge: rgb(255 255 255 / 14%);
   --input: #6c6c74;
   --ring: #6c93f0;
 
   /* Lines of the drawing: what is shown, and what measures it. */
   --ink: #d8d8dd;
   --line: #70707a;
+  --part-1: #c3c7d0;
+  --part-2: #7fb596;
+  --part-3: #c9ab72;
+  --part-4: #b094c4;
+  --part-5: #68b3ba;
+  --part-6: #a3a67a;
   --scroll-thumb: rgb(255 255 255 / 22%);
 
   --destructive: #ff8585;
@@ -90,6 +107,22 @@
   --status-warn-soft: #2c2415;
   --status-clash-soft: #331b1a;
   --status-info-soft: #172335;
+}
+
+/* The chat's side is one step off the product's ground, so the two are told apart. */
+.side {
+  --background: #f1f1f2;
+  --surface: #f1f1f2;
+  --muted: #e8e8ea;
+  --accent: #e5e5e8;
+}
+
+.dark .side {
+  --background: #161618;
+  --surface: #161618;
+  --card: #1b1b1e;
+  --muted: #232326;
+  --accent: #2d2d31;
 }
 
 /* Code, coloured by kind of word. Red, orange and green are kept for trouble and good news. */

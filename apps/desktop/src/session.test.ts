@@ -156,6 +156,15 @@ describe("opening and closing", () => {
     expect(session.getState().opened).toBeUndefined();
   });
 
+  it("closes though it was pressed while the folder was being read again", async () => {
+    const { session, asked } = fake(opened("", "r1"), opened("", "r1"), done({ answer: "done" }));
+    await session.open("/arm");
+    const reading = session.reload();
+    expect(await session.close()).toBe(true);
+    await reading;
+    expect(asked.map((c) => c.command)).toEqual(["open_project", "open_project", "close_project"]);
+  });
+
   it("does not start a second open while one is on its way", async () => {
     const { session, asked } = fake(opened("", "r1"));
     const first = session.open("/arm");
@@ -476,6 +485,33 @@ describe("writing records", () => {
     expect(await session.saveResult(result)).toBeUndefined();
     expect(asked.map((c) => c.command)).toEqual(["open_project", "save_result", "open_project"]);
     expect(session.getState().notices).toEqual([notice]);
+  });
+
+  it("has read the project when a write returns, also while another write is being read", async () => {
+    let revision = 1;
+    let held: (() => void) | undefined;
+    const session = new Session(async (command) => {
+      if (command.command !== "open_project") return { command_id: "c", ...changed("r1") };
+      const reply = withMaterial();
+      if (reply.result === "done" && reply.answer.answer === "project") {
+        const found = reply.answer.value.revisions.find((r) => r.target.record === "material");
+        if (found) found.revision = `m${revision}`;
+      }
+      // The second reading is slow.
+      if (revision === 2 && !held) await new Promise<void>((done) => (held = done));
+      return { command_id: "c", ...reply };
+    });
+    await session.open("/work/x");
+    revision = 2;
+    const first = session.write([record]);
+    await new Promise((done) => setTimeout(done, 0));
+    let second = false;
+    const other = session.write([{ ...record, value: { ...material, id: "new" } }]).then(() => (second = true));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(second).toBe(false);
+    held?.();
+    await Promise.all([first, other]);
+    expect(session.getState().opened?.revisions.find((r) => r.target.record === "material")?.revision).toBe("m2");
   });
 
   it("writes nothing to a project that cannot be changed", async () => {

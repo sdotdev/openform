@@ -1,4 +1,6 @@
 // The little that the screen itself keeps on this computer, and can forget at once.
+import { viewWindow } from "./view-window";
+
 export const CHAT_WIDTH = "openform.chat";
 /** What was written in the start box, until a project is made from it. */
 export const IDEA = "openform.idea";
@@ -21,6 +23,8 @@ export function read(key: string) {
 }
 
 export function keep(key: string, value: string) {
+  // A view's window leaves what is kept to the main window.
+  if (viewWindow) return;
   try {
     if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);

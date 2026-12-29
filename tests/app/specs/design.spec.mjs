@@ -23,15 +23,16 @@ describe("a design from the chat", () => {
       async () => {
         const allow = button("Allow once");
         if ((await allow.isExisting()) && (await allow.isEnabled())) await allow.click();
-        return (await $("#panel-session").getText()).includes("Here is a first plan.");
+        return /Adding the plan|Added to your Brief/.test(await $("#panel-session").getText());
       },
       { timeout: wait, timeoutMsg: "The agent never answered." },
     );
-    await says("#panel-session", "Here is a first plan. Nothing is added yet.");
-    await says("#panel-session", "openform knows it, with its pins, figures and shape: Arduino Uno Rev3");
-    await button("Add to my project").waitForEnabled({ timeout: wait });
-    await button("Add to my project").click();
-    await button("Take it all out again").waitForEnabled({ timeout: 120_000 });
+    // Nothing is pressed: the answer's end puts the plan in the project, shapes and all.
+    await says("#panel-session", "Added to your Brief.");
+    await browser.waitUntil(async () => (await $("#panel-session").getText()).includes("Changed in your project"), {
+      timeout: 120_000,
+      timeoutMsg: "The plan was not listed as added.",
+    });
     await expect($("#panel-session")).not.toHaveText(expect.stringContaining("Not every shape could be made."));
 
     const all = (kind) =>

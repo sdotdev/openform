@@ -22,6 +22,7 @@ mod limits;
 pub mod other;
 mod own;
 mod paths;
+mod pick;
 mod provider;
 pub mod registry;
 mod rpc;
@@ -59,6 +60,8 @@ pub enum Output {
         resumed: bool,
         model: Option<String>,
     },
+    /// Whether the program took the words of the last `add`.
+    Added(bool),
     /// The program cannot be used. It is ended.
     Unusable(Problem),
     /// The program did something it had to ask for. It is ended before anything
@@ -85,6 +88,12 @@ pub struct Open {
     /// The file that says which of the user's own skills are on in this project. The
     /// tool server reads it each time.
     pub skills: Option<String>,
+    /// openform may pick the model for each request, because the user named none
+    /// for this chat (0047).
+    pub pick_models: bool,
+    /// The models that the user switched off. With it the program is asked for its
+    /// list, and none of these is used. None only in tests of other things.
+    pub models_off: Option<Vec<String>>,
     /// The file in which that server notes the name of each tool that is called, for
     /// a program whose names for them openform does not know.
     pub called: Option<String>,
@@ -138,9 +147,21 @@ pub fn tools_folder(folder: &str) -> String {
     folder.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 10] = [
-    "skill", "overview", "check", "weight", "costs", "wiring", "fit", "shape", "run", "show",
+/// The tools that it has. All only read but "save_shape", which can be undone.
+pub const TOOLS: [&str; 13] = [
+    "skill",
+    "known_parts",
+    "overview",
+    "check",
+    "weight",
+    "costs",
+    "wiring",
+    "fit",
+    "shape",
+    "save_shape",
+    "look",
+    "run",
+    "show",
 ];
 
 /// Translates between one kind of program and openform. It never touches a
@@ -151,6 +172,14 @@ pub trait Adapter: Send {
     /// Says no when a prompt cannot be sent now, before anything is recorded.
     fn can_prompt(&self) -> Result<(), CommandError>;
     fn prompt(&mut self, text: &str) -> Vec<Output>;
+    /// Whether it takes more words while a turn runs.
+    fn can_add(&self) -> bool {
+        false
+    }
+    /// Hands it those words. What became of them is told by `Output::Added`.
+    fn add(&mut self, _text: &str) -> Vec<Output> {
+        vec![]
+    }
     /// Stops the turn. Every open question is withdrawn first, so that nothing
     /// can be allowed after it.
     fn stop(&mut self) -> Vec<Output>;

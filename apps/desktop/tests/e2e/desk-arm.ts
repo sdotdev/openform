@@ -1,6 +1,6 @@
 // The example desk arm with its real shapes, as tests/fixtures/projects/v3-shapes has them, for the core that stands in.
 import { readdirSync, readFileSync } from "node:fs";
-import type { Artifact, Part } from "../../../../crates/contracts/ts/generated";
+import type { Artifact, Instance, Part } from "../../../../crates/contracts/ts/generated";
 import type { Extra } from "./fake-core";
 
 const from = new URL("../../../../tests/fixtures/projects/v3-shapes/", import.meta.url);
@@ -18,5 +18,5 @@ export function deskArm(): Extra {
       ? { as: "base64", content: bytes.toString("base64") }
       : { as: "text", content: bytes.toString("utf8") };
   }
-  return { parts: read<Part>("parts/"), artifacts, contents };
+  return { parts: read<Part>("parts/"), instances: read<Instance>("instances/"), artifacts, contents };
 }

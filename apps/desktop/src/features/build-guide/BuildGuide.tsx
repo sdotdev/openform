@@ -68,6 +68,8 @@ function useGuide() {
 
 export function BuildGuide() {
   const { guide, problem, mark } = useGuide();
+  // Where nothing can be changed, such as a view's own window, the steps are only shown.
+  const writable = useProject().opened.access.mode === "read_write";
   const [chosen, choose] = useState<string>();
   const failed = problem && (
     <p role="alert" className="text-destructive">
@@ -91,7 +93,7 @@ export function BuildGuide() {
             Step {at + 1} of {steps.length} · {done} done
           </p>
           <StepPicture steps={steps} at={at} />
-          <One key={step.id} step={step} mark={mark} />
+          <One key={step.id} step={step} mark={writable ? mark : undefined} />
           <div className="flex gap-2">
             <Button variant="secondary" disabled={at === 0} onClick={() => choose(steps[at - 1]?.id)}>
               <ChevronLeft aria-hidden />
@@ -114,7 +116,7 @@ export function BuildGuide() {
           label="Build guide"
           title="No build steps yet"
           description="The AI can write them from your design."
-          actions={<Button onClick={() => say(ASK)}>Ask for them</Button>}
+          actions={writable && <Button onClick={() => say(ASK)}>Ask for them</Button>}
         />
       )}
       {gaps.length > 0 && (
@@ -137,7 +139,7 @@ export function BuildGuide() {
 
 type Mark = ReturnType<typeof useGuide>["mark"];
 
-function One({ step: shown, mark }: { step: GuideStep; mark: Mark }) {
+function One({ step: shown, mark }: { step: GuideStep; mark: Mark | undefined }) {
   const { step, cautions, done, changed } = shown;
   const ticked = done && !changed;
   return (
@@ -166,14 +168,18 @@ function One({ step: shown, mark }: { step: GuideStep; mark: Mark }) {
         </p>
       )}
       {changed && <p className="text-muted-foreground">This step changed after you ticked it.</p>}
-      <Button
-        variant={ticked ? "secondary" : "default"}
-        aria-pressed={ticked}
-        onClick={() => void mark(shown, { done: !ticked })}
-      >
-        <Check aria-hidden />
-        {ticked ? "Done" : "Mark as done"}
-      </Button>
+      {mark ? (
+        <Button
+          variant={ticked ? "secondary" : "default"}
+          aria-pressed={ticked}
+          onClick={() => void mark(shown, { done: !ticked })}
+        >
+          <Check aria-hidden />
+          {ticked ? "Done" : "Mark as done"}
+        </Button>
+      ) : (
+        ticked && <p className="text-muted-foreground">Done</p>
+      )}
       <Yours shown={shown} mark={mark} />
     </article>
   );
@@ -264,12 +270,27 @@ function useStepPhoto({ id: step, photo }: GuideStep) {
 }
 
 /** The user's own note and photo of a step. */
-function Yours({ shown, mark }: { shown: GuideStep; mark: Mark }) {
+function Yours({ shown, mark }: { shown: GuideStep; mark: Mark | undefined }) {
   const photo = useStepPhoto(shown);
   const [note, setNote] = useState(shown.note);
   const [problem, setProblem] = useState("");
   const noteId = useId();
   const picker = useRef<HTMLInputElement>(null);
+  const picture = photo && (
+    <img src={`data:image/jpeg;base64,${photo}`} alt="Your own, of this step" className="max-h-64 rounded-lg" />
+  );
+  if (!mark) {
+    if (!shown.note && !shown.photo) return null;
+    return (
+      <details open>
+        <summary className="cursor-pointer">Your note and photo</summary>
+        <div className="mt-1 grid gap-2">
+          {shown.note && <p className="whitespace-pre-wrap wrap-anywhere">{visible(shown.note)}</p>}
+          {picture}
+        </div>
+      </details>
+    );
+  }
   return (
     <details open={Boolean(shown.note || shown.photo)}>
       <summary className="cursor-pointer">Your note and photo</summary>
@@ -286,7 +307,7 @@ function Yours({ shown, mark }: { shown: GuideStep; mark: Mark }) {
         />
         {photo && (
           <>
-            <img src={`data:image/jpeg;base64,${photo}`} alt="Your own, of this step" className="max-h-64 rounded-lg" />
+            {picture}
             <Button
               variant="secondary"
               size="sm"
