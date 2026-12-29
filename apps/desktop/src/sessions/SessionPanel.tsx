@@ -406,6 +406,11 @@ function Sessions({ store }: { store: SessionStore }) {
                   <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
                 </div>
               )
+            ) : (waiting.has(session.id) || busy) && draft.trim() ? (
+              // Shown at once, while the agent's program is still starting.
+              <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
+                {draft}
+              </p>
             ) : (
               <p className="text-muted-foreground">
                 {isOpen

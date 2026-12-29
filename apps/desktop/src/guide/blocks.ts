@@ -43,6 +43,8 @@ export interface DesignPart {
   language?: "build123d";
   /** Bought, not made: its shape only shows where it sits and is not printed. */
   bought?: boolean;
+  /** Its pieces that are there already go where `at` says. */
+  move?: boolean;
   /** Where each piece stands, in mm. Only as many as are given. */
   at: [number, number, number][];
 }
@@ -246,19 +248,14 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
   const on = j.on === "outside" ? j.on : which(j.on, `${at}.on`);
   if (on === "outside" || how === "fixed") {
     must(how === "fixed", `${at}.how`, "what something outside holds is fixed");
-    for (const field of ["along", "at", "lowest", "highest"]) {
-      must(j[field] === undefined, `${at}.${field}`, "leave it out, because it does not move");
-    }
+    // What it says about a line or a reach is left out, as nothing moves here.
     return { piece, on, how };
   }
   const holder = parts.find((p) => p.id === on.part)?.known;
   const shaft = holder !== undefined && known(holder)?.shaft !== undefined;
   must(!shaft || how === "turns", `${at}.how`, "what stands on the shaft of a motor turns");
-  if (shaft) {
-    for (const field of ["along", "at"]) {
-      must(j[field] === undefined, `${at}.${field}`, "leave it out, because the shaft of the motor gives the line");
-    }
-  } else {
+  // On the shaft of a motor the line is the shaft, whatever else is said.
+  if (!shaft) {
     must(["x", "y", "z"].includes(j.along as string), `${at}.along`, "one of x, y, z");
     must((j.at !== undefined) === (how === "turns"), `${at}.at`, "a point of the line, only for what turns");
   }
@@ -285,7 +282,7 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
     on,
     how,
     ...(!shaft && { along: j.along as "x" | "y" | "z" }),
-    ...(j.at !== undefined && { at: point(j.at, `${at}.at`) }),
+    ...(!shaft && j.at !== undefined && { at: point(j.at, `${at}.at`) }),
     ...(lowest !== undefined && { lowest }),
     ...(highest !== undefined && { highest }),
   };
@@ -304,8 +301,10 @@ function design(raw: Json): Design {
       "shape",
       "language",
       "bought",
+      "move",
       "at",
     ]);
+    must(p.move === undefined || typeof p.move === "boolean", `${here}.move`, "true or false");
     must(p.bought === undefined || typeof p.bought === "boolean", `${here}.bought`, "true or false");
     must(p.chosen === undefined || p.known !== undefined, `${here}.chosen`, "only for a known part");
     must(
@@ -334,6 +333,7 @@ function design(raw: Json): Design {
       pins: from?.pins ?? pins,
       ...(from && { known: from.known, chosen: from.chosen }),
       at: places,
+      ...(p.move === true && { move: true }),
       ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
       ...(p.language === "build123d" && !from && { language: "build123d" as const }),
       // A known part is bought already, and openform knows what that means for it.
