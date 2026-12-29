@@ -14,6 +14,12 @@ const SERVO: &str = "1.3.0";
 pub const UNO_COMPILER: &str = "avr/bin";
 pub const UNO_CORE: &str = "hardware/cores/arduino";
 pub const UNO_VARIANT: &str = "hardware/variants/standard";
+/// openform's own, searched before [`UNO_VARIANT`]: a Nano is an Uno with two
+/// more analog pins. Arduino's variant for it includes the Uno's by a path with
+/// `..` in it, which a build refuses.
+pub const UNO_NANO_VARIANT: &str = "hardware/variants/nano";
+const NANO_PINS: &str =
+    "#include_next \"pins_arduino.h\"\n#undef NUM_ANALOG_INPUTS\n#define NUM_ANALOG_INPUTS 8\n";
 pub const UNO_MEGA_VARIANT: &str = "hardware/variants/mega";
 pub const UNO_LIBRARIES: &str = "libraries";
 
@@ -271,7 +277,13 @@ pub fn uno(platform: Platform) -> Engine {
         licence_files,
         added: texts
             .map(|(name, text)| (format!("LICENSES/{name}"), text.to_owned(), false))
-            .into(),
+            .into_iter()
+            .chain([(
+                format!("{UNO_NANO_VARIANT}/pins_arduino.h"),
+                NANO_PINS.to_owned(),
+                false,
+            )])
+            .collect(),
         most_bytes: 300_000_000,
     }
 }

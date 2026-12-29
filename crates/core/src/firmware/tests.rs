@@ -620,7 +620,11 @@ fn the_real_compiler_builds_for_a_nano_and_a_mega() {
         void setup() { arm.attach(9); Wire.begin(); SPI.begin(); other.begin(9600); Serial.begin(9600); }\n\
         void loop() { Serial.println(EEPROM.read(0) + analogRead(LAST)); }\n";
     for (model, last, most) in [
-        ("nano-v3", "A7", 30_720),
+        (
+            "nano-v3",
+            "A7 + sizeof(char[NUM_ANALOG_INPUTS == 8 ? 1 : -1])",
+            30_720,
+        ),
         ("mega2560", "A15 + Serial3.available()", 253_952),
     ] {
         let bench = Bench::new();

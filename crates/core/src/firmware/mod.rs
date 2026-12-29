@@ -40,7 +40,7 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::firmware::{BuildStage, BuildStep, Mistake};
 use openform_engines::{
     ESP32_BOOT_APP, ESP32_COMPILER, ESP32_ESPTOOL, UNO_COMPILER, UNO_CORE, UNO_LIBRARIES,
-    UNO_MEGA_VARIANT, UNO_VARIANT,
+    UNO_MEGA_VARIANT, UNO_NANO_VARIANT, UNO_VARIANT,
 };
 use openform_gate::{EnginePermit, Refused};
 use openform_processes::{Caps, Environment, Launcher, Program};
@@ -172,13 +172,12 @@ impl Board {
         }
     }
 
-    /// Where the core says what an AVR board's pins are. A Nano's own variant
-    /// only raises the count of analog pins and includes the Uno's from outside
-    /// its folder, which a build refuses; the Uno's names A6 and A7 too.
-    fn variant(self) -> &'static str {
+    /// Where the core says what an AVR board's pins are, the first first.
+    fn variants(self) -> &'static [&'static str] {
         match self {
-            Self::Mega => UNO_MEGA_VARIANT,
-            _ => UNO_VARIANT,
+            Self::Nano => &[UNO_NANO_VARIANT, UNO_VARIANT],
+            Self::Mega => &[UNO_MEGA_VARIANT],
+            _ => &[UNO_VARIANT],
         }
     }
 }
@@ -492,10 +491,11 @@ impl Build<'_> {
         let (core, mut includes) = match self.board {
             Board::Uno | Board::Nano | Board::Mega => (
                 self.engine.join(UNO_CORE),
-                vec![
-                    format!("-I{}", text(&self.engine.join(UNO_CORE))),
-                    format!("-I{}", text(&self.engine.join(self.board.variant()))),
-                ],
+                [UNO_CORE]
+                    .iter()
+                    .chain(self.board.variants())
+                    .map(|folder| format!("-I{}", text(&self.engine.join(folder))))
+                    .collect(),
             ),
             Board::Esp32S3 => (
                 self.engine.join(openform_engines::ESP32_CORE),
