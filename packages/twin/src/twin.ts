@@ -175,7 +175,7 @@ export class Twin {
       const kind = boardOf(board.part);
       if (!kind) {
         throw new Error(
-          `The twin can only run an Arduino Uno or an ESP32-S3, and ${board.instance.name} is not marked as one.`,
+          `The twin can only run an Arduino Uno, a Nano or an ESP32-S3, and ${board.instance.name} is not marked as one.`,
         );
       }
       const built = firmware[this.#board];

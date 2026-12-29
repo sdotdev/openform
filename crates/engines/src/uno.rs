@@ -1,7 +1,7 @@
-//! The Arduino Uno compiler, from Arduino's own server: the toolchain, the AVR
-//! core and the Servo library, trimmed to what the ATmega328P needs while they
-//! are unpacked. Which files those are was proven by trial 0.7: the firmware is
-//! the same as the whole toolchain builds.
+//! The compiler for the Arduino Uno, Nano and Mega 2560, from Arduino's own
+//! server: the toolchain, the AVR core and the Servo library, trimmed to what the
+//! ATmega328P and ATmega2560 need while they are unpacked. Which files the Uno
+//! needs was proven by trial 0.7; the Mega's are the same ones for its chip.
 
 use crate::{Engine, Format, Keep, Part, Platform};
 
@@ -14,6 +14,13 @@ const SERVO: &str = "1.3.0";
 pub const UNO_COMPILER: &str = "avr/bin";
 pub const UNO_CORE: &str = "hardware/cores/arduino";
 pub const UNO_VARIANT: &str = "hardware/variants/standard";
+/// openform's own, searched before [`UNO_VARIANT`]: a Nano is an Uno with two
+/// more analog pins. Arduino's variant for it includes the Uno's by a path with
+/// `..` in it, which a build refuses.
+pub const UNO_NANO_VARIANT: &str = "hardware/variants/nano";
+const NANO_PINS: &str =
+    "#include_next \"pins_arduino.h\"\n#undef NUM_ANALOG_INPUTS\n#define NUM_ANALOG_INPUTS 8\n";
+pub const UNO_MEGA_VARIANT: &str = "hardware/variants/mega";
 pub const UNO_LIBRARIES: &str = "libraries";
 
 const LIBEXEC: &str = "libexec/gcc/avr/7.3.0/";
@@ -24,7 +31,7 @@ fn toolchain(name: &str) -> String {
 }
 
 /// What every system keeps: headers, the libraries for this chip, and linker
-/// scripts. Of the register headers only the ATmega328P's, the others are 28 MB.
+/// scripts. Of the register headers only our two chips', the others are 28 MB.
 fn shared(rest: &str) -> Vec<String> {
     if rest == "avr/include/stdlib.h" {
         // Its head is avr-libc's licence, which the archive holds nowhere else.
@@ -44,6 +51,18 @@ fn shared(rest: &str) -> Vec<String> {
             "libscanf_min.a",
         ]
         .contains(&file)
+    } else if let Some(file) = rest.strip_prefix("avr/lib/avr6/") {
+        [
+            "crtatmega2560.o",
+            "libatmega2560.a",
+            "libc.a",
+            "libm.a",
+            "libprintf_flt.a",
+            "libprintf_min.a",
+            "libscanf_flt.a",
+            "libscanf_min.a",
+        ]
+        .contains(&file)
     } else if let Some(file) = rest.strip_prefix(GCC) {
         file.starts_with("include/")
             || file.starts_with("include-fixed/")
@@ -51,6 +70,9 @@ fn shared(rest: &str) -> Vec<String> {
                 "avr5/libgcc.a",
                 "device-specs/specs-atmega328p",
                 "device-specs/specs-avr5",
+                "avr6/libgcc.a",
+                "device-specs/specs-atmega2560",
+                "device-specs/specs-avr6",
             ]
             .contains(&file)
     } else {
@@ -64,7 +86,7 @@ fn another_chip(header: &str) -> bool {
     let kinds = [
         "m", "tn", "x", "a", "90", "at", "usb", "can", "pwm", "md", "rf",
     ];
-    header != "iom328p.h"
+    !["iom328p.h", "iom2560.h", "iomxx0_1.h"].contains(&header)
         && header
             .strip_prefix("io")
             .is_some_and(|chip| kinds.iter().any(|kind| chip.starts_with(kind)))
@@ -133,7 +155,8 @@ fn windows_tools(rest: &str) -> Vec<String> {
 
 /// The core and the libraries that come with it.
 fn core(rest: &str) -> Vec<String> {
-    if rest.starts_with("cores/arduino/") || rest.starts_with("variants/standard/") {
+    let ours = ["cores/arduino/", "variants/standard/", "variants/mega/"];
+    if ours.iter().any(|folder| rest.starts_with(folder)) {
         return vec![format!("hardware/{rest}")];
     }
     let library = rest.strip_prefix("libraries/").is_some_and(|inside| {
@@ -158,7 +181,7 @@ fn servo(rest: &str) -> Vec<String> {
         .collect()
 }
 
-/// The compiler for Arduino Uno sketches.
+/// The compiler for Arduino Uno, Nano and Mega 2560 sketches.
 pub fn uno(platform: Platform) -> Engine {
     use Platform::{LinuxX64, MacosArm64, MacosX64, WindowsX64};
     let (file, bytes, sha256, format, tools): (_, _, _, _, fn(&str) -> Vec<String>) = match platform
@@ -212,8 +235,8 @@ pub fn uno(platform: Platform) -> Engine {
     licence_files.push("LICENSES/avr-libc-LICENSE.txt".into());
     Engine {
         id: "arduino-uno".into(),
-        name: "Arduino Uno compiler".into(),
-        version: format!("{TOOLCHAIN}+core{CORE}+servo{SERVO}"),
+        name: "Arduino compiler (Uno, Nano, Mega)".into(),
+        version: format!("{TOOLCHAIN}+core{CORE}+servo{SERVO}+mega"),
         licence: "GPL-3.0 compiler, LGPL-2.1 core and libraries, BSD avr-libc".into(),
         source: "https://www.arduino.cc".into(),
         redirects: Vec::new(),
@@ -254,7 +277,13 @@ pub fn uno(platform: Platform) -> Engine {
         licence_files,
         added: texts
             .map(|(name, text)| (format!("LICENSES/{name}"), text.to_owned(), false))
-            .into(),
+            .into_iter()
+            .chain([(
+                format!("{UNO_NANO_VARIANT}/pins_arduino.h"),
+                NANO_PINS.to_owned(),
+                false,
+            )])
+            .collect(),
         most_bytes: 300_000_000,
     }
 }
@@ -267,7 +296,8 @@ mod tests {
     fn only_this_chip_is_kept() {
         assert!(!shared("avr/include/avr/iom328p.h").is_empty());
         assert!(!shared("avr/include/avr/io.h").is_empty());
-        for other in ["iom2560.h", "iotn85.h", "iox128a1.h", "io90s2313.h"] {
+        assert!(!shared("avr/include/avr/iom2560.h").is_empty());
+        for other in ["iom1280.h", "iotn85.h", "iox128a1.h", "io90s2313.h"] {
             assert!(shared(&format!("avr/include/avr/{other}")).is_empty());
         }
     }

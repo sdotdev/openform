@@ -52,6 +52,19 @@ export const BOARDS: ReadonlyMap<
     },
   ],
   [
+    // The same chip as an Uno, so the Uno's run. Its A6 and A7 are not in it.
+    "nano-v3",
+    {
+      name: "Arduino Nano",
+      file: ".hex",
+      todo: "Build the sketch for the Arduino Nano. openform runs the built file, which ends in .hex.",
+      called: "d0 to d13 and a0 to a5",
+      pins: [...UNO_PLACES.keys()],
+      mostVolts: UNO_LEVELS.mostVolts,
+      before: 0.5,
+    },
+  ],
+  [
     "esp32-s3",
     {
       name: "ESP32-S3",
