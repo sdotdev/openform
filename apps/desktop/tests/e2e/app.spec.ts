@@ -297,6 +297,7 @@ test("the chat stands beside the views of the product, and its width is remember
     "Code and files",
     "Build",
     "Brand",
+    "Tests",
     "Team",
   ]);
   const chat = page.getByRole("region", { name: "Chat" });

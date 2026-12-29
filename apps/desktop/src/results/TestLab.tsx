@@ -1,0 +1,106 @@
+// Every test result of the project. The command, the version and the log are under Details.
+import type { ReceivedEvent } from "@openform/contracts";
+import { Status } from "@openform/ui";
+import { useEffect, useState } from "react";
+import { useProject } from "../context";
+import { allTests, type TestRun } from "./tests";
+
+export function TestLab() {
+  const { session, opened } = useProject();
+  const { project } = opened;
+  const [events, setEvents] = useState<ReceivedEvent[]>([]);
+  const [problem, setProblem] = useState("");
+  // Read again when the project was read again, which follows each check that ran.
+  useEffect(() => {
+    let gone = false;
+    const stream = { stream: "project", project_id: project.manifest.id } as const;
+    void (async () => {
+      const all: ReceivedEvent[] = [];
+      for (let after = 0; !gone; ) {
+        const reply = await session.ask({ command: "read_events", args: { stream, after } });
+        if (reply.result === "failed") return setProblem(`${reply.error.message} ${reply.error.next_step}`);
+        if (reply.answer.answer !== "events") return;
+        const { events, head } = reply.answer.value;
+        all.push(...events);
+        const last = events.at(-1)?.sequence ?? after;
+        if (last <= after || last >= head) break;
+        after = last;
+      }
+      if (!gone) setEvents(all);
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [session, project]);
+  const runs = allTests(project, events);
+  return (
+    <div className="h-full min-h-0 overflow-y-auto">
+      {problem && (
+        <p role="alert" className="mb-2 text-status-warn">
+          {problem}
+        </p>
+      )}
+      {runs.length === 0 ? (
+        <p className="text-muted-foreground">
+          No test has run yet. A simulated run, a fit check and each command that checks the team's work show here.
+        </p>
+      ) : (
+        <ul aria-label="Test results" className="flex flex-col gap-2">
+          {runs.map((run) => (
+            <Run key={run.id} run={run} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Run({ run }: { run: TestRun }) {
+  const { session, opened } = useProject();
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState<string>();
+  const { log } = run;
+  useEffect(() => {
+    if (!open || typeof log === "string") return;
+    let gone = false;
+    const result = { artifact_id: log.artifact.id, version: log.artifact.latest.version };
+    void session
+      .ask({ command: "read_result", args: { project_id: opened.project.manifest.id, result, path: log.path } })
+      .then((reply) => {
+        if (gone) return;
+        if (reply.result === "failed") return setFile(`${reply.error.message} ${reply.error.next_step}`);
+        if (reply.answer.answer === "file") setFile(reply.answer.value.content);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [open, log, session, opened.project.manifest.id]);
+  const text = typeof log === "string" ? log : file;
+  return (
+    <li className="rounded-2xl border bg-card p-3">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium">{run.name}</span>
+        {run.passed !== undefined && (
+          <Status tone={run.passed ? "ok" : "clash"}>{run.passed ? "Passed" : "Failed"}</Status>
+        )}
+        <time dateTime={run.time} className="text-xs text-muted-foreground">
+          {new Date(run.time).toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" })}
+        </time>
+      </div>
+      <details className="mt-1" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary className="cursor-pointer text-xs text-muted-foreground">Details</summary>
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-xs">
+          <dt className="text-muted-foreground">Command</dt>
+          <dd className="break-all font-mono">{run.command}</dd>
+          <dt className="text-muted-foreground">Version</dt>
+          <dd className="break-all">{run.version}</dd>
+        </dl>
+        <section aria-label="Log">
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-2 font-mono text-xs">
+            {text === undefined ? "Reading the log…" : text || "The command wrote nothing."}
+          </pre>
+        </section>
+      </details>
+    </li>
+  );
+}

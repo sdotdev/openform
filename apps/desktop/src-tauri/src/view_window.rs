@@ -29,6 +29,7 @@ const VIEWS: &[(&str, &str)] = &[
     ("buy", "Buy"),
     ("guide", "Guide"),
     ("brand", "Brand"),
+    ("tests", "Tests"),
     ("agents", "Team"),
 ];
 

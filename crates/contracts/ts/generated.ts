@@ -2871,7 +2871,15 @@ evidence: string,
 /**
  * Exactly what was tested. The result says nothing about any other version.
  */
-tested: Array<SourceAt>, };
+tested: Array<SourceAt>, 
+/**
+ * The command that openform ran. Absent when a person or an agent judged it.
+ */
+command?: string | null, 
+/**
+ * The fingerprint of the project that the command ran on.
+ */
+version?: string | null, };
 
 export type Tier = "lead" | "discipline" | "helper";
 

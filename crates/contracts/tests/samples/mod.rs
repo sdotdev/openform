@@ -282,6 +282,8 @@ pub fn bodies() -> Vec<Body> {
             passed: true,
             evidence: "2.0 mm at 135°".into(),
             tested: sources(),
+            command: Some("npm test".into()),
+            version: Some("9f2c".into()),
         }),
         Body::ProblemReported(ProblemReported {
             problem: problem(),
