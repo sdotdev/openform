@@ -1528,8 +1528,10 @@ impl Core {
                 "Open it to see what it is.",
             ));
         }
-        // Its lock is a file in the folder.
-        drop(store);
+        // Its lock is held until the folder has moved, so that no other openform takes it
+        // meanwhile. Windows moves no folder with an open file in it, so there it lets go
+        // first, and the move fails if another one has taken it.
+        let held = cfg!(not(windows)).then_some(store);
         // Moved aside first: what has a file in use fails here with everything still in place.
         let aside = real.with_file_name(format!(
             ".{}.deleting-{}",
@@ -1542,6 +1544,7 @@ impl Core {
             next_step: "Close what uses the folder, then try again.".into(),
             conflicts: vec![],
         })?;
+        drop(held);
         std::fs::remove_dir_all(&aside).map_err(|error| CommandError {
             code: ErrorCode::Internal,
             message: format!("The folder was not deleted completely: {error}"),
