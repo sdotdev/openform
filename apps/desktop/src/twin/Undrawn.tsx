@@ -24,7 +24,7 @@ export function Undrawn({ drawn }: { drawn: (partId: string) => boolean }) {
         {more > 0 && ` and ${more} more`}.
       </p>
       <SendToAi
-        label={(agent) => `Ask ${agent} to add ${names.length === 1 ? "it" : "them"}`}
+        label={() => `Have the modelling agent add ${names.length === 1 ? "it" : "them"}`}
         text={() => projectRequest(gaps)}
       />
     </div>

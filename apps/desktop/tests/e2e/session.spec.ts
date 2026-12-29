@@ -356,7 +356,8 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
     ["tool.ended", { call: "c1", outcome: "completed", interrupted: false }],
   ]);
   await expect(list).toContainText("Done");
-  await list.locator("summary", { hasText: "pnpm test" }).press("Enter");
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
+  await list.locator("summary", { hasText: "Ran a command" }).press("Enter");
   await expect(list).toContainText("3 passed");
   await accessible(page);
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
@@ -637,7 +638,7 @@ test("a quiet turn is told, naming a tool that runs, and nothing is stopped", as
     ["tool.started", { call: "c1", tool: "command", label: "cargo build" }],
   ]);
   await page.clock.fastForward("02:30");
-  await expect(page.getByText(/^Running for \d+ minutes: cargo build$/)).toBeVisible();
+  await expect(page.getByText(/^Running a command for \d+ minutes\.$/)).toBeVisible();
   expect(await sent(page, "stop")).toHaveLength(0);
 });
 
@@ -671,8 +672,9 @@ test("hidden characters in a tool's name, result and files are shown too", async
     ["turn.ended", { outcome: "completed", interrupted: false }],
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
+  await list.locator("summary", { hasText: "Wrote a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Edit a[U+202E]b");
-  await list.locator("summary", { hasText: "Edit a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Wrote a[U+202E]b");
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
 });
@@ -927,6 +929,7 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
   await expect(list).not.toContainText("Lid");
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
   await list.locator("summary", { hasText: "Read the project" }).press("Enter");
   await expect(list.getByRole("heading", { name: "Arm", exact: true })).toBeVisible();
   await expect(list.getByRole("strong")).toHaveText("turns");

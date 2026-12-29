@@ -386,7 +386,7 @@ function design(raw: Json): Design {
     for (let step = 0; at !== undefined && step <= joints.length; step++) at = under.get(at);
     must(at === undefined, `joints[${n}]`, "the pieces hold each other in a circle, so nothing holds them all");
   }
-  const requirements = list(raw.requirements, "requirements", 1, 20).map((entry, n) => {
+  const requirements = list(raw.requirements ?? [], "requirements", 0, 20).map((entry, n) => {
     const at = `requirements[${n}]`;
     const r = object(entry, at, ["text", "priority"]);
     must(PRIORITIES.includes(r.priority as string), `${at}.priority`, `one of ${PRIORITIES.join(", ")}`);
