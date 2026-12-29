@@ -432,6 +432,8 @@ export class Session {
 
   /** Saves what can be saved, then closes. Refuses while text would be lost. */
   async close() {
+    // A reading that the screen shows ends by itself. Closing waits for it, so that the press is not lost.
+    while (this.#state.busy === READING) await this.#loud;
     const project_id = this.#projectId;
     if (!project_id || this.#state.busy) return false;
     // From here the editor takes no more text, so none can arrive after the last save.

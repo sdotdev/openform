@@ -1,0 +1,29 @@
+{
+  "id": "light-code",
+  "name": "Red light, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "light"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-29T12:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Light/Light.js",
+        "bytes": 515,
+        "sha256": "277a14009cce9004d98eb0176af01f072ed9a5709949404f06bc9e7c00abf6e3"
+      },
+      {
+        "path": "cad/Light/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

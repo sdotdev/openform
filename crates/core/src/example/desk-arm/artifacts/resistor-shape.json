@@ -1,0 +1,51 @@
+{
+  "id": "resistor-shape",
+  "name": "Resistor 220 Ω, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "resistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-29T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "resistor-code"
+        },
+        "revision": "63ae1a7ce3b110c7a52721ba62d2905f7fe0b5d52b051f5141ff3e4e6b09ea51"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Resistor/made/view.bin",
+        "bytes": 18240,
+        "sha256": "69dfeb2ca3f7e807cbd9278e4567ac1046c3de4a7422965daea518f8a708667c"
+      },
+      {
+        "path": "cad/Resistor/made/part.solids.json",
+        "bytes": 8774,
+        "sha256": "53f98ba85eef43c26fef183d49ce5d49a110f416c78e5db30c926fbf0989f6fb"
+      },
+      {
+        "path": "cad/Resistor/made/shape.json",
+        "bytes": 1296,
+        "sha256": "31c506fa3110978b29353e8de2e4d886a7f50a7cdc567ddb6196bae0eba0bed4"
+      },
+      {
+        "path": "cad/Resistor/made/part.step",
+        "bytes": 13722,
+        "sha256": "821fb21e4589aef656f1a5da42815e5aa324b436c4fe4958a4493ff6b98b523b"
+      }
+    ]
+  }
+}

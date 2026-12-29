@@ -331,12 +331,15 @@ export function Welcome({
           <ul className="-mx-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
             {recent.map((r) => (
               <li key={r.folder} className="grid">
-                <Button type="button" variant="ghost" className={CARD} onClick={() => void session.open(r.folder)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className={CARD}
+                  title={r.folder}
+                  onClick={() => void session.open(r.folder)}
+                >
                   <Picture of={r.folder} />
                   <span className="max-w-full truncate px-1 font-medium">{r.name}</span>
-                  <span className="max-w-full truncate px-1 text-xs text-muted-foreground" title={r.folder}>
-                    {r.folder}
-                  </span>
                 </Button>
               </li>
             ))}

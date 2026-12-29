@@ -49,6 +49,10 @@ test("the folder is listed, a file is read, and what is held back says why", asy
 });
 
 test("a file is edited and saved, and a change made meanwhile is not written over", async ({ page }) => {
+  // Among them would be a style that the page's rules did not let in.
+  const problems: string[] = [];
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  page.on("pageerror", (e) => problems.push(e.message));
   await fakeCore(page, { example: true });
   await page.goto("/");
   await expect(page.locator("#status")).toContainText("is ready.");
@@ -68,6 +72,8 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await files.getByRole("button", { name: "arm.ino" }).press("Enter");
   await open.getByRole("button", { name: "Edit" }).click();
   const text = open.getByRole("textbox", { name: "Text of firmware/arm.ino" });
+  // The editor shows each line in a box of its own.
+  const typed = () => text.evaluate((el) => [...el.querySelectorAll(".cm-line")].map((l) => l.textContent).join("\n"));
   const disk = () => page.evaluate(() => (window as unknown as { openformDisk: Record<string, string> }).openformDisk);
   await text.press("Control+Home");
   await text.pressSequentially("// mine\n");
@@ -80,7 +86,13 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await tab(page, "Code and files");
   await files.getByRole("button", { name: "firmware" }).press("Enter");
   await files.getByRole("button", { name: /arm\.ino ?, not saved/ }).click();
-  await expect(text).toHaveValue(/^\/\/ mine\n#include/);
+  await expect.poll(typed).toMatch(/^\/\/ mine\n#include/);
+  // The words of the code are coloured while they are typed.
+  await expect(text.locator(".cm-line span[class]").first()).toBeVisible();
+  // Find is the editor's own, in openform's words.
+  await text.press("Control+f");
+  await expect(open.getByRole("button", { name: "Replace all" })).toBeVisible();
+  await open.getByRole("textbox", { name: "Find" }).press("Escape");
   await text.press("Control+s");
   await expect(open.getByRole("status")).toHaveText("Saved");
   expect((await disk())["firmware/arm.ino"]).toMatch(/^\/\/ mine\n#include/);
@@ -91,7 +103,7 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
       (window as unknown as { openformDisk: Record<string, string | null> }).openformDisk["firmware/arm.ino"] = words;
     }, words);
   await theirs("int theirs;\n");
-  await expect(text).toHaveValue("int theirs;\n");
+  await expect.poll(typed).toBe("int theirs;\n");
 
   // With something typed, both are kept until the user picks.
   await text.press("Control+End");
@@ -99,7 +111,7 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await theirs("int agents;\n");
   await expect(open.getByRole("alert")).toContainText("changed this file");
   await expect(open.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await expect(text).toHaveValue("int theirs;\nint mine;");
+  await expect.poll(typed).toBe("int theirs;\nint mine;");
   await open.getByRole("button", { name: "Compare" }).click();
   await expect(open.getByRole("region", { name: "Differences" })).toContainText("- int agents;");
   for (const scheme of ["dark", "light"] as const) {
@@ -134,7 +146,7 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await text.press("Backspace");
   await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
   await expect(open.getByRole("status")).toHaveText("Not saved");
-  await expect(text).toHaveValue("int theirs;\nint mine; // kept");
+  await expect.poll(typed).toBe("int theirs;\nint mine; // kept");
   await text.press("Control+s");
   await expect(open.getByRole("status")).toHaveText("Saved");
 
@@ -147,4 +159,5 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await theirs("one\r\ntwo\n");
   await expect(open).toContainText("mixes two kinds of line ending");
   await expect(open.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  expect(problems).toEqual([]);
 });
