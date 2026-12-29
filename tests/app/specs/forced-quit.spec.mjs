@@ -1,3 +1,4 @@
+import { chmodSync } from "node:fs";
 import { brief, button, createProject, onDisk, openProject, saved } from "../page.mjs";
 import { killAndRestart } from "../running.mjs";
 
@@ -7,12 +8,16 @@ describe("a forced quit", () => {
     await brief().setValue("Saved before.");
     await saved(folder, "Saved before.");
 
+    // A Mac's WebKit writes what the app keeps to disk half a second later, and openform saves the brief after
+    // 0.8 s. So the folder refuses that save while the test waits. Windows needs neither, and cannot refuse so.
+    const locks = process.platform !== "win32";
+    if (locks) chmodSync(folder, 0o500);
     // Appended, because setValue empties the field first, and that alone is saved.
     await brief().addValue(" And never saved.");
-    // WebKit writes what the app keeps to disk half a second later, so a quit sooner than that loses it on a Mac.
-    if (process.platform === "darwin") await browser.pause(1000);
+    if (locks) await browser.pause(2000);
     await killAndRestart();
-    // The app must not have had time to save it, or this proves nothing.
+    if (locks) chmodSync(folder, 0o700);
+    // The app must not have saved it, or this proves nothing.
     expect(onDisk(folder)).toBe("Saved before.");
 
     await openProject(folder);
