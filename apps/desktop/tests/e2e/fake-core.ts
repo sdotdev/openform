@@ -774,6 +774,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const picked = clicked_in === project_id ? {} : { picked: undefined };
             return done({ answer: "preview", value: { project_id, ...value, ...picked } });
           }
+          case "read_asking":
+            return done({ answer: "asking", value: false });
+          case "set_asking":
+            return done({ answer: "done" });
           case "read_connections":
             if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });

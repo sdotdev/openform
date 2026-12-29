@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn};
@@ -1729,11 +1730,50 @@ impl Acp {
         // no must not become a rule.
         let refuse = option("reject_once").unwrap_or_else(|| no.clone());
         answers.push((Decision::Refuse, refuse));
+        // Nothing of a program that openform does not know: it does not know what
+        // that one's tools do.
+        let provider = self.habits.provider;
+        let removes = matches!(known.called.as_deref(), Some("delete" | "move"));
+        let wish = ordinary::Wish {
+            kind: known.kind,
+            details: &details,
+            folder: &self.open.folder,
+            removes,
+            made: &self.turn.made,
+            searches_web: known.kind == ToolKind::Web
+                && known.input["query"].is_string()
+                && details.hosts.is_none(),
+        };
+        let checked = if details.extra_access.is_some() {
+            // What leads elsewhere is told beside the question, and is the user's.
+            ordinary::Check::Ask(ordinary::Why::Outside)
+        } else if !["claude", "gemini", "grok", "opencode"].contains(&provider) {
+            // openform does not know what that one's tools do.
+            ordinary::Check::Ask(ordinary::Why::Unsure)
+        } else {
+            ordinary::check(&wish)
+        };
+        let summary = ordinary::summary(&wish);
+        let mut details = details;
+        // In Manual the card says what it always said.
+        let check = if self.open.every_change {
+            ordinary::Check::Ask(ordinary::Why::Unsure)
+        } else {
+            ordinary::explain(&mut details, summary, &checked);
+            checked
+        };
+        let makes = if known.kind == ToolKind::Edit && !removes {
+            ordinary::makes(&self.open.folder, &details)
+        } else {
+            vec![]
+        };
         self.turn.asked(Question {
             call: call.clone(),
             title,
             details,
             about: About::Use,
+            check,
+            makes,
             answers,
             withdraw: no,
         });
@@ -1818,6 +1858,7 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
         extra_access: (!outside.is_empty()).then_some(outside),
         raw,
         raw_left_out_bytes: left_out,
+        ..Default::default()
     };
     Some((title, details))
 }

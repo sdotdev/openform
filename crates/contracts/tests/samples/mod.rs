@@ -179,6 +179,7 @@ pub fn bodies() -> Vec<Body> {
             outcome: ApprovalOutcome::Withdrawn,
             decision: None,
             interrupted: true,
+            by_rule: false,
         }),
         Body::TurnAdded(TurnAdded {
             text: "And make it blue".into(),
@@ -1224,6 +1225,8 @@ pub fn requests() -> Vec<Request> {
             after: 0,
         },
         Command::ReadConnections,
+        Command::ReadAsking,
+        Command::SetAsking { every_change: true },
         Command::CheckConnection {
             provider: "codex".into(),
             ask_ai: true,

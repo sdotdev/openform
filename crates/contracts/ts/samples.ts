@@ -2404,6 +2404,17 @@ export const requests: Request[] = [
   },
   {
     "command_id": "c11",
+    "command": "read_asking"
+  },
+  {
+    "command_id": "c12",
+    "command": "set_asking",
+    "args": {
+      "every_change": true
+    }
+  },
+  {
+    "command_id": "c13",
     "command": "check_connection",
     "args": {
       "provider": "codex",
@@ -2411,21 +2422,21 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c12",
+    "command_id": "c14",
     "command": "sign_in",
     "args": {
       "provider": "codex"
     }
   },
   {
-    "command_id": "c13",
+    "command_id": "c15",
     "command": "sign_out",
     "args": {
       "provider": "grok"
     }
   },
   {
-    "command_id": "c14",
+    "command_id": "c16",
     "command": "keep_key",
     "args": {
       "provider": "claude",
@@ -2433,14 +2444,14 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c15",
+    "command_id": "c17",
     "command": "forget_key",
     "args": {
       "provider": "claude"
     }
   },
   {
-    "command_id": "c16",
+    "command_id": "c18",
     "command": "choose_connection",
     "args": {
       "provider": "codex",
@@ -2453,14 +2464,14 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c17",
+    "command_id": "c19",
     "command": "read_agent_list",
     "args": {
       "refresh": true
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c20",
     "command": "describe_agent",
     "args": {
       "agent": {
@@ -2471,7 +2482,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c19",
+    "command_id": "c21",
     "command": "add_agent",
     "args": {
       "agent": {
@@ -2489,14 +2500,14 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c20",
+    "command_id": "c22",
     "command": "remove_agent",
     "args": {
       "provider": "other/my-agent"
     }
   },
   {
-    "command_id": "c21",
+    "command_id": "c23",
     "command": "start_session",
     "args": {
       "project_id": "desk-arm",
@@ -2505,7 +2516,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c22",
+    "command_id": "c24",
     "command": "resume_session",
     "args": {
       "project_id": "desk-arm",
@@ -2513,7 +2524,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c23",
+    "command_id": "c25",
     "command": "prompt",
     "args": {
       "project_id": "desk-arm",
@@ -2522,7 +2533,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c24",
+    "command_id": "c26",
     "command": "add_to_turn",
     "args": {
       "project_id": "desk-arm",
@@ -2531,7 +2542,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c25",
+    "command_id": "c27",
     "command": "answer",
     "args": {
       "approval_id": "approval-1",
@@ -2539,7 +2550,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c26",
+    "command_id": "c28",
     "command": "stop",
     "args": {
       "project_id": "desk-arm",
@@ -2547,7 +2558,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c27",
+    "command_id": "c29",
     "command": "start_run",
     "args": {
       "project_id": "desk-arm",
@@ -2591,7 +2602,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c28",
+    "command_id": "c30",
     "command": "pause_run",
     "args": {
       "project_id": "desk-arm",
@@ -2599,7 +2610,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c29",
+    "command_id": "c31",
     "command": "resume_run",
     "args": {
       "project_id": "desk-arm",
@@ -2607,7 +2618,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c30",
+    "command_id": "c32",
     "command": "stop_run",
     "args": {
       "project_id": "desk-arm",
@@ -2615,21 +2626,21 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c31",
+    "command_id": "c33",
     "command": "read_run",
     "args": {
       "project_id": "desk-arm"
     }
   },
   {
-    "command_id": "c32",
+    "command_id": "c34",
     "command": "read_git",
     "args": {
       "project_id": "desk-arm"
     }
   },
   {
-    "command_id": "c33",
+    "command_id": "c35",
     "command": "keep_in_git",
     "args": {
       "project_id": "desk-arm",
@@ -2638,7 +2649,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c34",
+    "command_id": "c36",
     "command": "save_state",
     "args": {
       "project_id": "desk-arm",
@@ -2647,7 +2658,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c35",
+    "command_id": "c37",
     "command": "read_work",
     "args": {
       "project_id": "desk-arm",
@@ -2655,7 +2666,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c36",
+    "command_id": "c38",
     "command": "decide_task",
     "args": {
       "project_id": "desk-arm",
@@ -2664,7 +2675,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c37",
+    "command_id": "c39",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2679,7 +2690,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c38",
+    "command_id": "c40",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2694,7 +2705,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c39",
+    "command_id": "c41",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2709,7 +2720,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c40",
+    "command_id": "c42",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2725,7 +2736,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c41",
+    "command_id": "c43",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2748,7 +2759,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c42",
+    "command_id": "c44",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2760,7 +2771,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c43",
+    "command_id": "c45",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2779,7 +2790,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c44",
+    "command_id": "c46",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2792,7 +2803,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c45",
+    "command_id": "c47",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2805,7 +2816,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c46",
+    "command_id": "c48",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2817,7 +2828,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c47",
+    "command_id": "c49",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2852,7 +2863,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c48",
+    "command_id": "c50",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2863,7 +2874,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c49",
+    "command_id": "c51",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2876,7 +2887,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c50",
+    "command_id": "c52",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",

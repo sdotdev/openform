@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::pick;
 use crate::rpc::{Message, NOT_JSON, Rpc};
@@ -828,15 +829,77 @@ impl Codex {
             ));
         }
         answers.push((Decision::Refuse, no));
+        let mut details = details;
+        let check = self.judge(call, edit, about, &mut details);
+        // A file that is moved or deleted on the way is not one that the agent made.
+        let makes = if edit {
+            ordinary::makes(&self.open.folder, &details)
+        } else {
+            vec![]
+        };
+        let makes = if self.removes(call) && check != ordinary::Check::Yes {
+            vec![]
+        } else {
+            makes
+        };
         self.turn.asked(Question {
             call: call.clone(),
             title,
             details,
             about,
+            check,
+            makes,
             answers,
             // Refuses, and stops the turn as well.
             withdraw: say(&self.rpc, "cancel"),
         });
+    }
+
+    /// Whether openform may say yes by itself (record 0055). Where it may not, the
+    /// question gets the reason.
+    fn judge(
+        &self,
+        call: &str,
+        edit: bool,
+        about: About,
+        details: &mut ApprovalDetails,
+    ) -> ordinary::Check {
+        // In Manual the card says what it always said.
+        if self.open.every_change {
+            return ordinary::Check::Ask(ordinary::Why::Unsure);
+        }
+        let wish = ordinary::Wish {
+            kind: if edit {
+                ToolKind::Edit
+            } else {
+                ToolKind::Command
+            },
+            details,
+            folder: &self.open.folder,
+            removes: self.removes(call),
+            made: &self.turn.made,
+            searches_web: false,
+        };
+        // A way out of the sandbox, the network and a whole folder are the user's.
+        // An edit also puts harmless notes there.
+        let wider = !edit && details.extra_access.is_some();
+        let checked = if about != About::Use || wider || !details.raw["grantRoot"].is_null() {
+            ordinary::Check::Ask(ordinary::Why::Outside)
+        } else {
+            ordinary::check(&wish)
+        };
+        let summary = ordinary::summary(&wish);
+        ordinary::explain(details, summary, &checked);
+        checked
+    }
+
+    /// A change also removes when it deletes or moves a file.
+    fn removes(&self, call: &str) -> bool {
+        self.edits.get(call).is_some_and(|edit| {
+            edit.as_array().into_iter().flatten().any(|change| {
+                text(&change["kind"], "type") == "delete" || !change["kind"]["move_path"].is_null()
+            })
+        })
     }
 
     /// Codex says "create" also of a file that is there already. This shows what the
@@ -1003,6 +1066,7 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
         extra_access: (!extra.is_empty()).then_some(extra),
         raw: params.clone(),
         raw_left_out_bytes: None,
+        ..Default::default()
     };
     Some((title, details))
 }
