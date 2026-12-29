@@ -22,9 +22,16 @@ test("branding is added at a press, changed and saved", async ({ page }) => {
   await page.getByRole("button", { name: "Export files" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved in exports/brand." })).toBeVisible();
   const [written] = await sent(page, "save_result");
-  expect(written).toMatchObject({
-    args: { result: { files: [{ path: "exports/brand/logo.svg" }, { path: "exports/brand/label.svg" }] } },
-  });
+  // Nothing is drawn yet, so there is no box, as SVG or as PDF.
+  const { files } = (written as { args: { result: { files: { path: string; content: { content: string } }[] } } }).args
+    .result;
+  expect(files.map((file) => file.path)).toEqual(
+    ["logo.svg", "label.svg", ...[16, 32, 180, 512, 1024].map((size) => `icon-${size}.png`)].map(
+      (name) => `exports/brand/${name}`,
+    ),
+  );
+  const big = Buffer.from(files.at(-1)?.content.content ?? "", "base64");
+  expect([big.toString("latin1", 1, 4), big.readUInt32BE(16), big.readUInt32BE(20)]).toEqual(["PNG", 1024, 1024]);
 
   await page.getByText("Change", { exact: true }).click();
   await page.getByLabel("Line under the name").fill("Lifts its flag when you press");

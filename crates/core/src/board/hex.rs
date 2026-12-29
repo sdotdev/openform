@@ -1,4 +1,4 @@
-//! Intel HEX, as the compiler writes a program for an Uno.
+//! Intel HEX, as the compiler writes a program for an AVR board.
 
 /// The bytes that go into the chip from address 0, with 0xFF where the file says
 /// nothing. `most` is the room that the chip has.
@@ -19,7 +19,7 @@ pub(crate) fn image(text: &str, most: usize) -> Result<Vec<u8>, String> {
                 let from = base + usize::from(number());
                 let to = from + data.len();
                 if to > most {
-                    return Err("It does not fit on an Arduino Uno.".into());
+                    return Err("It does not fit on the board.".into());
                 }
                 if to > image.len() {
                     image.resize(to, 0xFF);

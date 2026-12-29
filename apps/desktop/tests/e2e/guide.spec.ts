@@ -155,6 +155,8 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
   await accessible(page);
   await page.screenshot({ path: "test-results/guide-added.png" });
+  // Only now is the design in the model, so the agent is asked once to look at it.
+  await expect.poll(async () => (await prompts(page))[2], { timeout: 30_000 }).toContain("Check it once");
   // The first answer, the brief, can be listed under its own line by now.
   await expect(chat.getByText(/^Changed in your project: \d+ added/).last()).toBeVisible({ timeout: 30_000 });
   // The same plan handed over again adds nothing.

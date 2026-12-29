@@ -101,10 +101,11 @@ export function App({
 
   const folder = opened?.folder;
   const name = opened?.project.manifest.name;
+  const id = opened?.project.manifest.id;
   useEffect(() => {
-    if (folder && name) noteRecent(folder, name);
+    if (folder && name && id) noteRecent(folder, name, id);
     document.title = name ? `${name} · openform` : "openform";
-  }, [folder, name]);
+  }, [folder, name, id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -184,7 +185,7 @@ export function App({
       <div ref={setAbove} className="shrink-0" />
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* What is under the settings stays as it was, and takes no presses. */}
-        <main className="min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
+        <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
           <OpenConnections value={openSettings}>
             <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
               {/* One that is not on screen shows only its tab, and what works in it goes on. */}

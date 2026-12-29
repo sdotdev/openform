@@ -5,7 +5,7 @@ import { Button } from "@openform/ui";
 import { BoxIcon, CpuIcon, PrinterIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useProject } from "../context";
-import { openIn, programsHere } from "../transport";
+import { getProgram, openIn, programsHere } from "../transport";
 import { useCad, useCadState } from "./context";
 import { exactOf, printable } from "./fit";
 
@@ -15,16 +15,18 @@ type Program = Found[0];
 const NAMES: Record<Program, string> = { bambu: "Bambu Studio", fusion: "Fusion", arduino: "Arduino IDE" };
 // Where the system gives no icon of the program itself.
 const PLAIN = { bambu: PrinterIcon, fusion: BoxIcon, arduino: CpuIcon };
+const SHORT: Record<Program, string> = { bambu: "Bambu", fusion: "Fusion", arduino: "Arduino" };
+const ALL: Program[] = ["bambu", "fusion", "arduino"];
 const FILES: Partial<Record<Program, Format>> = { bambu: "3mf", fusion: "step" };
 
 /** Small keys for a bar of controls, and the news of what came of a press under them.
- * `only` leaves the one program that the place is about. */
+ * A program that is not here opens its download page instead. `only` leaves the one program that the place is about. */
 export function OpenIn({ only }: { only?: Program }) {
   const { opened } = useProject();
   const { project, access } = opened;
   const cad = useCad();
   const state = useCadState(cad);
-  const [here, setHere] = useState<Found[]>([]);
+  const [here, setHere] = useState<Found[]>();
   const [waiting, setWaiting] = useState(false);
   const [said, say] = useState("");
 
@@ -44,19 +46,28 @@ export function OpenIn({ only }: { only?: Program }) {
     (a) => a.kind === "sketch" && a.latest.files.some((f) => f.path.endsWith(".ino")),
   );
   const toPrint = project.parts.some((p) => printable(project, p.id) && exactOf(project, p.id));
-  // Writing a file changes the project, which a reader may not.
-  const offered =
-    access.mode === "read_write"
-      ? here.filter(([p]) => (!only || p === only) && (p === "arduino" ? sketch : toPrint && cad))
-      : [];
-  if (offered.length === 0) return null;
+  // In a browser alone nothing can look, so nothing is offered.
+  if (!here) return null;
+  const icons = new Map(here);
   const busy = waiting || state?.work !== undefined;
+  /** Why there is nothing to give it yet. Writing a file changes the project, which a reader may not. */
+  const missing = (program: Program) => {
+    if (access.mode !== "read_write") return "This project is read only.";
+    if (program === "arduino") return sketch ? "" : "There is no sketch for a board yet.";
+    return toPrint && cad ? "" : "There is no printable shape yet.";
+  };
 
   const open = async (program: Program) => {
     if (busy) return;
     setWaiting(true);
     say("");
     try {
+      if (!icons.has(program)) {
+        await getProgram(program);
+        return;
+      }
+      const why = missing(program);
+      if (why) return say(why);
       const format = FILES[program];
       // Why a file was not written is said with the other news about files.
       const artifact = format ? await cad?.printableFile(format) : sketch?.id;
@@ -71,20 +82,23 @@ export function OpenIn({ only }: { only?: Program }) {
   return (
     <>
       <fieldset className="flex gap-0.5" aria-label="Open in another program">
-        {offered.map(([program, icon]) => {
+        {ALL.filter((program) => !only || program === only).map((program) => {
           const Plain = PLAIN[program];
+          const icon = icons.get(program);
+          const label = icons.has(program) ? `Open in ${NAMES[program]}` : `Get ${NAMES[program]}`;
           return (
             <Button
               key={program}
               variant="ghost"
-              size="icon-sm"
+              size="sm"
               className="rounded-full aria-disabled:opacity-50"
-              aria-label={`Open in ${NAMES[program]}`}
-              title={`Open in ${NAMES[program]}`}
+              aria-label={label}
+              title={label}
               aria-disabled={busy}
               onClick={() => void open(program)}
             >
               {icon ? <img src={icon} alt="" className="size-4" /> : <Plain aria-hidden />}
+              <span className="@max-2xl:sr-only">{SHORT[program]}</span>
             </Button>
           );
         })}

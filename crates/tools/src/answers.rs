@@ -400,6 +400,77 @@ fn has_shape(project: &Records, part: &PartId) -> bool {
     })
 }
 
+/// The known part it is made from, by its model in the simulation.
+fn known_id(part: &openform_contracts::project::Part) -> Option<String> {
+    let model = serde_json::to_value(part).ok()?["twin_model"].clone();
+    let all: Value = serde_json::from_str(KNOWN_PARTS).ok()?;
+    let mut records = all["records"].as_object()?.iter();
+    records
+        .find(|(_, r)| !model.is_null() && r["twin_model"] == model)
+        .map(|(id, _)| id.clone())
+}
+
+/// The box of a part's shape around its own zero point, from its "shape.json".
+fn shape_box(root: &Path, project: &Records, part: &PartId) -> Option<[[f64; 3]; 2]> {
+    // A part's code is a result about it too: the one with "shape.json" is the shape.
+    let mut files = project
+        .artifacts
+        .iter()
+        .filter(|a| a.kind == ArtifactKind::Shape && a.about == Some(RecordRef::Part(part.clone())))
+        .flat_map(|a| &a.latest.files);
+    let file = files.find(|f| f.path.as_str().rsplit('/').next() == Some("shape.json"))?;
+    let file = serde_json::to_value(file).ok()?;
+    let sha = file["sha256"].as_str()?;
+    if !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let text = std::fs::read(root.join("artifacts/files").join(sha)).ok()?;
+    let read: Value = serde_json::from_slice(&text).ok()?;
+    let corner = |end: &str| serde_json::from_value(read["box_mm"][end].clone()).ok();
+    Some([corner("min")?, corner("max")?])
+}
+
+/// Where a piece stands and the box around it, as "at" in a design says places:
+/// z up, also in a project whose own up is y.
+fn standing(root: &Path, project: &Records, part: &PartId, place: &Place) -> Value {
+    let y_up = serde_json::to_value(project.manifest.up).is_ok_and(|up| up[1] == 1.0);
+    let design = |[x, y, z]: [f64; 3]| if y_up { [x, -z, y] } else { [x, y, z] };
+    let place = serde_json::to_value(place).unwrap_or_default();
+    let (Ok(at), Ok([x, y, z, w])) = (
+        serde_json::from_value::<[f64; 3]>(place["at_mm"].clone()),
+        serde_json::from_value::<[f64; 4]>(place["turn"].clone()),
+    ) else {
+        return json!({ "at": null });
+    };
+    let Some([low, high]) = shape_box(root, project, part) else {
+        return json!({ "at": design(at) });
+    };
+    let turned = |v: [f64; 3]| {
+        let cross = |a: [f64; 3], b: [f64; 3]| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let t = cross([x, y, z], v).map(|n| 2.0 * n);
+        let u = cross([x, y, z], t);
+        design([0, 1, 2].map(|i| v[i] + w * t[i] + u[i] + at[i]))
+    };
+    let mut min = [f64::MAX; 3];
+    let mut max = [f64::MIN; 3];
+    for n in 0..8 {
+        let end = |i: usize| if n >> i & 1 == 0 { low[i] } else { high[i] };
+        let corner = turned([end(0), end(1), end(2)]);
+        for i in 0..3 {
+            min[i] = min[i].min(corner[i]);
+            max[i] = max[i].max(corner[i]);
+        }
+    }
+    let round = |v: [f64; 3]| v.map(|n| (n * 10.0).round() / 10.0);
+    json!({ "at": round(design(at)), "box_mm": { "min": round(min), "max": round(max) } })
+}
+
 /// The pieces that the 3D model leaves out, and why. A piece is drawn only with
 /// a shape and a place.
 fn not_drawn(project: &Records) -> Vec<Value> {
@@ -558,11 +629,18 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
             "parts": project.parts.iter().map(|p| json!({
                 "id": p.id,
                 "name": p.name,
+                "known": known_id(p),
                 "count": p.count,
                 "pins": p.pins.iter().map(|pin| &pin.label).collect::<Vec<_>>(),
                 "has_shape": has_shape(project, &p.id),
             })).collect::<Vec<_>>(),
-            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name, "place": x.place })).collect::<Vec<_>>(),
+            "pieces": project.instances.iter().map(|x| {
+                let mut piece = standing(root, project, &x.part_id, &x.place);
+                piece["id"] = json!(x.id);
+                piece["part"] = json!(x.part_id);
+                piece["name"] = json!(x.name);
+                piece
+            }).collect::<Vec<_>>(),
             "wires": project.wires,
             "joints": project.joints,
             "tasks": project.tasks,

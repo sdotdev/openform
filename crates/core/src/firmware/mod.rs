@@ -1,4 +1,5 @@
-//! Builds the project's sketch for its board, an Arduino Uno or an ESP32-S3,
+//! Builds the project's sketch for its board, an Arduino Uno,
+//! Nano or Mega 2560 or an ESP32-S3,
 //! with openform's compilers. The steps are those of the cores' `platform.txt`.
 //! What differs for the ESP32-S3 is in `esp32.rs`.
 //!
@@ -39,16 +40,18 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::firmware::{BuildStage, BuildStep, Mistake};
 use openform_engines::{
     ESP32_BOOT_APP, ESP32_COMPILER, ESP32_ESPTOOL, UNO_COMPILER, UNO_CORE, UNO_LIBRARIES,
-    UNO_VARIANT,
+    UNO_MEGA_VARIANT, UNO_NANO_VARIANT, UNO_VARIANT,
 };
 use openform_gate::{EnginePermit, Refused};
 use openform_processes::{Caps, Environment, Launcher, Program};
 
 /// The folder of the sketch, in the project.
 pub(crate) const FOLDER: &str = "firmware";
-/// What an Uno has, after its bootloader.
-const FLASH: u32 = 32_256;
-const RAM: u32 = 2_048;
+/// What each AVR board has, after its bootloader, as Arduino's `boards.txt`
+/// gives it. A Nano leaves room for the older, larger bootloader.
+const UNO_ROOM: (u32, u32) = (32_256, 2_048);
+const NANO_ROOM: (u32, u32) = (30_720, 2_048);
+const MEGA_ROOM: (u32, u32) = (253_952, 8_192);
 /// The longest that one step of a build may take.
 const LONGEST: Duration = Duration::from_secs(60);
 /// The longest that a whole build may take.
@@ -63,13 +66,8 @@ const LETTERS: usize = 1 << 20;
 /// The most that is read of what a step says.
 const SAID: u64 = 1 << 20;
 
-const DEFINES: [&str; 5] = [
-    "-DF_CPU=16000000L",
-    "-DARDUINO=10607",
-    "-DARDUINO_AVR_UNO",
-    "-DARDUINO_ARCH_AVR",
-    "-mmcu=atmega328p",
-];
+/// Given to every file for an AVR board, with the board's own name and chip.
+const DEFINES: [&str; 3] = ["-DF_CPU=16000000L", "-DARDUINO=10607", "-DARDUINO_ARCH_AVR"];
 const C: [&str; 2] = ["-std=gnu11", "-fno-fat-lto-objects"];
 const CPP: [&str; 5] = [
     "-std=gnu++11",
@@ -113,6 +111,10 @@ const AT_ONCE: usize = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Board {
     Uno,
+    /// An Arduino Nano, or a copy of it such as Elegoo's.
+    Nano,
+    /// An Arduino Mega 2560, or a copy of it such as Elegoo's.
+    Mega,
     Esp32S3,
 }
 
@@ -120,14 +122,14 @@ impl Board {
     /// Its compiler's engine.
     pub(crate) fn engine(self) -> &'static str {
         match self {
-            Self::Uno => crate::engines::UNO,
+            Self::Uno | Self::Nano | Self::Mega => crate::engines::UNO,
             Self::Esp32S3 => crate::engines::ESP32,
         }
     }
 
     pub(crate) fn compiler(self) -> &'static str {
         match self {
-            Self::Uno => "Arduino compiler",
+            Self::Uno | Self::Nano | Self::Mega => "Arduino compiler",
             Self::Esp32S3 => "ESP32-S3 compiler",
         }
     }
@@ -135,6 +137,8 @@ impl Board {
     fn name(self) -> &'static str {
         match self {
             Self::Uno => "an Uno",
+            Self::Nano => "a Nano",
+            Self::Mega => "a Mega 2560",
             Self::Esp32S3 => "an ESP32-S3",
         }
     }
@@ -142,15 +146,38 @@ impl Board {
     /// The most program and memory that fit.
     pub(crate) fn room(self) -> (u32, u32) {
         match self {
-            Self::Uno => (FLASH, RAM),
+            Self::Uno => UNO_ROOM,
+            Self::Nano => NANO_ROOM,
+            Self::Mega => MEGA_ROOM,
             Self::Esp32S3 => (esp32::FLASH, esp32::RAM),
         }
     }
 
     fn machine(self) -> &'static str {
         match self {
-            Self::Uno => "-mmcu=atmega328p",
+            Self::Uno | Self::Nano => "-mmcu=atmega328p",
+            Self::Mega => "-mmcu=atmega2560",
             Self::Esp32S3 => esp32::MACHINE,
+        }
+    }
+}
+
+impl Board {
+    /// The name that a sketch can ask for, on an AVR board.
+    fn define(self) -> &'static str {
+        match self {
+            Self::Nano => "-DARDUINO_AVR_NANO",
+            Self::Mega => "-DARDUINO_AVR_MEGA2560",
+            _ => "-DARDUINO_AVR_UNO",
+        }
+    }
+
+    /// Where the core says what an AVR board's pins are, the first first.
+    fn variants(self) -> &'static [&'static str] {
+        match self {
+            Self::Nano => &[UNO_NANO_VARIANT, UNO_VARIANT],
+            Self::Mega => &[UNO_MEGA_VARIANT],
+            _ => &[UNO_VARIANT],
         }
     }
 }
@@ -159,7 +186,7 @@ impl Board {
 pub(crate) type Source = (String, String);
 
 pub(crate) struct Built {
-    /// An Uno's `.hex`, or the whole flash of an ESP32-S3.
+    /// An AVR board's `.hex`, or the whole flash of an ESP32-S3.
     pub firmware: Vec<u8>,
     pub flash: u32,
     pub ram: u32,
@@ -344,7 +371,7 @@ impl Build<'_> {
     fn tool(&self, name: &str) -> PathBuf {
         let exe = std::env::consts::EXE_SUFFIX;
         let (folder, name) = match self.board {
-            Board::Uno => (UNO_COMPILER, format!("avr-{name}{exe}")),
+            Board::Uno | Board::Nano | Board::Mega => (UNO_COMPILER, format!("avr-{name}{exe}")),
             Board::Esp32S3 if name == "esptool" => {
                 return self.engine.join(format!("{ESP32_ESPTOOL}{exe}"));
             }
@@ -361,7 +388,7 @@ impl Build<'_> {
             _ => ("gcc", "c"),
         };
         let mut args = match self.board {
-            Board::Uno => {
+            Board::Uno | Board::Nano | Board::Mega => {
                 let flags: &[&str] = match language {
                     "cpp" => &CPP,
                     "asm" => &[],
@@ -382,6 +409,7 @@ impl Build<'_> {
                     .iter()
                     .chain(flags)
                     .chain(&DEFINES)
+                    .chain(&[self.board.define(), self.board.machine()])
                     .map(|a| (*a).to_owned())
                     .collect()
             }
@@ -441,7 +469,7 @@ impl Build<'_> {
         self.write(FIRST, "")?;
         let texts = sources.iter().map(|(_, text)| text.as_str());
         let libraries: Vec<PathBuf> = match self.board {
-            Board::Uno => sketch::libraries(texts)
+            Board::Uno | Board::Nano | Board::Mega => sketch::libraries(texts)
                 .into_iter()
                 .map(|name| self.engine.join(UNO_LIBRARIES).join(name).join("src"))
                 .collect(),
@@ -461,12 +489,13 @@ impl Build<'_> {
         };
 
         let (core, mut includes) = match self.board {
-            Board::Uno => (
+            Board::Uno | Board::Nano | Board::Mega => (
                 self.engine.join(UNO_CORE),
-                vec![
-                    format!("-I{}", text(&self.engine.join(UNO_CORE))),
-                    format!("-I{}", text(&self.engine.join(UNO_VARIANT))),
-                ],
+                [UNO_CORE]
+                    .iter()
+                    .chain(self.board.variants())
+                    .map(|folder| format!("-I{}", text(&self.engine.join(folder))))
+                    .collect(),
             ),
             Board::Esp32S3 => (
                 self.engine.join(openform_engines::ESP32_CORE),
@@ -541,7 +570,7 @@ impl Build<'_> {
         // The Uno's files hold code for link-time optimisation, which its plain
         // `ar` cannot list.
         let ar = match self.board {
-            Board::Uno => "gcc-ar",
+            Board::Uno | Board::Nano | Board::Mega => "gcc-ar",
             Board::Esp32S3 => "ar",
         };
         let ran = compiler.run(ar, archive)?;
@@ -550,7 +579,9 @@ impl Build<'_> {
         }
 
         let (tool, link) = match self.board {
-            Board::Uno => ("gcc", uno_link(objects)),
+            Board::Uno | Board::Nano | Board::Mega => {
+                ("gcc", avr_link(self.board.machine(), objects))
+            }
             Board::Esp32S3 => ("g++", esp32::link(&self.engine, &self.work, objects)),
         };
         let ran = compiler.run(tool, link)?;
@@ -562,7 +593,7 @@ impl Build<'_> {
             return Err(broken("it could not measure the firmware"));
         }
         let (flash, ram) = match self.board {
-            Board::Uno => sizes(&ran.out),
+            Board::Uno | Board::Nano | Board::Mega => sizes(&ran.out),
             Board::Esp32S3 => esp32::sizes(&ran.out),
         };
         let (most_flash, most_ram) = self.board.room();
@@ -578,7 +609,7 @@ impl Build<'_> {
             }
         }
         let firmware = match self.board {
-            Board::Uno => self.hex(&compiler)?,
+            Board::Uno | Board::Nano | Board::Mega => self.hex(&compiler)?,
             Board::Esp32S3 => self.image(&compiler)?,
         };
         Ok(Built {
@@ -940,7 +971,7 @@ fn run_compiler(
     compiler.run(tool, args)
 }
 
-fn uno_link(objects: Vec<String>) -> Vec<String> {
+fn avr_link(machine: &str, objects: Vec<String>) -> Vec<String> {
     let mut link: Vec<String> = [
         "-w",
         "-Os",
@@ -949,7 +980,7 @@ fn uno_link(objects: Vec<String>) -> Vec<String> {
         "-fuse-linker-plugin",
         "-fno-diagnostics-show-caret",
         "-Wl,--gc-sections",
-        "-mmcu=atmega328p",
+        machine,
         "-o",
         "firmware.elf",
     ]
@@ -973,7 +1004,7 @@ fn compile_all(
     let work = || {
         while let Some((source, object)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
             let extra: &[&str] = match compiler.build.board {
-                Board::Uno => &["-c", "-flto", "-o", object],
+                Board::Uno | Board::Nano | Board::Mega => &["-c", "-flto", "-o", object],
                 Board::Esp32S3 => &["-c", "-DARDUINO_CORE_BUILD", "-o", object],
             };
             let ran = run_compiler(compiler, &text(source), extra, includes)?;

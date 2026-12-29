@@ -54,7 +54,8 @@ test("an Uno is added with one press, with its pins, its weight, a shape and whe
     "Basic parts",
   ]);
   await list(page).getByLabel("Search the known parts").fill("arduino");
-  await expect(list(page).getByRole("button", { name: /^Add/ })).toHaveCount(1);
+  // The Uno, the Nano and the Mega.
+  await expect(list(page).getByRole("button", { name: /^Add/ })).toHaveCount(3);
   const uno = entry(page, "Arduino Uno");
   await uno.getByText("What to know, and where its figures are from").click();
   await expect(uno).toContainText("https://store.arduino.cc/products/arduino-uno-rev3");

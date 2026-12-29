@@ -20,9 +20,12 @@ const count = (n: number) => n.toLocaleString("en");
 export function boardOf({ instances, parts }: Project) {
   const holds = (model: string) =>
     instances.some((i) => parts.some((p) => p.id === i.part_id && p.twin_model === model));
-  return holds("esp32-s3") && !holds("uno-r3")
-    ? { name: "ESP32-S3", engine: "esp32-s3", a: "an ESP32-S3" }
-    : { name: "Arduino Uno", engine: "arduino-uno", a: "an Arduino Uno" };
+  const uno = { name: "Arduino Uno", engine: "arduino-uno", a: "an Arduino Uno" };
+  if (holds("uno-r3")) return uno;
+  // The Nano and the Mega are built by the Uno's compiler.
+  if (holds("nano-v3")) return { ...uno, name: "Arduino Nano", a: "an Arduino Nano" };
+  if (holds("mega2560")) return { ...uno, name: "Arduino Mega 2560", a: "an Arduino Mega 2560" };
+  return holds("esp32-s3") ? { name: "ESP32-S3", engine: "esp32-s3", a: "an ESP32-S3" } : uno;
 }
 
 /** Where to press to run what was just built. */

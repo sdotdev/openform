@@ -993,3 +993,23 @@ fn a_long_run_is_as_quick_as_a_short_one() {
     let used = bench.crew.used(&run).unwrap();
     assert_eq!((used.prompts, used.money), (1_700, vec![usd(170.0)]));
 }
+
+#[test]
+fn an_agent_hears_what_the_ones_before_it_said() {
+    let mut bench = Bench::new();
+    bench.set_task("b", |t| t.waits_for = vec![id("a")]);
+    let run = bench.start();
+    let begun = bench.begin(&run, "a");
+    bench
+        .crew
+        .take_in(
+            &mut bench.project,
+            &begun.attempt.id,
+            "Pin 9 drives it.",
+            at(2),
+        )
+        .unwrap();
+    let brief = bench.crew.brief(&bench.project, &id("b")).unwrap();
+    assert!(brief.contains("What the agents before you said"), "{brief}");
+    assert!(brief.contains(": Pin 9 drives it."), "{brief}");
+}

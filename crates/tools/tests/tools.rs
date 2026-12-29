@@ -547,3 +547,21 @@ fn the_check_names_what_the_model_cannot_draw() {
         json!([{ "piece": "Lamp head", "why": "its part has no shape" }])
     );
 }
+
+#[test]
+fn the_overview_says_where_each_piece_reaches_as_a_design_does() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/example/desk-arm");
+    let seen = answered(&example, "overview");
+    let named = |list: &str, name: &str| {
+        let all = seen[list].as_array().unwrap();
+        all.iter().find(|one| one["name"] == name).unwrap().clone()
+    };
+    assert_eq!(named("parts", "Uno")["known"], "arduino-uno-r3");
+    // The example has y up: the board at y 10, z 45 is at y -45, z 10 in a design.
+    let board = named("pieces", "Uno");
+    assert_eq!(board["at"], json!([0.0, -45.0, 10.0]));
+    let base = named("pieces", "Base");
+    let top = base["box_mm"]["max"][2].as_f64().unwrap();
+    assert!(top > base["box_mm"]["min"][2].as_f64().unwrap(), "{base}");
+    assert!(board["box_mm"].is_object(), "{board}");
+}

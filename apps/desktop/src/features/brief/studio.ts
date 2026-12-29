@@ -57,7 +57,12 @@ export function distance(box: Box3, from: Vector3, camera: PerspectiveCamera): n
 }
 
 /** A data URL, or nothing where there is nothing to draw or no graphics to draw with. */
-export function render(project: Project, meshes: Record<string, Part>): { url: string; pieces: number } | undefined {
+export function render(
+  project: Project,
+  meshes: Record<string, Part>,
+  width = WIDTH,
+  height = HEIGHT,
+): { url: string; pieces: number } | undefined {
   const product = new Group();
   const made: { dispose(): void }[] = [];
   const materials = new Map<number, MeshStandardMaterial>();
@@ -106,7 +111,7 @@ export function render(project: Project, meshes: Record<string, Part>): { url: s
     for (const each of made) each.dispose();
     return undefined;
   }
-  renderer.setSize(WIDTH, HEIGHT, false);
+  renderer.setSize(width, height, false);
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -151,7 +156,7 @@ export function render(project: Project, meshes: Record<string, Part>): { url: s
   scene.add(product, floor, sky, fill, sun, sun.target);
 
   // Three quarters from the front, a little above, far enough for all of it.
-  const camera = new PerspectiveCamera(28, WIDTH / HEIGHT, radius / 10, 40 * radius);
+  const camera = new PerspectiveCamera(28, width / height, radius / 10, 40 * radius);
   const from = new Vector3(0.65, 0.5, 1).normalize();
   camera.position
     .copy(from)
