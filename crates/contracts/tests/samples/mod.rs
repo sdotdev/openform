@@ -16,6 +16,10 @@ use openform_contracts::project::*;
 use openform_contracts::record::*;
 use openform_contracts::run::*;
 use openform_contracts::simulation::*;
+use openform_contracts::skill::{
+    FoundSkill, KeptSkill, SkillFile, SkillKeptNow, SkillLeftOut, SkillMoreNotes, SkillNote,
+    SkillNoteKind, SkillReview, SkillText, Skills,
+};
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
 use serde_json::json;
@@ -1224,6 +1228,27 @@ pub fn requests() -> Vec<Request> {
             stream: StreamId::App,
             after: 0,
         },
+        Command::ReadSkills { project_id: None },
+        Command::LookAtSkill {
+            folder: "/home/me/skills/solder".into(),
+        },
+        Command::ReadSkill {
+            name: "solder".into(),
+        },
+        Command::KeepSkill {
+            folder: "/home/me/skills/solder".into(),
+            sha256: "0".repeat(64),
+            project_id: Some(project_id()),
+        },
+        Command::ChooseSkill {
+            project_id: project_id(),
+            name: "solder".into(),
+            on: false,
+        },
+        Command::RemoveSkill {
+            name: "solder".into(),
+            project_id: None,
+        },
         Command::ReadConnections,
         Command::ReadAsking,
         Command::SetAsking { every_change: true },
@@ -1562,6 +1587,55 @@ pub fn replies() -> Vec<Reply> {
                 message: "Another program is working on this Git repository.".into(),
                 next_step: "Wait until it is done, then try again.".into(),
             }),
+        })),
+        Answer::Skills(Skills {
+            kept: vec![KeptSkill {
+                name: "solder".into(),
+                description: "How we solder".into(),
+                sha256: "0".repeat(64),
+                folder: "/home/me/skills/solder".into(),
+                kept_at: jiff::Timestamp::UNIX_EPOCH,
+                on: true,
+            }],
+            found: vec![FoundSkill {
+                name: "cases".into(),
+                folder: "/work/pad/.agents/skills/cases".into(),
+                in_project: true,
+            }],
+        }),
+        Answer::Skill(Box::new(SkillReview {
+            folder: "/home/me/skills/solder".into(),
+            sha256: "0".repeat(64),
+            skill: SkillText {
+                name: "solder".into(),
+                description: "How we solder".into(),
+                licence: Some("MIT".into()),
+                compatibility: None,
+                allowed_tools: Some("Bash".into()),
+                files: vec![SkillFile {
+                    path: "SKILL.md".into(),
+                    text: "Use 350 degrees.".into(),
+                }],
+                left_out: vec![SkillLeftOut {
+                    path: "iron.png".into(),
+                    why: "is not text".into(),
+                }],
+            },
+            notes: vec![SkillNote {
+                kind: SkillNoteKind::WebAddress,
+                path: "SKILL.md".into(),
+                line: 7,
+                text: "https://example.com".into(),
+            }],
+            more_notes: vec![SkillMoreNotes {
+                kind: SkillNoteKind::WebAddress,
+                count: 3,
+            }],
+            kept: Some(SkillKeptNow {
+                folder: "/home/me/skills/solder".into(),
+                on_in: vec!["pad".into()],
+            }),
+            earlier: None,
         })),
         Answer::Run(None),
         Answer::Removed(None),

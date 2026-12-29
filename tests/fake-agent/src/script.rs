@@ -123,7 +123,7 @@ impl Script {
                 | Step::Fail { .. }
                 | Step::Silence
                 | Step::Die { .. } => break,
-                Step::Recall => return None,
+                Step::Recall | Step::ReadSkill => return None,
                 Step::Tool(_) | Step::Think { .. } | Step::Sleep { .. } | Step::Bad { .. } => {}
             }
         }
@@ -225,6 +225,9 @@ pub enum Step {
     /// Says what was said in the session's first prompt, which only a session
     /// that was really kept can do.
     Recall,
+    /// Asks openform's tool server which skills there are, says their names, and
+    /// reads the last one out. ACP only.
+    ReadSkill,
     Tool(Box<ToolStep>),
     /// The model declines to go on. ACP only.
     ModelRefuses,
@@ -384,6 +387,7 @@ built_in!(
     "unknown_turn_end",
     "huge_reply",
     "recall",
+    "read_skill",
     "ready",
     "left_running",
     "still_running",

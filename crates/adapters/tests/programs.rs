@@ -1995,7 +1995,8 @@ fn only_openforms_own_tools_run_unasked_through_a_programs_one_tool() {
                 "{provider:?} {server} {tool}: {told}"
             );
             // Only openform's own server answers like this.
-            let answered = place.model_was_told("There is no such skill.");
+            let answered =
+                place.model_was_told("There is no such skill, or the user turned it off.");
             assert!(answered, "{provider:?}: {told}");
         }
         assert!(!mark.exists(), "{}", place.name());
