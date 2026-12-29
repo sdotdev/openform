@@ -224,7 +224,7 @@ export const threeMfTriangles =
       const [corners, triangles]: [number[], number[]] = [[], []];
       for (const [tag, kind] of body.matchAll(/<(vertex|triangle) [^>]*>/g)) {
         if (kind === "vertex") corners.push(...numbers(tag, "x", "y", "z"));
-        else triangles.push(...numbers(tag, "v1", "v2", "v4"));
+        else triangles.push(...numbers(tag, "v1", "v2", "v3"));
       }
       objects.set(numbers(` ${head}`, "id")[0] as number, {
         positions: Float32Array.from(corners),

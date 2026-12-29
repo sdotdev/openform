@@ -30,6 +30,10 @@ export function ProductViews({ views }: { views: Views }) {
   const projectId = project.manifest.id;
   const view = shows(project, chosen) ? chosen : "brief";
   const groups = GROUPS.filter((g) => shows(project, g.views[0]));
+  // Whatever asks which view is up, such as a new window, hears the one that is drawn.
+  useEffect(() => {
+    if (view !== chosen) views.go(view, true);
+  }, [views, view, chosen]);
   const [failed, setFailed] = useState("");
   const apart = () => {
     setFailed("");
