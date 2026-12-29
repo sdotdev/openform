@@ -4,7 +4,7 @@ import { example } from "@openform/contracts/example";
 import { LIBRARY, recordOf } from "@openform/library";
 import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test, vi } from "vitest";
-import { changedSince, jointWords, partsThere, planned, revisionsOf, takingBack, wireWords, without } from "./apply";
+import { changedSince, partsThere, planned, revisionsOf, takingBack } from "./apply";
 import { type Design, readParts, readReply, shownReply } from "./blocks";
 import { asked, BRIEF_EXAMPLE, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
@@ -129,13 +129,6 @@ describe("a block that is not exactly right says where and why", () => {
   });
 });
 
-test("a part that is left out takes its wires and pieces along", () => {
-  const less = without(design, new Set(["switch"]));
-  expect(less.parts.map((p) => p.id)).toEqual(["board", "buzzer", "case"]);
-  expect(less.wires).toHaveLength(2);
-  expect(wireWords(design, design.wires[0] as Design["wires"][number])).toBe("4 of ESP32-S3 board to 1 of Key switch");
-});
-
 test("what the user changed or added since is named before it is taken out", () => {
   const targets = [
     { record: "part", id: "lid" },
@@ -162,7 +155,7 @@ test("the example design becomes these records", async () => {
   await expect(`${JSON.stringify(plan.records, null, 2)}\n`).toMatchFileSnapshot(
     "../../../../tests/fixtures/guide/design.json",
   );
-  expect(plan.shapes.map((s) => s.name)).toEqual(["ESP32-S3 board", "Key switch", "Case"]);
+  expect(plan.shapes.map((s) => s.name)).toEqual(["ESP32-S3 board", "Key switch", "Small buzzer", "Case"]);
 });
 
 test("names that are taken get a number, and nothing is measured or priced", () => {
@@ -383,23 +376,6 @@ describe("what holds what", () => {
     expect(joints({ ...on, lowest: -120, highest: -80 })).toBeUndefined();
     const less = flag.parts.filter((p) => p.id !== "servo");
     expect(joints(on, less)).toContain('say in the "at" of the part "servo"');
-  });
-
-  test("goes with a part that is left out, and is said in words", () => {
-    expect(without(flag, new Set(["servo"])).joints.map((j) => j.piece.part)).toEqual([
-      "board",
-      "button",
-      "light",
-      "resistor",
-    ]);
-    expect(flag.joints.slice(-2).map((j) => jointWords(flag, j))).toEqual([
-      "Small servo is fixed to something outside the product",
-      "Flag turns on Small servo",
-    ]);
-    const { joints } = lid(hinge).block as Design;
-    expect(jointWords(lid(hinge).block as Design, joints[0] as Design["joints"][number])).toBe(
-      "lid turns on box, from 0° to 110°",
-    );
   });
 });
 

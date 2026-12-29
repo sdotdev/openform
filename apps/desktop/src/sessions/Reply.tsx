@@ -8,6 +8,7 @@
 import type { Draw } from "@openform/ui";
 import { Lexer, type Token, type Tokens } from "marked";
 import { Fragment, memo, type ReactNode } from "react";
+import { useReveal } from "./reveal";
 import { visible } from "./visible";
 
 /** Longer answers are shown as they were written. */
@@ -43,18 +44,31 @@ export function parts(text: string, now = () => performance.now()): Token[] | un
   }
 }
 
-const mono = "rounded bg-muted px-1 font-mono text-[0.9em] break-all";
+const mono = "rounded bg-muted px-1 font-mono text-[0.9em] wrap-anywhere";
 
-function draw(tokens: Token[] | undefined, depth: number): ReactNode {
+/** Each word by itself, so that one that is new can fade in and the rest stand still. */
+const words = (text: string) =>
+  text.split(/(\s+)/).map((word, at) =>
+    at % 2 || !word ? (
+      word
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: an answer only grows at its end.
+      <span key={at} className="word-in">
+        {word}
+      </span>
+    ),
+  );
+
+function draw(tokens: Token[] | undefined, depth: number, live: boolean): ReactNode {
   return tokens?.map((token, at) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: an answer only grows at its end.
-    <Fragment key={at}>{one(token, depth)}</Fragment>
+    <Fragment key={at}>{one(token, depth, live)}</Fragment>
   ));
 }
 
-function one(token: Token, depth: number): ReactNode {
+function one(token: Token, depth: number, live: boolean): ReactNode {
   if (depth > DEEPEST) return token.raw;
-  const inside = () => draw((token as Tokens.Generic).tokens, depth + 1);
+  const inside = () => draw((token as Tokens.Generic).tokens, depth + 1, live);
   switch (token.type) {
     case "space":
       return null;
@@ -71,7 +85,7 @@ function one(token: Token, depth: number): ReactNode {
     case "paragraph":
       return <p>{inside()}</p>;
     case "text":
-      return token.tokens ? inside() : token.text;
+      return token.tokens ? inside() : live ? words(token.text) : token.text;
     case "escape":
       return token.text;
     case "strong":
@@ -103,7 +117,7 @@ function one(token: Token, depth: number): ReactNode {
       const items = (token as Tokens.List).items.map((item, at) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: an answer only grows at its end.
         <li key={at} className="pl-1">
-          {draw(item.tokens, depth + 1)}
+          {draw(item.tokens, depth + 1, live)}
         </li>
       ));
       return token.ordered ? (
@@ -128,7 +142,7 @@ function one(token: Token, depth: number): ReactNode {
                 {header.map((c, at) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: columns have no other name.
                   <th key={at} className={`${cell} font-semibold`}>
-                    {draw(c.tokens, depth + 1)}
+                    {draw(c.tokens, depth + 1, live)}
                   </th>
                 ))}
               </tr>
@@ -140,7 +154,7 @@ function one(token: Token, depth: number): ReactNode {
                   {row.map((c, column) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: columns have no other name.
                     <td key={column} className={cell}>
-                      {draw(c.tokens, depth + 1)}
+                      {draw(c.tokens, depth + 1, live)}
                     </td>
                   ))}
                 </tr>
@@ -153,10 +167,10 @@ function one(token: Token, depth: number): ReactNode {
     case "link":
       // The words may say another place than the address.
       return token.raw === token.href || token.text === token.href ? (
-        <span className="break-all underline decoration-dotted">{token.href}</span>
+        <span className="wrap-anywhere underline decoration-dotted">{token.href}</span>
       ) : (
         <>
-          {inside()} <span className="break-all text-muted-foreground">({token.href})</span>
+          {inside()} <span className="wrap-anywhere text-muted-foreground">({token.href})</span>
         </>
       );
     default:
@@ -166,16 +180,22 @@ function one(token: Token, depth: number): ReactNode {
 }
 
 /** Drawn again only when the text changed. */
-export const Reply = memo(function Reply({ text }: { text: string }) {
+export const Reply = memo(function Reply({ text, live = false }: { text: string; live?: boolean }) {
   // A line may end as on Windows. Any other carriage return is shown.
   const shown = visible(text.replace(/\r\n/g, "\n"));
   const all = parts(shown);
   return all ? (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 wrap-anywhere">{draw(all, 0)}</div>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 wrap-anywhere">{draw(all, 0, live)}</div>
   ) : (
     <p className="wrap-anywhere whitespace-pre-wrap">{shown}</p>
   );
 });
+
+/** A reply while the agent writes it: the words come in at an even pace. */
+export function Arriving({ text, arriving }: { text: string; arriving: boolean }) {
+  const [shown, live] = useReveal(text, arriving);
+  return <Reply text={shown} live={live} />;
+}
 
 /** For the parts from `@openform/ui` that show what a tool or an agent wrote. */
 export const DRAW: Draw = { words: (text) => <Reply text={text} />, plain: visible };

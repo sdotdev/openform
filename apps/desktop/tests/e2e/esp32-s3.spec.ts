@@ -56,7 +56,8 @@ async function open(page: Page, project: Project, supply: object) {
   await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/keys");
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
-  return { problems, chip: () => read.filter((path) => /esp32-s3|rom/.test(path)) };
+  // The chip and its ROM by name: "rom" alone is also in "FromScript".
+  return { problems, chip: () => read.filter((path) => /esp32-s3|\/rom-/.test(path)) };
 }
 const run = (page: Page) => page.locator("#panel-run");
 const start = (page: Page) => page.getByRole("button", { name: "Set up the run and start it" }).press("Enter");

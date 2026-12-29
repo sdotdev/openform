@@ -7,6 +7,7 @@
 mod book;
 mod choices;
 mod keys;
+mod models;
 mod others;
 mod setups;
 #[cfg(test)]
@@ -248,8 +249,9 @@ impl Agents {
         computer: Computer,
         engines: Arc<Manager>,
     ) -> Self {
-        let books = Arc::new(Books::new(source, histories.clone()));
         let folder = app_data.join("agents");
+        let models = models::Models::new(folder.join("models.json"));
+        let books = Arc::new(Books::new(source, histories.clone(), models));
         Self {
             others: Others {
                 folder: folder.clone(),
@@ -482,6 +484,19 @@ impl Agents {
         self.gate.ask(context, wanted)
     }
 
+    /// As [`Gate::device_by_hand`], for a board that an open project's screen uses.
+    pub fn device_by_hand(
+        &self,
+        place: &Place,
+        context: &Context,
+        title: &str,
+        device: &str,
+    ) -> Result<Permit, Refused> {
+        self.books
+            .open_project(&place.project, place.history.clone());
+        self.gate.device_by_hand(context, title, device)
+    }
+
     /// As [`Gate::engine_by_hand`], for a build in an open project.
     pub fn engine_by_hand(
         &self,
@@ -648,6 +663,8 @@ impl Agents {
             open: Open {
                 folder: folder.into(),
                 model: kept.model.clone(),
+                pick_models: kept.run.is_none() && kept.model.is_none(),
+                models_off: Some(self.books.models.off(provider.name())?),
                 access,
                 resume: kept.name.clone(),
                 tools: self.tools.clone(),
@@ -909,6 +926,7 @@ impl Agents {
             gets,
             choice,
             usage: self.books.usage.of(provider.name()),
+            models: self.books.models.of(provider.name()),
             facts,
         }
     }
@@ -919,7 +937,8 @@ impl Agents {
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
         let (start, engines) = self.trial(provider, access)?;
-        let work = move |work: &setups::Work| looked(start, ask_ai, work);
+        let models = self.books.models.clone();
+        let work = move |work: &setups::Work| looked(start, ask_ai, &models, work);
         self.begin(provider, ConnectionWork::Checking, engines, work)
     }
 
@@ -955,6 +974,7 @@ impl Agents {
         };
         let program = provider.sign_in(plain, &start.own).ok_or_else(closed)?;
         self.forget(provider);
+        let models = self.books.models.clone();
         self.begin(
             provider,
             ConnectionWork::SigningIn,
@@ -966,7 +986,7 @@ impl Agents {
                 &start.launcher,
                 work,
             ) {
-                Ok(()) => looked(start, false, work),
+                Ok(()) => looked(start, false, &models, work),
                 Err(says) => Checked {
                     state: ConnectionState::NotChecked,
                     says: Some(says),
@@ -999,6 +1019,19 @@ impl Agents {
                 "Close other programs that use it, then sign out again.",
             )
         })
+    }
+
+    /// Whether openform may use this model. Chats that are open with its program
+    /// are ended when it is switched off.
+    pub fn switch_model(&self, provider: &str, model: &str, on: bool) -> Result<(), CommandError> {
+        let provider = self.known(provider)?;
+        let _choosing = hold(&self.choosing);
+        self.books.models.switch(provider.name(), model, on)?;
+        if !on {
+            self.end_those(|live| live.provider.name() == provider.name());
+        }
+        self.changed(provider);
+        Ok(())
     }
 
     /// Keeps the user's choice, and ends what it no longer allows.
@@ -1108,6 +1141,8 @@ impl Agents {
                 resume: None,
                 tools: None,
                 asks: None,
+                pick_models: false,
+                models_off: Some(self.books.models.off(provider.name())?),
                 called: None,
             },
             sandbox: (self.sandbox)(provider),
@@ -1314,7 +1349,7 @@ impl Agents {
 }
 
 /// With one short prompt to its AI when `ask_ai`.
-fn looked(start: Start, ask_ai: bool, work: &setups::Work) -> Checked {
+fn looked(start: Start, ask_ai: bool, models: &models::Models, work: &setups::Work) -> Checked {
     let patience = ask_ai.then_some(Duration::from_secs(60));
     let opened = |agent: &Arc<Connection>| {
         let agent = Arc::downgrade(agent);
@@ -1324,7 +1359,11 @@ fn looked(start: Start, ask_ai: bool, work: &setups::Work) -> Checked {
             }
         });
     };
-    setup::check(start, &[], patience, &opened).into()
+    let found = setup::check(start, &[], patience, &opened);
+    if let Some(listed) = &found.models {
+        models.note(listed);
+    }
+    found.into()
 }
 
 /// Tells the screen to read the connections again.

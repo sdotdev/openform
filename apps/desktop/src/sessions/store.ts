@@ -19,6 +19,7 @@ import {
   type SessionId,
   type Show,
   StreamReader,
+  type ToolKind,
   type ToolOutcome,
   type TurnEnded,
   type TurnId,
@@ -38,6 +39,8 @@ export type Item =
       kind: "tool";
       call: string;
       label: string;
+      /** What sort of tool it is. */
+      tool: ToolKind;
       /** Undefined while it runs. */
       outcome: ToolOutcome | undefined;
       interrupted: boolean;
@@ -531,7 +534,7 @@ export class SessionStore {
       }
       case "tool.started": {
         if (!sid || !tid) return;
-        const { call, label } = e.payload;
+        const { call, label, tool } = e.payload;
         this.#set({ sessions: this.#with(sid, (s) => ({ ...s, since: { ...s.since, [call]: at } })) });
         this.#set({
           sessions: this.#turn(sid, tid, (t) => ({
@@ -542,6 +545,7 @@ export class SessionStore {
                 kind: "tool",
                 call,
                 label,
+                tool,
                 outcome: undefined,
                 interrupted: false,
                 output: "",
@@ -572,6 +576,10 @@ export class SessionStore {
           files: files?.map((f) => f.path) ?? [],
         }));
       }
+      case "model.picked":
+        if (!sid) return;
+        this.#set({ sessions: this.#with(sid, (s) => ({ ...s, model: e.payload.model })) });
+        return;
       case "turn.ended":
         if (!sid || !tid) return;
         // Not this turn's own yet: the screen can still draw it once more as it was before it ended.

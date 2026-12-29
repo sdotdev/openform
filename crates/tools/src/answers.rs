@@ -4,6 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use openform_contracts::artifact::ArtifactKind;
+use openform_contracts::assembly::Place;
+use openform_contracts::id::PartId;
+use openform_contracts::project::Project;
+use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
 use openform_core::asks::{self, Unanswered};
 use openform_core::{look, mass};
@@ -48,10 +53,14 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 10] = [
+pub const TOOLS: [(&str, &str); 11] = [
     (
         "skill",
         "Reads one of openform's skills: how to do a kind of work in openform.",
+    ),
+    (
+        "known_parts",
+        "The exact products that openform knows, with their pins, figures with sources and simple shapes. Use one of them when it fits, because only known parts run in the simulation. Without \"id\" it lists them. With \"id\" it gives the whole record to save as parts/<id>.json.",
     ),
     (
         "overview",
@@ -90,6 +99,9 @@ pub const TOOLS: [(&str, &str); 10] = [
         "Brings something on screen for the user, beside the chat: a tab, a piece in the 3D model, the model turned, zoomed, taken apart or cut open, a wire in the circuit, a material, or the simulated run played. Use it while you explain something, so that the user sees what you mean. It changes only what is in view. Things that are on different tabs need calls of their own.",
     ),
 ];
+
+/// Written from the app's library by `packages/library/tests/agents.test.ts`.
+const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
 const IN_THE_WINDOW: [&str; 4] = ["wiring", "fit", "shape", "run"];
@@ -130,6 +142,8 @@ pub(crate) fn list() -> Vec<Value> {
                 json!({ "simulation_id": { "type": "string", "description": "A run of the project. Without it, the first run, or the one that openform would set up." } })
             } else if *name == "show" {
                 shown()
+            } else if *name == "known_parts" {
+                json!({ "id": { "type": "string", "description": "A part of the list. Without it, the list." } })
             } else if skill {
                 let list: Vec<_> = SKILLS
                     .iter()
@@ -297,6 +311,47 @@ fn in_the_window(
     })
 }
 
+fn has_shape(project: &Project, part: &PartId) -> bool {
+    project
+        .artifacts
+        .iter()
+        .any(|a| a.kind == ArtifactKind::Shape && a.about == Some(RecordRef::Part(part.clone())))
+}
+
+/// The pieces that the 3D model leaves out, and why. A piece is drawn only with
+/// a shape and a place.
+fn not_drawn(project: &Project) -> Vec<Value> {
+    project
+        .instances
+        .iter()
+        .filter_map(|piece| {
+            let why = match (has_shape(project, &piece.part_id), &piece.place) {
+                (false, _) => "its part has no shape",
+                (true, Place::Known { .. }) => return None,
+                (true, _) => "it has no place",
+            };
+            Some(json!({ "piece": piece.name, "why": why }))
+        })
+        .collect()
+}
+
+/// What the brief says the product is made of, and no part is called.
+fn in_brief_only(project: &Project) -> Vec<&str> {
+    let there: Vec<String> = project
+        .parts
+        .iter()
+        .map(|p| p.name.trim().to_lowercase())
+        .collect();
+    project
+        .dossier
+        .iter()
+        .flat_map(|d| &d.areas)
+        .flat_map(|a| &a.parts)
+        .filter(|name| !there.contains(&name.trim().to_lowercase()))
+        .map(String::as_str)
+        .collect()
+}
+
 /// What a tool says.
 pub(crate) struct Answered {
     pub text: String,
@@ -338,6 +393,20 @@ pub(crate) fn call(
     })
 }
 
+/// openform's own words, so they are not set apart as data.
+fn known_parts(id: Option<&str>) -> Result<String, String> {
+    let all: Value = serde_json::from_str(KNOWN_PARTS).map_err(|why| why.to_string())?;
+    let Some(id) = id.filter(|id| !id.is_empty()) else {
+        return Ok(all["list"].as_str().unwrap_or_default().to_owned());
+    };
+    match all["records"].get(id) {
+        Some(record) => Ok(record.to_string()),
+        None => {
+            Err("openform knows no part with that id. Leave \"id\" out to see the list.".into())
+        }
+    }
+}
+
 fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
     if name == "skill" {
         let wanted = arguments["name"].as_str().unwrap_or_default();
@@ -351,6 +420,9 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
     }
     if !TOOLS.iter().any(|(tool, _)| *tool == name) {
         return Err("openform has no such tool.".into());
+    }
+    if name == "known_parts" {
+        return known_parts(arguments["id"].as_str());
     }
     if name == "show" {
         return show(root, arguments);
@@ -372,8 +444,9 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
                 "name": p.name,
                 "count": p.count,
                 "pins": p.pins.iter().map(|pin| &pin.label).collect::<Vec<_>>(),
+                "has_shape": has_shape(project, &p.id),
             })).collect::<Vec<_>>(),
-            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name })).collect::<Vec<_>>(),
+            "pieces": project.instances.iter().map(|x| json!({ "id": x.id, "part": x.part_id, "name": x.name, "place": x.place })).collect::<Vec<_>>(),
             "wires": project.wires,
             "joints": project.joints,
             "tasks": project.tasks,
@@ -398,6 +471,8 @@ fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
             return Ok(data(&json!({
                 "problems": problems,
                 "guide_gaps": guide_gaps,
+                "not_drawn": not_drawn(project),
+                "in_brief_only": in_brief_only(project),
                 "checked": "That openform can read each record, and that the records fit together.",
                 "not_checked": [
                     "The electrical rules of the wiring, which the tool \"wiring\" checks",

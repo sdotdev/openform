@@ -80,6 +80,41 @@ function Key({ of, busy, run }: { of: ConnectionSetup; busy: boolean; run: (comm
   );
 }
 
+/** Which of the account's models openform may use. One that is off is used by no chat and no agent. */
+function Models({
+  of,
+  sending,
+  run,
+}: {
+  of: ConnectionSetup;
+  sending: boolean;
+  run: (command: Command) => Promise<void>;
+}) {
+  const { provider, models } = of;
+  if (!models?.length) return <p className="text-muted-foreground">Press Check to choose which models it may use.</p>;
+  return (
+    <fieldset className="grid gap-1">
+      <legend className="mb-1">Models openform may use</legend>
+      <div className="flex flex-wrap gap-x-5 gap-y-1">
+        {models.map((m) => (
+          <label key={m.id} className="flex min-h-6 items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={m.on}
+              disabled={sending}
+              onChange={(e) =>
+                void run({ command: "switch_model", args: { provider, model: m.id, on: e.target.checked } })
+              }
+            />
+            {visible(m.name)}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<CommandError>();
@@ -221,6 +256,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                   </span>
                 </label>
               )}
+              {installed && <Models of={of} sending={sending} run={run} />}
               {installed && !facts.can_sign_in && <p className="text-muted-foreground">{facts.sign_in}</p>}
               {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
             </>

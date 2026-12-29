@@ -46,7 +46,7 @@ const NOT_CHECKED: Record<Exclude<Question["check"], "run">, readonly string[]> 
   shape: [
     "Whether it can be printed or cut, and whether it is strong enough.",
     "Whether it fits the other pieces. The check of the fit says that.",
-    "Nothing was saved. The project does not have this part yet.",
+    "Nothing was saved. To put it in the model, hand over an openform design block with the part's exact name and this code as its shape.",
   ],
   fit: ["Whether the pieces can be put together, and in which order."],
 };
@@ -286,7 +286,11 @@ export class Checks {
       not_checked: [
         ...openPoints(leftOpen(project, report)),
         ...NOT_CHECKED.fit,
-        ...(tried.size ? ["The code that you gave was only tried. The project does not have it yet."] : []),
+        ...(tried.size
+          ? [
+              "The code that you gave was only tried. To put it in the model, hand over a design block with the part's exact name and this code as its shape.",
+            ]
+          : []),
         'Code of a part that was changed in its file, and that openform has not made into a shape yet. Give it in "shapes" to try it.',
       ],
     };

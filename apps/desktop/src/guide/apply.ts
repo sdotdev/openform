@@ -1,5 +1,5 @@
-// From a design that an agent handed over to the records of the project. Only the
-// user's press writes them, in one change, and one more takes them out again.
+// From a design that an agent handed over to the records of the project, written
+// in one change.
 
 import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
 import { entryOf, known, recordOf } from "@openform/library";
@@ -17,14 +17,12 @@ export interface Planned {
   /** Records that are there already and are written again, as they are now. */
   before: ProjectRecord[];
   shapes: Shape[];
-  /** What goes at the end of the brief. */
-  note: string;
 }
 
 const same = (words: string) => words.trim().toLowerCase();
 
 /** Those of the requirements that the project does not have in the same words. */
-export function newRequirements<R extends { text: string }>(asked: R[], project: Project): R[] {
+export function newRequirements<R extends { text: string }>(asked: R[], project: Pick<Project, "requirements">): R[] {
   const there = new Set(project.requirements.map((r) => same(r.text)));
   return asked.filter((r) => !there.has(same(r.text)));
 }
@@ -117,9 +115,12 @@ export function planned(
     if (old) {
       const lacks = entry ? [] : pins.filter((pin) => !old.pins.some((p) => p.id === pin.id));
       const count = Math.max(old.count, part.count);
-      if (lacks.length || count > old.count) {
+      // Only with the stand-in shape that it gets now: a shape that is there may be one to print.
+      const bought = part.bought && code && !shaped && !old.settings.bought;
+      if (lacks.length || count > old.count || bought) {
         before.push({ record: "part", value: old });
-        records.push({ record: "part", value: { ...old, count, pins: [...old.pins, ...lacks] } });
+        const settings = bought ? { ...old.settings, bought: { kind: "yes" as const, value: true } } : old.settings;
+        records.push({ record: "part", value: { ...old, count, pins: [...old.pins, ...lacks], settings } });
       }
     } else {
       const value: Part = {
@@ -130,7 +131,7 @@ export function planned(
         pins,
         joined_pins: [],
         shared_limits: [],
-        settings: {},
+        settings: part.bought ? { bought: { kind: "yes", value: true } } : {},
       };
       records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
     }
@@ -140,6 +141,14 @@ export function planned(
       .filter((i) => i.part_id === id)
       .sort((a, b) => inOrder.compare(a.name, b.name))
       .map((i) => i.id);
+    // A piece that stands nowhere gets the place that the design gives it now.
+    for (const [n, piece] of all.entries()) {
+      const at = part.at[n];
+      const there = project.instances.find((i) => i.id === piece);
+      if (!at || !there || there.place.state === "known") continue;
+      before.push({ record: "instance", value: there });
+      records.push({ record: "instance", value: { ...there, place: placed(at) } });
+    }
     for (let n = all.length; n < part.count; n++) {
       const piece = newId();
       const at = part.at[n];
@@ -173,8 +182,7 @@ export function planned(
   for (const joint of design.joints) {
     hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
   }
-  const note = `${design.summary}\n\n(First sketch by ${by}, added by you. Its sizes, parts and wiring are not checked.)`;
-  return { records, before, shapes, note };
+  return { records, before, shapes };
 }
 
 /** Says what holds a piece in the same way as the form in the Model tab does, so that both give the same records. */
@@ -250,45 +258,6 @@ function hold(
     }
     records.push(record);
   }
-}
-
-/** The design without the parts that the user left out, and without their wires. */
-export function without(design: Design, left: ReadonlySet<string>): Design {
-  return {
-    ...design,
-    parts: design.parts.filter((p) => !left.has(p.id)),
-    wires: design.wires.filter((w) => !left.has(w.from.part) && !left.has(w.to.part)),
-    joints: design.joints.filter((j) => !left.has(j.piece.part) && (j.on === "outside" || !left.has(j.on.part))),
-  };
-}
-
-/** A wire in words, such as "GP2 of Board to 1 of Key switch 3". */
-export function wireWords(design: Design, { from, to }: Design["wires"][number]): string {
-  const end = ({ part, piece, pin }: Design["wires"][number]["from"]) => {
-    const found = design.parts.find((p) => p.id === part);
-    const label = found?.pins.find((p) => p.id === pin)?.label ?? pin;
-    return `${label} of ${found?.name ?? part}${(found?.count ?? 1) > 1 ? ` ${piece}` : ""}`;
-  };
-  return `${end(from)} to ${end(to)}`;
-}
-
-/** What holds a piece in words, such as "Arm turns on Small servo". */
-export function jointWords(design: Design, { piece, on, how, lowest, highest }: DesignJoint): string {
-  const name = ({ part, piece }: { part: string; piece: number }) => {
-    const found = design.parts.find((p) => p.id === part);
-    return `${found?.name ?? part}${(found?.count ?? 1) > 1 ? ` ${piece}` : ""}`;
-  };
-  const verb = { fixed: "is fixed to", turns: "turns on", slides: "slides on" }[how];
-  const unit = how === "turns" ? "°" : " mm";
-  const ends =
-    lowest !== undefined && highest !== undefined
-      ? `, from ${lowest}${unit} to ${highest}${unit}`
-      : lowest !== undefined
-        ? `, not below ${lowest}${unit}`
-        : highest !== undefined
-          ? `, not above ${highest}${unit}`
-          : "";
-  return `${name(piece)} ${verb} ${on === "outside" ? "something outside the product" : name(on)}${ends}`;
 }
 
 /** Each record as it is now, to tell later whether it was changed. */

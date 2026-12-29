@@ -38,6 +38,12 @@ const index = (): string[] => {
   }
 };
 
+/** The newest answer that changed this project, as far as it is kept. */
+export function latestChange(project: string): string | undefined {
+  const start = changeKey(project, "");
+  return index().findLast((k) => k.startsWith(start));
+}
+
 /** Keeps it, and drops the oldest ones that are one too many. */
 export function keepChange(key: string, change: TurnChange) {
   unkept.delete(key);

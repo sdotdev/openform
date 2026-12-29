@@ -10,16 +10,23 @@ import { Boundary } from "./Boundary";
 import { Projects } from "./projects";
 import { Session } from "./session";
 import { desk, listen, onBatch, onWindowClosing, pickFolder, projectsFolder, send } from "./transport";
+import { viewWindow } from "./view-window";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has lost its root element");
 
 const projects = new Projects(() => new Session(send));
-void onWindowClosing(() => projects.mayClose());
 // Before anything can be opened, so that no event comes too early to be heard.
 void listen();
-// Loaded on its own, because it brings the engines' code.
-void import("./checks/serve").then(({ serveQuestions, windowChecks }) => serveQuestions(desk, send, windowChecks()));
+// A view's window has nothing to save, and answers no agent.
+if (!viewWindow) {
+  void onWindowClosing(() => projects.mayClose());
+  // Loaded on its own, because it brings the engines' code.
+  void import("./checks/serve").then(({ serveQuestions, windowChecks }) => serveQuestions(desk, send, windowChecks()));
+}
+const ViewWindow = viewWindow
+  ? lazy(async () => ({ default: (await import("./features/shell/ViewWindow")).ViewWindow }))
+  : undefined;
 
 // The component page is for development and the browser tests. Release builds
 // leave it out.
@@ -36,6 +43,12 @@ createRoot(root).render(
           <Suspense fallback={null}>
             <UiPage />
           </Suspense>
+        ) : ViewWindow && viewWindow ? (
+          <Boundary projects={projects}>
+            <Suspense fallback={null}>
+              <ViewWindow view={viewWindow} />
+            </Suspense>
+          </Boundary>
         ) : (
           <Boundary projects={projects}>
             <App
