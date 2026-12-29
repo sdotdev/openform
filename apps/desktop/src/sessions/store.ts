@@ -595,6 +595,8 @@ export class SessionStore {
   }
 
   #event(e: Event) {
+    // An agent of a run is no chat of the user's. Only its questions are asked here.
+    if (e.run_id && e.kind !== "approval.requested" && e.kind !== "approval.closed") return;
     const { session_id: sid, turn_id: tid } = e;
     // The time it happened, so that history read later is not taken for news.
     const at = Date.parse(e.timestamp);

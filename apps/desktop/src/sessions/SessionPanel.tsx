@@ -2,8 +2,9 @@
 // it waits on, and Stop.
 
 import { Menu } from "@base-ui/react/menu";
+import type { CommandError } from "@openform/contracts";
 import { Button, Label, Status } from "@openform/ui";
-import { Cable, Plus } from "lucide-react";
+import { Cable, Check, Plus, Users } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
@@ -16,9 +17,11 @@ import { useEngines } from "../engines/use";
 import { Conversation } from "../features/chat/Conversation";
 import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
-import { PROVIDER } from "../own";
+import { keep, PROVIDER, read, SPLIT as SPLIT_KEPT } from "../own";
 import { Problem } from "../Problem";
 import { hearSaid } from "../said";
+import { SplitStory } from "../team/Split";
+import { isBig, SPLIT, splitRun, splitTasks } from "../team/splitting";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
@@ -53,7 +56,7 @@ const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
 
 function Sessions({ store }: { store: SessionStore }) {
-  const { opened, state } = useProject();
+  const { opened, state, session: core } = useProject();
   const idea = state.brief.text.trim();
   const {
     loaded,
@@ -137,10 +140,41 @@ function Sessions({ store }: { store: SessionStore }) {
     .join(" ");
   /** What a try depends on: the program, how it stands, and what is downloaded. */
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
-  const send = async () => {
-    if (readOnly || halting) return;
+  // A first big request is shared between agents, unless the user turned that off.
+  const [splitOn, setSplitOn] = useState(() => read(SPLIT_KEPT) !== "off");
+  const [splitting, setSplitting] = useState(false);
+  const [refused, setRefused] = useState<CommandError>();
+  const mine = opened.project.tasks.filter((t) => t.id.startsWith(SPLIT));
+  const run =
+    splitOn && !session && isBig(draft, opened.project) ? splitRun(connections.list ?? [], named?.provider) : undefined;
+  /** Told in the chat until it is done, also beside another conversation. */
+  const sharing = mine.length > 0 && (!session || mine.some((t) => !["accepted", "cancelled"].includes(t.state)));
+  const split = async (ready: NonNullable<typeof run>) => {
+    setSplitting(true);
+    setRefused(undefined);
+    const tasks = splitTasks(draft);
+    const only = tasks.map((t) => t.id);
+    let problem = await core.write(tasks.map((value) => ({ record: "task" as const, value })));
+    if (!problem) {
+      const reply = await core.ask({ command: "start_run", args: { project_id: projectId, run: { ...ready, only } } });
+      if (reply.result === "failed") {
+        problem = reply.error;
+        // Tasks that nobody will do must not stay behind.
+        await core.remove(only.map((id) => ({ record: "task" as const, id })));
+      }
+    }
+    setSplitting(false);
+    setRefused(problem);
+    // Where agents cannot start, the words go to the chat, and the user sees why.
+    if (problem) return send(true);
+    setDue(projectId, undefined);
+    store.type("");
+  };
+  const send = async (alone = false): Promise<void> => {
+    if (readOnly || halting || splitting) return;
     // While the agent works, it waits in line.
     if (running) return void store.prompt();
+    if (!alone && run) return split(run);
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
@@ -307,6 +341,7 @@ function Sessions({ store }: { store: SessionStore }) {
         </Button>
       )}
       <Problem error={problem} />
+      <Problem error={refused} />
       {session?.trouble && (
         <p role="alert" className="text-status-warn">
           {visible(session.trouble)}
@@ -324,55 +359,63 @@ function Sessions({ store }: { store: SessionStore }) {
           Resume this session
         </Button>
       )}
-      <Conversation
-        // Another session is another conversation, read from its end.
-        key={session?.id}
-        store={store}
-        turns={session ? session.turns.slice(earlier) : []}
-        by={session ? providerName(session.provider) : ""}
-        earlier={earlier}
-        onEarlier={() => setAll(session?.id)}
-        running={running}
-        onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
-        empty={
-          !session ? (
-            payer && !payer.facts.plan_warning ? (
-              <EmptyState
-                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
-                label="AI"
-                title={`Who pays for ${payer.title}?`}
-                description="Asked once. You can change it in AI connections."
-                actions={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button onClick={() => void payByPlan()}>My plan</Button>
-                    <Button variant="outline" onClick={connect}>
-                      An API key
-                    </Button>
-                  </div>
-                }
-              />
-            ) : noAi ? (
-              <EmptyState
-                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
-                label="AI"
-                title="No AI yet"
-                description="openform works with one on your computer."
-                actions={<Button onClick={connect}>Connect an AI</Button>}
-              />
+      {sharing && (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+        <div tabIndex={0} className={`overflow-auto ${session ? "max-h-[45%] shrink-0" : "min-h-0 flex-1"}`}>
+          <SplitStory tasks={mine} ask={core.ask} projectId={projectId} />
+        </div>
+      )}
+      {!(sharing && !session) && (
+        <Conversation
+          // Another session is another conversation, read from its end.
+          key={session?.id}
+          store={store}
+          turns={session ? session.turns.slice(earlier) : []}
+          by={session ? providerName(session.provider) : ""}
+          earlier={earlier}
+          onEarlier={() => setAll(session?.id)}
+          running={running}
+          onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
+          empty={
+            !session ? (
+              payer && !payer.facts.plan_warning ? (
+                <EmptyState
+                  className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                  label="AI"
+                  title={`Who pays for ${payer.title}?`}
+                  description="Asked once. You can change it in AI connections."
+                  actions={
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => void payByPlan()}>My plan</Button>
+                      <Button variant="outline" onClick={connect}>
+                        An API key
+                      </Button>
+                    </div>
+                  }
+                />
+              ) : noAi ? (
+                <EmptyState
+                  className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                  label="AI"
+                  title="No AI yet"
+                  description="openform works with one on your computer."
+                  actions={<Button onClick={connect}>Connect an AI</Button>}
+                />
+              ) : (
+                <div className="m-auto">
+                  <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
+                </div>
+              )
             ) : (
-              <div className="m-auto">
-                <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
-              </div>
+              <p className="text-muted-foreground">
+                {isOpen
+                  ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
+                  : "Nothing has been asked in this session yet."}
+              </p>
             )
-          ) : (
-            <p className="text-muted-foreground">
-              {isOpen
-                ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
-                : "Nothing has been asked in this session yet."}
-            </p>
-          )
-        }
-      />
+          }
+        />
+      )}
       {/* By the box, where the hand is. The oldest is at the bottom, so that neither
           new words nor a new question moves its buttons. */}
       {approvals.length > 0 && (
@@ -521,6 +564,20 @@ function Sessions({ store }: { store: SessionStore }) {
                     </span>
                   </Menu.Item>
                 )}
+                <Menu.CheckboxItem
+                  className={ITEM}
+                  checked={splitOn}
+                  onCheckedChange={(on) => {
+                    setSplitOn(on);
+                    keep(SPLIT_KEPT, on ? "" : "off");
+                  }}
+                >
+                  <Users aria-hidden className="size-4 shrink-0" />
+                  <span className="mr-auto text-xs">Split big requests between agents</span>
+                  <Menu.CheckboxItemIndicator>
+                    <Check aria-hidden className="size-4 shrink-0" />
+                  </Menu.CheckboxItemIndicator>
+                </Menu.CheckboxItem>
                 <Menu.Item className={ITEM} onClick={connect}>
                   <Cable aria-hidden className="size-4 shrink-0" />
                   <span className="text-xs">AI connections</span>
