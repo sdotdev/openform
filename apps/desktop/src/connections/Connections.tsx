@@ -378,7 +378,13 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
         </div>
       </details>
       {step && (
-        <Button size="sm" className="absolute top-6 right-0" aria-label={`${step[0]}: ${of.title}`} onClick={step[1]}>
+        <Button
+          size="sm"
+          variant={step[0] === "Turn on" ? "outline" : "default"}
+          className="absolute top-6 right-0"
+          aria-label={`${step[0]}: ${of.title}`}
+          onClick={step[1]}
+        >
           {step[0]}
         </Button>
       )}
