@@ -12,6 +12,7 @@ import { CLOSING } from "../../session";
 import { AddToChat, useToChat } from "./AddToChat";
 import { Breakdown } from "./Breakdown";
 import { Concepts } from "./Concepts";
+import { Decisions } from "./Decisions";
 import { LineLinks } from "./Links";
 import { Out, Parts, Row, useTakeOut } from "./Made";
 
@@ -219,6 +220,7 @@ export function BriefPanel() {
               {musts}
               {made}
               <Problem error={lineProblem} />
+              <Decisions />
               <Lines title="Limits" lines={dossier.constraints} out={readOnly ? undefined : without("constraints")} />
               <Lines
                 title="Still to decide"
@@ -246,6 +248,7 @@ export function BriefPanel() {
             {drawing}
             {musts}
             {made}
+            <Decisions />
             {!readOnly && !editing && (
               <Button
                 variant="secondary"
