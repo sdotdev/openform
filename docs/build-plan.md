@@ -13,6 +13,8 @@ The plan settles these:
 - **Desktop:** Tauri with a Rust core, as your documents chose. Phase 0 [measured it and chose it](decisions/0001-desktop-shell.md).
 - **First proof of the idea:** a desk arm whose firmware moves its 3D parts, hits its own lid, and gets fixed by agents.
 - **One install:** common tools ship inside openform, and large engines arrive automatically when a project first needs them. Users never install KiCad or a compiler themselves.
+- **Ready-made boards only in version 1** (the owner, 29 December): Arduino and Elegoo boards with wired modules. openform builds for the Uno and the ESP32-S3 today.
+- **Custom circuit boards: wanted, after version 1** (the owner, 29 December). So version 1 has no board layout and ships or hosts no KiCad, and the rows below about circuit boards and KiCad wait. When it is built, use the KiCad the person already has before hosting one.
 
 These need you:
 
@@ -336,7 +338,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 3.7 | The project's own Git history | Foundation | With one press a project is kept in Git, and its versions are commits that another program can read |
 | 3.8 | More to explore | Onboarding and demos | A second finished product opens beside the desk arm, and how it was built can be played back step by step |
 | 4.1 | Software studio | Software studio | Click a button in the preview, ask for a change, and the source changes |
-| 4.2 | Electronics studio | Electronics and firmware | Wiring, parts list and KiCad checks agree |
+| 4.2 | Electronics studio | Electronics and firmware | Wiring and parts list agree. KiCad checks wait for custom boards, after version 1 |
 | 4.3 | Firmware studio | Electronics and firmware | Build, serial monitor and approved flash work on a real Uno |
 | 4.4 | CAD studio | CAD | Select, resize, section, explode, check fit and export |
 | 4.5 | Product and research | Product and brand studio | Requirements link to tasks, tests and dated sources |
