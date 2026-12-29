@@ -1,6 +1,6 @@
 {
   "about": "How far each phase of docs/build-plan.md is. 'done' is a work package that meets its 'Done when', is on main, and can be reached by a user in the app. 'started' has work on main or in an open pull request. Package A of a phase after the trials is its audit, and only that closes the phase. Whoever merges a change that starts or finishes a package updates this file in the same go. S's phone widget reads it from main.",
-  "updated": "2026-12-29T05:33:00Z",
+  "updated": "2026-12-29T06:08:31Z",
   "estimate": {
     "hours_low": 26,
     "hours_high": 70,
@@ -39,9 +39,9 @@
     {
       "id": "4",
       "name": "Studios",
-      "done": ["4.1", "4.4", "4.9"],
+      "done": ["4.1", "4.4", "4.5", "4.9"],
       "started": ["4.2", "4.3", "4.6", "4.7", "4.10"],
-      "todo": ["4.5", "4.8", "4.A"]
+      "todo": ["4.8", "4.A"]
     },
     {
       "id": "5",
