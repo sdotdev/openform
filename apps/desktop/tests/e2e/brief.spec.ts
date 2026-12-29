@@ -98,3 +98,22 @@ test("a source is added to a requirement with the day it was looked at, opened a
   await requirements.getByRole("button", { name: "Take out the source Servo datasheet" }).click();
   await expect(requirements.getByText("Servo datasheet,")).toHaveCount(0);
 });
+
+test("a source whose address is broken is shown as it is stored, and can be taken out", async ({ page }) => {
+  const sources = [{ url: "https://[bad", title: "Typed by hand", seen: "2026-12-29" }];
+  const requirements = [{ id: "r1", text: "Lifts 200 g", priority: "must", sources }];
+  await fakeCore(page, {
+    example: true,
+    extra: deskArm(),
+    change: (project) => ({ ...project, requirements: requirements as typeof project.requirements }),
+  });
+  await page.goto("/");
+  await page.getByText("Name and folder").click();
+  await page.getByLabel("Name").fill("Desk arm");
+  await page.getByLabel("Folder for the new project", { exact: true }).fill("/work/desk-arm");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await expect(page.getByText("Typed by hand, https://[bad, seen 2026-12-29")).toBeVisible();
+  await page.getByRole("button", { name: "Take out the source Typed by hand" }).click();
+  await expect(page.getByText("Typed by hand,")).toHaveCount(0);
+});

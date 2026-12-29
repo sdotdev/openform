@@ -24,6 +24,11 @@ export function httpsAddress(typed: string): string | undefined {
   }
 }
 
+/** The site an address is on. A file written by hand can hold one that is no address at all. */
+function site(url: string) {
+  return httpsAddress(url) ? new URL(url).host : url;
+}
+
 export function Backing({ requirement }: { requirement: Requirement }) {
   const { session, opened } = useProject();
   const readOnly = opened.access.mode === "read_only";
@@ -53,7 +58,7 @@ export function Backing({ requirement }: { requirement: Requirement }) {
       {sources.map((s) => (
         <span key={s.url} className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 break-all select-text" title={s.url}>
-            {s.title}, {new URL(s.url, "https://unknown").host}, seen {s.seen}
+            {s.title}, {site(s.url)}, seen {s.seen}
           </span>
           <Button
             variant="ghost"
