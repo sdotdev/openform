@@ -18,8 +18,8 @@ use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{Context, Draft, ProviderKey, Source};
 use openform_contracts::id::{ApprovalId, SessionId, TurnId};
 use openform_contracts::kinds::{
-    Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind, ProblemReported,
-    SessionReady, TurnEnded, TurnOutcome, TurnStarted,
+    ApprovalDetails, Asker, Body, CloseReason, ConnectionClosed, Decision, Problem, ProblemKind,
+    ProblemReported, SessionReady, TurnAdded, TurnEnded, TurnOutcome, TurnStarted,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{Agent, Asking, Gate, InCrew, NotAllowed, Refused, Sandbox, Secret};
@@ -81,8 +81,20 @@ impl Default for Limits {
     }
 }
 
+/// What the small model is shown: the user's own words and what the agent wants
+/// to do, and nothing that the agent says for itself.
+pub struct ToJudge {
+    pub request: String,
+    pub title: String,
+    pub details: ApprovalDetails,
+}
+
+/// Whether it may go without the user. False when in doubt.
+pub type Judge = Arc<dyn Fn(&ToJudge) -> bool + Send + Sync>;
+
 /// Everything a connection needs. It is kept, to start the program again after a
 /// Stop that it did not obey.
+#[derive(Clone)]
 pub struct Start {
     pub provider: Provider,
     /// Every start goes through it, also one after a Stop.
@@ -114,15 +126,26 @@ pub struct Start {
     /// How a question learns what a change replaces. It only reads.
     pub files: Arc<dyn Files>,
     pub limits: Limits,
+    /// Without one, what the rules do not settle is the user's.
+    pub judge: Option<Judge>,
 }
 
 type Done<T> = Sender<Result<T, CommandError>>;
 
 enum Call {
+    Judged {
+        approval: ApprovalId,
+        yes: bool,
+    },
     Prompt {
         text: String,
         asked_by: Asker,
         done: Done<TurnId>,
+    },
+    /// Words for the turn that runs.
+    Add {
+        text: String,
+        done: Done<()>,
     },
     Answer {
         approval: ApprovalId,
@@ -134,6 +157,14 @@ enum Call {
     },
     /// Says nothing when it is done: the thread ends then.
     Close,
+}
+
+fn not_added() -> CommandError {
+    error(
+        ErrorCode::NotSupported,
+        "The agent cannot take more words now. They were not sent.",
+        "They are sent when it has finished.",
+    )
 }
 
 enum Input {
@@ -270,6 +301,14 @@ impl Connection {
             asked_by,
             done,
         })
+    }
+
+    /// Hands the program more of the user's words while it works. It fails with
+    /// `NotSupported` when they did not reach it, and they are recorded only when
+    /// it took them.
+    pub fn add(&self, text: &str) -> Result<(), CommandError> {
+        let text = text.to_owned();
+        self.call(|done| Call::Add { text, done })
     }
 
     /// Answers a question from the agent. The answer is recorded before it is
@@ -708,6 +747,10 @@ struct Worker {
     owed: Vec<SessionId>,
     /// The turn that runs carries them.
     giving: bool,
+    /// The last request, for the small model that judges a question.
+    request_words: String,
+    /// Words that the program was handed and has not yet said it took.
+    adding: Option<(String, Done<()>)>,
 }
 
 /// An event before it has its context.
@@ -748,6 +791,8 @@ impl Worker {
                 .adapter(start.open.clone(), start.files.clone()),
             owed,
             giving: false,
+            request_words: String::new(),
+            adding: None,
             start,
             secrets,
             calls,
@@ -1006,6 +1051,11 @@ impl Worker {
             } => {
                 let _ = done.send(self.prompt(&text, asked_by));
             }
+            Call::Judged { approval, yes } => {
+                let outputs = self.adapter.turn().judged(&approval, yes);
+                let _ = self.perform(outputs);
+            }
+            Call::Add { text, done } => self.add(text, done),
             Call::Answer {
                 approval,
                 decision,
@@ -1036,6 +1086,9 @@ impl Worker {
         }
         self.adapter.can_prompt()?;
         let asked_by_user = matches!(asked_by, Asker::User);
+        // Its end, because openform's own words about the project come first.
+        let from = text.floor_char_boundary(text.len().saturating_sub(2000));
+        self.request_words = text[from..].into();
         let mut sent = match asked_by_user {
             true => text.into(),
             false => limits::no_command(text),
@@ -1051,6 +1104,8 @@ impl Worker {
         if let Some(said) = said {
             sent.insert_str(0, &said);
         }
+        // Of an earlier turn, and never answered.
+        self.adding = None;
         let turn = TurnId::new();
         self.turn = Some(turn.clone());
         let started = Body::TurnStarted(TurnStarted {
@@ -1066,6 +1121,44 @@ impl Worker {
         // From now on the program's name for the session is worth keeping.
         self.publish_name();
         Ok(turn)
+    }
+
+    fn add(&mut self, text: String, done: Done<()>) {
+        let turn = self.adapter.turn();
+        // Not while something waits for the user: nothing may look like their answer.
+        let now = turn.is_running() && !turn.is_asking() && !turn.is_stopping();
+        // A command of the program is obeyed only at the start of a request.
+        let command = text.trim_start().starts_with('/');
+        if !now || command || self.adding.is_some() || !self.adapter.can_add() {
+            let _ = done.send(Err(not_added()));
+            return;
+        }
+        let outputs = self.adapter.add(&text);
+        self.adding = Some((text, done));
+        let _ = self.perform(outputs);
+    }
+
+    /// The program said whether it took the words.
+    fn added(&mut self, taken: bool) -> Result<(), CommandError> {
+        let Some((text, done)) = self.adding.take() else {
+            return Ok(());
+        };
+        let answer = match (taken, self.adapter.turn().is_running()) {
+            (false, _) => Err(not_added()),
+            (true, true) => {
+                let added = TurnAdded {
+                    text: limits::prompt(&text),
+                };
+                self.record(vec![(Body::TurnAdded(added), None)])
+            }
+            (true, false) => Err(error(
+                ErrorCode::Internal,
+                "The request ended as your words were sent, so the agent may not have read them.",
+                "Look at its answer, and send them again if they are still needed.",
+            )),
+        };
+        let _ = done.send(answer);
+        Ok(())
     }
 
     fn said_before(&self) -> Option<String> {
@@ -1115,6 +1208,26 @@ impl Worker {
         let _ = self.perform(outputs);
     }
 
+    /// Asks on a thread of its own, so that Stop and the program are still heard.
+    fn judge(&self, approval: ApprovalId, title: String, details: ApprovalDetails) {
+        let judge = self.start.judge.clone();
+        let request = self.request_words.clone();
+        let calls = self.calls.clone();
+        let asked = ToJudge {
+            request,
+            title,
+            details,
+        };
+        let _ = thread::Builder::new().name("judge".into()).spawn(move || {
+            // A judge that fails is a no, so the question is not held for ever.
+            let yes = judge.is_some_and(|judge| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge(&asked)))
+                    .unwrap_or(false)
+            });
+            let _ = calls.send((0, Input::Call(Call::Judged { approval, yes })));
+        });
+    }
+
     /// Does what the adapter wants, in its order. When something cannot be
     /// recorded, the program is ended, because it must not work without a record.
     fn perform(&mut self, outputs: Vec<Output>) -> Result<(), CommandError> {
@@ -1148,7 +1261,13 @@ impl Worker {
             };
             self.save(std::mem::take(&mut events))?;
             match send {
+                Output::Added(taken) => self.added(taken)?,
                 Output::Event(..) => {}
+                Output::Judge {
+                    approval,
+                    title,
+                    details,
+                } => self.judge(approval, title, *details),
                 Output::Send(message) => {
                     let mut line = message.to_string().into_bytes();
                     line.push(b'\n');
@@ -1472,10 +1591,10 @@ fn with_problem(mut body: Body, problem: Option<Problem>) -> Body {
 fn refuse(call: Call) {
     let _ = match call {
         Call::Prompt { done, .. } => done.send(Err(closed())).is_ok(),
-        Call::Answer { done, .. } => done.send(Err(closed())).is_ok(),
+        Call::Add { done, .. } | Call::Answer { done, .. } => done.send(Err(closed())).is_ok(),
         // It has stopped for certain.
         Call::Stop { done } => done.send(Ok(())).is_ok(),
-        Call::Close => true,
+        Call::Close | Call::Judged { .. } => true,
     };
 }
 
@@ -1560,8 +1679,10 @@ mod tests {
                 model: None,
                 access: Access::AsSetUp,
                 resume: None,
+                every_change: true,
                 tools: None,
                 asks: None,
+                skills: None,
                 pick_models: false,
                 models_off: None,
                 called: None,
@@ -1573,6 +1694,7 @@ mod tests {
             record: Arc::new(Nothing),
             files: Arc::new(crate::NoFiles),
             limits: Limits::default(),
+            judge: None,
         };
         let (calls, input) = sync_channel(1);
         let mut worker = Worker::new(start, calls, input, channel().0);

@@ -43,6 +43,7 @@ function held({ project }: OpenedProject): Map<string, Held> {
   put({ record: "name", value: project.manifest.name }, "the project's name");
   put({ record: "brief", value: project.brief }, "the Brief");
   put({ record: "up", value: project.manifest.up }, "which way is up");
+  put({ record: "software", value: project.manifest.software === true }, "whether it is software alone");
   if (project.dossier) put({ record: "dossier", value: project.dossier }, "the dossier");
   for (const value of project.requirements) put({ record: "requirement", value }, `requirement “${value.text}”`);
   for (const value of project.parts) put({ record: "part", value }, `part ${value.name}`);

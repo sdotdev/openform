@@ -1,39 +1,21 @@
-// The one question before agents share a first request, and how far they are.
+// The chat's account of a request that agents share: what was asked, who does
+// what, what each is doing and said, and what needs the user. openform writes
+// it from what happened, so it costs no prompt.
 
-import type { Task, TaskState } from "@openform/contracts";
+import type { ProjectId, Task, TaskState } from "@openform/contracts";
+import { type Agent, type CrewFeed, type Try, useCrewFeed } from "@openform/crew";
 import { Button } from "@openform/ui";
+import { stepName } from "@openform/ui/readable";
 import { useContext } from "react";
+import { CrewContext } from "../crew";
 import { ShowTab } from "../guide/context";
-
-export function AskSplit({
-  agents,
-  busy,
-  onSplit,
-  onAlone,
-}: {
-  agents: string;
-  busy: boolean;
-  onSplit: () => void;
-  onAlone: () => void;
-}) {
-  return (
-    <section aria-labelledby="split-title" className="grid gap-2 rounded-xl border px-3 py-2.5">
-      <h2 id="split-title" className="font-medium">
-        Split this between agents?
-      </h2>
-      <p>The brief and the circuit come first. Then the 3D model and the program are made side by side.</p>
-      <p className="text-xs text-muted-foreground">{agents}, on your plan. It uses more of your plan than one chat.</p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={onSplit}>
-          Split between agents
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={onAlone}>
-          Just this chat
-        </Button>
-      </div>
-    </section>
-  );
-}
+import { Problem } from "../Problem";
+import type { Ask } from "../session";
+import { visible } from "../sessions/visible";
+import { providerName } from "../sessions/words";
+import { ASKED } from "./splitting";
+import { useRun } from "./useRun";
+import { usedText } from "./words";
 
 const SAID: Record<TaskState, string> = {
   queued: "waiting",
@@ -46,24 +28,108 @@ const SAID: Record<TaskState, string> = {
   failed: "failed",
   cancelled: "left out",
 };
+/** States that only the user can move on from. */
+const STUCK: readonly TaskState[] = ["blocked", "awaiting_approval", "interrupted", "failed"];
 
-export function SplitProgress({ tasks }: { tasks: readonly Task[] }) {
+interface Props {
+  tasks: readonly Task[];
+  ask: Ask;
+  projectId: ProjectId;
+}
+
+export function SplitStory(props: Props) {
+  const feed = useContext(CrewContext);
+  return feed ? <Live {...props} feed={feed} /> : <Story {...props} />;
+}
+
+function Live({ feed, ...props }: Props & { feed: CrewFeed }) {
+  const { crew, tries } = useCrewFeed(feed);
+  const agent = (task: Task) => crew.agents.get(crew.tasks.get(task.id)?.agentId ?? ("" as Agent["id"]));
+  return <Story {...props} agent={agent} tries={tries} />;
+}
+
+/** What it is doing, or what it said when it ended, or why it cannot go on. */
+function now(task: Task, agent: Agent | undefined, last: Try | undefined) {
+  const question = agent?.questions[0];
+  if (question) return `Asks you: ${question.title}`;
+  if (agent?.trouble) return agent.trouble.message;
+  if (task.state === "running") {
+    const tool = agent?.tools.at(-1)?.label ?? agent?.lastTool?.label;
+    if (tool) return stepName(tool).name;
+  }
+  // What it said, once its turn is over.
+  if (agent?.turns?.length === 0 && agent.words?.text) return agent.words.text;
+  return task.state === "queued" || task.state === "running" ? undefined : last?.reason;
+}
+
+function Story({
+  tasks,
+  ask,
+  projectId,
+  agent,
+  tries,
+}: Props & { agent?: (task: Task) => Agent | undefined; tries?: ReadonlyMap<Task["id"], Try> }) {
   const show = useContext(ShowTab);
+  // A task that changes state is when there is something new to read of the run.
+  const held = useRun(ask, projectId, tasks.map((t) => t.state).join());
+  const going = held.run?.state === "going" || held.run?.state === "paused";
+  const done = tasks.filter((t) => t.state === "accepted").length;
+  const stuck = tasks.some((t) => STUCK.includes(t.state));
+  const wish = tasks[0]?.detail.split(ASKED)[1]?.trim();
   return (
-    <section aria-label="Agents on your request" className="m-auto grid w-full max-w-sm gap-2">
-      <ul className="grid gap-1">
-        {tasks.map((task) => (
-          <li key={task.id} className="flex justify-between gap-3">
-            <span>{task.title}</span>
-            <span className="text-muted-foreground">{SAID[task.state]}</span>
-          </li>
-        ))}
+    <section aria-label="Agents on your request" className="grid gap-2 px-1">
+      {wish && <p className="ml-auto max-w-[85%] rounded-xl bg-muted px-3 py-2 whitespace-pre-wrap">{wish}</p>}
+      <p role="status">
+        {done === tasks.length
+          ? "All done. Look through the tabs, then ask for a change here."
+          : `Agents share your request. ${done} of ${tasks.length} done.`}
+      </p>
+      <ul className="grid gap-2">
+        {tasks.map((task) => {
+          const who = agent?.(task);
+          const says = now(task, who, tries?.get(task.id));
+          return (
+            <li key={task.id} className="grid gap-0.5 rounded-xl border px-3 py-2">
+              <p className="flex justify-between gap-3">
+                <span className="font-medium">{task.title}</span>
+                <span className="text-muted-foreground">{SAID[task.state]}</span>
+              </p>
+              {who && (
+                <p className="text-xs text-muted-foreground">
+                  {providerName(who.provider)}
+                  {who.model && `, ${visible(who.model)}`}
+                </p>
+              )}
+              {says && <p className="line-clamp-3 text-xs break-words">{visible(says)}</p>}
+            </li>
+          );
+        })}
       </ul>
-      {show && (
-        <Button size="sm" variant="outline" className="justify-self-start" onClick={() => show("agents")}>
-          Open Team
-        </Button>
+      {held.run && <p className="text-xs text-muted-foreground">{usedText(held.run)}</p>}
+      {held.run === null && done < tasks.length && (
+        <p className="text-xs">No agent works now. Go on or drop the rest in Team.</p>
       )}
+      <Problem error={held.problem} />
+      <div className="flex flex-wrap gap-2">
+        {show && (
+          <Button size="sm" variant="outline" onClick={() => show("agents")}>
+            {stuck ? "Decide in Team" : "Open Team"}
+          </Button>
+        )}
+        {going && held.run && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={held.asking}
+            onClick={() => {
+              if (held.run)
+                void held.act({ command: "stop_run", args: { project_id: projectId, run_id: held.run.run_id } });
+            }}
+          >
+            Stop all agents
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

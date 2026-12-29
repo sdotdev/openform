@@ -1,0 +1,51 @@
+{
+  "id": "light-shape",
+  "name": "Red light, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "light"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-29T12:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "light-code"
+        },
+        "revision": "d5292a9f0c1d4a5032c14010384186ef6037b5f3de15f476ae196ea542fc7fb4"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Light/made/view.bin",
+        "bytes": 34152,
+        "sha256": "ec21605db652820e149d6912bc933def66aeac9579e0605898e82ff61f6836bb"
+      },
+      {
+        "path": "cad/Light/made/part.solids.json",
+        "bytes": 61502,
+        "sha256": "0db7960659dd37f053d7eea4620f242117036e266a48d06bb9867fbc5b32b2b2"
+      },
+      {
+        "path": "cad/Light/made/shape.json",
+        "bytes": 1326,
+        "sha256": "3a4b685327840f1954b46130f24c59cff781ac33de932efb75430d91a80990d6"
+      },
+      {
+        "path": "cad/Light/made/part.step",
+        "bytes": 18845,
+        "sha256": "6e8079c40a58ed1cae1733b1c003783498062e42c417bd3c097f436920788926"
+      }
+    ]
+  }
+}

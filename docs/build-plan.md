@@ -284,6 +284,8 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 
 **Every phase ends with an audit,** by a thread that built none of it. It uses the app as a newcomer would, reads the code, and compares both with what the owner asked for. What it finds goes into this plan, and the phase counts as done only when the audit finds it fully there (package A of each phase after the trials). Smaller pieces get a quick look after they are merged, which holds up nothing.
 
+**Kinds of project (3.6), from the owner on 29 December:** a project can be software, hardware, or both, and in some the two talk to each other, such as an app and the board it controls. Only a project of software alone hides anything. A mixed one keeps every tab and is never marked as software only, even before it has its first part. Today openform shows what a board or the twin writes to serial. Nothing connects the app in the preview to either, or tests that the two understand each other.
+
 **The order from here:** D.7 first among the screens, 2.9 to 2.20 beside it, and 4.6 as the owner asked for it on 28 December. Then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
 
 | ID | Package | Agent | Done when |
@@ -342,6 +344,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 4.7 | [Buying the parts](briefs/buying.md) and building it | Product and brand studio | A personal project shows where to buy each part, with a link and a dated price, a total that openform adds up itself, alternatives, and a step-by-step build guide |
 | 4.8 | Test lab | Test engineer | Every result shows its command, version, time and log |
 | 4.9 | [Costs of making it to sell](briefs/buying.md) | Product and brand studio | The cost for one is shown at each batch size, with price steps, minimum orders, tooling, assembly and what is still unknown |
+| 4.10 | The app talks to the board | Software studio, Living twin | A web page in the preview reads and writes the simulated or a real board through Web Serial, unchanged, and a scripted talk passes or fails. Text only; programs outside the preview are not connected yet |
 | 5.1 | Context One controller | Electronics, CAD, Software studio | Firmware, case, companion app and wiring share one set of sizes and pins |
 | 5.2 | Habit app | Software studio, Brand | Built, tested and exported without fetching any hardware engine |
 | 5.3 | Real against twin | Living twin | Readings from the real board appear beside the simulated ones |

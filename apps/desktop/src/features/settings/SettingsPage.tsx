@@ -11,6 +11,7 @@ import {
   InfoIcon,
   PaletteIcon,
   SearchIcon,
+  SparklesIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../../crew";
@@ -19,17 +20,22 @@ import { Licences } from "../../Licences";
 import { CHAT_WIDTH, forget, IDEA } from "../../own";
 import { preloadable } from "../../preloadable";
 import type { Ask } from "../../session";
+import type { PickFolder } from "../../Welcome";
 import type { Views } from "../shell/views";
 
 const Connections = preloadable(async () => (await import("../../connections/Connections")).default);
 const InGit = preloadable(async () => (await import("../../git/InGit")).default);
 const Storage = preloadable(async () => (await import("../../engines/Storage")).default);
+const YourSkills = preloadable(async () => (await import("../../skills/YourSkills")).default);
 
-export type Part = "ai" | "appearance" | "storage" | "history" | "about";
+export type Part = "ai" | "skills" | "appearance" | "storage" | "history" | "about";
 
 // The parts in their groups. The last words of each are what the search finds it by.
 const PARTS = [
-  [["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"]],
+  [
+    ["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"],
+    ["skills", "Your skills", SparklesIcon, "skill.md folder instructions way of working"],
+  ],
   [
     ["appearance", "Appearance", PaletteIcon, "theme dark light system layout"],
     ["storage", "Engines and storage", HardDriveDownloadIcon, "downloads caches remove disk"],
@@ -53,6 +59,7 @@ export function SettingsPage({
   ask,
   onBatch,
   project,
+  pickFolder,
 }: {
   part: Part;
   onPart: (part: Part) => void;
@@ -63,6 +70,7 @@ export function SettingsPage({
   onBatch: OnBatch;
   /** The open project, and how to put what is typed in it on the disk. */
   project: { id: string; save: () => Promise<boolean> } | undefined;
+  pickFolder: PickFolder;
 }) {
   /** Some parts are there only with an engine manager, or with a project open. */
   const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
@@ -151,6 +159,12 @@ export function SettingsPage({
         <div className="min-w-0 flex-1 max-sm:w-full">
           <TabsContent value="ai">
             <Connections ask={ask} onBatch={onBatch} fallback={<p>Loading…</p>} />
+          </TabsContent>
+          <TabsContent value="skills">
+            <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
+              Your skills
+            </Title>
+            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<p>Loading…</p>} />
           </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>

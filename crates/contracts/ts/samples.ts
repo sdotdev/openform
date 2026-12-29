@@ -360,6 +360,20 @@ export const events: Event[] = [
     "project_id": "desk-arm",
     "session_id": "s1",
     "turn_id": "turn-1",
+    "kind": "turn.added",
+    "payload": {
+      "text": "And make it blue"
+    }
+  },
+  {
+    "event_id": "e20",
+    "sequence": 20,
+    "timestamp": "2026-12-27T04:00:00.25Z",
+    "source": "test",
+    "schema_version": 1,
+    "project_id": "desk-arm",
+    "session_id": "s1",
+    "turn_id": "turn-1",
     "kind": "model.picked",
     "payload": {
       "model": "gpt-6-luna",
@@ -368,8 +382,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e20",
-    "sequence": 20,
+    "event_id": "e21",
+    "sequence": 21,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -387,8 +401,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e21",
-    "sequence": 21,
+    "event_id": "e22",
+    "sequence": 22,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -403,8 +417,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e22",
-    "sequence": 22,
+    "event_id": "e23",
+    "sequence": 23,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -421,8 +435,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e23",
-    "sequence": 23,
+    "event_id": "e24",
+    "sequence": 24,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -439,8 +453,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e24",
-    "sequence": 24,
+    "event_id": "e25",
+    "sequence": 25,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -460,8 +474,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e25",
-    "sequence": 25,
+    "event_id": "e26",
+    "sequence": 26,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -484,8 +498,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e26",
-    "sequence": 26,
+    "event_id": "e27",
+    "sequence": 27,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -514,8 +528,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e27",
-    "sequence": 27,
+    "event_id": "e28",
+    "sequence": 28,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -569,8 +583,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e28",
-    "sequence": 28,
+    "event_id": "e29",
+    "sequence": 29,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -591,8 +605,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e29",
-    "sequence": 29,
+    "event_id": "e30",
+    "sequence": 30,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -607,8 +621,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e30",
-    "sequence": 30,
+    "event_id": "e31",
+    "sequence": 31,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -624,8 +638,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e31",
-    "sequence": 31,
+    "event_id": "e32",
+    "sequence": 32,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -643,8 +657,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e32",
-    "sequence": 32,
+    "event_id": "e33",
+    "sequence": 33,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -657,8 +671,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e33",
-    "sequence": 33,
+    "event_id": "e34",
+    "sequence": 34,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -669,8 +683,8 @@ export const events: Event[] = [
     "payload": {}
   },
   {
-    "event_id": "e34",
-    "sequence": 34,
+    "event_id": "e35",
+    "sequence": 35,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -685,8 +699,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e35",
-    "sequence": 35,
+    "event_id": "e36",
+    "sequence": 36,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -700,8 +714,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e36",
-    "sequence": 36,
+    "event_id": "e37",
+    "sequence": 37,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -740,12 +754,14 @@ export const events: Event[] = [
           },
           "revision": "5f1c"
         }
-      ]
+      ],
+      "command": "npm test",
+      "version": "9f2c"
     }
   },
   {
-    "event_id": "e37",
-    "sequence": 37,
+    "event_id": "e38",
+    "sequence": 38,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -759,8 +775,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e38",
-    "sequence": 38,
+    "event_id": "e39",
+    "sequence": 39,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -772,8 +788,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e39",
-    "sequence": 39,
+    "event_id": "e40",
+    "sequence": 40,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -790,8 +806,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e40",
-    "sequence": 40,
+    "event_id": "e41",
+    "sequence": 41,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -812,8 +828,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e41",
-    "sequence": 41,
+    "event_id": "e42",
+    "sequence": 42,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -838,8 +854,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e42",
-    "sequence": 42,
+    "event_id": "e43",
+    "sequence": 43,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -869,8 +885,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e43",
-    "sequence": 43,
+    "event_id": "e44",
+    "sequence": 44,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -900,8 +916,8 @@ export const events: Event[] = [
     }
   },
   {
-    "event_id": "e44",
-    "sequence": 44,
+    "event_id": "e45",
+    "sequence": 45,
     "timestamp": "2026-12-27T04:00:00.25Z",
     "source": "test",
     "schema_version": 1,
@@ -1170,6 +1186,20 @@ export const batch: Batch = {
       "project_id": "desk-arm",
       "session_id": "s1",
       "turn_id": "turn-1",
+      "kind": "turn.added",
+      "payload": {
+        "text": "And make it blue"
+      }
+    },
+    {
+      "event_id": "e13",
+      "sequence": 13,
+      "timestamp": "2026-12-27T04:00:00.25Z",
+      "source": "test",
+      "schema_version": 1,
+      "project_id": "desk-arm",
+      "session_id": "s1",
+      "turn_id": "turn-1",
       "kind": "model.picked",
       "payload": {
         "model": "gpt-6-luna",
@@ -1178,8 +1208,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e13",
-      "sequence": 13,
+      "event_id": "e14",
+      "sequence": 14,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1197,8 +1227,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e14",
-      "sequence": 14,
+      "event_id": "e15",
+      "sequence": 15,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1213,8 +1243,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e15",
-      "sequence": 15,
+      "event_id": "e16",
+      "sequence": 16,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1231,8 +1261,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e16",
-      "sequence": 16,
+      "event_id": "e17",
+      "sequence": 17,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1249,8 +1279,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e17",
-      "sequence": 17,
+      "event_id": "e18",
+      "sequence": 18,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1270,8 +1300,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e18",
-      "sequence": 18,
+      "event_id": "e19",
+      "sequence": 19,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1294,8 +1324,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e19",
-      "sequence": 19,
+      "event_id": "e20",
+      "sequence": 20,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1324,8 +1354,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e20",
-      "sequence": 20,
+      "event_id": "e21",
+      "sequence": 21,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1379,8 +1409,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e21",
-      "sequence": 21,
+      "event_id": "e22",
+      "sequence": 22,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1401,8 +1431,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e22",
-      "sequence": 22,
+      "event_id": "e23",
+      "sequence": 23,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1417,8 +1447,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e23",
-      "sequence": 23,
+      "event_id": "e24",
+      "sequence": 24,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1434,8 +1464,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e24",
-      "sequence": 24,
+      "event_id": "e25",
+      "sequence": 25,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1453,8 +1483,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e25",
-      "sequence": 25,
+      "event_id": "e26",
+      "sequence": 26,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1467,8 +1497,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e26",
-      "sequence": 26,
+      "event_id": "e27",
+      "sequence": 27,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1479,8 +1509,8 @@ export const batch: Batch = {
       "payload": {}
     },
     {
-      "event_id": "e27",
-      "sequence": 27,
+      "event_id": "e28",
+      "sequence": 28,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1495,8 +1525,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e28",
-      "sequence": 28,
+      "event_id": "e29",
+      "sequence": 29,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1510,8 +1540,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e29",
-      "sequence": 29,
+      "event_id": "e30",
+      "sequence": 30,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1550,12 +1580,14 @@ export const batch: Batch = {
             },
             "revision": "5f1c"
           }
-        ]
+        ],
+        "command": "npm test",
+        "version": "9f2c"
       }
     },
     {
-      "event_id": "e30",
-      "sequence": 30,
+      "event_id": "e31",
+      "sequence": 31,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1576,8 +1608,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e31",
-      "sequence": 31,
+      "event_id": "e32",
+      "sequence": 32,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1602,8 +1634,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e32",
-      "sequence": 32,
+      "event_id": "e33",
+      "sequence": 33,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1633,8 +1665,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e33",
-      "sequence": 33,
+      "event_id": "e34",
+      "sequence": 34,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1664,8 +1696,8 @@ export const batch: Batch = {
       }
     },
     {
-      "event_id": "e34",
-      "sequence": 34,
+      "event_id": "e35",
+      "sequence": 35,
       "timestamp": "2026-12-27T04:00:00.25Z",
       "source": "test",
       "schema_version": 1,
@@ -1707,7 +1739,7 @@ export const batch: Batch = {
       "text": "Checking the"
     }
   ],
-  "head": 34
+  "head": 35
 };
 
 export const requests: Request[] = [
@@ -2142,6 +2174,13 @@ export const requests: Request[] = [
         {
           "edit": "write",
           "record": {
+            "record": "software",
+            "value": false
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
             "record": "simulation",
             "value": {
               "id": "lift",
@@ -2336,6 +2375,9 @@ export const requests: Request[] = [
           "record": "up"
         },
         {
+          "record": "software"
+        },
+        {
           "record": "simulation",
           "id": "lift"
         },
@@ -2372,10 +2414,65 @@ export const requests: Request[] = [
   },
   {
     "command_id": "c10",
-    "command": "read_connections"
+    "command": "read_skills",
+    "args": {}
   },
   {
     "command_id": "c11",
+    "command": "look_at_skill",
+    "args": {
+      "folder": "/home/me/skills/solder"
+    }
+  },
+  {
+    "command_id": "c12",
+    "command": "read_skill",
+    "args": {
+      "name": "solder"
+    }
+  },
+  {
+    "command_id": "c13",
+    "command": "keep_skill",
+    "args": {
+      "folder": "/home/me/skills/solder",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "project_id": "desk-arm"
+    }
+  },
+  {
+    "command_id": "c14",
+    "command": "choose_skill",
+    "args": {
+      "project_id": "desk-arm",
+      "name": "solder",
+      "on": false
+    }
+  },
+  {
+    "command_id": "c15",
+    "command": "remove_skill",
+    "args": {
+      "name": "solder"
+    }
+  },
+  {
+    "command_id": "c16",
+    "command": "read_connections"
+  },
+  {
+    "command_id": "c17",
+    "command": "read_asking"
+  },
+  {
+    "command_id": "c18",
+    "command": "set_asking",
+    "args": {
+      "every_change": true
+    }
+  },
+  {
+    "command_id": "c19",
     "command": "check_connection",
     "args": {
       "provider": "codex",
@@ -2383,21 +2480,21 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c12",
+    "command_id": "c20",
     "command": "sign_in",
     "args": {
       "provider": "codex"
     }
   },
   {
-    "command_id": "c13",
+    "command_id": "c21",
     "command": "sign_out",
     "args": {
       "provider": "grok"
     }
   },
   {
-    "command_id": "c14",
+    "command_id": "c22",
     "command": "keep_key",
     "args": {
       "provider": "claude",
@@ -2405,14 +2502,14 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c15",
+    "command_id": "c23",
     "command": "forget_key",
     "args": {
       "provider": "claude"
     }
   },
   {
-    "command_id": "c16",
+    "command_id": "c24",
     "command": "choose_connection",
     "args": {
       "provider": "codex",
@@ -2425,14 +2522,14 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c17",
+    "command_id": "c25",
     "command": "read_agent_list",
     "args": {
       "refresh": true
     }
   },
   {
-    "command_id": "c18",
+    "command_id": "c26",
     "command": "describe_agent",
     "args": {
       "agent": {
@@ -2443,7 +2540,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c19",
+    "command_id": "c27",
     "command": "add_agent",
     "args": {
       "agent": {
@@ -2461,14 +2558,14 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c20",
+    "command_id": "c28",
     "command": "remove_agent",
     "args": {
       "provider": "other/my-agent"
     }
   },
   {
-    "command_id": "c21",
+    "command_id": "c29",
     "command": "start_session",
     "args": {
       "project_id": "desk-arm",
@@ -2477,7 +2574,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c22",
+    "command_id": "c30",
     "command": "resume_session",
     "args": {
       "project_id": "desk-arm",
@@ -2485,7 +2582,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c23",
+    "command_id": "c31",
     "command": "prompt",
     "args": {
       "project_id": "desk-arm",
@@ -2494,7 +2591,16 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c24",
+    "command_id": "c32",
+    "command": "add_to_turn",
+    "args": {
+      "project_id": "desk-arm",
+      "session_id": "s1",
+      "text": "Go"
+    }
+  },
+  {
+    "command_id": "c33",
     "command": "answer",
     "args": {
       "approval_id": "approval-1",
@@ -2502,7 +2608,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c25",
+    "command_id": "c34",
     "command": "stop",
     "args": {
       "project_id": "desk-arm",
@@ -2510,7 +2616,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c26",
+    "command_id": "c35",
     "command": "start_run",
     "args": {
       "project_id": "desk-arm",
@@ -2554,7 +2660,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c27",
+    "command_id": "c36",
     "command": "pause_run",
     "args": {
       "project_id": "desk-arm",
@@ -2562,7 +2668,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c28",
+    "command_id": "c37",
     "command": "resume_run",
     "args": {
       "project_id": "desk-arm",
@@ -2570,7 +2676,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c29",
+    "command_id": "c38",
     "command": "stop_run",
     "args": {
       "project_id": "desk-arm",
@@ -2578,21 +2684,21 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c30",
+    "command_id": "c39",
     "command": "read_run",
     "args": {
       "project_id": "desk-arm"
     }
   },
   {
-    "command_id": "c31",
+    "command_id": "c40",
     "command": "read_git",
     "args": {
       "project_id": "desk-arm"
     }
   },
   {
-    "command_id": "c32",
+    "command_id": "c41",
     "command": "keep_in_git",
     "args": {
       "project_id": "desk-arm",
@@ -2601,7 +2707,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c33",
+    "command_id": "c42",
     "command": "save_state",
     "args": {
       "project_id": "desk-arm",
@@ -2610,7 +2716,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c34",
+    "command_id": "c43",
     "command": "read_work",
     "args": {
       "project_id": "desk-arm",
@@ -2618,7 +2724,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c35",
+    "command_id": "c44",
     "command": "decide_task",
     "args": {
       "project_id": "desk-arm",
@@ -2627,7 +2733,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c36",
+    "command_id": "c45",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2642,7 +2748,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c37",
+    "command_id": "c46",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2657,7 +2763,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c38",
+    "command_id": "c47",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2672,7 +2778,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c39",
+    "command_id": "c48",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2688,7 +2794,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c40",
+    "command_id": "c49",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2711,7 +2817,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c41",
+    "command_id": "c50",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2723,7 +2829,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c42",
+    "command_id": "c51",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2742,7 +2848,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c43",
+    "command_id": "c52",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2755,7 +2861,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c44",
+    "command_id": "c53",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2768,7 +2874,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c45",
+    "command_id": "c54",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2780,7 +2886,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c46",
+    "command_id": "c55",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2815,7 +2921,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c47",
+    "command_id": "c56",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2826,7 +2932,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c48",
+    "command_id": "c57",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2839,7 +2945,7 @@ export const requests: Request[] = [
     }
   },
   {
-    "command_id": "c49",
+    "command_id": "c58",
     "command": "decide_work",
     "args": {
       "project_id": "desk-arm",
@@ -2866,7 +2972,7 @@ export const replies: Reply[] = [
       "answer": "about",
       "value": {
         "version": "0.1.0",
-        "project_schema": 3,
+        "project_schema": 4,
         "event_schema": 1
       }
     }
@@ -2879,7 +2985,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -3965,7 +4071,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -5005,7 +5111,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -6026,7 +6132,7 @@ export const replies: Reply[] = [
           "why": {
             "reason": "newer_version",
             "found": 9,
-            "known": 3
+            "known": 4
           }
         },
         "notices": []
@@ -6041,7 +6147,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -7075,7 +7181,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -8111,7 +8217,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -9432,6 +9538,20 @@ export const replies: Reply[] = [
             "project_id": "desk-arm",
             "session_id": "s1",
             "turn_id": "turn-1",
+            "kind": "turn.added",
+            "payload": {
+              "text": "And make it blue"
+            }
+          },
+          {
+            "event_id": "e13",
+            "sequence": 13,
+            "timestamp": "2026-12-27T04:00:00.25Z",
+            "source": "test",
+            "schema_version": 1,
+            "project_id": "desk-arm",
+            "session_id": "s1",
+            "turn_id": "turn-1",
             "kind": "model.picked",
             "payload": {
               "model": "gpt-6-luna",
@@ -9440,8 +9560,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e13",
-            "sequence": 13,
+            "event_id": "e14",
+            "sequence": 14,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9459,8 +9579,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e14",
-            "sequence": 14,
+            "event_id": "e15",
+            "sequence": 15,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9475,8 +9595,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e15",
-            "sequence": 15,
+            "event_id": "e16",
+            "sequence": 16,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9493,8 +9613,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e16",
-            "sequence": 16,
+            "event_id": "e17",
+            "sequence": 17,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9511,8 +9631,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e17",
-            "sequence": 17,
+            "event_id": "e18",
+            "sequence": 18,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9532,8 +9652,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e18",
-            "sequence": 18,
+            "event_id": "e19",
+            "sequence": 19,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9556,8 +9676,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e19",
-            "sequence": 19,
+            "event_id": "e20",
+            "sequence": 20,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9586,8 +9706,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e20",
-            "sequence": 20,
+            "event_id": "e21",
+            "sequence": 21,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9641,8 +9761,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e21",
-            "sequence": 21,
+            "event_id": "e22",
+            "sequence": 22,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9663,8 +9783,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e22",
-            "sequence": 22,
+            "event_id": "e23",
+            "sequence": 23,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9679,8 +9799,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e23",
-            "sequence": 23,
+            "event_id": "e24",
+            "sequence": 24,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9696,8 +9816,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e24",
-            "sequence": 24,
+            "event_id": "e25",
+            "sequence": 25,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9715,8 +9835,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e25",
-            "sequence": 25,
+            "event_id": "e26",
+            "sequence": 26,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9729,8 +9849,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e26",
-            "sequence": 26,
+            "event_id": "e27",
+            "sequence": 27,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9741,8 +9861,8 @@ export const replies: Reply[] = [
             "payload": {}
           },
           {
-            "event_id": "e27",
-            "sequence": 27,
+            "event_id": "e28",
+            "sequence": 28,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9757,8 +9877,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e28",
-            "sequence": 28,
+            "event_id": "e29",
+            "sequence": 29,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9772,8 +9892,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e29",
-            "sequence": 29,
+            "event_id": "e30",
+            "sequence": 30,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9812,12 +9932,14 @@ export const replies: Reply[] = [
                   },
                   "revision": "5f1c"
                 }
-              ]
+              ],
+              "command": "npm test",
+              "version": "9f2c"
             }
           },
           {
-            "event_id": "e30",
-            "sequence": 30,
+            "event_id": "e31",
+            "sequence": 31,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9838,8 +9960,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e31",
-            "sequence": 31,
+            "event_id": "e32",
+            "sequence": 32,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9864,8 +9986,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e32",
-            "sequence": 32,
+            "event_id": "e33",
+            "sequence": 33,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9895,8 +10017,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e33",
-            "sequence": 33,
+            "event_id": "e34",
+            "sequence": 34,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9926,8 +10048,8 @@ export const replies: Reply[] = [
             }
           },
           {
-            "event_id": "e34",
-            "sequence": 34,
+            "event_id": "e35",
+            "sequence": 35,
             "timestamp": "2026-12-27T04:00:00.25Z",
             "source": "test",
             "schema_version": 1,
@@ -9969,7 +10091,7 @@ export const replies: Reply[] = [
             "text": "Checking the"
           }
         ],
-        "head": 34
+        "head": 35
       }
     }
   },
@@ -10233,12 +10355,87 @@ export const replies: Reply[] = [
     "command_id": "c20",
     "result": "done",
     "answer": {
+      "answer": "skills",
+      "value": {
+        "kept": [
+          {
+            "name": "solder",
+            "description": "How we solder",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "folder": "/home/me/skills/solder",
+            "kept_at": "1970-01-01T00:00:00Z",
+            "on": true
+          }
+        ],
+        "found": [
+          {
+            "name": "cases",
+            "folder": "/work/pad/.agents/skills/cases",
+            "in_project": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "command_id": "c21",
+    "result": "done",
+    "answer": {
+      "answer": "skill",
+      "value": {
+        "folder": "/home/me/skills/solder",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "skill": {
+          "name": "solder",
+          "description": "How we solder",
+          "licence": "MIT",
+          "allowed_tools": "Bash",
+          "files": [
+            {
+              "path": "SKILL.md",
+              "text": "Use 350 degrees."
+            }
+          ],
+          "left_out": [
+            {
+              "path": "iron.png",
+              "why": "is not text"
+            }
+          ]
+        },
+        "notes": [
+          {
+            "kind": "web_address",
+            "path": "SKILL.md",
+            "line": 7,
+            "text": "https://example.com"
+          }
+        ],
+        "more_notes": [
+          {
+            "kind": "web_address",
+            "count": 3
+          }
+        ],
+        "kept": {
+          "folder": "/home/me/skills/solder",
+          "on_in": [
+            "pad"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "command_id": "c22",
+    "result": "done",
+    "answer": {
       "answer": "run",
       "value": null
     }
   },
   {
-    "command_id": "c21",
+    "command_id": "c23",
     "result": "done",
     "answer": {
       "answer": "removed",
@@ -10246,7 +10443,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c22",
+    "command_id": "c24",
     "result": "done",
     "answer": {
       "answer": "removed",
@@ -10254,7 +10451,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c23",
+    "command_id": "c25",
     "result": "done",
     "answer": {
       "answer": "run",
@@ -10277,7 +10474,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c24",
+    "command_id": "c26",
     "result": "done",
     "answer": {
       "answer": "work",
@@ -10297,7 +10494,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c25",
+    "command_id": "c27",
     "result": "done",
     "answer": {
       "answer": "work",
@@ -10377,7 +10574,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c26",
+    "command_id": "c28",
     "result": "done",
     "answer": {
       "answer": "work",
@@ -10520,7 +10717,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c27",
+    "command_id": "c29",
     "result": "failed",
     "error": {
       "code": "disk_full",
@@ -10529,7 +10726,7 @@ export const replies: Reply[] = [
     }
   },
   {
-    "command_id": "c28",
+    "command_id": "c30",
     "result": "failed",
     "error": {
       "code": "conflict",

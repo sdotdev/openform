@@ -34,12 +34,13 @@ use crate::id::{
 use crate::kinds::{Decision, NotTaken};
 use crate::material::MassReport;
 use crate::path::ProjectPath;
-use crate::preview::PreviewNow;
+use crate::preview::{AppSerial, PreviewNow};
 use crate::project::{Notice, OpenedProject};
 use crate::record::{
     Conflict, CurrentRecord, Edit, ProjectRecord, RecordChange, RecordRef, Revision,
 };
 use crate::run::{NewRun, RunNow, TaskChoice, Work, WorkDecision};
+use crate::skill::{SkillReview, Skills};
 use crate::stream::Batch;
 use crate::value::Unit;
 
@@ -308,6 +309,11 @@ pub enum Command {
     },
     /// Lets the port go.
     LeaveBoard,
+    /// Sends text to the board that this project listens to.
+    SayBoard {
+        project_id: ProjectId,
+        text: String,
+    },
 
     /// How far the build that runs is. Ask again while one does.
     ReadBuild,
@@ -338,6 +344,13 @@ pub enum Command {
     /// Every agent program that openform knows, for the setup screens. It starts
     /// none of them.
     ReadConnections,
+    /// Whether openform asks before every change of an agent's, or only for
+    /// important things, which is how it is at first.
+    ReadAsking,
+    /// The user's own choice. Never send it for an agent.
+    SetAsking {
+        every_change: bool,
+    },
     /// Finds out whether one works, by opening a session and closing it. With
     /// `ask_ai` it also sends one short prompt, which the user pays for. It replies
     /// when it has begun, and `connection.changed` tells of the end.
@@ -399,6 +412,44 @@ pub enum Command {
     /// Ends its sessions and forgets the yes. What the agent keeps itself stays.
     RemoveAgent {
         provider: String,
+    },
+    /// The skills that the user brought, and folders that look like more of them. Without
+    /// a project, none is on. The commands that change the list answer with it too.
+    ReadSkills {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project_id: Option<ProjectId>,
+    },
+    /// Reads a folder as a skill, for the user to look at. Nothing is kept.
+    LookAtSkill {
+        folder: String,
+    },
+    /// One that is kept, as an agent gets it.
+    ReadSkill {
+        name: String,
+    },
+    /// The user's yes to what they looked at, so never send it for an agent. The folder is
+    /// read again, and refused when it is no longer `sha256`. It takes the place of an
+    /// earlier one with this name, in every project where that one was on. With
+    /// `project_id` it is turned on there.
+    KeepSkill {
+        folder: String,
+        sha256: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project_id: Option<ProjectId>,
+    },
+    /// Whether the agents of this project get it. One that is open cannot read it any more
+    /// once it is off. One that is new is in the list of those that start after it.
+    ChooseSkill {
+        project_id: ProjectId,
+        name: String,
+        on: bool,
+    },
+    /// Removes openform's copy, for every project. The user's own folder stays.
+    /// `project_id` is only for the answer.
+    RemoveSkill {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project_id: Option<ProjectId>,
     },
     StartSession {
         project_id: ProjectId,
@@ -482,6 +533,13 @@ pub enum Command {
         session_id: SessionId,
         text: String,
     },
+    /// Hands the agent more words while it works on a request. It reads them after
+    /// the step that it is on. Fails with `not_supported` when they did not reach it.
+    AddToTurn {
+        project_id: ProjectId,
+        session_id: SessionId,
+        text: String,
+    },
     /// Serves the project's pages with its own development server. openform asks
     /// the user first, as an approval in the project's stream, so it replies at once.
     StartPreview {
@@ -499,6 +557,13 @@ pub enum Command {
     PickInPreview {
         project_id: ProjectId,
         on: bool,
+    },
+    /// Carries the talk between the preview's page and whatever openform joins it
+    /// to: `tell` goes to the page, and the answer is what the page sent since
+    /// the last call.
+    PreviewSerial {
+        project_id: ProjectId,
+        tell: String,
     },
     /// To an approval from an agent or from openform itself.
     Answer {
@@ -557,6 +622,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("take_offers", 15_000),
     ("read_events", 15_000),
     ("read_connections", 15_000),
+    ("read_asking", 15_000),
+    ("set_asking", 15_000),
     ("check_connection", 15_000),
     // These may have to end programs first, which takes up to 10 seconds each.
     ("sign_in", 30_000),
@@ -572,6 +639,12 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("describe_agent", 30_000),
     ("add_agent", 60_000),
     ("remove_agent", 30_000),
+    ("read_skills", 15_000),
+    ("look_at_skill", 15_000),
+    ("read_skill", 15_000),
+    ("keep_skill", 15_000),
+    ("choose_skill", 15_000),
+    ("remove_skill", 15_000),
     // Programs can be slow to start the first time.
     ("read_engines", 15_000),
     ("install_engine", 15_000),
@@ -583,6 +656,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("listen_board", 15_000),
     ("read_board", 5_000),
     ("leave_board", 5_000),
+    ("say_board", 5_000),
     ("read_build", 5_000),
     // Many files.
     ("remove_engine", 60_000),
@@ -602,11 +676,13 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
     ("pick_in_preview", 15_000),
+    ("preview_serial", 5_000),
     // These join the work with the project, or put files in place.
     ("read_work", 60_000),
     ("decide_work", 60_000),
     ("decide_task", 15_000),
     ("prompt", 15_000),
+    ("add_to_turn", 15_000),
     ("answer", 15_000),
     // openform ends a program that has not stopped after 10 seconds.
     ("stop", 20_000),
@@ -653,6 +729,8 @@ pub enum Answer {
     Shapes(Vec<PartShape>),
     Events(Batch),
     Connections(Vec<ConnectionSetup>),
+    /// `every_change`, as `SetAsking` takes it.
+    Asking(bool),
     AgentList(AgentList),
     Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),
@@ -678,7 +756,10 @@ pub enum Answer {
     Run(Option<Box<RunNow>>),
     /// To every command about a preview.
     Preview(PreviewNow),
+    AppSerial(AppSerial),
     Work(Box<Work>),
+    Skills(Skills),
+    Skill(Box<SkillReview>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

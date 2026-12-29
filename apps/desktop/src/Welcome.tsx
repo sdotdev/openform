@@ -16,7 +16,6 @@ import { folderName, namedProject, without } from "./names";
 import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
-import { say } from "./said";
 import type { Session, SessionState } from "./session";
 import { readPicture } from "./twin/picture";
 
@@ -176,10 +175,11 @@ export function Welcome({
     .map((r) => ({ id: r.folder, label: r.name, kind: "doc" as const, detail: r.folder }));
   const target = namedProject(idea, sources);
   const send = async (words: string, to: { id: string; label: string }) => {
-    // They wait there in the chat's box. Nothing is sent to an AI before the user does.
     if (!(await session.open(to.id))) return;
     const rest = without(words, to.label);
-    if (rest) say(rest);
+    const opened = session.getState().opened;
+    // This press was the Send, so its chat sends them on.
+    if (rest && opened) setDue(opened.project.manifest.id, { words: rest, into: true });
     forget(IDEA);
   };
   const quiet = !state.busy && !status.failed && status.text !== "Starting…";
@@ -331,12 +331,15 @@ export function Welcome({
           <ul className="-mx-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
             {recent.map((r) => (
               <li key={r.folder} className="grid">
-                <Button type="button" variant="ghost" className={CARD} onClick={() => void session.open(r.folder)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className={CARD}
+                  title={r.folder}
+                  onClick={() => void session.open(r.folder)}
+                >
                   <Picture of={r.folder} />
                   <span className="max-w-full truncate px-1 font-medium">{r.name}</span>
-                  <span className="max-w-full truncate px-1 text-xs text-muted-foreground" title={r.folder}>
-                    {r.folder}
-                  </span>
                 </Button>
               </li>
             ))}

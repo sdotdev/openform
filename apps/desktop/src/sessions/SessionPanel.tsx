@@ -4,7 +4,7 @@
 import { Menu } from "@base-ui/react/menu";
 import type { CommandError } from "@openform/contracts";
 import { Button, Label, Status } from "@openform/ui";
-import { Cable, Plus } from "lucide-react";
+import { Cable, Check, Plus, Users } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
@@ -17,14 +17,15 @@ import { useEngines } from "../engines/use";
 import { Conversation } from "../features/chat/Conversation";
 import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
-import { PROVIDER } from "../own";
+import { keep, PROVIDER, read, SPLIT as SPLIT_KEPT } from "../own";
 import { Problem } from "../Problem";
 import { hearSaid } from "../said";
-import { AskSplit, SplitProgress } from "../team/Split";
-import { isBig, SPLIT, splitAgents, splitRun, splitTasks } from "../team/splitting";
+import { SplitStory } from "../team/Split";
+import { isBig, SPLIT, splitRun, splitTasks } from "../team/splitting";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
+import { Lined } from "./Lined";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore } from "./store";
 import { visible } from "./visible";
@@ -48,6 +49,8 @@ const keepProvider = (provider: string) => {
     // As above.
   }
 };
+/** The programs that take more words while they work. */
+const TAKES_WORDS = ["codex", "claude"];
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
@@ -55,8 +58,21 @@ const ITEM =
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state, session: core } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
-    useSessions(store);
+  const {
+    loaded,
+    approvals,
+    sessions,
+    drafts,
+    unsent,
+    stopping,
+    starting,
+    open,
+    waiting,
+    queued,
+    answering,
+    busy,
+    problem,
+  } = useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
@@ -124,21 +140,23 @@ function Sessions({ store }: { store: SessionStore }) {
     .join(" ");
   /** What a try depends on: the program, how it stands, and what is downloaded. */
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
-  // A first big request can be shared between agents. The words that were asked about.
-  const [offered, setOffered] = useState<string>();
+  // A first big request is shared between agents, unless the user turned that off.
+  const [splitOn, setSplitOn] = useState(() => read(SPLIT_KEPT) !== "off");
   const [splitting, setSplitting] = useState(false);
   const [refused, setRefused] = useState<CommandError>();
   const mine = opened.project.tasks.filter((t) => t.id.startsWith(SPLIT));
-  const run = !session && isBig(draft, opened.project) ? splitRun(connections.list ?? [], named?.provider) : undefined;
-  const split = async () => {
-    if (!run || splitting) return;
+  const run =
+    splitOn && !session && isBig(draft, opened.project) ? splitRun(connections.list ?? [], named?.provider) : undefined;
+  /** Told in the chat until it is done, also beside another conversation. */
+  const sharing = mine.length > 0 && (!session || mine.some((t) => !["accepted", "cancelled"].includes(t.state)));
+  const split = async (ready: NonNullable<typeof run>) => {
     setSplitting(true);
     setRefused(undefined);
     const tasks = splitTasks(draft);
     const only = tasks.map((t) => t.id);
     let problem = await core.write(tasks.map((value) => ({ record: "task" as const, value })));
     if (!problem) {
-      const reply = await core.ask({ command: "start_run", args: { project_id: projectId, run: { ...run, only } } });
+      const reply = await core.ask({ command: "start_run", args: { project_id: projectId, run: { ...ready, only } } });
       if (reply.result === "failed") {
         problem = reply.error;
         // Tasks that nobody will do must not stay behind.
@@ -147,20 +165,21 @@ function Sessions({ store }: { store: SessionStore }) {
     }
     setSplitting(false);
     setRefused(problem);
-    if (problem) return;
+    // Where agents cannot start, the words go to the chat, and the user sees why.
+    if (problem) return send(true);
     setDue(projectId, undefined);
-    setOffered(undefined);
     store.type("");
   };
-  const send = async (alone = false) => {
-    if (running || readOnly) return;
-    // Asked once for these words, before anything starts.
-    if (!alone && run && offered !== draft) return setOffered(draft);
+  const send = async (alone = false): Promise<void> => {
+    if (readOnly || halting || splitting) return;
+    // While the agent works, it waits in line.
+    if (running) return void store.prompt();
+    if (!alone && run) return split(run);
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
     // A start that needs something first, such as a download, goes on by itself.
-    if (!session && !made && draft.trim()) setDue(projectId, { words: draft, tried: standing });
+    if (!session && !made && draft.trim()) setDue(projectId, { ...due, words: draft, tried: standing });
     // Only what was pressed for goes out: words added while the session started stay in the box.
     if (made && (session || store.getState().drafts[made.id] === draft)) {
       setDue(projectId, undefined);
@@ -188,25 +207,39 @@ function Sessions({ store }: { store: SessionStore }) {
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
   // Words already sent stand in the box until an AI can take them, and then go.
+  // Those from "@" also go to a chat that is there, once it has been read.
+  const forHere = due && (due.into ? loaded : !session);
+  const typed = session ? drafts[session.id] : unsent;
   useEffect(() => {
-    if (due && !session && unsent === undefined) store.type(due.words);
-  }, [due, session, unsent, store]);
+    if (!forHere) return;
+    if (!due.into) {
+      if (unsent === undefined) store.type(due.words);
+    } else if (typed?.trim() && typed !== due.words) {
+      // Something else was left in that box. Neither is lost, and both wait for a press.
+      setDue(projectId, undefined);
+      store.type(`${typed}\n\n${due.words}`);
+    } else if (draft !== due.words) store.type(due.words);
+  }, [forHere, due, draft, typed, unsent, store, projectId]);
   useEffect(() => {
     if (due && noAi && !due.waited) setDue(projectId, { ...due, waited: true });
   }, [due, noAi, projectId]);
   // One that was connected while they waited has to work first: a sign-in may be left to do.
+  // A chat that is there has its own program.
   const able =
-    chosen !== undefined &&
-    (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in));
+    session !== undefined ||
+    (chosen !== undefined &&
+      (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in)));
   const sendDue = useEffectEvent(() => {
-    if (!due || session || draft !== due.words || due.tried === standing) return;
+    if (!forHere || draft !== due.words || due.tried === standing) return;
+    // While the agent is at work there, they stay in the box for a press.
+    if (running) return setDue(projectId, undefined);
     setDue(projectId, { ...due, tried: standing });
     void send();
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect event reads the rest.
   useEffect(() => {
     if (able && !busy && !readOnly) sendDue();
-  }, [able, busy, readOnly, due, draft, standing]);
+  }, [able, busy, readOnly, forHere, due, draft, standing]);
   /** The program that only has to be told who pays. */
   // Asked only when words wait for it. Otherwise the chat leads to the AI connections.
   const payer =
@@ -326,57 +359,63 @@ function Sessions({ store }: { store: SessionStore }) {
           Resume this session
         </Button>
       )}
-      <Conversation
-        // Another session is another conversation, read from its end.
-        key={session?.id}
-        store={store}
-        turns={session ? session.turns.slice(earlier) : []}
-        by={session ? providerName(session.provider) : ""}
-        earlier={earlier}
-        onEarlier={() => setAll(session?.id)}
-        running={running}
-        onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
-        empty={
-          !session ? (
-            mine.length > 0 ? (
-              <SplitProgress tasks={mine} />
-            ) : payer && !payer.facts.plan_warning ? (
-              <EmptyState
-                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
-                label="AI"
-                title={`Who pays for ${payer.title}?`}
-                description="Asked once. You can change it in AI connections."
-                actions={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button onClick={() => void payByPlan()}>My plan</Button>
-                    <Button variant="outline" onClick={connect}>
-                      An API key
-                    </Button>
-                  </div>
-                }
-              />
-            ) : noAi ? (
-              <EmptyState
-                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
-                label="AI"
-                title="No AI yet"
-                description="openform works with one on your computer."
-                actions={<Button onClick={connect}>Connect an AI</Button>}
-              />
+      {sharing && (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
+        <div tabIndex={0} className={`overflow-auto ${session ? "max-h-[45%] shrink-0" : "min-h-0 flex-1"}`}>
+          <SplitStory tasks={mine} ask={core.ask} projectId={projectId} />
+        </div>
+      )}
+      {!(sharing && !session) && (
+        <Conversation
+          // Another session is another conversation, read from its end.
+          key={session?.id}
+          store={store}
+          turns={session ? session.turns.slice(earlier) : []}
+          by={session ? providerName(session.provider) : ""}
+          earlier={earlier}
+          onEarlier={() => setAll(session?.id)}
+          running={running}
+          onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
+          empty={
+            !session ? (
+              payer && !payer.facts.plan_warning ? (
+                <EmptyState
+                  className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                  label="AI"
+                  title={`Who pays for ${payer.title}?`}
+                  description="Asked once. You can change it in AI connections."
+                  actions={
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => void payByPlan()}>My plan</Button>
+                      <Button variant="outline" onClick={connect}>
+                        An API key
+                      </Button>
+                    </div>
+                  }
+                />
+              ) : noAi ? (
+                <EmptyState
+                  className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                  label="AI"
+                  title="No AI yet"
+                  description="openform works with one on your computer."
+                  actions={<Button onClick={connect}>Connect an AI</Button>}
+                />
+              ) : (
+                <div className="m-auto">
+                  <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
+                </div>
+              )
             ) : (
-              <div className="m-auto">
-                <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
-              </div>
+              <p className="text-muted-foreground">
+                {isOpen
+                  ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
+                  : "Nothing has been asked in this session yet."}
+              </p>
             )
-          ) : (
-            <p className="text-muted-foreground">
-              {isOpen
-                ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
-                : "Nothing has been asked in this session yet."}
-            </p>
-          )
-        }
-      />
+          }
+        />
+      )}
       {/* By the box, where the hand is. The oldest is at the bottom, so that neither
           new words nor a new question moves its buttons. */}
       {approvals.length > 0 && (
@@ -397,17 +436,6 @@ function Sessions({ store }: { store: SessionStore }) {
       )}
       {session && running && !approvals.some((a) => a.sessionId === session.id) && (
         <Silence session={session} turn={turn} {...(!halting && { onStop: () => void store.stop(session.id) })} />
-      )}
-      {run && offered === draft && (
-        <AskSplit
-          agents={splitAgents(run, connections.list ?? [])}
-          busy={splitting || busy}
-          onSplit={() => void split()}
-          onAlone={() => {
-            setOffered(undefined);
-            void send(true);
-          }}
-        />
       )}
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2 px-1 empty:hidden">
@@ -435,6 +463,17 @@ function Sessions({ store }: { store: SessionStore }) {
             </Button>
           </div>
         )}
+        {session && (
+          <Lined
+            queued={queued[session.id] ?? []}
+            onSend={
+              running && !halting && TAKES_WORDS.includes(session.provider)
+                ? (id) => void store.add(session.id, id)
+                : undefined
+            }
+            onTakeBack={(id) => store.takeBack(session.id, id)}
+          />
+        )}
         {hasBox && (
           <AIComposer
             className="max-w-none py-0"
@@ -442,11 +481,13 @@ function Sessions({ store }: { store: SessionStore }) {
             inputId="prompt"
             inputRef={input}
             placeholder={
-              !turn && !made
-                ? "Say what you want to make"
-                : askedBack || card === "questions"
-                  ? "Your answer"
-                  : "Ask for a change, or say what is next"
+              running
+                ? "Add something for the agent"
+                : !turn && !made
+                  ? "Say what you want to make"
+                  : askedBack || card === "questions"
+                    ? "Your answer"
+                    : "Ask for a change, or say what is next"
             }
             value={draft}
             onValueChange={(text) => {
@@ -459,8 +500,12 @@ function Sessions({ store }: { store: SessionStore }) {
             canAttach={false}
             // The store empties the box when the request is on its way.
             keepOnSubmit
+            sendWhileBusy
             disabled={
-              busy || running || readOnly || !draft.trim() || (session ? waiting.has(session.id) : chosen === undefined)
+              readOnly ||
+              !draft.trim() ||
+              // What is typed while the agent works waits in line, whatever else goes on.
+              (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
             }
             status={running ? "streaming" : "ready"}
             stopping={halting}
@@ -519,6 +564,20 @@ function Sessions({ store }: { store: SessionStore }) {
                     </span>
                   </Menu.Item>
                 )}
+                <Menu.CheckboxItem
+                  className={ITEM}
+                  checked={splitOn}
+                  onCheckedChange={(on) => {
+                    setSplitOn(on);
+                    keep(SPLIT_KEPT, on ? "" : "off");
+                  }}
+                >
+                  <Users aria-hidden className="size-4 shrink-0" />
+                  <span className="mr-auto text-xs">Split big requests between agents</span>
+                  <Menu.CheckboxItemIndicator>
+                    <Check aria-hidden className="size-4 shrink-0" />
+                  </Menu.CheckboxItemIndicator>
+                </Menu.CheckboxItem>
                 <Menu.Item className={ITEM} onClick={connect}>
                   <Cable aria-hidden className="size-4 shrink-0" />
                   <span className="text-xs">AI connections</span>

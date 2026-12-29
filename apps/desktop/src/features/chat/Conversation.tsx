@@ -8,7 +8,9 @@ import {
   useAuiState,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
+import { AgentCharacter } from "@openform/crew";
 import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
+import { ArrowDown } from "lucide-react";
 import {
   createContext,
   lazy,
@@ -23,6 +25,7 @@ import {
 } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { useProject } from "../../context";
+import { readAnswers } from "../../guide/answers";
 import { BuildCard } from "../../guide/BuildCard";
 import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
@@ -35,6 +38,7 @@ import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
+import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
@@ -65,7 +69,7 @@ const convert = ({ role, turn }: Said) => ({
   content: [
     {
       type: "text" as const,
-      text: role === "user" ? turn.prompt : turn.items.map((i) => (i.kind === "reply" ? i.text : i.label)).join("\n\n"),
+      text: role === "user" ? turn.prompt : turn.items.map((i) => (i.kind === "tool" ? i.label : i.text)).join("\n\n"),
     },
   ],
   metadata: { custom: { turn } },
@@ -162,16 +166,54 @@ const within = "grid min-w-0 grid-cols-[minmax(0,1fr)] wrap-anywhere";
 // Off screen, a message is not laid out, so that streaming stays cheap.
 const cheap = "[contain-intrinsic-size:auto_6rem] [content-visibility:auto]";
 
+/** The user's own words. */
+function Said({ label, words }: { label: string; words: string }) {
+  const read = readAnswers(words);
+  if (read)
+    return (
+      <div className="ml-auto grid max-w-[85%] gap-1.5 rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words">
+        <span className="sr-only">{label}: </span>
+        <dl className="grid gap-1.5">
+          {read.answers.map((a, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: they never change
+            <div key={n}>
+              <dt className="text-xs text-muted-foreground">{visible(a.ask)}</dt>
+              <dd>{visible(a.said)}</dd>
+            </div>
+          ))}
+        </dl>
+        {read.rest && <p className="whitespace-pre-wrap">{visible(read.rest)}</p>}
+      </div>
+    );
+  return <Folded label={label} words={visible(words)} />;
+}
+
+/** Folded when it is long. */
+function Folded({ label, words }: { label: string; words: string }) {
+  const [whole, setWhole] = useState(false);
+  const long = words.length > 320 || words.split("\n").length > 5;
+  return (
+    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm">
+      <p className={`break-words whitespace-pre-wrap ${long && !whole ? "line-clamp-4" : ""}`}>
+        <span className="sr-only">{label}: </span>
+        {words}
+      </p>
+      {long && (
+        <Button variant="link" size="sm" className="h-auto p-0 pt-1" onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : "Show more"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function Asked() {
   const turn = useTurn();
   const request = asked(turn.prompt);
   const [rise] = useState(!turn.ended);
   return (
     <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
-      <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words whitespace-pre-wrap">
-        <span className="sr-only">Asked: </span>
-        {visible(request.words)}
-      </p>
+      <Said label="Asked" words={request.words} />
       {request.told && <Told />}
     </MessagePrimitive.Root>
   );
@@ -186,7 +228,7 @@ function Answered() {
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
   const { folder } = useProject().opened;
-  const { name, own } = stepName(shortly(item.label, folder));
+  const { own } = stepName(shortly(item.label, folder));
   const tone: StepTone = item.interrupted
     ? "warning"
     : item.outcome === "completed"
@@ -194,11 +236,11 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
       : item.outcome === "failed"
         ? "failed"
         : "quiet";
-  // A long command is cut off on the line, so it is given whole inside.
-  const whole = !own && (item.label.length > 40 || item.label.includes("\n"));
+  // The line says what kind of step it is. What exactly ran is inside.
+  const whole = !own;
   const more = whole || item.summary || item.output || item.files.length > 0;
   return (
-    <Step name={visible(name)} state={toolState(item.outcome, item.interrupted)} tone={tone}>
+    <Step name={visible(wordsOf(item, folder))} state={toolState(item.outcome, item.interrupted)} tone={tone}>
       {more ? (
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
@@ -233,27 +275,37 @@ type Item = Turn["items"][number];
  * with a card in it is kept with the answer, so that it cannot be folded away. */
 function onTheWay(items: Item[]) {
   const last = items.findLastIndex((i) => i.kind === "tool");
-  return new Set(items.filter((i, at) => i.kind === "tool" || (at < last && !i.text.includes("```openform"))));
+  return new Set(
+    items.filter((i, at) => i.kind === "tool" || (i.kind === "reply" && at < last && !i.text.includes("```openform"))),
+  );
 }
 
-/** A run of done steps, so that a long one takes one line and its newest is in sight. */
-function runs(items: Item[]): (Item | Item[])[] {
-  const out: (Item | Item[])[] = [];
-  let run: Item[] = [];
-  const close = () => {
-    if (run.length > 3) out.push(run.slice(0, -1), ...run.slice(-1));
-    else out.push(...run);
-    run = [];
-  };
-  for (const item of items) {
-    if (item.kind === "tool" && item.outcome === "completed") run.push(item);
-    else {
-      close();
-      out.push(item);
-    }
-  }
-  close();
-  return out;
+/** One agent's work in a turn: a row that says what it does, and its own stream inside. */
+function AgentRow({
+  role,
+  doing,
+  failed,
+  children,
+}: {
+  role: Role;
+  /** Missing when it is done. */
+  doing: string | undefined;
+  failed: number;
+  children: ReactNode;
+}) {
+  return (
+    <details className="min-w-0 text-sm">
+      <summary className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
+        <span className="shrink-0">
+          <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={22} />
+        </span>
+        <span className="shrink-0 font-medium text-foreground">{AGENTS[role]}</span>
+        <span className={`truncate ${doing ? "working" : ""}`}>{doing ? `${doing}…` : "Done"}</span>
+        {failed > 0 && <span className="shrink-0 text-destructive">{failed} failed</span>}
+      </summary>
+      <div className={`${within} mt-1 ml-3 gap-1 border-l pl-3`}>{children}</div>
+    </details>
+  );
 }
 
 /** Only a turn that changed is drawn again. */
@@ -271,13 +323,16 @@ const Answer = memo(function Answer({
   const end = turn.ended && turnEndText(turn.ended);
   const [watched] = useState(!turn.ended);
   const work = onTheWay(turn.items);
-  // Once it has ended, the way there folds to one line above the answer.
-  const fold = turn.ended !== undefined && work.size > 1;
-  const failed = turn.items.filter((i) => i.kind === "tool" && i.outcome === "failed").length;
-  const steps = turn.items.filter((i) => i.kind === "tool").length;
+  const { folder } = useProject().opened;
+  const roles = rolesOf(turn.prompt, turn.items, folder);
+  const agents = [...new Set(roles.filter((_, at) => work.has(turn.items[at] as Item)))];
   const last = turn.items.at(-1);
+  const now = turn.ended ? undefined : roles.at(-1);
+  const doing = last?.kind === "tool" && last.outcome === undefined ? wordsOf(last, folder) : "Thinking";
   /** Nothing on screen is moving, so say that the agent still is. */
   const quiet = !turn.ended && (!last || (last.kind === "tool" && last.outcome !== undefined));
+  /** The row says what goes on: not while the answer's own words are arriving below it. */
+  const live = !turn.ended && last?.kind !== "reply";
   const draw = (item: Item) => {
     if (item.kind === "tool")
       return (
@@ -285,6 +340,8 @@ const Answer = memo(function Answer({
           <ToolStep item={item} />
         </div>
       );
+    // What the user said meanwhile stays in sight, where it was said.
+    if (item.kind === "added") return <Said key={item.key} label="Added" words={item.text} />;
     const words = (
       <Words
         // What was never saved is not part of a turn that has ended.
@@ -307,32 +364,21 @@ const Answer = memo(function Answer({
   };
   return (
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
-      {fold ? (
-        <>
-          <details className="min-w-0 text-sm">
-            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-              Worked through {steps} {steps === 1 ? "step" : "steps"}
-              {failed > 0 && <span className="text-destructive">, {failed} failed</span>}
-            </summary>
-            <div className={`${within} mt-2 gap-2`}>{turn.items.filter((i) => work.has(i)).map(draw)}</div>
-          </details>
-          {turn.items.filter((i) => !work.has(i)).map(draw)}
-        </>
-      ) : (
-        runs(turn.items).map((item) =>
-          Array.isArray(item) ? (
-            <details key={`run-${item[0]?.kind === "tool" && item[0].call}`} className="min-w-0 text-sm">
-              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                {item.length} earlier steps
-              </summary>
-              <div className={`${within} mt-2 gap-2`}>{item.map(draw)}</div>
-            </details>
-          ) : (
-            draw(item)
-          ),
-        )
-      )}
-      {quiet && <p className="working justify-self-start">Thinking…</p>}
+      {agents.map((role) => {
+        const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
+        return (
+          <AgentRow
+            key={role}
+            role={role}
+            doing={role === now && live ? doing : undefined}
+            failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
+          >
+            {own.map(draw)}
+          </AgentRow>
+        );
+      })}
+      {turn.items.filter((i) => !work.has(i)).map(draw)}
+      {quiet && agents.length === 0 && <p className="working justify-self-start">Thinking…</p>}
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (
@@ -359,6 +405,9 @@ function Earlier() {
   ) : null;
 }
 
+/** A few lines. The reader has not lost the place when the chat moves this far. */
+const GLIDE_UP_TO = 120;
+
 /**
  * Keeps the newest words in view, unless the user has scrolled up to read. The
  * thread's own way of following moved a reader back down while words arrived.
@@ -368,18 +417,46 @@ function useFollow() {
   const following = useRef(true);
   /** The lowest the box has been since it last stood at the newest words. */
   const low = useRef(0);
+  /** The reader is up in what was said, so there is a key to go back down. */
+  const [away, setAway] = useState(false);
   useLayoutEffect(() => {
     const element = box.current;
     const content = element?.firstElementChild;
     if (!element || !content) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    // A new line or two is glided to. Anything further off is jumped to.
+    const glide = () => {
+      frame = 0;
+      if (!following.current) return;
+      const gap = element.scrollHeight - element.clientHeight - element.scrollTop;
+      if (gap <= 1 || gap > GLIDE_UP_TO || still.matches) element.scrollTop = element.scrollHeight;
+      else {
+        element.scrollTop += Math.ceil(gap / 4);
+        frame = requestAnimationFrame(glide);
+      }
+    };
     const watch = new ResizeObserver(() => {
-      if (following.current) element.scrollTop = element.scrollHeight;
+      if (!frame) glide();
     });
     watch.observe(content);
     watch.observe(element);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, []);
   return {
+    away,
+    toEnd: () => {
+      const element = box.current;
+      if (!element) return;
+      following.current = true;
+      low.current = 0;
+      element.scrollTop = element.scrollHeight;
+      // The key is gone now, so the box that was scrolled has the focus.
+      element.focus({ preventScroll: true });
+    },
     ref: box,
     onScroll: () => {
       const element = box.current;
@@ -388,11 +465,16 @@ function useFollow() {
       // grow, and shift by a few pixels, before the reader has done anything.
       // Only a real step up from the newest words stops it following them.
       const at = element.scrollTop;
-      if (element.scrollHeight - at - element.clientHeight < 40) {
+      const below = element.scrollHeight - at - element.clientHeight;
+      setAway(!following.current && below >= 40);
+      if (below < 40) {
+        setAway(false);
         following.current = true;
         low.current = at;
-      } else if (at < low.current - 24) following.current = false;
-      else low.current = Math.max(low.current, at);
+      } else if (at < low.current - 24) {
+        following.current = false;
+        setAway(true);
+      } else low.current = Math.max(low.current, at);
     },
     follow: () => {
       following.current = true;
@@ -409,7 +491,7 @@ const COMPONENTS: ThreadComponents = {
 };
 
 export function Conversation({ turns, running, ...shown }: Shown & { turns: Turn[]; running: boolean }) {
-  const { follow, ...viewport } = useFollow();
+  const { follow, away, toEnd, ...viewport } = useFollow();
   // A new request is read from where it is, wherever the user was.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when a turn is added.
   useLayoutEffect(follow, [turns.length]);
@@ -436,6 +518,19 @@ export function Conversation({ turns, running, ...shown }: Shown & { turns: Turn
           }}
         />
       </Context.Provider>
+      {/* Under the words and not over them. */}
+      {away && (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="shrink-0 self-center rounded-full"
+          aria-label="Scroll to bottom"
+          title="Scroll to bottom"
+          onClick={toEnd}
+        >
+          <ArrowDown aria-hidden />
+        </Button>
+      )}
     </AssistantRuntimeProvider>
   );
 }

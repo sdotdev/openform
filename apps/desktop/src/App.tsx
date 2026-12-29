@@ -148,6 +148,9 @@ export function App({
   return (
     <div className="flex h-full flex-col">
       <Header
+        ask={ask}
+        onBatch={onBatch}
+        onUsage={openSettings}
         opened={opened !== undefined}
         views={views}
         slot={setSlot}
@@ -163,6 +166,12 @@ export function App({
         onClose={() => void session.close()}
         onAbout={() => setSettings("about")}
         onCommands={() => setPalette(true)}
+        project={opened?.project}
+        onSoftware={
+          opened && opened.access.mode !== "read_only"
+            ? (value) => void session.write([{ record: "software", value }])
+            : undefined
+        }
         onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
       <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />
@@ -218,6 +227,7 @@ export function App({
             ask={ask}
             onBatch={onBatch}
             project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
+            pickFolder={pickFolder}
           />
         )}
       </div>
@@ -228,6 +238,7 @@ export function App({
         projects={projects}
         views={views}
         onSettings={openSettings}
+        onSkills={() => setSettings("skills")}
         onChat={closeSettings}
         onNew={newProject}
         onOpenFolder={() => void openFolder()}

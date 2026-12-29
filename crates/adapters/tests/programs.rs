@@ -1322,6 +1322,84 @@ fn stop_ends_a_command_and_keeps_the_session() {
 
 #[test]
 #[ignore = "needs the real programs"]
+fn words_can_be_added_while_a_command_runs() {
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let command = "echo begun > begun.txt; sleep 4";
+        let (turn, question) = asked(&place, &agent, &json!({ "run": command }));
+        // Not while a question waits for the user.
+        let early = agent.0.add("Too early.").unwrap_err();
+        assert_eq!(early.code, ErrorCode::NotSupported, "{}", place.name());
+        agent
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap();
+        allowing(&place, &agent, &turn, |_| {
+            place.desk.has("begun.txt").then_some(())
+        });
+        let added = agent.0.add("Make the lamp blue as well.");
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
+        let recorded = place.desk.bodies().iter().any(
+            |body| matches!(body, Body::TurnAdded(a) if a.text == "Make the lamp blue as well."),
+        );
+        match added {
+            Ok(()) => {
+                println!("{}: took the words", place.name());
+                assert!(recorded, "{}", place.name());
+                assert!(place.model_was_told("lamp blue"), "{}", place.name());
+            }
+            Err(why) => {
+                println!("{}: takes none", place.name());
+                assert_eq!(why.code, ErrorCode::NotSupported, "{}", place.name());
+                assert!(!recorded && !place.model_was_told("lamp blue"));
+            }
+        }
+        assert!(!place.model_was_told("Too early."), "{}", place.name());
+        place.desk.check_order(place.name());
+    }
+}
+
+#[test]
+#[ignore = "needs the real programs"]
+fn words_added_before_a_stop_start_nothing_after_it() {
+    for provider in [Provider::Codex, Provider::Claude] {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let command = "echo begun > begun.txt; sleep 4";
+        let (turn, question) = asked(&place, &agent, &json!({ "run": command }));
+        agent
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap();
+        allowing(&place, &agent, &turn, |_| {
+            place.desk.has("begun.txt").then_some(())
+        });
+        agent.0.add("Make the lamp blue as well.").unwrap();
+        agent.stop().unwrap();
+        thread::sleep(Duration::from_secs(8));
+        assert!(!place.model_was_told("lamp blue"), "{}", place.name());
+        assert_eq!(
+            place.desk.turn(&turn).end.unwrap().outcome,
+            TurnOutcome::Stopped
+        );
+
+        let steps = model::steps(&json!([{ "say": "I am back." }]));
+        let turn = agent.prompt(&steps).unwrap();
+        let text = place
+            .desk
+            .wait_for(&turn, |seen| seen.end.is_some().then(|| seen.text.clone()));
+        println!(
+            "{}: after a stop it was told of the added words: {}",
+            place.name(),
+            place.model_was_told("lamp blue")
+        );
+        assert_eq!(text, "I am back.", "{}", place.name());
+        place.desk.check_order(place.name());
+    }
+}
+
+#[test]
+#[ignore = "needs the real programs"]
 fn stop_withdraws_a_question() {
     for provider in Provider::ALL {
         let place = Place::new(provider);
@@ -1757,16 +1835,43 @@ fn openforms_tools_answer_in_every_program() {
         });
         assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
         assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
-        assert!(
-            answered.join().unwrap().0,
-            "{}: nothing was asked",
-            place.name()
-        );
+        let answered_window = answered.join().unwrap();
+        assert!(answered_window.0, "{}: nothing was asked", place.name());
         assert!(
             place.model_was_told("answered by the window of the test"),
             "{}: {}",
             place.name(),
             place.desk.timeline(),
+        );
+
+        // The one tool that changes the project runs without a question too: the user can undo it.
+        let (_, window) = answered_window;
+        let answered = std::thread::spawn(move || (window_answers_once(&window), window));
+        let shape = json!({ "name": "Peg", "code": "function main(cad) {}" });
+        let step = match provider {
+            Provider::Codex => json!({ "use": ["save_shape", shape, "mcp__openform_app"] }),
+            Provider::Claude => json!({ "use": ["mcp__openform_app__save_shape", shape] }),
+            Provider::Gemini | Provider::Grok => {
+                let mut step = through(provider, &place.tool_server(), "save_shape");
+                let inner = match provider {
+                    Provider::Gemini => "Arguments",
+                    _ => "tool_input",
+                };
+                step["use"][1][inner] = shape;
+                step
+            }
+            _ => json!({ "use": ["openform_app_save_shape", shape] }),
+        };
+        let turn = agent.prompt(&model::steps(&json!([step]))).unwrap();
+        let (asked, end) = place.desk.wait_for(&turn, |seen| {
+            seen.end.clone().map(|end| (seen.asked.len(), end))
+        });
+        assert_eq!(asked, 0, "{}: {}", place.name(), place.desk.timeline());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
+        assert!(
+            answered.join().unwrap().0,
+            "{}: nothing was asked",
+            place.name()
         );
 
         // What `show` is asked reaches the screen, however the program hands it on.
@@ -1890,7 +1995,8 @@ fn only_openforms_own_tools_run_unasked_through_a_programs_one_tool() {
                 "{provider:?} {server} {tool}: {told}"
             );
             // Only openform's own server answers like this.
-            let answered = place.model_was_told("There is no such skill.");
+            let answered =
+                place.model_was_told("There is no such skill, or the user turned it off.");
             assert!(answered, "{provider:?}: {told}");
         }
         assert!(!mark.exists(), "{}", place.name());

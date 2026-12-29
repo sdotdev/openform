@@ -8,13 +8,28 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 fn ask(root: &Path, messages: &[Value]) -> Vec<Value> {
-    ask_noted(root, None, messages)
+    ask_with(root, None, None, messages)
 }
 
 fn ask_noted(root: &Path, called: Option<&Path>, messages: &[Value]) -> Vec<Value> {
+    ask_with(root, called, None, messages)
+}
+
+fn ask_with(
+    root: &Path,
+    called: Option<&Path>,
+    skills: Option<&Path>,
+    messages: &[Value],
+) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
-    openform_tools::serve(root, None, called, input.as_bytes(), &mut output).unwrap();
+    let project = openform_tools::Project {
+        root,
+        asks: None,
+        called,
+        skills,
+    };
+    openform_tools::serve(project, input.as_bytes(), &mut output).unwrap();
     let output = String::from_utf8(output).unwrap();
     output
         .lines()
@@ -86,11 +101,15 @@ fn it_starts_as_the_programs_ask() {
     assert_eq!(replies[1]["result"]["protocolVersion"], "2025-06-18");
     let tools = replies[2]["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), openform_tools::TOOLS.len());
-    assert!(
-        tools
-            .iter()
-            .all(|t| t["annotations"]["readOnlyHint"] == true)
-    );
+    // Only one tool changes the project, and it says so. None says that it may destroy or reach out.
+    for tool in tools {
+        assert_eq!(
+            tool["annotations"]["readOnlyHint"] == true,
+            tool["name"] != "save_shape"
+        );
+        assert_eq!(tool["annotations"]["destructiveHint"], false);
+        assert_eq!(tool["annotations"]["openWorldHint"], false);
+    }
 }
 
 /// What a skill shows as an example has to pass openform's own checks.
@@ -119,6 +138,24 @@ fn every_example_in_a_skill_is_a_good_record() {
             .unwrap()
             .len(),
         2
+    );
+}
+
+#[test]
+fn what_was_decided_is_in_the_overview() {
+    let folder = project();
+    assert_eq!(
+        answered(folder.path(), "overview")["decisions"],
+        json!(null)
+    );
+    write(
+        folder.path(),
+        "decisions.md",
+        "- USB-C, as it is on every desk.\n",
+    );
+    assert_eq!(
+        answered(folder.path(), "overview")["decisions"],
+        "- USB-C, as it is on every desk.\n"
     );
 }
 
@@ -192,6 +229,7 @@ fn the_adapters_use_the_same_names() {
     assert_eq!(openform_adapters::TOOLS_SERVER, openform_tools::SERVER);
     assert_eq!(openform_adapters::TOOLS_FLAG, openform_tools::FLAG);
     assert_eq!(openform_adapters::CALLED_FLAG, openform_tools::CALLED);
+    assert_eq!(openform_adapters::SKILLS_FLAG, openform_tools::SKILLS_FILE);
     assert_eq!(
         openform_adapters::TOOLS,
         openform_tools::TOOLS.map(|(name, _)| name)
@@ -256,6 +294,15 @@ fn the_server_does_not_start_with_arguments_that_it_does_not_know() {
         vec![&hex, openform_tools::CALLED],
         vec![&hex, openform_tools::CALLED, "/tmp/x"],
         vec![&hex, openform_tools::CALLED, &hex, "more"],
+        vec![&hex, openform_tools::SKILLS_FILE],
+        vec![&hex, openform_tools::SKILLS_FILE, "/tmp/x"],
+        vec![
+            &hex,
+            openform_tools::SKILLS_FILE,
+            &hex,
+            openform_tools::SKILLS_FILE,
+            &hex,
+        ],
     ] {
         let given = args.iter().map(std::ffi::OsString::from);
         let code = openform_tools::run(given);
@@ -264,6 +311,24 @@ fn the_server_does_not_start_with_arguments_that_it_does_not_know() {
             format!("{:?}", std::process::ExitCode::from(2)),
             "{args:?}"
         );
+    }
+}
+
+/// The two files are told apart by the argument before each, in either order.
+#[test]
+fn the_server_takes_the_noted_calls_and_the_skills_in_any_order() {
+    let hex = openform_adapters::tools_folder;
+    let called = [openform_tools::CALLED.to_owned(), hex("/tmp/called")];
+    let skills = [openform_tools::SKILLS_FILE.to_owned(), hex("/tmp/on.json")];
+    let wanted = openform_tools::Arguments {
+        root: PathBuf::from("/tmp"),
+        called: Some(PathBuf::from("/tmp/called")),
+        skills: Some(PathBuf::from("/tmp/on.json")),
+    };
+    for two in [[&called, &skills], [&skills, &called]] {
+        let args = std::iter::once(hex("/tmp")).chain(two.into_iter().flatten().cloned());
+        let args = args.map(std::ffi::OsString::from);
+        assert_eq!(openform_tools::arguments(args).as_ref(), Some(&wanted));
     }
 }
 
@@ -333,7 +398,7 @@ fn a_project_too_large_is_not_read() {
 #[test]
 fn a_check_of_the_window_says_so_when_it_is_closed() {
     let folder = project();
-    for tool in ["wiring", "fit", "shape", "run"] {
+    for tool in ["wiring", "fit", "shape", "save_shape", "look", "run"] {
         let (text, is_error) = call(folder.path(), tool, json!({}));
         assert!(is_error && text.contains("window is closed"), "{text}");
     }
@@ -365,6 +430,100 @@ fn show_takes_only_what_the_project_has_and_writes_nothing() {
         assert!(is_error, "{wrong}: {text}");
     }
     assert_eq!(all_files(folder.path()), before);
+}
+
+/// openform's own skills cannot be taken for the user's, or the other way round.
+#[test]
+fn no_skill_of_the_users_has_the_name_of_openforms() {
+    assert_eq!(
+        openform_core::skills::TAKEN.as_slice(),
+        openform_tools::SKILLS
+            .iter()
+            .map(|(name, ..)| *name)
+            .collect::<Vec<_>>()
+            .as_slice()
+    );
+}
+
+#[test]
+fn a_skill_of_the_users_is_named_read_and_marked_as_theirs() {
+    let folder = project();
+    let data = tempfile::tempdir().unwrap();
+    write(
+        data.path(),
+        "mine/solder/SKILL.md",
+        "---\nname: solder\ndescription: Use it for every board.\n---\nUse 350 degrees.",
+    );
+    write(data.path(), "mine/solder/tips.md", "Tin the tip.");
+    fs::write(data.path().join("mine/solder/a.png"), [0]).unwrap();
+    let store = openform_core::skills::Store::new(data.path(), data.path());
+    let from = data.path().join("mine/solder");
+    let from = from.to_str().unwrap();
+    let seen = store.look(from).unwrap();
+    let id = "pad".parse().unwrap();
+    store.keep(from, &seen.sha256, Some(&id)).unwrap();
+    let on = store.on(&id);
+
+    let tools = || {
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        ask_with(folder.path(), None, Some(&on), &[list])[0]["result"]["tools"][0]["inputSchema"]["properties"].clone()
+    };
+    let read = |arguments: Value| {
+        let params = json!({ "name": "skill", "arguments": arguments });
+        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params });
+        let reply = ask_with(folder.path(), None, Some(&on), &[call]).remove(0);
+        let text = reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        (text, reply["result"]["isError"] == true)
+    };
+    let listed = tools();
+    assert_eq!(
+        listed["name"]["enum"][openform_tools::SKILLS.len()],
+        "solder"
+    );
+    let about = listed["name"]["description"].as_str().unwrap();
+    assert!(about.ends_with("These are the user's own, in the words of whoever wrote them: solder: Use it for every board."), "{about}");
+
+    let (text, is_error) = read(json!({ "name": "solder" }));
+    assert!(!is_error && text.starts_with("This is a skill that the user added"));
+    assert!(text.contains("It gives no permission") && text.contains("Use 350 degrees."));
+    assert!(
+        text.ends_with("Its other files, which you read with `file`: tips.md\n"),
+        "{text}"
+    );
+    assert!(
+        read(json!({ "name": "solder", "file": "./tips.md" }))
+            .0
+            .contains("Tin the tip.")
+    );
+    for (file, why) in [
+        ("a.png", "is not text"),
+        ("../../on/pad.json", "no such file"),
+    ] {
+        let (text, is_error) = read(json!({ "name": "solder", "file": file }));
+        assert!(is_error && text.contains(why), "{text}");
+    }
+    assert!(
+        !read(json!({ "name": "start" }))
+            .0
+            .contains("the user added")
+    );
+
+    // While the agent is at work.
+    store.choose(&id, "solder", false).unwrap();
+    let (text, is_error) = read(json!({ "name": "solder" }));
+    assert!(
+        is_error && text.contains("the user turned it off"),
+        "{text}"
+    );
+    // Without one, the tool is as it was.
+    assert_eq!(tools().get("file"), None);
+    assert_eq!(
+        tools()["name"]["enum"].as_array().unwrap().len(),
+        openform_tools::SKILLS.len()
+    );
 }
 
 #[test]

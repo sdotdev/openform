@@ -600,6 +600,7 @@ pub fn new_project(name: &str, now: jiff::Timestamp) -> Project {
             name: name.trim().into(),
             created_at: now,
             up: [0.0, 0.0, 1.0],
+            software: false,
         },
         brief: String::new(),
         dossier: None,
@@ -622,7 +623,7 @@ pub mod tests {
 
     /// The example project that every package tests against.
     pub fn sample() -> Project {
-        decode_each(&read_all(&fixture("v3")).unwrap().0).unwrap()
+        decode_each(&read_all(&fixture("v4")).unwrap().0).unwrap()
     }
 
     /// The frozen project from before version 2, brought up to date.
@@ -657,7 +658,7 @@ pub mod tests {
     fn a_record_is_known_by_more_than_one_field() {
         for list in RECORD_FOLDERS {
             let mut count = 0;
-            for entry in fs::read_dir(fixture("v3").join(list)).unwrap() {
+            for entry in fs::read_dir(fixture("v4").join(list)).unwrap() {
                 let path = entry.unwrap().path();
                 if path.extension().is_none_or(|e| e != "json") {
                     continue;

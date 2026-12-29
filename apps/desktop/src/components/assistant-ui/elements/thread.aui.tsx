@@ -5,6 +5,7 @@
 // - the message box, follow ups and suggestions removed: openform's own box stands outside the thread
 // - `label` and `listLabel` added, the box that scrolls is a named section and the messages a list
 // - `viewport` added, so that the caller can keep the newest words in view itself
+// - the key that scrolls to the end left out: the caller has one under the box, over no words
 // - `UserMessage` and `Header` can be given by the caller
 // - the history skeleton and "load earlier" left out of the thread
 
@@ -56,7 +57,6 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import {
-  ArrowDownIcon,
   ArrowUpIcon,
   AudioLinesIcon,
   CheckIcon,
@@ -320,9 +320,6 @@ const ThreadRoot: FC<{ isEmpty: boolean } & Pick<ThreadProps, "label" | "listLab
               )}
             </ThreadPrimitive.Messages>
           </ol>
-          <ThreadPrimitive.ViewportFooter className="sticky bottom-0 mt-auto flex justify-center">
-            <ThreadScrollToBottom />
-          </ThreadPrimitive.ViewportFooter>
         </div>
       </ThreadPrimitive.Viewport>
     </ThreadPrimitive.Root>
@@ -498,12 +495,6 @@ const ThreadLoadEarlier: FC = () => {
                           </span></ThreadPrimitive.LoadEarlier>
       )}
     </div>
-  );
-};
-
-const ThreadScrollToBottom: FC = () => {
-  return (
-    <ThreadPrimitive.ScrollToBottom render={<TooltipIconButton tooltip="Scroll to bottom" variant="outline" className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible" />}><ArrowDownIcon /></ThreadPrimitive.ScrollToBottom>
   );
 };
 

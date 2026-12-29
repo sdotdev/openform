@@ -19,12 +19,13 @@ import {
   type StoredFile,
 } from "@openform/contracts";
 import { type Known, nameFor, recordOf, wrongChoice } from "@openform/library";
+import type { Keeping, Kept } from "../checks/answer";
 import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
 import type { Session } from "../session";
 import { colourOf } from "../twin/colours";
 import { circuits } from "../wiring/script";
-import { build, type Language, scripts } from "./build";
+import { build, type Language, newScripts, type Scripts, scripts } from "./build";
 import { EXPORT, exportOf, exportPath, exportSources, exportsOf, FORMATS, sourcesNow } from "./exports";
 import {
   codeName,
@@ -338,17 +339,19 @@ export class Cad {
   }
 
   /** Makes the shape of a part that has none yet, from code. Gives back why it could not. */
-  shape(partId: string, code: string): Promise<string | undefined> {
+  shape(partId: string, code: string, language: Language = "part code"): Promise<string | undefined> {
     return new Promise((done) => {
       this.#add({
         file: this.#part(partId).name,
         partId,
         dropped: () => done("This was stopped before the shape was made."),
         run: async (stop) => {
+          // A script from an agent gets a Python of its own, as when the agent tries one.
+          const own = language === "build123d" ? newScripts() : undefined;
           try {
-            const name = codeName(this.#part(partId).name, "part code");
+            const name = codeName(this.#part(partId).name, language);
             const source = { name, bytes: utf8(code), said: { format: 1 as const } };
-            const shaped = await this.#make(source, stop);
+            const shaped = await this.#make(source, stop, own);
             this.#step("saving");
             const news = await this.#save(source, shaped, partId);
             done(undefined);
@@ -356,10 +359,110 @@ export class Cad {
           } catch (error) {
             done(said(error));
             throw error;
+          } finally {
+            own?.end();
           }
         },
       });
     });
+  }
+
+  /**
+   * Keeps a shape that an agent's code has made, as the shape of a part. It was built in the agent's own box, so
+   * nothing runs here. A part that is not there is made, and `at` says where the pieces stand, with z up.
+   */
+  keep({ part_id, name, code, made, built, at, stop }: Keeping): Promise<Kept> {
+    return new Promise((done, failed) => {
+      if (this.#opened().access.mode !== "read_write")
+        return failed(new Error("The project is open for reading only."));
+      this.#add({
+        file: name ?? "a part",
+        ...(part_id !== undefined && { partId: part_id }),
+        dropped: () => failed(new Error("This was stopped before the shape was saved.")),
+        run: async () => {
+          try {
+            // The agent may have written the part a moment ago.
+            await this.session.refresh();
+            // It may have waited behind the user's own work, and the agent's turn was stopped since.
+            if (stop.aborted) throw new Refusal("The turn was stopped, so the shape was not saved.");
+            const { parts } = this.#project();
+            const same = (words: string) => words.trim().toLowerCase();
+            const there =
+              part_id !== undefined
+                ? parts.find((p) => p.id === part_id)
+                : // A part is named after its file, so it may carry the cleaned form of the name.
+                  (parts.find((p) => same(p.name) === same(name as string)) ??
+                  parts.find((p) => same(p.name) === same(safeName(name as string, "part"))));
+            if (part_id !== undefined && !there) throw new Refusal(`The project has no part with the id "${part_id}".`);
+            const old = there && this.files(there.id).source;
+            if (old && !isCode(old.cad.path)) {
+              throw new Refusal(
+                `The shape of ${there.name} is the user's own file, ${nameOf(old.cad.path)}, which openform does not replace. Give the new shape another part name.`,
+              );
+            }
+            const source = {
+              name: codeName(there?.name ?? (name as string), code.language),
+              bytes: utf8(code.code),
+              said: { format: 1 as const, ...(code.sizes && { sizes: code.sizes }) },
+            };
+            // The user's changed sizes that this code was not built with.
+            const were = old ? (await this.#source(there.id)).said.sizes : undefined;
+            const dropped = Object.entries(were ?? {})
+              .filter(([id]) => code.sizes?.[id] === undefined)
+              .map(([id, value]) => `${built.sizes?.find((s) => s.id === id)?.label ?? id} ${value}`)
+              .join(", ");
+            this.#step("saving");
+            const news = await this.#save(source, { made, code: built }, there?.id, {
+              count: at?.length || 1,
+              turn: this.#upright(),
+              record: (id, name) => ({ ...newPart(id, name), count: at?.length || 1 }),
+            });
+            const partId = there?.id ?? this.#project().parts.find((p) => !parts.some((was) => was.id === p.id))?.id;
+            if (!partId) throw new Refusal("openform could not find the part that it made.");
+            const kept = await this.#stand(partId, made, at);
+            const lost = dropped && `The new shape does not use the sizes that the user had changed: ${dropped}.`;
+            done({ ...kept, ...(lost && { sizes_dropped: `${lost} Tell the user, or save again with them.` }) });
+            return lost ? { ...news, text: `${news.text} ${lost}` } : news;
+          } catch (error) {
+            failed(error);
+            throw error;
+          }
+        },
+      });
+    });
+  }
+
+  /** Gives a part the pieces that it lacks, and puts them where an agent says, with z up. */
+  async #stand(partId: string, made: Made, at: Point[] | undefined): Promise<Kept> {
+    const part = this.#part(partId);
+    const inOrder = new Intl.Collator(undefined, { numeric: true });
+    const own = () =>
+      this.#project()
+        .instances.filter((i) => i.part_id === partId)
+        .sort((a, b) => inOrder.compare(a.name, b.name));
+    const lacking = Math.max(at?.length ?? 0, 1) - own().length;
+    if (lacking > 0) {
+      const { pieces } = this.#pieces(partId, part.name, boxOf(made), lacking, this.#upright());
+      const count = Math.max(part.count, own().length + lacking);
+      this.#must(
+        await this.session.write([
+          { record: "part", value: { ...part, count } },
+          ...pieces.map((value) => ({ record: "instance" as const, value })),
+        ]),
+      );
+    }
+    const yUp = this.#project().manifest.up[1] === 1;
+    const moved = own().flatMap((piece, n) => {
+      const to = at?.[n];
+      if (!to) return [];
+      const [x, y, z] = to;
+      const at_mm: Point = yUp ? [x, z, 0 - y] : [x, y, z];
+      // One that was turned by hand stays turned.
+      const turn = piece.place.state === "known" ? piece.place.turn : this.#upright();
+      return [{ record: "instance" as const, value: { ...piece, place: { state: "known" as const, at_mm, turn } } }];
+    });
+    if (moved.length) this.#must(await this.session.write(moved));
+    return { part_id: partId, part: part.name, pieces: own().map((i) => i.name) };
   }
 
   /** Adds pieces of a part that openform knows, with its pins, figures and simple shape. A part that is there already gets more pieces. */
@@ -926,9 +1029,9 @@ export class Cad {
     return { name: nameOf(source.cad.path), bytes: await this.#bytes(ref, source.cad), said };
   }
 
-  async #make(source: Source, stop: AbortSignal): Promise<Shaped> {
+  async #make(source: Source, stop: AbortSignal, own?: Scripts): Promise<Shaped> {
     const language = languageOf(source.name);
-    if (language) return this.#shapeOf(await this.#build(source, language, stop), stop);
+    if (language) return this.#shapeOf(await this.#build(source, language, stop, own), stop);
     this.#step("making");
     const { unit_mm, bodies } = source.said;
     const choices = { ...(unit_mm !== undefined && { unit_mm }), ...(bodies && { bodies }) };
@@ -936,12 +1039,11 @@ export class Cad {
     return { made: await this.#client.run(job, MAKE_S, stop) };
   }
 
-  async #build({ bytes, said }: Source, language: Language, stop: AbortSignal): Promise<FromCode> {
+  async #build({ bytes, said }: Source, language: Language, stop: AbortSignal, own?: Scripts): Promise<FromCode> {
     this.#step("making");
     const code = { code: new TextDecoder().decode(bytes), language, sizes: said.sizes };
-    const { step, sizes } = await this.#timed((left) =>
-      build({ cad: this.#client, scripts, owner: this.session }, code, today(), left, stop, SLOW),
-    );
+    const builders = { cad: this.#client, scripts: own ?? scripts, owner: this.session };
+    const { step, sizes } = await this.#timed((left) => build(builders, code, today(), left, stop, SLOW));
     return { step, sizes };
   }
 

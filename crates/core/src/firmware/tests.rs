@@ -93,9 +93,9 @@ impl Bench {
 
     /// Puts an ESP32-S3 board into the design.
     fn hold_an_esp32(&self) {
-        let part = include_str!("../../../../tests/fixtures/projects/v3/parts/board.json")
+        let part = include_str!("../../../../tests/fixtures/projects/v4/parts/board.json")
             .replace("uno-r3", "esp32-s3");
-        let instance = include_str!("../../../../tests/fixtures/projects/v3/instances/board.json");
+        let instance = include_str!("../../../../tests/fixtures/projects/v4/instances/board.json");
         let records = [
             ProjectRecord::Part(serde_json::from_str(&part).unwrap()),
             ProjectRecord::Instance(serde_json::from_str(instance).unwrap()),

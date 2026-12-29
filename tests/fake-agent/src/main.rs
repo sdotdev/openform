@@ -8,6 +8,7 @@
 mod acp;
 mod codex;
 mod host;
+mod skills;
 mod turn;
 
 use std::io::{self, BufRead as _, Write as _};

@@ -18,7 +18,7 @@ export interface RunHeld {
 }
 
 /** The run of one project. No event tells of a pause or of what was used, so it asks again after `seen` changes. */
-export function useRun(ask: Ask, project_id: ProjectId, seen: number): RunHeld {
+export function useRun(ask: Ask, project_id: ProjectId, seen: number | string): RunHeld {
   const [held, setHeld] = useState<Pick<RunHeld, "run" | "can" | "problem">>({
     run: undefined,
     can: true,

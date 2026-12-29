@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
 use crate::turn::{About, NewTool, Question, Said, Turn};
@@ -33,6 +34,7 @@ enum Pending {
     Model,
     /// Its reply is what ends the turn.
     Prompt,
+    Add,
 }
 
 /// What is known of a tool so far. Agents tell it bit by bit.
@@ -236,6 +238,8 @@ pub struct Acp {
     can_resume: bool,
     /// The other way to go on, which first says the whole old conversation again.
     can_load: bool,
+    /// It takes more words while a turn runs.
+    steers: bool,
     /// It is saying it again now, and all of it is in the history already.
     loading: bool,
     tools: BTreeMap<String, Known>,
@@ -799,6 +803,7 @@ impl Acp {
             account: None,
             can_resume: false,
             can_load: false,
+            steers: false,
             loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
@@ -809,6 +814,17 @@ impl Acp {
             woken_tools: BTreeMap::new(),
             shortened: None,
         }
+    }
+
+    /// The user's words, as the program is given them.
+    fn written(&self, text: &str) -> Json {
+        let text = if self.habits.sends_named_files {
+            // The model still reads it, and can read the file with its tool.
+            text.replace('@', "@\u{200b}")
+        } else {
+            text.to_owned()
+        };
+        json!([{ "type": "text", "text": text }])
     }
 
     fn request(&mut self, method: &str, params: Json, what: Pending) {
@@ -840,6 +856,7 @@ impl Acp {
                     }
                 }
                 return match to {
+                    Pending::Add => self.turn.push(Output::Added(false)),
                     Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
                     _ => self.turn.push(Output::Unusable(found)),
                 };
@@ -873,6 +890,10 @@ impl Acp {
                 self.unusable(ProblemKind::Other, message);
             }
             Pending::Prompt => self.finished(&result),
+            Pending::Add => {
+                let taken = result["outcome"] == "injected";
+                self.turn.push(Output::Added(taken));
+            }
         }
     }
 
@@ -887,6 +908,7 @@ impl Acp {
         let agent = &result["agentInfo"];
         let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
         self.can_resume = can_resume;
+        self.steers = result["_meta"]["steering"]["supported"] == true;
         self.can_load = result["agentCapabilities"]["loadSession"] == true;
         let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
@@ -948,19 +970,11 @@ impl Acp {
     }
 
     fn open_session(&mut self) {
-        let program = self
+        let server = self
             .open
-            .tools
-            .as_ref()
+            .server()
             .filter(|_| self.habits.own_tools.is_some());
-        let tools = program.map(|program| {
-            let mut args = vec![
-                crate::TOOLS_FLAG.to_owned(),
-                crate::tools_folder(&self.open.folder),
-            ];
-            if let Some(called) = &self.open.called {
-                args.extend([crate::CALLED_FLAG.into(), crate::tools_folder(called)]);
-            }
+        let tools = server.map(|(program, args)| {
             let env: Vec<_> = self
                 .open
                 .asks
@@ -1708,11 +1722,50 @@ impl Acp {
         // no must not become a rule.
         let refuse = option("reject_once").unwrap_or_else(|| no.clone());
         answers.push((Decision::Refuse, refuse));
+        // Nothing of a program that openform does not know: it does not know what
+        // that one's tools do.
+        let provider = self.habits.provider;
+        let removes = matches!(known.called.as_deref(), Some("delete" | "move"));
+        let wish = ordinary::Wish {
+            kind: known.kind,
+            details: &details,
+            folder: &self.open.folder,
+            removes,
+            made: &self.turn.made,
+            searches_web: known.kind == ToolKind::Web
+                && known.input["query"].is_string()
+                && details.hosts.is_none(),
+        };
+        let checked = if details.extra_access.is_some() {
+            // What leads elsewhere is told beside the question, and is the user's.
+            ordinary::Check::Ask(ordinary::Why::Outside)
+        } else if !["claude", "gemini", "grok", "opencode"].contains(&provider) {
+            // openform does not know what that one's tools do.
+            ordinary::Check::Ask(ordinary::Why::Unsure)
+        } else {
+            ordinary::check(&wish)
+        };
+        let summary = ordinary::summary(&wish);
+        let mut details = details;
+        // In Manual the card says what it always said.
+        let check = if self.open.every_change {
+            ordinary::Check::Ask(ordinary::Why::Unsure)
+        } else {
+            ordinary::explain(&mut details, summary, &checked);
+            checked
+        };
+        let makes = if known.kind == ToolKind::Edit && !removes {
+            ordinary::makes(&self.open.folder, &details)
+        } else {
+            vec![]
+        };
         self.turn.asked(Question {
             call: call.clone(),
             title,
             details,
             about: About::Use,
+            check,
+            makes,
             answers,
             withdraw: no,
         });
@@ -1743,7 +1796,9 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     // For a command, a location is only the folder that it runs in.
     if known.kind != ToolKind::Command {
         for path in &known.places {
-            if !files.iter().any(|f| f.path == *path) {
+            // Beside its changes, the project's own folder is where the tool runs, not a file.
+            let folder = !files.is_empty() && path == session;
+            if !folder && !files.iter().any(|f| f.path == *path) {
                 files.push(FileChange {
                     path: path.clone(),
                     diff: None,
@@ -1795,6 +1850,7 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
         extra_access: (!outside.is_empty()).then_some(outside),
         raw,
         raw_left_out_bytes: left_out,
+        ..Default::default()
     };
     Some((title, details))
 }
@@ -1822,15 +1878,24 @@ impl Adapter for Acp {
         self.turn.begin();
         // What was called before has nothing to do with this turn.
         self.matched = (0..self.noted().len()).collect();
-        let text = if self.habits.sends_named_files {
-            // The model still reads it, and can read the file with its tool.
-            text.replace('@', "@\u{200b}")
-        } else {
-            text.to_owned()
-        };
-        let prompt = json!([{ "type": "text", "text": text }]);
+        let prompt = self.written(text);
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         self.request("session/prompt", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn can_add(&self) -> bool {
+        self.steers
+    }
+
+    fn add(&mut self, text: &str) -> Vec<Output> {
+        // "Promptrequired": with no turn running it keeps nothing, and begins none.
+        let params = json!({
+            "sessionId": self.session,
+            "prompt": self.written(text),
+            "_meta": { "steering": { "idleBehavior": "promptRequired" } },
+        });
+        self.request("_session/steering", params, Pending::Add);
         self.turn.take()
     }
 

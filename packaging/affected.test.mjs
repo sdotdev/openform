@@ -39,7 +39,7 @@ test("a path nobody listed counts as affecting everything", () => {
 });
 
 test("the browser tests also run for what they read from outside the screen", () => {
-  for (const file of ["apps/desktop/src-tauri/tauri.conf.json", "tests/fixtures/projects/v3/firmware/arm.hex"]) {
+  for (const file of ["apps/desktop/src-tauri/tauri.conf.json", "tests/fixtures/projects/v4/firmware/arm.hex"]) {
     assert.equal(affected([file]).screen, true, file);
   }
 });

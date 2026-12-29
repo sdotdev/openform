@@ -205,6 +205,7 @@ pub struct Wanted {
     pub access: Access,
     pub tools: Option<String>,
     pub asks: Option<AsksAt>,
+    pub skills: Option<String>,
 }
 
 impl Wanted {
@@ -218,6 +219,7 @@ impl Wanted {
         Self {
             tools: None,
             asks: None,
+            skills: None,
             provider,
             args: vec![],
             resume: None,
@@ -473,6 +475,7 @@ impl Desk {
             called.to_str().unwrap().to_owned()
         });
         Start {
+            judge: None,
             before: Vec::new(),
             provider,
             gate: self.starts.gate().clone(),
@@ -487,9 +490,11 @@ impl Desk {
                 folder: self.folder().to_str().unwrap().into(),
                 model,
                 resume: wanted.resume,
+                every_change: true,
                 called: wanted.tools.as_ref().and(called),
                 tools: wanted.tools,
                 asks: wanted.asks,
+                skills: wanted.skills,
                 pick_models: false,
                 models_off: None,
             },

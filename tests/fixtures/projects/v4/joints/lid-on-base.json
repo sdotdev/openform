@@ -1,0 +1,9 @@
+{
+  "id": "lid-on-base",
+  "name": "Lid on base",
+  "parent": "base",
+  "child": "lid",
+  "moves": {
+    "motion": "fixed"
+  }
+}

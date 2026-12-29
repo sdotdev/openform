@@ -6,13 +6,15 @@ import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
 import { checkWires, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
-import { filesOf, type Point, readSource, refOf } from "../cad/files";
+import { type FromCode, filesOf, type Point, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
 import { today } from "../cad/store";
 import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
+import { apart, assembled } from "./assembled";
+import type { Cut } from "./picture";
 import type { picture } from "./picture-client";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
 import { run, type VersionOf } from "./run";
@@ -25,6 +27,30 @@ export interface Context {
   /** In the app this is `versionOf` in `results/versions.ts`. The project itself holds only the newest version. */
   versionOf: VersionOf;
   stop: AbortSignal;
+  /** Saves a shape in the open project. Missing where nothing can be saved, with `why_not` as the reason. */
+  keep?: (shape: Keeping) => Promise<Kept>;
+  why_not?: string;
+}
+
+/** A shape that was built, to be saved as a part's. */
+export interface Keeping {
+  part_id?: string;
+  name?: string;
+  code: PartCode;
+  made: Made;
+  built: FromCode;
+  /** Where the pieces stand, with z up, one for each. */
+  at?: Point[];
+  /** The agent's turn. Once it is stopped, nothing is written any more. */
+  stop: AbortSignal;
+}
+
+export interface Kept {
+  part_id: string;
+  part: string;
+  pieces: string[];
+  /** Set when sizes that the user had changed are not in the new shape. */
+  sizes_dropped?: string;
 }
 
 /** Text from the project is in both as data. `not_checked` belongs to the answer, and is passed on with it. */
@@ -41,12 +67,16 @@ const FIT_S = 180;
 /** An answer is read by a model, so it stays short: this many letters, and never cut in the middle. */
 const MOST = 50_000;
 
-const NOT_CHECKED: Record<Exclude<Question["check"], "run">, readonly string[]> = {
+const NOT_CHECKED: Record<"wiring" | "shape" | "fit" | "look", readonly string[]> = {
   wiring: NEVER_CHECKED,
   shape: [
     "Whether it can be printed or cut, and whether it is strong enough.",
     "Whether it fits the other pieces. The check of the fit says that.",
-    "Nothing was saved. To put it in the model, hand over an openform design block with the part's exact name and this code as its shape.",
+    'Nothing was saved. To put it in the model, use the tool "save_shape".',
+  ],
+  look: [
+    'Whether two pieces overlap or really touch. The tool "fit" says that. Here only the boxes around the pieces are compared.',
+    "Whether it looks as the user imagines it. Compare the picture with what they asked for.",
   ],
   fit: ["Whether the pieces can be put together, and in which order."],
 };
@@ -118,11 +148,19 @@ export class Checks {
           return await this.#boxed(this.#circuits, (box) => this.#circuit(code, box, context));
         }
         case "shape":
-          return await this.#boxed(this.#scripts, (box) => this.#shape(question, box, context.stop));
+          return await this.#boxed(this.#scripts, (box) => this.#shape(question, question.cut, box, context.stop));
+        case "save_shape":
+          return await this.#boxed(this.#scripts, (box) => this.#save(question, box, context));
+        case "look":
+          return await this.#look(question.cut, context);
         case "fit":
           return await this.#boxed(this.#scripts, (box) => this.#fit(question.shapes ?? [], box, context));
         case "run":
-          return await run(context.project, question.simulation_id, { ...context, worker: this.#twin });
+          return await run(context.project, question.simulation_id, {
+            ...context,
+            worker: this.#twin,
+            ...(question.talk && { talk: question.talk }),
+          });
       }
     } catch (error) {
       const known = error instanceof CadProblem || error instanceof ScriptProblem || error instanceof BadQuestion;
@@ -197,23 +235,36 @@ export class Checks {
     return { left, build: (code: PartCode) => build(builders, code, today(), left(), stop, SLOW) };
   }
 
-  async #shape(code: PartCode, box: Scripts, stop: AbortSignal): Promise<Reply> {
+  /** A picture for the agent, or why there is none. Without one the rest of an answer still holds. */
+  async #picture(view: Parameters<typeof picture>[0], stop: AbortSignal) {
+    if (!this.#draw) return {};
+    try {
+      return { pictures: [await this.#draw(view, stop)] };
+    } catch (error) {
+      stop.throwIfAborted();
+      return { why: `What it looks like, as no picture was made: ${said(error)}` };
+    }
+  }
+
+  async #make(code: PartCode, box: Scripts, stop: AbortSignal) {
     const run = this.#timed(box, stop);
     const built = await run.build(code);
     const made = await this.#client.run({ job: "make", bytes: built.step, date: today() }, run.left(), stop, SLOW);
+    return { built, made };
+  }
+
+  async #shape(
+    code: PartCode,
+    cut: Cut | undefined,
+    box: Scripts,
+    stop: AbortSignal,
+    before = this.#make(code, box, stop),
+  ): Promise<Reply> {
+    const { built, made } = await before;
     const { min, max } = boxOf(made);
     const { volume, centre } = made.geometry;
     const contact = contactDoubt(made.contact);
-    // Without a picture the rest of the answer still holds.
-    let drawn: { pictures?: string[]; why?: string } = {};
-    if (this.#draw) {
-      try {
-        drawn = { pictures: [await this.#draw(made.view, stop)] };
-      } catch (error) {
-        stop.throwIfAborted();
-        drawn = { why: `What it looks like, as no picture was made: ${said(error)}` };
-      }
-    }
+    const drawn = await this.#picture({ ...made.view, cut }, stop);
     return {
       ...(drawn.pictures && { pictures: drawn.pictures }),
       answer: {
@@ -228,10 +279,83 @@ export class Checks {
           size_mm: size_mm?.map(round) ?? null,
           ...(faults.length && { faults }),
         })),
+        ...(built.opened.bodies.length > 1 && {
+          // Most parts are one piece of material. Two is a neck that does not reach its shade.
+          warning: `The code makes ${built.opened.bodies.length} separate bodies. A part that is one piece of material has to be one body: join them so that they overlap.`,
+        }),
         sizes: built.sizes,
         notes: [...made.notes, ...(contact ? [contact] : [])],
       },
       not_checked: [...(drawn.why ? [drawn.why] : []), ...NOT_CHECKED.shape],
+    };
+  }
+
+  async #save(
+    { part_id, name, at, cut, code, language, sizes }: Extract<Question, { check: "save_shape" }>,
+    box: Scripts,
+    { keep, why_not, stop }: Context,
+  ): Promise<Reply> {
+    if (!keep) return { problem: why_not ?? "openform cannot save here.", not_checked: ["Nothing was saved."] };
+    const asked: PartCode = { code, language, ...(sizes && { sizes }) };
+    const before = this.#make(asked, box, stop);
+    const { built, made } = await before;
+    const reply = await this.#shape(asked, cut, box, stop, before);
+    // A stopped turn saves nothing any more.
+    stop.throwIfAborted();
+    const kept = await keep({
+      ...(part_id !== undefined && { part_id }),
+      ...(name !== undefined && { name }),
+      ...(at && { at }),
+      code: asked,
+      made,
+      built,
+      stop,
+    });
+    if ("problem" in reply) return reply;
+    return {
+      ...reply,
+      answer: { saved: kept, ...reply.answer },
+      not_checked: [
+        ...reply.not_checked.filter((text) => !text.startsWith("Nothing was saved")),
+        'It is saved. Look at the whole product with "look", and check that it stands clear with "fit". The user can take it out with "Undo these changes" under your answer.',
+      ],
+    };
+  }
+
+  async #look(cut: Cut | undefined, { project, read, stop }: Context): Promise<Reply> {
+    const all = await assembled(project, read, stop);
+    if (!all.pieces.length) {
+      return {
+        answer: {
+          summary: "No piece has both a shape and a place, so there is nothing to see.",
+          not_drawn: all.not_drawn,
+        },
+        not_checked: NOT_CHECKED.look.slice(),
+      };
+    }
+    const { positions, triangles, marks, legend } = all;
+    const drawn = await this.#picture({ positions, triangles, marks, legend, cut }, stop);
+    const pieces = within(
+      all.pieces.map(({ name, box_mm }) => ({ name, box_mm })),
+      MOST / 2,
+    );
+    const size = [0, 1, 2].map((n) =>
+      round(
+        Math.max(...all.pieces.map((p) => p.box_mm.max[n] as number)) -
+          Math.min(...all.pieces.map((p) => p.box_mm.min[n] as number)),
+      ),
+    );
+    const floating = apart(all.pieces);
+    return {
+      ...(drawn.pictures && { pictures: drawn.pictures }),
+      answer: {
+        size_mm: size,
+        pieces: pieces.kept,
+        ...(pieces.left && { pieces_left_out: pieces.left }),
+        ...(floating.length && { apart_from_all_others: within(floating, MOST / 10).kept }),
+        ...(all.not_drawn.length && { not_drawn: within(all.not_drawn, MOST / 10).kept }),
+      },
+      not_checked: [...(drawn.why ? [drawn.why] : []), ...NOT_CHECKED.look],
     };
   }
 
@@ -287,9 +411,7 @@ export class Checks {
         ...openPoints(leftOpen(project, report)),
         ...NOT_CHECKED.fit,
         ...(tried.size
-          ? [
-              "The code that you gave was only tried. To put it in the model, hand over a design block with the part's exact name and this code as its shape.",
-            ]
+          ? ['The code that you gave was only tried. To put it in the model, use the tool "save_shape".']
           : []),
         'Code of a part that was changed in its file, and that openform has not made into a shape yet. Give it in "shapes" to try it.',
       ],

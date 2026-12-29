@@ -588,7 +588,7 @@ pub fn fits(answer: &Answer, at: &ConflictAt, sides: &[&Side; 2]) -> bool {
 fn record_file(target: &RecordRef) -> Option<ProjectPath> {
     let whole = serde_json::to_value(target).ok()?;
     let list = match target {
-        RecordRef::Name | RecordRef::Up => return None,
+        RecordRef::Name | RecordRef::Up | RecordRef::Software => return None,
         RecordRef::Brief => return "brief.md".parse().ok(),
         RecordRef::Dossier => return "dossier.json".parse().ok(),
         // The one name that has no plural.

@@ -1,6 +1,7 @@
 import type { CadWorker } from "@openform/cad";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Session } from "../session";
+import { opened } from "./open";
 import type { Cad } from "./store";
 
 /** Holds the open project's CAD work once something has asked for it. Its code loads only then. */
@@ -21,7 +22,7 @@ export function holdCad(session: Session): CadHolder {
   let made: Cad | undefined;
   let coming: Promise<Cad | undefined> | undefined;
   let closed = false;
-  return {
+  const holder: CadHolder = {
     get cad() {
       return made;
     },
@@ -40,10 +41,13 @@ export function holdCad(session: Session): CadHolder {
     },
     close() {
       closed = true;
+      forget();
       made?.close();
       made = undefined;
     },
   };
+  const forget = opened(session, holder);
+  return holder;
 }
 
 export const CadContext = createContext<CadHolder | undefined>(undefined);

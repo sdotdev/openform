@@ -31,37 +31,44 @@ const JOBS: readonly { key: string; title: string; discipline: Discipline; after
     key: "brief",
     title: "Brief and parts",
     discipline: "lead",
-    does: "Write the brief and the requirements, and add every part with its sizes. Do not make shapes, wires or a program. Other agents do that after you.",
+    does: "Write the brief and the requirements, and add every part with its sizes. Make no shapes, wires or program: other agents do, and they know only what you wrote into the project.",
   },
   {
     key: "circuit",
     title: "Circuit",
     discipline: "electronics",
     after: "brief",
-    does: "Wire the parts that are there. Do not make shapes or a program.",
+    does: "Wire the parts that are there. Read the brief and the electronic parts. Make no shapes or program.",
   },
   {
     key: "shapes",
     title: "3D model",
     discipline: "mechanical",
     after: "circuit",
-    does: "Give every part its shape and its place, so that the product fits together. Do not change the wiring or the program.",
+    does: "Give every part its shape and its place, so that the product fits together. Read the brief and the parts. Change no wires and no program.",
   },
   {
     key: "program",
     title: "Program",
     discipline: "firmware",
     after: "circuit",
-    does: "Write the program for the circuit as it is wired. Do not change parts, shapes or wires.",
+    does: "Write the program for the circuit as it is wired. Read the brief, the wires and the parts on them. Change no parts, shapes or wires.",
   },
 ];
+
+/** Stands before the user's own words, so that the chat can show them again. */
+export const ASKED = "The user asked for this product:";
+
+/** Said to each, because every file an agent reads and every word it writes uses the plan. */
+const SPARING =
+  "Keep your context small. Open only the files that your job needs, do not check or redo another agent's job, and look something up only when your job depends on it. When you are done, say what you did in at most three sentences.";
 
 export function splitTasks(words: string, id: string = crypto.randomUUID().slice(0, 8)): Task[] {
   const named = (key: string) => `${SPLIT}${id}-${key}` as TaskId;
   return JOBS.map((job) => ({
     id: named(job.key),
     title: job.title,
-    detail: `${job.does}\n\nThe user asked for this product:\n\n${words.trim()}`,
+    detail: `${job.does}\n\n${SPARING}\n\n${ASKED}\n\n${words.trim()}`,
     state: "queued",
     discipline: job.discipline,
     waits_for: job.after ? [named(job.after)] : [],
@@ -70,6 +77,9 @@ export function splitTasks(words: string, id: string = crypto.randomUUID().slice
   }));
 }
 
+/** Four tasks, and as many again for what has to be done over. Then the run stops and says so. */
+const PROMPTS = "8";
+
 /**
  * The run for them, with what "Auto" may use, or only the program that the user
  * picked. None when a crew may not use it, or when it would cost money for each
@@ -77,22 +87,8 @@ export function splitTasks(words: string, id: string = crypto.randomUUID().slice
  */
 export function splitRun(setups: readonly ConnectionSetup[], picked: string | undefined): NewRun | undefined {
   const made = toRun(
-    { ...plan("Build the first design", AUTO), atOnce: "2" },
+    { ...plan("Build the first design", AUTO), atOnce: "2", prompts: PROMPTS },
     setups.filter((s) => picked === undefined || s.provider === picked),
   );
   return "run" in made ? made.run : undefined;
-}
-
-/** Which agents may work, as the user knows them. */
-export function splitAgents(run: NewRun, setups: readonly ConnectionSetup[]): string {
-  const models = run.models.flatMap((m) => m.models);
-  return [...new Set(models.map((m) => m.provider))]
-    .map((provider) => {
-      const setup = setups.find((s) => s.provider === provider);
-      const names = models
-        .filter((m) => m.provider === provider)
-        .map((m) => (m.model ? (setup?.models?.find((l) => l.id === m.model)?.name ?? m.model) : "its usual model"));
-      return names.join() === "its usual model" ? (setup?.title ?? provider) : `${setup?.title} (${names.join(", ")})`;
-    })
-    .join(", ");
 }

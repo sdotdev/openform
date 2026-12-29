@@ -25,7 +25,7 @@ describe("a saved run", () => {
 
   before(async () => {
     folder = join(projects(), "arm");
-    cpSync(join(root, "tests/fixtures/projects/v3"), folder, { recursive: true });
+    cpSync(join(root, "tests/fixtures/projects/v4"), folder, { recursive: true });
     await openProject(folder);
     // The run stands under the model.
     await tab("Model");

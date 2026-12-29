@@ -65,7 +65,7 @@ fn a_copy_is_a_whole_project_of_the_users_own() {
     assert_ne!(manifest.id.as_str(), "desk-arm");
     is_whole(&mut store);
     let shapes = store.read_shapes().unwrap();
-    assert_eq!(shapes.len(), 5);
+    assert_eq!(shapes.len(), 8);
     for shape in shapes {
         let ShapeRead::Done {
             solids,
@@ -223,14 +223,14 @@ fn the_example_works_like_the_one_that_the_tests_use() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects");
     let tested = |path: &str| {
         let on_top = fixtures.join("v3-shapes").join(path);
-        fs::read(on_top).or_else(|_| fs::read(fixtures.join("v3").join(path)))
+        fs::read(on_top).or_else(|_| fs::read(fixtures.join("v4").join(path)))
     };
     let shipped = example::project("Desk arm", jiff::Timestamp::now()).unwrap();
     let json = |path: String| -> serde_json::Value {
         serde_json::from_slice(&tested(&path).unwrap()).unwrap()
     };
     let same = |list: &str, all: Vec<(&str, serde_json::Value)>| {
-        let mut names = folder::names(&fixtures.join("v3"), list).unwrap();
+        let mut names = folder::names(&fixtures.join("v4"), list).unwrap();
         names.retain(|name| name.ends_with(".json"));
         assert_eq!(names.len(), all.len(), "{list}");
         for (id, shipped) in all {

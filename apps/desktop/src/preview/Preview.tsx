@@ -12,6 +12,7 @@ import { useSessions } from "../sessions/context";
 import type { SessionStore } from "../sessions/store";
 import { visible } from "../sessions/visible";
 import { openPreview } from "../transport";
+import type { useAppLink } from "./link";
 
 const failed = (message: string): CommandError => ({ code: "internal", message, next_step: "", conflicts: [] });
 
@@ -138,7 +139,7 @@ const says = {
   stopping: "Stopping…",
 };
 
-export function PreviewButton({ preview }: { preview: Preview }) {
+export function PreviewButton({ preview, link }: { preview: Preview; link: ReturnType<typeof useAppLink> }) {
   const { now, shown, problem, unknown } = preview;
   // One that runs can always be stopped, also when Vite has gone from the project since.
   if (!now || (!now.available && now.state.state === "off")) return null;
@@ -189,6 +190,7 @@ export function PreviewButton({ preview }: { preview: Preview }) {
               openform cannot tell which file that comes from. It can for elements that the project's React code draws.
             </p>
           )}
+          {state.state === "on" && <AppLink link={link} />}
           <div className="flex flex-wrap gap-2">
             {state.state === "off" || state.state === "stopping" ? (
               <Button disabled={state.state === "stopping"} onClick={() => void start()}>
@@ -218,6 +220,70 @@ export function PreviewButton({ preview }: { preview: Preview }) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Joins the page's serial port to a board, and shows what the two said. */
+function AppLink({ link }: { link: ReturnType<typeof useAppLink> }) {
+  const { to, lines, problem, ports, baud } = link;
+  return (
+    <section aria-label="Connect the app to the board" className="grid gap-2 border-t pt-2">
+      <h3 className="font-medium">Connect the app to the board</h3>
+      <p className="text-xs text-muted-foreground">
+        For a page that uses the browser's Web Serial: openform stands in for it, as text only, in the preview's window.
+        {to?.kind === "simulation" && " The simulation does not check the speed."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {to ? (
+          <Button size="sm" variant="outline" onClick={() => link.connect(undefined)}>
+            Disconnect
+          </Button>
+        ) : (
+          <>
+            <Button size="sm" variant="outline" onClick={() => link.connect({ kind: "simulation" })}>
+              Simulated board
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void link.findBoards()}>
+              Find a real board
+            </Button>
+            {ports?.map((port) => (
+              <Button
+                key={port.name}
+                size="sm"
+                variant="outline"
+                onClick={() => link.connect({ kind: "board", port: port.name })}
+              >
+                Connect {visible(port.name)}
+              </Button>
+            ))}
+          </>
+        )}
+      </div>
+      {!to && ports?.length === 0 && <p className="text-muted-foreground">No board found. Connect it by USB.</p>}
+      {to && (
+        <p role="status">
+          Connected to {to.kind === "simulation" ? "the simulated board" : `${visible(to.port)} at ${baud ?? "…"}`}.
+        </p>
+      )}
+      <Problem error={problem ? failed(problem) : undefined} />
+      {(to || lines.length > 0) && (
+        <section
+          aria-label="What was said"
+          className="max-h-40 overflow-auto rounded-md bg-muted p-2"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+          tabIndex={0}
+        >
+          {lines.length === 0 && <p className="text-xs text-muted-foreground">Nothing yet.</p>}
+          {lines.map((line, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the lines have no names of their own.
+            <pre key={at} className="whitespace-pre-wrap break-all font-mono text-xs">
+              {line.from === "app" ? "app → " : "board → "}
+              {visible(line.text.replaceAll("\r", "").replace(/\n$/, ""))}
+            </pre>
+          ))}
+        </section>
+      )}
+    </section>
   );
 }
 

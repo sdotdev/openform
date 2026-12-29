@@ -1,7 +1,7 @@
 import type { ConnectionSetup, Project } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
 import { example } from "../../../../crates/contracts/ts/example";
-import { isBig, splitAgents, splitRun, splitTasks } from "./splitting";
+import { isBig, splitRun, splitTasks } from "./splitting";
 
 const empty = { ...example, parts: [], tasks: [] } as Project;
 const codex = (pays: "plan" | "key"): ConnectionSetup => ({
@@ -50,7 +50,7 @@ describe("sharing a first request between agents", () => {
     const run = splitRun([codex("plan")], undefined);
     expect(run?.at_once).toBe(2);
     expect(run?.models[0]?.models.map((m) => m.model)).toEqual(["gpt-6.2-sol", undefined]);
-    expect(run && splitAgents(run, [codex("plan")])).toBe("Codex (Sol, its usual model)");
+    expect(run?.budget).toEqual({ prompts: 8 });
     expect(splitRun([codex("key")], undefined)).toBeUndefined();
     expect(splitRun([codex("plan")], "claude")).toBeUndefined();
   });

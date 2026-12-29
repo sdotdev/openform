@@ -1,0 +1,20 @@
+{
+  "id": "arm",
+  "part_id": "arm",
+  "name": "Arm",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      40.0,
+      34.0,
+      0.0
+    ],
+    "turn": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  },
+  "held": false
+}

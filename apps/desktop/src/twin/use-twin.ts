@@ -2,7 +2,7 @@ import type { WorkerLike } from "@openform/twin";
 import { useContext, useEffect, useSyncExternalStore } from "react";
 import { stopFixes } from "../clash/store";
 import { useProject } from "../context";
-import { TwinContext } from "./context";
+import { TwinContext, type TwinHolder } from "./context";
 import { TwinStore } from "./store";
 import { coreSupply } from "./supply";
 
@@ -15,12 +15,13 @@ export function useTwinStore() {
   const holder = useContext(TwinContext);
   const { session } = useProject();
   if (!holder) throw new Error("a twin panel was shown outside a project");
+  return twinStoreOf(holder, () => session.getState().opened);
+}
+
+export function twinStoreOf(holder: TwinHolder, opened: Parameters<typeof coreSupply>[1]) {
   let store = holder.store as TwinStore | undefined;
   if (!store) {
-    const made = new TwinStore(
-      coreSupply(holder.ask, () => session.getState().opened),
-      worker,
-    );
+    const made = new TwinStore(coreSupply(holder.ask, opened), worker);
     store = made;
     holder.store = made;
     holder.dispose = () => {

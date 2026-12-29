@@ -1,7 +1,9 @@
 // The menus in the title bar. Every item does what its words say, or is not there.
+import type { Project } from "@openform/contracts";
 import { useTheme } from "@openform/ui";
 import {
   Menubar,
+  MenubarCheckboxItem,
   MenubarContent,
   MenubarItem,
   MenubarMenu,
@@ -13,7 +15,7 @@ import {
 } from "@openform/ui/components/menubar";
 import { CHAT_WIDTH, forget } from "../../own";
 import { PANELS } from "../../panels";
-import type { Views } from "./views";
+import { shows, type Views } from "./views";
 
 const MOD = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
 
@@ -26,11 +28,16 @@ export interface MenuActions {
   onSettings: () => void;
   onAbout: () => void;
   onCommands: () => void;
+  /** The project on screen, whose views are listed. */
+  project?: Project | undefined;
+  /** Absent when the project cannot be changed. */
+  onSoftware?: ((software: boolean) => void) | undefined;
 }
 
 export function AppMenu({
   opened,
   views,
+  project,
   ...actions
 }: MenuActions & {
   opened: boolean;
@@ -64,12 +71,22 @@ export function AppMenu({
         <MenubarContent className="min-w-52">
           {views && (
             <>
-              {PANELS.map((p) => (
+              {PANELS.filter((p) => shows(project, p.id)).map((p) => (
                 <MenubarItem key={p.id} onClick={() => views.show(p.id)}>
                   {p.title}
                 </MenubarItem>
               ))}
               <MenubarSeparator />
+              {/* A project with parts is not software alone, so there is nothing to choose. */}
+              {project?.parts.length === 0 && actions.onSoftware && (
+                <MenubarCheckboxItem
+                  closeOnClick
+                  checked={project.manifest.software === true}
+                  onCheckedChange={actions.onSoftware}
+                >
+                  Software only
+                </MenubarCheckboxItem>
+              )}
               <MenubarItem
                 onClick={() => {
                   forget(CHAT_WIDTH);

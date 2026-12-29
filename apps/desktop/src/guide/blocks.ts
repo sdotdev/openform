@@ -39,6 +39,8 @@ export interface DesignPart {
   chosen?: Record<string, number>;
   /** The code of its shape, in openform's form. */
   shape?: string;
+  /** What the code of the shape is in. Without it, part code. */
+  language?: "build123d";
   /** Bought, not made: its shape only shows where it sits and is not printed. */
   bought?: boolean;
   /** Where each piece stands, in mm. Only as many as are given. */
@@ -292,9 +294,25 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
 function design(raw: Json): Design {
   const parts = list(raw.parts, "parts", 1, 40).map((entry, n): DesignPart => {
     const here = `parts[${n}]`;
-    const p = object(entry, here, ["id", "name", "count", "known", "chosen", "pins", "shape", "bought", "at"]);
+    const p = object(entry, here, [
+      "id",
+      "name",
+      "count",
+      "known",
+      "chosen",
+      "pins",
+      "shape",
+      "language",
+      "bought",
+      "at",
+    ]);
     must(p.bought === undefined || typeof p.bought === "boolean", `${here}.bought`, "true or false");
     must(p.chosen === undefined || p.known !== undefined, `${here}.chosen`, "only for a known part");
+    must(
+      p.language === undefined || p.language === "part code" || p.language === "build123d",
+      `${here}.language`,
+      '"part code" or "build123d"',
+    );
     const from = p.known === undefined ? undefined : library(p, here);
     const count = p.count === undefined ? 1 : whole(p.count, `${here}.count`, 1, 64);
     const pins = list(p.pins ?? [], `${here}.pins`, 0, 64).map((each, i): DesignPin => {
@@ -317,6 +335,7 @@ function design(raw: Json): Design {
       ...(from && { known: from.known, chosen: from.chosen }),
       at: places,
       ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
+      ...(p.language === "build123d" && !from && { language: "build123d" as const }),
       // A known part is bought already, and openform knows what that means for it.
       ...(p.bought === true && !from && { bought: true }),
     };
@@ -367,7 +386,7 @@ function design(raw: Json): Design {
     for (let step = 0; at !== undefined && step <= joints.length; step++) at = under.get(at);
     must(at === undefined, `joints[${n}]`, "the pieces hold each other in a circle, so nothing holds them all");
   }
-  const requirements = list(raw.requirements, "requirements", 1, 20).map((entry, n) => {
+  const requirements = list(raw.requirements ?? [], "requirements", 0, 20).map((entry, n) => {
     const at = `requirements[${n}]`;
     const r = object(entry, at, ["text", "priority"]);
     must(PRIORITIES.includes(r.priority as string), `${at}.priority`, `one of ${PRIORITIES.join(", ")}`);
