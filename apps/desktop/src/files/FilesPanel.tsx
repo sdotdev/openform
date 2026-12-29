@@ -149,7 +149,8 @@ export function FilesPanel() {
   const looked = useRef(false);
   useEffect(() => {
     const listed = folders.get(TOP);
-    if (looked.current || followed || picked.has(id) || !listed || wrong(listed)) return;
+    // Typed text that is not saved, or the file the agent works on, goes first.
+    if (looked.current || followed || picked.has(id) || unsavedFiles(id).size > 0 || !listed || wrong(listed)) return;
     // A result may name a file that is no longer there.
     const recorded = programOf(project.artifacts);
     let path = listed.entries.some((e) => e.name === recorded?.split("/")[0]) ? recorded : undefined;
