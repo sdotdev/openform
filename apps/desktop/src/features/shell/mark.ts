@@ -151,13 +151,21 @@ export function useMark(side: RefObject<HTMLElement | null>, shown: Shown, work:
             width: Math.round(visible.width + out * 2),
             height: Math.round(visible.height + out * 2),
           };
-          const y = line ?? visible.top + Math.min(visible.height / 2, 160);
+          // Reading, it goes along the lines. Else it sits on the box's corner, as a name
+          // on a selection does: the middle of a view or a model is often empty room.
+          const at =
+            line === undefined
+              ? { x: framed.left + INSET * 2, y: framed.top + INSET * 2 }
+              : {
+                  x: visible.left + Math.min(visible.width / 2, 120),
+                  y: Math.min(Math.max(line, visible.top), visible.top + visible.height),
+                };
           next = {
             of: `${step}|${selector}`,
             box: framed,
             cursor: {
-              x: Math.round(Math.min(visible.left + Math.min(visible.width / 2, 120), innerWidth - ROOM.x)),
-              y: Math.round(Math.min(Math.max(y, visible.top), visible.top + visible.height, innerHeight - ROOM.y)),
+              x: Math.round(Math.min(at.x, innerWidth - ROOM.x)),
+              y: Math.round(Math.min(at.y, innerHeight - ROOM.y)),
             },
           };
         }

@@ -1414,6 +1414,20 @@ impl Crew {
         let wanted = product.requirements.iter();
         let wanted = wanted.filter(|r| task.requirements.contains(&r.id));
         part("Requirements", wanted.map(|r| r.text.as_str()).collect());
+        let mut handed = Vec::new();
+        for id in &task.waits_for {
+            let rows = self
+                .book
+                .read(|page| page.attempts_at(&product.manifest.id, id))?;
+            let last = rows
+                .iter()
+                .find_map(|row| Some(format!("{}: {}", row.title, row.said.last()?)));
+            handed.extend(last);
+        }
+        part(
+            "What the agents before you said",
+            handed.iter().map(String::as_str).collect(),
+        );
         if propose::plans(&task) {
             text += &propose::how(product, None);
         } else {

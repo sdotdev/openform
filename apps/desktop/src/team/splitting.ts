@@ -35,7 +35,7 @@ export const isBig = (words: string, project: Project) =>
   !SIMPLE.test(words) &&
   ELECTRIC.test(words);
 
-/** What each agent does. The circuit comes before the program, which needs its pins. */
+/** What each agent does. Only the program waits for the circuit, because it needs its pins. */
 const JOBS: readonly { key: string; title: string; discipline: Discipline; after?: string; does: string }[] = [
   {
     key: "brief",
@@ -54,7 +54,7 @@ const JOBS: readonly { key: string; title: string; discipline: Discipline; after
     key: "shapes",
     title: "3D model",
     discipline: "mechanical",
-    after: "circuit",
+    after: "brief",
     does: "Give every part its shape and its place, so that the product fits together. Read the brief and the parts. Change no wires and no program.",
   },
   {

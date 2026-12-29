@@ -68,22 +68,6 @@ function useSeconds(step: string | undefined) {
 
 const took = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
 
-/** Places in a view it moves between while it has nothing smaller to point at. */
-const ROAMS = [
-  [0.35, 0.3],
-  [0.6, 0.45],
-  [0.45, 0.65],
-  [0.25, 0.5],
-] as const;
-const ROAM_MS = 1_500;
-
-/** Below every row of tabs: the cursor on a tab reads as "press here", which nothing asks. */
-function underTabs(side: HTMLElement, spot: Spot): Spot {
-  const rows = [...side.querySelectorAll('[role="tablist"]')].map((row) => row.getBoundingClientRect().bottom);
-  const floor = Math.max(0, ...rows) + 12;
-  return spot.y < floor ? { x: spot.x, y: floor } : spot;
-}
-
 /** The middle of the first of these that is on screen. */
 function spotOf(side: HTMLElement, names: (string | undefined)[]): Spot | undefined {
   for (const name of names) {
@@ -98,12 +82,6 @@ function spotOf(side: HTMLElement, names: (string | undefined)[]): Spot | undefi
       };
   }
   return undefined;
-}
-
-/** Over the chat's box, beside its line that says the agent works. Its steps are told there. */
-function spotInChat(): Spot | undefined {
-  const box = document.querySelector("#panel-session textarea")?.getBoundingClientRect();
-  return box?.width ? { x: box.left + box.width * 0.55, y: box.top - ROOM.y } : undefined;
 }
 
 export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTMLElement | null> }) {
@@ -137,42 +115,18 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       shown.follow(work.view, work.view === "files" ? work.file : undefined);
   }, [work?.key, left, shown]);
 
-  const part = work?.view === view ? work?.part : undefined;
-  const busy = work !== undefined;
   // Work in a view that is not the one on screen is pointed at by that view's tab.
-  const elsewhere = busy && work.view !== undefined && work.view !== view ? work.view : undefined;
-  // What has no place in any view is seen in the chat. Between steps it stays where it was.
-  const inChat = busy && work.view === undefined && work.words !== "Thinking";
-  /** Nothing is being done to anything in view: it waits, and is seen to. */
-  const waiting = busy && !showing && (inChat || elsewhere !== undefined || work.words === "Thinking");
+  const elsewhere = work?.view !== undefined && work.view !== view ? work.view : undefined;
   useEffect(() => {
-    if (!showing && !busy) return setAt(undefined);
+    if (!showing && !elsewhere) return setAt(undefined);
     const look = () => {
-      const all = side.current;
-      if (!all) return;
-      // Never on the tabs: what a tab stands for is pointed at inside its view.
+      // Shown things are never pointed at on the tabs: what a tab stands for is inside its view.
       const stop = showing?.startsWith("tab-") ? undefined : showing;
-      const tab = elsewhere && `tab-${groupOf(elsewhere).id}`;
-      let to = showing ? spotOf(all, [stop, "view"]) : inChat ? spotInChat() : spotOf(all, [tab, part, "view"]);
-      const page =
-        !showing &&
-        !inChat &&
-        !elsewhere &&
-        !still &&
-        work?.words !== "Thinking" &&
-        all.querySelector('[data-show="view"]');
-      const box = page ? page.getBoundingClientRect() : undefined;
-      if (box?.width) {
-        const [x, y] = ROAMS[Math.floor(Date.now() / ROAM_MS) % ROAMS.length] as (typeof ROAMS)[number];
-        to = {
-          x: Math.min(box.left + box.width * x, innerWidth - ROOM.x),
-          y: Math.min(box.top + box.height * y, innerHeight - ROOM.y),
-        };
-      }
-      setAt((before) => {
-        const next = to ?? before ?? spotInChat();
-        return before && next && before.x === next.x && before.y === next.y ? before : next;
-      });
+      const names = elsewhere && !showing ? [`tab-${groupOf(elsewhere).id}`] : [stop, "view"];
+      const to = side.current && spotOf(side.current, names);
+      // Just under a tab, so that its name is still read.
+      const next = to && elsewhere && !showing ? { x: to.x, y: to.y + 14 } : to;
+      setAt((before) => (before && next && before.x === next.x && before.y === next.y ? before : (next ?? before)));
     };
     const first = setTimeout(look, 30);
     const again = setInterval(look, LOOK_MS);
@@ -180,11 +134,12 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
       clearTimeout(first);
       clearInterval(again);
     };
-  }, [showing, busy, inChat, elsewhere, part, side, still, work?.words]);
+  }, [showing, elsewhere, side]);
 
-  const spot = marked?.cursor ?? at;
-  if (!spot) return null;
-  const to = side.current && !inChat ? underTabs(side.current, spot) : spot;
+  // Only where there is something to point at. Thinking, replying and work that has
+  // no place in any view are told in the chat: a cursor over empty room says nothing.
+  const to = marked?.cursor ?? at;
+  if (!to) return null;
   const words = showing ? undefined : work?.words;
   // A step that is over, or that waits for the user, takes no longer.
   const timed = words !== undefined && /ing\b/.test(words) && work?.key !== "asks" && seconds >= SHOWS_TIME_S;
@@ -209,7 +164,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
         animate={{ x: to.x, y: to.y }}
         transition={still ? { duration: 0 } : { type: "spring", stiffness: 170, damping: 24, mass: 0.8 }}
       >
-        <div className={waiting ? "agent-waits" : !marked && words ? "agent-busy" : undefined}>
+        <div>
           <MousePointer2Icon className="size-5 fill-current drop-shadow" />
           <span className="absolute top-3 left-3 flex items-center gap-1">
             <AgentCharacter discipline={work?.agent ?? "lead"} status="working" size={28} />
@@ -217,13 +172,6 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
               <span className="max-w-56 truncate rounded-full bg-primary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground shadow">
                 {words}
                 {timed && ` · ${took(seconds)}`}
-                {waiting && (
-                  <span className="agent-dots">
-                    <i>.</i>
-                    <i>.</i>
-                    <i>.</i>
-                  </span>
-                )}
               </span>
             )}
           </span>
