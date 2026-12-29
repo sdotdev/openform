@@ -10,9 +10,10 @@ const worker = () =>
   // The twin's WorkerLike is narrower than the DOM's type, though a Worker fits it.
   new Worker(new URL("@openform/twin/worker", import.meta.url), { type: "module" }) as unknown as WorkerLike;
 
-export function useTwin() {
+/** The project's twin, made when first asked for. Making it starts no work. */
+export function useTwinStore() {
   const holder = useContext(TwinContext);
-  const { session, opened } = useProject();
+  const { session } = useProject();
   if (!holder) throw new Error("a twin panel was shown outside a project");
   let store = holder.store as TwinStore | undefined;
   if (!store) {
@@ -28,6 +29,12 @@ export function useTwin() {
       holder.store = undefined;
     };
   }
+  return store;
+}
+
+export function useTwin() {
+  const store = useTwinStore();
+  const { opened } = useProject();
   const state = useSyncExternalStore(store.subscribe, store.getState);
   useEffect(() => store.use(opened.project), [store, opened.project]);
   useEffect(() => store.watch(), [store]);

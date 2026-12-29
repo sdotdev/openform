@@ -1,0 +1,34 @@
+// Words that the user pressed Send on and that no AI has had yet: from the first
+// screen, also with "@" and a project, or while a start needed something first. The chat sends them as soon as
+// it can, without a second press. Kept only while the app runs, so nothing goes
+// out on a later day.
+import type { ProjectId } from "@openform/contracts";
+
+export interface Due {
+  words: string;
+  /** For the chat that an "@"-named project has. Without it they are a first request. */
+  into?: boolean;
+  /** No AI could take them at the press, so they wait for one that works. */
+  waited?: boolean;
+  /** What stood when they were last tried. They are tried again only when it changes. */
+  tried?: string;
+}
+
+const due = new Map<ProjectId, Due>();
+const listeners = new Set<() => void>();
+const tell = () => {
+  for (const listener of listeners) listener();
+};
+
+export const dueFor = (id: ProjectId) => due.get(id);
+
+export function setDue(id: ProjectId, next: Due | undefined) {
+  if (next) due.set(id, next);
+  else if (!due.delete(id)) return;
+  tell();
+}
+
+export function onDue(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}

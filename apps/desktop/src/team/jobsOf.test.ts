@@ -1,7 +1,7 @@
 import type { TurnWork } from "@openform/crew";
 import { describe, expect, it } from "vitest";
 import type { TurnChange } from "../guide/changes";
-import { jobOfFile, jobsOf } from "./jobs";
+import { jobOfFile, jobsOf } from "./jobsOf";
 
 const turn = (id: string, more: Partial<TurnWork>): TurnWork => ({
   turn: id,

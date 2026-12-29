@@ -11,7 +11,8 @@ import {
 import { Box, ChevronRight, FolderOpen, FolderPen, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
-import { folderName } from "./names";
+import { setDue } from "./due";
+import { folderName, namedProject, without } from "./names";
 import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
@@ -168,17 +169,33 @@ export function Welcome({
   const [recent, setRecent] = useState(readRecent);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when a project opens or closes.
   useEffect(() => setRecent(readRecent()), [state.opened]);
+  // "@" and a recent project's name sends the words there, in place of making a new one.
+  const sources = recent
+    .filter((r, at) => recent.findIndex((other) => other.name === r.name) === at)
+    .map((r) => ({ id: r.folder, label: r.name, kind: "doc" as const, detail: r.folder }));
+  const target = namedProject(idea, sources);
+  const send = async (words: string, to: { id: string; label: string }) => {
+    if (!(await session.open(to.id))) return;
+    const rest = without(words, to.label);
+    const opened = session.getState().opened;
+    // This press was the Send, so its chat sends them on.
+    if (rest && opened) setDue(opened.project.manifest.id, { words: rest, into: true });
+    forget(IDEA);
+  };
   const quiet = !state.busy && !status.failed && status.text !== "Starting…";
 
   const make = async () => {
     const words = idea.trim();
     await session.create(newFolder.trim(), name.trim());
-    // The sentence becomes the brief, so that it is kept and can be changed.
-    if (words && session.getState().opened) {
+    // The sentence becomes the brief, so that it is kept and can be changed, and
+    // the chat sends it to the AI: the press on this screen was the Send.
+    const made = session.getState().opened;
+    if (words && made) {
       session.type(words);
       // From here the Brief keeps it.
       forget(IDEA);
       void session.save();
+      setDue(made.project.manifest.id, { words });
     }
   };
 
@@ -241,7 +258,12 @@ export function Welcome({
               keep(IDEA, value);
               if (typed === "") setTyped(undefined);
             }}
-            onSubmit={() => form.current?.requestSubmit()}
+            sources={sources}
+            onSubmit={(message) => {
+              const to = message.sources[0];
+              if (to) void send(message.text, to);
+              else form.current?.requestSubmit();
+            }}
           />
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
             <details
@@ -288,7 +310,11 @@ export function Welcome({
               </div>
             </details>
             <p className="min-w-0 truncate" title={newFolder}>
-              {newFolder ? `Saves to ${newFolder}` : "Your files stay on this computer."}
+              {target
+                ? `Opens ${target.label}`
+                : newFolder
+                  ? `Saves to ${newFolder}`
+                  : "Your files stay on this computer."}
             </p>
           </div>
         </form>

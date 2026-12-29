@@ -10,7 +10,7 @@ const examples = [...skill.matchAll(/^```js\r?\n([\s\S]*?)^```/gm)].map(([, code
 const client = new CadClient(() => thread());
 afterAll(() => client.close());
 
-test("the skill shows part code", () => expect(examples.length).toBe(2));
+test("the skill shows part code", () => expect(examples.length).toBe(3));
 
 test.each(examples)("an example of the skill makes one body", async (code) => {
   const { opened } = await client.run({ job: "build", code, date: "2026-12-28" });

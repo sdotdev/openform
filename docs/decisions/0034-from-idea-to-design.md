@@ -1,6 +1,6 @@
 # 0034: From an idea to a design
 
-**Date:** 28 December 2026. **Status:** decided.
+**Date:** 28 December 2026. **Status:** decided. The press that writes a design is gone: see 0051.
 
 An agent in a chat was told nothing about openform, so it could only answer with text.
 
@@ -28,3 +28,12 @@ Codex, which S uses, has not been tried. A block that was read says nothing abou
 - The records are signed as the user's, because the user pressed the button. Requirements have no field for who proposed them. The brief's note and the reasons on unknown figures say it.
 - openform can draw wiring records only once it has a wiring tab.
 - Tried in the app with a stand-in core and a made-up reply.
+
+## Added later: a design that leaves parts out
+
+A real AI wrote no shape for a lamp's head and flag. openform added the design, and the model showed half a lamp without a word.
+
+- **A piece is drawn only with a shape and a place.** The briefing asks for both for everything that can be seen. A bought part gets a plain shape of its usual size, is marked `bought`, and is not printed.
+- **An incomplete design goes back to the agent by itself,** at most twice in a row, and not over anything that the user has begun to write. After that the card names what is missing.
+- **The model and the tool `check` name what is not drawn,** also for a project that was changed by hand.
+- **A design that names a part the project has draws it** and places its pieces that stand nowhere. It changes nothing else.

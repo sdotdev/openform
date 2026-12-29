@@ -76,6 +76,8 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
   await expect(pieces.filter({ hasText: "Arm" })).toContainText("drawn");
   await expect(pieces.filter({ hasText: "Uno" })).toContainText("no 3D shape yet");
   await expect(page.locator("canvas")).toHaveAttribute("aria-label", /3D view of 2 of 8 pieces/);
+  // Said on the picture too, with the way to have them added.
+  await expect(page.getByText(/^6 pieces are not drawn: /)).toBeVisible();
 });
 
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
@@ -289,6 +291,7 @@ for (const scheme of ["dark", "light"] as const) {
 
 test("a problem that the run finds is counted on the run's bar, with the way to it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
   await open(page, { firmware: true, shapes: true });
   await tab(page, "Model");
   const close = page.getByRole("button", { name: "Close the run" });
@@ -299,6 +302,8 @@ test("a problem that the run finds is counted on the run's bar, with the way to 
   await expect(said).toBeInViewport({ ratio: 1, timeout: 60_000 });
   await said.press("Enter");
   await expect(page.getByRole("heading", { name: "Problems" })).toBeInViewport();
+  // The next step is beside it: the agent is asked to put it right.
+  await expect(page.getByRole("button", { name: /to fix it$/ })).toBeInViewport();
 });
 
 test("a sketch that does not build says where, and nothing is saved", async ({ page }) => {
@@ -320,25 +325,36 @@ test("a sketch that does not build says where, and nothing is saved", async ({ p
   expect(problems).toEqual([]);
 });
 
-test("a build that waits for the compiler goes on by itself, and says how to run it", async ({ page }) => {
-  await page.addInitScript(() =>
-    Object.assign(window, {
-      openformEngines: { list: [{ id: "arduino-uno", state: "absent" }], cacheBytes: 0, done: [] },
-    }),
+test("one press downloads the compiler and builds, and says how to run it", async ({ page }) => {
+  const compiler = {
+    id: "arduino-uno",
+    name: "Arduino compiler",
+    version: "1.3",
+    programs: [],
+    licence: "GPL-3.0",
+    source: "arduino.cc",
+    hosts: ["downloads.arduino.cc"],
+    downloadBytes: 45_000_000,
+    installedBytes: 200_000_000,
+    state: "absent",
+  };
+  await page.addInitScript(
+    (engine) => Object.assign(window, { openformEngines: { list: [engine], cacheBytes: 0, done: [] } }),
+    compiler,
   );
   const saved = { result: { artifact_id: "firmware", version: 2 } };
   const problems = await open(page, undefined, {
-    noCompiler: true,
     build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
   });
   await tab(page, "Model");
   await page.getByText("Build the firmware").click();
-  await page.getByRole("button", { name: "Build firmware" }).click();
-  const said = page.getByRole("alert").filter({ hasText: "The compiler is not here." });
-  await expect(said).toContainText("openform builds as soon as it is there.");
+  await page.getByRole("button", { name: "Download and build (45 MB)" }).click();
+  await expect(page.getByRole("button", { name: "Downloading, then it builds…" })).toBeDisabled();
+  expect(await page.evaluate(() => window.openformEngines?.done)).toEqual(["install arduino-uno"]);
+  expect(await sent(page, "build_firmware")).toEqual([]);
   await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
   await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run uses|still missing/);
-  await expect(said).toHaveCount(0);
+  expect(await sent(page, "build_firmware")).toHaveLength(1);
   // The project is read again, so that the run sees the new firmware.
   await expect.poll(async () => (await sent(page, "open_project")).length).toBeGreaterThan(0);
   await accessible(page);

@@ -133,3 +133,19 @@ export function listedToo(change: TurnChange, others: TurnChange[]): string[] {
   const theirs = new Set(others.flatMap((other) => all(other).map((one) => keyOf(one.target))));
   return all(change).flatMap((one) => (theirs.has(keyOf(one.target)) ? [one.name] : []));
 }
+
+/** What an answer changed, with what was added from it by a press afterwards. */
+export function joined(had: TurnChange | undefined, more: TurnChange): TurnChange {
+  // What was undone is gone, so only the new press is there to undo.
+  if (!had || had.undone) return more;
+  const all = (change: TurnChange) => [...change.added, ...change.changed, ...change.removed];
+  const known = new Set(all(had).map((one) => keyOf(one.target)));
+  const fresh = <T extends One>(list: T[]) => list.filter((one) => !known.has(keyOf(one.target)));
+  return {
+    ...had,
+    added: [...had.added, ...fresh(more.added)],
+    changed: [...had.changed, ...fresh(more.changed)],
+    removed: [...had.removed, ...fresh(more.removed)],
+    now: { ...had.now, ...more.now },
+  };
+}

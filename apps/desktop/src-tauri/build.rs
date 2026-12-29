@@ -1,6 +1,6 @@
-/// openform's own commands. Each needs a permission, which only the window
-/// `main` is given (capabilities/main.json), so that no other window can call one,
-/// whatever it shows. A new command goes here, there and into `main.rs`.
+/// openform's own commands. Each needs a permission. The window `main` is given
+/// them (capabilities/main.json), and a view's window two of them alone
+/// (capabilities/view.json). No other window can call one, whatever it shows. A new command goes here, there and into `main.rs`.
 const COMMANDS: &[&str] = &[
     "request",
     "listen",
@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "programs_here",
     "open_in",
     "open_preview",
+    "open_view",
+    "view_request",
     "page_listens",
     "close_answer",
 ];
