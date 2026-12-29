@@ -1,11 +1,13 @@
 // Words that the user pressed Send on and that no AI has had yet: from the first
-// screen, or while a start needed something first. The chat sends them as soon as
+// screen, also with "@" and a project, or while a start needed something first. The chat sends them as soon as
 // it can, without a second press. Kept only while the app runs, so nothing goes
 // out on a later day.
 import type { ProjectId } from "@openform/contracts";
 
 export interface Due {
   words: string;
+  /** For the chat that an "@"-named project has. Without it they are a first request. */
+  into?: boolean;
   /** No AI could take them at the press, so they wait for one that works. */
   waited?: boolean;
   /** What stood when they were last tried. They are tried again only when it changes. */
