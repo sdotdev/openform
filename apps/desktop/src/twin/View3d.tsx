@@ -18,7 +18,7 @@ import {
   PrinterIcon,
   RulerIcon,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
 import { OpenIn } from "../cad/OpenIn";
@@ -32,9 +32,11 @@ import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
 import { useExplain } from "../learn/explain";
 import { missingWords, targetsOf } from "../learn/targets";
+import { preloadable } from "../preloadable";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
+import { freshText, useFresh } from "./fresh";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
@@ -42,12 +44,12 @@ import { Undrawn } from "./Undrawn";
 import { useTwin } from "./use-twin";
 
 // It brings the weights along, so it loads with the first piece that is picked.
-const Picked = lazy(async () => ({ default: (await import("../cad/Picked")).Picked }));
-const FitPanel = lazy(async () => ({ default: (await import("../cad/FitPanel")).FitPanel }));
-const ExportPanel = lazy(async () => ({ default: (await import("../cad/ExportPanel")).ExportPanel }));
+const Picked = preloadable(async () => (await import("../cad/Picked")).Picked);
+const FitPanel = preloadable(async () => (await import("../cad/FitPanel")).FitPanel);
+const ExportPanel = preloadable(async () => (await import("../cad/ExportPanel")).ExportPanel);
 
 // Its texts are read only by who asks for them.
-const Explanation = lazy(async () => ({ default: (await import("../learn/Explanation")).Explanation }));
+const Explanation = preloadable(async () => (await import("../learn/Explanation")).Explanation);
 const NONE: ReadonlyMap<string, Missing> = new Map();
 
 /** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
@@ -266,6 +268,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   }, [view, way, section, spread, sizes, project, shapes, meshes, preview, only]);
   // A reset ends the run, and what was picked from it.
   const ran = state.frame !== undefined;
+  /** What the last answer added or moved, lit until the user picks something or puts it away. */
+  const fresh = useFresh(project);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
   useEffect(
     () =>
@@ -274,10 +278,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         new Set(
           preview
             ? changedPieces(project, preview)
-            : [...(ran ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])],
+            : picked || pair || (ran && chosen.length)
+              ? [...(ran ? chosen : []), ...(pair ?? []), ...(picked ? [picked.id] : [])]
+              : fresh.pieces.keys(),
         ),
       ),
-    [view, chosen, ran, picked?.id, pair, shapes, meshes, preview, project, only],
+    [view, chosen, ran, picked?.id, pair, shapes, meshes, preview, project, only, fresh.pieces],
   );
 
   const [explain, setExplain] = useExplain(store);
@@ -379,7 +385,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       <div className="grid h-full min-h-0 content-start gap-2 overflow-auto @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:grid-rows-[minmax(0,1fr)_auto] @2xl:overflow-hidden">
         <div
           data-show="model"
-          className="relative h-[24rem] overflow-hidden rounded-2xl bg-background @2xl:col-start-1 @2xl:row-start-1 @2xl:h-auto"
+          className="@container relative h-[24rem] overflow-hidden rounded-2xl bg-background @2xl:col-start-1 @2xl:row-start-1 @2xl:h-auto"
         >
           <canvas
             key={up}
@@ -455,7 +461,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 </fieldset>
               )}
               <Status tone="info">Simulation, not the real thing</Status>
-              <span className="text-xs text-muted-foreground">
+              {/* What is plainly so is not written out: only who cannot see the picture is told. */}
+              <span
+                className={
+                  preview || tried || state.frame || spread > 0 || cut ? "text-xs text-muted-foreground" : "sr-only"
+                }
+              >
                 {preview
                   ? `As it would be at the start. Not applied: ${preview.fix.text}`
                   : tried
@@ -473,6 +484,14 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   {drawn < project.instances.length ? "The pieces drawn are" : "The product is"} {sizes}.
                 </p>
               )}
+              {fresh.pieces.size > 0 && !preview && (
+                <p role="status" className="pointer-events-auto flex items-center gap-1">
+                  <Status tone="info">{freshText(fresh.pieces)}</Status>
+                  <Button variant="ghost" size="sm" className={TOOL} onClick={fresh.putAway}>
+                    Got it
+                  </Button>
+                </p>
+              )}
               {/* Named in words too, so that the tint is not the only sign. */}
               <div role="status" className="grid justify-items-start gap-1">
                 {clashes.map((text) => (
@@ -483,7 +502,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               </div>
               {!preview && !only && <Undrawn drawn={shaped} />}
             </div>
-            <div className="ml-auto grid justify-items-end gap-1.5">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
+            <div
+              className="ml-auto grid justify-items-end gap-1.5"
+              onKeyDown={(e) => e.key === "Escape" && setListed(false)}
+            >
               <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
                 {project.instances.length > 0 && (
                   <Button
@@ -513,10 +536,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                       size="sm"
                       className={TOOL}
                       aria-expanded={under?.name === name}
+                      title={name}
                       onClick={() => open(name)}
                     >
                       <Icon aria-hidden />
-                      {name}
+                      {/* A narrow view keeps one row of controls. The name is still read out. */}
+                      <span className={name === "Export" ? "@max-2xl:sr-only" : undefined}>{name}</span>
                     </Button>
                   ))}
                 {project.instances.length > 0 && (
@@ -525,10 +550,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     size="sm"
                     className={TOOL}
                     aria-pressed={explain}
+                    title="Explain"
                     onClick={() => setExplain(!explain)}
                   >
                     {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
-                    Explain
+                    <span className="@max-2xl:sr-only">Explain</span>
                   </Button>
                 )}
                 <OpenIn />
@@ -557,6 +583,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                             onClick={() => pick(i.id === picked?.id ? undefined : i.id)}
                           >
                             {i.name}
+                            {fresh.pieces.has(i.id) && (
+                              <span className="ml-1.5 text-xs text-status-info">{fresh.pieces.get(i.id)}</span>
+                            )}
                           </button>
                           {/* A file that could not be read is the one reason that is also shown. */}
                           <span
@@ -666,33 +695,40 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           hidden={running || (picked === undefined && under === undefined)}
           className="flex min-h-0 flex-col gap-3 rounded-2xl bg-card p-3 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:w-72 @2xl:overflow-auto"
         >
-          {under && under.name !== "Run" && (
-            <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-              {under.name === "Export" ? (
-                <ExportPanel close={() => setUnder(undefined)} />
-              ) : (
-                <FitPanel
-                  shown={pair}
-                  show={(pair) => setUnder({ name: "Check fit", pair })}
-                  close={() => setUnder(undefined)}
+          {under &&
+            under.name !== "Run" &&
+            (under.name === "Export" ? (
+              <ExportPanel
+                close={() => setUnder(undefined)}
+                fallback={<p className="text-muted-foreground">Loading…</p>}
+              />
+            ) : (
+              <FitPanel
+                shown={pair}
+                show={(pair) => setUnder({ name: "Check fit", pair })}
+                close={() => setUnder(undefined)}
+                fallback={<p className="text-muted-foreground">Loading…</p>}
+              />
+            ))}
+          {picked && !running && (
+            <Picked
+              key={picked.id}
+              piece={picked}
+              meshes={meshes}
+              show={setTried}
+              close={() => pick(undefined)}
+              fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}
+            >
+              {explain && (
+                <Explanation
+                  project={project}
+                  piece={picked}
+                  shaped={shaped(picked.part_id)}
+                  frame={state.frame}
+                  arrows={missingWords(targets, missing, way === "section")}
                 />
               )}
-            </Suspense>
-          )}
-          {picked && !running && (
-            <Suspense fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}>
-              <Picked key={picked.id} piece={picked} meshes={meshes} show={setTried} close={() => pick(undefined)}>
-                {explain && (
-                  <Explanation
-                    project={project}
-                    piece={picked}
-                    shaped={shaped(picked.part_id)}
-                    frame={state.frame}
-                    arrows={missingWords(targets, missing, way === "section")}
-                  />
-                )}
-              </Picked>
-            </Suspense>
+            </Picked>
           )}
         </div>
       </div>

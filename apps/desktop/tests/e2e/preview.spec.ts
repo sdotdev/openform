@@ -133,6 +133,9 @@ test("what is clicked in the preview goes into the request box, for the user to 
   await dialog(page).getByRole("button", { name: "Point at what to change" }).press("Enter");
   await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => sent(page, "open_preview")).toHaveLength(1);
+  // The chat comes back when a view fills the window.
+  await page.getByRole("button", { name: "Fill the window" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Chat" })).toBeHidden();
 
   await page.evaluate(() =>
     Object.assign((window as unknown as { openformPreview: object }).openformPreview, {

@@ -17,6 +17,7 @@ import { readRecent } from "./recent";
 import { say } from "./said";
 import type { Session } from "./session";
 import { link } from "./sessions/link";
+import { openView } from "./transport";
 
 /** For a command that opens a window of its own. */
 const ELSEWHERE = "elsewhere";
@@ -114,7 +115,23 @@ export function Palette({
                     Weigh a part
                   </CommandItem>
                 )}
-                <CommandItem onSelect={() => run(onChat, "panel-session")()}>Ask an agent</CommandItem>
+                <CommandItem
+                  onSelect={() =>
+                    run(() => {
+                      views.fill(false);
+                      onChat();
+                    }, "panel-session")()
+                  }
+                >
+                  Ask an agent
+                </CommandItem>
+                {opened && (
+                  <CommandItem
+                    onSelect={() => run(() => void openView(opened.project.manifest.id, views.current()), ELSEWHERE)()}
+                  >
+                    Open this view in a new window
+                  </CommandItem>
+                )}
               </CommandGroup>
               <CommandGroup heading="Show">
                 {PANELS.map((p) => (
@@ -187,6 +204,7 @@ export function Palette({
                 value="ask-the-ai"
                 onSelect={() =>
                   run(() => {
+                    views.fill(false);
                     onChat();
                     say(asked);
                   }, "panel-session")()

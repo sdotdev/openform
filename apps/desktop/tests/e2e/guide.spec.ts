@@ -71,6 +71,9 @@ async function events(page: Page, list: [string, object, object?][], previews: o
 }
 
 async function accessible(page: Page) {
+  // A tip that is fading has no contrast left, so the pointer leaves and the tip is let go first.
+  await page.mouse.move(0, 0);
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -126,9 +129,9 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await events(page, [turn("t1", first), ...reply("t1", `${BRIEF_EXAMPLE}\n\n${QUESTIONS_EXAMPLE}`)]);
   // The user sees their own words, and can read what else was sent.
   await expect(chat).toContainText("Asked: A macropad for my Windows computer");
-  await chat.getByText("openform also told the agent how to help").press("Enter");
+  await chat.getByLabel("openform also told the agent how to help").press("Enter");
   await expect(chat).toContainText("You are working inside openform");
-  await chat.getByText("openform also told the agent how to help").press("Enter");
+  await chat.getByLabel("openform also told the agent how to help").press("Enter");
 
   // The first reply holds the brief and the questions. The brief needs no press.
   await expect(chat).toContainText("Question 1 of 2");
@@ -175,6 +178,8 @@ test("questions one at a time, then a first design that is in the Brief by itsel
 });
 
 test("an answer that was stopped is not added by itself, and one press adds it", async ({ page }) => {
+  // The shapes are made three times, which is over the usual limit on a shared runner.
+  test.slow();
   await open(page);
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
@@ -347,6 +352,12 @@ test("what an answer added is listed under it, and one press undoes it", async (
   const chat = page.getByRole("region", { name: "Chat" });
   const summary = chat.getByText(/^Changed in your project: \d+ added/);
   await summary.press("Enter");
+  // The 3D view points out the pieces until the user has seen them.
+  await page.getByRole("tab", { name: "3D model" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /pieces? new/ })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fresh.png` });
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByText(/pieces? new/)).toHaveCount(0);
   await expect(chat).toContainText("Added part Key switch");
   await expect(chat).not.toContainText("Another answer was being given");
   await accessible(page);

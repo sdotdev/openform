@@ -60,14 +60,11 @@ async function accessible(page: Page) {
 // A run on a busy computer takes far longer than it does alone.
 test.setTimeout(90_000);
 
-test("the 3D view and the simulator load only when opened", async ({ page }) => {
+test("the simulator starts only when the 3D view needs it", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
-  expect(await loaded(page, "View3d-")).toBe(false);
-  expect(await loaded(page, "RunPanel-")).toBe(false);
   expect(await loaded(page, "worker-")).toBe(false);
   await tab(page, "Model");
   await expect(page.locator("canvas")).toBeVisible();
-  expect(await loaded(page, "View3d-")).toBe(true);
   // Looking at the parts needs no simulator.
   expect(await loaded(page, "worker-")).toBe(false);
 });
@@ -328,25 +325,36 @@ test("a sketch that does not build says where, and nothing is saved", async ({ p
   expect(problems).toEqual([]);
 });
 
-test("a build that waits for the compiler goes on by itself, and says how to run it", async ({ page }) => {
-  await page.addInitScript(() =>
-    Object.assign(window, {
-      openformEngines: { list: [{ id: "arduino-uno", state: "absent" }], cacheBytes: 0, done: [] },
-    }),
+test("one press downloads the compiler and builds, and says how to run it", async ({ page }) => {
+  const compiler = {
+    id: "arduino-uno",
+    name: "Arduino compiler",
+    version: "1.3",
+    programs: [],
+    licence: "GPL-3.0",
+    source: "arduino.cc",
+    hosts: ["downloads.arduino.cc"],
+    downloadBytes: 45_000_000,
+    installedBytes: 200_000_000,
+    state: "absent",
+  };
+  await page.addInitScript(
+    (engine) => Object.assign(window, { openformEngines: { list: [engine], cacheBytes: 0, done: [] } }),
+    compiler,
   );
   const saved = { result: { artifact_id: "firmware", version: 2 } };
   const problems = await open(page, undefined, {
-    noCompiler: true,
     build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
   });
   await tab(page, "Model");
   await page.getByText("Build the firmware").click();
-  await page.getByRole("button", { name: "Build firmware" }).click();
-  const said = page.getByRole("alert").filter({ hasText: "The compiler is not here." });
-  await expect(said).toContainText("openform builds as soon as it is there.");
+  await page.getByRole("button", { name: "Download and build (45 MB)" }).click();
+  await expect(page.getByRole("button", { name: "Downloading, then it builds…" })).toBeDisabled();
+  expect(await page.evaluate(() => window.openformEngines?.done)).toEqual(["install arduino-uno"]);
+  expect(await sent(page, "build_firmware")).toEqual([]);
   await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
   await expect(page.getByText("Built and saved as version 2")).toContainText(/To run it|The run uses|still missing/);
-  await expect(said).toHaveCount(0);
+  expect(await sent(page, "build_firmware")).toHaveLength(1);
   // The project is read again, so that the run sees the new firmware.
   await expect.poll(async () => (await sent(page, "open_project")).length).toBeGreaterThan(0);
   await accessible(page);

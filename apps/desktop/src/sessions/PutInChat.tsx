@@ -3,7 +3,7 @@
 import { Button } from "@openform/ui";
 import { MessageSquareIcon } from "lucide-react";
 import { type ComponentProps, useContext, useState } from "react";
-import { focusWhenDrawn } from "../features/shell/views";
+import { focusWhenDrawn, ViewsContext } from "../features/shell/views";
 import { SessionsContext, useSessions } from "./context";
 import type { SessionStore } from "./store";
 import { providerName } from "./words";
@@ -31,6 +31,7 @@ function Key({ store, quiet, label, about, icon, text, look }: Asking & { store:
   // Drawn again when a session starts or ends.
   useSessions(store);
   const [busy, setBusy] = useState(false);
+  const views = useContext(ViewsContext);
   const session = store.current();
   if (!session && quiet) return null;
   const says = label((session && providerName(session.provider)) || "the agent");
@@ -43,7 +44,8 @@ function Key({ store, quiet, label, about, icon, text, look }: Asking & { store:
       const id = store.current()?.id;
       const typed = (id ? drafts[id] : unsent) ?? "";
       if (!typed.includes(words)) store.type(typed.trim() ? `${typed}\n\n${words}` : words);
-      focusWhenDrawn("prompt");
+      if (views) views.chat("prompt");
+      else focusWhenDrawn("prompt");
     } finally {
       setBusy(false);
     }

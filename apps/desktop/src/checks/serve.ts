@@ -1,12 +1,11 @@
 // Takes the questions of agents' tools from the core, one after another, and answers
 // each with openform's checks. Without this window nobody answers, and the tool says so.
 import type { CadWorker } from "@openform/cad";
-import type { ArtifactRef, Project } from "@openform/contracts";
+import type { ArtifactRef, ArtifactVersion, Project } from "@openform/contracts";
 import type { WorkerLike } from "@openform/twin";
 import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
 import { cadOf } from "../cad/open";
-import { versionOf } from "../results/versions";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
 import { userIsDone } from "./first";
@@ -17,6 +16,8 @@ export interface Asked {
   project_id: string;
   /** The records as the agent has them. */
   project: Project;
+  /** By the id of the result: the versions that a run names and that are no longer the newest. */
+  older: [string, ArtifactVersion][];
   question: unknown;
   /** The agent works in a copy of the project, such as one of a team. */
   in_copy?: boolean;
@@ -68,12 +69,35 @@ export async function serveQuestions(
   }
 }
 
-async function bytesOf(ask: Ask, project_id: string, result: ArtifactRef, path: string) {
+/** A version of a result as the agent's records have it. */
+function theirs({ project, older }: Asked, { artifact_id, version }: ArtifactRef) {
+  const latest = project.artifacts.find((a) => a.id === artifact_id)?.latest;
+  if (!latest || version > latest.version) return undefined;
+  if (version === latest.version) return latest;
+  const found = older.find(([id, v]) => id === artifact_id && v.version === version)?.[1];
+  if (!found) throw new Error("openform could not read that version in your files.");
+  return found;
+}
+
+const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The bytes come from the user's project and the records from the agent's copy, where the
+ * same number can be another version. So a file that is not the one in the records is refused.
+ */
+async function bytesOf(ask: Ask, asked: Asked, result: ArtifactRef, path: string) {
+  const { project_id } = asked;
+  const expected = theirs(asked, result)?.files.find((f) => f.path === path)?.sha256;
   const reply = await ask({ command: "read_result", args: { project_id, result, path } });
   if (reply.result === "failed") throw new Error(`${reply.error.message} ${reply.error.next_step}`);
   if (reply.answer.answer !== "file") throw new Error("openform gave an answer that the check does not understand.");
   const { as, content } = reply.answer.value;
-  return as === "base64" ? fromBase64(content) : new TextEncoder().encode(content);
+  const bytes = as === "base64" ? fromBase64(content) : new TextEncoder().encode(content);
+  if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== expected)
+    throw new Error(
+      `Version ${result.version} of "${result.artifact_id}" is not the same file in your copy of the project as in the user's, so it was not checked.`,
+    );
+  return bytes;
 }
 
 /** How a shape is saved for this question, or why it cannot be. */
@@ -93,7 +117,7 @@ function keeper(projectId: string, inCopy = false): Pick<Context, "keep" | "why_
 }
 
 async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, asked: Asked, stop: AbortSignal) {
-  const { id, project, project_id, question } = asked;
+  const { id, project, question } = asked;
   // From now, so that the wait for the user counts too.
   const late = AbortSignal.timeout(LONGEST_MS);
   // Only the wiring as it stands is quick enough to do beside the user's own run.
@@ -101,10 +125,10 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
   if (check !== "wiring" || code !== undefined) await userIsDone(stop);
   if (stop.aborted) return;
   const context: Context = {
-    ...keeper(project_id, asked.in_copy),
+    ...keeper(asked.project_id, asked.in_copy),
     project,
-    read: (result: ArtifactRef, path: string) => bytesOf(ask, project_id, result, path),
-    versionOf: (result: ArtifactRef) => versionOf(ask, project, result),
+    read: (result: ArtifactRef, path: string) => bytesOf(ask, asked, result, path),
+    versionOf: async (result: ArtifactRef) => theirs(asked, result),
     stop: AbortSignal.any([stop, late]),
   };
   await desk.answer(id, await checks.answer(question, context));

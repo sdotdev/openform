@@ -2,12 +2,16 @@
 // view that is chosen. Only that one is on the page, so no other does any work.
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { Box, CircuitBoard, CodeXml, FileText, Package, Tag } from "lucide-react";
-import { type SyntheticEvent, useEffect, useRef, useSyncExternalStore } from "react";
+import { AppWindow, Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
+import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useProject } from "../../context";
 import { PANELS } from "../../panels";
-import { AgentCursor } from "./AgentCursor";
+import { openView } from "../../transport";
+import { AgentCursor, useActivity } from "./AgentCursor";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
+
+const APART = "Open in a new window";
 
 const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, brand: Tag };
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
@@ -17,12 +21,21 @@ const PILL =
 
 export function ProductViews({ views }: { views: Views }) {
   const view = useSyncExternalStore(views.subscribe, views.current);
+  const full = useSyncExternalStore(views.subscribe, views.full);
+  const size = full ? "Show the chat" : "Fill the window";
+  const projectId = useProject().opened.project.manifest.id;
+  const [failed, setFailed] = useState("");
+  const apart = () => {
+    setFailed("");
+    openView(projectId, view).catch((why) => setFailed(String(why)));
+  };
   const group = groupOf(view);
-  const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
+  const { held, left } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
   const last = useRef<Partial<Record<string, ViewId>>>({});
   last.current[group.id] = view;
   const side = useRef<HTMLDivElement>(null);
+  const working = useActivity() !== undefined;
   const down = useRef(false);
   useEffect(() => {
     views.shown.atWork = () => {
@@ -74,25 +87,41 @@ export function ProductViews({ views }: { views: Views }) {
       onKeyDownCapture={views.shown.touched}
       onWheelCapture={views.shown.touched}
     >
-      <AgentCursor shown={views.shown} />
+      <AgentCursor views={views} side={side} />
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (
             <Trigger key={g.id} id={g.id} title={g.title} />
           ))}
         </TabsList>
-        <span role="status" className="ml-auto">
+        <span role="status" data-show="rest" className="ml-auto flex min-w-6 justify-end gap-2">
+          {left && working && held.length === 0 && (
+            <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
+              Follow the AI
+            </Button>
+          )}
           {held.length > 0 && (
             <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
               Show me
             </Button>
           )}
         </span>
+        <Button variant="ghost" size="icon-sm" aria-label={APART} title={APART} onClick={apart}>
+          <AppWindow aria-hidden />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label={size} title={size} onClick={() => views.fill(!full)}>
+          {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+        </Button>
         {/* The agents stand apart, at the far end. */}
         <TabsList aria-label="The agents" className="h-auto! rounded-full bg-muted p-0.5">
           <Trigger id="team" title="Team" />
         </TabsList>
       </div>
+      {failed && (
+        <p role="alert" className="border-b px-3 py-1.5 text-status-warn">
+          {failed}
+        </p>
+      )}
       {GROUPS.map((g) => (
         <TabsContent
           key={g.id}

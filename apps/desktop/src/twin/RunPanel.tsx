@@ -12,16 +12,18 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Applied, Clashes } from "../clash/Clashes";
+import { useProject } from "../context";
 import { useKept } from "../kept";
 import { useExplain } from "../learn/explain";
 import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { useChosen } from "./chosen";
-import { Firmware } from "./Firmware";
+import { boardOf, Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
 import { FixRun } from "./FixRun";
 import { Issue } from "./Issue";
+import { RealBoard } from "./RealBoard";
 import { Shown, UsbSent } from "./Shown";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
@@ -58,6 +60,8 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   useEffect(() => {
     if (state.error && !open) toggle();
   }, [state.error]);
+  // Only an Uno can be written yet, and only from a window that may change the project.
+  const realBoard = useProject().opened.access.mode === "read_write" && boardOf(project).engine === "arduino-uno";
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const joint = (id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
   const problems = frame?.problems ?? [];
@@ -116,16 +120,19 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   if (!simulation) {
     return (
       <>
-        <div data-show="run" className="flex justify-center rounded-full bg-card p-1 @2xl:col-start-1 @2xl:row-start-2">
-          <Button variant="ghost" size="sm" className="rounded-full" aria-expanded={open} onClick={toggle}>
+        {/* Gone while the panel is open, which has its own button to start and one to close. */}
+        <div data-show="run" hidden={open} className="justify-self-center @2xl:col-start-1 @2xl:row-start-2">
+          <Button variant="secondary" size="sm" aria-expanded={open} onClick={toggle}>
             <PlayIcon aria-hidden />
             Set up a run
           </Button>
         </div>
         <div hidden={!open} className={side}>
           <div className="float-right ml-2">{close}</div>
-          <FirstRun twin={store} />
-          <Firmware />
+          <FirstRun twin={store}>
+            <Firmware />
+          </FirstRun>
+          {realBoard && <RealBoard />}
         </div>
       </>
     );
@@ -338,6 +345,14 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               <Firmware simulation={simulation} />
             </div>
           </details>
+          {realBoard && (
+            <details>
+              <summary className="cursor-pointer font-medium">On a real board</summary>
+              <div className="pt-2">
+                <RealBoard simulated={frame?.serial.text} />
+              </div>
+            </details>
+          )}
           {frame && Object.keys(frame.readings).length > 0 && (
             // A screen or lights in the run are something to watch, so they are not folded away.
             <details open={Object.values(frame.readings).some((r) => "on" in r && r.on) || undefined}>

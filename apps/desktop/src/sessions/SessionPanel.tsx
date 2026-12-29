@@ -4,13 +4,15 @@
 import { Menu } from "@base-ui/react/menu";
 import { Button, Label, Status } from "@openform/ui";
 import { Cable, Plus } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
-import { whyNot } from "../connections/words";
+import { unpaid, whyNot } from "../connections/words";
 import { useProject } from "../context";
+import { dueFor, onDue, setDue } from "../due";
+import { useEngines } from "../engines/use";
 import { Conversation } from "../features/chat/Conversation";
 import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
@@ -111,13 +113,26 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!provider) return;
     await store.start(provider, idea);
   };
+  const projectId = opened.project.manifest.id;
+  const due = useSyncExternalStore(onDue, () => dueFor(projectId));
+  const installed = useEngines()
+    .list.filter((e) => e.state === "installed")
+    .map((e) => e.id)
+    .join(" ");
+  /** What a try depends on: the program, how it stands, and what is downloaded. */
+  const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
   const send = async () => {
     if (running || readOnly) return;
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
+    // A start that needs something first, such as a download, goes on by itself.
+    if (!session && !made && draft.trim()) setDue(projectId, { words: draft, tried: standing });
     // Only what was pressed for goes out: words added while the session started stay in the box.
-    if (made && (session || store.getState().drafts[made.id] === draft)) void store.prompt();
+    if (made && (session || store.getState().drafts[made.id] === draft)) {
+      setDue(projectId, undefined);
+      void store.prompt();
+    }
   };
   const answer = (answers: string) => {
     store.type(draft.trim() ? `${answers}\n\n${draft}` : answers);
@@ -131,6 +146,7 @@ function Sessions({ store }: { store: SessionStore }) {
   // Words said in the command menu wait in the box, after what is there.
   const hear = useRef((_: string) => {});
   hear.current = (words: string) => {
+    setDue(projectId, undefined);
     store.type(draft.trim() ? `${draft}\n\n${words}` : words);
     // Once the words are in the box, and a dialog that said them has closed.
     setTimeout(() => input.current?.focus());
@@ -138,6 +154,44 @@ function Sessions({ store }: { store: SessionStore }) {
   useEffect(() => hearSaid((words) => hear.current(words)), []);
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
+  // Words already sent stand in the box until an AI can take them, and then go.
+  useEffect(() => {
+    if (due && !session && unsent === undefined) store.type(due.words);
+  }, [due, session, unsent, store]);
+  useEffect(() => {
+    if (due && noAi && !due.waited) setDue(projectId, { ...due, waited: true });
+  }, [due, noAi, projectId]);
+  // One that was connected while they waited has to work first: a sign-in may be left to do.
+  const able =
+    chosen !== undefined &&
+    (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in));
+  const sendDue = useEffectEvent(() => {
+    if (!due || session || draft !== due.words || due.tried === standing) return;
+    setDue(projectId, { ...due, tried: standing });
+    void send();
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the effect event reads the rest.
+  useEffect(() => {
+    if (able && !busy && !readOnly) sendDue();
+  }, [able, busy, readOnly, due, draft, standing]);
+  /** The program that only has to be told who pays. */
+  // Asked only when words wait for it. Otherwise the chat leads to the AI connections.
+  const payer =
+    noAi && due
+      ? connections.list
+          ?.filter((c) => c.choice.on && c.state !== "not_installed" && c.state !== "not_supported" && unpaid(c))
+          .toSorted((a) => (a.provider === picked ? -1 : 0))[0]
+      : undefined;
+  const payByPlan = async () => {
+    if (!payer) return;
+    const { provider, choice } = payer;
+    const refused = await connections.store?.act({
+      command: "choose_connection",
+      args: { provider, choice: { ...choice, pays: "plan", accepts_plan_risk: false } },
+    });
+    // It costs nothing, and says whether anything is left to do.
+    if (!refused) await connections.store?.act({ command: "check_connection", args: { provider, ask_ai: false } });
+  };
   const hasBox = session !== undefined || (!noAi && connections.list !== undefined) || !!unsent;
   // A project opens ready to type. What the user has moved to since is left alone.
   useEffect(() => {
@@ -154,15 +208,20 @@ function Sessions({ store }: { store: SessionStore }) {
   useEffect(() => {
     if (isOpen && !running && document.activeElement === document.body) input.current?.focus();
   }, [isOpen, running]);
-  /** What the user can do now, in the one line beside Send. */
-  const next = () => {
-    if (!session || readOnly) return "";
-    if (halting) return "Stopping…";
-    if (running) return "The agent is working.";
-    if (waiting.has(session.id)) return "Your request is sent as soon as the agent is ready.";
-    if (asksToStart) return "Answer the question above, so that the agent can start.";
-    if (isStarting) return "The agent is starting. You can write your request now.";
-    if (!isOpen) return "This session has ended. Send a request to go on with it.";
+  /** Said in sight only when it tells the user something the screen does not show.
+   * The rest is for a screen reader alone. */
+  const plain = next();
+  function next() {
+    if (!session || readOnly) return { words: "", seen: false };
+    if (halting) return { words: "Stopping…", seen: true };
+    if (running) return { words: "The agent is working.", seen: false };
+    if (waiting.has(session.id)) return { words: "Your request is sent as soon as the agent is ready.", seen: true };
+    if (asksToStart) return { words: "Answer the question above, so that the agent can start.", seen: true };
+    if (isStarting) return { words: "The agent is starting. You can write your request now.", seen: true };
+    if (!isOpen) return { words: "This session has ended. Send a request to go on with it.", seen: true };
+    return { words: after(), seen: false };
+  }
+  function after() {
     if (!turn) return "Ready. Write what you want, then press Send.";
     if (card === "questions") return "Answer the questions above. You can also write your own answer here.";
     if (card === "design") return "The plan is in your Brief. Say here what to change.";
@@ -173,7 +232,7 @@ function Sessions({ store }: { store: SessionStore }) {
     if (turn.ended?.outcome === "completed")
       return "Your turn. Ask for a change, or say what to do next, then press Send.";
     return "Ready for your next request.";
-  };
+  }
 
   return (
     <section
@@ -189,22 +248,6 @@ function Sessions({ store }: { store: SessionStore }) {
         deny.current?.focus({ preventScroll: true });
       }}
     >
-      {/* Above the conversation, where new words cannot move an answer under the pointer. */}
-      {approvals.length > 0 && (
-        <div className="grid max-h-[65%] shrink-0 gap-2 overflow-auto p-px [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
-          {approvals.map((approval, at) => (
-            <ApprovalCard
-              key={approval.id}
-              approval={approval}
-              at={at}
-              {...(at === 0 && { denyRef: deny })}
-              stopping={approval.sessionId !== undefined && stopping.has(approval.sessionId)}
-              answering={answering.has(approval.id)}
-              onAnswer={(decision) => void store.answer(approval.id, decision)}
-            />
-          ))}
-        </div>
-      )}
       {sessions.length > 1 && (
         <div className="flex items-center gap-2">
           <Label htmlFor="session" className="sr-only">
@@ -261,7 +304,22 @@ function Sessions({ store }: { store: SessionStore }) {
         onAnswer={turn && !running && !readOnly && !busy ? { turn: turn.id, send: answer } : undefined}
         empty={
           !session ? (
-            noAi ? (
+            payer && !payer.facts.plan_warning ? (
+              <EmptyState
+                className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
+                label="AI"
+                title={`Who pays for ${payer.title}?`}
+                description="Asked once. You can change it in AI connections."
+                actions={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button onClick={() => void payByPlan()}>My plan</Button>
+                    <Button variant="outline" onClick={connect}>
+                      An API key
+                    </Button>
+                  </div>
+                }
+              />
+            ) : noAi ? (
               <EmptyState
                 className="m-auto max-w-sm border-0 bg-transparent [&>div:first-child]:hidden"
                 label="AI"
@@ -283,13 +341,31 @@ function Sessions({ store }: { store: SessionStore }) {
           )
         }
       />
+      {/* By the box, where the hand is. The oldest is at the bottom, so that neither
+          new words nor a new question moves its buttons. */}
+      {approvals.length > 0 && (
+        <div className="flex max-h-[65%] shrink-0 flex-col-reverse gap-2 overflow-auto p-px [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
+          {approvals.map((approval, at) => (
+            <ApprovalCard
+              key={approval.id}
+              approval={approval}
+              at={at}
+              folder={opened.folder}
+              {...(at === 0 && { denyRef: deny })}
+              stopping={approval.sessionId !== undefined && stopping.has(approval.sessionId)}
+              answering={answering.has(approval.id)}
+              onAnswer={(decision) => void store.answer(approval.id, decision)}
+            />
+          ))}
+        </div>
+      )}
       {session && running && !approvals.some((a) => a.sessionId === session.id) && (
         <Silence session={session} turn={turn} {...(!halting && { onStop: () => void store.stop(session.id) })} />
       )}
       <div className="grid gap-1">
-        <div className="flex flex-wrap items-center gap-2 px-1">
-          <p role="status" className="mr-auto text-xs text-muted-foreground">
-            {next()}
+        <div className="flex flex-wrap items-center gap-2 px-1 empty:hidden">
+          <p role="status" className={plain.seen ? "mr-auto text-xs text-muted-foreground" : "sr-only"}>
+            {plain.words}
           </p>
           {readOnly && <Status tone="locked">Read only</Status>}
         </div>
@@ -326,7 +402,11 @@ function Sessions({ store }: { store: SessionStore }) {
                   : "Ask for a change, or say what is next"
             }
             value={draft}
-            onValueChange={(text) => store.type(text)}
+            onValueChange={(text) => {
+              // Changed words were not sent, so they wait for a press.
+              if (due && text !== due.words) setDue(projectId, undefined);
+              store.type(text);
+            }}
             readOnly={readOnly}
             sources={parts}
             canAttach={false}

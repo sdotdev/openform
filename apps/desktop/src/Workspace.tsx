@@ -1,5 +1,5 @@
 import { Button } from "@openform/ui";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Aside, useSetAside } from "./aside/Aside";
 import { Chat } from "./Chat";
@@ -15,6 +15,7 @@ import { ShowTab } from "./guide/context";
 import { useTurnChanges } from "./guide/TurnChanges";
 import { takeAnswer } from "./guide/take";
 import { Problem } from "./Problem";
+import { preloadWhenIdle } from "./preloadable";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
@@ -60,7 +61,6 @@ export function Workspace({
     if (sessions) await takeAnswer(session, sessions, () => cad.get(), turn);
   });
   useSetAside(session, opened?.project.manifest.id, onBatch);
-  const preview = usePreview(opened?.project.manifest.id, ask);
   const agentsOf = (ids: string[]) => {
     const all = (sessions?.getState().sessions ?? []).filter((s) => ids.includes(s.id) && s.provider);
     return [...new Set(all.map((s) => providerName(s.provider)))];
@@ -76,7 +76,10 @@ export function Workspace({
   const views = useRef<Views>(undefined);
   views.current ??= new Views();
   const show = views.current.show;
+  const showChat = useCallback(() => views.current?.fill(false), []);
+  const preview = usePreview(opened?.project.manifest.id, ask, showChat, shown);
   const byAgent = views.current.shown;
+  const full = useSyncExternalStore(views.current.subscribe, views.current.full);
   useEffect(() => {
     if (!sessions) return;
     // In a project behind it waits for the user, as when they are busy.
@@ -92,6 +95,11 @@ export function Workspace({
     onReady(views.current);
     return () => onReady(undefined);
   }, [shown, onReady]);
+  // The other views are fetched ahead, so that opening one shows it at once.
+  useEffect(() => {
+    if (!shown) return;
+    return preloadWhenIdle();
+  }, [shown]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
   // Closing the project takes this screen away, which ends its twin and the worker.
@@ -143,7 +151,7 @@ export function Workspace({
               <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
             )}
           </div>
-          {sessions && <Waiting store={sessions} onReview={() => document.getElementById("panel-session")?.focus()} />}
+          {sessions && <Waiting store={sessions} folder={opened.folder} onReview={() => views.current?.chat()} />}
           {sessions && <PreviewWarning preview={preview} store={sessions} />}
           <div className="px-3 empty:hidden">
             <Problem error={state.error} />
@@ -194,6 +202,7 @@ export function Workspace({
                 <CrewContext.Provider value={crew.feed}>
                   <SessionsContext.Provider value={sessions}>
                     <Split
+                      full={full}
                       chat={
                         <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
                           <Chat />
