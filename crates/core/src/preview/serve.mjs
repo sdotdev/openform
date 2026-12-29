@@ -304,7 +304,7 @@ const picker = (root) => ({
       if (typeof data?.text !== "string") return;
       // In pieces that fit a line, none of which cuts a character in two. More than
       // openform keeps is dropped there.
-      for (const piece of data.text.slice(0, 65536).match(/[^]{1,512}/gu) ?? []) say({ app: piece });
+      for (const piece of data.text.slice(0, 65536).match(/[\s\S]{1,512}/gu) ?? []) say({ app: piece });
     });
     server.ws.on("openform:ready", (_, client) => client.send("openform:pick", { on: picking }));
     server.ws.on("openform:picked", (data) => {
