@@ -10,6 +10,7 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 | Chat thread and messages | assistant-ui |
 | Composer, plan, approval, file tree, empty state | KokonutUI |
 | Extra agent visuals, only if the design needs one | ElevenLabs UI |
+| Code editor | CodeMirror 6 (the owner's yes, 28 December 2026) |
 | Icons | lucide-react |
 | Animation | motion |
 | 3D view | the Three.js view openform already has |
