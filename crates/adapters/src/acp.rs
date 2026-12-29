@@ -1710,8 +1710,7 @@ impl Acp {
         let refuse = option("reject_once").unwrap_or_else(|| no.clone());
         answers.push((Decision::Refuse, refuse));
         // Nothing of a program that openform does not know: it does not know what
-        // that one's tools do. OpenCode names a command's folder only after it
-        // asks, so its commands stay questions.
+        // that one's tools do.
         let provider = self.habits.provider;
         let removes = matches!(known.called.as_deref(), Some("delete" | "move"));
         let wish = ordinary::Wish {
@@ -1722,7 +1721,7 @@ impl Acp {
             made: &self.turn.made,
             searches_web: known.kind == ToolKind::Web
                 && known.input["query"].is_string()
-                && known.input["url"].is_null(),
+                && details.hosts.is_none(),
         };
         let checked = if details.extra_access.is_some() {
             // What leads elsewhere is told beside the question, and is the user's.

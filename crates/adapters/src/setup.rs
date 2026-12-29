@@ -238,7 +238,11 @@ const RULES: &str = "An AI agent works for a user in their project folder and wa
 /// The prompt, or None where the step is too long to be judged whole.
 fn step(asked: &ToJudge, folder: &str) -> Option<String> {
     let details = &asked.details;
-    let mut step = json!({ "title": asked.title });
+    // Not the title or a description: those are the agent's own words.
+    if details.raw_left_out_bytes.is_some() {
+        return None;
+    }
+    let mut step = json!({});
     if let Some(command) = &details.command {
         step["command"] = json!(command);
     }
@@ -254,9 +258,14 @@ fn step(asked: &ToJudge, folder: &str) -> Option<String> {
     if let Some(more) = &details.extra_access {
         step["extra_access"] = json!(more);
     }
-    // A tool of which nothing else is known.
-    if details.command.is_none() && details.files.is_none() {
-        step["input"] = details.raw.clone();
+    let mut input = details.raw["input"].clone();
+    if let Some(input) = input.as_object_mut() {
+        input.remove("description");
+    }
+    if !input.is_null() {
+        step["input"] = input;
+    } else if details.command.is_none() && details.files.is_none() {
+        return None;
     }
     let step = step.to_string();
     let data = json!({ "request": asked.request, "project_folder": folder });
@@ -279,11 +288,12 @@ pub fn judge(mut start: Start, asked: &ToJudge, project: &str) -> bool {
     };
     let seen = Arc::new(Seen::default());
     start.record = seen.clone();
+    start.limits.start = Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_secs(30);
     let Ok(agent) = Connection::open(start) else {
         return false;
     };
     let answered = agent.session().is_ok() && agent.prompt(&prompt, Asker::User).is_ok();
-    let until = Instant::now() + Duration::from_secs(30);
     let mut refused = 0;
     let end = loop {
         let end = seen.end();

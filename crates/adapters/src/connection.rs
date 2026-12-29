@@ -1154,7 +1154,11 @@ impl Worker {
             details,
         };
         let _ = thread::Builder::new().name("judge".into()).spawn(move || {
-            let yes = judge.is_some_and(|judge| judge(&asked));
+            // A judge that fails is a no, so the question is not held for ever.
+            let yes = judge.is_some_and(|judge| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge(&asked)))
+                    .unwrap_or(false)
+            });
             let _ = calls.send((0, Input::Call(Call::Judged { approval, yes })));
         });
     }

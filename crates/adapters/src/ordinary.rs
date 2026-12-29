@@ -166,6 +166,10 @@ fn read(wish: &Wish) -> Result<Check, Why> {
             true => Err(Why::Secret),
             false => Ok(Check::Judge),
         },
+        // What it runs stands under another name, so all of it is looked at.
+        (ToolKind::Command, None) => {
+            important(&details.raw["input"].to_string()).map_or(Ok(Check::Judge), Err)
+        }
         _ => Ok(Check::Judge),
     }
 }

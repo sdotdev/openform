@@ -873,7 +873,9 @@ impl Codex {
             searches_web: false,
         };
         // A way out of the sandbox, the network and a whole folder are the user's.
-        let checked = if about != About::Use || !details.raw["grantRoot"].is_null() {
+        // An edit also puts harmless notes there.
+        let wider = !edit && details.extra_access.is_some();
+        let checked = if about != About::Use || wider || !details.raw["grantRoot"].is_null() {
             ordinary::Check::Ask(ordinary::Why::Outside)
         } else {
             ordinary::check(&wish)
