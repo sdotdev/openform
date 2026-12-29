@@ -11,14 +11,20 @@ export interface Report {
 
 const figure = (n: number) => Number(n.toFixed(1)).toLocaleString("en");
 
-/** Nothing for text that is not data: what a program printed, or a page that somebody wrote. */
+/** Only openform's own reports. Anything else, such as what a program printed, is left as it is. */
 export function readReport(text: string, project: Project): Report | undefined {
   if (!text.trimStart().startsWith("{")) return undefined;
   try {
-    const data = JSON.parse(text) as Frame & { clashes?: string[] };
-    return data.simulated ? ran(data, project) : fitted(text, project);
+    const data = JSON.parse(text);
+    if (data.simulated === true) return ran(data, project);
+    if (!("format" in data && "pairs" in data)) return undefined;
   } catch {
-    return { found: ["openform cannot read this saved result. Run it again."], open: [] };
+    return undefined;
+  }
+  try {
+    return fitted(text, project);
+  } catch (e) {
+    return { found: [(e as Error).message], open: [] };
   }
 }
 
@@ -39,6 +45,12 @@ function fitted(text: string, project: Project): Report {
 function ran(frame: Frame & { clashes?: string[] }, project: Project): Report {
   const problems = (frame.problems ?? []).map((p) => p.text);
   const clashes = frame.clashes ?? [];
+  const unsure = (frame.contact_unsure ?? []).map(
+    (id) => project.instances.find((i) => i.id === id)?.name ?? "A piece that is gone",
+  );
+  const clear = unsure.length
+    ? "No hit or problem was found, but not every piece could be checked."
+    : "Nothing hit anything, and no problem was found.";
   const moved = Object.entries(frame.joints ?? {}).flatMap(([id, at]) => {
     const joint = project.joints.find((j) => j.id === id);
     if (!joint || joint.moves.motion === "fixed") return [];
@@ -54,11 +66,15 @@ function ran(frame: Frame & { clashes?: string[] }, project: Project): Report {
     found: [
       ...clashes,
       ...problems,
-      ...(clashes.length || problems.length ? [] : ["Nothing hit anything, and no problem was found."]),
+      ...(clashes.length || problems.length ? [] : [clear]),
       ...moved,
       ...lights,
       `Ran for ${figure(frame.seconds)} s of simulated time.`,
     ],
-    open: [...(frame.limits ?? []), ...(frame.estimates ?? []).map((e) => `${e} is an estimate.`)],
+    open: [
+      ...(unsure.length ? [`Whether these touch anything is not known: ${unsure.join(", ")}.`] : []),
+      ...(frame.limits ?? []),
+      ...(frame.estimates ?? []).map((e) => `${e} is an estimate.`),
+    ],
   };
 }

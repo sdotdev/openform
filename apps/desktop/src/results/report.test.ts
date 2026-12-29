@@ -24,7 +24,14 @@ describe("readReport", () => {
       "Ran for 3 s of simulated time.",
     ]);
   });
+  it("does not call a run clear when pieces could not be checked", () => {
+    const run = JSON.stringify({ simulated: true, seconds: 1, contact_unsure: ["led"] });
+    const report = readReport(run, project);
+    expect(report?.found[0]).toBe("No hit or problem was found, but not every piece could be checked.");
+    expect(report?.open).toEqual(["Whether these touch anything is not known: Red light."]);
+  });
   it("leaves what a program printed alone", () => {
     expect(readReport("12 tests passed", project)).toBeUndefined();
+    expect(readReport('{"passed":12,"failed":1}', project)).toBeUndefined();
   });
 });
