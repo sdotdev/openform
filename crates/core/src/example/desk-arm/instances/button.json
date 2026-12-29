@@ -3,8 +3,18 @@
   "part_id": "button",
   "name": "Button",
   "place": {
-    "state": "unknown",
-    "reason": "Not placed yet."
+    "state": "known",
+    "at_mm": [
+      50.0,
+      0.0,
+      60.0
+    ],
+    "turn": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
   },
   "held": false
 }

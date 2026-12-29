@@ -1,0 +1,51 @@
+{
+  "id": "button-shape",
+  "name": "Push button, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "button"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-29T12:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "button-code"
+        },
+        "revision": "9a47a2825348a4260d6277b1f7ddef33951463d79aad4d7c6271e170a35b5bbd"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Button/made/view.bin",
+        "bytes": 8736,
+        "sha256": "8167415f68e62973c3d1fd35ce048e2ce19bf593f163a9a14391fde2a63f7f2d"
+      },
+      {
+        "path": "cad/Button/made/part.solids.json",
+        "bytes": 4688,
+        "sha256": "713f5281f3b5ebf069888852b00107edd25f383a3d12437815b388e220086883"
+      },
+      {
+        "path": "cad/Button/made/shape.json",
+        "bytes": 1219,
+        "sha256": "e5d8b103d7f3616fba40f00a88d81a54af116217c3f0b92f51fe543d0a3f25ba"
+      },
+      {
+        "path": "cad/Button/made/part.step",
+        "bytes": 36869,
+        "sha256": "30c7c6722677b4fc43d38782a2de33c5007f241a35583269e1d0e9c34750984b"
+      }
+    ]
+  }
+}

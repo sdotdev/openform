@@ -390,7 +390,9 @@ export class Cad {
             const there =
               part_id !== undefined
                 ? parts.find((p) => p.id === part_id)
-                : parts.find((p) => same(p.name) === same(name as string));
+                : // A part is named after its file, so it may carry the cleaned form of the name.
+                  (parts.find((p) => same(p.name) === same(name as string)) ??
+                  parts.find((p) => same(p.name) === same(safeName(name as string, "part"))));
             if (part_id !== undefined && !there) throw new Refusal(`The project has no part with the id "${part_id}".`);
             const old = there && this.files(there.id).source;
             if (old && !isCode(old.cad.path)) {
@@ -403,6 +405,12 @@ export class Cad {
               bytes: utf8(code.code),
               said: { format: 1 as const, ...(code.sizes && { sizes: code.sizes }) },
             };
+            // The user's changed sizes that this code was not built with.
+            const were = old ? (await this.#source(there.id)).said.sizes : undefined;
+            const dropped = Object.entries(were ?? {})
+              .filter(([id]) => code.sizes?.[id] === undefined)
+              .map(([id, value]) => `${built.sizes?.find((s) => s.id === id)?.label ?? id} ${value}`)
+              .join(", ");
             this.#step("saving");
             const news = await this.#save(source, { made, code: built }, there?.id, {
               count: at?.length || 1,
@@ -411,8 +419,10 @@ export class Cad {
             });
             const partId = there?.id ?? this.#project().parts.find((p) => !parts.some((was) => was.id === p.id))?.id;
             if (!partId) throw new Refusal("openform could not find the part that it made.");
-            done(await this.#stand(partId, made, at));
-            return news;
+            const kept = await this.#stand(partId, made, at);
+            const lost = dropped && `The new shape does not use the sizes that the user had changed: ${dropped}.`;
+            done({ ...kept, ...(lost && { sizes_dropped: `${lost} Tell the user, or save again with them.` }) });
+            return lost ? { ...news, text: `${news.text} ${lost}` } : news;
           } catch (error) {
             failed(error);
             throw error;
