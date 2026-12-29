@@ -272,7 +272,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           };
           return null;
         }
-        if (name !== "request") {
+        if (name !== "request" && name !== "view_request") {
           sent.push({ command: name, args });
           if (name === "open_offer" && notOpened) throw notOpened;
           if (name === "programs_here") return (programs ?? []).map((program) => [program, null]);
@@ -310,6 +310,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
               ...structuredClone(opened),
               revisions: [
                 { target: { record: "brief" }, revision: `r${revision}` },
+                ...(opened.project.dossier
+                  ? [{ target: { record: "dossier" }, revision: `d-${JSON.stringify(opened.project.dossier)}` }]
+                  : []),
                 ...opened.project.requirements.map((r) => ({
                   target: { record: "requirement", id: r.id },
                   revision: `q-${r.text}`,
@@ -365,6 +368,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "change_project": {
             // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants some saves to fail.
             const no = window as any;
+            // Held until the test calls `releaseChange()`.
+            if (no.holdChange) await new Promise<void>((release) => Object.assign(no, { releaseChange: release }));
             const removes = request.args.edits.some((e: { edit: string }) => e.edit === "remove");
             if (removes ? no.refuseRemove : no.refuseChange)
               return failed({ code: "disk_full", message: "The disk is full.", next_step: "Free some space." });
@@ -377,6 +382,12 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 next_step: "Close it there.",
               });
             const writes = request.args.edits.filter((e: { edit: string }) => e.edit !== "remove");
+            for (const { edit: kind, target, record } of request.args.edits) {
+              if (kind === "remove" && target.record === "requirement")
+                opened.project.requirements = opened.project.requirements.filter((r) => r.id !== target.id);
+              if (kind === "remove" && target.record === "dossier") delete opened.project.dossier;
+              if (record?.record === "dossier") opened.project.dossier = record.value;
+            }
             const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
               if (kind !== "remove") continue;
@@ -404,6 +415,13 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 });
               if (now) Object.assign(now, edit.record.value);
               else list.push(edit.record.value);
+            }
+            // Requirements that come along with something else.
+            for (const { record } of request.args.edits.slice(1)) {
+              if (record?.record !== "requirement") continue;
+              const at = opened.project.requirements.findIndex((r) => r.id === record.value.id);
+              if (at < 0) opened.project.requirements.push(record.value);
+              else opened.project.requirements[at] = record.value;
             }
             // One change may hold records of several kinds.
             for (const { record } of request.args.edits.filter(
@@ -636,15 +654,54 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const folder = (request.args as { folder?: string }).folder;
             return done({ answer: "folder", value: { entries: folder ? (inside[folder] ?? []) : top, left_out: 0 } });
           }
-          case "read_file": {
-            const { path } = request.args as { path: string };
-            const text = path.endsWith(".ino")
+          case "read_file":
+          case "write_file": {
+            const args = request.args as { path: string; text?: string; based_on?: string };
+            const { path } = args;
+            const plain = path.endsWith(".ino")
               ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
               : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            // What was saved, or what a test says another program wrote.
+            // biome-ignore lint/suspicious/noExplicitAny: kept on the page, for tests to change.
+            const kept_on_page = window as any;
+            kept_on_page.openformDisk ??= {};
+            const disk = kept_on_page.openformDisk as Record<string, string | null>;
+            // `null` is a file that another program removed.
+            const there = disk[path] === null ? undefined : (disk[path] ?? plain);
+            const revisionOf = (text: string) => `${text.length}:${text}`;
+            if (request.command === "write_file") {
+              if (args.based_on !== (there === undefined ? undefined : revisionOf(there))) {
+                return failed({
+                  code: "conflict",
+                  message: "It was changed meanwhile.",
+                  next_step: "Compare, then save again.",
+                });
+              }
+              // A test can keep the answer back, to type while the save is on its way.
+              await kept_on_page.openformSaving;
+              disk[path] = args.text as string;
+            }
+            const text = request.command === "write_file" ? (args.text as string) : there;
+            if (text === undefined) {
+              return failed({
+                code: "not_found",
+                message: "There is nothing there.",
+                next_step: "Choose another one.",
+              });
+            }
             const binary = path.endsWith(".hex");
+            const kept = binary || path === "openform.json";
             return done({
               answer: "project_file",
-              value: { path, size: text.length, ...(binary ? {} : { text }), binary, cut: false, cap: 1048576 },
+              value: {
+                path,
+                size: text.length,
+                ...(binary ? {} : { text }),
+                binary,
+                cut: false,
+                cap: 1048576,
+                ...(kept ? {} : { revision: revisionOf(text) }),
+              },
             });
           }
           case "read_result":
@@ -702,10 +759,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (!preview) break;
             if (request.command === "start_preview") preview.state = { state: "asking" };
             if (request.command === "stop_preview") preview.state = { state: "off" };
-            if (request.command === "pick_in_preview")
+            const theirs = (preview as { clicked_in?: string }).clicked_in ?? request.args.project_id;
+            if (request.command === "pick_in_preview" && theirs === request.args.project_id)
               Object.assign(preview, { picking: request.args.on, picked: undefined });
-            const project_id = opened.project.manifest.id;
-            return done({ answer: "preview", value: { project_id, ...structuredClone(preview) } });
+            const { project_id } = request.args;
+            const { clicked_in = project_id, ...value } = structuredClone(preview) as { clicked_in?: string };
+            // Only the preview of one project was clicked in.
+            const picked = clicked_in === project_id ? {} : { picked: undefined };
+            return done({ answer: "preview", value: { project_id, ...value, ...picked } });
           }
           case "read_connections":
             if (ai.hang) return new Promise(() => {});
@@ -804,7 +865,16 @@ export async function fakeCore(page: Page, core: Core = {}) {
         }
         return failed({ code: "not_supported", message: "openform cannot do that yet.", next_step: "Wait." });
       };
-      Object.assign(window, { __TAURI_INTERNALS__: { invoke, transformCallback }, sent, fake });
+      // As the shell does it: a view's window gets its project to look at only.
+      // biome-ignore lint/suspicious/noExplicitAny: as `invoke` above.
+      const asShell = async (name: string, args: any) => {
+        const reply = await invoke(name, args);
+        if (name !== "view_request" || args.request.command !== "open_project") return reply;
+        const got = structuredClone(reply) as { answer?: { value: { access: object } } };
+        if (got.answer) got.answer.value.access = { mode: "read_only", why: { reason: "open_elsewhere" } };
+        return got;
+      };
+      Object.assign(window, { __TAURI_INTERNALS__: { invoke: asShell, transformCallback }, sent, fake });
     },
     {
       opened,

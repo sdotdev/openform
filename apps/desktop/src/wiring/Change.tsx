@@ -97,7 +97,7 @@ function Pins({
   );
 }
 
-function Colour({
+export function Colour({
   label,
   value,
   choose,
@@ -178,7 +178,7 @@ export function AddWire({
   };
   return (
     <form aria-label="Add a wire" onSubmit={(e) => void submit(e)} className="mt-2 grid gap-2 rounded-lg border p-3">
-      <p className="text-muted-foreground">Choose two pins here, or click them in the drawing.</p>
+      <p className="text-muted-foreground">Choose two pins here, or join them in the drawing.</p>
       <div className="flex flex-wrap items-end gap-2">
         <Pins
           id="wire-from"

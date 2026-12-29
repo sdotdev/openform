@@ -84,8 +84,8 @@ const fakes = [
   [
     "unreadable: its payload is used all the same",
     "src/crew.ts",
-    "const after = isKnown(e) ?",
-    "const after = isKnown(e) || true ?",
+    "const changed = isKnown(e) ?",
+    "const changed = isKnown(e) || true ?",
   ],
   [
     "unreadable: left out of the log",

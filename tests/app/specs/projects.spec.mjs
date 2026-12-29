@@ -1,13 +1,12 @@
 // Two projects open at once in the real app, with an agent at work in each.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { brief, button, createProject, firstRequest, onDisk } from "../page.mjs";
+import { brief, button, createProject, firstRequest, onDisk, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const other = (name) => $(`//ul[@aria-label="Open projects"]//button[normalize-space()="${name}"]`);
 const home = () => $('button[aria-label="Home"]').click();
 const chat = () => $("#panel-session");
-const toBrief = () => $('//*[@role="tab"][normalize-space()="Brief"]').click();
 
 /** A new question takes a yes only after a moment. */
 async function allow() {
@@ -48,11 +47,11 @@ describe("two projects at once", () => {
   });
 
   it("saves the text of both when the window is closed", async () => {
-    // Each went to the file that its agent wrote.
-    await toBrief();
+    // The agent's work left both on the file it wrote.
+    await tab("Brief");
     await brief().setValue("It lifts a cup.");
     await other("Lamp").click();
-    await toBrief();
+    await tab("Brief");
     await brief().setValue("It shines.");
     await closeAndRestart();
     expect(onDisk(arm)).toBe("It lifts a cup.");

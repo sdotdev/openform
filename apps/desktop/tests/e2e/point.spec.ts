@@ -62,7 +62,9 @@ test("a wire is handed over, and what the agent made of it is said beside the wi
   const problems = await open(page);
   await tab(page, "Wiring");
   const panel = page.locator("#panel-wiring");
+  // In the list, as the pins in the drawing are buttons too.
   await panel
+    .getByRole("region", { name: "What is joined" })
     .getByRole("button", { name: /Resistor A/ })
     .first()
     .click();
@@ -85,6 +87,17 @@ test("a wire is handed over, and what the agent made of it is said beside the wi
   await since.getByRole("button", { name: /^I have seen it/ }).press("Enter");
   await expect(since).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+test("a problem in the wiring can be handed over to be fixed", async ({ page }) => {
+  await open(page);
+  await tab(page, "Wiring");
+  await page
+    .getByRole("list", { name: "Problems in the wiring" })
+    .getByRole("button", { name: /^Ask OpenCode to fix it/ })
+    .click();
+  await expect(request(page)).toHaveValue(/found this problem: Shoulder servo can take 700 mA/);
+  expect(await sent(page, "prompt")).toEqual([]);
 });
 
 test("a requirement and a part can be handed over too, and say what changed where they are", async ({ page }) => {

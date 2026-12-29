@@ -1,0 +1,6 @@
+{
+  "identifier": "view",
+  "description": "What the window of one view may ask: what reads its own project (view_window.rs), and to hear of changes. It changes nothing and allows nothing.",
+  "windows": ["view:*"],
+  "permissions": ["allow-view-request", "allow-listen"]
+}

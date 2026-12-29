@@ -151,6 +151,39 @@
   }
 }
 
+/* What turns up in the chat while it is watched comes in softly, and what the
+   agent is busy with breathes. With less motion asked for, it is simply there. */
+.working {
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .word-in {
+    animation: fade-in 0.3s ease-out both;
+  }
+  .arrive {
+    animation: arrive 0.25s ease-out both;
+  }
+  .working {
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes breathe {
+  50% {
+    color: var(--foreground);
+  }
+}
+
 /* The agent's cursor, while it is at work somewhere. */
 @media (prefers-reduced-motion: no-preference) {
   .agent-busy {

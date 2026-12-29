@@ -20,6 +20,12 @@ async function open(page: Page, core: Core = {}) {
 
 const show = async (page: Page) => {
   await tab(page, "Materials");
+  await expect(page.getByRole("heading", { name: "What the parts are made of" })).toBeVisible();
+};
+
+/** The library stays behind a button. */
+const browse = async (page: Page) => {
+  await page.getByRole("button", { name: "Browse library" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 };
 
@@ -40,16 +46,52 @@ const written = async (page: Page) => {
 const loaded = (page: Page, part: string) =>
   page.evaluate((part) => performance.getEntriesByType("resource").some((e) => e.name.includes(part)), part);
 
-test("the library loads only when the panel is first shown", async ({ page }) => {
-  await open(page);
+test("the library is no part of the first screen, and is fetched once a project is open", async ({ page }) => {
+  await fakeCore(page, { example: true });
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("is ready.");
   expect(await loaded(page, "MaterialsPanel-")).toBe(false);
+  await open(page);
+  await expect.poll(() => loaded(page, "MaterialsPanel-")).toBe(true);
+});
+
+test("the parts come first, each with its material, and the library waits behind a button", async ({ page }) => {
+  await open(page);
   await show(page);
-  expect(await loaded(page, "MaterialsPanel-")).toBe(true);
+  const parts = page.getByRole("list", { name: "Parts and their materials" }).getByRole("listitem");
+  await expect(parts.first()).toBeVisible();
+  await expect(parts.filter({ hasText: "Base" })).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Materials found" })).toHaveCount(0);
+  await browse(page);
+  await page.getByRole("button", { name: "Close library" }).click();
+  await expect(page.getByRole("list", { name: "Materials found" })).toHaveCount(0);
+});
+
+test("a part with no material says so, and offers the way to give it one", async ({ page }) => {
+  await open(page, {
+    change: (project) => ({
+      ...project,
+      parts: project.parts.map((p) =>
+        p.name === "Lid"
+          ? ({ ...p, mass: { from: "supplied", mass: { state: "unknown", reason: "Not weighed." } } } as typeof p)
+          : p,
+      ),
+    }),
+  });
+  await show(page);
+  const lid = page
+    .getByRole("list", { name: "Parts and their materials" })
+    .getByRole("listitem")
+    .filter({ hasText: "Lid" });
+  await expect(lid).toContainText("Not chosen yet");
+  await lid.getByRole("button", { name: /^Add its shape first/ }).click();
+  await expect(page.locator("#panel-parts")).toBeFocused();
 });
 
 test("a material is found by another name, compared, and added with its source", async ({ page }) => {
   await open(page);
   await show(page);
+  await browse(page);
   await page.getByLabel(/^Search \d+ materials/).fill("perspex");
   const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
   await expect(found.first()).toContainText("g/cm³");
@@ -117,6 +159,7 @@ test("a second weighing on the same day is the one that counts", async ({ page }
 test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
   await open(page);
   await show(page);
+  await browse(page);
   await unfold(page, "Correct by weighing");
   await page.getByLabel(/^Search \d+ materials/).fill("oak");
   const found = page.getByRole("list", { name: "Materials found" }).getByRole("listitem");
@@ -196,6 +239,7 @@ test("nothing from a datasheet counts until it is ticked, and a doubt is settled
 test("a project that cannot be changed offers no way to change it", async ({ page }) => {
   await open(page, { readOnly: { reason: "open_elsewhere" } });
   await show(page);
+  await browse(page);
   await expect(page.getByRole("button", { name: "Save the weight" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Add / })).toHaveCount(0);
   await expect(page.getByLabel("Text copied from the datasheet")).toHaveCount(0);
@@ -209,6 +253,7 @@ for (const scheme of ["dark", "light"] as const) {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await show(page);
+    await browse(page);
     await unfold(page, "Correct by weighing");
     await unfold(page, "Import a datasheet");
     await page.getByLabel("Text copied from the datasheet").fill("Density: 1.24 g/cm3");

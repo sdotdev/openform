@@ -4,6 +4,7 @@ import type { NewRun, Task } from "@openform/contracts";
 import { type CrewFeed, useCrewFeed } from "@openform/crew";
 import { AgentsView } from "../AgentsPanel";
 import { useProject } from "../context";
+import { useJobs } from "./Jobs";
 import { RunBar } from "./RunBar";
 import { Tasks } from "./Tasks";
 import { useRun } from "./useRun";
@@ -13,7 +14,9 @@ const PLANNING = "plan-";
 
 export function Team({ feed }: { feed: CrewFeed }) {
   const { session, opened } = useProject();
-  const { crew, runs, tries } = useCrewFeed(feed);
+  const { crew, chats, runs, tries } = useCrewFeed(feed);
+  /** The chats did the work so far, so an empty task list is not the news. */
+  const byChats = useJobs(chats).length > 0;
   const { manifest, tasks } = opened.project;
   // The bookkeeping of a task moves on without the crew of the newest run, so both count.
   const seen = crew.sequence + [...tries.values()].reduce((most, t) => Math.max(most, t.sequence), 0);
@@ -57,9 +60,10 @@ export function Team({ feed }: { feed: CrewFeed }) {
           onPlan={planWork}
           planned={waiting?.detail}
           writable={opened.access.mode === "read_write"}
+          byChats={byChats}
         />
       )}
-      <Tasks tries={tries} going={held.run?.state === "going"} can={held.can} />
+      <Tasks tries={tries} going={held.run?.state === "going"} can={held.can} byChats={byChats} />
       <div className="min-h-[28rem] flex-1">
         <AgentsView feed={feed} toBrief={!held.can} />
       </div>

@@ -19,7 +19,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
-import { canWork, limitsText, type Plan, paidOf, plan, toRun, type Worker } from "./start";
+import { AUTO, autoModels, canWork, limitsText, type Plan, paidOf, plan, toRun, type Worker } from "./start";
 
 export const select = "h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2";
 const states: Record<string, string> = {
@@ -105,15 +105,14 @@ export function StartRun({
       if (reply.answer.answer !== "connections") return;
       const all = reply.answer.value.filter((s) => s.state !== "not_supported");
       setSetups(all);
-      // With one to choose from there is no choice to make. Otherwise it stays with the user.
+      // Auto is the default. One that was chosen before stays, while it can work.
       const able = all.filter(canWork);
-      const known = (provider: string) => able.some((s) => s.provider === provider);
-      const only = able.length === 1 ? (able[0]?.provider ?? "") : "";
+      const known = (provider: string) => provider === AUTO || able.some((s) => s.provider === provider);
       setForm((old) =>
         old
-          ? { ...old, workers: old.workers.map((w) => (known(w.provider) ? w : { ...w, provider: only })) }
+          ? { ...old, workers: old.workers.map((w) => (known(w.provider) ? w : { ...w, provider: AUTO })) }
           : {
-              ...plan(planning ? "Plan the work" : `Work on ${projectName}`, only),
+              ...plan(planning ? "Plan the work" : `Work on ${projectName}`, AUTO),
               ...(planning && { atOnce: "1" }),
             },
       );
@@ -128,7 +127,17 @@ export function StartRun({
   const change = (more: Partial<Plan>) => setForm((old) => old && { ...old, ...more });
   const worker = (key: number, more: Partial<Worker>) =>
     setForm((old) => old && { ...old, workers: old.workers.map((w) => (w.key === key ? { ...w, ...more } : w)) });
-  const used = able.filter((s) => form?.workers.some((w) => w.provider === s.provider));
+  const auto = autoModels(able);
+  const picked = (s: ConnectionSetup) =>
+    form?.workers.some((w) => w.provider === s.provider || (w.provider === AUTO && auto.some((a) => a.setup === s)));
+  const used = able.filter(picked);
+  /** What "Auto" may use, for the user to read before they allow it. */
+  const autoList = [...new Set(auto.map((a) => a.setup))]
+    .map((setup) => {
+      const models = auto.filter((a) => a.setup === setup && a.model).map((a) => a.model);
+      return models.length ? `${setup.title} (${models.join(", ")})` : setup.title;
+    })
+    .join(", ");
   const keys = used.filter((s) => paidOf(s) === "key");
 
   const start = async () => {
@@ -157,7 +166,7 @@ export function StartRun({
       className="justify-self-start"
       onClick={() => {
         const key = Math.max(0, ...form.workers.map((w) => w.key)) + 1;
-        change({ workers: [...form.workers, { key, work: "all", provider: "", model: "", most: "" }] });
+        change({ workers: [...form.workers, { key, work: "all", provider: AUTO, model: "", most: "" }] });
       }}
     >
       Add an agent
@@ -220,7 +229,7 @@ export function StartRun({
                             value={w.provider}
                             onChange={(e) => worker(w.key, { provider: e.target.value })}
                           >
-                            <option value="">Choose one</option>
+                            <option value={AUTO}>Auto</option>
                             {able.map((s) => (
                               <option key={s.provider} value={s.provider}>
                                 {s.title}
@@ -251,6 +260,17 @@ export function StartRun({
                         </Field>
                       )}
                     </div>
+                    {w.provider === AUTO && (
+                      <p className="text-muted-foreground">
+                        {auto.length === 0
+                          ? "Auto finds no agent that may work. Allow one in Settings, under AI connections."
+                          : `openform picks for each task from ${autoList}. ${
+                              auto.every((a) => paidOf(a.setup) === "plan")
+                                ? "All paid by your plans."
+                                : "Every prompt with a key costs money."
+                            } ${[...new Set(auto.map((a) => a.setup.facts.at_start))].join(" ")}`}
+                      </p>
+                    )}
                     {setup && (
                       <p className="text-muted-foreground">
                         {paid === "plan"
@@ -266,20 +286,21 @@ export function StartRun({
                         {setup.facts.at_start}
                       </p>
                     )}
-                    {paid === "key" && !form.withoutCap && (
-                      <div className="sm:max-w-52">
-                        <Field label={`At most per prompt (${form.currency || "currency"})`}>
-                          {(id) => (
-                            <Input
-                              id={id}
-                              inputMode="decimal"
-                              value={w.most}
-                              onChange={(e) => worker(w.key, { most: e.target.value })}
-                            />
-                          )}
-                        </Field>
-                      </div>
-                    )}
+                    {(paid === "key" || (w.provider === AUTO && auto.some((a) => paidOf(a.setup) === "key"))) &&
+                      !form.withoutCap && (
+                        <div className="sm:max-w-52">
+                          <Field label={`At most per prompt (${form.currency || "currency"})`}>
+                            {(id) => (
+                              <Input
+                                id={id}
+                                inputMode="decimal"
+                                value={w.most}
+                                onChange={(e) => worker(w.key, { most: e.target.value })}
+                              />
+                            )}
+                          </Field>
+                        </div>
+                      )}
                     {form.workers.length > 1 && (
                       <Button
                         size="sm"
@@ -343,14 +364,16 @@ export function StartRun({
               <div hidden={!more}>
                 <div className="mt-2 grid gap-2 sm:grid-cols-3">
                   {!planning && <Text label="Name" value={form.name} onChange={(name) => change({ name })} />}
-                  {form.workers.map((w, at) => (
-                    <Text
-                      key={w.key}
-                      label={form.workers.length > 1 ? `Model of agent ${at + 1} (optional)` : "Model (optional)"}
-                      value={w.model}
-                      onChange={(model) => worker(w.key, { model })}
-                    />
-                  ))}
+                  {form.workers.map((w, at) =>
+                    w.provider === AUTO ? null : (
+                      <Text
+                        key={w.key}
+                        label={form.workers.length > 1 ? `Model of agent ${at + 1} (optional)` : "Model (optional)"}
+                        value={w.model}
+                        onChange={(model) => worker(w.key, { model })}
+                      />
+                    ),
+                  )}
                   {!planning && (
                     <Text label="Agents at once" number value={form.atOnce} onChange={(atOnce) => change({ atOnce })} />
                   )}

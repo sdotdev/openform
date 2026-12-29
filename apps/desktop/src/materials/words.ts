@@ -32,8 +32,10 @@ export function figureText(figure: Quantity): string {
           ? [1000, "g"]
           : [1, unit === "1" ? "" : unit];
   const { low, high } = figure.range ?? { low: figure.number, high: figure.number };
-  const range = low === high ? "" : ` (${number(low * by)} to ${number(high * by)})`;
-  return `${number(figure.number * by)} ${name}${range}`.trim();
+  const [value, from, to] = [figure.number, low, high].map((n) => number(n * by));
+  // A range that reads the same as the figure says nothing.
+  const range = from === value && to === value ? "" : ` (${from} to ${to})`;
+  return `${value} ${name}${range}`.trim();
 }
 
 /** Where a figure came from, a line for each thing on record. */

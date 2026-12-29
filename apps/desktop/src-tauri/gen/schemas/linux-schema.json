@@ -387,6 +387,12 @@
           "markdownDescription": "Enables the open_preview command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_view command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-view",
+          "markdownDescription": "Enables the open_view command without any pre-configured scope."
+        },
+        {
           "description": "Enables the page_listens command without any pre-configured scope.",
           "type": "string",
           "const": "allow-page-listens",
@@ -415,6 +421,12 @@
           "type": "string",
           "const": "allow-request",
           "markdownDescription": "Enables the request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the view_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-view-request",
+          "markdownDescription": "Enables the view_request command without any pre-configured scope."
         },
         {
           "description": "Denies the answer_question command without any pre-configured scope.",
@@ -459,6 +471,12 @@
           "markdownDescription": "Denies the open_preview command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_view command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-view",
+          "markdownDescription": "Denies the open_view command without any pre-configured scope."
+        },
+        {
           "description": "Denies the page_listens command without any pre-configured scope.",
           "type": "string",
           "const": "deny-page-listens",
@@ -487,6 +505,12 @@
           "type": "string",
           "const": "deny-request",
           "markdownDescription": "Denies the request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the view_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-view-request",
+          "markdownDescription": "Denies the view_request command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
@@ -2725,12 +2749,6 @@
           "type": "string",
           "const": "opener:deny-reveal-item-in-dir",
           "markdownDescription": "Denies the reveal_item_in_dir command without any pre-configured scope."
-        },
-        {
-          "description": "Default permissions for the plugin",
-          "type": "string",
-          "const": "wdio-webdriver:default",
-          "markdownDescription": "Default permissions for the plugin"
         }
       ]
     },

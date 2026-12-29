@@ -30,9 +30,12 @@
   --primary-foreground: #ffffff;
   /* The accent as words. In the dark theme it is lighter than the fill, to be read. */
   --primary-ink: #1e40af;
-  --secondary: #f0f0f1;
+  /* The fill of a quiet button. It has to be seen on a card and on the chat. */
+  --secondary: #e2e2e5;
   --secondary-foreground: #18181b;
   --border: rgb(0 0 0 / 7%);
+  /* Where the chat ends and the product begins. */
+  --edge: rgb(0 0 0 / 14%);
   --input: #85858d;
   --ring: #1e40af;
 
@@ -70,9 +73,10 @@
   --primary: #2b59c3;
   --primary-foreground: #ffffff;
   --primary-ink: #8fb0ff;
-  --secondary: #1f1f22;
+  --secondary: #333338;
   --secondary-foreground: #f4f4f5;
   --border: rgb(255 255 255 / 5%);
+  --edge: rgb(255 255 255 / 14%);
   --input: #6c6c74;
   --ring: #6c93f0;
 
@@ -90,6 +94,22 @@
   --status-warn-soft: #2c2415;
   --status-clash-soft: #331b1a;
   --status-info-soft: #172335;
+}
+
+/* The chat's side is one step off the product's ground, so the two are told apart. */
+.side {
+  --background: #f1f1f2;
+  --surface: #f1f1f2;
+  --muted: #e8e8ea;
+  --accent: #e5e5e8;
+}
+
+.dark .side {
+  --background: #161618;
+  --surface: #161618;
+  --card: #1b1b1e;
+  --muted: #232326;
+  --accent: #2d2d31;
 }
 
 /* Code, coloured by kind of word. Red, orange and green are kept for trouble and good news. */

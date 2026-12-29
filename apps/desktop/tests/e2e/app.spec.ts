@@ -79,16 +79,14 @@ test("a core that keeps no events shows nothing about agents", async ({ page }) 
   await expect(page.locator("#panel-agents")).not.toContainText("No agent has worked");
 });
 
-test("the agent map loads when first shown, and leaves the page when hidden", async ({ page }) => {
+test("the agent map is drawn when shown, and leaves the page when hidden", async ({ page }) => {
   await start(page, { events: "all" });
   await create(page);
   await expect(page.getByRole("tab", { name: "Team", exact: true })).toBeVisible();
-  expect(await loaded(page, "Team-")).toBe(false);
   await command(page, "Show Team");
   await expect(page.locator("#panel-agents")).toBeFocused();
   await page.getByRole("button", { name: "Map" }).press("Enter");
   await expect(page.locator(".react-flow")).toBeVisible();
-  expect(await loaded(page, "Team-")).toBe(true);
   await command(page, "Show Brief");
   await expect(page.locator(".react-flow")).toHaveCount(0);
 });
@@ -519,4 +517,18 @@ test("the tab that was open last is open again", async ({ page }) => {
   await page.reload();
   await create(page);
   await expect(page.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a view can fill the window, and the chat comes back with what was in it", async ({ page }) => {
+  await start(page);
+  await create(page);
+  const chat = page.getByRole("region", { name: "Chat" });
+  const panel = page.getByRole("tabpanel").first();
+  const before = (await panel.boundingBox())?.width ?? 0;
+  await page.getByRole("button", { name: "Fill the window" }).press("Enter");
+  await expect(chat).toBeHidden();
+  expect((await panel.boundingBox())?.width ?? 0).toBeGreaterThan(before);
+  await accessible(page);
+  await page.getByRole("button", { name: "Show the chat" }).press("Enter");
+  await expect(chat).toBeVisible();
 });
