@@ -52,7 +52,7 @@ const ITEM =
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
+  const { loaded, approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
     useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
@@ -127,7 +127,7 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!session) await start();
     const made = store.current();
     // A start that needs something first, such as a download, goes on by itself.
-    if (!session && !made && draft.trim()) setDue(projectId, { words: draft, tried: standing });
+    if (!session && !made && draft.trim()) setDue(projectId, { ...due, words: draft, tried: standing });
     // Only what was pressed for goes out: words added while the session started stay in the box.
     if (made && (session || store.getState().drafts[made.id] === draft)) {
       setDue(projectId, undefined);
@@ -155,25 +155,39 @@ function Sessions({ store }: { store: SessionStore }) {
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
   // Words already sent stand in the box until an AI can take them, and then go.
+  // Those from "@" also go to a chat that is there, once it has been read.
+  const forHere = due && (due.into ? loaded : !session);
+  const typed = session ? drafts[session.id] : unsent;
   useEffect(() => {
-    if (due && !session && unsent === undefined) store.type(due.words);
-  }, [due, session, unsent, store]);
+    if (!forHere) return;
+    if (!due.into) {
+      if (unsent === undefined) store.type(due.words);
+    } else if (typed?.trim() && typed !== due.words) {
+      // Something else was left in that box. Neither is lost, and both wait for a press.
+      setDue(projectId, undefined);
+      store.type(`${typed}\n\n${due.words}`);
+    } else if (draft !== due.words) store.type(due.words);
+  }, [forHere, due, draft, typed, unsent, store, projectId]);
   useEffect(() => {
     if (due && noAi && !due.waited) setDue(projectId, { ...due, waited: true });
   }, [due, noAi, projectId]);
   // One that was connected while they waited has to work first: a sign-in may be left to do.
+  // A chat that is there has its own program.
   const able =
-    chosen !== undefined &&
-    (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in));
+    session !== undefined ||
+    (chosen !== undefined &&
+      (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in)));
   const sendDue = useEffectEvent(() => {
-    if (!due || session || draft !== due.words || due.tried === standing) return;
+    if (!forHere || draft !== due.words || due.tried === standing) return;
+    // While the agent is at work there, they stay in the box for a press.
+    if (running) return setDue(projectId, undefined);
     setDue(projectId, { ...due, tried: standing });
     void send();
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect event reads the rest.
   useEffect(() => {
     if (able && !busy && !readOnly) sendDue();
-  }, [able, busy, readOnly, due, draft, standing]);
+  }, [able, busy, readOnly, forHere, due, draft, standing]);
   /** The program that only has to be told who pays. */
   // Asked only when words wait for it. Otherwise the chat leads to the AI connections.
   const payer =

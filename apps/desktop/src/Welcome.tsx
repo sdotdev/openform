@@ -16,7 +16,6 @@ import { folderName, namedProject, without } from "./names";
 import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { readRecent } from "./recent";
-import { say } from "./said";
 import type { Session, SessionState } from "./session";
 import { readPicture } from "./twin/picture";
 
@@ -176,10 +175,11 @@ export function Welcome({
     .map((r) => ({ id: r.folder, label: r.name, kind: "doc" as const, detail: r.folder }));
   const target = namedProject(idea, sources);
   const send = async (words: string, to: { id: string; label: string }) => {
-    // They wait there in the chat's box. Nothing is sent to an AI before the user does.
     if (!(await session.open(to.id))) return;
     const rest = without(words, to.label);
-    if (rest) say(rest);
+    const opened = session.getState().opened;
+    // This press was the Send, so its chat sends them on.
+    if (rest && opened) setDue(opened.project.manifest.id, { words: rest, into: true });
     forget(IDEA);
   };
   const quiet = !state.busy && !status.failed && status.text !== "Starting…";
