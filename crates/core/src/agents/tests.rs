@@ -1592,7 +1592,9 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
         "{told}"
     );
     // A project's own `sh` or `node` must not run in the place of the agent's.
-    assert_eq!(asked.details.folder.as_deref(), empty.to_str());
+    // A Mac's temporary folder is behind a link, and the question names the real one.
+    let folder = asked.details.folder.map(|f| fs::canonicalize(f).unwrap());
+    assert_eq!(folder, Some(fs::canonicalize(&empty).unwrap()));
     assert!(told.contains("It works in "), "{told}");
     allow_start(&core, &project, 1);
     prompt(&core, &project, &session, "fake:reply");

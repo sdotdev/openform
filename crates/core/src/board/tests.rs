@@ -131,7 +131,9 @@ fn a_real_port_of_the_system_is_listened_to() {
     let (mut board, ours) = TTYPort::pair().unwrap();
     let name = ours.name().unwrap();
     drop(ours);
-    let line = System.open(&name, 9600).unwrap();
+    // A Mac refuses any speed for a pair like this one, and 0 leaves it alone.
+    let speed = if cfg!(target_os = "macos") { 0 } else { 9600 };
+    let line = System.open(&name, speed).unwrap();
     let mut monitor = Monitor::default();
     monitor.listen(&name, "p", line);
     // The last letter arrives in two halves.

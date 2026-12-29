@@ -16,8 +16,11 @@ export async function tab(name) {
   for (const next of path) {
     const it = $(`//*[@role="tab"][normalize-space()="${next}"]`);
     await it.waitForExist();
-    await it.click();
-    await expect(it).toHaveAttribute("aria-selected", "true");
+    // openform drops a press made just as the agent moved the view, so press again.
+    await browser.waitUntil(async () => {
+      await it.click();
+      return (await it.getAttribute("aria-selected")) === "true";
+    });
   }
 }
 

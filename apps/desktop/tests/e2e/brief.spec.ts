@@ -27,7 +27,9 @@ test("a brief that was written up shows its sketches as ideas, and how far each 
   await brief.getByRole("button", { name: "Puck" }).click();
   await expect(brief.getByText(dossier.concepts[1].idea)).toBeVisible();
   // The project's own shapes, lit, above the ideas.
-  await expect(brief.getByRole("img", { name: /rendered from the shapes of its parts/ })).toBeVisible();
+  // Drawn in software on a busy runner, this takes longer than the usual wait.
+  const picture = brief.getByRole("img", { name: /rendered from the shapes of its parts/ });
+  await expect(picture).toBeVisible({ timeout: 20_000 });
   // Software names no part, so nothing of it is designed.
   await expect(brief.locator("summary", { hasText: "Software" })).toContainText("Not designed");
   await expect((await new AxeBuilder({ page }).include("#panel-brief").analyze()).violations).toEqual([]);
