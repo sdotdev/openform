@@ -84,7 +84,16 @@ test("a net is picked in the list by keyboard, and in the drawing with the mouse
   await expect(signal).toHaveAttribute("aria-pressed", "false");
   expect(await lit(page)).toEqual([]);
 
-  await page.locator('[data-wire="servo-power"] polyline').last().click({ force: true });
+  // On the first stretch of the wire, where no other lies.
+  const [x, y] = await page
+    .locator('[data-wire="servo-power"] polyline')
+    .last()
+    .evaluate((line: SVGPolylineElement) => {
+      const [a, b] = [line.points.getItem(0), line.points.getItem(1)];
+      const at = new DOMPoint((a.x + b.x) / 2, (a.y + b.y) / 2).matrixTransform(line.getScreenCTM() as DOMMatrix);
+      return [at.x, at.y] as const;
+    });
+  await page.mouse.click(x, y);
   await expect(net(page, /Uno 5V/)).toHaveAttribute("aria-pressed", "true");
   expect(await lit(page)).toEqual(["servo-power"]);
 });

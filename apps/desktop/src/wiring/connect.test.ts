@@ -26,6 +26,15 @@ describe("joining pins by hand", () => {
     expect(["black", "red"]).not.toContain(colourFor(example, at("board", "a4"), at("button", "a2")));
   });
 
+  test("adding or taking away a wire moves no pin", () => {
+    const places = (of: typeof picture) => of.pieces.flatMap((p) => p.pins.map((q) => [p.id, q.id, q.x, q.y]));
+    const more = { id: "new", from: at("button", "a2"), to: at("resistor", "a") };
+    for (const wires of [[...example.wires, more], example.wires.slice(1)]) {
+      const after = drawWiring({ ...example, wires }, true, picture);
+      expect(places(after).sort()).toEqual(places(picture).sort());
+    }
+  });
+
   test("the arrow keys go to the next pin that way, and stay at the edge", () => {
     const [piece] = picture.pieces;
     const [first, second] = [...(piece?.pins ?? [])]
