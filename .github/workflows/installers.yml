@@ -8,7 +8,7 @@ name: Installers
 # night on main. Start it by hand after a change to the packaging on the Mac.
 on:
   pull_request:
-    # "closed" only so that the new run cancels the one in progress; its jobs are skipped.
+    # "closed" only to end the jobs in progress (`stop`).
     types: [opened, synchronize, reopened, closed]
     paths:
       - packaging/**
@@ -19,6 +19,7 @@ on:
       - "!packaging/affected.mjs"
       - "!packaging/licences.mjs"
       - "!packaging/notices.mjs"
+      - "!packaging/unchanged.mjs"
       - .github/workflows/installers.yml
       - apps/desktop/src-tauri/tauri.conf.json
       - apps/desktop/src-tauri/icons/**
@@ -30,10 +31,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: installers-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
   CARGO_TERM_COLOR: never
   NO_COLOR: "1"
@@ -41,8 +38,52 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
-  installers:
+  # A push that leaves this workflow's files as they were does not repeat its long jobs
+  # (packaging/unchanged.mjs). The run that has them is left to finish.
+  needed:
     if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.unchanged.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: unchanged
+        run: node packaging/unchanged.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW: installers.yml
+
+  # Closing the pull request ends what still runs: this enters the same groups.
+  stop:
+    if: github.event.action == 'closed'
+    strategy:
+      matrix:
+        group: [windows-x64, linux-x64, update-windows-x64, update-linux-x64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: installers-${{ github.event.pull_request.number }}-${{ matrix.group }}
+      cancel-in-progress: true
+    steps:
+      - run: "true"
+
+  installers:
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    concurrency:
+      group: installers-${{ github.event.pull_request.number || github.ref }}-${{ matrix.name }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -162,7 +203,11 @@ jobs:
   # Builds two versions and updates the older one (packaging/update_test.py). It
   # needs nothing from the job above, so it does not wait for it.
   update:
-    if: github.event.action != 'closed'
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    concurrency:
+      group: installers-${{ github.event.pull_request.number || github.ref }}-update-${{ matrix.name }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +259,7 @@ jobs:
   walk:
     needs: installers
     # The other systems' builds may fail without this one having anything to say.
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: ${{ !cancelled() && needs.installers.result != 'skipped' && needs.installers.result != 'cancelled' }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:

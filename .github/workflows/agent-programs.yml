@@ -6,7 +6,7 @@ name: Agent programs
 # main (mac.yml).
 on:
   pull_request:
-    # "closed" only so that the new run cancels the one in progress; its jobs are skipped.
+    # "closed" only to end the jobs in progress (`stop`).
     types: [opened, synchronize, reopened, closed]
     paths:
       - "crates/adapters/**"
@@ -21,16 +21,56 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: agent-programs-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 env:
   CARGO_TERM_COLOR: never
 
 jobs:
-  programs:
+  # A push that leaves this workflow's files as they were does not repeat its long jobs
+  # (packaging/unchanged.mjs). The run that has them is left to finish.
+  needed:
     if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.unchanged.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: unchanged
+        run: node packaging/unchanged.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW: agent-programs.yml
+
+  # Closing the pull request ends what still runs: this enters the same groups.
+  stop:
+    if: github.event.action == 'closed'
+    strategy:
+      matrix:
+        group: [ubuntu-24.04, windows-latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: agent-programs-${{ github.event.pull_request.number }}-${{ matrix.group }}
+      cancel-in-progress: true
+    steps:
+      - run: "true"
+
+  programs:
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    concurrency:
+      group: agent-programs-${{ github.event.pull_request.number || github.ref }}-${{ matrix.os }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
