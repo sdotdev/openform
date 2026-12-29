@@ -253,6 +253,9 @@ try {
   await sleep(2000);
   await picture("4-example-before");
   await page.getByRole("button", { name: "Start", exact: true }).click();
+  // The saved result stands in the run's panel, which is closed until it is asked for. An error opens it by itself.
+  const findings = page.locator("#run-bar").getByRole("button", { name: /Results|problem/ });
+  if ((await findings.getAttribute("aria-expanded")) !== "true") await findings.click();
   let ran = "the result was saved";
   await page
     .getByRole("region", { name: "Saved result" })
