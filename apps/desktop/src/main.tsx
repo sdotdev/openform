@@ -68,3 +68,8 @@ createRoot(root).render(
 // Set by smoke.mjs alone, so every other build leaves this out.
 const folder: string | undefined = import.meta.env.VITE_SMOKE_FOLDER;
 if (folder) void import("./smoke").then(({ showLiveEvents }) => showLiveEvents(folder));
+
+// The web view's own menu for a picture ("Save image as") is no part of the app.
+addEventListener("contextmenu", (e) => {
+  if (e.target instanceof HTMLCanvasElement || e.target instanceof HTMLImageElement) e.preventDefault();
+});

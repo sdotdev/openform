@@ -1,6 +1,7 @@
 //! Writes a program to an Arduino Uno through the bootloader that it comes with
 //! (Optiboot), which speaks a small part of Atmel's STK500 version 1 protocol at
-//! 115,200 baud. openform does this itself, so it needs no further program.
+//! 115,200 baud. A Nano's is the same, or the older ATmegaBOOT at 57,600.
+//! openform does this itself, so it needs no further program.
 //!
 //! The bootloader writes only the program's part of the flash: it cannot change
 //! itself or the chip's fuses, so a write that fails can always be done again.
@@ -39,9 +40,9 @@ const TRIES: usize = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Fault {
-    #[error("The board did not answer as an Arduino Uno does.")]
+    #[error("The board did not answer as an Arduino does.")]
     Silent,
-    #[error("The board has another chip than an Arduino Uno, so nothing was written to it.")]
+    #[error("The board has another chip than the design's board, so nothing was written to it.")]
     OtherChip,
     #[error("The board stopped answering while the program was written.")]
     Broke,
@@ -84,7 +85,7 @@ fn length(page: &[u8]) -> u8 {
     u8::try_from(page.len()).unwrap_or(u8::MAX)
 }
 
-fn restart(line: &mut dyn Line) -> io::Result<()> {
+pub(super) fn restart(line: &mut dyn Line) -> io::Result<()> {
     line.reset_wires(false)?;
     thread::sleep(Duration::from_millis(250));
     line.reset_wires(true)?;

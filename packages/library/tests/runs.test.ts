@@ -58,6 +58,8 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
     for (const pin of part.pins.filter((p) => p.role === "input_or_output")) expect(board.pins).toContain(pin.id);
     return;
   }
+  // openform builds for the Mega, but has no simulation of it.
+  if (entry.id === "arduino-mega-2560") return;
   const model = MODELS.get(entry.figures.twin_model);
   expect(model, "It has a model.").toBeDefined();
   for (const pin of model?.pins ?? []) expect(has).toContain(pin);

@@ -27,4 +27,6 @@ pub use esp32::{
     ESP32_LIBRARIES, ESP32_SDK, ESP32_TOOLCHAIN_LIBRARIES, ESP32_VARIANT, esp32, esp32_left_out,
 };
 pub use store::{Engines, Installed, download_bytes, hosts, programs};
-pub use uno::{UNO_COMPILER, UNO_CORE, UNO_LIBRARIES, UNO_VARIANT, uno};
+pub use uno::{
+    UNO_COMPILER, UNO_CORE, UNO_LIBRARIES, UNO_MEGA_VARIANT, UNO_NANO_VARIANT, UNO_VARIANT, uno,
+};

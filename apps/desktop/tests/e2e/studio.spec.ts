@@ -634,7 +634,7 @@ test("a part can be written to a file without a 3D view, and before it has a pla
   };
   await plates(page, { unplaced: true });
   await tab(page, "Model");
-  await expect(page.locator("#panel-view3d")).toContainText("Nothing to draw");
+  await expect(page.locator("#panel-view3d")).toContainText("2 pieces are not drawn");
   await expect(page.getByRole("button", { name: "Check fit" })).toHaveCount(0);
   await writes();
   await accessible(page);
@@ -696,7 +696,9 @@ test("the printable parts and the sketch open in the programs that are there", a
   await tab(page, "Model");
   const other = page.getByRole("group", { name: "Open in another program" });
   const said = page.locator("#panel-view3d p[role=status]").filter({ hasText: "Sent" });
-  await expect(other.getByRole("button", { name: "Open in Fusion" })).toHaveCount(0);
+  // One that is not here leads to where to get it.
+  await other.getByRole("button", { name: "Get Fusion" }).click();
+  await expect.poll(async () => (await sent(page, "get_program")).length).toBe(1);
 
   await other.getByRole("button", { name: "Open in Bambu Studio" }).click();
   await expect(said).toHaveText("Sent to the program.", { timeout: 30_000 });

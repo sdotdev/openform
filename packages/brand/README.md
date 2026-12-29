@@ -1,6 +1,6 @@
 # Brand
 
-A product's mark and icon, its box outline at true size, and a label, all as SVG. Plain functions: nothing here reads or writes a file.
+A product's mark and icon, its box outline at true size, and a label, as SVG, and the box as a PDF. Plain functions: nothing here reads or writes a file.
 
 | To | Use |
 | --- | --- |
@@ -9,6 +9,7 @@ A product's mark and icon, its box outline at true size, and a label, all as SVG
 | A box round the drawn pieces | `tuckBox(insideFor(size, gap), card)`, after `boxProblem` |
 | The flat box with its print | `boxSvg(box, brand, facts)`, with layers `print`, `cut` and `fold` |
 | A label | `labelSvg(brand, facts)` |
+| The flat box as a PDF at true size | `sheetPdf(boxSvg(...))`, after `notInPdf` on its words |
 
 `facts` hold only what the project really knows. openform draws no barcode and no certification or recycling mark.
 

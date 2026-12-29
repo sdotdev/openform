@@ -71,6 +71,16 @@ pub enum Command {
     OpenProject {
         folder: String,
     },
+    /// Deletes a project's folder and everything in it, for good. Only the user asks for
+    /// it, after being told so. One that is open is refused, and so is a folder that
+    /// holds no project. One that is gone already counts as deleted.
+    DeleteProject {
+        folder: String,
+        /// The name the user was asked about. Another project there is refused.
+        name: String,
+        /// The id it had when it was last open here, where that was kept.
+        id: Option<ProjectId>,
+    },
     /// All of the edits happen, or none. An edit to a record that has moved on
     /// is refused with `conflict`, and the reply holds what is there now.
     ChangeProject {
@@ -273,7 +283,7 @@ pub enum Command {
     },
 
     /// Builds the sketch in the project's `firmware` folder for its board, an
-    /// ESP32-S3 or else an Arduino Uno, and saves the firmware as a result. It
+    /// Arduino Uno, Nano or Mega 2560 or an ESP32-S3, and saves the firmware as a result. It
     /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {
@@ -286,7 +296,7 @@ pub enum Command {
 
     /// The serial ports of the computer's USB devices. It opens none of them.
     ListBoardPorts,
-    /// Puts one version of the project's firmware on the Arduino Uno at this port,
+    /// Puts one version of the project's firmware on the Arduino at this port,
     /// and reads it back. This changes the user's board, so send it only at their
     /// own press on a button that names the port.
     WriteBoard {
@@ -584,6 +594,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("create_example", 15_000),
     // An upgrade copies the project first.
     ("open_project", 60_000),
+    ("delete_project", 60_000),
     ("change_project", 15_000),
     ("read_records", 15_000),
     ("make_independent", 15_000),

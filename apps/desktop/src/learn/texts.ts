@@ -94,6 +94,10 @@ export const PART: Record<string, Text> = {
     text: "A board with a small computer on it. It runs one program, reads its input pins and sets its output pins.",
     checked: "uno",
   },
+  "nano-v3": {
+    text: "A small board with the same computer as an Uno. It runs one program, reads its input pins and sets its output pins.",
+    checked: "uno",
+  },
   "esp32-s3": {
     text: "A small computer with many pins, on a board or on its own. It runs one program, reads its input pins and sets its output pins. Its signals are weaker than those of an Uno, and a wire that gives more can break it.",
     checked: "esp32_s3",

@@ -61,7 +61,7 @@ describe("the library", () => {
   });
 
   it("finds a part by any words, in any order", () => {
-    expect(ids("arduino")).toEqual(["arduino-uno-r3"]);
+    expect(ids("arduino")).toEqual(["arduino-uno-r3", "arduino-nano", "arduino-mega-2560"]);
     expect(ids("I2C screen")).toEqual(["oled-128x64", "lcd-16x2-i2c"]);
     expect(ids("  ")).toHaveLength(LIBRARY.length);
     expect(ids("flux capacitor")).toEqual([]);
@@ -95,9 +95,9 @@ describe("the library", () => {
     expect(lines[0]).toMatch(
       /^- arduino-uno-r3: Arduino Uno .* Pins: 3v3, 5v, a0 to a5, d0 to d13, gnd-1 to gnd-3, vin\./,
     );
-    expect(lines[1]).toContain("io0 to io21, io38 to io48");
+    expect(lines[3]).toContain("io0 to io21, io38 to io48");
     expect(lines.at(-1)).toContain('Choose "resistance" in Ω, or it is 220.');
-    expect(listForAgents().length).toBeLessThan(4000);
+    expect(listForAgents().length).toBeLessThan(5000);
   });
 
   it("gives a new record each time, so that a change to one does not reach the library", () => {

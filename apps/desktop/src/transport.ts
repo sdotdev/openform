@@ -75,6 +75,9 @@ export const openSource = (projectId: string, requirement: string, shown: string
 /** Programs on this computer that openform can open a file in, each with its own icon where the system gives one. */
 export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: string | null][]>("programs_here");
 
+/** Opens the download page of a program that is not here. */
+export const getProgram = (program: string) => invoke<null>("get_program", { program });
+
 /** Asks the user, then opens a result of the project in that program. */
 export const openIn = (projectId: string, program: string, artifact: string) =>
   invoke<string>("open_in", { projectId, program, artifact });

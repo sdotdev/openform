@@ -107,16 +107,21 @@ export function writeStl(count: number, all: Triangles): Uint8Array {
   const stl = new Uint8Array(84 + 50 * count);
   const view = new DataView(stl.buffer);
   new TextEncoder().encodeInto("Made by openform, in mm", stl);
-  view.setUint32(80, count, true);
   let at = 84;
   all((a, b, c) => {
+    // A slicer reads a triangle with two corners in one place as a hole in the part.
+    if (inOne(a, b) || inOne(b, c) || inOne(c, a)) return;
     const n = across(minus(b, a), minus(c, a));
     const size = Math.hypot(...n) || 1;
     for (const [k, x] of [...n.map((v) => v / size), ...a, ...b, ...c].entries()) view.setFloat32(at + 4 * k, x, true);
     at += 50;
   });
-  return stl;
+  view.setUint32(80, (at - 84) / 50, true);
+  return stl.subarray(0, at);
 }
+
+/** To a tenth of a micrometre, in mm, as the 3MF writer has a corner. */
+const inOne = (a: Point, b: Point) => a.every((x, k) => Math.round(x * 1e4) === Math.round((b[k] as number) * 1e4));
 
 export const stlTriangles =
   (stl: Uint8Array): Triangles =>

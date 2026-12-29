@@ -78,7 +78,7 @@ describe("a block that is not exactly right says where and why", () => {
     [
       "a known part that openform does not know",
       block({ ...good, parts: [{ id: "a", known: "arduino-mega" }], wires: [] }),
-      "parts[0].known: one of arduino-uno-r3, esp32-s3-devkitc-1,",
+      "parts[0].known: one of arduino-uno-r3, arduino-nano, arduino-mega-2560, esp32-s3-devkitc-1,",
     ],
     [
       "pins for a known part",
@@ -348,7 +348,6 @@ describe("what holds what", () => {
     ["no point", { ...hinge, at: undefined }, "joints[0].at: a point of the line"],
     ["ends the wrong way round", { ...hinge, lowest: 120 }, "joints[0].lowest: must be below highest"],
     ["a word for an end", { ...hinge, lowest: "shut" }, "joints[0].lowest: a number"],
-    ["a line for what is fixed", { how: "fixed", along: "x" }, "joints[0].along: leave it out"],
     ["the desk turning something", { ...hinge, on: "outside" }, "joints[0].how: what something outside holds is fixed"],
     ["a part that is not there", { ...hinge, on: { part: "wall" } }, 'joints[0].on.part: there is no part "wall"'],
     ["itself", { ...hinge, on: { part: "lid" } }, "joints[0]: the pieces hold each other in a circle"],
@@ -363,7 +362,8 @@ describe("what holds what", () => {
       return readReply(block({ ...raw, parts: all, joints: [joint] })).broken?.why;
     };
     const on = { piece: { part: "flag" }, on: { part: "servo" }, how: "turns" };
-    expect(joints({ ...on, along: "x" })).toContain("the shaft of the motor gives the line");
+    // The shaft is the line, so what else is said about one is left out.
+    expect(joints({ ...on, along: "x" })).toBeUndefined();
     expect(joints({ ...on, how: "slides" })).toContain("what stands on the shaft of a motor turns");
     const twice = script.steps[0].pieces[0].replace('"joints": [', `"joints": [${JSON.stringify(on)}, `);
     expect(readReply(twice).broken?.why).toBe("joints: each piece only once");
@@ -471,6 +471,32 @@ describe("a design that is applied again", () => {
       expect.objectContaining({ record: "part", value: expect.objectContaining({ count: 1 }) }),
     ]);
     expect(plan.shapes).toEqual([]);
+  });
+
+  test("takes a part with a shape of its own for a known part of its name, and moves it when asked", () => {
+    const own = {
+      ...shaped,
+      parts: shaped.parts.map(({ twin_model, ...p }) => ({
+        ...p,
+        ...(p.name !== "Key switch" && twin_model && { twin_model }),
+      })),
+    };
+    expect(partsThere(design, own).has("switch")).toBe(true);
+    const move = {
+      ...design,
+      parts: design.parts.map((p) => (p.id === "switch" ? { ...p, move: true, at: [[1, 2, 3]] as const } : p)),
+    } as typeof design;
+    const plan = planned(move, "Codex", shaped, counter());
+    expect(plan.records.map((r) => r.record)).toEqual(["instance"]);
+    expect(plan.before.map((r) => r.record)).toEqual(["instance"]);
+    // Named alone, with no shape or pins said again, it still moves.
+    const bare = {
+      ...design,
+      parts: [{ id: "case", name: "Case", count: 1, pins: [], at: [[1, 2, 3]], move: true }],
+      wires: [],
+      joints: [],
+    } as unknown as typeof design;
+    expect(planned(bare, "Codex", shaped, counter()).records.map((r) => r.record)).toContain("instance");
   });
 
   test("adds a second one of a part when that is asked for", () => {

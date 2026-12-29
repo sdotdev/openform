@@ -406,6 +406,20 @@ function Sessions({ store }: { store: SessionStore }) {
                   <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
                 </div>
               )
+            ) : waiting.has(session.id) || (busy && draft.trim()) ? (
+              <>
+                {/* Their words at once, while the agent's program is still starting. */}
+                {draft.trim() && (
+                  <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
+                    {draft}
+                  </p>
+                )}
+                {waiting.has(session.id) && (
+                  <div className="m-auto">
+                    <Speaker>Starting {name}. Your request goes as soon as it is ready.</Speaker>
+                  </div>
+                )}
+              </>
             ) : (
               <p className="text-muted-foreground">
                 {isOpen
@@ -586,7 +600,13 @@ function Sessions({ store }: { store: SessionStore }) {
             }
           />
         )}
-        {!session && hasBox && chosen && <p className="px-1 text-xs text-muted-foreground">{chosen.facts.at_start}</p>}
+        {/* One line until it is asked for: the whole text is long. */}
+        {!session && hasBox && chosen && (
+          <details className="px-1 text-xs text-muted-foreground">
+            <summary className="cursor-pointer">What {providerName(chosen.provider)} can do here</summary>
+            <p className="max-h-32 overflow-auto pt-1">{chosen.facts.at_start}</p>
+          </details>
+        )}
       </div>
     </section>
   );

@@ -1,9 +1,10 @@
-// Every test result of the project. The command, the version and the log are under Details.
+// Every test result of the project, in words. The command and the version are under Details.
 import type { ReceivedEvent } from "@openform/contracts";
 import { Status } from "@openform/ui";
 import { useEffect, useState } from "react";
 import { useProject } from "../context";
 import { onBatch } from "../transport";
+import { readReport } from "./report";
 import { allTests, type TestRun } from "./tests";
 
 export function TestLab() {
@@ -69,11 +70,10 @@ export function TestLab() {
 
 function Run({ run }: { run: TestRun }) {
   const { session, opened } = useProject();
-  const [open, setOpen] = useState(false);
   const [file, setFile] = useState<string>();
   const { log } = run;
   useEffect(() => {
-    if (!open || typeof log === "string") return;
+    if (typeof log === "string") return;
     let gone = false;
     const result = { artifact_id: log.artifact.id, version: log.artifact.latest.version };
     void session
@@ -86,8 +86,9 @@ function Run({ run }: { run: TestRun }) {
     return () => {
       gone = true;
     };
-  }, [open, log, session, opened.project.manifest.id]);
+  }, [log, session, opened.project.manifest.id]);
   const text = typeof log === "string" ? log : file;
+  const report = text === undefined ? undefined : readReport(text, opened.project);
   return (
     <li className="rounded-2xl border bg-card p-3">
       <div className="flex items-center gap-2">
@@ -99,7 +100,26 @@ function Run({ run }: { run: TestRun }) {
           {new Date(run.time).toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" })}
         </time>
       </div>
-      <details className="mt-1" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      {report && (
+        <ul className="mt-2 grid gap-1 wrap-break-word">
+          {report.found.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {report && report.open.length > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-xs text-muted-foreground">
+            What this does not tell ({report.open.length})
+          </summary>
+          <ul className="mt-1 grid list-disc gap-1 pl-5 text-xs text-muted-foreground">
+            {report.open.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <details className="mt-1">
         <summary className="cursor-pointer text-xs text-muted-foreground">Details</summary>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-xs">
           <dt className="text-muted-foreground">Command</dt>
@@ -107,11 +127,13 @@ function Run({ run }: { run: TestRun }) {
           <dt className="text-muted-foreground">Version</dt>
           <dd className="break-all">{run.version}</dd>
         </dl>
-        <section aria-label="Log">
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-2 font-mono text-xs">
-            {text === undefined ? "Reading the log…" : text || "The command wrote nothing."}
-          </pre>
-        </section>
+        {!report && (
+          <section aria-label="Log">
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-2 font-mono text-xs">
+              {text === undefined ? "Reading the log…" : text || "The command wrote nothing."}
+            </pre>
+          </section>
+        )}
       </details>
     </li>
   );

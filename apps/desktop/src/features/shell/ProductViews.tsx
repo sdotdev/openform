@@ -10,6 +10,7 @@ import {
   CodeXml,
   FileText,
   FlaskConical,
+  LocateFixed,
   Maximize2,
   Minimize2,
   Package,
@@ -119,8 +120,11 @@ export function ProductViews({ views }: { views: Views }) {
     >
       <AgentCursor views={views} side={side} />
       {working && <AsciiGlow />}
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
-        <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
+      <div className="@container flex shrink-0 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap max-sm:overflow-x-auto px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+        <TabsList
+          aria-label="Views of the product"
+          className="h-auto! flex-wrap gap-0.5 max-sm:flex-nowrap rounded-3xl bg-muted p-0.5"
+        >
           {groups
             .filter((g) => g.id !== "team")
             .map((g) => (
@@ -129,8 +133,9 @@ export function ProductViews({ views }: { views: Views }) {
         </TabsList>
         <span role="status" className="ml-auto flex gap-2">
           {left && working && held.length === 0 && (
-            <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
-              Follow the AI
+            <Button size="sm" variant="ghost" title="Follow the AI" onClick={views.shown.followAgain}>
+              <LocateFixed aria-hidden />
+              <span className="@max-4xl:sr-only">Follow the AI</span>
             </Button>
           )}
           {held.length > 0 && (
@@ -146,7 +151,7 @@ export function ProductViews({ views }: { views: Views }) {
           {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </Button>
         {/* The agents stand apart, at the far end. */}
-        <TabsList aria-label="The agents" className="h-auto! rounded-full bg-muted p-0.5">
+        <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-full bg-muted p-0.5">
           <Trigger id="team" title="Team" />
         </TabsList>
       </div>
@@ -191,7 +196,7 @@ function Trigger({ id, title }: { id: keyof typeof ICONS | "team"; title: string
   const Icon = id === "team" ? undefined : ICONS[id];
   return (
     <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
-      {Icon ? <Icon aria-hidden className="max-sm:hidden" /> : <TeamFaces />}
+      {Icon ? <Icon aria-hidden className="@max-4xl:hidden" /> : <TeamFaces />}
       {title}
     </TabsTrigger>
   );

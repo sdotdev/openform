@@ -325,7 +325,7 @@ export function Parts() {
   const [before] = useState(() => new Set(project.parts.map((p) => p.id)));
   const material = (id: string) => project.materials.find((m) => m.id === id)?.name;
   return (
-    <div className="grid max-w-2xl content-start gap-3">
+    <div className="mx-auto grid w-full max-w-5xl content-start gap-3">
       <Running />
       {!readOnly && cad && state && (
         <div className="flex flex-wrap items-center gap-2">
@@ -371,11 +371,14 @@ export function Parts() {
       {project.parts.length === 0 ? (
         <p className="text-muted-foreground">No parts yet.</p>
       ) : (
-        <ul aria-label="Parts" className="divide-y">
+        <ul aria-label="Parts" className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] items-start gap-3">
           {project.parts.map((part) => {
             const { source, made } = filesOf(project, part.id);
             return (
-              <li key={part.id} className="grid gap-1 py-3">
+              <li
+                key={part.id}
+                className="grid content-start gap-1 rounded-2xl bg-card p-3 has-[details[open]]:col-span-full"
+              >
                 {(source || made) && cad && state ? (
                   <Folded
                     part={part}

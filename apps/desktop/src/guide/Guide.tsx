@@ -149,33 +149,21 @@ export function Asking({
   );
 }
 
-export function Broken({
-  why,
-  source,
-  onSend,
-}: {
-  why: string;
-  source: string;
-  onSend: ((words: string) => void) | undefined;
-}) {
+/** How the request to write a proposal again begins. The chat shows it in plain words. */
+export const UNREAD = "openform could not read your block.";
+
+export function Broken({ why, onSend }: { why: string; onSend: ((words: string) => void) | undefined }) {
   return (
     <div className={card}>
       <p className="font-medium">openform could not read this proposal.</p>
       <details>
-        <summary className="cursor-pointer text-muted-foreground">What it said</summary>
+        <summary className="cursor-pointer text-muted-foreground">Details</summary>
         <p className="mt-1 wrap-anywhere">{why}</p>
-        <pre
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
-          tabIndex={0}
-          className="mt-1 max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
-        >
-          {source}
-        </pre>
       </details>
       {onSend && (
         <Button
           className="justify-self-start"
-          onClick={() => onSend(`openform could not read your block. ${why}\nPlease write the whole block again.`)}
+          onClick={() => onSend(`${UNREAD} ${why}\nPlease write the whole block again.`)}
         >
           Ask it to write it again
         </Button>
