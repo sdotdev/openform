@@ -42,6 +42,7 @@ test("a project of software alone shows no hardware", async ({ page }) => {
   await page.getByRole("tab", { name: "Circuit" }).click();
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "Software only" }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
   for (const name of ["3D model", "Circuit", "Build"]) await expect(page.getByRole("tab", { name })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("menuitem", { name: "View", exact: true }).click();

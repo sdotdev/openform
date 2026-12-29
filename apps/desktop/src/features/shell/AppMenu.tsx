@@ -79,7 +79,11 @@ export function AppMenu({
               <MenubarSeparator />
               {/* A project with parts is not software alone, so there is nothing to choose. */}
               {project?.parts.length === 0 && actions.onSoftware && (
-                <MenubarCheckboxItem checked={project.manifest.software === true} onCheckedChange={actions.onSoftware}>
+                <MenubarCheckboxItem
+                  closeOnClick
+                  checked={project.manifest.software === true}
+                  onCheckedChange={actions.onSoftware}
+                >
                   Software only
                 </MenubarCheckboxItem>
               )}
