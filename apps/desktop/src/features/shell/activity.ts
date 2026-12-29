@@ -17,32 +17,76 @@ export interface Activity {
   part?: string;
   /** The project file it works on. */
   file?: string;
-  /** Whether the view is worth opening for it. Reading is not. */
+  /** Whether the view is worth opening for it. */
   open?: boolean;
+  /** The step, the same while its words change from running to done. */
+  step?: string;
+  /** What is boxed: the first of these selectors that is on screen. Only what openform knows. */
+  on?: string[];
+  /** Whether it takes in what is there, so that the view is scrolled through. */
+  read?: boolean;
+  /** The lines of the file, when the program said which. */
+  lines?: [number, number];
 }
 
+type Place = Pick<Activity, "view" | "part" | "file" | "on" | "read" | "open">;
+
+/** All of a view. */
+const all = (view: ViewId): Place => ({ view, on: [`#panel-${view}`] });
+const DRAWING = '[data-show="drawing"]';
+const MODEL = '[data-show="model"]';
+
 /** openform's own tools, as the AI programs name them: the words while it runs and after. */
-const OWN: Record<string, [string, string, Omit<Activity, "key" | "words">]> = {
+const OWN: Record<string, [string, string, Place]> = {
   skill: ["Reading openform's guide", "Read openform's guide", {}],
-  overview: ["Reading the project", "Read the project", { view: "brief" }],
-  check: ["Checking the project's files", "Checked the project's files", { view: "files" }],
-  weight: ["Working out the weight", "Worked out the weight", { view: "materials" }],
-  costs: ["Adding up the costs", "Added up the costs", { view: "buy" }],
-  wiring: ["Checking the wiring", "Checked the wiring", { view: "wiring", part: "drawing", open: true }],
-  fit: ["Checking how the pieces fit", "Checked the fit", { view: "view3d", part: "model", open: true }],
-  shape: ["Trying a shape", "Tried a shape", { view: "view3d", part: "model", open: true }],
-  run: ["Running the simulation", "Ran the simulation", { view: "view3d", part: "run", open: true }],
+  overview: ["Reading the project", "Read the project", { ...all("brief"), read: true, open: true }],
+  check: ["Checking the project's files", "Checked the project's files", { ...all("files"), read: true, open: true }],
+  weight: ["Working out the weight", "Worked out the weight", { ...all("materials"), read: true, open: true }],
+  costs: ["Adding up the costs", "Added up the costs", { ...all("buy"), read: true, open: true }],
+  wiring: [
+    "Checking the wiring",
+    "Checked the wiring",
+    { view: "wiring", part: "drawing", on: [DRAWING], read: true, open: true },
+  ],
+  fit: ["Checking how the pieces fit", "Checked the fit", { view: "view3d", part: "model", on: [MODEL], open: true }],
+  shape: ["Trying a shape", "Tried a shape", { view: "view3d", part: "model", on: [MODEL], open: true }],
+  run: ["Running the simulation", "Ran the simulation", { view: "view3d", part: "run", on: [MODEL], open: true }],
 };
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
 
+const quoted = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
 /** Where the records and files of a project are seen. */
-function placeOf(path: string): Pick<Activity, "view" | "part" | "file"> {
-  if (/^wires\//.test(path)) return { view: "wiring", part: "drawing" };
-  if (/^parts\//.test(path)) return { view: "view3d", part: "model" };
-  if (/^materials\//.test(path)) return { view: "materials" };
-  if (/^requirements\/|^dossier\.json$|^brief\.md$/.test(path)) return { view: "brief" };
-  if (path === "buying.json") return { view: "buy" };
-  return { view: "files", part: `file-${path}`, file: path };
+function placeOf(path: string): Place {
+  const wire = /^wires\/([^/]+)\.json$/.exec(path)?.[1];
+  if (/^wires\//.test(path))
+    return { view: "wiring", part: "drawing", on: [...(wire ? [`[data-wire=${quoted(wire)}]`] : []), DRAWING] };
+  if (/^(parts|instances)\//.test(path)) return { view: "view3d", part: "model", file: path, on: [MODEL] };
+  if (/^materials\//.test(path)) return all("materials");
+  if (/^requirements\/|^dossier\.json$|^brief\.md$/.test(path)) return all("brief");
+  if (path === "buying.json") return all("buy");
+  // The file as it is read, or its row until it is open.
+  const row = `file-${path}`;
+  return {
+    view: "files",
+    part: row,
+    file: path,
+    on: [`[data-reading=${quoted(path)}]`, `[data-show=${quoted(row)}]`],
+  };
+}
+
+/**
+ * The file a reading names, as Claude's adapter words it: "Read a/b.ino (3 - 8)"
+ * or "(from line 3)". Another program may name the path alone.
+ */
+export function readOf(label: string): { named: string; lines?: [number, number] } | undefined {
+  const found = /^(?:Read\s+)?(.+?)(?:\s+\((\d+) - (\d+)\)|\s+\(from line \d+\))?$/.exec(label.trim());
+  const named = found?.[1];
+  // "Read File" and other words name no file.
+  if (!named || !/[^\s./\\]\.\w+$|[/\\]/.test(named) || /[*?|<>]/.test(named)) return undefined;
+  const from = Number(found[2]);
+  const to = Number(found[3]);
+  return { named, ...(from >= 1 && to >= from && { lines: [from, to] }) };
 }
 
 /** A path as the project knows it, from whatever a program named. */
@@ -82,7 +126,19 @@ function ofTool(item: Tool, folder: string): Omit<Activity, "key"> | undefined {
   }
   if (item.tool === "command") return { words: done ? "Ran a command" : "Running a command" };
   if (item.tool === "web" || item.tool === "search") return { words: done ? "Searched" : "Searching" };
-  if (item.tool === "read") return { words: done ? "Read a file" : "Reading a file" };
+  if (item.tool === "read") {
+    const found = readOf(item.label);
+    const path = found && inProject(found.named, folder);
+    if (!found || !path) return { words: done ? "Read a file" : "Reading a file" };
+    const name = visible(path.split("/").at(-1) ?? "").slice(0, 40);
+    return {
+      words: `${done ? "Read" : "Reading"} ${name}`,
+      ...placeOf(path),
+      read: true,
+      open: true,
+      ...(found.lines && { lines: found.lines }),
+    };
+  }
   return undefined;
 }
 
@@ -93,17 +149,17 @@ function drafting(reply: string): Omit<Activity, "key"> | undefined {
   const block = reply.slice(open + 3 + FENCE.length);
   if (/\n```[ \t]*(\r?\n|$)/.test(block)) return undefined;
   const kind = /"kind"\s*:\s*"(\w+)"/.exec(block)?.[1];
-  if (kind === "brief") return { words: "Writing the Brief", view: "brief" };
+  if (kind === "brief") return { words: "Writing the Brief", ...all("brief") };
   if (kind === "questions") return { words: "Writing questions for you" };
-  if (kind === "circuit") return { words: "Drawing up the wires", view: "wiring" };
+  if (kind === "circuit") return { words: "Drawing up the wires", view: "wiring", on: [DRAWING] };
   if (kind === "fix") return { words: "Working out a change" };
   if (kind !== "design") return undefined;
   const parts = block.indexOf('"parts"');
   const wires = block.indexOf('"wires"');
-  if (wires >= 0 && wires > parts) return { words: "Drawing up the wires", view: "wiring" };
+  if (wires >= 0 && wires > parts) return { words: "Drawing up the wires", view: "wiring", on: [DRAWING] };
   const named =
     parts < 0 ? undefined : [...block.slice(parts).matchAll(/"name"\s*:\s*"((?:[^"\\\n]){1,40})"/g)].at(-1)?.[1];
-  return { words: named ? `Designing: ${visible(named)}` : "Designing", view: "view3d" };
+  return { words: named ? `Designing: ${visible(named)}` : "Designing", view: "view3d", on: [MODEL] };
 }
 
 /** What the agent of the chat on screen is doing, or nothing when it is at rest. */
@@ -129,7 +185,7 @@ export function activityOf(
     if (item.kind === "reply") {
       const text = said(turn.id, item.block, item.text, item.lastPiece);
       const found = drafting(text);
-      if (found) return { ...found, key: `${turn.id}/${item.block}/${found.words}` };
+      if (found) return { ...found, key: `${turn.id}/${item.block}/${found.words}`, step: `${turn.id}/${item.block}` };
       // More has come than is saved, so it is still being written.
       if (at === turn.items.length - 1 && text !== item.text)
         return { key: `${turn.id}/${item.block}`, words: "Replying" };
@@ -138,7 +194,7 @@ export function activityOf(
       if (NAMED.exec(item.label.trim())?.[1] === "show") return undefined;
       const found = ofTool(item, folder);
       // A step is told of until the next one, so that a quick one is seen too.
-      if (found) return { ...found, key: `${turn.id}/${item.call}/${found.words}` };
+      if (found) return { ...found, key: `${turn.id}/${item.call}/${found.words}`, step: `${turn.id}/${item.call}` };
     }
     break;
   }
