@@ -97,6 +97,8 @@ export interface SessionsState {
   sessions: AgentSession[];
   /** Questions that wait for an answer, oldest first. */
   approvals: Approval[];
+  /** What happened before this screen was there has been read. */
+  loaded: boolean;
   /** The session on screen. */
   chosen: SessionId | undefined;
   /** Text typed and not yet sent, for each session. */
@@ -131,6 +133,7 @@ const strange: CommandError = {
 const empty: SessionsState = {
   sessions: [],
   approvals: [],
+  loaded: false,
   chosen: undefined,
   drafts: {},
   unsent: undefined,
@@ -176,7 +179,7 @@ export class SessionStore {
       this.#loaded = true;
       // The newest, and it stays while others come.
       const chosen = this.#state.chosen ?? this.#state.sessions.at(-1)?.id;
-      if (chosen && !this.#closed) this.#set({ chosen });
+      if (!this.#closed) this.#set({ chosen, loaded: true });
     });
   }
 

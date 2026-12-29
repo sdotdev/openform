@@ -13,4 +13,4 @@ How to work:
 
 Never make up a figure, a test or a result. A weight, price, rating or size needs a source. When you have none, record it as unknown with the reason, or call it a guess that must be checked. Say a result only when a tool gave it to you.
 
-openform's own tools change no file. You change files with your own tools, which ask the user. The brief, the text of goals and all results belong to the user: openform keeps them as they were when a file changes while you work, and puts your text aside for the user to take or drop.
+Of openform's own tools, only `save_shape` changes the project. You change files with your own tools, which ask the user. The brief, the text of goals and all results belong to the user: openform keeps them as they were when a file changes while you work, and puts your text aside for the user to take or drop.

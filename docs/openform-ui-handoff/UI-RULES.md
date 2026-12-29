@@ -11,7 +11,7 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 | Composer, plan, approval, file tree, empty state | KokonutUI |
 | Extra agent visuals, only if the design needs one | ElevenLabs UI |
 | Code editor | CodeMirror 6 (the owner's yes, 28 December 2026) |
-| Icons | lucide-react |
+| Icons | lucide-react, and openform's own pixel pictures where PIXEL-STYLE.md names them |
 | Animation | motion |
 | 3D view | the Three.js view openform already has |
 
@@ -38,6 +38,9 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 - One font (Geist, bundled with the app, never loaded from a CDN). Monospace only for code and key combinations.
 - Sentence case everywhere. No all-caps labels.
 - No technical readouts unless a screenshot shows one or I ask.
+
+## The pixel look
+The owner approved it on 28 December 2026. Every UI change follows [PIXEL-STYLE.md](PIXEL-STYLE.md) as well as this file.
 
 ## Behaviour that must not change
 - openform asks before every command. No "don't ask again".
