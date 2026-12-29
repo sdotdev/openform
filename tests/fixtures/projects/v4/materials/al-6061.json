@@ -1,0 +1,36 @@
+{
+  "id": "al-6061",
+  "name": "Aluminium 6061",
+  "family": "metal",
+  "properties": {
+    "density": [
+      {
+        "value": {
+          "state": "known",
+          "number": 2.7e-6,
+          "unit": "kg/mm3",
+          "range": {
+            "low": 2.68e-6,
+            "high": 2.72e-6
+          },
+          "evidence": {
+            "supplied_by": "published_reference",
+            "obtained": "reference",
+            "source": "Example handbook",
+            "date": "2026-01-02",
+            "licence": "CC-BY-4.0",
+            "conditions": "20 °C"
+          }
+        }
+      }
+    ],
+    "friction": [
+      {
+        "value": {
+          "state": "unknown",
+          "reason": "The source does not give it."
+        }
+      }
+    ]
+  }
+}

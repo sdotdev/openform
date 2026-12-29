@@ -1,7 +1,7 @@
 // Written from crates/contracts by `pnpm contracts`. Do not edit by hand.
 
 export const EVENT_SCHEMA_VERSION = 1;
-export const PROJECT_SCHEMA_VERSION = 3;
+export const PROJECT_SCHEMA_VERSION = 4;
 export const BATCH_EVERY_MS = 8;
 
 /** The ids that each kind of event must carry. */
@@ -1537,7 +1537,11 @@ export type Manifest = { schema_version: number, id: ProjectId, name: string, cr
  * Which way is up in the product's own space, as a unit vector. Gravity pulls
  * the other way. A new project has [0, 0, 1], as most CAD programs do.
  */
-up: [number, number, number], };
+up: [number, number, number], 
+/**
+ * A product of software alone, which shows no CAD or hardware.
+ */
+software?: boolean, };
 
 export type MarkShape = "circle" | "square" | "hexagon";
 
@@ -2141,7 +2145,7 @@ export type ProjectPath = string;
  * Everything in a project that can change. The project's id, start date and
  * schema version are not here, so no command can alter them.
  */
-export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "dossier", "value": Dossier } | { "record": "up", "value": [number, number, number] } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
+export type ProjectRecord = { "record": "name", "value": string } | { "record": "brief", "value": string } | { "record": "dossier", "value": Dossier } | { "record": "up", "value": [number, number, number] } | { "record": "software", "value": boolean } | { "record": "part", "value": Part } | { "record": "material", "value": Material } | { "record": "requirement", "value": Requirement } | { "record": "task", "value": Task } | { "record": "instance", "value": Instance } | { "record": "joint", "value": Joint } | { "record": "wire", "value": Wire } | { "record": "friction", "value": FrictionPair } | { "record": "simulation", "value": Simulation } | { "record": "artifact", "value": Artifact };
 
 export type Property = "density" | "stiffness" | "tensile_strength" | "yield_strength" | "compressive_strength" | "bending_strength" | "stretch_at_break" | "poissons_ratio" | "friction" | "thermal_expansion" | "softening_temperature";
 
@@ -2225,7 +2229,7 @@ revision?: Revision, };
  */
 export type RecordField = "count" | "mass" | "pins" | "joined_pins" | "actuator" | "shared_limits" | "settings" | "surface" | "twin_model" | "part_id" | "place" | "held" | "parent" | "child" | "moves" | "driven_by" | "from" | "to" | "properties";
 
-export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "dossier" } | { "record": "up" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
+export type RecordRef = { "record": "name" } | { "record": "brief" } | { "record": "dossier" } | { "record": "up" } | { "record": "software" } | { "record": "part", "id": PartId } | { "record": "material", "id": MaterialId } | { "record": "requirement", "id": RequirementId } | { "record": "task", "id": TaskId } | { "record": "instance", "id": InstanceId } | { "record": "joint", "id": JointId } | { "record": "wire", "id": WireId } | { "record": "friction", "id": FrictionId } | { "record": "simulation", "id": SimulationId } | { "record": "artifact", "id": ArtifactId };
 
 export type Reply = { command_id: CommandId, } & ({ "result": "done", answer: Answer, } | { "result": "failed", error: CommandError, });
 

@@ -1,0 +1,25 @@
+{
+  "id": "al-on-pla",
+  "materials": [
+    "al-6061",
+    "pla"
+  ],
+  "at_rest": [
+    {
+      "state": "known",
+      "number": 0.3,
+      "unit": "1",
+      "range": {
+        "low": 0.2,
+        "high": 0.4
+      },
+      "evidence": {
+        "supplied_by": "agent",
+        "obtained": "estimate",
+        "source": "A guess, to be measured",
+        "date": "2026-12-24"
+      }
+    }
+  ],
+  "sliding": []
+}

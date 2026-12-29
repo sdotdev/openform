@@ -344,7 +344,7 @@ pub const SKETCH: &str = "// Arm\nint speed = 10;\n\nvoid setup() {\n  start();\
 
 /// A project with its own identity, so that several share one crew folder.
 pub fn lay_out(base: &Path) {
-    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v3");
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v4");
     let root = base.join("desk arm");
     copy(&example, &root);
     let manifest = fs::read_to_string(root.join("openform.json")).unwrap();

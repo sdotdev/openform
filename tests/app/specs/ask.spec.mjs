@@ -14,7 +14,7 @@ describe("a clash that is handed to the agent", () => {
   it("comes back as a change that is tried, applied and clean", async function () {
     this.timeout(400_000);
     const folder = join(projects(), "ask");
-    for (const from of ["v3", "v3-shapes"])
+    for (const from of ["v4", "v3-shapes"])
       cpSync(join(root, "tests/fixtures/projects", from), folder, { recursive: true });
     await openProject(folder);
     await firstRequest("Hello");

@@ -23,7 +23,7 @@ import { openView } from "../../transport";
 import { AgentCursor, useActivity } from "./AgentCursor";
 import { AsciiGlow } from "./AsciiGlow";
 import { TeamFaces } from "./TeamFaces";
-import { GROUPS, groupOf, type ViewId, type Views } from "./views";
+import { GROUPS, groupOf, shows, type ViewId, type Views } from "./views";
 
 const APART = "Open in a new window";
 
@@ -42,10 +42,17 @@ const PILL =
   "h-8 flex-none rounded-full border-transparent px-2.5 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
 
 export function ProductViews({ views }: { views: Views }) {
-  const view = useSyncExternalStore(views.subscribe, views.current);
+  const chosen = useSyncExternalStore(views.subscribe, views.current);
   const full = useSyncExternalStore(views.subscribe, views.full);
   const size = full ? "Show the chat" : "Fill the window";
-  const projectId = useProject().opened.project.manifest.id;
+  const { project } = useProject().opened;
+  const projectId = project.manifest.id;
+  const view = shows(project, chosen) ? chosen : "brief";
+  const groups = GROUPS.filter((g) => shows(project, g.views[0]));
+  // Whatever asks which view is up, such as a new window, hears the one that is drawn.
+  useEffect(() => {
+    if (view !== chosen) views.go(view, true);
+  }, [views, view, chosen]);
   const [failed, setFailed] = useState("");
   const apart = () => {
     setFailed("");
@@ -114,9 +121,11 @@ export function ProductViews({ views }: { views: Views }) {
       {working && <AsciiGlow />}
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
-          {GROUPS.filter((g) => g.id !== "team").map((g) => (
-            <Trigger key={g.id} id={g.id} title={g.title} />
-          ))}
+          {groups
+            .filter((g) => g.id !== "team")
+            .map((g) => (
+              <Trigger key={g.id} id={g.id} title={g.title} />
+            ))}
         </TabsList>
         <span role="status" className="ml-auto flex gap-2">
           {left && working && held.length === 0 && (
@@ -146,7 +155,7 @@ export function ProductViews({ views }: { views: Views }) {
           {failed}
         </p>
       )}
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <TabsContent
           key={g.id}
           value={g.id}

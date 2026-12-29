@@ -7,7 +7,7 @@ import { deskArm } from "./desk-arm";
 import { fakeCore, sent } from "./fake-core";
 import { runSettings, tab } from "./panel";
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
 const chat = (page: Page) => page.getByRole("region", { name: "Chat" });
 const request = (page: Page) => page.getByRole("textbox", { name: "Request" });

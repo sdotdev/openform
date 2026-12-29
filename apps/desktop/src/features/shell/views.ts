@@ -1,5 +1,6 @@
 // Which view of the product is on screen, and everything the app does to the
 // views, so that the keyboard can do all of it.
+import type { Project } from "@openform/contracts";
 import { createContext } from "react";
 import { keep, read, TAB } from "../../own";
 import { Shown } from "./shown";
@@ -19,6 +20,11 @@ export const GROUPS = [
   { id: "tests", title: "Tests", views: ["tests"] },
   { id: "team", title: "Team", views: ["agents"] },
 ] as const satisfies readonly { id: string; title: string; views: readonly ViewId[] }[];
+
+const HARDWARE: readonly ViewId[] = ["view3d", "materials", "wiring", "parts", "buy", "guide"];
+/** A project of software alone shows no CAD or hardware. One that has parts shows it whatever it says. */
+export const shows = (project: Project | undefined, view: ViewId) =>
+  !project?.manifest.software || project.parts.length > 0 || !HARDWARE.includes(view);
 
 export const groupOf = (view: ViewId) => GROUPS.find((g) => (g.views as readonly ViewId[]).includes(view)) ?? GROUPS[0];
 

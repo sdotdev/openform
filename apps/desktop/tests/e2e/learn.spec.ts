@@ -7,7 +7,7 @@ import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { openPieces, runSettings, tab } from "./panel";
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
 const picked = (page: Page) => page.getByRole("region", { name: /^Picked: / });
 const yourself = (page: Page) => page.getByRole("region", { name: "Do it yourself" });

@@ -2174,6 +2174,13 @@ export const requests: Request[] = [
         {
           "edit": "write",
           "record": {
+            "record": "software",
+            "value": false
+          }
+        },
+        {
+          "edit": "write",
+          "record": {
             "record": "simulation",
             "value": {
               "id": "lift",
@@ -2366,6 +2373,9 @@ export const requests: Request[] = [
         },
         {
           "record": "up"
+        },
+        {
+          "record": "software"
         },
         {
           "record": "simulation",
@@ -2962,7 +2972,7 @@ export const replies: Reply[] = [
       "answer": "about",
       "value": {
         "version": "0.1.0",
-        "project_schema": 3,
+        "project_schema": 4,
         "event_schema": 1
       }
     }
@@ -2975,7 +2985,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -4061,7 +4071,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -5101,7 +5111,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -6122,7 +6132,7 @@ export const replies: Reply[] = [
           "why": {
             "reason": "newer_version",
             "found": 9,
-            "known": 3
+            "known": 4
           }
         },
         "notices": []
@@ -6137,7 +6147,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -7171,7 +7181,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",
@@ -8207,7 +8217,7 @@ export const replies: Reply[] = [
       "value": {
         "project": {
           "manifest": {
-            "schema_version": 3,
+            "schema_version": 4,
             "id": "desk-arm",
             "name": "Desk arm",
             "created_at": "2026-12-27T04:00:00Z",

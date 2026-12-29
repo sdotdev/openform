@@ -41,7 +41,7 @@ use crate::value::{Quantity, Unit};
 
 /// Goes up whenever a saved file changes shape. Each step up needs an upgrade
 /// and a frozen example in `tests/fixtures/projects/`.
-pub const PROJECT_SCHEMA_VERSION: u32 = 3;
+pub const PROJECT_SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Manifest {
@@ -53,6 +53,10 @@ pub struct Manifest {
     /// Which way is up in the product's own space, as a unit vector. Gravity pulls
     /// the other way. A new project has [0, 0, 1], as most CAD programs do.
     pub up: Point,
+    /// A product of software alone, which shows no CAD or hardware.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub software: bool,
 }
 
 /// The lists are in order of id, because each item is a file of its own. Ids

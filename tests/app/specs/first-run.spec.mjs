@@ -16,7 +16,7 @@ describe("the first run of a new design", () => {
   let folder;
   /** What an agent would write. The records are those of the tests' own project, without its arm. */
   const add = (files) => {
-    const from = join(root, "tests/fixtures/projects/v3");
+    const from = join(root, "tests/fixtures/projects/v4");
     for (const file of files) {
       mkdirSync(join(folder, file, ".."), { recursive: true });
       cpSync(join(from, file), join(folder, file));

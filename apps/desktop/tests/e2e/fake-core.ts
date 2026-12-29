@@ -396,6 +396,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 opened.project.requirements = opened.project.requirements.filter((r) => r.id !== target.id);
               if (kind === "remove" && target.record === "dossier") delete opened.project.dossier;
               if (record?.record === "dossier") opened.project.dossier = record.value;
+              if (record?.record === "software")
+                opened.project.manifest = { ...opened.project.manifest, software: record.value };
             }
             const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
@@ -406,7 +408,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   (r) => r.id !== target.id,
                 ) as never;
             }
-            if (!writes.length) return changed();
+            if (!writes.length || edit.record.record === "software") return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);

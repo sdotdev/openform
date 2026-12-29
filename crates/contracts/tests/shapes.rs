@@ -101,9 +101,9 @@ fn typescript_samples_match_what_rust_writes() {
     same_as_file("samples.ts", &text);
 }
 
-/// The project in `tests/fixtures/projects/v3`, which every package tests against.
+/// The project in `tests/fixtures/projects/v4`, which every package tests against.
 fn example() -> Project {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v3");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/v4");
     fn read<T: DeserializeOwned>(path: PathBuf) -> T {
         serde_json::from_slice(&std::fs::read(&path).unwrap())
             .unwrap_or_else(|e| panic!("{path:?}: {e}"))
@@ -138,7 +138,7 @@ fn the_example_project_is_the_same_in_typescript() {
     example.check().unwrap();
     round_trip(&example);
     let text = format!(
-        "// Written from tests/fixtures/projects/v3 by `pnpm contracts`. Do not edit by hand.\n\
+        "// Written from tests/fixtures/projects/v4 by `pnpm contracts`. Do not edit by hand.\n\
          import type {{ Project }} from \"./generated\";\n\n\
          /** The project that every package tests against. Not a real product. */\n\
          export const example: Project = {};\n",

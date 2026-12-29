@@ -904,7 +904,7 @@ test("the agent plays the run also where the model cannot be drawn", async ({ pa
       return kind.startsWith("webgl") ? null : real.call(this, kind as "2d", ...(rest as []));
     } as typeof real;
   });
-  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
   await page.addInitScript((hex) => Object.assign(window, { openformSupply: { hex, shapes: {} } }), hex);
   await open(page, { example: true });
   await start(page);
