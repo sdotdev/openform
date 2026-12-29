@@ -10,6 +10,7 @@ import { Problem } from "../../Problem";
 import { Panel } from "../../panels";
 import { CLOSING } from "../../session";
 import { AddToChat, useToChat } from "./AddToChat";
+import { Backing } from "./Backing";
 import { Breakdown } from "./Breakdown";
 import { Concepts } from "./Concepts";
 import { Decisions } from "./Decisions";
@@ -107,6 +108,7 @@ export function BriefPanel() {
               {r.text}
               {r.priority !== "must" && <span className="text-muted-foreground"> ({priority[r.priority]})</span>}
               <LineLinks line={r.text} />
+              <Backing requirement={r} />
             </span>
             <AskAbout icon subject={{ record: "requirement", id: r.id }} />
             {!readOnly && (

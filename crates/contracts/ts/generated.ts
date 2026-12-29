@@ -2271,9 +2271,23 @@ keys: Array<string>, } } | { "command": "remove_agent", "args": { provider: stri
  */
 continues?: SessionId, } } | { "command": "resume_session", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "start_run", "args": { project_id: ProjectId, run: NewRun, } } | { "command": "pause_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "resume_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "stop_run", "args": { project_id: ProjectId, run_id: RunId, } } | { "command": "read_run", "args": { project_id: ProjectId, } } | { "command": "read_work", "args": { project_id: ProjectId, attempt_id: AttemptId, } } | { "command": "decide_work", "args": { project_id: ProjectId, attempt_id: AttemptId, decision: WorkDecision, } } | { "command": "decide_task", "args": { project_id: ProjectId, task_id: TaskId, choice: TaskChoice, } } | { "command": "find_offers", "args": { project_id: ProjectId, session_id: SessionId, } } | { "command": "take_offers", "args": { project_id: ProjectId, session_id: SessionId, turn_id: TurnId, } } | { "command": "prompt", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "add_to_turn", "args": { project_id: ProjectId, session_id: SessionId, text: string, } } | { "command": "start_preview", "args": { project_id: ProjectId, } } | { "command": "stop_preview", "args": { project_id: ProjectId, } } | { "command": "read_preview", "args": { project_id: ProjectId, } } | { "command": "pick_in_preview", "args": { project_id: ProjectId, on: boolean, } } | { "command": "preview_serial", "args": { project_id: ProjectId, tell: string, } } | { "command": "answer", "args": { approval_id: ApprovalId, decision: Decision, } } | { "command": "stop", "args": { project_id: ProjectId, session_id: SessionId, } });
 
-export type Requirement = { id: RequirementId, text: string, priority: Priority, };
+export type Requirement = { id: RequirementId, text: string, priority: Priority, 
+/**
+ * The pages that back it up.
+ */
+sources?: Array<RequirementSource>, };
 
 export type RequirementId = string;
+
+/**
+ * A page that backs up a requirement, and the day it was looked at. A page can
+ * change, so the day is part of what was seen.
+ */
+export type RequirementSource = { 
+/**
+ * Always `https`.
+ */
+url: string, title: string, seen: string, };
 
 /**
  * Money set aside before a prompt leaves, so that agents who start together

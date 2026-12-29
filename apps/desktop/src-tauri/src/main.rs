@@ -143,6 +143,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             transport::pick_folder,
             transport::projects_folder,
             transport::open_offer,
+            transport::open_source,
             transport::programs_here,
             transport::open_in,
             preview_window::open_preview,

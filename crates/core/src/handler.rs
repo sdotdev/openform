@@ -775,6 +775,34 @@ impl Core {
         Ok(link)
     }
 
+    /// The address of one source of a requirement, for the shell to open. It is
+    /// given back only when the requirement holds it and it starts with `https://`,
+    /// so the page cannot have any other address opened.
+    pub fn source_link(
+        &self,
+        project_id: &ProjectId,
+        requirement: &str,
+        shown: &str,
+    ) -> Result<String, CommandError> {
+        let mut found = false;
+        self.with(project_id, |store| {
+            let mut all = store.project().requirements.iter();
+            found = all
+                .any(|r| r.id.as_str() == requirement && r.sources.iter().any(|s| s.url == shown));
+            Ok(Answer::Done)
+        })?;
+        if !found || !shown.starts_with("https://") {
+            return Err(CommandError {
+                code: ErrorCode::NotFound,
+                message: "That is not an https source of the requirement, so it was not opened."
+                    .into(),
+                next_step: "Look at the source again.".into(),
+                conflicts: vec![],
+            });
+        }
+        Ok(shown.to_owned())
+    }
+
     /// A project's folder, and one of its results, for [`Core::open_in`].
     pub(crate) fn files_of(
         &self,
@@ -2328,6 +2356,31 @@ mod tests {
         assert!(core.offer_link(&id, "o1", "file:///etc/passwd").is_err());
         fs::remove_file(&file).unwrap();
         assert!(core.offer_link(&id, "o1", shown).is_err());
+    }
+
+    #[test]
+    fn only_an_https_source_of_that_requirement_is_given_to_be_opened() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let good = "https://standards.example/uno";
+        fs::create_dir_all(folder.join("requirements")).unwrap();
+        fs::write(
+            folder.join("requirements/r1.json"),
+            format!(
+                r#"{{"id":"r1","text":"Runs from USB","priority":"must","sources":[{{"url":"{good}","title":"Uno","seen":"2026-12-29"}},{{"url":"file:///etc/passwd","title":"No","seen":"2026-12-29"}}]}}"#
+            ),
+        )
+        .unwrap();
+        opened(&core, open(&folder));
+        assert_eq!(core.source_link(&id, "r1", good).unwrap(), good);
+        assert!(core.source_link(&id, "r2", good).is_err());
+        assert!(
+            core.source_link(&id, "r1", "https://other.example/")
+                .is_err()
+        );
+        assert!(core.source_link(&id, "r1", "file:///etc/passwd").is_err());
     }
 
     #[test]
