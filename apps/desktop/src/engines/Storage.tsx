@@ -138,9 +138,15 @@ export default function Storage({ onRemoved }: { onRemoved: () => void }) {
               </span>
             )}
             {e.state !== "installed" && e.state !== "downloading" && (
-              <div className="basis-full">
-                <Details engine={e} />
-              </div>
+              <details className="basis-full">
+                {/* What it takes and where from stays in sight, and the rest is a press away. */}
+                <summary className="cursor-pointer text-muted-foreground">
+                  {size(e.downloadBytes)} to download from {e.hosts.join(", ")}
+                </summary>
+                <div className="pt-2">
+                  <Details engine={e} />
+                </div>
+              </details>
             )}
           </li>
         ))}

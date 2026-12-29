@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "open_offer",
     "open_source",
     "programs_here",
+    "get_program",
     "open_in",
     "open_preview",
     "open_view",

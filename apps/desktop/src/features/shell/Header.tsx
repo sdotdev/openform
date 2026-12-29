@@ -54,7 +54,7 @@ export function Header({
     <header
       ref={glow}
       data-tauri-drag-region="deep"
-      className="pixel-rule relative z-60 flex h-10 shrink-0 select-none items-center border-b bg-background"
+      className="pixel-rule relative z-60 flex h-12 shrink-0 select-none items-center border-b bg-background"
     >
       <div className={`flex min-w-0 flex-1 items-center gap-1 px-2 ${frame.lights ? "pl-20" : ""}`}>
         <Mark />

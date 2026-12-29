@@ -41,14 +41,19 @@ export function Explanation({
             <ul className="grid gap-1.5">
               {facts.wires.map(({ pin, role, can, to }) => (
                 <li key={pin}>
-                  {to.map(({ colour, other }) => (
-                    <span key={`${colour} ${other}`} className="block">
-                      <span className="font-mono text-xs">{pin}</span>
-                      {colour ? ` by the ${colour} wire to ` : " by a wire to "}
-                      <span className="font-mono text-xs">{other}</span>
-                    </span>
-                  ))}
-                  <span className="block text-muted-foreground">{[role, ...can].map((t) => t.text).join(" ")}</span>
+                  {/* One line for each pin. What the pin is opens under it. */}
+                  <details>
+                    <summary className="cursor-pointer">
+                      {to.map(({ colour, other }, at) => (
+                        <span key={`${colour} ${other}`} className={at ? "block" : undefined}>
+                          <span className="font-mono text-xs">{pin}</span>
+                          {colour ? ` by the ${colour} wire to ` : " by a wire to "}
+                          <span className="font-mono text-xs">{other}</span>
+                        </span>
+                      ))}
+                    </summary>
+                    <p className="text-muted-foreground">{[role, ...can].map((t) => t.text).join(" ")}</p>
+                  </details>
                 </li>
               ))}
             </ul>
@@ -58,9 +63,9 @@ export function Explanation({
           name="In this run"
           texts={!facts.run ? ["Nothing has run yet."] : facts.run.length ? facts.run : ["Nothing to say of it yet."]}
         />
-        <Kind name="In general" texts={facts.general.map((t) => t.text)} />
-        <Kind name="Not known" texts={facts.unknown} />
       </dl>
+      <Folded name="In general" texts={facts.general.map((t) => t.text)} />
+      <Folded name="Not known" texts={facts.unknown} />
     </div>
   );
 }
@@ -73,6 +78,18 @@ function Kind({ name, texts }: { name: string; texts: readonly string[] }) {
         <p key={text}>{text}</p>
       ))}
     </Row>
+  );
+}
+
+function Folded({ name, texts }: { name: string; texts: readonly string[] }) {
+  if (!texts.length) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer text-muted-foreground">{name}</summary>
+      {texts.map((text) => (
+        <p key={text}>{text}</p>
+      ))}
+    </details>
   );
 }
 
