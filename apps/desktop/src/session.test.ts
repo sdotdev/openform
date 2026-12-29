@@ -156,6 +156,15 @@ describe("opening and closing", () => {
     expect(session.getState().opened).toBeUndefined();
   });
 
+  it("closes though it was pressed while the folder was being read again", async () => {
+    const { session, asked } = fake(opened("", "r1"), opened("", "r1"), done({ answer: "done" }));
+    await session.open("/arm");
+    const reading = session.reload();
+    expect(await session.close()).toBe(true);
+    await reading;
+    expect(asked.map((c) => c.command)).toEqual(["open_project", "open_project", "close_project"]);
+  });
+
   it("does not start a second open while one is on its way", async () => {
     const { session, asked } = fake(opened("", "r1"));
     const first = session.open("/arm");

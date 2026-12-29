@@ -65,7 +65,7 @@ fn a_copy_is_a_whole_project_of_the_users_own() {
     assert_ne!(manifest.id.as_str(), "desk-arm");
     is_whole(&mut store);
     let shapes = store.read_shapes().unwrap();
-    assert_eq!(shapes.len(), 5);
+    assert_eq!(shapes.len(), 8);
     for shape in shapes {
         let ShapeRead::Done {
             solids,

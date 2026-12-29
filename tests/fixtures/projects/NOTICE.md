@@ -12,7 +12,7 @@ To build it again, also with a changed library, compile `arm.ino` for `arduino:a
 
 # Shapes for the desk arm
 
-`v3-shapes` holds only what is added to `v3`: copy it on top of a copy of `v3`. The base, the arm, the lid, the Uno and the servo are then parts made by code, with the files as the core and the CAD engine write them, and the base and the lid have the weight figures of their shapes. `v3` itself has none, because other tests count on that.
+`v3-shapes` holds only what is added to `v3`: copy it on top of a copy of `v3`. The base, the arm, the lid, the Uno, the servo, the button, the light and the resistor are then parts made by code, with the files as the core and the CAD engine write them, the last three have places beside the base, and the base and the lid have the weight figures of their shapes. `v3` itself has none, because other tests count on that.
 
 `apps/desktop/src/cad/example.test.ts` checks that every file is what the code gives, and makes them again when it is asked to. Its first lines say how. `packages/twin/tests/desk-arm.test.ts` checks that these shapes have one clash.
 
