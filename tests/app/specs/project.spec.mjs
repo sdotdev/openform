@@ -51,13 +51,22 @@ describe("a project", () => {
     const open = $('section[aria-label="Open file"]');
     await $('nav[aria-label="Project files"]').$("button*=notes.txt").click();
     await open.$("button=Edit").click();
-    const text = open.$("textarea");
+    // Inside the editor's shadow root.
+    const text = $(">>>.cm-content");
+    // The editor's own styles are let in by the page's rules. Without them this is "normal".
+    await text.waitForExist();
+    expect((await text.getCSSProperty("white-space")).value).toBe("break-spaces");
+    await text.click();
+    await browser.keys(["Control", "End"]);
     await text.addValue("two");
     await open.$("button=Save").click();
     await expect(open.$('[role="status"]')).toHaveText("Saved");
     // The line endings stay as they were.
     expect(readFileSync(file, "utf8")).toBe("one\r\ntwo");
 
+    // The press on Save took the keyboard; give it back to the text.
+    await text.click();
+    await browser.keys(["Control", "End"]);
     await text.addValue(" mine");
     writeFileSync(file, "theirs");
     await expect(open.$('[role="alert"]')).toHaveText(expect.stringContaining("changed this file"));

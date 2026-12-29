@@ -383,6 +383,20 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
   await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0);
 });
 
+test("a question does not take the keyboard from the code editor", async ({ page }) => {
+  const problems = await open(page);
+  await begin(page);
+  await tab(page, "Code and files");
+  // The program is open at once.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const text = page.getByRole("textbox", { name: "Text of firmware/arm.ino" });
+  await expect(text).toBeFocused();
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(deny(page)).toBeVisible();
+  await expect(text).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
 test("from another panel, the notice and the palette both land on Deny", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await open(page);
@@ -999,6 +1013,18 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await events(page, [["turn.started", { prompt: "Write the program" }, now()]]);
   await expect(cursor).toContainText("Thinking");
   await selected("Brief");
+
+  // A step with no place among the views is pointed at in the chat, not in a corner of them.
+  await step("x1", "command", "ls");
+  await expect(cursor).toContainText("Running a command");
+  const chat = await page.getByRole("region", { name: "Chat" }).boundingBox();
+  await expect
+    .poll(async () => {
+      const at = await cursor.boundingBox();
+      return at && chat && at.x >= chat.x && at.x < chat.x + chat.width;
+    })
+    .toBe(true);
+  await events(page, [["tool.ended", { call: "x1", outcome: "completed", interrupted: false }, now()]]);
 
   await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
   await expect(cursor).toContainText("Writing arm.ino");

@@ -1,10 +1,12 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
+
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { AppWindow, Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";
+import { focused } from "../../focused";
 import { PANELS } from "../../panels";
 import { openView } from "../../transport";
 import { AgentCursor, useActivity } from "./AgentCursor";
@@ -39,12 +41,13 @@ export function ProductViews({ views }: { views: Views }) {
   const down = useRef(false);
   useEffect(() => {
     views.shown.atWork = () => {
-      const focused = document.activeElement;
+      // The page holds only the host of a shadow root; what is typed into is inside it.
+      const at = focused();
       return (
         down.current ||
         document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null ||
-        (side.current?.contains(focused) === true &&
-          focused?.matches('input, textarea, select, [contenteditable="true"]') === true)
+        (side.current?.contains(document.activeElement) === true &&
+          at?.matches('input, textarea, select, [contenteditable="true"]') === true)
       );
     };
     const up = () => {
@@ -94,7 +97,7 @@ export function ProductViews({ views }: { views: Views }) {
             <Trigger key={g.id} id={g.id} title={g.title} />
           ))}
         </TabsList>
-        <span role="status" data-show="rest" className="ml-auto flex min-w-6 justify-end gap-2">
+        <span role="status" className="ml-auto flex gap-2">
           {left && working && held.length === 0 && (
             <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
               Follow the AI
@@ -126,6 +129,7 @@ export function ProductViews({ views }: { views: Views }) {
         <TabsContent
           key={g.id}
           value={g.id}
+          data-show="view"
           // The grid stands behind what is drawn, not behind lists to read.
           className={`flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
         >

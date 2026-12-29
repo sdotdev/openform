@@ -1,0 +1,29 @@
+{
+  "id": "resistor-code",
+  "name": "Resistor 220 Ω, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "resistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-29T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Resistor/Resistor.js",
+        "bytes": 345,
+        "sha256": "f0f810b1bcf0494e23d1a116b9465cd783b092af36e51fc3d265bc33dba12e08"
+      },
+      {
+        "path": "cad/Resistor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -14,6 +14,7 @@ import type {
   Dossier,
   Event,
   FirmwareBuild,
+  Instance,
   Notice,
   OpenedProject,
   Part,
@@ -33,6 +34,7 @@ if (!sample) throw new Error("the contracts have no sample project");
 
 export interface Extra {
   parts: Part[];
+  instances?: Instance[];
   artifacts: Artifact[];
   /** What is in the files, by SHA-256. */
   contents: Record<string, { as: "text" | "base64"; content: string }>;
@@ -131,10 +133,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
   } as OpenedProject;
   if (core.extra) {
-    const { parts, artifacts } = core.extra;
+    const { parts, artifacts, instances = [] } = core.extra;
     opened.project = {
       ...opened.project,
       parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
+      instances: opened.project.instances.map((i) => instances.find(({ id }) => id === i.id) ?? i),
       artifacts: [...opened.project.artifacts, ...artifacts],
       ...(core.extra.dossier && { dossier: core.extra.dossier }),
     };

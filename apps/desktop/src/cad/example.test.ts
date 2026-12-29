@@ -22,6 +22,9 @@ const PARTS = [
   ["lid", "Lid", "2026-12-28"],
   ["board", "Uno", "2026-12-28"],
   ["servo", "Servo", "2026-12-28"],
+  ["button", "Button", "2026-12-29"],
+  ["light", "Light", "2026-12-29"],
+  ["resistor", "Resistor", "2026-12-29"],
 ] as const;
 
 const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
