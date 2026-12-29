@@ -938,6 +938,63 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   await accessible(page);
 });
 
+test("words sent while the agent works wait, can be taken back, and go on after it", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  const waiting = page.getByRole("list", { name: "Waiting for the agent" });
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await box.fill("And add a knob");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(waiting.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Stop" }).first()).toBeVisible();
+  // This program takes nothing while it works.
+  await expect(page.getByRole("button", { name: "Send now" })).toHaveCount(0);
+  await accessible(page);
+  await waiting.getByRole("button", { name: "Take back" }).first().press("Enter");
+  await expect(box).toHaveValue("Make it blue");
+  await box.fill("Half a thought");
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
+  await expect(waiting).toHaveCount(0);
+  await expect.poll(async () => (await sent(page, "prompt")).length).toBe(2);
+  expect((await sent(page, "prompt"))[1]?.args).toMatchObject({ text: briefed("And add a knob") });
+  await expect(box).toHaveValue("Half a thought");
+});
+
+test("Stop puts what waited back in the box, and sends none of it", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await page.getByRole("button", { name: "Stop" }).first().press("Enter");
+  await expect(box).toHaveValue("Make it blue");
+  await events(page, [["turn.ended", { outcome: "stopped", interrupted: false }]]);
+  await expect(page.getByText("Stopped.", { exact: true })).toBeVisible();
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  expect(await sent(page, "add_to_turn")).toHaveLength(0);
+});
+
+test("an agent that takes words while it works gets them after its step", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [["session.ready", { provider: "codex", model: "fake", resumed: true }, { turn_id: undefined }]]);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await events(page, [["tool.started", { call: "c1", tool: "command", label: "pnpm test" }]]);
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Send now" })).toBeVisible();
+  expect(await sent(page, "add_to_turn")).toHaveLength(0);
+  await events(page, [["tool.ended", { call: "c1", outcome: "completed", interrupted: false }]]);
+  await expect.poll(async () => (await sent(page, "add_to_turn")).length).toBe(1);
+  await events(page, [["turn.added", { text: "Make it blue" }]]);
+  await expect(page.getByRole("list", { name: "Waiting for the agent" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Requests and replies" })).toContainText("Added: Make it blue");
+});
+
 /** Makes a project from words on the first screen. */
 async function make(page: Page, words: string) {
   await fakeCore(page, { events: "live" });

@@ -12,6 +12,7 @@ import { useProject } from "../context";
 import { keep } from "../own";
 import { Problem } from "../Problem";
 import { SessionsContext } from "../sessions/context";
+import { writtenAnswers } from "./answers";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 import {
@@ -134,7 +135,7 @@ export function Asking({
               </div>
             ))}
           </dl>
-          <Button onClick={() => onSend(`My answers:\n${all.map((q) => `- ${q.ask} ${given[q.id]}`).join("\n")}`)}>
+          <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: given[q.id] ?? "" }))))}>
             Send my answers
           </Button>
         </div>

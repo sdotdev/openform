@@ -1285,6 +1285,17 @@ impl Core {
                     Ok(Answer::Turn(turn))
                 })
             }
+            Command::AddToTurn {
+                project_id,
+                session_id,
+                text,
+            } => {
+                self.history_for_work(&project_id)?;
+                self.once(id, || {
+                    self.agents.add_to_turn(&project_id, &session_id, &text)?;
+                    Ok(Answer::Done)
+                })
+            }
             Command::Answer {
                 approval_id,
                 decision,

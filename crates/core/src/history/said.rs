@@ -49,6 +49,9 @@ pub fn said(history: &Stream, sessions: &[SessionId]) -> Result<Option<String>, 
                     };
                     messages.push((who, started.prompt.clone()));
                 }
+                Some(Body::TurnAdded(added)) => {
+                    messages.push(("The user added:", added.text.clone()));
+                }
                 Some(Body::ReplyText(reply)) => {
                     let key = (
                         session.clone(),

@@ -10,6 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
 import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
+import { ArrowDown } from "lucide-react";
 import {
   createContext,
   lazy,
@@ -24,6 +25,7 @@ import {
 } from "react";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { useProject } from "../../context";
+import { readAnswers } from "../../guide/answers";
 import { BuildCard } from "../../guide/BuildCard";
 import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
@@ -67,7 +69,7 @@ const convert = ({ role, turn }: Said) => ({
   content: [
     {
       type: "text" as const,
-      text: role === "user" ? turn.prompt : turn.items.map((i) => (i.kind === "reply" ? i.text : i.label)).join("\n\n"),
+      text: role === "user" ? turn.prompt : turn.items.map((i) => (i.kind === "tool" ? i.label : i.text)).join("\n\n"),
     },
   ],
   metadata: { custom: { turn } },
@@ -164,26 +166,36 @@ const within = "grid min-w-0 grid-cols-[minmax(0,1fr)] wrap-anywhere";
 // Off screen, a message is not laid out, so that streaming stays cheap.
 const cheap = "[contain-intrinsic-size:auto_6rem] [content-visibility:auto]";
 
-function Asked() {
-  const turn = useTurn();
-  const request = asked(turn.prompt);
-  const [rise] = useState(!turn.ended);
-  return (
-    <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
-      <Prompt words={visible(request.words)} />
-      {request.told && <Told />}
-    </MessagePrimitive.Root>
-  );
+/** The user's own words. */
+function Said({ label, words }: { label: string; words: string }) {
+  const read = readAnswers(words);
+  if (read)
+    return (
+      <div className="ml-auto grid max-w-[85%] gap-1.5 rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 break-words">
+        <span className="sr-only">{label}: </span>
+        <dl className="grid gap-1.5">
+          {read.answers.map((a, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: they never change
+            <div key={n}>
+              <dt className="text-xs text-muted-foreground">{visible(a.ask)}</dt>
+              <dd>{visible(a.said)}</dd>
+            </div>
+          ))}
+        </dl>
+        {read.rest && <p className="whitespace-pre-wrap">{visible(read.rest)}</p>}
+      </div>
+    );
+  return <Folded label={label} words={visible(words)} />;
 }
 
-/** What was asked, folded when it is long. */
-function Prompt({ words }: { words: string }) {
+/** Folded when it is long. */
+function Folded({ label, words }: { label: string; words: string }) {
   const [whole, setWhole] = useState(false);
   const long = words.length > 320 || words.split("\n").length > 5;
   return (
     <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm">
       <p className={`break-words whitespace-pre-wrap ${long && !whole ? "line-clamp-4" : ""}`}>
-        <span className="sr-only">Asked: </span>
+        <span className="sr-only">{label}: </span>
         {words}
       </p>
       {long && (
@@ -192,6 +204,18 @@ function Prompt({ words }: { words: string }) {
         </Button>
       )}
     </div>
+  );
+}
+
+function Asked() {
+  const turn = useTurn();
+  const request = asked(turn.prompt);
+  const [rise] = useState(!turn.ended);
+  return (
+    <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
+      <Said label="Asked" words={request.words} />
+      {request.told && <Told />}
+    </MessagePrimitive.Root>
   );
 }
 
@@ -251,7 +275,9 @@ type Item = Turn["items"][number];
  * with a card in it is kept with the answer, so that it cannot be folded away. */
 function onTheWay(items: Item[]) {
   const last = items.findLastIndex((i) => i.kind === "tool");
-  return new Set(items.filter((i, at) => i.kind === "tool" || (at < last && !i.text.includes("```openform"))));
+  return new Set(
+    items.filter((i, at) => i.kind === "tool" || (i.kind === "reply" && at < last && !i.text.includes("```openform"))),
+  );
 }
 
 /** One agent's work in a turn: a row that says what it does, and its own stream inside. */
@@ -314,6 +340,8 @@ const Answer = memo(function Answer({
           <ToolStep item={item} />
         </div>
       );
+    // What the user said meanwhile stays in sight, where it was said.
+    if (item.kind === "added") return <Said key={item.key} label="Added" words={item.text} />;
     const words = (
       <Words
         // What was never saved is not part of a turn that has ended.
@@ -377,6 +405,9 @@ function Earlier() {
   ) : null;
 }
 
+/** A few lines. The reader has not lost the place when the chat moves this far. */
+const GLIDE_UP_TO = 120;
+
 /**
  * Keeps the newest words in view, unless the user has scrolled up to read. The
  * thread's own way of following moved a reader back down while words arrived.
@@ -386,18 +417,46 @@ function useFollow() {
   const following = useRef(true);
   /** The lowest the box has been since it last stood at the newest words. */
   const low = useRef(0);
+  /** The reader is up in what was said, so there is a key to go back down. */
+  const [away, setAway] = useState(false);
   useLayoutEffect(() => {
     const element = box.current;
     const content = element?.firstElementChild;
     if (!element || !content) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    // A new line or two is glided to. Anything further off is jumped to.
+    const glide = () => {
+      frame = 0;
+      if (!following.current) return;
+      const gap = element.scrollHeight - element.clientHeight - element.scrollTop;
+      if (gap <= 1 || gap > GLIDE_UP_TO || still.matches) element.scrollTop = element.scrollHeight;
+      else {
+        element.scrollTop += Math.ceil(gap / 4);
+        frame = requestAnimationFrame(glide);
+      }
+    };
     const watch = new ResizeObserver(() => {
-      if (following.current) element.scrollTop = element.scrollHeight;
+      if (!frame) glide();
     });
     watch.observe(content);
     watch.observe(element);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, []);
   return {
+    away,
+    toEnd: () => {
+      const element = box.current;
+      if (!element) return;
+      following.current = true;
+      low.current = 0;
+      element.scrollTop = element.scrollHeight;
+      // The key is gone now, so the box that was scrolled has the focus.
+      element.focus({ preventScroll: true });
+    },
     ref: box,
     onScroll: () => {
       const element = box.current;
@@ -406,11 +465,16 @@ function useFollow() {
       // grow, and shift by a few pixels, before the reader has done anything.
       // Only a real step up from the newest words stops it following them.
       const at = element.scrollTop;
-      if (element.scrollHeight - at - element.clientHeight < 40) {
+      const below = element.scrollHeight - at - element.clientHeight;
+      setAway(!following.current && below >= 40);
+      if (below < 40) {
+        setAway(false);
         following.current = true;
         low.current = at;
-      } else if (at < low.current - 24) following.current = false;
-      else low.current = Math.max(low.current, at);
+      } else if (at < low.current - 24) {
+        following.current = false;
+        setAway(true);
+      } else low.current = Math.max(low.current, at);
     },
     follow: () => {
       following.current = true;
@@ -427,7 +491,7 @@ const COMPONENTS: ThreadComponents = {
 };
 
 export function Conversation({ turns, running, ...shown }: Shown & { turns: Turn[]; running: boolean }) {
-  const { follow, ...viewport } = useFollow();
+  const { follow, away, toEnd, ...viewport } = useFollow();
   // A new request is read from where it is, wherever the user was.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when a turn is added.
   useLayoutEffect(follow, [turns.length]);
@@ -454,6 +518,19 @@ export function Conversation({ turns, running, ...shown }: Shown & { turns: Turn
           }}
         />
       </Context.Provider>
+      {/* Under the words and not over them. */}
+      {away && (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="shrink-0 self-center rounded-full"
+          aria-label="Scroll to bottom"
+          title="Scroll to bottom"
+          onClick={toEnd}
+        >
+          <ArrowDown aria-hidden />
+        </Button>
+      )}
     </AssistantRuntimeProvider>
   );
 }

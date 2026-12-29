@@ -135,6 +135,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::FindOffers { .. }
         | Command::TakeOffers { .. }
         | Command::Prompt { .. }
+        | Command::AddToTurn { .. }
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
         | Command::PickInPreview { .. }
