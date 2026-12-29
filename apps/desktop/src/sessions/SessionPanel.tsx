@@ -22,6 +22,7 @@ import { hearSaid } from "../said";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
+import { Lined } from "./Lined";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore } from "./store";
 import { visible } from "./visible";
@@ -45,6 +46,8 @@ const keepProvider = (provider: string) => {
     // As above.
   }
 };
+/** The programs that take more words while they work. */
+const TAKES_WORDS = ["codex", "claude"];
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
@@ -52,8 +55,21 @@ const ITEM =
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { loaded, approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
-    useSessions(store);
+  const {
+    loaded,
+    approvals,
+    sessions,
+    drafts,
+    unsent,
+    stopping,
+    starting,
+    open,
+    waiting,
+    queued,
+    answering,
+    busy,
+    problem,
+  } = useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
@@ -122,7 +138,9 @@ function Sessions({ store }: { store: SessionStore }) {
   /** What a try depends on: the program, how it stands, and what is downloaded. */
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
   const send = async () => {
-    if (running || readOnly) return;
+    if (readOnly || halting) return;
+    // While the agent works, it waits in line.
+    if (running) return void store.prompt();
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
@@ -402,6 +420,17 @@ function Sessions({ store }: { store: SessionStore }) {
             </Button>
           </div>
         )}
+        {session && (
+          <Lined
+            queued={queued[session.id] ?? []}
+            onSend={
+              running && !halting && TAKES_WORDS.includes(session.provider)
+                ? (id) => void store.add(session.id, id)
+                : undefined
+            }
+            onTakeBack={(id) => store.takeBack(session.id, id)}
+          />
+        )}
         {hasBox && (
           <AIComposer
             className="max-w-none py-0"
@@ -409,11 +438,13 @@ function Sessions({ store }: { store: SessionStore }) {
             inputId="prompt"
             inputRef={input}
             placeholder={
-              !turn && !made
-                ? "Say what you want to make"
-                : askedBack || card === "questions"
-                  ? "Your answer"
-                  : "Ask for a change, or say what is next"
+              running
+                ? "Add something for the agent"
+                : !turn && !made
+                  ? "Say what you want to make"
+                  : askedBack || card === "questions"
+                    ? "Your answer"
+                    : "Ask for a change, or say what is next"
             }
             value={draft}
             onValueChange={(text) => {
@@ -426,8 +457,12 @@ function Sessions({ store }: { store: SessionStore }) {
             canAttach={false}
             // The store empties the box when the request is on its way.
             keepOnSubmit
+            sendWhileBusy
             disabled={
-              busy || running || readOnly || !draft.trim() || (session ? waiting.has(session.id) : chosen === undefined)
+              readOnly ||
+              !draft.trim() ||
+              // What is typed while the agent works waits in line, whatever else goes on.
+              (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
             }
             status={running ? "streaming" : "ready"}
             stopping={halting}

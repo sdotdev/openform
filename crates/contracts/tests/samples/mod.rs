@@ -180,6 +180,9 @@ pub fn bodies() -> Vec<Body> {
             decision: None,
             interrupted: true,
         }),
+        Body::TurnAdded(TurnAdded {
+            text: "And make it blue".into(),
+        }),
         Body::ModelPicked(ModelPicked {
             model: "gpt-6-luna".into(),
             effort: Some("low".into()),
@@ -1279,6 +1282,11 @@ pub fn requests() -> Vec<Request> {
             session_id: session_id(),
         },
         Command::Prompt {
+            project_id: project_id(),
+            session_id: session_id(),
+            text: "Go".into(),
+        },
+        Command::AddToTurn {
             project_id: project_id(),
             session_id: session_id(),
             text: "Go".into(),
