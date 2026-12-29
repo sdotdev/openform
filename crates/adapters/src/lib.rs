@@ -92,6 +92,9 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// The file that says which of the user's own skills are on in this project. The
+    /// tool server reads it each time.
+    pub skills: Option<String>,
     /// openform may pick the model for each request, because the user named none
     /// for this chat (0047).
     pub pick_models: bool,
@@ -122,6 +125,20 @@ impl std::fmt::Debug for AsksAt {
     }
 }
 
+impl Open {
+    /// openform's program and the arguments that make it the tool server.
+    pub(crate) fn server(&self) -> Option<(&str, Vec<String>)> {
+        let program = self.tools.as_deref()?;
+        let mut args = vec![TOOLS_FLAG.to_owned(), tools_folder(&self.folder)];
+        for (flag, file) in [(SKILLS_FLAG, &self.skills), (CALLED_FLAG, &self.called)] {
+            if let Some(file) = file {
+                args.extend([flag.to_owned(), tools_folder(file)]);
+            }
+        }
+        Some((program, args))
+    }
+}
+
 /// The name of openform's tool server, and the argument that starts it. They are
 /// those of `openform-tools`, which a test holds to these.
 pub const TOOLS_SERVER: &str = "openform_app";
@@ -131,6 +148,8 @@ pub const TOOLS_FLAG: &str = "--tools";
 pub const TOOLS_ASKS: &str = "OPENFORM_ASKS";
 pub const TOOLS_ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
 pub const CALLED_FLAG: &str = "--called";
+/// The argument before the file that lists the user's own skills that are on.
+pub const SKILLS_FLAG: &str = "--skills";
 /// The folder as the server is given it. A program may read the text of an argument:
 /// Claude Code puts the value of a variable in the place of `${NAME}`, and a
 /// folder can have any name. Letters that stand for bytes have none of that.
