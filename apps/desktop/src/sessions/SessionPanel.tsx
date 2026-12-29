@@ -470,24 +470,14 @@ function Sessions({ store }: { store: SessionStore }) {
             onSubmit={() => void send()}
             models={[
               // With a session, Auto's line says who gets the text while that is its choice.
-              ...(connections.list
-                ? [
-                    {
-                      value: AUTO,
-                      name: autoName(best, best ? providerName(best.provider) : ""),
-                      disabled: !best,
-                    },
-                  ]
-                : []),
-              ...listed.map(({ provider, why }) => {
-                const own = provider === session?.provider;
-                const model = own && session?.model ? `, ${visible(session.model)}` : "";
-                return {
-                  value: provider,
-                  name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
-                  disabled: why !== undefined && !own,
-                };
-              }),
+              // Only what can be picked. The rest is set up under AI connections.
+              ...(best ? [{ value: AUTO, name: autoName(best, providerName(best.provider)) }] : []),
+              ...listed
+                .filter(({ provider, why }) => !why || provider === session?.provider)
+                .map(({ provider }) => {
+                  const model = provider === session?.provider && session?.model ? `, ${visible(session.model)}` : "";
+                  return { value: provider, name: `${providerName(provider)}${model}` };
+                }),
             ]}
             // With a session, this is who gets the text.
             model={
@@ -505,7 +495,7 @@ function Sessions({ store }: { store: SessionStore }) {
                   provider === AUTO || provider === session.provider ? undefined : { session: session.id, provider },
                 );
             }}
-            modelLabel="Agent program"
+            modelLabel="AI"
             modelEmpty={connections.list ? "None is set up" : "Looking…"}
             modelExtra={
               <div className="mt-1 border-t pt-1">
@@ -517,13 +507,16 @@ function Sessions({ store }: { store: SessionStore }) {
                         Start a new session{fresh && ` with ${providerName(fresh.provider)}`}
                       </span>
                       {/* The core's words for what an agent can do, so that they follow the core. */}
-                      <span className="block text-[11px] text-muted-foreground">{fresh?.facts.at_start}</span>
+                      {/* Said again only for a program whose words were not under the box. */}
+                      {fresh && fresh.provider !== session.provider && (
+                        <span className="block text-[11px] text-muted-foreground">{fresh.facts.at_start}</span>
+                      )}
                     </span>
                   </Menu.Item>
                 )}
                 <Menu.Item className={ITEM} onClick={connect}>
                   <Cable aria-hidden className="size-4 shrink-0" />
-                  <span className="text-xs">AI connections</span>
+                  <span className="text-xs">Set up AI</span>
                 </Menu.Item>
               </div>
             }
