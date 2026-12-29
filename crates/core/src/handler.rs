@@ -2528,7 +2528,7 @@ mod tests {
     fn firmware_and_shapes_can_be_asked_for() {
         let dir = TempDir::new().unwrap();
         let arm = dir.path().join("arm");
-        copy(&fixture("v3"), &arm);
+        copy(&fixture("v4"), &arm);
         let core = Core::new(dir.path().join("data"));
         let project = opened(&core, open(&arm)).project;
         let project_id = project.manifest.id;

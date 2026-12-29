@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
   { solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: at },
 ];

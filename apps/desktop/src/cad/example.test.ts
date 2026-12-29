@@ -13,7 +13,7 @@ import { thread } from "../../../../packages/cad/tests/thread";
 import { madeFiles, readShape, sourceFiles, unpackView } from "./files";
 
 const root = fileURLToPath(new URL("../../../../tests/fixtures/projects/", import.meta.url));
-const [plain, shapes] = [join(root, "v3"), join(root, "v3-shapes")];
+const [plain, shapes] = [join(root, "v4"), join(root, "v3-shapes")];
 const again = process.env.MAKE_EXAMPLE === "1";
 /** The part, its folder, and the day its shape was made. */
 const PARTS = [

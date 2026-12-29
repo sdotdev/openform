@@ -1,0 +1,21 @@
+{
+  "id": "sketch",
+  "name": "Arm sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 2,
+    "made_at": "2026-12-25T10:00:00Z",
+    "made_by": {
+      "who": "user"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/arm.ino",
+        "bytes": 281,
+        "sha256": "f998a3353fdce0be51a233b1931e59ff472e17aeea6149feaf1230faf250c002"
+      }
+    ],
+    "follows": "99f3541592ffab4efb2a84c3bcc5f9c3"
+  }
+}

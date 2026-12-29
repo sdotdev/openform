@@ -451,7 +451,7 @@ fn an_upgrade_gives_each_older_version_its_file() {
     let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
     assert!(matches!(
         &notices[..],
-        [Notice::Upgraded { from: 2, to: 3, .. }]
+        [Notice::Upgraded { from: 2, to: 4, .. }]
     ));
     assert_eq!(*store.project(), folder::tests::sample());
     let sketch = store.read_versions(&id("sketch"), None, 9).unwrap();
@@ -460,7 +460,7 @@ fn an_upgrade_gives_each_older_version_its_file() {
     let one = "artifacts/older/sketch/1.json";
     assert_eq!(
         text(dir.path(), one),
-        text(&folder::tests::fixture("v3"), one)
+        text(&folder::tests::fixture("v4"), one)
     );
     // Once is enough.
     open(dir.path());

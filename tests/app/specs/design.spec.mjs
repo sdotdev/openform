@@ -55,7 +55,7 @@ describe("a design from the chat", () => {
     await says("#panel-run", "There is no program for Arduino Uno");
     // The program as a build leaves it: its record, and its bytes under their own hash.
     await closeProject();
-    const from = join(root, "tests/fixtures/projects/v3");
+    const from = join(root, "tests/fixtures/projects/v4");
     const add = (file) => {
       mkdirSync(join(folder, file, ".."), { recursive: true });
       cpSync(join(from, file), join(folder, file));

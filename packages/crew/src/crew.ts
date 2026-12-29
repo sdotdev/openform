@@ -802,6 +802,7 @@ const recordWords: Record<RecordRef["record"], string> = {
   brief: "the brief",
   dossier: "the write-up in the brief",
   up: "which way is up",
+  software: "whether it is software alone",
   part: "a part",
   material: "a material",
   requirement: "a requirement",

@@ -758,6 +758,7 @@ pub fn project() -> Project {
             name: "Desk arm".into(),
             created_at: "2026-12-27T04:00:00Z".parse().unwrap(),
             up: [0.0, 1.0, 0.0],
+            software: false,
         },
         brief: "# Desk arm\n\nHolds a lamp – and *moves*.\n".into(),
         dossier: Some(Dossier {
@@ -1084,6 +1085,7 @@ pub fn records() -> Vec<ProjectRecord> {
         ProjectRecord::Wire(p.wires[0].clone()),
         ProjectRecord::Friction(p.friction[0].clone()),
         ProjectRecord::Up(p.manifest.up),
+        ProjectRecord::Software(p.manifest.software),
         ProjectRecord::Simulation(p.simulations[0].clone()),
         ProjectRecord::Artifact(p.artifacts[0].clone()),
     ]

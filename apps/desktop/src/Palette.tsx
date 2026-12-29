@@ -9,7 +9,7 @@ import {
   useTheme,
 } from "@openform/ui";
 import { useRef, useState } from "react";
-import { focusWhenDrawn, type Views } from "./features/shell/views";
+import { focusWhenDrawn, shows, type Views } from "./features/shell/views";
 import { CHAT_WIDTH, forget } from "./own";
 import { PANELS } from "./panels";
 import type { Projects } from "./projects";
@@ -107,9 +107,11 @@ export function Palette({
             <>
               {/* What can be done comes before where to look. */}
               <CommandGroup heading="Do">
-                <CommandItem onSelect={() => run(() => views.show("view3d", "run-bar"), "run-bar")()}>
-                  Run the simulation
-                </CommandItem>
+                {shows(opened?.project, "view3d") && (
+                  <CommandItem onSelect={() => run(() => views.show("view3d", "run-bar"), "run-bar")()}>
+                    Run the simulation
+                  </CommandItem>
+                )}
                 {weighable && (
                   <CommandItem onSelect={() => run(() => views.unfold("materials", "weigh"), ELSEWHERE)()}>
                     Weigh a part
@@ -134,13 +136,13 @@ export function Palette({
                 )}
               </CommandGroup>
               <CommandGroup heading="Show">
-                {PANELS.map((p) => (
+                {PANELS.filter((p) => shows(opened?.project, p.id)).map((p) => (
                   <CommandItem key={p.id} onSelect={() => run(() => views.show(p.id), `panel-${p.id}`)()}>
                     Show {p.title}
                   </CommandItem>
                 ))}
                 {/* What stands inside a tab has a command of its own. */}
-                {PARTS.map(([words, tab, part]) => (
+                {PARTS.filter(([, tab]) => shows(opened?.project, tab)).map(([words, tab, part]) => (
                   <CommandItem key={part} onSelect={() => run(() => views.show(tab, part), part)()}>
                     {words}
                   </CommandItem>

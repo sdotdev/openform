@@ -166,6 +166,12 @@ export function App({
         onClose={() => void session.close()}
         onAbout={() => setSettings("about")}
         onCommands={() => setPalette(true)}
+        project={opened?.project}
+        onSoftware={
+          opened && opened.access.mode !== "read_only"
+            ? (value) => void session.write([{ record: "software", value }])
+            : undefined
+        }
         onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
       <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />

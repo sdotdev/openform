@@ -29,6 +29,10 @@ const STEPS: &[Step] = &[
         from: 2,
         run: from_2,
     },
+    Step {
+        from: 3,
+        run: from_3,
+    },
 ];
 
 /// Version 2 added pins, joints, wires, results and the terms of a task.
@@ -99,6 +103,12 @@ fn from_2(files: &mut Files) -> Result<(), ProjectError> {
             }
         })?;
     }
+    Ok(())
+}
+
+/// Version 4 added `software` to the manifest. Without it a project has hardware,
+/// as every older one did.
+fn from_3(_: &mut Files) -> Result<(), ProjectError> {
     Ok(())
 }
 

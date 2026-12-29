@@ -1054,6 +1054,7 @@ fn records(project: &Project) -> Result<Records, ProjectError> {
         ProjectRecord::Name(project.manifest.name.clone()),
         ProjectRecord::Brief(project.brief.clone()),
         ProjectRecord::Up(project.manifest.up),
+        ProjectRecord::Software(project.manifest.software),
     ]
     .into_iter()
     .chain(project.dossier.clone().map(ProjectRecord::Dossier))
@@ -1122,6 +1123,7 @@ fn put(project: &mut Project, record: ProjectRecord) {
         ProjectRecord::Brief(brief) => project.brief = brief,
         ProjectRecord::Dossier(x) => project.dossier = Some(x),
         ProjectRecord::Up(up) => project.manifest.up = up,
+        ProjectRecord::Software(x) => project.manifest.software = x,
         ProjectRecord::Part(x) => into(&mut project.parts, x, |a, b| a.id == b.id),
         ProjectRecord::Material(x) => into(&mut project.materials, x, |a, b| a.id == b.id),
         ProjectRecord::Requirement(x) => into(&mut project.requirements, x, |a, b| a.id == b.id),
@@ -1137,7 +1139,7 @@ fn put(project: &mut Project, record: ProjectRecord) {
 
 fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
     match target {
-        RecordRef::Name | RecordRef::Brief | RecordRef::Up => {
+        RecordRef::Name | RecordRef::Brief | RecordRef::Up | RecordRef::Software => {
             return Err(ProjectError::Invalid(
                 "a project always has a name, a brief and a way up, though the brief may be empty"
                     .into(),

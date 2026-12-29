@@ -19,7 +19,7 @@ import type { Vector } from "../src/space.ts";
 
 export const firmware = (name: string) => readFileSync(new URL(`./firmware/${name}.hex`, import.meta.url), "utf8");
 export const armHex = readFileSync(
-  new URL("../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url),
+  new URL("../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url),
   "utf8",
 );
 
