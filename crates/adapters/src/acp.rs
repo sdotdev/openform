@@ -1734,10 +1734,12 @@ impl Acp {
         };
         let summary = ordinary::summary(&wish);
         let mut details = details;
-        ordinary::explain(&mut details, summary, &checked);
-        let check = match self.open.every_change {
-            true => ordinary::Check::Ask(ordinary::Why::Unsure),
-            false => checked,
+        // In Manual the card says what it always said.
+        let check = if self.open.every_change {
+            ordinary::Check::Ask(ordinary::Why::Unsure)
+        } else {
+            ordinary::explain(&mut details, summary, &checked);
+            checked
         };
         let makes = if known.kind == ToolKind::Edit && !removes {
             ordinary::makes(&self.open.folder, &details)

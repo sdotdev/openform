@@ -860,6 +860,10 @@ impl Codex {
         about: About,
         details: &mut ApprovalDetails,
     ) -> ordinary::Check {
+        // In Manual the card says what it always said.
+        if self.open.every_change {
+            return ordinary::Check::Ask(ordinary::Why::Unsure);
+        }
         let wish = ordinary::Wish {
             kind: if edit {
                 ToolKind::Edit
@@ -882,10 +886,7 @@ impl Codex {
         };
         let summary = ordinary::summary(&wish);
         ordinary::explain(details, summary, &checked);
-        match self.open.every_change {
-            true => ordinary::Check::Ask(ordinary::Why::Unsure),
-            false => checked,
-        }
+        checked
     }
 
     /// A change also removes when it deletes or moves a file.
