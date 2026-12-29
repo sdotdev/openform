@@ -199,9 +199,27 @@ jobs:
       - run: pnpm test screen
         env:
           SCREEN_TESTS: ${{ needs.changes.outputs.tests }}
-      # The crew package draws in a real browser.
+      # Opens the real window and reads what the core answered from the page.
+      - if: runner.os == 'Windows'
+        run: pnpm smoke
+
+  # The crew package draws in a real browser. Beside `screen`, which would wait five minutes.
+  crew:
+    needs: changes
+    if: needs.changes.outputs.crew == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
       - name: Crew browser tests
-        if: runner.os == 'Linux' && needs.changes.outputs.crew == 'true'
         run: |
           if ! grep -qs '"test:browser"' packages/crew/package.json; then
             echo "packages/crew has no browser tests yet"
@@ -210,9 +228,6 @@ jobs:
           pnpm --filter @openform/crew exec playwright install --with-deps chromium
           pnpm --filter @openform/crew test:browser
           pnpm --filter @openform/crew fakes
-      # Opens the real window and reads what the core answered from the page.
-      - if: runner.os == 'Windows'
-        run: pnpm smoke
 
   # The desktop's screens in a real browser, with a stand-in for the core. A job
   # of its own, so that it answers in minutes and does not wait for Rust.
@@ -294,7 +309,7 @@ jobs:
   # out, so that a rule on main has one name to wait for.
   ready:
     name: ready to merge
-    needs: [changes, check, rust, screen, browser, journey]
+    needs: [changes, check, rust, screen, crew, browser, journey]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
