@@ -339,6 +339,13 @@ pub enum Command {
     /// Every agent program that openform knows, for the setup screens. It starts
     /// none of them.
     ReadConnections,
+    /// Whether openform asks before every change of an agent's, or only for
+    /// important things, which is how it is at first.
+    ReadAsking,
+    /// The user's own choice. Never send it for an agent.
+    SetAsking {
+        every_change: bool,
+    },
     /// Finds out whether one works, by opening a session and closing it. With
     /// `ask_ai` it also sends one short prompt, which the user pays for. It replies
     /// when it has begun, and `connection.changed` tells of the end.
@@ -603,6 +610,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("take_offers", 15_000),
     ("read_events", 15_000),
     ("read_connections", 15_000),
+    ("read_asking", 15_000),
+    ("set_asking", 15_000),
     ("check_connection", 15_000),
     // These may have to end programs first, which takes up to 10 seconds each.
     ("sign_in", 30_000),
@@ -706,6 +715,8 @@ pub enum Answer {
     Shapes(Vec<PartShape>),
     Events(Batch),
     Connections(Vec<ConnectionSetup>),
+    /// `every_change`, as `SetAsking` takes it.
+    Asking(bool),
     AgentList(AgentList),
     Agent(Box<DescribedAgent>),
     Buying(Box<Buying>),

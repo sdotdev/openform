@@ -111,6 +111,8 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::RemoveLeftovers { .. }
         | Command::RemoveEverything
         | Command::ReadConnections
+        | Command::ReadAsking
+        | Command::SetAsking { .. }
         | Command::CheckConnection { .. }
         | Command::SignIn { .. }
         | Command::SignOut { .. }

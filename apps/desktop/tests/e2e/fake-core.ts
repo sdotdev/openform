@@ -828,6 +828,10 @@ export async function fakeCore(page: Page, core: Core = {}) {
               answer: "skill",
               value: Object.values(skills.folders).find((r) => r.skill.name === request.args.name),
             });
+          case "read_asking":
+            return done({ answer: "asking", value: false });
+          case "set_asking":
+            return done({ answer: "done" });
           case "read_connections":
             if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });
