@@ -538,6 +538,20 @@ impl Codex {
             // The turn can end before the interrupt arrives. If it did not, the
             // deadline for Stop sees to it.
             Pending::Interrupt => {}
+            // With a model switched off, its own might be that one.
+            Pending::Settings | Pending::Models
+                if self
+                    .open
+                    .models_off
+                    .as_ref()
+                    .is_some_and(|off| !off.is_empty()) =>
+            {
+                let why = found.message;
+                self.unusable(
+                    found.kind,
+                    format!("Codex does not say which models it has, so openform cannot keep off the ones you switched off: {why}"),
+                );
+            }
             // Without them Codex goes on with its own model.
             Pending::Settings | Pending::Models => self.open_once(),
         }

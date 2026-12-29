@@ -3359,6 +3359,18 @@ fn codex_never_uses_a_model_that_is_switched_off() {
     talk.reply("model/list", &listed);
     assert!(talk.unusable().unwrap().contains("switched off"));
     assert!(talk.sent().all(|m| m["method"] != "thread/start"));
+
+    // A list that cannot be read must not fall back to one that is off.
+    let open = Open {
+        models_off: Some(vec!["g-astra".into()]),
+        ..self::open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("config/read", &json!({ "config": {} }));
+    let id = talk.sent().rfind(|m| m["method"] == "model/list").unwrap()["id"].clone();
+    talk.hear(&json!({ "id": id, "error": { "code": -32601, "message": "no such method" } }));
+    assert!(talk.unusable().unwrap().contains("switched off"));
+    assert!(talk.sent().all(|m| m["method"] != "thread/start"));
 }
 
 /// Claude's "default" can stand for a model that is off, so it is not left at that.

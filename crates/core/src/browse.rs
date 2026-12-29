@@ -189,6 +189,7 @@ impl ProjectStore {
         new: &str,
         based_on: Option<&Revision>,
     ) -> Result<ProjectFile, ProjectError> {
+        self.keep_the_lock()?;
         self.may_write()?;
         write(self.root(), path, new, based_on)?;
         read(self.root(), path)

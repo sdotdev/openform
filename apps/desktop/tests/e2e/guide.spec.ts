@@ -160,6 +160,8 @@ test("questions one at a time, then a first design that is in the Brief by itsel
 });
 
 test("an answer that was stopped is not added by itself, and one press adds it", async ({ page }) => {
+  // The shapes are made three times, which is over the usual limit on a shared runner.
+  test.slow();
   await open(page);
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
