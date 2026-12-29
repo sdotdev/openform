@@ -6,7 +6,7 @@ import { Shown } from "./shown";
 
 /** A view has its own section, `panel-<id>`. */
 export type ViewId =
-  "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "guide" | "brand" | "agents";
+  "brief" | "view3d" | "materials" | "wiring" | "files" | "parts" | "buy" | "guide" | "brand" | "tests" | "agents";
 
 /** The tabs over the views, and the views under each. A project starts with words. */
 export const GROUPS = [
@@ -16,6 +16,7 @@ export const GROUPS = [
   { id: "code", title: "Code and files", views: ["files"] },
   { id: "build", title: "Build", views: ["parts", "buy", "guide"] },
   { id: "brand", title: "Brand", views: ["brand"] },
+  { id: "tests", title: "Tests", views: ["tests"] },
   { id: "team", title: "Team", views: ["agents"] },
 ] as const satisfies readonly { id: string; title: string; views: readonly ViewId[] }[];
 

@@ -894,6 +894,12 @@ pub struct TestRecorded {
     pub evidence: String,
     /// Exactly what was tested. The result says nothing about any other version.
     pub tested: Vec<SourceAt>,
+    /// The command that openform ran. Absent when a person or an agent judged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The fingerprint of the project that the command ran on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 // Trouble --------------------------------------------------------------------

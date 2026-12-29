@@ -754,7 +754,9 @@ export const events: Event[] = [
           },
           "revision": "5f1c"
         }
-      ]
+      ],
+      "command": "npm test",
+      "version": "9f2c"
     }
   },
   {
@@ -1578,7 +1580,9 @@ export const batch: Batch = {
             },
             "revision": "5f1c"
           }
-        ]
+        ],
+        "command": "npm test",
+        "version": "9f2c"
       }
     },
     {
@@ -9918,7 +9922,9 @@ export const replies: Reply[] = [
                   },
                   "revision": "5f1c"
                 }
-              ]
+              ],
+              "command": "npm test",
+              "version": "9f2c"
             }
           },
           {
