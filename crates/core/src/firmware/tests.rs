@@ -91,10 +91,10 @@ impl Bench {
         built.mistakes[0].clone()
     }
 
-    /// Puts an ESP32-S3 board into the design.
-    fn hold_an_esp32(&self) {
+    /// Puts the board that the twin would call `model` into the design.
+    fn hold(&self, model: &str) {
         let part = include_str!("../../../../tests/fixtures/projects/v4/parts/board.json")
-            .replace("uno-r3", "esp32-s3");
+            .replace("uno-r3", model);
         let instance = include_str!("../../../../tests/fixtures/projects/v4/instances/board.json");
         let records = [
             ProjectRecord::Part(serde_json::from_str(&part).unwrap()),
@@ -132,7 +132,7 @@ fn without_the_compiler_the_user_is_asked_for_it() {
     assert_eq!(bench.compiler(), EngineState::Wanted);
     // With an ESP32-S3 in the design, it is the other compiler that is needed.
     assert_eq!(bench.state_of("esp32-s3"), EngineState::Absent);
-    bench.hold_an_esp32();
+    bench.hold("esp32-s3");
     assert_eq!(bench.build().unwrap_err().code, ErrorCode::NotFound);
     assert_eq!(bench.state_of("esp32-s3"), EngineState::Wanted);
 }
@@ -610,6 +610,34 @@ fn header_of_the_compiler(folder: &Path) -> PathBuf {
     find(folder).expect("the compiler holds Arduino.h")
 }
 
+/// The same engine for a Nano and a Mega, with the libraries and the pins that
+/// each board has of its own.
+#[test]
+#[ignore = "downloads about 60 MB from downloads.arduino.cc"]
+fn the_real_compiler_builds_for_a_nano_and_a_mega() {
+    let sketch = "#include <Servo.h>\n#include <Wire.h>\n#include <SPI.h>\n#include <EEPROM.h>\n\
+        #include <SoftwareSerial.h>\nServo arm;\nSoftwareSerial other(10, 11);\n\
+        void setup() { arm.attach(9); Wire.begin(); SPI.begin(); other.begin(9600); Serial.begin(9600); }\n\
+        void loop() { Serial.println(EEPROM.read(0) + analogRead(LAST)); }\n";
+    for (model, last, most) in [
+        ("nano-v3", "A7", 30_720),
+        ("mega2560", "A15 + Serial3.available()", 253_952),
+    ] {
+        let bench = Bench::new();
+        let engine_id = "arduino-uno".to_owned();
+        ask(&bench.core, Command::InstallEngine { engine_id }).unwrap();
+        while bench.compiler() == EngineState::Downloading {
+            thread::sleep(Duration::from_millis(200));
+        }
+        bench.hold(model);
+        bench.sketch(&[("main.ino", &sketch.replace("LAST", last))]);
+        let built = bench.build().unwrap();
+        assert_eq!(built.mistakes, [], "{model}");
+        assert_eq!(built.flash_most, most);
+        assert!(built.flash_bytes > 1_000, "{built:?}");
+    }
+}
+
 const KEYBOARD: &str = r#"#include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <Wire.h>
@@ -638,7 +666,7 @@ void say(const char *words) { Serial.println(words); }
 #[ignore = "downloads about 370 MB from dl.espressif.com"]
 fn the_real_esp32_compiler_builds_a_keyboard() {
     let bench = Bench::new();
-    bench.hold_an_esp32();
+    bench.hold("esp32-s3");
     let engine_id = "esp32-s3".to_owned();
     bench.sketch(&[("main.ino", KEYBOARD)]);
     ask(&bench.core, Command::InstallEngine { engine_id }).unwrap();

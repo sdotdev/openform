@@ -183,8 +183,8 @@ struct Replies {
 }
 
 /// The board that the project's sketch is built for, and what says so: the board's
-/// parts and where each is used. An ESP32-S3 when the design holds one and no
-/// Uno, and else an Uno.
+/// parts and where each is used. The first that the design holds of an Uno, a
+/// Nano, a Mega 2560 and an ESP32-S3, and else an Uno.
 fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board, Vec<SourceRef>) {
     let mut named = Vec::new();
     let mut holds = |model: &str| {
@@ -211,10 +211,15 @@ fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board,
         found
     };
     let (esp32, uno) = (holds("esp32-s3"), holds("uno-r3"));
-    match esp32 && !uno {
-        true => (firmware::Board::Esp32S3, named),
-        false => (firmware::Board::Uno, named),
-    }
+    let (nano, mega) = (holds("nano-v3"), holds("mega2560"));
+    let board = match () {
+        () if uno => firmware::Board::Uno,
+        () if nano => firmware::Board::Nano,
+        () if mega => firmware::Board::Mega,
+        () if esp32 => firmware::Board::Esp32S3,
+        () => firmware::Board::Uno,
+    };
+    (board, named)
 }
 
 impl Core {
@@ -1772,8 +1777,12 @@ impl Core {
             Err(firmware::Failed::Other(error)) => return Err(error),
         };
         let (name, path, content) = match board {
-            firmware::Board::Uno => (
-                "openform Uno build",
+            firmware::Board::Uno | firmware::Board::Nano | firmware::Board::Mega => (
+                match board {
+                    firmware::Board::Nano => "openform Nano build",
+                    firmware::Board::Mega => "openform Mega build",
+                    _ => "openform Uno build",
+                },
                 "firmware.hex",
                 Content::Text(String::from_utf8(built.firmware).map_err(build_broke)?),
             ),
@@ -1869,7 +1878,7 @@ impl Core {
         })
     }
 
-    /// Puts one version of the firmware on the Uno at `port`. The project is not
+    /// Puts one version of the firmware on the Uno, Nano or Mega at `port`. The project is not
     /// held meanwhile.
     fn write_board(
         &self,
@@ -1880,44 +1889,53 @@ impl Core {
         // Whatever comes of it, the screen has stopped listening.
         let _one = hold(&self.board_use);
         hold(&self.board).leave();
-        let mut uno = true;
+        let mut board = firmware::Board::Uno;
         let result = ArtifactRef {
             artifact_id: "firmware".parse().map_err(build_broke)?,
             version,
         };
         let path = "firmware.hex".parse().map_err(build_broke)?;
         let answer = self.with(project_id, |store| {
-            uno = matches!(board_of(store.project()).0, firmware::Board::Uno);
-            if !uno {
+            board = board_of(store.project()).0;
+            if board == firmware::Board::Esp32S3 {
                 return Ok(Answer::Done);
             }
             let bytes = store.read_result(&result, &path)?;
             Ok(Answer::File(content(bytes)))
         })?;
         let text = match answer {
-            Answer::File(Content::Text(text)) if uno => text,
-            _ if !uno => {
+            _ if board == firmware::Board::Esp32S3 => {
                 return Err(board_broke(
-                    "openform can put a program only on an Arduino Uno so far.".into(),
+                    "openform can put a program only on an Arduino Uno, Nano or Mega so far."
+                        .into(),
                     "Use the Arduino IDE for this board.",
                 ));
             }
+            Answer::File(Content::Text(text)) => text,
             _ => String::new(),
         };
-        let image = board::image(&text, firmware::Board::Uno.room().0 as usize)
+        let image = board::image(&text, board.room().0 as usize)
             .map_err(|why| board_broke(why, "Build the firmware again."))?;
-        let mut line = self.open_board(
-            project_id,
-            "Put the firmware on the board",
-            port,
-            board::BOOTLOADER,
-        )?;
-        board::write(line.as_mut(), &image).map_err(|fault| {
+        let send = |speed: u32| -> Result<Result<(), board::Fault>, CommandError> {
+            let mut line =
+                self.open_board(project_id, "Put the firmware on the board", port, speed)?;
+            Ok(match board {
+                firmware::Board::Mega => board::write_mega(line.as_mut(), &image),
+                _ => board::write(line.as_mut(), &image),
+            })
+        };
+        let mut sent = send(board::BOOTLOADER)?;
+        // Many Nano copies still have the older bootloader, which is slower.
+        // Nothing is written to a board that did not answer, so trying is safe.
+        if board == firmware::Board::Nano && matches!(sent, Err(board::Fault::Silent)) {
+            sent = send(board::OLD_NANO_BOOTLOADER)?;
+        }
+        sent.map_err(|fault| {
             let next = match fault {
                 board::Fault::Silent => {
-                    "Check that it is an Arduino Uno R3 and that this is its port. Then try again."
+                    "Check the board and that this is its port. A copy with a CH340 USB chip may need that chip's driver. Then try again."
                 }
-                board::Fault::OtherChip => "Choose the port of an Arduino Uno.",
+                board::Fault::OtherChip => "Choose the port of the board that the design holds.",
                 board::Fault::Broke | board::Fault::Differs => {
                     "Its program may be incomplete now. Leave the cable in and try again."
                 }

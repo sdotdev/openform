@@ -78,7 +78,7 @@ describe("a block that is not exactly right says where and why", () => {
     [
       "a known part that openform does not know",
       block({ ...good, parts: [{ id: "a", known: "arduino-mega" }], wires: [] }),
-      "parts[0].known: one of arduino-uno-r3, esp32-s3-devkitc-1,",
+      "parts[0].known: one of arduino-uno-r3, arduino-nano, arduino-mega-2560, esp32-s3-devkitc-1,",
     ],
     [
       "pins for a known part",

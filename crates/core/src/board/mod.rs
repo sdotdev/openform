@@ -5,6 +5,7 @@
 mod hex;
 mod monitor;
 mod stk500;
+mod stk500v2;
 #[cfg(test)]
 mod tests;
 
@@ -17,9 +18,12 @@ use serialport::{SerialPort, SerialPortType};
 pub(crate) use hex::image;
 pub(crate) use monitor::Monitor;
 pub(crate) use stk500::{Fault, Line, write};
+pub(crate) use stk500v2::write as write_mega;
 
-/// The speed of the Uno's bootloader.
+/// The speed of the bootloaders of an Uno, a new Nano and a Mega 2560.
 pub(crate) const BOOTLOADER: u32 = 115_200;
+/// The speed of the older bootloader that many Nanos have (ATmegaBOOT).
+pub(crate) const OLD_NANO_BOOTLOADER: u32 = 57_600;
 /// The speeds that a sketch can be listened to at.
 pub(crate) const SPEEDS: [u32; 10] = [
     300, 1200, 2400, 4800, 9600, 19_200, 38_400, 57_600, 115_200, 230_400,

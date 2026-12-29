@@ -273,7 +273,7 @@ pub enum Command {
     },
 
     /// Builds the sketch in the project's `firmware` folder for its board, an
-    /// ESP32-S3 or else an Arduino Uno, and saves the firmware as a result. It
+    /// Arduino Uno, Nano or Mega 2560 or an ESP32-S3, and saves the firmware as a result. It
     /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {
@@ -286,7 +286,7 @@ pub enum Command {
 
     /// The serial ports of the computer's USB devices. It opens none of them.
     ListBoardPorts,
-    /// Puts one version of the project's firmware on the Arduino Uno at this port,
+    /// Puts one version of the project's firmware on the Arduino at this port,
     /// and reads it back. This changes the user's board, so send it only at their
     /// own press on a button that names the port.
     WriteBoard {
