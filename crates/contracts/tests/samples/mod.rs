@@ -927,6 +927,7 @@ pub fn project() -> Project {
             },
         ],
         requirements: vec![Requirement {
+            sources: vec![],
             id: id("r1"),
             text: "Lifts 200 g".into(),
             priority: Priority::Must,
