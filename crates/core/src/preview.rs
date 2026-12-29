@@ -15,7 +15,7 @@ use std::time::Duration;
 use openform_contracts::event::Context;
 use openform_contracts::id::{CommandId, ProjectId};
 use openform_contracts::path::ProjectPath;
-use openform_contracts::preview::{PreviewPick, PreviewState};
+use openform_contracts::preview::{AppSerial, PreviewPick, PreviewState};
 use openform_gate::{Asking, Gate, Refused, Wanted, plain};
 use openform_processes::{Environment, Launcher, Program, Running};
 use serde::Deserialize;
@@ -108,6 +108,10 @@ struct Now {
     /// How many clicks were taken. It only grows, so that whoever looks late
     /// still sees that there was one.
     picks: u64,
+    /// The speed at which the page has its serial port open.
+    baud: Option<u32>,
+    /// What the page sent and nothing has taken yet.
+    app_said: String,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +126,10 @@ enum Said {
     },
     /// The user pressed Escape in the page.
     PickEnded {},
+    /// The page opened its serial port at this speed, or closed it with 0.
+    AppOpen(u32),
+    /// Text that the page sent out of its serial port.
+    App(String),
     Problem {
         problem: String,
         why: Option<String>,
@@ -195,6 +203,32 @@ impl Previews {
         }
     }
 
+    /// Sends `tell` to the page's serial port, and takes what the page sent.
+    pub fn serial(&self, project: &ProjectId, tell: &str) -> AppSerial {
+        let none = AppSerial {
+            baud: None,
+            text: String::new(),
+        };
+        let Some(job) = hold(&self.all).jobs.get(project).cloned() else {
+            return none;
+        };
+        let (running, said) = {
+            let mut now = hold(&job.now);
+            let said = AppSerial {
+                baud: now.baud,
+                text: std::mem::take(&mut now.app_said),
+            };
+            (now.running.clone(), said)
+        };
+        if let (Some(running), false, Some(_)) = (running, tell.is_empty(), said.baud)
+            && let Ok(tell) = serde_json::to_string(tell)
+        {
+            // A server that has ended is seen by its output.
+            drop(running.send(format!("serial {tell}\n").as_bytes()));
+        }
+        said
+    }
+
     /// Asks the user and starts the server, in the background. One that is asked
     /// for, starting, on or stopping stays as it is.
     pub fn start(&self, project: &ProjectId, root: &Path, on: On) -> PreviewState {
@@ -217,6 +251,8 @@ impl Previews {
                 picking: false,
                 picked: None,
                 picks: 0,
+                baud: None,
+                app_said: String::new(),
             }),
             thread: Mutex::default(),
         });
@@ -231,6 +267,7 @@ impl Previews {
                     now.running = None;
                     now.picking = false;
                     now.picked = None;
+                    now.baud = None;
                     if !now.stopped {
                         now.state = end;
                     }
@@ -518,6 +555,14 @@ impl Job {
                     }
                 }
                 Ok(Said::PickEnded {}) => hold(&self.now).picking = false,
+                Ok(Said::AppOpen(baud)) => hold(&self.now).baud = (baud > 0).then_some(baud),
+                Ok(Said::App(text)) => {
+                    let mut now = hold(&self.now);
+                    // What nobody takes is not kept without end.
+                    if now.app_said.len() + text.len() <= MOST_APP_SAID {
+                        now.app_said.push_str(&text);
+                    }
+                }
                 Ok(Said::Changed(file)) => break changed(&file),
                 Ok(Said::Problem { problem, why }) => break trouble(&problem, why.as_deref()),
                 Err(RecvTimeoutError::Timeout) => {
@@ -530,6 +575,9 @@ impl Job {
         end
     }
 }
+
+/// The most of what the page sent that waits to be taken.
+const MOST_APP_SAID: usize = 64 * 1024;
 
 /// No line of a file that a person writes comes near this.
 const LAST_LINE: u32 = 1_000_000;

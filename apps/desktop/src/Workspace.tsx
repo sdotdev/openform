@@ -16,6 +16,7 @@ import { useTurnChanges } from "./guide/TurnChanges";
 import { takeAnswer } from "./guide/take";
 import { Problem } from "./Problem";
 import { preloadWhenIdle } from "./preloadable";
+import { useAppLink } from "./preview/link";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
@@ -24,6 +25,7 @@ import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
 import { providerName } from "./sessions/words";
 import { TwinContext, type TwinHolder } from "./twin/context";
+import { twinStoreOf } from "./twin/use-twin";
 import { noticeText, readOnlyText } from "./words";
 
 export function Workspace({
@@ -102,6 +104,9 @@ export function Workspace({
   }, [shown]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
+  const appLink = useAppLink(opened?.project.manifest.id, opened?.project, ask, () =>
+    twinStoreOf(twin, () => session.getState().opened),
+  );
   // Closing the project takes this screen away, which ends its twin and the worker.
   useEffect(() => () => twin.dispose?.(), [twin]);
   // A refused close must show why, though the Brief may be behind another tab.
@@ -136,7 +141,7 @@ export function Workspace({
               if (!(await session.close())) onShow();
             }}
           >
-            <PreviewButton preview={preview} />
+            <PreviewButton preview={preview} link={appLink} />
           </ProjectTab>,
           header,
         )}

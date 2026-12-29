@@ -100,7 +100,7 @@ pub const TOOLS: [(&str, &str); 13] = [
     ),
     (
         "run",
-        "Runs the product in openform's simulation and says which pieces clash, what went wrong and how it ended. It is a simulation, not the real product.",
+        "Runs the product in openform's simulation and says which pieces clash, what went wrong and how it ended. With \"talk\" it also tests what the board answers over serial. It is a simulation, not the real product.",
     ),
     (
         "show",
@@ -176,7 +176,13 @@ pub(crate) fn list() -> Vec<Value> {
                     },
                 } })
             } else if *name == "run" {
-                json!({ "simulation_id": { "type": "string", "description": "A run of the project. Without it, the first run, or the one that openform would set up." } })
+                json!({
+                    "simulation_id": { "type": "string", "description": "A run of the project. Without it, the first run, or the one that openform would set up." },
+                    "talk": { "type": "array", "items": { "type": "object", "properties": {
+                        "send": { "type": "string", "description": "Text sent to the board's serial port, with its line end if the sketch needs one." },
+                        "expect": { "type": "string", "description": "Text that the board must then print." },
+                    } }, "description": "A scripted exchange with the board, in order, to test that the project's software and its board understand each other. Send what the software really sends. The answer says which steps passed." },
+                })
             } else if *name == "show" {
                 shown()
             } else if *name == "known_parts" {

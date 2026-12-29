@@ -19,6 +19,18 @@ pub struct PreviewNow {
     pub picked: Option<PreviewPick>,
 }
 
+/// The serial port that the preview's page has, which openform joins to a board.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AppSerial {
+    /// The speed at which the page opened the port, or nothing while it is closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub baud: Option<u32>,
+    /// What the page sent since the last call. The page is the project's, so it
+    /// can send anything.
+    pub text: String,
+}
+
 /// What the preview's page says was clicked. The page is the project's, so this
 /// can be invented: it is only ever a file that is in the project, and a line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -1,7 +1,8 @@
 //! Listens to one board, and keeps the last of what it said.
 
-use std::io::{self, Read as _};
+use std::io::{self, Read as _, Write as _};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
@@ -46,6 +47,7 @@ struct Listening {
     /// The project whose screen started it.
     project: String,
     stop: Arc<AtomicBool>,
+    say: Sender<Vec<u8>>,
     thread: JoinHandle<()>,
 }
 
@@ -60,12 +62,17 @@ impl Monitor {
         }
         let stop = Arc::new(AtomicBool::new(false));
         let (heard, stopped) = (self.heard.clone(), stop.clone());
+        let (say, said) = mpsc::channel::<Vec<u8>>();
         let thread = thread::spawn(move || {
             // The restart that shows the program from its start.
             let _ = line.reset_wires(false);
             let _ = line.reset_wires(true);
             let mut buffer = [0; 1024];
             while !stopped.load(Ordering::SeqCst) {
+                for bytes in said.try_iter() {
+                    // A board that is gone is seen by the read below.
+                    drop(line.write_all(&bytes));
+                }
                 match line.read(&mut buffer) {
                     Ok(0) => break,
                     Ok(read) => hold(&heard).add(&buffer[..read]),
@@ -86,8 +93,17 @@ impl Monitor {
             port: port.to_owned(),
             project: project.to_owned(),
             stop,
+            say,
             thread,
         });
+    }
+
+    /// Sends bytes to the board, if this project listens to one.
+    pub(crate) fn say(&self, project: &str, bytes: Vec<u8>) -> bool {
+        self.listening
+            .as_ref()
+            .filter(|l| l.project == project)
+            .is_some_and(|l| l.say.send(bytes).is_ok())
     }
 
     /// Lets the port go, and returns when it is free.

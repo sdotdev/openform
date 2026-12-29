@@ -105,6 +105,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::ListenBoard { .. }
         | Command::ReadBoard { .. }
         | Command::LeaveBoard
+        | Command::SayBoard { .. }
         | Command::InstallEngine { .. }
         | Command::CancelEngine { .. }
         | Command::RemoveEngine { .. }
@@ -141,6 +142,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
         | Command::PickInPreview { .. }
+        | Command::PreviewSerial { .. }
         | Command::WriteFile { .. }
         | Command::MarkStep { .. }
         | Command::ReadPreview { .. }

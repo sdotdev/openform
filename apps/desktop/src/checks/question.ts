@@ -3,6 +3,7 @@
 import { type Code, LANGUAGES } from "../cad/build";
 import type { Point } from "../cad/files";
 import type { Cut } from "./picture";
+import type { Talk } from "./run";
 
 export type PartCode = Code;
 
@@ -17,7 +18,7 @@ export type Question =
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
   /** Without an id it is the first run of the project, or the one that openform would set up. */
-  | { check: "run"; simulation_id?: string };
+  | { check: "run"; simulation_id?: string; talk?: Talk[] };
 
 /** The question is not one that can be answered. The text says what to do. */
 export class BadQuestion extends Error {}
@@ -79,6 +80,28 @@ function saveShape(asked: Record<string, unknown>): Question {
   };
 }
 
+const MOST_STEPS = 50;
+const MOST_STEP_TEXT = 500;
+
+/** The steps of a talk with the board. */
+function talkOf(asked: unknown): Talk[] {
+  const bad = () =>
+    new BadQuestion(
+      `"talk" has to be a list of at most ${MOST_STEPS} steps, each with "send", "expect" or both, as text of at most ${MOST_STEP_TEXT} letters.`,
+    );
+  if (!Array.isArray(asked) || asked.length > MOST_STEPS) throw bad();
+  return asked.map((step) => {
+    const { send, expect } = (step ?? {}) as Record<string, unknown>;
+    const texts = [send, expect].filter((t) => t !== undefined);
+    if (!texts.length || !texts.every((t) => typeof t === "string" && t.length > 0 && t.length <= MOST_STEP_TEXT))
+      throw bad();
+    return {
+      ...(send !== undefined && { send: send as string }),
+      ...(expect !== undefined && { expect: expect as string }),
+    };
+  });
+}
+
 export function readQuestion(asked: unknown): Question {
   if (!isObject(asked)) throw new BadQuestion("The question has to be an object.");
   switch (asked.check) {
@@ -110,9 +133,10 @@ export function readQuestion(asked: unknown): Question {
     }
     case "run": {
       const { simulation_id } = asked;
-      if (simulation_id === undefined) return { check: "run" };
-      if (typeof simulation_id !== "string") throw new BadQuestion('"simulation_id" has to be text.');
-      return { check: "run", simulation_id };
+      if (simulation_id !== undefined && typeof simulation_id !== "string")
+        throw new BadQuestion('"simulation_id" has to be text.');
+      const talk = asked.talk === undefined ? undefined : talkOf(asked.talk);
+      return { check: "run", ...(simulation_id !== undefined && { simulation_id }), ...(talk && { talk }) };
     }
     default:
       throw new BadQuestion("There is no such check. There are: wiring, shape, save_shape, look, fit, run.");

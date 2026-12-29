@@ -25,15 +25,22 @@ const word = await new Promise((done) => {
   };
   process.stdin.on("data", hear);
 });
-// After it, each line turns picking on or off.
+// After it, each line turns picking on or off, or says something to the page's serial port.
 let picking = false;
 let tellPages = () => {};
+let tellSerial = () => {};
 let after = "";
 process.stdin.on("data", (data) => {
   after += data;
   const lines = after.split("\n");
   after = lines.pop() ?? "";
   for (const line of lines) {
+    if (line.startsWith("serial ")) {
+      try {
+        tellSerial(JSON.parse(line.slice(7)));
+      } catch {}
+      continue;
+    }
     if (line !== "pick on" && line !== "pick off") continue;
     picking = line === "pick on";
     tellPages();
@@ -89,6 +96,7 @@ const before = new Map(CONFIGS.map((path) => [path, read(path)]));
 // files of the project do not change.
 const JSX = "\0openform:jsx";
 const PICK = "openform:pick";
+const SERIAL = "openform:serial-port";
 
 const jsxModule = `
 import * as real from "react/jsx-dev-runtime";
@@ -170,6 +178,79 @@ if (import.meta.hot) {
 }
 `;
 
+// Gives the page the Web Serial API, joined to the board that openform has, real
+// or simulated. The page needs no change. Text only: bytes that are not UTF-8 are lost.
+const serialModule = `
+const hot = import.meta.hot;
+const info = { usbVendorId: 0x2341, usbProductId: 0x0043 };
+let port;
+let baud = 0;
+let incoming = null;
+let reader = null;
+let readable = null;
+let writable = null;
+const say = () => hot.send("openform:serial-open", { baud });
+class Port extends EventTarget {
+  getInfo() { return { ...info }; }
+  async open(options) {
+    if (baud) throw new DOMException("The port is already open.", "InvalidStateError");
+    baud = Number(options?.baudRate) || 0;
+    if (!baud) throw new TypeError("open needs a baudRate.");
+    say();
+  }
+  async close() {
+    baud = 0;
+    try { reader?.close(); } catch {}
+    reader = readable = writable = null;
+    say();
+  }
+  async forget() { await this.close(); }
+  async setSignals() {}
+  async getSignals() {
+    return { clearToSend: true, dataCarrierDetect: true, dataSetReady: true, ringIndicator: false };
+  }
+  get readable() {
+    if (!baud) return null;
+    readable ??= new ReadableStream({
+      start(controller) { reader = controller; },
+      cancel() { reader = readable = null; },
+    });
+    return readable;
+  }
+  get writable() {
+    if (!baud) return null;
+    if (!writable) {
+      const words = new TextDecoder();
+      writable = new WritableStream({
+        write(chunk) {
+          const text = words.decode(chunk, { stream: true });
+          if (text) hot.send("openform:serial", { text });
+        },
+        close() { writable = null; },
+        abort() { writable = null; },
+      });
+    }
+    return writable;
+  }
+}
+if (hot) {
+  port = new Port();
+  const serial = Object.assign(new EventTarget(), {
+    requestPort: async () => port,
+    getPorts: async () => [port],
+  });
+  Object.defineProperty(Navigator.prototype, "serial", { configurable: true, get: () => serial });
+  hot.on("openform:serial", ({ text }) => {
+    if (!baud) return;
+    port.readable;
+    incoming ??= new TextEncoder();
+    reader?.enqueue(incoming.encode(text));
+  });
+  // A page that loads again has its port closed.
+  say();
+}
+`;
+
 // The files that openform marked, as Vite names them.
 const markedFiles = new Set();
 const slashed = (path) => path.replaceAll("\\", "/");
@@ -194,6 +275,7 @@ const picker = (root) => ({
   apply: "serve",
   resolveId(source, importer) {
     if (source === PICK) return "\0" + PICK;
+    if (source === SERIAL) return "\0" + SERIAL;
     if (source !== "react/jsx-dev-runtime" || !importer || importer === JSX) return;
     // Only the project's own files are marked, not those of its packages.
     if (slashed(importer).includes("/node_modules/")) return;
@@ -203,13 +285,24 @@ const picker = (root) => ({
   load(id) {
     if (id === JSX) return jsxModule;
     if (id === "\0" + PICK) return pickModule;
+    if (id === "\0" + SERIAL) return serialModule;
   },
   // Also on a page without React, to say that openform cannot tell its source.
   transformIndexHtml: () => [
+    // First, so that it is there when the page's own scripts run.
+    { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + SERIAL }, injectTo: "head-prepend" },
     { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + PICK }, injectTo: "body" },
   ],
   configureServer(server) {
     tellPages = () => server.ws.send("openform:pick", { on: picking });
+    tellSerial = (text) => server.ws.send("openform:serial", { text });
+    server.ws.on("openform:serial-open", (data) => {
+      const baud = Number.isInteger(data?.baud) && data.baud > 0 && data.baud < 2 ** 31 ? data.baud : 0;
+      say({ app_open: baud });
+    });
+    server.ws.on("openform:serial", (data) => {
+      if (typeof data?.text === "string") say({ app: data.text.slice(0, 4096) });
+    });
     server.ws.on("openform:ready", (_, client) => client.send("openform:pick", { on: picking }));
     server.ws.on("openform:picked", (data) => {
       if (!picking) return;

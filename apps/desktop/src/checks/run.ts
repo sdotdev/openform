@@ -33,6 +33,7 @@ export type VersionOf = (result: ArtifactRef) => Promise<ArtifactVersion | undef
 const RUN_S = 120;
 /** As fast as this computer can. */
 const SPEED = 1000;
+const TALK_SPEED = 10;
 /** Letters of what the board printed. The end says most. */
 const MOST_SERIAL = 4_000;
 const MOST_PROBLEMS = 100;
@@ -101,8 +102,50 @@ async function solidsOf(project: Project, read: Read) {
   return { shapes, closeness, without };
 }
 
+/**
+ * One step of a talk with the board: send this text to it, then wait until it
+ * prints this. Either may be left out.
+ */
+export type Talk = { send?: string; expect?: string };
+export type Talked = Talk & { ok: boolean };
+
+/** Takes the steps in turn as far as the board's words allow. */
+export function talker(steps: Talk[], send: (text: string) => void) {
+  const results: Talked[] = steps.map((step) => ({ ...step, ok: false }));
+  let at = 0;
+  let sent = false;
+  /** Where the board's words that count for the next step begin, over all it printed. */
+  let from = 0;
+  return {
+    results,
+    hear({ text, dropped }: Frame["serial"]) {
+      for (let step = steps[at]; step; step = steps[at]) {
+        if (step.send !== undefined && !sent) {
+          sent = true;
+          from = dropped + text.length;
+          send(step.send);
+        }
+        if (step.expect !== undefined) {
+          const found = text.indexOf(step.expect, Math.max(0, from - dropped));
+          if (found < 0) return;
+          from = dropped + found + step.expect.length;
+        }
+        (results[at] as Talked).ok = true;
+        at += 1;
+        sent = false;
+      }
+    },
+  };
+}
+
 /** Runs it to its end, or as far as it comes in the time. */
-function runToEnd(worker: WorkerLike, setup: Parameters<TwinClient["open"]>[0], stop: AbortSignal): Promise<Frame> {
+function runToEnd(
+  worker: WorkerLike,
+  setup: Parameters<TwinClient["open"]>[0],
+  stop: AbortSignal,
+  talk?: ReturnType<typeof talker>,
+  speed = SPEED,
+): Promise<Frame> {
   return new Promise((done, failed) => {
     let last: Frame | undefined;
     const end = (act: () => void) => {
@@ -116,6 +159,7 @@ function runToEnd(worker: WorkerLike, setup: Parameters<TwinClient["open"]>[0], 
       {
         frame(frame, { running }) {
           last = frame;
+          talk?.hear(frame.serial);
           if (!running && frame.seconds >= setup.simulation.seconds) end(() => done(frame));
         },
         failed: (message) => end(() => failed(new BadQuestion(message))),
@@ -129,7 +173,7 @@ function runToEnd(worker: WorkerLike, setup: Parameters<TwinClient["open"]>[0], 
     );
     stop.addEventListener("abort", stopped);
     client.open(setup);
-    client.run(SPEED);
+    client.run(speed);
   });
 }
 
@@ -161,7 +205,13 @@ function reading(name: string, now: Reading) {
 export async function run(
   project: Project,
   id: string | undefined,
-  { read, versionOf, worker, stop }: { read: Read; versionOf: VersionOf; worker: () => WorkerLike; stop: AbortSignal },
+  {
+    read,
+    versionOf,
+    worker,
+    stop,
+    talk,
+  }: { read: Read; versionOf: VersionOf; worker: () => WorkerLike; stop: AbortSignal; talk?: Talk[] },
 ): Promise<{ answer: object; not_checked: string[] }> {
   const plan = firstRun(project);
   const simulation = chosen(project, id, plan);
@@ -178,7 +228,23 @@ export async function run(
     solidsOf(project, read),
   ]);
   stop.throwIfAborted();
-  const frame = await runToEnd(worker(), { project, simulation, firmware, shapes, closeness }, stop);
+  const board = simulation.boards[0]?.instance_id;
+  if (talk && !board) throw new BadQuestion("This run has no board to talk with.");
+  // What is sent goes to the worker as the run goes, so it goes slowly enough to answer in time.
+  let tell = (_text: string) => {};
+  const talking = talk && talker(talk, (text) => tell(text));
+  const running = () => {
+    const made = worker();
+    tell = (text) => made.postMessage({ say: "give", input: { input: "serial", instance_id: board as string, text } });
+    return made;
+  };
+  const frame = await runToEnd(
+    running(),
+    { project, simulation, firmware, shapes, closeness },
+    stop,
+    talking,
+    talk ? TALK_SPEED : SPEED,
+  );
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const found = clashes(project, frame);
   const early = frame.seconds < simulation.seconds;
@@ -219,6 +285,7 @@ export async function run(
       parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
       ...(frame.usb && { typed_over_usb: typedOver(frame.usb) }),
       printed: frame.serial.text.slice(-MOST_SERIAL),
+      ...(talking && { talk_passed: talking.results.every((r) => r.ok), talk: talking.results }),
     },
     not_checked: [
       "The real product. This is a simulation, and nothing was measured.",

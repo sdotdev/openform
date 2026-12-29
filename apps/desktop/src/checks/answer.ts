@@ -156,7 +156,11 @@ export class Checks {
         case "fit":
           return await this.#boxed(this.#scripts, (box) => this.#fit(question.shapes ?? [], box, context));
         case "run":
-          return await run(context.project, question.simulation_id, { ...context, worker: this.#twin });
+          return await run(context.project, question.simulation_id, {
+            ...context,
+            worker: this.#twin,
+            ...(question.talk && { talk: question.talk }),
+          });
       }
     } catch (error) {
       const known = error instanceof CadProblem || error instanceof ScriptProblem || error instanceof BadQuestion;
