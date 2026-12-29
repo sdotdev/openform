@@ -164,9 +164,7 @@ export function SettingsPage({
             <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
               Your skills
             </Title>
-            <Suspense fallback={<p>Loading…</p>}>
-              <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} />
-            </Suspense>
+            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<p>Loading…</p>} />
           </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>

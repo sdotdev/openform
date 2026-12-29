@@ -7,7 +7,7 @@ use std::time::Duration;
 use openform_contracts::artifact::ArtifactKind;
 use openform_contracts::assembly::Place;
 use openform_contracts::id::PartId;
-use openform_contracts::project::Project;
+use openform_contracts::project::Project as Records;
 use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
 use openform_contracts::skill::SkillText;
@@ -370,7 +370,7 @@ fn in_the_window(
     })
 }
 
-fn has_shape(project: &Project, part: &PartId) -> bool {
+fn has_shape(project: &Records, part: &PartId) -> bool {
     project.artifacts.iter().any(|a| {
         // A source file alone draws nothing: it is the shape made from it that does.
         let holds = |name: &str| {
@@ -389,7 +389,7 @@ fn has_shape(project: &Project, part: &PartId) -> bool {
 
 /// The pieces that the 3D model leaves out, and why. A piece is drawn only with
 /// a shape and a place.
-fn not_drawn(project: &Project) -> Vec<Value> {
+fn not_drawn(project: &Records) -> Vec<Value> {
     project
         .instances
         .iter()
@@ -405,7 +405,7 @@ fn not_drawn(project: &Project) -> Vec<Value> {
 }
 
 /// What the brief says the product is made of, and no part is called.
-fn in_brief_only(project: &Project) -> Vec<&str> {
+fn in_brief_only(project: &Records) -> Vec<&str> {
     let there: Vec<String> = project
         .parts
         .iter()
