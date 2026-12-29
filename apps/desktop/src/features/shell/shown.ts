@@ -100,12 +100,15 @@ export class Shown {
     if (!this.#state.left) this.#set({ ...this.#state, left: true });
   };
 
+  /** Whether what is on screen may be moved for the agent right now. */
+  free = () => !this.#state.left && Date.now() >= this.#busyUntil && !this.atWork();
+
   /**
    * Opens what the agent works on, unless the user is busy or has taken over.
    * Says whether that view is now the one on screen.
    */
   follow = (view: ViewId, file?: string) => {
-    if (this.#state.left || Date.now() < this.#busyUntil || this.atWork()) return false;
+    if (!this.free()) return false;
     if (this.views.go(view, true)) this.#switched = Date.now();
     // Also when the same file is written again, so that it is read again.
     if (file) this.#set({ ...this.#state, file: { path: file, number: ++this.#number } });

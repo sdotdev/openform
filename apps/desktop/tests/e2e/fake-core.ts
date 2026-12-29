@@ -14,6 +14,7 @@ import type {
   Dossier,
   Event,
   FirmwareBuild,
+  Instance,
   Notice,
   OpenedProject,
   Part,
@@ -33,6 +34,7 @@ if (!sample) throw new Error("the contracts have no sample project");
 
 export interface Extra {
   parts: Part[];
+  instances?: Instance[];
   artifacts: Artifact[];
   /** What is in the files, by SHA-256. */
   contents: Record<string, { as: "text" | "base64"; content: string }>;
@@ -131,10 +133,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
   } as OpenedProject;
   if (core.extra) {
-    const { parts, artifacts } = core.extra;
+    const { parts, artifacts, instances = [] } = core.extra;
     opened.project = {
       ...opened.project,
       parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
+      instances: opened.project.instances.map((i) => instances.find(({ id }) => id === i.id) ?? i),
       artifacts: [...opened.project.artifacts, ...artifacts],
       ...(core.extra.dossier && { dossier: core.extra.dossier }),
     };
@@ -658,9 +661,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "write_file": {
             const args = request.args as { path: string; text?: string; based_on?: string };
             const { path } = args;
-            const plain = path.endsWith(".ino")
-              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
-              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const plain = path.endsWith("long.ino")
+              ? "int reading;\n".repeat(400)
+              : path.endsWith(".ino")
+                ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+                : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
             // What was saved, or what a test says another program wrote.
             // biome-ignore lint/suspicious/noExplicitAny: kept on the page, for tests to change.
             const kept_on_page = window as any;

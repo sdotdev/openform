@@ -49,6 +49,8 @@ export interface Kept {
   part_id: string;
   part: string;
   pieces: string[];
+  /** Set when sizes that the user had changed are not in the new shape. */
+  sizes_dropped?: string;
 }
 
 /** Text from the project is in both as data. `not_checked` belongs to the answer, and is passed on with it. */

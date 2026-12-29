@@ -383,6 +383,20 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
   await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0);
 });
 
+test("a question does not take the keyboard from the code editor", async ({ page }) => {
+  const problems = await open(page);
+  await begin(page);
+  await tab(page, "Code and files");
+  // The program is open at once.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const text = page.getByRole("textbox", { name: "Text of firmware/arm.ino" });
+  await expect(text).toBeFocused();
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(deny(page)).toBeVisible();
+  await expect(text).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
 test("from another panel, the notice and the palette both land on Deny", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await open(page);
@@ -1045,4 +1059,57 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, now()]]);
   await expect(cursor).toBeHidden();
   await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const)
+  test(`what the agent reads is opened, boxed and left alone once the user takes over, ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await open(page);
+    await start(page);
+    await ready(page);
+    const now = () => ({ timestamp: new Date().toISOString() });
+    const read = (call: string, label: string) =>
+      events(page, [["tool.started", { call, tool: "read", label }, now()]]);
+    const box = page.getByTestId("agent-mark");
+    const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+    await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+    await expect(box).toBeHidden();
+
+    await read("r1", "Read firmware/arm.ino (5 - 7)");
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+    await selected("Code and files");
+    // Three lines of twenty pixels, and the room round them.
+    await expect.poll(async () => Math.round((await box.boundingBox())?.height ?? 0)).toBe(68);
+    const line5 = await page.locator("[data-reading] pre").first().boundingBox();
+    await expect
+      .poll(async () => Math.round((await box.boundingBox())?.y ?? 0))
+      .toBe(Math.round((line5?.y ?? 0) + 80 - 4));
+
+    // The user goes elsewhere: nothing is boxed there, and the next reading takes nobody back.
+    await page.waitForTimeout(800);
+    await page.getByRole("tab", { name: "Brief" }).click();
+    await expect(box).toBeHidden();
+    await read("r2", "Read firmware/arm.ino");
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+    await selected("Brief");
+    await expect(box).toBeHidden();
+  });
+
+test("a long file is scrolled at a reading pace, not raced through", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+  await events(page, [["tool.started", { call: "r1", tool: "read", label: "Read firmware/long.ino" }, now()]]);
+  const at = () => page.locator("[data-reading]").evaluate((el) => el.scrollTop);
+  // The line being read moves down first, for some seconds in a tall window, and
+  // only then does the file follow it.
+  await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(0);
+  // Ninety pixels a second, of a file that is eight thousand tall.
+  await page.waitForTimeout(3000);
+  expect(await at()).toBeLessThan(500);
 });
