@@ -238,6 +238,8 @@ pub struct Asked {
     /// newest, from the same folder as the records.
     pub older: Vec<(ArtifactId, ArtifactVersion)>,
     pub question: Value,
+    /// The agent works in a copy of the project.
+    pub in_copy: bool,
 }
 
 /// What the window is told next.
@@ -266,6 +268,8 @@ struct Mailbox {
     key: Key,
     project: ProjectId,
     root: PathBuf,
+    /// The agent works in a copy of the project, where the window saves nothing.
+    copy: bool,
 }
 
 impl Mailbox {
@@ -412,6 +416,7 @@ impl Asks {
             key,
             project,
             root: root.to_owned(),
+            copy: false,
         };
         self.close(session);
         self.waiting().boxes.insert(session.to_owned(), mailbox);
@@ -419,6 +424,13 @@ impl Asks {
             folder: path,
             key: hex(&key),
         })
+    }
+
+    /// Says that the session works in a copy of the project.
+    pub fn in_copy(&self, session: &str) {
+        if let Some(mailbox) = self.waiting().boxes.get_mut(session) {
+            mailbox.copy = true;
+        }
     }
 
     /// The session's turn was stopped, so what it asked is not wanted any more.
@@ -438,7 +450,7 @@ impl Asks {
 
     /// What the window is to do next, if anything. It does not wait.
     pub fn next(&self) -> Option<Next> {
-        let (question, project_id, root) = {
+        let (question, project_id, root, in_copy) = {
             let mut waiting = self.waiting();
             waiting.collect();
             if let Some(stop) = waiting.stops.pop() {
@@ -452,7 +464,7 @@ impl Asks {
             }
             let question = waiting.queue.pop_front()?;
             let mailbox = waiting.boxes.get(&question.session)?;
-            let found = (mailbox.project.clone(), mailbox.root.clone());
+            let found = (mailbox.project.clone(), mailbox.root.clone(), mailbox.copy);
             waiting.handed = Some(Handed {
                 session: question.session.clone(),
                 id: question.id.clone(),
@@ -460,7 +472,7 @@ impl Asks {
                 state: String::new(),
                 unread: vec![],
             });
-            (question, found.0, found.1)
+            (question, found.0, found.1, found.2)
         };
         // Outside the lock: a project can be large.
         let seen =
@@ -507,6 +519,7 @@ impl Asks {
                     older,
                     project: seen.project,
                     question: question.question,
+                    in_copy,
                 })))
             }
             Err(why) => {

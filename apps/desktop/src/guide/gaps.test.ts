@@ -21,6 +21,12 @@ const lamp = (extra: object) =>
     })}\n\`\`\``,
   ).block as Design;
 
+const made = (id: string, ...names: string[]) => ({
+  kind: "shape",
+  about: { record: "part", id },
+  latest: { files: names.map((name) => ({ path: `cad/${id}/${name}` })) },
+});
+
 const bulbPins = [{ id: "a", label: "+", role: "input" }];
 
 describe("what the model would leave out", () => {
@@ -60,7 +66,11 @@ describe("what the model would leave out", () => {
         { id: "2", part_id: "head", name: "Lamp head", place: { state: "known" } },
         { id: "3", part_id: "flag", name: "Flag", place: { state: "unknown" } },
       ],
-      artifacts: ["base", "flag"].map((id) => ({ kind: "shape", about: { record: "part", id } })),
+      artifacts: [
+        ...["base", "flag"].map((id) => made(id, "shape.json", "view.bin")),
+        // A source that no shape was made from.
+        made("head", "source.json", "head.js"),
+      ],
     } as unknown as Project;
     expect(projectGaps(project)).toEqual({ noShape: ["Lamp head"], noPlace: ["Flag"] });
   });

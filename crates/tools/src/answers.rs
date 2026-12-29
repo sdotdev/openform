@@ -53,7 +53,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 11] = [
+pub const TOOLS: [(&str, &str); 13] = [
     (
         "skill",
         "Reads one of openform's skills: how to do a kind of work in openform.",
@@ -88,7 +88,15 @@ pub const TOOLS: [(&str, &str); 11] = [
     ),
     (
         "shape",
-        "Builds part code and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides. Try code with this and look at the picture before you save it. It saves nothing.",
+        "Builds part code or a build123d script and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides, cut open if you ask. Try code with this and look at the picture. It saves nothing.",
+    ),
+    (
+        "save_shape",
+        "Builds code as \"shape\" does and keeps it as a part's shape, so that it is in the 3D model. A part that is not there is made. The user can undo it.",
+    ),
+    (
+        "look",
+        "A picture of the whole product from four sides, every piece where it stands and in its own colour, cut open if you ask. With the box around each piece, and the pieces that hang in the air or are not drawn.",
     ),
     (
         "run",
@@ -104,13 +112,16 @@ pub const TOOLS: [(&str, &str); 11] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 4] = ["wiring", "fit", "shape", "run"];
+const IN_THE_WINDOW: [&str; 6] = ["wiring", "fit", "shape", "save_shape", "look", "run"];
+
+/// The only one that changes the project.
+const SAVES: &str = "save_shape";
 
 /// Far more than a project by hand holds, and little beside what a model can read.
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Read the skill \"start\" before your first work. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. No tool changes the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Read the skill \"start\" before your first work. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
 }
 
 pub(crate) fn list() -> Vec<Value> {
@@ -121,8 +132,34 @@ pub(crate) fn list() -> Vec<Value> {
             let code = json!({ "type": "string", "description": "The part's code, as the skill \"shapes\" says." });
             let language = json!({ "type": "string", "enum": ["part code", "build123d"] });
             let sizes = json!({ "type": "object", "additionalProperties": { "type": "number" }, "description": "Other values for the sizes that the code names." });
+            let cut = json!({
+                "type": "object",
+                "description": "Takes away the half towards you, to show the inside.",
+                "properties": {
+                    "across": { "type": "string", "enum": ["width", "height", "depth"] },
+                    "at": { "type": "integer", "minimum": 0, "maximum": 100, "description": "How far along, in percent." },
+                },
+                "required": ["across", "at"],
+                "additionalProperties": false,
+            });
             let properties = if *name == "shape" {
-                json!({ "code": code, "language": language, "sizes": sizes })
+                json!({ "code": code, "language": language, "sizes": sizes, "cut": cut })
+            } else if *name == "save_shape" {
+                json!({
+                    "part_id": { "type": "string", "description": "The part whose shape this is, from overview." },
+                    "name": { "type": "string", "description": "Or its name. When no part is called so, one is made." },
+                    "code": code,
+                    "language": language,
+                    "sizes": sizes,
+                    "at": {
+                        "type": "array",
+                        "description": "Where each piece of the part stands: [x, y, z] in mm, z up, the place of the shape's zero point. Pieces that are lacking are made.",
+                        "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                    },
+                    "cut": cut,
+                })
+            } else if *name == "look" {
+                json!({ "cut": cut })
             } else if *name == "wiring" {
                 json!({
                     "code": { "type": "string", "description": "A SKiDL script to try, as the skill \"circuits\" says. Without it, the wiring as it is." },
@@ -165,13 +202,14 @@ pub(crate) fn list() -> Vec<Value> {
                     "properties": properties,
                     "required": match *name {
                         "skill" => vec!["name"],
-                        "shape" => vec!["code"],
+                        "shape" | "save_shape" => vec!["code"],
                         _ => vec![],
                     },
                 },
-                // True of all of them, and Codex asks the user about a tool without it.
+                // Codex asks the user about a tool that may destroy or reach out. None does:
+                // a saved shape keeps the version before it, and the user can undo it.
                 "annotations": {
-                    "readOnlyHint": true,
+                    "readOnlyHint": *name != SAVES,
                     "destructiveHint": false,
                     "openWorldHint": false,
                 },
@@ -312,10 +350,20 @@ fn in_the_window(
 }
 
 fn has_shape(project: &Project, part: &PartId) -> bool {
-    project
-        .artifacts
-        .iter()
-        .any(|a| a.kind == ArtifactKind::Shape && a.about == Some(RecordRef::Part(part.clone())))
+    project.artifacts.iter().any(|a| {
+        // A source file alone draws nothing: it is the shape made from it that does.
+        let holds = |name: &str| {
+            let files = &a.latest.files;
+            files
+                .iter()
+                .any(|f| f.path.as_str().rsplit('/').next() == Some(name))
+        };
+        a.kind == ArtifactKind::Shape
+            && a.about == Some(RecordRef::Part(part.clone()))
+            && holds("shape.json")
+            && holds("view.bin")
+            && !holds("source.json")
+    })
 }
 
 /// The pieces that the 3D model leaves out, and why. A piece is drawn only with

@@ -650,6 +650,9 @@ impl Agents {
                     key: given.key,
                 })
             });
+        if kept.folder.is_some() {
+            self.asks.in_copy(session.as_str());
+        }
         let start = Start {
             before: kept.before.clone(),
             provider,
