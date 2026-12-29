@@ -110,7 +110,10 @@ fn build(app: &AppHandle, label: &str, url: Url) -> Result<WebviewWindow, String
         .inner_size(1000.0, 700.0)
         // Its own web data, kept nowhere.
         .incognito(true)
-        .on_navigation(move |to| to.origin() == origin || to.as_str() == "about:blank")
+        .on_navigation(move |to| {
+            println!("DIAG asks to go to {to}");
+            to.origin() == origin || to.as_str() == "about:blank"
+        })
         // On Windows openform's own files have an http address, and Tauri lets the
         // asking window read them, so this window is given none of them.
         .on_web_resource_request(|_, response| {
@@ -118,6 +121,9 @@ fn build(app: &AppHandle, label: &str, url: Url) -> Result<WebviewWindow, String
             *response.status_mut() = StatusCode::FORBIDDEN;
             response.headers_mut().clear();
             *response.body_mut() = Cow::default();
+        })
+        .on_page_load(|window, load| {
+            println!("DIAG load {} {:?} {}", window.label(), load.event(), load.url());
         })
         .on_new_window(|_, _| {
             refused(&NEW_WINDOWS);

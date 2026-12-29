@@ -248,9 +248,26 @@ fn opened(app: &AppHandle, shows: &str, url: &str) -> Result<(String, WebviewWin
 }
 
 fn at_home(start: Instant, window: &WebviewWindow, home: &str) -> Result<(), String> {
-    until(start, "The preview window never showed its page", || {
-        read(window, "location.href").is_some_and(|at| at.trim_matches('"') == home)
-    })
+    let mut tries = 0;
+    let shown = until(start, "The preview window never showed its page", || {
+        let at = read(window, "location.href");
+        tries += 1;
+        if tries % 5 == 1 {
+            println!(
+                "DIAG {} try {tries} read {at:?}, url {:?}, visible {:?}",
+                window.label(),
+                window.url(),
+                window.is_visible()
+            );
+        }
+        // Does going there again help?
+        if tries == 4 {
+            println!("DIAG goes again: {:?}", home.parse().map(|to| window.navigate(to)));
+        }
+        at.is_some_and(|at| at.trim_matches('"') == home)
+    });
+    println!("DIAG {} after {tries} tries: {shown:?}", window.label());
+    shown
 }
 
 /// Opening what is open keeps the window, and opening something else leaves one.
