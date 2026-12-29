@@ -1,10 +1,10 @@
 {
   "about": "How far each phase of docs/build-plan.md is. 'done' is a work package that meets its 'Done when', is on main, and can be reached by a user in the app. 'started' has work on main or in an open pull request. Package A of a phase after the trials is its audit, and only that closes the phase. Whoever merges a change that starts or finishes a package updates this file in the same go. S's phone widget reads it from main.",
-  "updated": "2026-12-28T13:46:00Z",
+  "updated": "2026-12-29T03:55:00Z",
   "estimate": {
-    "hours_low": 34,
-    "hours_high": 84,
-    "at": "2026-12-28T13:46:00Z",
+    "hours_low": 26,
+    "hours_high": 70,
+    "at": "2026-12-29T03:55:00Z",
     "note": "Building time only. Real boards, sign-ins, signing and the beta wait for the user."
   },
   "phases": [
@@ -25,23 +25,23 @@
     {
       "id": "2",
       "name": "Twin and AI",
-      "done": ["2.0", "2.3", "2.6", "2.8", "2.14", "2.15"],
-      "started": ["2.1", "2.2", "2.4", "2.5", "2.7", "2.9", "2.10", "2.11", "2.12", "2.17"],
-      "todo": ["2.13", "2.16", "2.18", "2.19", "2.20", "2.A"]
+      "done": ["2.0", "2.3", "2.6", "2.8", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20"],
+      "started": ["2.1", "2.2", "2.4", "2.5", "2.7", "2.9", "2.10", "2.11", "2.12", "2.13"],
+      "todo": ["2.A"]
     },
     {
       "id": "3",
       "name": "Full loop",
       "done": ["3.1", "3.4", "3.5"],
-      "started": ["3.2", "3.7"],
-      "todo": ["3.3", "3.6", "3.8", "3.A"]
+      "started": ["3.2", "3.3", "3.7"],
+      "todo": ["3.6", "3.8", "3.A"]
     },
     {
       "id": "4",
       "name": "Studios",
-      "done": ["4.4", "4.9"],
-      "started": ["4.1", "4.2", "4.7"],
-      "todo": ["4.3", "4.5", "4.6", "4.8", "4.A"]
+      "done": ["4.1", "4.4", "4.9"],
+      "started": ["4.2", "4.3", "4.6", "4.7"],
+      "todo": ["4.5", "4.8", "4.A"]
     },
     {
       "id": "5",
