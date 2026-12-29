@@ -177,7 +177,7 @@ test("a project's card on the start screen shows its model, as it was drawn", as
   const problems = await open(page, story, "Model");
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).join())).toContain("openform.picture:");
   await page.getByRole("button", { name: "Close project" }).click();
-  const card = page.getByRole("button", { name: /desk-arm/ });
+  const card = page.getByTitle("/work/desk-arm", { exact: true });
   await expect(card.locator("img")).toHaveAttribute("src", /^data:image\/png/);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home.png` });
   expect(problems).toEqual([]);
