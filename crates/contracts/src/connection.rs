@@ -37,6 +37,11 @@ pub struct ConnectionSetup {
     #[serde(default)]
     pub gets: Vec<String>,
     pub choice: ConnectionChoice,
+    /// The models that the program last listed for this account, and which of them
+    /// openform may use. Empty until the program was checked or used.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<ListedModel>>", optional)]
+    pub models: Vec<ListedModel>,
     /// What it last reported of its plan since openform started. Absent: not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<crate::kinds::UsageReported>,
@@ -121,6 +126,13 @@ pub struct ConnectionChoice {
     pub accepts_plan_risk: bool,
     /// Whether a crew may use the user's plan, where `facts.crew_warning` is.
     pub crew_on_plan: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedModel {
+    pub id: String,
+    pub name: String,
+    pub on: bool,
 }
 
 /// What the user should know before they connect.

@@ -171,6 +171,25 @@ fn a_skill_or_a_tool_that_is_not_there_says_so() {
     );
 }
 
+#[test]
+fn each_known_part_is_listed_and_its_record_passes_the_check() {
+    let folder = project();
+    let (list, is_error) = call(folder.path(), "known_parts", json!({}));
+    assert!(!is_error, "{list}");
+    let ids: Vec<_> = list
+        .lines()
+        .map(|line| line.strip_prefix("- ").unwrap().split_once(':').unwrap().0)
+        .collect();
+    assert!(ids.contains(&"push-button"), "{list}");
+    for id in ids {
+        let (record, is_error) = call(folder.path(), "known_parts", json!({ "id": id }));
+        assert!(!is_error, "{record}");
+        write(folder.path(), &format!("parts/{id}.json"), &record);
+    }
+    assert_eq!(answered(folder.path(), "check")["problems"], json!([]));
+    assert!(call(folder.path(), "known_parts", json!({ "id": "none" })).1);
+}
+
 /// The programs are started with these, and openform answers to them.
 #[test]
 fn the_adapters_use_the_same_names() {

@@ -8,20 +8,19 @@ import {
   Color,
   DirectionalLight,
   Group,
+  HemisphereLight,
   Mesh,
   MeshStandardMaterial,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   Scene,
   ShadowMaterial,
   Sphere,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Mesh as Part } from "../../cad/files";
 import { colourOf } from "../../twin/colours";
 
@@ -121,11 +120,11 @@ export function render(project: Project, meshes: Record<string, Part>): { url: s
 
   const scene = new Scene();
   scene.background = new Color(SWEEP);
-  const room = new RoomEnvironment();
-  const pmrem = new PMREMGenerator(renderer);
-  const environment = pmrem.fromScene(room, 0.04);
-  scene.environment = environment.texture;
-  scene.environmentIntensity = 0.7;
+  // Plain lamps and no surroundings to reflect: making those took most of the
+  // drawing's time, and held the page for seconds without a graphics card.
+  const sky = new HemisphereLight(0xffffff, 0x8a8780, 2.6);
+  const fill = new DirectionalLight(0xffffff, 0.6);
+  fill.position.set(-1, 0.6, 0.4);
 
   const sun = new DirectionalLight(0xffffff, 2);
   sun.position.copy(center).add(new Vector3(1, 2, 1.2).multiplyScalar(radius));
@@ -149,7 +148,7 @@ export function render(project: Project, meshes: Record<string, Part>): { url: s
   floor.position.set(center.x, box.min.y, center.z);
   floor.receiveShadow = true;
   made.push(floor.geometry, floor.material);
-  scene.add(product, floor, sun, sun.target);
+  scene.add(product, floor, sky, fill, sun, sun.target);
 
   // Three quarters from the front, a little above, far enough for all of it.
   const camera = new PerspectiveCamera(28, WIDTH / HEIGHT, radius / 10, 40 * radius);
@@ -163,9 +162,6 @@ export function render(project: Project, meshes: Record<string, Part>): { url: s
   const url = renderer.domElement.toDataURL("image/png");
 
   for (const each of made) each.dispose();
-  room.dispose();
-  pmrem.dispose();
-  environment.dispose();
   sun.dispose();
   renderer.dispose();
   // A page may hold only a few of these at once, and this one is done.

@@ -2,9 +2,10 @@
 // core's, and the prices are changed under Buy.
 import type { Buying } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
+import { useKept } from "../kept";
 import { send } from "../transport";
 import { moneyText } from "./edit";
 
@@ -12,7 +13,7 @@ export function Running() {
   const { opened } = useProject();
   const views = useContext(ViewsContext);
   const id = opened.project.manifest.id;
-  const [found, setFound] = useState<Buying>();
+  const [found, setFound] = useKept<Buying | undefined>("buying:found", undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a changed part changes the sum.
   useEffect(() => {
     const read = async () => {
@@ -22,7 +23,7 @@ export function Running() {
     void read();
     addEventListener("focus", read);
     return () => removeEventListener("focus", read);
-  }, [id, opened.project.parts]);
+  }, [id, opened.project.parts, setFound]);
   if (!found) return null;
   const { totals, unpriced } = found.tally;
   return (

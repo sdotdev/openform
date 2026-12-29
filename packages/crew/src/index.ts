@@ -9,3 +9,4 @@ export type { Grow, Names } from "./grow";
 export { StatusMark } from "./StatusMark";
 export { disciplineLabel, shapes } from "./shapes";
 export { partOfFileIn } from "./target";
+export type { Turns, TurnWork } from "./turns";

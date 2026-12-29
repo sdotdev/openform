@@ -18,7 +18,7 @@
 //! The window has one question at a time, the oldest first, and each session can
 //! have one waiting.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -31,12 +31,15 @@ use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use chacha20poly1305::aead::{Aead as _, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
+use openform_contracts::artifact::ArtifactVersion;
+use openform_contracts::id::ArtifactId;
 use openform_contracts::id::ProjectId;
 use openform_contracts::project::Project;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::look;
+use crate::older::Older;
 
 /// A question with the code of a part in it is well below this.
 const MOST_QUESTION: u64 = 64 * 1024;
@@ -231,6 +234,9 @@ pub struct Asked {
     pub project_id: ProjectId,
     /// The records as the one who asks has them: an agent may work in a copy.
     pub project: Project,
+    /// Versions of results that a simulation names and that are no longer the
+    /// newest, from the same folder as the records.
+    pub older: Vec<(ArtifactId, ArtifactVersion)>,
     pub question: Value,
     /// The agent works in a copy of the project.
     pub in_copy: bool,
@@ -478,13 +484,14 @@ impl Asks {
                 Err("openform.json names another project than this session's, so nothing was checked.".into())
             }
         });
+        let seen = seen.map(|seen| (named_older(&root, &seen), seen));
         let mut waiting = self.waiting();
         let name = format!("{}/{}", question.session, question.id);
         if waiting.handed.as_ref().is_none_or(|h| h.name() != name) {
             return None;
         }
         match seen {
-            Ok(seen) => {
+            Ok((older, seen)) => {
                 let mut unread: Vec<String> = seen
                     .left_out
                     .iter()
@@ -509,6 +516,7 @@ impl Asks {
                 Some(Next::Question(Box::new(Asked {
                     id: name,
                     project_id,
+                    older,
                     project: seen.project,
                     question: question.question,
                     in_copy,
@@ -564,6 +572,36 @@ fn sweep(folder: &Path) {
     }
 }
 
+/// One that is missing or was changed is left out, and the check says that it
+/// could not read it.
+fn named_older(root: &Path, seen: &look::Seen) -> Vec<(ArtifactId, ArtifactVersion)> {
+    let project = &seen.project;
+    let mut found = Vec::new();
+    for artifact in &project.artifacts {
+        let named: HashSet<u32> = project
+            .simulations
+            .iter()
+            .flat_map(|simulation| &simulation.boards)
+            .filter(|board| board.firmware.artifact_id == artifact.id)
+            .map(|board| board.firmware.version)
+            .filter(|version| *version < artifact.latest.version)
+            .collect();
+        let Some(&first) = named.iter().min() else {
+            continue;
+        };
+        for version in Older::of(root, &seen.unfiled, artifact).map_while(Result::ok) {
+            let number = version.version;
+            if named.contains(&number) {
+                found.push((artifact.id.clone(), version));
+            }
+            if number <= first {
+                break;
+            }
+        }
+    }
+    found
+}
+
 fn state_of(project: &Project) -> String {
     let bytes = serde_json::to_vec(project).unwrap_or_default();
     hex(&Sha256::digest(bytes).as_slice()[..8])
@@ -574,6 +612,7 @@ mod tests {
     use std::thread;
 
     use super::*;
+    use crate::{folder, older, rules};
 
     const SHORT: Duration = Duration::from_millis(400);
     const LONG: Duration = Duration::from_secs(20);
@@ -697,6 +736,72 @@ mod tests {
         assert!(open_seal(&key, QUESTION, &bytes).is_some());
         assert!(!bytes.windows(6).any(|w| w == b"wiring"));
         assert!(open_seal(&key, ANSWER, &bytes).is_none());
+    }
+
+    #[test]
+    fn an_older_version_that_a_run_names_goes_with_the_question() {
+        let root = tempfile::tempdir().unwrap();
+        let mut project = crate::example::project("Arm", jiff::Timestamp::now()).unwrap();
+        let firmware = project.artifacts.iter_mut();
+        let firmware = firmware
+            .into_iter()
+            .find(|a| a.id.as_str() == "firmware")
+            .unwrap();
+        // Versions 1 and 2 in files of their own, and 3 in the record. The run names 1.
+        let first = firmware.latest.clone();
+        for number in 2..=3 {
+            let place = root.path().join(older::path(&firmware.id, number - 1));
+            std::fs::create_dir_all(place.parent().unwrap()).unwrap();
+            std::fs::write(place, folder::json(&firmware.latest).unwrap()).unwrap();
+            let before = rules::revision_of_version(&firmware.latest).unwrap();
+            firmware.latest.follows = Some(before);
+            firmware.latest.version = number;
+        }
+        let id = firmware.id.clone();
+        let seen = look::Seen {
+            project,
+            left_out: vec![],
+            newer: None,
+            unfiled: Default::default(),
+        };
+        assert_eq!(named_older(root.path(), &seen), [(id.clone(), first)]);
+        std::fs::remove_file(root.path().join(older::path(&id, 1))).unwrap();
+        assert_eq!(named_older(root.path(), &seen), []);
+    }
+
+    /// A project of format 2 keeps all versions in one record, and reading it
+    /// writes nothing.
+    #[test]
+    fn an_older_version_of_an_old_project_goes_with_the_question_too() {
+        let root = tempfile::tempdir().unwrap();
+        let project = crate::example::project("Arm", jiff::Timestamp::now()).unwrap();
+        let firmware = project.artifacts.iter();
+        let firmware = firmware
+            .into_iter()
+            .find(|a| a.id.as_str() == "firmware")
+            .unwrap();
+        let first = serde_json::to_value(&firmware.latest).unwrap();
+        let mut second = first.clone();
+        second["version"] = json!(2);
+        let mut record = serde_json::to_value(firmware).unwrap();
+        record.as_object_mut().unwrap().remove("latest");
+        record["versions"] = json!([first, second]);
+        let manifest = json!({ "schema_version": 2, "id": "pad", "name": "Pad", "created_at": "2026-12-28T00:00:00Z", "up": [0.0, 1.0, 0.0] });
+        let run = serde_json::to_value(&project.simulations[0]).unwrap();
+        for (file, value) in [
+            ("openform.json", manifest),
+            ("artifacts/firmware.json", record),
+            ("simulations/press.json", run),
+        ] {
+            let file = root.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, value.to_string()).unwrap();
+        }
+        let seen = look::project(root.path()).unwrap();
+        let older = named_older(root.path(), &seen);
+        assert_eq!(older.len(), 1, "{:?}", seen.left_out);
+        assert_eq!(older[0].1, firmware.latest);
+        assert!(!root.path().join(older::OLDER).exists());
     }
 
     #[test]

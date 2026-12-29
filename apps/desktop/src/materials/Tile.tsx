@@ -2,6 +2,7 @@
 import type { Material } from "@openform/contracts";
 import { figureOf } from "@openform/materials";
 import { type ReactNode, useId } from "react";
+import { Name } from "./Name";
 import { Picture } from "./Picture";
 import { figureText } from "./words";
 
@@ -32,7 +33,9 @@ export function Tile({
       >
         <Picture of={material} large />
         <span className="min-w-0 max-w-full">
-          <span className="block break-words font-medium">{material.name}</span>
+          <span className="block break-words font-medium">
+            <Name of={material.name} />
+          </span>
           <span className="block text-xs text-muted-foreground">{figureText(figureOf(material, "density"))}</span>
         </span>
       </button>

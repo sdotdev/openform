@@ -4,18 +4,20 @@ import { Button } from "@openform/ui";
 import { MessageSquarePlusIcon } from "lucide-react";
 import { type RefObject, useContext, useEffect, useState } from "react";
 import { SessionsContext } from "../../sessions/context";
-import { focusWhenDrawn } from "../shell/views";
+import { focusWhenDrawn, ViewsContext } from "../shell/views";
 
 /** Puts words in the chat's box, after what is typed there. The user sends them. */
 export function useToChat() {
   const store = useContext(SessionsContext);
+  const views = useContext(ViewsContext);
   return (words: string) => {
     if (!store) return;
     const { drafts, unsent } = store.getState();
     const session = store.current();
     const typed = (session ? drafts[session.id] : unsent) ?? "";
     store.type(typed.trim() ? `${typed.trimEnd()}\n\n${words}` : words);
-    focusWhenDrawn("prompt");
+    if (views) views.chat("prompt");
+    else focusWhenDrawn("prompt");
   };
 }
 

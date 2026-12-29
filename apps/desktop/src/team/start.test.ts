@@ -1,6 +1,6 @@
 import type { ConnectionSetup } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
-import { canWork, limitsText, millionths, type Plan, paidOf, plan, toRun } from "./start";
+import { autoModels, canWork, limitsText, millionths, type Plan, paidOf, plan, toRun } from "./start";
 
 const setup = (provider: string, more: Partial<ConnectionSetup> = {}, facts = {}, choice = {}): ConnectionSetup => ({
   provider,
@@ -154,4 +154,45 @@ it("says what is folded away, and unfolds it when it is wrong", () => {
   expect(toRun(form("claude", { currency: "x", money: "1" }, "1"), all)).toMatchObject({ folded: true });
   // The money is always in sight.
   expect(toRun(form("claude"), all)).toMatchObject({ folded: false });
+});
+
+describe("Auto", () => {
+  it("lists every plan that a crew may use, with the two names that Claude Code takes, and no key", () => {
+    const claude = setup("claude", {}, {}, { pays: "plan" });
+    const warned = setup("gemini", {}, { crew_warning: "A risk." }, { pays: "plan" });
+    expect(toRun(form("auto"), [onPlan, claude, warned, unknown])).toMatchObject({
+      run: {
+        models: [
+          {
+            auto: true,
+            models: [
+              { provider: "codex", paid: "plan" },
+              { provider: "claude", paid: "plan", model: "sonnet" },
+              { provider: "claude", paid: "plan", model: "opus" },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("uses a key only when there is no plan, and then asks for the limits", () => {
+    expect(problems(form("auto"), [onKey])).toMatch(/limit on money must.*prompt may cost must/);
+  });
+
+  it("says so when no agent may work", () => {
+    expect(problems(form("auto"), [setup("codex")])).toMatch(/Auto finds no agent/);
+  });
+
+  it("leaves out what the user switched off", () => {
+    const off = (id: string) => ({ id, name: id, on: false });
+    const claude = setup(
+      "claude",
+      { models: [off("opus"), { id: "sonnet", name: "Sonnet", on: true }] },
+      {},
+      { pays: "plan" },
+    );
+    const codex = setup("codex", { models: [off("gpt")] }, {}, { pays: "plan" });
+    expect(autoModels([claude, codex]).map((a) => a.model)).toEqual(["sonnet"]);
+  });
 });

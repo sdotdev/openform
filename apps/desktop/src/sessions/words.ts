@@ -20,7 +20,7 @@ export const providerName = (key: string) => providers[key] ?? key;
 
 const allowWords: Record<Exclude<Decision, "refuse">, string> = {
   allow_once: "Allow once",
-  allow_for_session: "Allow for this session",
+  allow_for_session: "Allow for this chat",
   allow_for_run: "Allow for this run",
 };
 
@@ -72,6 +72,12 @@ export const allowText = (choice: Exclude<Decision, "refuse">, run: RunLimits | 
 
 export const runText = ({ allows, times }: RunLimits) =>
   `${covered(allows)}, ${times ? `${times} times` : "until the run ends"}`;
+
+/** A step's line without the project's own folder, which the user knows. */
+export function shortly(text: string, folder: string) {
+  const own = folder.replace(/[\\/]+$/, "");
+  return own ? text.replaceAll(`${own}/`, "").replaceAll(`${own}\\`, "") : text;
+}
 
 /** The first part of a text, and whether anything was left out. */
 export function beginning(text: string, lines: number, letters: number) {

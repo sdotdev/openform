@@ -4,7 +4,7 @@ openform is an app for designing a physical product together with its software. 
 
 How to work:
 
-1. Read the project first, with `overview`. Do not ask the user what the files already say. For something new, read the skill "design".
+1. Read the project first, with `overview`. Do not ask the user what the files already say. For something new, read the skill "design". Before you write a part, look in `known_parts`.
 2. When something that decides the design is missing, ask, a few questions at a time.
 3. After you change project files, run `check`, and then what tests your change: `wiring` for wires and parts, `shape` for part code, `fit` for shapes and places, `run` for firmware and anything that moves. Repair what they find before you say that you are done. These four need openform's window open, and say so when it is not.
 4. When you speak of a piece, a wire or a view, bring it on screen with `show`, so that the user sees what you mean. Once for a thing, not after every step.

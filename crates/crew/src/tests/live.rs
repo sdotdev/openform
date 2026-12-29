@@ -319,6 +319,7 @@ fn with(provider: &str, paid: Paid) -> NewRun {
     NewRun {
         name: "Build the arm".into(),
         models: vec![ModelsFor {
+            auto: false,
             discipline: None,
             models: vec![WorkModel {
                 provider: provider.into(),

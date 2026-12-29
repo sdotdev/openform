@@ -85,7 +85,7 @@ describe("the questions of an agent's tools", () => {
     await $("#prompt").setValue("fake:approve");
     await $('button[aria-label="Send message"]').waitForEnabled();
     await $('button[aria-label="Send message"]').click();
-    await $('//h2[starts-with(., "The agent asks") and contains(., "Run a command")]').waitForExist();
+    await $('//h2[starts-with(., "The agent asks") and contains(., "to run")]').waitForExist();
     const tools = await toolServer();
 
     const wiring = await tools.call("wiring", {});
