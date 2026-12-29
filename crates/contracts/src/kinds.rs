@@ -109,6 +109,8 @@ kinds! {
     "session.ready" SessionReady(SessionReady) needs SESSION;
     "turn.started" TurnStarted(TurnStarted) needs TURN;
     "turn.ended" TurnEnded(TurnEnded) needs TURN;
+    /// The user's words that the program took while the turn ran.
+    "turn.added" TurnAdded(TurnAdded) needs TURN;
     /// openform picked the model for this request, because the user named none.
     "model.picked" ModelPicked(ModelPicked) needs TURN;
     /// A piece of the agent's answer, joined from many small ones.
@@ -263,6 +265,11 @@ pub struct TurnStarted {
     /// What was asked, so that history reads as a conversation.
     pub prompt: String,
     pub asked_by: Asker,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct TurnAdded {
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

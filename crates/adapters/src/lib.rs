@@ -60,6 +60,8 @@ pub enum Output {
         resumed: bool,
         model: Option<String>,
     },
+    /// Whether the program took the words of the last `add`.
+    Added(bool),
     /// The program cannot be used. It is ended.
     Unusable(Problem),
     /// The program did something it had to ask for. It is ended before anything
@@ -151,6 +153,14 @@ pub trait Adapter: Send {
     /// Says no when a prompt cannot be sent now, before anything is recorded.
     fn can_prompt(&self) -> Result<(), CommandError>;
     fn prompt(&mut self, text: &str) -> Vec<Output>;
+    /// Whether it takes more words while a turn runs.
+    fn can_add(&self) -> bool {
+        false
+    }
+    /// Hands it those words. What became of them is told by `Output::Added`.
+    fn add(&mut self, _text: &str) -> Vec<Output> {
+        vec![]
+    }
     /// Stops the turn. Every open question is withdrawn first, so that nothing
     /// can be allowed after it.
     fn stop(&mut self) -> Vec<Output>;
