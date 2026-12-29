@@ -4,7 +4,10 @@ import { keepPicturesOf } from "./twin/picture";
 const KEY = "openform.recent";
 const KEPT = 5;
 
-export function readRecent(): { folder: string; name: string }[] {
+/** One from before the id was kept has none. */
+type Recent = { folder: string; name: string; id?: string };
+
+export function readRecent(): Recent[] {
   try {
     const found: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     if (!Array.isArray(found)) return [];
@@ -25,10 +28,10 @@ export function forgetRecent(folder: string) {
   }
 }
 
-export function noteRecent(folder: string, name: string) {
+export function noteRecent(folder: string, name: string, id: string) {
   const rest = readRecent().filter((x) => x.folder !== folder);
   try {
-    const kept = [{ folder, name }, ...rest].slice(0, KEPT);
+    const kept = [{ folder, name, id }, ...rest].slice(0, KEPT);
     localStorage.setItem(KEY, JSON.stringify(kept));
     keepPicturesOf(kept.map((x) => x.folder));
   } catch {

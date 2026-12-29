@@ -77,6 +77,8 @@ pub enum Command {
         folder: String,
         /// The name the user was asked about. Another project there is refused.
         name: String,
+        /// The id it had when it was last open here, where that was kept.
+        id: Option<ProjectId>,
     },
     /// All of the edits happen, or none. An edit to a record that has moved on
     /// is refused with `conflict`, and the reply holds what is there now.

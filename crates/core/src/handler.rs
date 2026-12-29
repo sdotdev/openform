@@ -917,7 +917,9 @@ impl Core {
                 Ok((store, notices))
             }),
             Command::OpenProject { folder } => self.open(full_path(&folder)?),
-            Command::DeleteProject { folder, name } => self.delete(full_path(&folder)?, &name),
+            Command::DeleteProject { folder, name, id } => {
+                self.delete(full_path(&folder)?, &name, id.as_ref())
+            }
             Command::ChangeProject { project_id, edits } => {
                 // Agents do not come this way, so this is the user.
                 self.with(&project_id, |store| {
@@ -1455,7 +1457,12 @@ impl Core {
         opened
     }
 
-    fn delete(&self, folder: &Path, name: &str) -> Result<Answer, CommandError> {
+    fn delete(
+        &self,
+        folder: &Path,
+        name: &str,
+        id: Option<&ProjectId>,
+    ) -> Result<Answer, CommandError> {
         // Without a slash or "." at the end, which would make a link look like its target.
         let folder: PathBuf = folder.components().collect();
         let folder = folder.as_path();
@@ -1522,7 +1529,8 @@ impl Core {
             ));
         }
         // The list can be old, and another project can be there now.
-        if store.project().manifest.name != name {
+        let there = &store.project().manifest;
+        if there.name != name || id.is_some_and(|id| *id != there.id) {
             return Err(refuse(
                 "Another project is in this folder now.",
                 "Open it to see what it is.",
@@ -2475,6 +2483,7 @@ mod tests {
         let delete = |folder: &Path| Command::DeleteProject {
             folder: folder.to_str().unwrap().into(),
             name: "Arm".into(),
+            id: None,
         };
         let id = opened(&core, create(&folder)).project.manifest.id;
         // Open, or around one that is open: refused.
@@ -2501,6 +2510,12 @@ mod tests {
             *name = "Lamp".into();
         }
         assert!(ask(&core, wrong).is_err());
+        // The same name, but not the project that was last open here.
+        let mut other_one = delete(&folder);
+        if let Command::DeleteProject { id, .. } = &mut other_one {
+            *id = Some(ProjectId::new());
+        }
+        assert!(ask(&core, other_one).is_err());
         assert_eq!(ask(&core, delete(&folder)), Ok(Answer::Done));
         assert!(!folder.exists());
         // Gone already.

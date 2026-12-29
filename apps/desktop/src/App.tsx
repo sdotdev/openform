@@ -101,10 +101,11 @@ export function App({
 
   const folder = opened?.folder;
   const name = opened?.project.manifest.name;
+  const id = opened?.project.manifest.id;
   useEffect(() => {
-    if (folder && name) noteRecent(folder, name);
+    if (folder && name && id) noteRecent(folder, name, id);
     document.title = name ? `${name} · openform` : "openform";
-  }, [folder, name]);
+  }, [folder, name, id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

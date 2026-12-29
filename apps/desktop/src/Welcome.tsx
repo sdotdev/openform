@@ -172,7 +172,7 @@ export function Welcome({
   const slug = folderName(name);
   const newFolder = typed ?? (parent && slug ? inside(parent, slug) : "");
   /** The recent project that openform asks about before it deletes it. */
-  const [doomed, setDoomed] = useState<{ folder: string; name: string }>();
+  const [doomed, setDoomed] = useState<ReturnType<typeof readRecent>[number]>();
   const [deleting, setDeleting] = useState(false);
   const [notDeleted, setNotDeleted] = useState("");
   const keepIt = useRef<HTMLButtonElement>(null);
@@ -230,10 +230,10 @@ export function Welcome({
     if (chosen) await session.open(chosen);
   };
 
-  const remove = async ({ folder, name }: { folder: string; name: string }) => {
+  const remove = async ({ folder, name, id }: ReturnType<typeof readRecent>[number]) => {
     setDeleting(true);
     setNotDeleted("");
-    const reply = await session.ask({ command: "delete_project", args: { folder, name } });
+    const reply = await session.ask({ command: "delete_project", args: { folder, name, ...(id && { id }) } });
     setDeleting(false);
     if (reply.result === "failed") {
       setNotDeleted(`${reply.error.message} ${reply.error.next_step}`);
