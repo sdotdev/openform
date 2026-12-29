@@ -2,7 +2,7 @@
 // not on screen shows it.
 import { Button, Status } from "@openform/ui";
 import { XIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 
 const PILL = "flex shrink-0 items-center gap-1 rounded-pill border py-0.5 pr-0.5";
 
@@ -32,6 +32,12 @@ export function ProjectTab({
   /** What else can be done with the open project. */
   children?: ReactNode;
 }) {
+  // Most readings are over in a blink, and each write reads again. Only one that takes a while says so.
+  const [late, setLate] = useState<string>();
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(busy), 700);
+    return () => clearTimeout(timer);
+  }, [busy]);
   if (!shown)
     return (
       <li className={`${PILL} border-transparent`}>
@@ -59,7 +65,7 @@ export function ProjectTab({
       {children}
       {readOnly && <Status tone="locked">Read only</Status>}
       <p role="status" className="max-w-48 truncate text-muted-foreground">
-        {busy}
+        {busy === late ? busy : undefined}
       </p>
     </li>
   );

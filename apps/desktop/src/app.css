@@ -282,3 +282,13 @@
     scale: 1.03;
   }
 }
+
+/* A new 3D view takes a moment to paint. Its measures wait, so that they do not stand alone. */
+.view-labels {
+  animation: view-labels 0s 0.7s backwards;
+}
+@keyframes view-labels {
+  from {
+    opacity: 0;
+  }
+}

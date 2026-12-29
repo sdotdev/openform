@@ -95,22 +95,27 @@ function Words({
   by,
   turn,
   arriving,
+  replaced,
   onAnswer,
 }: {
   text: string;
   by: string;
   turn: string;
   arriving: boolean;
+  /** A later reply of this turn has the brief. */
+  replaced: boolean;
   onAnswer: ((answers: string) => void) | undefined;
 }) {
   // Read as it was sent, and made safe to show after that: a block is data until then.
   const parts = readParts(text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
   // A reply only grows, so a part keeps its place. The first keeps the turn's own name.
+  const newest = parts.findLastIndex((part) => part.block?.kind === "brief");
   return parts.map((part, n) => (
     <Part
       // biome-ignore lint/suspicious/noArrayIndexKey: parts are only added at the end
       key={n}
       part={part}
+      replaced={part.block?.kind === "brief" && (replaced || n !== newest)}
       by={by}
       turn={n ? `${turn}.${n}` : turn}
       arriving={arriving && n === parts.length - 1}
@@ -121,12 +126,15 @@ function Words({
 
 function Part({
   part: { before, block, after, unfinished, broken },
+  replaced,
   by,
   turn,
   arriving,
   onAnswer,
 }: {
   part: ReturnType<typeof shownReply>;
+  /** A brief card that a later one takes the place of. */
+  replaced: boolean;
   by: string;
   turn: string;
   arriving: boolean;
@@ -137,8 +145,9 @@ function Part({
   return (
     <>
       {before && <Arriving text={before} arriving={arriving && !block && !unfinished && !broken} />}
-      {unfinished && <p className="working justify-self-start">Writing it down…</p>}
-      {(block || broken) && (
+      {/* Only where the words still come in: a block left open further up is not being written. */}
+      {unfinished && arriving && <p className="working justify-self-start">Writing it down…</p>}
+      {((block && !replaced) || broken) && (
         <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] ${rise ? "arrive" : ""}`}>
           {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
           {block?.kind === "design" && <Plan block={block} by={by} turn={turn} onSend={onAnswer} />}
@@ -271,13 +280,22 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
 
 type Item = Turn["items"][number];
 
-/** What an agent says between its steps is a note on the way, and not the answer. One
- * with a card in it is kept with the answer, so that it cannot be folded away. */
+/** What an agent says between its steps is a note on the way, and not the answer. What it
+ * said before the first step stays where it was read, and so does a reply with a card. */
 function onTheWay(items: Item[]) {
+  const first = items.findIndex((i) => i.kind === "tool");
   const last = items.findLastIndex((i) => i.kind === "tool");
   return new Set(
-    items.filter((i, at) => i.kind === "tool" || (i.kind === "reply" && at < last && !i.text.includes("```openform"))),
+    items.filter(
+      (i, at) =>
+        i.kind === "tool" || (i.kind === "reply" && at > first && at < last && !i.text.includes("```openform")),
+    ),
   );
+}
+
+/** A brief that was written again takes the place of the one before it. */
+function lastBrief(items: Item[]) {
+  return items.findLast((i) => i.kind === "reply" && /"kind"\s*:\s*"brief"/.test(i.text));
 }
 
 /** One agent's work in a turn: a row that says what it does, and its own stream inside. */
@@ -331,8 +349,10 @@ const Answer = memo(function Answer({
   const doing = last?.kind === "tool" && last.outcome === undefined ? wordsOf(last, folder) : "Thinking";
   /** Nothing on screen is moving, so say that the agent still is. */
   const quiet = !turn.ended && (!last || (last.kind === "tool" && last.outcome !== undefined));
-  /** The row says what goes on: not while the answer's own words are arriving below it. */
-  const live = !turn.ended && last?.kind !== "reply";
+  const brief = lastBrief(turn.items);
+  const firstStep = turn.items.findIndex((i) => i.kind === "tool");
+  // What was said before the first step stands above the agents' rows.
+  const opening = turn.items.filter((i, at) => at < firstStep && !work.has(i));
   const draw = (item: Item) => {
     if (item.kind === "tool")
       return (
@@ -349,6 +369,7 @@ const Answer = memo(function Answer({
         by={by}
         turn={`${turn.id}.${item.block}`}
         arriving={!turn.ended && item === last}
+        replaced={brief !== undefined && item !== brief}
         onAnswer={onAnswer}
       />
     );
@@ -364,20 +385,22 @@ const Answer = memo(function Answer({
   };
   return (
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
+      {opening.map(draw)}
       {agents.map((role) => {
         const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
         return (
           <AgentRow
             key={role}
             role={role}
-            doing={role === now && live ? doing : undefined}
+            // Not "Done" while the turn still runs, also when words are arriving below.
+            doing={role === now ? (last?.kind === "reply" ? "Writing" : doing) : undefined}
             failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
           >
             {own.map(draw)}
           </AgentRow>
         );
       })}
-      {turn.items.filter((i) => !work.has(i)).map(draw)}
+      {turn.items.filter((i) => !work.has(i) && !opening.includes(i)).map(draw)}
       {quiet && agents.length === 0 && (
         <p className="flex items-center gap-2">
           <AgentCharacter discipline={roles.at(-1) ?? firstRole(turn.prompt)} status="working" size={22} />
