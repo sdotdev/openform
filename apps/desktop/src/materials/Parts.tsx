@@ -7,7 +7,7 @@ import { filesOf } from "../cad/files";
 import { MadeOf } from "../cad/MadeOf";
 import { ViewsContext } from "../features/shell/views";
 import { Name } from "./Name";
-import { Picture } from "./Picture";
+import { PartImage } from "./PartImage";
 import { figureText } from "./words";
 
 type Write = (records: (now: Project) => ProjectRecord[]) => Promise<boolean>;
@@ -57,7 +57,7 @@ function Row({
   const weight = massFigure(project, part);
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-2xl bg-muted/50 p-3">
-      <Picture of={material} />
+      <PartImage project={project} part={part} />
       <p className="min-w-32 flex-1">
         <span className="block break-words font-medium">
           <Name of={part.name} />
