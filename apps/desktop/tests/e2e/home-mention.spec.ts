@@ -80,3 +80,23 @@ test("in a project with a chat, one press sends the words to that chat", async (
   await expect(page.locator("#prompt")).toHaveValue("");
   expect(await sent(page, "start_session")).toHaveLength(0);
 });
+
+test("words left unsent in that chat stay, and both wait for a press", async ({ page }) => {
+  await fakeCore(page, { events: chat });
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  await page.addInitScript(recent);
+  await page.goto("/");
+  const idea = page.locator("#idea");
+  await idea.fill("@Desk");
+  await idea.press("Enter");
+  await idea.press("Enter");
+  const box = page.locator("#prompt");
+  await box.fill("make the base wider");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await idea.fill("@Desk");
+  await idea.press("Enter");
+  await idea.pressSequentially("round its corners");
+  await idea.press("Enter");
+  await expect(box).toHaveValue("make the base wider\n\nround its corners");
+  expect(await sent(page, "prompt")).toEqual([]);
+});

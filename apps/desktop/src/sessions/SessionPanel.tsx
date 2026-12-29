@@ -157,9 +157,17 @@ function Sessions({ store }: { store: SessionStore }) {
   // Words already sent stand in the box until an AI can take them, and then go.
   // Those from "@" also go to a chat that is there, once it has been read.
   const forHere = due && (due.into ? loaded : !session);
+  const typed = session ? drafts[session.id] : unsent;
   useEffect(() => {
-    if (forHere && (due.into ? draft !== due.words : unsent === undefined)) store.type(due.words);
-  }, [forHere, due, draft, unsent, store]);
+    if (!forHere) return;
+    if (!due.into) {
+      if (unsent === undefined) store.type(due.words);
+    } else if (typed?.trim() && typed !== due.words) {
+      // Something else was left in that box. Neither is lost, and both wait for a press.
+      setDue(projectId, undefined);
+      store.type(`${typed}\n\n${due.words}`);
+    } else if (draft !== due.words) store.type(due.words);
+  }, [forHere, due, draft, typed, unsent, store, projectId]);
   useEffect(() => {
     if (due && noAi && !due.waited) setDue(projectId, { ...due, waited: true });
   }, [due, noAi, projectId]);
