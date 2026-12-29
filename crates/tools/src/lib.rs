@@ -15,7 +15,7 @@ mod answers;
 mod rpc;
 
 pub use answers::{SKILLS, TOOLS};
-pub use rpc::{decoded, run, serve};
+pub use rpc::{Arguments, Project, arguments, decoded, run, serve};
 
 /// The argument that makes openform run as the tool server.
 pub const FLAG: &str = "--tools";
@@ -29,6 +29,8 @@ pub const ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
 /// is called, for a program that does not say so in a way that openform knows. openform
 /// makes the file, and only names of [`TOOLS`] are added to it.
 pub const CALLED: &str = "--called";
+/// The argument before the file that lists the user's own skills that are on.
+pub const SKILLS_FILE: &str = "--skills";
 
 /// The name under which every program gets the server. The programs put it before
 /// each tool's name.

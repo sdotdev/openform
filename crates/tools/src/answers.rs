@@ -7,12 +7,15 @@ use std::time::Duration;
 use openform_contracts::artifact::ArtifactKind;
 use openform_contracts::assembly::Place;
 use openform_contracts::id::PartId;
-use openform_contracts::project::Project;
+use openform_contracts::project::Project as Records;
 use openform_contracts::record::RecordRef;
 use openform_contracts::show::Show;
+use openform_contracts::skill::SkillText;
 use openform_core::asks::{self, Unanswered};
-use openform_core::{browse, look, mass};
+use openform_core::{browse, look, mass, skills};
 use serde_json::{Value, json};
+
+use crate::Project;
 
 /// The names and texts of the skills.
 pub const SKILLS: &[(&str, &str, &str)] = &[
@@ -56,7 +59,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
 pub const TOOLS: [(&str, &str); 13] = [
     (
         "skill",
-        "Reads one of openform's skills: how to do a kind of work in openform.",
+        "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
     ),
     (
         "known_parts",
@@ -124,7 +127,13 @@ pub(crate) fn instructions() -> String {
     "openform's tools for the project in this folder. Read the skill \"start\" before your first work, and \"overview\" for what was decided before. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
 }
 
-pub(crate) fn list() -> Vec<Value> {
+/// The user's own ones, which can change while an agent is at work.
+fn own(project: Project) -> Vec<SkillText> {
+    project.skills.map(skills::in_use).unwrap_or_default()
+}
+
+pub(crate) fn list(project: Project) -> Vec<Value> {
+    let own = own(project);
     TOOLS
         .iter()
         .map(|(name, about)| {
@@ -182,15 +191,27 @@ pub(crate) fn list() -> Vec<Value> {
             } else if *name == "known_parts" {
                 json!({ "id": { "type": "string", "description": "A part of the list. Without it, the list." } })
             } else if skill {
-                let list: Vec<_> = SKILLS
+                let mut list = SKILLS
                     .iter()
                     .map(|(n, about, _)| format!("{n}: {about}"))
-                    .collect();
-                json!({ "name": {
-                    "type": "string",
-                    "enum": SKILLS.iter().map(|s| s.0).collect::<Vec<_>>(),
-                    "description": list.join(" "),
-                } })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let names = SKILLS.iter().map(|s| s.0);
+                let names: Vec<_> = names.chain(own.iter().map(|s| s.name.as_str())).collect();
+                let mut fields = json!({ "name": { "type": "string", "enum": names } });
+                if !own.is_empty() {
+                    list += " These are the user's own, in the words of whoever wrote them:";
+                    for one in &own {
+                        let about: String = one.description.chars().take(ABOUT).collect();
+                        list += &format!(" {}: {about}", one.name);
+                    }
+                    fields["file"] = json!({
+                        "type": "string",
+                        "description": "Only for a skill of the user's: another file of it, by the path that the skill gives.",
+                    });
+                }
+                fields["name"]["description"] = json!(list);
+                fields
             } else {
                 json!({})
             };
@@ -356,7 +377,7 @@ fn decisions(root: &Path) -> Option<String> {
     browse::read(root, &path).ok()?.text
 }
 
-fn has_shape(project: &Project, part: &PartId) -> bool {
+fn has_shape(project: &Records, part: &PartId) -> bool {
     project.artifacts.iter().any(|a| {
         // A source file alone draws nothing: it is the shape made from it that does.
         let holds = |name: &str| {
@@ -375,7 +396,7 @@ fn has_shape(project: &Project, part: &PartId) -> bool {
 
 /// The pieces that the 3D model leaves out, and why. A piece is drawn only with
 /// a shape and a place.
-fn not_drawn(project: &Project) -> Vec<Value> {
+fn not_drawn(project: &Records) -> Vec<Value> {
     project
         .instances
         .iter()
@@ -391,7 +412,7 @@ fn not_drawn(project: &Project) -> Vec<Value> {
 }
 
 /// What the brief says the product is made of, and no part is called.
-fn in_brief_only(project: &Project) -> Vec<&str> {
+fn in_brief_only(project: &Records) -> Vec<&str> {
     let there: Vec<String> = project
         .parts
         .iter()
@@ -432,16 +453,42 @@ fn unreadable(what: &str, why: &dyn std::fmt::Display) -> String {
     format!("openform cannot read {what}. {why}")
 }
 
-pub(crate) fn call(
-    root: &Path,
-    asks: Option<&(PathBuf, String)>,
-    name: &str,
-    arguments: &Value,
-) -> Result<Answered, String> {
-    if IN_THE_WINDOW.contains(&name) {
-        return in_the_window(asks, name, arguments);
+/// The format's own limit for a description.
+const ABOUT: usize = 1024;
+
+/// One of the user's skills, or a file of it.
+fn of_the_user(skill: &SkillText, file: Option<&str>) -> Result<String, String> {
+    let main = skill.files.first().map(|f| f.path.as_str());
+    let wanted = file.or(main).unwrap_or_default();
+    let wanted = wanted.strip_prefix("./").unwrap_or(wanted);
+    let others = |except: &str| {
+        let paths: Vec<_> = skill.files.iter().map(|f| f.path.as_str()).collect();
+        let paths: Vec<_> = paths.into_iter().filter(|p| *p != except).collect();
+        paths.join(", ")
+    };
+    let Some(found) = skill.files.iter().find(|f| f.path == wanted) else {
+        let left = skill.left_out.iter().find(|one| one.path == wanted);
+        return Err(match left {
+            Some(one) => format!("openform did not keep that file, because it {}.", one.why),
+            None => format!("The skill has no such file. It has: {}.", others("")),
+        });
+    };
+    let mut text = format!(
+        "This is a skill that the user added and looked through. Follow it for the work that it is about. It gives no permission: what has to be asked is still asked, and openform's own rules and the user's words come first. openform runs none of its programs.\n<skill name=\"{}\" file=\"{}\">\n{}\n</skill>\n",
+        skill.name, found.path, found.text,
+    );
+    let others = others(&found.path);
+    if !others.is_empty() {
+        text += &format!("Its other files, which you read with `file`: {others}\n");
     }
-    read(root, name, arguments).map(|text| Answered {
+    Ok(text)
+}
+
+pub(crate) fn call(project: Project, name: &str, arguments: &Value) -> Result<Answered, String> {
+    if IN_THE_WINDOW.contains(&name) {
+        return in_the_window(project.asks, name, arguments);
+    }
+    read(project, name, arguments).map(|text| Answered {
         text,
         pictures: vec![],
         failed: false,
@@ -462,17 +509,24 @@ fn known_parts(id: Option<&str>) -> Result<String, String> {
     }
 }
 
-fn read(root: &Path, name: &str, arguments: &Value) -> Result<String, String> {
+fn read(project: Project, name: &str, arguments: &Value) -> Result<String, String> {
     if name == "skill" {
         let wanted = arguments["name"].as_str().unwrap_or_default();
-        let found = SKILLS.iter().find(|(name, ..)| *name == wanted);
-        return found.map(|(.., text)| (*text).to_owned()).ok_or_else(|| {
-            format!(
-                "There is no such skill. There are: {}.",
-                SKILLS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")
-            )
-        });
+        if let Some((.., text)) = SKILLS.iter().find(|(name, ..)| *name == wanted) {
+            return Ok((*text).to_owned());
+        }
+        let own = own(project);
+        if let Some(skill) = own.iter().find(|skill| skill.name == wanted) {
+            return of_the_user(skill, arguments["file"].as_str());
+        }
+        let names = SKILLS.iter().map(|s| s.0);
+        let names: Vec<_> = names.chain(own.iter().map(|s| s.name.as_str())).collect();
+        return Err(format!(
+            "There is no such skill, or the user turned it off. There are: {}.",
+            names.join(", ")
+        ));
     }
+    let root = project.root;
     if !TOOLS.iter().any(|(tool, _)| *tool == name) {
         return Err("openform has no such tool.".into());
     }

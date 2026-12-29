@@ -39,6 +39,7 @@ fn open() -> Open {
         every_change: true,
         tools: None,
         asks: None,
+        skills: None,
         pick_models: false,
         models_off: None,
         called: None,
@@ -354,6 +355,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
             every_change: true,
             tools: None,
             asks: None,
+            skills: None,
             pick_models: false,
             models_off: None,
             called: None,
@@ -2692,6 +2694,7 @@ fn a_plan_is_not_used_with_another_service() {
                 every_change: true,
                 tools: None,
                 asks: None,
+                skills: None,
                 pick_models: false,
                 models_off: None,
                 called: None,
@@ -2708,6 +2711,37 @@ fn a_plan_is_not_used_with_another_service() {
             let outputs = talk.reply(to, &session);
             assert_eq!(talk.is_ready(), good, "{access:?}: {service} {to}");
             assert_eq!(is_unusable(&outputs), !good, "{access:?}: {service} {to}");
+        }
+    }
+}
+
+/// Which of the user's own skills are on is given to the tool server after `--skills`.
+/// Without it the server has only openform's own.
+#[test]
+fn every_program_is_told_which_skills_are_on() {
+    let spelled = openform_adapters::tools_folder;
+    for (provider, method, server) in [
+        (CODEX, "thread/start", "/config/mcp_servers/openform_app"),
+        (OPENCODE, "session/new", "/mcpServers/0"),
+        (Provider::Claude, "session/new", "/mcpServers/0"),
+    ] {
+        for skills in [None, Some("/data/skills/on/${HOME}.json".to_owned())] {
+            let mut args = vec!["--tools".to_owned(), spelled("/w")];
+            if let Some(file) = &skills {
+                args.extend([openform_adapters::SKILLS_FLAG.to_owned(), spelled(file)]);
+            }
+            let talk = Talk::begin(
+                provider,
+                Open {
+                    tools: Some("/openform".into()),
+                    skills,
+                    ..open()
+                },
+            );
+            let start = talk.sent().rfind(|m| m["method"] == method).unwrap();
+            let given = start["params"].pointer(server).unwrap();
+            assert_eq!(given["command"], "/openform", "{provider:?}");
+            assert_eq!(given["args"], json!(args), "{provider:?}");
         }
     }
 }

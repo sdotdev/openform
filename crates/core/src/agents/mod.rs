@@ -236,6 +236,7 @@ pub struct Agents {
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
     tools: Option<String>,
+    skills: Arc<crate::skills::Store>,
     usual: &'static [&'static str],
     keys: Keys,
     brought: fn(&Path) -> Engines,
@@ -265,6 +266,7 @@ impl Agents {
         source: Source,
         computer: Computer,
         engines: Arc<Manager>,
+        skills: Arc<crate::skills::Store>,
     ) -> Self {
         let folder = app_data.join("agents");
         let models = models::Models::new(folder.join("models.json"));
@@ -281,6 +283,7 @@ impl Agents {
             home: computer.home,
             sandbox: computer.sandbox,
             tools: computer.tools,
+            skills,
             usual: computer.usual,
             keys: Keys {
                 open: computer.keychain,
@@ -695,6 +698,7 @@ impl Agents {
                 every_change: self.every_change(),
                 tools: self.tools.clone(),
                 asks,
+                skills: self.skills.on(&place.project).to_str().map(str::to_owned),
                 called,
             },
             sandbox: (self.sandbox)(provider),
@@ -1214,6 +1218,7 @@ impl Agents {
                 every_change: true,
                 tools: None,
                 asks: None,
+                skills: None,
                 pick_models: false,
                 models_off: Some(self.books.models.off(provider.name())?),
                 called: None,
