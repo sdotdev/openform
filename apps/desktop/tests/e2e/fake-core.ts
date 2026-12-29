@@ -673,7 +673,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
             kept_on_page.openformDisk ??= {};
             const disk = kept_on_page.openformDisk as Record<string, string | null>;
             // `null` is a file that another program removed.
-            const there = disk[path] === null ? undefined : (disk[path] ?? plain);
+            // A project starts with no list of decisions.
+            const none = disk[path] === null || (path === "decisions.md" && disk[path] === undefined);
+            const there = none ? undefined : (disk[path] ?? plain);
             const revisionOf = (text: string) => `${text.length}:${text}`;
             if (request.command === "write_file") {
               if (args.based_on !== (there === undefined ? undefined : revisionOf(there))) {

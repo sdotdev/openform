@@ -39,6 +39,13 @@ const LOOK_EVERY_MS = 2000;
 /** The file that was open last in each project, so that it is open again. */
 const lastOpen = new Map<string, ProjectPath>();
 
+/** The file that "Code and files" shows when it is next opened. */
+export const openNext = (projectId: string, path: ProjectPath) => {
+  lastOpen.set(projectId, path);
+  // Asked for, so the program does not take its place.
+  picked.add(projectId);
+};
+
 /**
  * The last text typed into each file, also when it is back to what it started from
  * and so is no draft. A save that was on its way meanwhile must not take it away.

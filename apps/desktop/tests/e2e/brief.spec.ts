@@ -64,3 +64,20 @@ test("a sketch with a script, a link or an outside address in it does nothing", 
   await expect(page).not.toHaveURL(/outside/);
   await expect(page.locator("#panel-brief script, #panel-brief a, #panel-brief foreignObject")).toHaveCount(0);
 });
+
+test("what was decided is kept in a file, shown in the brief and changed as any file", async ({ page }) => {
+  await openBrief(page, dossier);
+  const decisions = page.locator("#panel-brief").getByRole("region", { name: "Decisions" });
+
+  await decisions.getByRole("button", { name: "Write one down" }).click();
+  await expect(page.locator("#panel-files")).toContainText("decisions.md");
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await expect(decisions.getByRole("button", { name: "Change" })).toBeVisible();
+  // What an agent adds shows without anything being pressed.
+  await page.evaluate(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: the folder the fake core reads.
+    (window as any).openformDisk["decisions.md"] = "# Decisions\n\n- USB-C, as it is on every desk.\n";
+  });
+  await expect(decisions.getByText("USB-C, as it is on every desk.")).toBeVisible();
+  await expect((await new AxeBuilder({ page }).include("#panel-brief").analyze()).violations).toEqual([]);
+});
