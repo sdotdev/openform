@@ -45,6 +45,7 @@ export function Decisions() {
       }
     }
     openNext(id, PATH);
+    views.shown.dropFile();
     views.show("files");
   };
   return (

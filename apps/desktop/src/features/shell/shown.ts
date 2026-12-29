@@ -121,6 +121,9 @@ export class Shown {
     this.#set({ ...this.#state, left: false, file: undefined });
   };
 
+  /** The user asked for a file of their own, so the agent's last one is not opened over it. */
+  dropFile = () => this.#set({ ...this.#state, file: undefined });
+
   /** Says from now on whether the user has taken over, for what moves over several frames. */
   interrupted = () => {
     const before = this.#touches;
