@@ -246,9 +246,14 @@ try {
   // No example comes with the app, so the walk brings the one the tests use.
   const example = join(homedir(), "Documents", "example-arm");
   cpSync(join(root, "tests/fixtures/projects/v2"), example, { recursive: true });
-  await page.getByText("Open a folder", { exact: true }).click();
-  await page.locator("#folder").fill(example);
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  // "Open a folder" shows Windows' own chooser, which this cannot drive. So the folder is
+  // put on the list of recent projects, and opened from there with the palette.
+  await page.evaluate((folder) => {
+    const kept = JSON.parse(localStorage.getItem("openform.recent") ?? "[]");
+    localStorage.setItem("openform.recent", JSON.stringify([{ folder, name: "example-arm" }, ...kept]));
+  }, example);
+  await page.locator('button[aria-keyshortcuts="Control+K Meta+K"]').click();
+  await page.getByRole("option", { name: "Open example-arm", exact: true }).click();
   await page.getByRole("tab", { name: "3D model", exact: true }).click();
   await sleep(2000);
   await picture("4-example-before");
