@@ -10,6 +10,7 @@ import {
   CodeXml,
   FileText,
   FlaskConical,
+  LocateFixed,
   Maximize2,
   Minimize2,
   Package,
@@ -119,7 +120,7 @@ export function ProductViews({ views }: { views: Views }) {
     >
       <AgentCursor views={views} side={side} />
       {working && <AsciiGlow />}
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+      <div className="@container flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {groups
             .filter((g) => g.id !== "team")
@@ -129,8 +130,9 @@ export function ProductViews({ views }: { views: Views }) {
         </TabsList>
         <span role="status" className="ml-auto flex gap-2">
           {left && working && held.length === 0 && (
-            <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
-              Follow the AI
+            <Button size="sm" variant="ghost" title="Follow the AI" onClick={views.shown.followAgain}>
+              <LocateFixed aria-hidden />
+              <span className="@max-4xl:sr-only">Follow the AI</span>
             </Button>
           )}
           {held.length > 0 && (

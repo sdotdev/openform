@@ -374,7 +374,13 @@ export function Welcome({
               <ul className="-mx-2 grid grid-cols-3 gap-2 md:grid-cols-6">
                 {recent.map((r) => (
                   <li key={r.folder} className="group relative grid min-w-0">
-                    <Button type="button" variant="ghost" className={CARD} title={r.folder} onClick={() => void session.open(r.folder)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className={CARD}
+                      title={r.folder}
+                      onClick={() => void session.open(r.folder)}
+                    >
                       <Picture of={r.folder} />
                       <span className="max-w-full truncate px-1 font-medium">{r.name}</span>
                     </Button>
