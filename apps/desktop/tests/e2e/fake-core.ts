@@ -365,6 +365,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "create_example":
           case "open_project":
             return project();
+          case "delete_project":
+            return done({ answer: "done" });
           case "change_project": {
             // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants some saves to fail.
             const no = window as any;

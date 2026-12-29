@@ -178,7 +178,7 @@ export function App({
       <div ref={setAbove} className="shrink-0" />
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* What is under the settings stays as it was, and takes no presses. */}
-        <main className="min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
+        <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
           <OpenConnections value={openSettings}>
             <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
               {/* One that is not on screen shows only its tab, and what works in it goes on. */}

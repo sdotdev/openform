@@ -59,6 +59,8 @@ const REMEMBERED: usize = 64;
 const PATIENCE: Duration = Duration::from_secs(1);
 
 pub struct Core {
+    /// openform's own folder for its data, which no delete may reach.
+    data: PathBuf,
     registry: Registry,
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
@@ -236,6 +238,7 @@ impl Core {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
         let engines = Arc::new(Manager::new(engines::folder(&app_data), engines::catalog()));
         let core = Self {
+            data: app_data.clone(),
             registry: Registry::new(&app_data),
             agents: Agents::new(
                 &app_data,
@@ -914,6 +917,7 @@ impl Core {
                 Ok((store, notices))
             }),
             Command::OpenProject { folder } => self.open(full_path(&folder)?),
+            Command::DeleteProject { folder, name } => self.delete(full_path(&folder)?, &name),
             Command::ChangeProject { project_id, edits } => {
                 // Agents do not come this way, so this is the user.
                 self.with(&project_id, |store| {
@@ -1449,6 +1453,102 @@ impl Core {
             all.insert(old.store.project().manifest.id.clone(), old);
         }
         opened
+    }
+
+    fn delete(&self, folder: &Path, name: &str) -> Result<Answer, CommandError> {
+        // Without a slash or "." at the end, which would make a link look like its target.
+        let folder: PathBuf = folder.components().collect();
+        let folder = folder.as_path();
+        let refuse = |message: &str, next_step: &str| CommandError {
+            code: ErrorCode::NotAllowed,
+            message: message.into(),
+            next_step: next_step.into(),
+            conflicts: vec![],
+        };
+        let broke = |error: std::io::Error| CommandError {
+            code: ErrorCode::Internal,
+            message: format!("Nothing was deleted: {error}"),
+            next_step: "Delete it in your file manager.".into(),
+            conflicts: vec![],
+        };
+        // Held to the end, so that nothing opens it meanwhile.
+        let all = self.all()?;
+        match std::fs::symlink_metadata(folder) {
+            // Gone, unless the whole drive or share it was on is away.
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && folder.parent().is_some_and(Path::is_dir) =>
+            {
+                return Ok(Answer::Done);
+            }
+            Err(error) => return Err(broke(error)),
+            Ok(found) if !found.is_dir() => {
+                return Err(refuse(
+                    "This is a link, not the project's own folder.",
+                    "Delete it in your file manager.",
+                ));
+            }
+            Ok(_) => {}
+        }
+        let real = std::fs::canonicalize(folder).map_err(broke)?;
+        let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+        if real.parent().is_none() || home.is_some_and(|home| home.starts_with(&real)) {
+            return Err(refuse(
+                "openform does not delete a drive or your home folder.",
+                "Delete the project's own files in your file manager.",
+            ));
+        }
+        let data = std::fs::canonicalize(&self.data).unwrap_or_else(|_| self.data.clone());
+        if data.starts_with(&real) || real.starts_with(&data) {
+            return Err(refuse(
+                "openform keeps its own data in this folder.",
+                "Delete the project's own files in your file manager.",
+            ));
+        }
+        if all.values().any(|one| {
+            std::fs::canonicalize(one.store.root()).is_ok_and(|root| root.starts_with(&real))
+        }) {
+            return Err(refuse(
+                "This project is open.",
+                "Close its tab, then delete it.",
+            ));
+        }
+        // It opens as a project that this window may write, or nothing is touched.
+        let (store, _) = ProjectStore::open(folder)?;
+        if !matches!(store.access(), Access::ReadWrite) {
+            return Err(refuse(
+                "This project can only be read here, so it is not deleted.",
+                "Close what else has it open, then try again.",
+            ));
+        }
+        // The list can be old, and another project can be there now.
+        if store.project().manifest.name != name {
+            return Err(refuse(
+                "Another project is in this folder now.",
+                "Open it to see what it is.",
+            ));
+        }
+        // Its lock is a file in the folder.
+        drop(store);
+        // Moved aside first: what has a file in use fails here with everything still in place.
+        let aside = real.with_file_name(format!(
+            ".{}.deleting-{}",
+            real.file_name().unwrap_or_default().to_string_lossy(),
+            std::process::id()
+        ));
+        std::fs::rename(&real, &aside).map_err(|error| CommandError {
+            code: ErrorCode::Internal,
+            message: format!("Nothing was deleted: {error}"),
+            next_step: "Close what uses the folder, then try again.".into(),
+            conflicts: vec![],
+        })?;
+        std::fs::remove_dir_all(&aside).map_err(|error| CommandError {
+            code: ErrorCode::Internal,
+            message: format!("The folder was not deleted completely: {error}"),
+            next_step: format!("Delete {} in your file manager.", aside.display()),
+            conflicts: vec![],
+        })?;
+        Ok(Answer::Done)
     }
 
     fn read_events(&self, stream: &StreamId, after: u64) -> Result<Answer, CommandError> {
@@ -2362,6 +2462,46 @@ mod tests {
             ask(&core, Command::About).unwrap();
         }
         assert_eq!(hold(&core.replies).by_id.len(), REMEMBERED);
+    }
+
+    #[test]
+    fn deleting_takes_a_closed_project_and_nothing_else() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::for_tests(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let delete = |folder: &Path| Command::DeleteProject {
+            folder: folder.to_str().unwrap().into(),
+            name: "Arm".into(),
+        };
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        // Open, or around one that is open: refused.
+        assert!(ask(&core, delete(&folder)).is_err());
+        assert!(ask(&core, delete(dir.path())).is_err());
+        ask(&core, Command::CloseProject { project_id: id }).unwrap();
+        // A folder that holds no project keeps what is in it.
+        let other = dir.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("notes.txt"), "Mine.").unwrap();
+        assert!(ask(&core, delete(&other)).is_err());
+        assert!(other.join("notes.txt").exists());
+        // A link to it, also with a slash behind it, keeps what it points to.
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&folder, &link).unwrap();
+            assert!(ask(&core, delete(&link.join(""))).is_err());
+            assert!(folder.join("brief.md").exists());
+        }
+        // The name the user was asked about is another one.
+        let mut wrong = delete(&folder);
+        if let Command::DeleteProject { name, .. } = &mut wrong {
+            *name = "Lamp".into();
+        }
+        assert!(ask(&core, wrong).is_err());
+        assert_eq!(ask(&core, delete(&folder)), Ok(Answer::Done));
+        assert!(!folder.exists());
+        // Gone already.
+        assert_eq!(ask(&core, delete(&folder)), Ok(Answer::Done));
     }
 
     #[test]

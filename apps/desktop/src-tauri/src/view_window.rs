@@ -84,6 +84,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         Command::CreateProject { .. }
         | Command::CreateExample { .. }
         | Command::OpenProject { .. }
+        | Command::DeleteProject { .. }
         | Command::ChangeProject { .. }
         | Command::MakeIndependent { .. }
         | Command::CloseProject { .. }

@@ -70,6 +70,14 @@ pub enum Command {
     OpenProject {
         folder: String,
     },
+    /// Deletes a project's folder and everything in it, for good. Only the user asks for
+    /// it, after being told so. One that is open is refused, and so is a folder that
+    /// holds no project. One that is gone already counts as deleted.
+    DeleteProject {
+        folder: String,
+        /// The name the user was asked about. Another project there is refused.
+        name: String,
+    },
     /// All of the edits happen, or none. An edit to a record that has moved on
     /// is refused with `conflict`, and the reply holds what is there now.
     ChangeProject {
@@ -519,6 +527,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("create_example", 15_000),
     // An upgrade copies the project first.
     ("open_project", 60_000),
+    ("delete_project", 60_000),
     ("change_project", 15_000),
     ("read_records", 15_000),
     ("make_independent", 15_000),

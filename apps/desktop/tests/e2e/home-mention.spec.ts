@@ -100,3 +100,19 @@ test("words left unsent in that chat stay, and both wait for a press", async ({ 
   await expect(box).toHaveValue("make the base wider\n\nround its corners");
   expect(await sent(page, "prompt")).toEqual([]);
 });
+
+test("a recent project is deleted only after the question is answered", async ({ page }) => {
+  await fakeCore(page);
+  await page.addInitScript(recent);
+  await page.goto("/");
+  const remove = page.getByRole("button", { name: "Delete Desk arm" });
+  await remove.press("Enter");
+  const asks = page.getByRole("dialog", { name: "Delete Desk arm?" });
+  await expect(asks).toContainText("/work/desk-arm");
+  await asks.getByRole("button", { name: "Keep it" }).press("Enter");
+  await expect(remove).toBeAttached();
+  await remove.press("Enter");
+  await asks.getByRole("button", { name: "Delete", exact: true }).press("Enter");
+  await expect(asks).toBeHidden();
+  await expect(remove).toHaveCount(0);
+});

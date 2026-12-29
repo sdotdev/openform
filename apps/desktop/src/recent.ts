@@ -14,6 +14,17 @@ export function readRecent(): { folder: string; name: string }[] {
   }
 }
 
+/** Takes a folder off this list only. */
+export function forgetRecent(folder: string) {
+  try {
+    const kept = readRecent().filter((x) => x.folder !== folder);
+    localStorage.setItem(KEY, JSON.stringify(kept));
+    keepPicturesOf(kept.map((x) => x.folder));
+  } catch {
+    // As below.
+  }
+}
+
 export function noteRecent(folder: string, name: string) {
   const rest = readRecent().filter((x) => x.folder !== folder);
   try {
