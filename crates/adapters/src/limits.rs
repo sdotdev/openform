@@ -208,7 +208,7 @@ pub fn unknown(mut details: Json) -> Json {
     details
 }
 
-const REMOVED: &str = "[removed]";
+pub(crate) const REMOVED: &str = "[removed]";
 /// What stands under a name with one of these in it is taken for a secret.
 const SECRET: &str = "token|secret|passw|pwd|api[-_]?key|private[-_]?key|access[-_]?key|authorization|credential|cookie|email";
 

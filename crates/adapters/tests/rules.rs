@@ -3469,3 +3469,29 @@ fn auto_holds_a_command_for_the_small_model() {
         assert!(!asked.iter().any(|o| matches!(o, Output::Judge { .. })));
     }
 }
+
+/// What is hidden from the record cannot be got back, so it is not written over
+/// unasked.
+#[test]
+fn auto_asks_before_a_password_is_written_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    std::fs::write(&path, "password=hunter2\n").unwrap();
+    let open = Open {
+        every_change: false,
+        folder: folder.path().to_str().unwrap().into(),
+        ..open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("thread/start", &codex_session());
+    talk.prompt("t1");
+    let change = json!([{ "path": path, "kind": { "type": "update" },
+        "diff": "@@ -1 +1 @@\n-password=hunter2\n+x\n" }]);
+    let item = json!({ "type": "fileChange", "id": "c1", "changes": change });
+    talk.codex("t1", "item/started", json!({ "item": item }));
+    let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });
+    let method = "item/fileChange/requestApproval";
+    let asked = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
+    assert!(question(&asked).unwrap().details.why_asked.is_some());
+    assert!(!asked.iter().any(|o| matches!(o, Output::Send(_))));
+}

@@ -115,6 +115,18 @@ struct Tool {
     show: Option<Show>,
 }
 
+/// How much of the old text of changed files was taken out.
+fn hidden(details: &ApprovalDetails) -> usize {
+    let diffs = details
+        .files
+        .iter()
+        .flatten()
+        .filter_map(|f| f.diff.as_ref());
+    diffs
+        .map(|diff| diff.matches(limits::REMOVED).count())
+        .sum()
+}
+
 pub struct Turn {
     provider: &'static str,
     /// The program's own names for the session and the turn, where it has both.
@@ -620,7 +632,7 @@ impl Turn {
 
     /// The program asks before it uses a tool. After Stop the question is turned
     /// down at once, and nobody is shown it.
-    pub(crate) fn asked(&mut self, question: Question) {
+    pub(crate) fn asked(&mut self, mut question: Question) {
         if self.stopping {
             return self.push(Output::Send(question.withdraw));
         }
@@ -633,10 +645,19 @@ impl Turn {
                 "The agent asked two questions under one number, so an answer could have allowed the wrong one.",
             );
         }
-        let Some(details) = limits::details(question.details.clone()) else {
+        let Some(mut details) = limits::details(question.details.clone()) else {
             let why = "is too long to show whole, so nobody could check it";
             return self.refuse(Some(&question.call), question.withdraw, why);
         };
+        // A key in the old text is hidden from the record, so it cannot be got back.
+        if question.check == Check::Yes && hidden(&details) > hidden(&question.details) {
+            question.check = Check::Ask(Why::Overwrites);
+            crate::ordinary::explain(
+                &mut details,
+                question.details.summary.clone().unwrap_or_default(),
+                &question.check,
+            );
+        }
         let id = ApprovalId::new();
         let asked = Body::ApprovalRequested(ApprovalRequested {
             approval_id: id.clone(),
