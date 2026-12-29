@@ -7,6 +7,7 @@ import { Button } from "@openform/ui";
 import { FilePen, Globe, SquareTerminal, Trash2, Wrench } from "lucide-react";
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalShell } from "@/components/kokonutui/ai-tool-approval";
+import { focused } from "../focused";
 import { explain } from "./explain";
 import type { Approval } from "./store";
 import { visible } from "./visible";
@@ -18,7 +19,7 @@ const icons = { command: SquareTerminal, delete: Trash2, files: FilePen, network
 
 /** Focus is not taken from typed text, or from a window over the app. */
 const busyElsewhere = () =>
-  document.activeElement?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') != null;
+  focused()?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') != null;
 
 const box = "max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap";
 

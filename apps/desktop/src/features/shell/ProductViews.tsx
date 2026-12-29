@@ -1,10 +1,12 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
+
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { AppWindow, Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";
+import { focused } from "../../focused";
 import { PANELS } from "../../panels";
 import { openView } from "../../transport";
 import { AgentCursor, useActivity } from "./AgentCursor";
@@ -39,12 +41,13 @@ export function ProductViews({ views }: { views: Views }) {
   const down = useRef(false);
   useEffect(() => {
     views.shown.atWork = () => {
-      const focused = document.activeElement;
+      // The page holds only the host of a shadow root; what is typed into is inside it.
+      const at = focused();
       return (
         down.current ||
         document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null ||
-        (side.current?.contains(focused) === true &&
-          focused?.matches('input, textarea, select, [contenteditable="true"]') === true)
+        (side.current?.contains(document.activeElement) === true &&
+          at?.matches('input, textarea, select, [contenteditable="true"]') === true)
       );
     };
     const up = () => {
