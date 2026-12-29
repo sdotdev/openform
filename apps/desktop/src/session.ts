@@ -102,6 +102,8 @@ const notClosed: CommandError = {
   next_step: "Save it or add it, choose which text to keep, or copy and discard it.",
 };
 
+const READING = "Reading the folder again…";
+
 /** What `busy` says while a project closes. */
 export const CLOSING = "Closing…";
 
@@ -116,6 +118,8 @@ export class Session {
   #writes = 0;
   /** Counts how often the project was read, so that only the last reading counts. */
   #shows = 0;
+  /** The reading that the screen shows as busy, while there is one. */
+  #loud: Promise<boolean> | undefined;
   /** The quiet readings that the core has not answered yet. */
   #quiet: Promise<unknown> = Promise.resolve();
   /** Texts sent whose replies have not come. One that comes back from the core is ours. */
@@ -186,7 +190,12 @@ export class Session {
   /** Reads the folder again. Text that is not saved yet stays in the editor. */
   async reload() {
     const folder = this.#state.opened?.folder;
-    if (folder) await this.#show("Reading the folder again…", { command: "open_project", args: { folder } });
+    if (!folder) return;
+    // One that is under way reads again when something was written meanwhile. It is
+    // waited for, or the next write would go on top of what is no longer there.
+    if (this.#state.busy === READING) return void (await this.#loud);
+    this.#loud = this.#show(READING, { command: "open_project", args: { folder } });
+    await this.#loud;
   }
 
   /**

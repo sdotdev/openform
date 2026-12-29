@@ -94,8 +94,36 @@ pub struct Dossier {
     /// What was taken to be so without anyone saying it.
     pub assumptions: Vec<String>,
     pub questions: Vec<String>,
+    /// Where a requirement or a limit shows elsewhere in the project.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<DossierLink>>", optional)]
+    pub links: Vec<DossierLink>,
     /// Who wrote it, in words to show.
     pub by: String,
+}
+
+/// What one requirement or limit is about. Without one, openform links nothing:
+/// it never guesses from the words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DossierLink {
+    /// The words of the requirement or limit. Changed words lose the link.
+    pub of: String,
+    /// The names of the parts it is about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub parts: Vec<String>,
+    /// The other places where it shows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<DossierPlace>>", optional)]
+    pub also: Vec<DossierPlace>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DossierPlace {
+    Buy,
+    Circuit,
+    Code,
 }
 
 /// One direction the product could take, with a rough sketch of it.

@@ -172,3 +172,88 @@ test("a run takes the newest firmware when the user says so", async ({ page }) =
     boards: [{ instance_id: "uno", firmware: { ...run1, version: 2 } }],
   });
 });
+
+/** The agent says, in each of so many turns, that the sketch is ready to build. */
+async function readyToBuild(page: Page, turns: number) {
+  await startSession(page);
+  await page.evaluate((turns) => {
+    const w = window as unknown as {
+      fake: { tell: (batch: unknown) => void };
+      sent: { command: string; args?: { stream?: { project_id: string } } }[];
+    };
+    const project = w.sent.find((s) => s.command === "read_events" && s.args?.stream?.project_id)?.args?.stream
+      ?.project_id;
+    const events = [
+      ["session.ready", { provider: "opencode", resumed: false }],
+      ...Array.from({ length: turns }, (_, n) => [
+        ["turn.started", { prompt: "Write it", asked_by: { who: "user" } }, `t${n + 1}`],
+        [
+          "reply.text",
+          { block: `b${n + 1}`, first_piece: 0, last_piece: 0, text: '```openform\n{"kind":"build"}\n```' },
+          `t${n + 1}`,
+        ],
+        ["turn.ended", { outcome: "completed", interrupted: false }, `t${n + 1}`],
+      ]).flat(),
+    ].map(([kind, payload, turn], at) => ({
+      event_id: `ev-${at + 1}`,
+      sequence: at + 1,
+      timestamp: "2026-01-01T00:00:00Z",
+      source: "test",
+      schema_version: 1,
+      project_id: project,
+      session_id: "ses-1",
+      ...(turn !== undefined && { turn_id: turn }),
+      kind,
+      payload,
+    }));
+    w.fake.tell({ stream: { stream: "project", project_id: project }, events, previews: [], head: events.length });
+  }, turns);
+}
+
+test("a sketch built from the chat is run with one press", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
+  const saved = { result: { artifact_id: "program", version: 1 } };
+  await open(page, design([program(1)]), {
+    events: "live",
+    build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
+  });
+  await readyToBuild(page, 1);
+  const chat = page.getByRole("region", { name: "Chat" });
+  await chat.getByRole("button", { name: "Build firmware" }).press("Enter");
+  await chat.getByRole("button", { name: "Run it in 3D" }).press("Enter");
+  await expect(page.getByTestId("time")).toContainText("5.00 of 5 s", { timeout: 60_000 });
+  expect(await written(page)).toHaveLength(1);
+});
+
+test("the compiler's download goes on to the card that was pressed", async ({ page }) => {
+  const compiler = {
+    id: "arduino-uno",
+    name: "Arduino compiler",
+    version: "1.3",
+    programs: [],
+    licence: "GPL-3.0",
+    source: "arduino.cc",
+    hosts: ["downloads.arduino.cc"],
+    downloadBytes: 45_000_000,
+    installedBytes: 200_000_000,
+    state: "absent",
+  };
+  await page.addInitScript(
+    (engine) =>
+      Object.assign(window, { openformAgent: {}, openformEngines: { list: [engine], cacheBytes: 0, done: [] } }),
+    compiler,
+  );
+  const saved = { result: { artifact_id: "program", version: 1 } };
+  await open(page, design([program(1)]), {
+    events: "live",
+    build: { mistakes: [], saved, flash_bytes: 924, flash_most: 32256, ram_bytes: 9, ram_most: 2048 } as never,
+  });
+  await readyToBuild(page, 2);
+  const chat = page.getByRole("region", { name: "Chat" });
+  const buttons = chat.getByRole("button", { name: "Download and build (45 MB)" });
+  await buttons.nth(1).press("Enter");
+  await page.evaluate(() => window.openformEngines?.change?.("arduino-uno", { state: "installed" }));
+  const cards = chat.getByText("The sketch is ready to build").locator("..");
+  await expect(cards.nth(1)).toContainText("Built and saved as version 1");
+  await expect(cards.nth(0)).not.toContainText("Built and saved");
+});

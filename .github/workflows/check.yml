@@ -5,6 +5,8 @@ name: Check
 # The Mac has its own checks, on main (mac.yml).
 on:
   pull_request:
+    # "closed" only so that the new run cancels the one in progress; its jobs are skipped.
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   workflow_dispatch:
@@ -12,10 +14,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the older run. Runs on main finish, so
+# A newer push to a pull request, or closing it, cancels the older run. Runs on main finish, so
 # that they can save the build caches every pull request starts from.
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -24,6 +26,7 @@ env:
 
 jobs:
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -243,7 +246,7 @@ jobs:
   ready:
     name: ready to merge
     needs: [changes, check, screen, browser, journey]
-    if: always()
+    if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -148,6 +148,9 @@ export function App({
   return (
     <div className="flex h-full flex-col">
       <Header
+        ask={ask}
+        onBatch={onBatch}
+        onUsage={openSettings}
         opened={opened !== undefined}
         views={views}
         slot={setSlot}

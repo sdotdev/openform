@@ -38,6 +38,7 @@ import {
 } from "@openform/contracts";
 import { readable, stepName, unescaped } from "@openform/ui/readable";
 import { addNames, Grow, type Names } from "./grow";
+import { noTurns, type Turns, takeTurn } from "./turns";
 
 /** A point in a part's own space, in millimetres. */
 export type Vec3 = [number, number, number];
@@ -198,6 +199,8 @@ export interface SessionOwner {
 }
 
 export interface Crew {
+  /** Of the chats only: what each request did. */
+  turns: Turns;
   /** Undefined until a run is chosen. Events of other runs are left out. */
   runId: RunId | undefined;
   runName: string | undefined;
@@ -247,6 +250,7 @@ export const emptyCrew = (runId?: RunId, sessions: Crew["sessions"] = new Grow()
   sessions,
   handoffs: [],
   drawings: new Grow(),
+  turns: noTurns(),
   message: undefined,
   log: [],
   sequence: 0,
@@ -388,7 +392,9 @@ export function applyEvent(before: Crew, received: ReceivedEvent): Crew {
       : crew.message;
   const base = source === crew.source && stale === crew.message ? crew : { ...crew, source, message: stale };
 
-  const after = isKnown(e) ? change(base, e) : { ...base, unreadable: base.unreadable + 1 };
+  const changed = isKnown(e) ? change(base, e) : { ...base, unreadable: base.unreadable + 1 };
+  const turns = isKnown(e) && crew.runId === CHATS && here ? takeTurn(base.turns, e) : base.turns;
+  const after = turns === base.turns ? changed : { ...changed, turns };
   const step = isKnown(e) ? stepOf(crew, e) : undefined;
   const text = describe(after, e, () => ARTIFACT, step);
   if (after === crew && text === undefined) return crew;

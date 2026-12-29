@@ -12,17 +12,18 @@ import {
   PaletteIcon,
   SearchIcon,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
 import { Licences } from "../../Licences";
 import { CHAT_WIDTH, forget, IDEA } from "../../own";
+import { preloadable } from "../../preloadable";
 import type { Ask } from "../../session";
 import type { Views } from "../shell/views";
 
-const Connections = lazy(() => import("../../connections/Connections"));
-const InGit = lazy(() => import("../../git/InGit"));
-const Storage = lazy(() => import("../../engines/Storage"));
+const Connections = preloadable(async () => (await import("../../connections/Connections")).default);
+const InGit = preloadable(async () => (await import("../../git/InGit")).default);
+const Storage = preloadable(async () => (await import("../../engines/Storage")).default);
 
 export type Part = "ai" | "appearance" | "storage" | "history" | "about";
 
@@ -149,9 +150,7 @@ export function SettingsPage({
         </nav>
         <div className="min-w-0 flex-1 max-sm:w-full">
           <TabsContent value="ai">
-            <Suspense fallback={<p>Loading…</p>}>
-              <Connections ask={ask} onBatch={onBatch} />
-            </Suspense>
+            <Connections ask={ask} onBatch={onBatch} fallback={<p>Loading…</p>} />
           </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>
@@ -188,23 +187,26 @@ export function SettingsPage({
           </TabsContent>
           <TabsContent value="storage">
             {engines.runs && (
-              <Suspense fallback={<p>Loading…</p>}>
-                <Storage
-                  onRemoved={() => {
-                    setTheme("dark");
-                    forget(CHAT_WIDTH);
-                    forget(IDEA);
-                    views?.go("brief");
-                  }}
-                />
-              </Suspense>
+              <Storage
+                fallback={<p>Loading…</p>}
+                onRemoved={() => {
+                  setTheme("dark");
+                  forget(CHAT_WIDTH);
+                  forget(IDEA);
+                  views?.go("brief");
+                }}
+              />
             )}
           </TabsContent>
           <TabsContent value="history">
             {project && (
-              <Suspense fallback={<p>Loading…</p>}>
-                <InGit key={project.id} ask={ask} project_id={project.id} save={project.save} />
-              </Suspense>
+              <InGit
+                key={project.id}
+                ask={ask}
+                project_id={project.id}
+                save={project.save}
+                fallback={<p>Loading…</p>}
+              />
             )}
           </TabsContent>
           <TabsContent value="about">

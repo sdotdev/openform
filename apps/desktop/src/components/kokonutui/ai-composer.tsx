@@ -15,6 +15,7 @@
 // - no grey outline round the box; with the keyboard in it, one thin edge
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
+// - no running count of tokens while typing
 
 /**
  * @author: @kokonutui
@@ -1010,7 +1011,7 @@ function BarStatus({
       </span>
     );
   }
-  return totalTokens > 0 ? <>{formatTokens(totalTokens)} tokens</> : null;
+  return null;
 }
 
 /** Everything the model will read with this message, and the run reading it. */

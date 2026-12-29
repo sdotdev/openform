@@ -25,6 +25,8 @@ openform-processes.workspace = true
 rusqlite.workspace = true
 same-file.workspace = true
 serde.workspace = true
+# Without libudev, which would have to be installed to build on Linux.
+serialport = { version = "4.10", default-features = false }
 serde_json.workspace = true
 sha1 = "0.11"
 sha2.workspace = true

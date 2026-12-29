@@ -1,5 +1,6 @@
 import type { CommandError, Material, Project, ProjectRecord } from "@openform/contracts";
 import { weigh } from "@openform/materials";
+import { Button } from "@openform/ui";
 import { useState } from "react";
 import { useProject } from "../context";
 import { useShown } from "../features/shell/shown";
@@ -8,13 +9,11 @@ import { Problem } from "../Problem";
 import { Datasheet } from "./Datasheet";
 import { Fold } from "./Fold";
 import { Library } from "./Library";
-import { Picture } from "./Picture";
+import { Parts } from "./Parts";
 import { TILES, Tile } from "./Tile";
 import { Weigh } from "./Weigh";
 import { Where } from "./Where";
 import { figureText } from "./words";
-
-const select = "h-8 rounded-lg bg-background px-2 text-muted-foreground";
 
 /** The mass of the whole product, or what is missing. */
 function Total({ project }: { project: Project }) {
@@ -82,53 +81,13 @@ export function Materials() {
     setPicked(material);
     document.querySelector(`[data-show="material-${CSS.escape(material)}"]`)?.scrollIntoView({ block: "nearest" });
   });
-  const made = project.parts.filter((p) => p.mass.from === "calculated");
+  const [browsing, setBrowsing] = useKept("library.open", false);
 
   return (
     <div className="grid max-w-2xl content-start gap-4">
       <Problem error={problem} />
       {project.parts.length > 0 && <Total project={project} />}
-      {made.length > 0 && project.materials.length > 0 && (
-        <section aria-labelledby="made-of" className="grid gap-2 sm:grid-cols-2">
-          <h2 id="made-of" className="col-span-full font-medium">
-            What the parts are made of
-          </h2>
-          {made.map((part) =>
-            part.mass.from === "calculated" ? (
-              <label key={part.id} className="flex items-center gap-3 rounded-2xl bg-muted/50 p-3 [&>div]:min-w-0">
-                <Picture
-                  of={project.materials.find((m) => m.id === (part.mass as { material_id: string }).material_id)}
-                />
-                <div className="grid flex-1 gap-1">
-                  <span className="break-words font-medium">{part.name}</span>
-                  <select
-                    className={`${select} w-full`}
-                    value={part.mass.material_id}
-                    disabled={readOnly || state.busy !== undefined}
-                    onChange={(e) =>
-                      void write((now) => {
-                        const current = now.parts.find((p) => p.id === part.id);
-                        if (current?.mass.from !== "calculated") return [];
-                        const mass = { ...current.mass, material_id: e.target.value };
-                        return [{ record: "part", value: { ...current, mass } }];
-                      })
-                    }
-                  >
-                    {!project.materials.some(
-                      (m) => part.mass.from === "calculated" && m.id === part.mass.material_id,
-                    ) && <option value={part.mass.material_id}>A missing material</option>}
-                    {project.materials.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </label>
-            ) : null,
-          )}
-        </section>
-      )}
+      <Parts project={project} readOnly={readOnly} busy={state.busy !== undefined} write={write} />
       {project.materials.length > 0 && (
         <section aria-labelledby="in-project" className="grid gap-2">
           <h2 id="in-project" className="font-medium">
@@ -149,7 +108,16 @@ export function Materials() {
           </ul>
         </section>
       )}
-      <Library have={project.materials} readOnly={readOnly} add={(m) => void add(m)} />
+      <Button
+        variant="secondary"
+        size="sm"
+        className="justify-self-start"
+        aria-expanded={browsing}
+        onClick={() => setBrowsing(!browsing)}
+      >
+        {browsing ? "Close library" : "Browse library"}
+      </Button>
+      {browsing && <Library have={project.materials} readOnly={readOnly} add={(m) => void add(m)} />}
       {!readOnly && project.parts.length > 0 && (
         <Fold id="weigh" title="Correct by weighing">
           <Weigh parts={project.parts} materials={project.materials} write={write} />

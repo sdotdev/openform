@@ -14,8 +14,8 @@ use std::{fs, io};
 use openform_contracts::command::CommandError;
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::kinds::{
-    AccountStatus, ApprovalRequested, Asker, Body, Decision, Problem, ProblemKind, TurnEnded,
-    TurnOutcome,
+    AccountStatus, ApprovalRequested, Asker, Body, Decision, ModelsListed, Problem, ProblemKind,
+    TurnEnded, TurnOutcome,
 };
 use openform_contracts::stream::PreviewOf;
 use openform_gate::{NotAllowed, Permit};
@@ -48,6 +48,8 @@ pub struct Found {
     pub says: Option<String>,
     /// What its AI replied, after [`try_out`].
     pub reply: Option<String>,
+    /// The models that it listed for the account.
+    pub models: Option<ModelsListed>,
 }
 
 /// Sent by the test button. It costs the user as little as a prompt can.
@@ -83,6 +85,7 @@ pub fn check(
         account: AccountStatus::NotReported,
         says: None,
         reply: None,
+        models: None,
     };
     if !needs.iter().all(|file| file.is_file()) {
         return found;
@@ -121,6 +124,7 @@ pub fn check(
         match body {
             Body::ConnectionOpened(opened) => found.version.clone_from(&opened.version),
             Body::AccountChanged(changed) => found.account = changed.status,
+            Body::ModelsListed(listed) => found.models = Some(listed.clone()),
             _ => {}
         }
     }

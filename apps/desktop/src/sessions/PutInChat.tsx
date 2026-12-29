@@ -1,8 +1,9 @@
 // A key that writes a request about what is on screen into the chat's box. The
 // user reads it there, can change it, and sends it.
 import { Button } from "@openform/ui";
+import { MessageSquareIcon } from "lucide-react";
 import { type ComponentProps, useContext, useState } from "react";
-import { focusWhenDrawn } from "../features/shell/views";
+import { focusWhenDrawn, ViewsContext } from "../features/shell/views";
 import { SessionsContext, useSessions } from "./context";
 import type { SessionStore } from "./store";
 import { providerName } from "./words";
@@ -14,6 +15,8 @@ interface Asking {
   label: (agent: string) => string;
   /** For a screen reader, when the same key is there more than once. */
   about?: string | undefined;
+  /** Where there is no room for words beside what it is about. */
+  icon?: boolean | undefined;
   text: () => string | Promise<string>;
   look?: Pick<ComponentProps<typeof Button>, "size" | "className">;
 }
@@ -24,10 +27,11 @@ export function PutInChat(asking: Asking) {
   return store ? <Key store={store} {...asking} /> : null;
 }
 
-function Key({ store, quiet, label, about, text, look }: Asking & { store: SessionStore }) {
+function Key({ store, quiet, label, about, icon, text, look }: Asking & { store: SessionStore }) {
   // Drawn again when a session starts or ends.
   useSessions(store);
   const [busy, setBusy] = useState(false);
+  const views = useContext(ViewsContext);
   const session = store.current();
   if (!session && quiet) return null;
   const says = label((session && providerName(session.provider)) || "the agent");
@@ -40,7 +44,8 @@ function Key({ store, quiet, label, about, text, look }: Asking & { store: Sessi
       const id = store.current()?.id;
       const typed = (id ? drafts[id] : unsent) ?? "";
       if (!typed.includes(words)) store.type(typed.trim() ? `${typed}\n\n${words}` : words);
-      focusWhenDrawn("prompt");
+      if (views) views.chat("prompt");
+      else focusWhenDrawn("prompt");
     } finally {
       setBusy(false);
     }
@@ -48,13 +53,14 @@ function Key({ store, quiet, label, about, text, look }: Asking & { store: Sessi
   return (
     <>
       <Button
-        variant="outline"
+        variant={icon ? "ghost" : "outline"}
         {...look}
+        {...(icon && { title: says })}
         disabled={busy}
-        {...(about && { "aria-label": `${says}: ${about}` })}
+        {...(about ? { "aria-label": `${says}: ${about}` } : icon && { "aria-label": says })}
         onClick={() => void ask()}
       >
-        {says}
+        {icon ? <MessageSquareIcon aria-hidden /> : says}
       </Button>
       {!quiet && (
         <p className="basis-full text-muted-foreground">It puts the request in the chat. You read it and send it.</p>

@@ -3,6 +3,7 @@ import type { Area } from "@openform/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { useProject } from "../../context";
 import { STAGE, stageOf } from "./areas";
+import { PartLinks } from "./Links";
 
 const TONE = { none: "text-muted-foreground", listed: "text-status-warn", modelled: "text-foreground" } as const;
 
@@ -28,6 +29,9 @@ export function Breakdown({ areas }: { areas: Area[] }) {
                     {what}
                   </p>
                 ))}
+                <div className="-ml-2">
+                  <PartLinks names={area.parts} />
+                </div>
               </div>
             </details>
           </li>

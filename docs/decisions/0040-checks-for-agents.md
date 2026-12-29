@@ -7,6 +7,7 @@
 - **An agent gets the answers of the tabs, and no others.** Three questions to begin with: `wiring`, `shape` and `fit`. They use the same code as "Wiring", "Parts" and "Check fit", so the agent and the user are never told two things.
 - **A fourth question, `run`,** runs the product in the simulation with the agent's records and says which pieces clash, which problems came up, and where all stood at the end. For a design without a run it uses the one that openform would set up at one press, and gives its record. When the design cannot run yet, it gives the whole list of what is missing, the same that the user sees. It always says that it is a simulation. After 2 minutes it ends and says how far it came.
 - **By the agent's own records.** An agent works in a copy of the project, so what is on screen can lack its changes. The question brings the records of that copy.
+- **Only the agent's own versions of saved results.** The files are read from the user's project, so each is compared by its SHA-256 with the agent's record. Another file under the same number is refused, and the answer says so.
 - **New code can be tried before it is saved.** `shape` takes the code of a part and says whether it makes a shape, how big it is, and where it stands around its own zero point. `fit` takes new code for parts of the product and compares it with the others.
 - **It writes nothing.** What was only tried is said to be only tried.
 - **`not_checked` goes with every answer,** also when the answer is a problem. An answer never says "correct", "safe" or that something fits.
