@@ -59,9 +59,14 @@ export const trianglesOf =
   (see) => {
     for (let t = 0; t < triangles.length; t += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => place(corner(positions, triangles[t + k] as number)));
-      see(a as Point, b as Point, c as Point);
+      // A slicer reads a triangle with two corners in one place as a hole in the part.
+      if (!inOne(a as Point, b as Point) && !inOne(b as Point, c as Point) && !inOne(c as Point, a as Point))
+        see(a as Point, b as Point, c as Point);
     }
   };
+
+/** To a tenth of a micrometre, as `plain` writes a corner. */
+const inOne = (a: Point, b: Point) => a.every((x, k) => Math.round(x * 1e4) === Math.round((b[k] as number) * 1e4));
 
 export interface Measured {
   min: Point;

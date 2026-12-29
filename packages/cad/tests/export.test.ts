@@ -11,6 +11,7 @@ import {
   placer,
   stlTriangles,
   threeMfTriangles,
+  trianglesOf,
   write3mf,
   writeGlb,
 } from "../src/mesh-files.ts";
@@ -291,4 +292,10 @@ test("whichever way is up, it points up in a GLB file, and the readers notice a 
   expect(() => stlTriangles(new Uint8Array(100))(() => {})).toThrow("another length");
   expect(() => threeMfTriangles(new Uint8Array(100))(() => {})).toThrow();
   expect(placer({ at_mm: [1, 2, 3], turn: QUARTER })([10, 0, 0]).map((v) => Number(v.toFixed(6)))).toEqual([1, 12, 3]);
+});
+
+test("a triangle with two corners in one place is not in the file", () => {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1.000001, 0, 0]);
+  const mesh = { positions, triangles: new Uint32Array([0, 1, 2, 1, 3, 2]) };
+  expect(measure(trianglesOf(mesh)).count).toBe(1);
 });
