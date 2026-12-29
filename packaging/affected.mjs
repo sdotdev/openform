@@ -22,7 +22,7 @@ const browser = [
   /^crates\/contracts\//,
   // Read from outside: the content policy the tests are served with, and the firmware they run.
   /^apps\/desktop\/src-tauri\/tauri\.conf\.json$/,
-  /^tests\/fixtures\/projects\/v3\/firmware\//,
+  /^tests\/fixtures\/projects\/v4\/firmware\//,
   /^(pnpm-lock\.yaml|tsconfig\.base\.json)$/,
   /^\.github\/workflows\/check\.yml$/,
 ];
