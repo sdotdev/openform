@@ -1,7 +1,7 @@
 // Two projects open at once in the real app, with an agent at work in each.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { brief, button, createProject, firstRequest, onDisk } from "../page.mjs";
+import { brief, button, createProject, firstRequest, onDisk, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const other = (name) => $(`//ul[@aria-label="Open projects"]//button[normalize-space()="${name}"]`);
@@ -47,8 +47,11 @@ describe("two projects at once", () => {
   });
 
   it("saves the text of both when the window is closed", async () => {
+    // The agent's work left both on the file it wrote.
+    await tab("Brief");
     await brief().setValue("It lifts a cup.");
     await other("Lamp").click();
+    await tab("Brief");
     await brief().setValue("It shines.");
     await closeAndRestart();
     expect(onDisk(arm)).toBe("It lifts a cup.");

@@ -23,6 +23,9 @@ pub struct Seen {
     /// The project's format, when a newer openform made it. This one cannot
     /// change such a project.
     pub newer: Option<u32>,
+    /// What an upgrade in memory made and the folder does not have, such as the
+    /// older versions of results. Empty when the folder is up to date.
+    pub unfiled: folder::Files,
 }
 
 pub fn project(root: &Path) -> Result<Seen, ProjectError> {
@@ -43,10 +46,16 @@ pub fn project(root: &Path) -> Result<Seen, ProjectError> {
         })
         .collect();
     let newer = (found > PROJECT_SCHEMA_VERSION).then_some(found);
+    let unfiled = if found < PROJECT_SCHEMA_VERSION {
+        files
+    } else {
+        Default::default()
+    };
     Ok(Seen {
         project,
         left_out,
         newer,
+        unfiled,
     })
 }
 
@@ -66,4 +75,9 @@ pub fn costs(root: &Path, project: &Project) -> Result<(Option<BuyingList>, Tall
         .date();
     let tally = buying::tally(project, list.as_ref(), today);
     Ok((list, tally))
+}
+
+/// Where the steps of the build guide and the product do not fit.
+pub fn guide_gaps(root: &Path, project: &Project) -> Result<Vec<String>, ProjectError> {
+    Ok(crate::guide::read(root, project)?.gaps)
 }

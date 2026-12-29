@@ -30,12 +30,13 @@ mod tests;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use openform_contracts::command::{CommandError, ErrorCode};
-use openform_contracts::firmware::Mistake;
+use openform_contracts::firmware::{BuildStage, BuildStep, Mistake};
 use openform_engines::{
     ESP32_BOOT_APP, ESP32_COMPILER, ESP32_ESPTOOL, UNO_COMPILER, UNO_CORE, UNO_LIBRARIES,
     UNO_VARIANT,
@@ -182,6 +183,8 @@ pub(crate) struct Build<'a> {
     pub engine: PathBuf,
     /// An empty folder of openform's own, which the caller removes.
     pub work: PathBuf,
+    /// Told how far the build is.
+    pub tell: &'a (dyn Fn(BuildStep) + Sync),
     /// Whether the user has stopped this build.
     pub stopped: &'a (dyn Fn() -> bool + Sync),
     /// When it was begun.
@@ -305,6 +308,16 @@ impl Compiler<'_> {
             cut,
             raw,
         })
+    }
+
+    fn tell(&self, stage: BuildStage, done: usize, total: usize, file: Option<&Path>) {
+        let name = file.and_then(|f| f.file_name());
+        (self.build.tell)(BuildStep {
+            stage,
+            done: done.try_into().unwrap_or(u32::MAX),
+            total: total.try_into().unwrap_or(u32::MAX),
+            file: name.map(|n| n.to_string_lossy().into_owned()),
+        });
     }
 
     /// Fails once the user has stopped the build, or it has taken too long.
@@ -483,6 +496,17 @@ impl Build<'_> {
         let mut objects = Vec::new();
         let mut mistakes = Vec::new();
         for (index, unit) in units.iter().enumerate() {
+            // The joined tabs are openform's own file, and are named as the sketch.
+            let shown = tabs
+                .first()
+                .filter(|_| unit == "sketch.cpp")
+                .map_or(unit.as_str(), |(path, _)| path.as_str());
+            compiler.tell(
+                BuildStage::Sketch,
+                index,
+                units.len(),
+                Some(Path::new(shown)),
+            );
             let checked = format!("user{index}.s");
             let found = self.check(&compiler, unit, &checked, &own, &folders)?;
             if !found.is_empty() {
@@ -513,6 +537,7 @@ impl Build<'_> {
             theirs.push((source, object));
         }
         compile_all(&compiler, &theirs, &includes)?;
+        compiler.tell(BuildStage::Link, 0, 0, None);
         // The Uno's files hold code for link-time optimisation, which its plain
         // `ar` cannot list.
         let ar = match self.board {
@@ -942,6 +967,9 @@ fn compile_all(
     includes: &[String],
 ) -> Result<(), Failed> {
     let next = AtomicUsize::new(0);
+    // One lock for the count and the telling of it, so that it never goes back.
+    let done = Mutex::new(0);
+    compiler.tell(BuildStage::Arduino, 0, files.len(), None);
     let work = || {
         while let Some((source, object)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
             let extra: &[&str] = match compiler.build.board {
@@ -952,6 +980,11 @@ fn compile_all(
             if !ran.ok {
                 return Err(broken("it did not compile its own files"));
             }
+            let mut done = done
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *done += 1;
+            compiler.tell(BuildStage::Arduino, *done, files.len(), Some(source));
         }
         Ok(())
     };

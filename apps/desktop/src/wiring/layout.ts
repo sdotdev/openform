@@ -65,8 +65,31 @@ const wide = (text: string) => [...short(text)].length * LETTER;
 const middle = (all: number[], otherwise: number) =>
   all.length ? all.reduce((a, b) => a + b, 0) / all.length : otherwise;
 
-/** With `all`, the pins and pieces without a wire are there too, so that one can be joined to them. */
-export function drawWiring(project: Project, all = false): Picture {
+/** With wires made by hand, upright lines are given room by this many, so that one more moves nothing. */
+const ROOM = 8;
+
+/** The columns of a picture and the side of each pin, to draw it again in the same places. */
+function placesOf(before: Picture) {
+  const columns = [...new Set(before.pieces.map((p) => p.x))]
+    .sort((a, b) => a - b)
+    .map((x) => before.pieces.filter((p) => p.x === x).sort((a, b) => a.y - b.y));
+  const pins = new Map(
+    before.pieces.flatMap((b) => b.pins.map((p, n) => [pinKey({ instance_id: b.id, pin_id: p.id }), { ...p, n }])),
+  );
+  return {
+    columns: columns.map((c) => c.map((p) => p.id)),
+    pins,
+    starts: columns.map((c) => c[0]?.x ?? 0),
+    head: Math.min(...before.pieces.map((p) => p.y)),
+  };
+}
+
+/**
+ * With `all`, the pins and pieces without a wire are there too, so that one can be joined to them. Give the
+ * picture that was there `before` as well, and what was in it stays where it was: nothing may move from
+ * under the pointer because a wire was made. It is laid out anew once the pins are others.
+ */
+export function drawWiring(project: Project, all = false, before?: Picture): Picture {
   const parts = new Map(project.parts.map((p) => [p.id, p]));
   const names = new Map(project.instances.map((i) => [i.id, i]));
   if (!project.wires.length && !all) return { width: 0, height: 0, pieces: [], wires: [] };
@@ -85,6 +108,16 @@ export function drawWiring(project: Project, all = false): Picture {
   const pinned = (id: string) => (parts.get(names.get(id)?.part_id ?? "")?.pins.length ?? 0) > 0;
   const order = project.instances.map((i) => i.id).filter((id) => near.has(id) || (all && pinned(id)));
   const busiest = [...order].sort((a, b) => (near.get(b)?.length ?? 0) - (near.get(a)?.length ?? 0));
+  const kept = all && before ? placesOf(before) : undefined;
+  const every = order.flatMap((id) =>
+    (parts.get(names.get(id)?.part_id ?? "")?.pins ?? []).map((p) => pinKey({ instance_id: id, pin_id: p.id })),
+  );
+  const same = kept && kept.pins.size === every.length && every.every((key) => kept.pins.has(key));
+  const stays = same ? kept : undefined;
+  for (const [at, ids] of stays?.columns.entries() ?? []) {
+    columns[at] = [...ids];
+    for (const id of ids) column.set(id, at);
+  }
   // Each circuit that nothing joins to the others begins in the first column again.
   for (const start of busiest) {
     if (column.has(start)) continue;
@@ -139,7 +172,9 @@ export function drawWiring(project: Project, all = false): Picture {
     const pins = parts.get(names.get(id)?.part_id ?? "")?.pins ?? [];
     return pins.flatMap((pin) => ends.get(pinKey({ instance_id: id, pin_id: pin.id })) ?? []);
   };
-  const sideOf = (end: { piece: string; to: { piece: string }[] }) => {
+  const sideOf = (end: { piece: string; pin: string; to: { piece: string }[] }) => {
+    const was = stays?.pins.get(pinKey({ instance_id: end.piece, pin_id: end.pin }));
+    if (was) return was.side;
     const mine = columnOf(end.piece);
     return mine === 0 || (end.to.length > 0 && end.to.every((t) => columnOf(t.piece) > mine)) ? "right" : "left";
   };
@@ -176,8 +211,11 @@ export function drawWiring(project: Project, all = false): Picture {
   const heightOf = (t: { piece: string; pin: string }) =>
     heights.get(pinKey({ instance_id: t.piece, pin_id: t.pin })) ?? 0;
   // Pieces go beside what they are wired to, and pins in the order of what is across. A few rounds settle it.
+  const nth = (e: { piece: string; pin: string }) =>
+    stays?.pins.get(pinKey({ instance_id: e.piece, pin_id: e.pin }))?.n ?? 0;
+  for (const { left, right } of drawn.values()) for (const side of [left, right]) side.sort((a, b) => nth(a) - nth(b));
   place();
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; !stays && round < 4; round++) {
     for (const [at, ids] of columns.entries()) {
       if (at === 0) continue;
       const aim = new Map(
@@ -217,7 +255,9 @@ export function drawWiring(project: Project, all = false): Picture {
     return { wire, from, to, ...(from.space !== to.space && { over: ++overs }) };
   });
   // An upright line for each wire in each space that it uses.
-  const top = -LANE * (overs + 1);
+  const room = (lines: number) => (all ? Math.ceil(lines / ROOM) * ROOM : lines);
+  // Never less than it was, so that taking a wire away moves nothing either.
+  const top = -Math.max(LANE * room(overs + 1), stays?.head ?? 0);
   const lanes: { line: Line; low: number; high: number; aim: number }[][] = columns.map(() => []);
   for (const line of lines) {
     const { from, to, over } = line;
@@ -239,8 +279,8 @@ export function drawWiring(project: Project, all = false): Picture {
   // The room that the pin labels of each side of a piece take, and so where its drawing may start and end.
   const beside = (id: string) => {
     const { left, right } = drawn.get(id) as { left: Ends; right: Ends };
-    const room = (side: Ends) => (side.length ? Math.max(...side.map((e) => wide(labelOf(e)))) + 2 * EDGE : EDGE);
-    return { before: room(left), after: room(right) };
+    const labels = (side: Ends) => (side.length ? Math.max(...side.map((e) => wide(labelOf(e)))) + 2 * EDGE : EDGE);
+    return { before: labels(left), after: labels(right) };
   };
   const widths = columns.map((ids) =>
     Math.max(
@@ -264,11 +304,12 @@ export function drawWiring(project: Project, all = false): Picture {
   const starts: number[] = [];
   let x = 0;
   for (const [at, width] of widths.entries()) {
+    x = Math.max(x, stays?.starts[at] ?? 0);
     starts.push(x);
-    x += width + 2 * EDGE + ((lanes[at]?.length ?? 0) + 1) * LANE;
+    x += width + 2 * EDGE + room((lanes[at]?.length ?? 0) + 1) * LANE;
   }
   const lastSpace = lanes.at(-1)?.length ?? 0;
-  const width = x - (lastSpace ? 0 : 2 * EDGE + LANE);
+  const width = x - (lastSpace ? 0 : 2 * EDGE + room(1) * LANE);
   const laneOf = (space: number, line: Line) =>
     (starts[space] as number) +
     (widths[space] as number) +

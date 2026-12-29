@@ -17,7 +17,9 @@ How openform's installers are built and checked. Everything here makes
 
 The installers are Windows x64 (`.exe`), macOS Apple silicon and Intel (`.dmg`)
 and Linux x64 (`.deb` and `.AppImage`). The `Installers` workflow runs on a pull
-request that changes packaging, once a night, and by hand, and keeps them for
+request that changes packaging (a later push that leaves those files as they
+were does not build them again, `unchanged.mjs`), once a night, and by hand,
+and keeps them for
 five days. Because they are unsigned, Windows and macOS warn before opening one.
 
 An installer is offered twice. `openform-unchecked-*` appears as soon as it is

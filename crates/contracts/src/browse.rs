@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::path::ProjectPath;
+use crate::record::Revision;
 
 /// What one folder of a project holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -73,4 +74,8 @@ pub struct ProjectFile {
     pub cap: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<Withheld>,
+    /// Of the contents, to save against. Present only when `write_file` takes this
+    /// file: text, whole, and not one that openform keeps itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<Revision>,
 }

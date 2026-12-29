@@ -10,6 +10,7 @@
       "!.github",
       "!tests/fixtures",
       "!crates/core/src/example",
+      "!crates/tools/known-parts.json",
       "!**/generated.ts",
       "!**/samples.ts",
       "!crates/contracts/ts/example.ts",

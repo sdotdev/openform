@@ -26,13 +26,15 @@ const VIEW: &str = "records";
 const VIEW_VERSION: u32 = 1;
 
 type Listener = Arc<dyn Fn(Batch) + Send + Sync>;
+/// One for each window that listens, by its name.
+type Listeners = Arc<Mutex<BTreeMap<String, Listener>>>;
 
 /// The histories, and whoever wants to hear of new events.
 pub struct Histories {
     all: History,
     /// Opened when it is first needed.
     app: Mutex<Option<Arc<Stream>>>,
-    listener: Arc<Mutex<Option<Listener>>>,
+    listeners: Listeners,
     /// Whoever keeps a project in Git, to hear when an agent has done a piece of work.
     keepers: Arc<Mutex<HashMap<ProjectId, Heedful>>>,
 }
@@ -42,13 +44,17 @@ impl Histories {
         Self {
             all,
             app: Mutex::default(),
-            listener: Arc::default(),
+            listeners: Arc::default(),
             keepers: Arc::default(),
         }
     }
 
-    pub fn listen(&self, listener: Listener) {
-        *hold(&self.listener) = Some(listener);
+    pub fn listen(&self, name: &str, listener: Listener) {
+        hold(&self.listeners).insert(name.into(), listener);
+    }
+
+    pub fn unlisten(&self, name: &str) {
+        hold(&self.listeners).remove(name);
     }
 
     pub fn keep(&self, project: ProjectId, keeper: Heedful) {
@@ -68,7 +74,7 @@ impl Histories {
     /// already, the screen reads itself.
     fn pass_on(&self, stream: Stream) -> Result<Arc<Stream>, HistoryError> {
         let mut feed = stream.follow(stream.head());
-        let (listener, keepers) = (self.listener.clone(), self.keepers.clone());
+        let (listeners, keepers) = (self.listeners.clone(), self.keepers.clone());
         thread::Builder::new().name("feed".into()).spawn(move || {
             loop {
                 match feed.next(Duration::from_secs(60 * 60)) {
@@ -80,9 +86,10 @@ impl Histories {
                         {
                             keeper.soon();
                         }
-                        let listener = hold(&listener).clone();
-                        if let Some(listener) = listener {
-                            listener(batch);
+                        // Not held while they are told, so that one cannot stop another from listening.
+                        let all: Vec<_> = hold(&listeners).values().cloned().collect();
+                        for listener in all {
+                            listener(batch.clone());
                         }
                     }
                     Ok(None) => {}

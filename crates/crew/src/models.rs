@@ -66,19 +66,37 @@ pub struct Rule {
     pub work: Option<Discipline>,
     /// The first choice first. An empty list means that nobody does it.
     pub models: Vec<Model>,
+    /// openform orders them for each task, and the user did not. See 0047.
+    #[serde(default)]
+    pub auto: bool,
 }
 
 impl Approved {
     /// The same models for every kind of work.
     pub fn for_all(models: Vec<Model>) -> Self {
-        Self(vec![Rule { work: None, models }])
+        Self(vec![Rule {
+            work: None,
+            models,
+            auto: false,
+        }])
     }
 
     pub fn models(&self, work: Option<Discipline>) -> &[Model] {
-        let rule = |wanted| self.0.iter().find(|r| r.work == wanted);
-        work.and_then(|_| rule(work))
-            .or_else(|| rule(None))
-            .map_or(&[], |r| &r.models)
+        self.rule(work).map_or(&[], |r| &r.models)
+    }
+
+    /// The rule that holds for this kind of work.
+    pub fn rule(&self, work: Option<Discipline>) -> Option<&Rule> {
+        let of = |wanted| self.0.iter().find(|r| r.work == wanted);
+        work.and_then(|_| of(work)).or_else(|| of(None))
+    }
+}
+
+impl Model {
+    /// The one that "Auto" keeps for hard work. A name is only given here where the
+    /// program takes it as it stands, whatever the newest version is.
+    pub fn is_for_hard_work(&self) -> bool {
+        self.provider == "claude" && self.name.as_deref() == Some("opus")
     }
 }
 

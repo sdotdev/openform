@@ -1,14 +1,20 @@
-// The agent's cursor: it goes to the tab that the agent opens, and then to what
-// it shows there, so that the user sees who moved the screen.
+// The agent's cursor: it goes where the agent works, and to what the agent asks
+// to show, so that the user sees what is being done and by whom.
 import "@openform/crew/crew.css";
 import { AgentCharacter } from "@openform/crew";
 import { MousePointer2Icon } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { type RefObject, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useProject } from "../../context";
+import { SessionsContext } from "../../sessions/context";
+import type { SessionsState } from "../../sessions/store";
+import { type Activity, activityOf } from "./activity";
 import { type Shown, viewOf } from "./shown";
-import { groupOf } from "./views";
+import { groupOf, type Views } from "./views";
 
 const STEP_MS = 550;
 const STAYS_MS = 2_500;
+/** How often what it points at is looked for again: a view may be drawn late, or move. */
+const LOOK_MS = 250;
 
 /** Where the cursor goes, one after the other, by the `data-show` of what is there. */
 export function stopsOf(shown: ReturnType<Shown["state"]>["asked"]) {
@@ -28,29 +34,116 @@ export function stopsOf(shown: ReturnType<Shown["state"]>["asked"]) {
   return [`tab-${groupOf(view).id}`, ...(last ? [last] : [])];
 }
 
-export function AgentCursor({ shown }: { shown: Shown }) {
-  const { asked } = useSyncExternalStore(shown.subscribe, shown.state);
-  const [at, setAt] = useState<{ x: number; y: number }>();
+const nothing = () => () => {};
+const none = (): SessionsState | undefined => undefined;
+
+/** What the chat's agent is doing, when it is doing something. */
+export function useActivity(): Activity | undefined {
+  const store = useContext(SessionsContext);
+  const state = useSyncExternalStore(store?.subscribe ?? nothing, store?.getState ?? none);
+  const { opened } = useProject();
+  if (!store || !state) return undefined;
+  return activityOf(state, store.current(), opened.folder, (turn, block, saved, last) =>
+    store.shown(turn, "reply", block, saved, last),
+  );
+}
+
+/** From this long on, the cursor says how long a step has taken, so that waiting is told from stopping. */
+const SHOWS_TIME_S = 5;
+
+/** Whole seconds since this step began. */
+function useSeconds(step: string | undefined) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    setSeconds(0);
+    if (step === undefined) return;
+    const begun = Date.now();
+    const tick = setInterval(() => setSeconds(Math.floor((Date.now() - begun) / 1000)), 1000);
+    return () => clearInterval(tick);
+  }, [step]);
+  return seconds;
+}
+
+const took = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+
+/** What the character and its words take, right of the point and below it. */
+const ROOM = { x: 260, y: 56 };
+
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** The middle of the first of these that is on screen. */
+function spotOf(side: HTMLElement, names: (string | undefined)[]): Spot | undefined {
+  for (const name of names) {
+    if (!name) continue;
+    const found = side.querySelector(`[data-show="${CSS.escape(name)}"]`);
+    const box = found?.getBoundingClientRect();
+    // Kept far enough from the edges for its words to be read.
+    if (box?.width)
+      return {
+        x: Math.min(box.left + box.width / 2, innerWidth - ROOM.x),
+        y: Math.min(box.top + Math.min(box.height / 2, 160), innerHeight - ROOM.y),
+      };
+  }
+  return undefined;
+}
+
+export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTMLElement | null> }) {
+  const { shown } = views;
+  const { asked, left } = useSyncExternalStore(shown.subscribe, shown.state);
+  const view = useSyncExternalStore(views.subscribe, views.current);
+  const work = useActivity();
+  /** Where the agent's asking to show something has taken it, while it does. */
+  const [showing, setShowing] = useState<string>();
+  const [at, setAt] = useState<Spot>();
+  const seconds = useSeconds(work?.key);
+
   useEffect(() => {
     const stops = stopsOf(asked);
-    const timers = stops.map((stop, i) =>
-      setTimeout(
-        () => {
-          const found = document.querySelector(`[data-show="${CSS.escape(stop)}"]`);
-          if (!found) return;
-          const { left, top, width, height } = found.getBoundingClientRect();
-          setAt({ x: left + width / 2, y: top + Math.min(height / 2, 160) });
-        },
-        // The first is there at once, the rest after the view was drawn.
-        i * STEP_MS + 30,
-      ),
-    );
-    if (stops.length) timers.push(setTimeout(() => setAt(undefined), stops.length * STEP_MS + STAYS_MS));
+    const timers = stops.map((stop, i) => setTimeout(() => setShowing(stop), i * STEP_MS + 30));
+    if (stops.length) timers.push(setTimeout(() => setShowing(undefined), stops.length * STEP_MS + STAYS_MS));
     return () => {
       for (const timer of timers) clearTimeout(timer);
+      setShowing(undefined);
     };
   }, [asked]);
+
+  // Opens what the agent works on, once for each step, and again when the user asks to follow.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the whole step.
+  useEffect(() => {
+    // A project behind the one on screen is left as it is.
+    if (work?.open && work.view && side.current?.checkVisibility()) shown.follow(work.view, work.file);
+  }, [work?.key, left, shown]);
+
+  const tab = work?.view && `tab-${groupOf(work.view).id}`;
+  const part = work?.view === view ? work?.part : undefined;
+  const busy = work !== undefined;
+  useEffect(() => {
+    if (!showing && !busy) return setAt(undefined);
+    const look = () => {
+      const all = side.current;
+      if (!all) return;
+      // With nowhere to be, it stays where it was, or waits beside the tabs.
+      const to = spotOf(all, showing ? [showing] : [part, tab]);
+      setAt((before) => {
+        const next = to ?? before ?? spotOf(all, ["rest"]);
+        return before && next && before.x === next.x && before.y === next.y ? before : next;
+      });
+    };
+    const first = setTimeout(look, 30);
+    const again = setInterval(look, LOOK_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(again);
+    };
+  }, [showing, busy, part, tab, side]);
+
   if (!at) return null;
+  const words = showing ? undefined : work?.words;
+  // A step that is over, or that waits for the user, takes no longer.
+  const timed = words !== undefined && /ing\b/.test(words) && work?.key !== "asks" && seconds >= SHOWS_TIME_S;
   return (
     <div
       aria-hidden
@@ -58,10 +151,18 @@ export function AgentCursor({ shown }: { shown: Shown }) {
       className="pointer-events-none fixed top-0 left-0 z-50 text-primary transition-transform duration-500 ease-out motion-reduce:transition-none"
       style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
     >
-      <MousePointer2Icon className="size-5 fill-current drop-shadow" />
-      <span className="absolute top-3 left-3">
-        <AgentCharacter discipline="chat" status="working" size={28} />
-      </span>
+      <div className={words && words !== "Thinking" ? "agent-busy" : undefined}>
+        <MousePointer2Icon className="size-5 fill-current drop-shadow" />
+        <span className="absolute top-3 left-3 flex items-center gap-1">
+          <AgentCharacter discipline="chat" status="working" size={28} />
+          {words && (
+            <span className="max-w-56 truncate rounded-full bg-primary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground shadow">
+              {words}
+              {timed && ` · ${took(seconds)}`}
+            </span>
+          )}
+        </span>
+      </div>
     </div>
   );
 }

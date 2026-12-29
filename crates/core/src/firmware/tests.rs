@@ -153,6 +153,7 @@ fn what_only_the_linker_says_is_passed_on_without_the_compilers_folder() {
         launcher: &launcher,
         engine: engine.clone(),
         work: dir.path().join("work"),
+        tell: &|_| {},
         stopped: &|| false,
         begun: Instant::now(),
     };
@@ -551,6 +552,7 @@ fn a_large_sketch_is_refused_and_a_stop_ends_a_build() {
         launcher: &launcher,
         engine,
         work: dir.path().join("work"),
+        tell: &|_| {},
         stopped: &|| true,
         begun: Instant::now(),
     };
@@ -584,6 +586,7 @@ fn a_config_file_of_the_project_does_not_reach_the_work_folder() {
         launcher: &launcher,
         engine: dir.path().join("engine"),
         work: work.clone(),
+        tell: &|_| {},
         stopped: &|| false,
         begun: Instant::now(),
     };

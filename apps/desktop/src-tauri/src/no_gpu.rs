@@ -1,13 +1,17 @@
 //! On Linux with no graphics device, the web view's shared-buffer drawing costs
-//! about 150 MB and gains nothing, so it is turned off there.
+//! about 150 MB and gains nothing, so it is turned off there. Drawing in software
+//! also leaves freed memory with the C library, about 10 MB with a 3D model, so
+//! that is told to give it back.
 
 use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 const SWITCH: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+/// glibc gives the end of its heap back above this many bytes, and no longer raises the figure itself.
+const TRIM: &str = "MALLOC_TRIM_THRESHOLD_";
 
-/// Starts openform again with the switch set, when there is no graphics device.
+/// Starts openform again with these set, when there is no graphics device.
 /// What the user has set themselves is left alone.
 // It is openform itself, before there is a gate or a window to ask in.
 #[allow(clippy::disallowed_methods)]
@@ -21,11 +25,13 @@ pub fn restart_if_needed() {
     let Ok(app) = std::env::current_exe() else {
         return;
     };
+    let mut again = Command::new(app);
+    again.args(std::env::args_os().skip(1)).env(SWITCH, "1");
+    if std::env::var_os(TRIM).is_none() {
+        again.env(TRIM, "131072");
+    }
     // `exec` comes back only when it failed, and then openform starts as it is.
-    let failed = Command::new(app)
-        .args(std::env::args_os().skip(1))
-        .env(SWITCH, "1")
-        .exec();
+    let failed = again.exec();
     eprintln!("openform could not restart for a computer with no graphics card: {failed}");
 }
 

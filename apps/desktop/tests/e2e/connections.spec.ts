@@ -605,3 +605,20 @@ test("a program is added by its path, and one that changed since is not", async 
   await expect(boxed).toContainText("Install it from its maker");
   await expect(boxed.getByRole("button")).toHaveCount(1);
 });
+
+test("the user chooses which of the account's models openform may use", async ({ page }) => {
+  const models = [
+    { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", on: true },
+    { id: "gpt-6-luna", name: "GPT-6 Luna", on: false },
+  ];
+  const problems = await open(page, [connection({ models }), ...list.slice(1)]);
+  const codex = card(page, "Codex");
+  await expect(codex.getByRole("group", { name: "Models openform may use" })).toBeVisible();
+  await expect(codex.getByRole("checkbox", { name: "GPT-6 Luna" })).not.toBeChecked();
+  await codex.getByRole("checkbox", { name: "GPT-6.3 Astra" }).press(" ");
+  await expect
+    .poll(async () => (await sent(page, "switch_model"))[0]?.args)
+    .toEqual({ provider: "codex", model: "gpt-6.3-astra", on: false });
+  await accessible(page);
+  expect(problems).toEqual([]);
+});

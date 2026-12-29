@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { defineConfig, mergeConfig, type Plugin } from "vite";
 import { sampleEvents } from "../../packages/crew/demo/sample-events";
 import { recordedChat } from "./preview.chat";
+import { demo } from "./preview.demo";
 import { deskArm } from "./tests/e2e/desk-arm";
 import { fakeCore } from "./tests/e2e/fake-core";
 import app from "./vite.config";
@@ -25,6 +26,8 @@ const label = (text: string) => {
   });
 };
 
+const chat = process.env.OPENFORM_PREVIEW_CHAT === "1";
+
 /** The script that the tests would add to the page, as text. */
 async function standInCore(): Promise<string> {
   let script = "";
@@ -36,8 +39,11 @@ async function standInCore(): Promise<string> {
   await fakeCore(page, {
     example: true,
     extra: deskArm(),
-    // Without their sessions, so that the story fills Team and leaves the chat to the recorded one.
-    events: sampleEvents.map(({ session_id, turn_id, ...event }) => event) as Partial<(typeof sampleEvents)[number]>[],
+    // With OPENFORM_PREVIEW_CHAT=1 the chat starts empty, with a sample answer to play.
+    // Without it, the story goes in without its sessions: it fills Team and leaves the chat to the recorded one.
+    events: chat
+      ? "live"
+      : (sampleEvents.map(({ session_id, turn_id, ...event }) => event) as Partial<(typeof sampleEvents)[number]>[]),
     // The samples' own name has letters that test the text handling.
     change: (project) => ({ ...project, manifest: { ...project.manifest, name: "Desk arm" } }),
   });
@@ -48,7 +54,7 @@ async function standInCore(): Promise<string> {
     `try { localStorage.setItem("openform.recent", ${JSON.stringify(recent)}) } catch {}`,
     script,
     `(${label})(${JSON.stringify(text)})`,
-    `(${recordedChat})(${sampleEvents.length})`,
+    chat ? `(${demo})(0)` : `(${recordedChat})(${sampleEvents.length})`,
   ]
     .join(";\n")
     .replaceAll("</", "<\\/");

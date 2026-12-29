@@ -13,6 +13,7 @@
     "allow-programs-here",
     "allow-open-in",
     "allow-open-preview",
+    "allow-open-view",
     "allow-page-listens",
     "allow-close-answer",
     "core:window:allow-start-dragging",

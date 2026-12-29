@@ -780,6 +780,7 @@ fn asked(new: &NewRun, programs: &dyn Programs) -> Result<(Approved, Rates), Com
         rules.push(Rule {
             work: rule.discipline,
             models,
+            auto: rule.auto,
         });
     }
     if !rates.is_empty() && new.budget.money.is_none() && !new.without_cap {

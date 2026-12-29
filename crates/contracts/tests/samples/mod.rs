@@ -66,6 +66,13 @@ pub fn bodies() -> Vec<Body> {
             status: AccountStatus::NotReported,
         }),
         Body::UsageReported(used()),
+        Body::ModelsListed(ModelsListed {
+            provider: "codex".into(),
+            models: vec![OfferedModel {
+                id: "gpt-6-luna".into(),
+                name: "GPT-6 Luna".into(),
+            }],
+        }),
         Body::ConnectionChanged(ConnectionChanged {
             provider: "codex".into(),
         }),
@@ -172,6 +179,11 @@ pub fn bodies() -> Vec<Body> {
             outcome: ApprovalOutcome::Withdrawn,
             decision: None,
             interrupted: true,
+        }),
+        Body::ModelPicked(ModelPicked {
+            model: "gpt-6-luna".into(),
+            effort: Some("low".into()),
+            size: WorkSize::Quick,
         }),
         Body::TurnEnded(TurnEnded {
             outcome: TurnOutcome::Failed,
@@ -762,6 +774,11 @@ pub fn project() -> Project {
             constraints: vec!["Under 30 €".into()],
             assumptions: vec![],
             questions: vec!["How far must it turn?".into()],
+            links: vec![DossierLink {
+                of: "Lifts 200 g".into(),
+                parts: vec!["Arm".into()],
+                also: vec![DossierPlace::Buy],
+            }],
             by: "the user".into(),
         }),
         parts: vec![
@@ -1098,6 +1115,11 @@ fn checked() -> ConnectionSetup {
         key_since: Some(jiff::Timestamp::UNIX_EPOCH),
         gets: vec!["codex".into()],
         usage: Some(used()),
+        models: vec![ListedModel {
+            id: "gpt-6-luna".into(),
+            name: "GPT-6 Luna".into(),
+            on: true,
+        }],
         choice: ConnectionChoice {
             on: true,
             pays: Some(Pays::Plan),
@@ -1275,6 +1297,7 @@ pub fn requests() -> Vec<Request> {
                 name: "Build the desk arm".into(),
                 models: vec![
                     ModelsFor {
+                        auto: false,
                         discipline: None,
                         models: vec![
                             WorkModel {
@@ -1292,6 +1315,7 @@ pub fn requests() -> Vec<Request> {
                         ],
                     },
                     ModelsFor {
+                        auto: false,
                         discipline: Some(Discipline::Tester),
                         models: vec![],
                     },

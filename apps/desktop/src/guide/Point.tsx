@@ -29,7 +29,7 @@ function set(store: SessionStore, list: Before[]) {
 
 const same = (a: Subject, b: Subject) => a.record === b.record && a.id === b.id;
 
-export function AskAbout({ subject }: { subject: Subject }) {
+export function AskAbout({ subject, icon }: { subject: Subject; icon?: boolean }) {
   const store = useContext(SessionsContext);
   const { opened, session } = useProject();
   if (!store || opened.access.mode !== "read_write") return null;
@@ -39,7 +39,8 @@ export function AskAbout({ subject }: { subject: Subject }) {
       quiet
       label={(agent) => `Ask ${agent} to change it`}
       about={subjectName(opened.project, subject)}
-      look={{ size: "sm" }}
+      icon={icon}
+      look={icon ? { size: "icon-sm", className: "shrink-0 text-muted-foreground" } : { size: "sm" }}
       text={() => {
         const project = now();
         const was = before(project, subject);
