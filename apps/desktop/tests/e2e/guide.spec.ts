@@ -7,6 +7,7 @@ import {
   CIRCUIT_EXAMPLE,
   DESIGN_EXAMPLE,
   QUESTIONS_EXAMPLE,
+  SHAPE_EXAMPLE,
 } from "../../src/guide/briefing";
 import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
@@ -90,6 +91,23 @@ const turn = (id: string, prompt: string) =>
     { turn_id: id },
   ] as [string, object, object];
 
+/** The example design drawn with plain boxes: the real shapes take most of the time limit on two cores. */
+const box = (x: number) => `function main(cad) { return cad.makeBaseBox(${x}, ${x}, 2); }`;
+const PLAIN_DESIGN = DESIGN_EXAMPLE.replace(JSON.stringify(SHAPE_EXAMPLE), JSON.stringify(box(60))).replace(
+  /\{[^{}]*"known": "(?:esp32-s3-devkitc-1|key-switch-mx)"[^{}]*\}/g,
+  (part) => {
+    const board = part.includes("esp32");
+    const pin = (id: string) => ({ id, label: id, role: id.startsWith("gnd") ? "ground" : "input" });
+    return JSON.stringify({
+      id: board ? "board" : "switch",
+      name: board ? "Board" : "Key switch",
+      shape: box(10),
+      at: [board ? [-12.7, -36, 11] : [25, 25, 20]],
+      pins: (board ? ["io4", "io5", "gnd-1", "gnd-2"] : ["a", "b"]).map(pin),
+    });
+  },
+);
+
 const prompts = async (page: Page) =>
   (await sent(page, "prompt")).map((s) => (s.args as unknown as { text: string }).text);
 
@@ -125,7 +143,7 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   const second = (await prompts(page))[1] as string;
   expect(second).toBe("My answers:\n- How many keys? 12\n- Do you want a knob to turn? I don't know, choose for me");
 
-  await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${DESIGN_EXAMPLE}`)]);
+  await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${PLAIN_DESIGN}`)]);
   await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
   await expect(chat).toContainText("1 requirement, 4 parts, 4 wires. Nobody has checked them.");
   // The example's case is built by the real CAD engine, and saved with its part.
@@ -136,7 +154,7 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await expect(chat.getByText(/^Changed in your project: \d+ added/).last()).toBeVisible({ timeout: 30_000 });
   // The same plan handed over again adds nothing.
   const writes = (await sent(page, "change_project")).length;
-  await events(page, [turn("t3", "Again"), ...reply("t3", DESIGN_EXAMPLE)]);
+  await events(page, [turn("t3", "Again"), ...reply("t3", PLAIN_DESIGN)]);
   await expect(chat.getByText("Added to your Brief.")).toHaveCount(2);
   expect((await sent(page, "change_project")).length).toBe(writes);
 
@@ -162,7 +180,7 @@ test("an answer that was stopped is not added by itself, and one press adds it",
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   await events(page, [
     turn("t1", "Keys"),
-    ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text: DESIGN_EXAMPLE }, { turn_id: "t1" }],
+    ["reply.text", { block: "b1", first_piece: 0, last_piece: 0, text: PLAIN_DESIGN }, { turn_id: "t1" }],
     ["turn.ended", { outcome: "interrupted", interrupted: true }, { turn_id: "t1" }],
   ]);
   const chat = page.getByRole("region", { name: "Chat" });
@@ -325,7 +343,7 @@ test("what an answer added is listed under it, and one press undoes it", async (
   const problems = await open(page);
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
-  await events(page, [turn("t1", "Hi"), ...reply("t1", DESIGN_EXAMPLE)]);
+  await events(page, [turn("t1", "Hi"), ...reply("t1", PLAIN_DESIGN)]);
   const chat = page.getByRole("region", { name: "Chat" });
   const summary = chat.getByText(/^Changed in your project: \d+ added/);
   await summary.press("Enter");
@@ -347,7 +365,7 @@ test("two answers at once say that they list each other's changes, and undo asks
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   const chat = page.getByRole("region", { name: "Chat" });
   await events(page, [turn("t2", "Go on"), turn("t3", "And this")]);
-  await events(page, [...reply("t2", DESIGN_EXAMPLE), ...reply("t3", "Done too.")]);
+  await events(page, [...reply("t2", PLAIN_DESIGN), ...reply("t3", "Done too.")]);
   await expect(chat.getByText("Another answer was being given")).toHaveCount(2, { timeout: 30_000 });
   await chat.getByRole("button", { name: "Undo these changes" }).first().press("Enter");
   const question = chat.getByRole("alert");
