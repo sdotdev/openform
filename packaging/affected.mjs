@@ -49,7 +49,10 @@ function tests(files) {
     if (!own && !read.length && !apart.some((pattern) => pattern.test(file))) return "-r";
   }
   // The dots take in every package that depends on the one named.
-  return [...names].sort().map((name) => `--filter ...@openform/${name}`).join(" ");
+  return [...names]
+    .sort()
+    .map((name) => `--filter ...@openform/${name}`)
+    .join(" ");
 }
 
 export function affected(files) {

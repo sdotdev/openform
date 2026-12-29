@@ -31,7 +31,11 @@ test("Rust, lockfiles, fixtures and workflows run everything", () => {
     ".github/workflows/check.yml",
   ]) {
     const { code, rust, screen } = affected([file]);
-    assert.deepEqual({ code, rust, screen }, { code: true, rust: true, screen: /contracts|pnpm-lock|check\.yml/.test(file) }, file);
+    assert.deepEqual(
+      { code, rust, screen },
+      { code: true, rust: true, screen: /contracts|pnpm-lock|check\.yml/.test(file) },
+      file,
+    );
   }
 });
 
@@ -46,7 +50,13 @@ test("only the TypeScript tests that a change can reach run", () => {
 });
 
 test("a path nobody listed counts as affecting everything", () => {
-  assert.deepEqual(affected(["something/new.txt"]), { crew: false, tests: "-r", screen: false, code: true, rust: true });
+  assert.deepEqual(affected(["something/new.txt"]), {
+    crew: false,
+    tests: "-r",
+    screen: false,
+    code: true,
+    rust: true,
+  });
 });
 
 test("the browser tests also run for what they read from outside the screen", () => {
