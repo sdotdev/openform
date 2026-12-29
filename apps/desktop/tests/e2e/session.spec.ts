@@ -383,6 +383,20 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
   await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0);
 });
 
+test("a question does not take the keyboard from the code editor", async ({ page }) => {
+  const problems = await open(page);
+  await begin(page);
+  await tab(page, "Code and files");
+  // The program is open at once.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const text = page.getByRole("textbox", { name: "Text of firmware/arm.ino" });
+  await expect(text).toBeFocused();
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(deny(page)).toBeVisible();
+  await expect(text).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
 test("from another panel, the notice and the palette both land on Deny", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await open(page);
