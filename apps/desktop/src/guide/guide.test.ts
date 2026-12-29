@@ -489,6 +489,14 @@ describe("a design that is applied again", () => {
     const plan = planned(move, "Codex", shaped, counter());
     expect(plan.records.map((r) => r.record)).toEqual(["instance"]);
     expect(plan.before.map((r) => r.record)).toEqual(["instance"]);
+    // Named alone, with no shape or pins said again, it still moves.
+    const bare = {
+      ...design,
+      parts: [{ id: "case", name: "Case", count: 1, pins: [], at: [[1, 2, 3]], move: true }],
+      wires: [],
+      joints: [],
+    } as unknown as typeof design;
+    expect(planned(bare, "Codex", shaped, counter()).records.map((r) => r.record)).toContain("instance");
   });
 
   test("adds a second one of a part when that is asked for", () => {

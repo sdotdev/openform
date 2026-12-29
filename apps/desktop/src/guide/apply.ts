@@ -160,7 +160,7 @@ export function planned(
       records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
     }
     // A piece is what a wire, a joint or a shape on screen needs. A part that is only on the list needs none.
-    if (!entry && !part.shape && !pins.length && !joined.has(part.id)) continue;
+    if (!entry && !part.shape && !pins.length && !joined.has(part.id) && !(old && part.move)) continue;
     const all = (project.instances ?? [])
       .filter((i) => i.part_id === id)
       .sort((a, b) => inOrder.compare(a.name, b.name))
