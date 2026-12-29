@@ -49,6 +49,8 @@ export function useAppLink(
   project: Project | undefined,
   ask: Ask,
   twin: () => TwinStore,
+  /** Without a preview there is no page to join. */
+  off: boolean,
 ) {
   const [to, setTo] = useState<Target>();
   const [lines, setLines] = useState<Line[]>([]);
@@ -64,6 +66,11 @@ export function useAppLink(
     setTo(undefined);
   }, []);
 
+  // So that a stopped preview lets the run and the port go.
+  useEffect(() => {
+    if (off) setTo(undefined);
+  }, [off]);
+
   // A change to the records ends the run, as everywhere else.
   useEffect(() => {
     if (to?.kind === "simulation" && project) made.current().use(project);
@@ -77,6 +84,17 @@ export function useAppLink(
     let after = 0;
     let seen = 0;
     let end = () => {};
+    /** The speed at which the real board is listened to. */
+    let listened = 0;
+    async function listen(port: string, baud: number) {
+      const begun = await answer(ask, {
+        command: "listen_board",
+        args: { project_id: projectId as ProjectId, port, baud },
+      });
+      after = begun.answer === "said" ? begun.value.next : 0;
+      listened = baud;
+      setBaud(baud);
+    }
     const fromBoard = (text: string) => {
       forPage += text;
       setLines((l) => said(l, "board", text));
@@ -89,12 +107,7 @@ export function useAppLink(
       });
       if (first.answer === "app_serial") speed.current = first.value.baud;
       if (to?.kind === "board") {
-        const begun = await answer(ask, {
-          command: "listen_board",
-          args: { project_id: projectId as ProjectId, port: to.port, baud: speed.current ?? 9600 },
-        });
-        after = begun.answer === "said" ? begun.value.next : 0;
-        setBaud(speed.current ?? 9600);
+        await listen(to.port, speed.current ?? 9600);
         end = () => void ask({ command: "leave_board" }).catch(() => {});
       } else {
         const store = made.current();
@@ -126,6 +139,9 @@ export function useAppLink(
       const { baud, text } = got.value;
       speed.current = baud;
       if (to?.kind === "board") {
+        // The page opened its port at another speed than the board is listened at.
+        if (baud !== undefined && baud !== listened) await listen(to.port, baud);
+        if (over) return;
         if (text) await answer(ask, { command: "say_board", args: { project_id: projectId as ProjectId, text } });
         const heard = await answer(ask, { command: "read_board", args: { after } });
         if (over || heard.answer !== "said") return;

@@ -104,8 +104,12 @@ export function Workspace({
   }, [shown]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
-  const appLink = useAppLink(opened?.project.manifest.id, opened?.project, ask, () =>
-    twinStoreOf(twin, () => session.getState().opened),
+  const appLink = useAppLink(
+    opened?.project.manifest.id,
+    opened?.project,
+    ask,
+    () => twinStoreOf(twin, () => session.getState().opened),
+    !preview.now || preview.now.state.state === "off" || preview.now.state.state === "stopping",
   );
   // Closing the project takes this screen away, which ends its twin and the worker.
   useEffect(() => () => twin.dispose?.(), [twin]);
