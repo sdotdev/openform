@@ -295,7 +295,10 @@ function onTheWay(items: Item[]) {
 
 /** A brief that was written again takes the place of the one before it. */
 function lastBrief(items: Item[]) {
-  return items.findLast((i) => i.kind === "reply" && /"kind"\s*:\s*"brief"/.test(i.text));
+  return items.findLast(
+    // Only one that reads as a brief takes a card's place.
+    (i) => i.kind === "reply" && readParts(i.text.replace(/\r\n/g, "\n")).some((p) => p.block?.kind === "brief"),
+  );
 }
 
 /** One agent's work in a turn: a row that says what it does, and its own stream inside. */
