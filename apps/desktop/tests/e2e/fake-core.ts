@@ -528,6 +528,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "start_session":
           case "resume_session":
           case "prompt":
+          case "add_to_turn":
           case "answer":
           case "stop": {
             if (stops && request.command === "stop") return done({ answer: "done" });
@@ -661,9 +662,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "write_file": {
             const args = request.args as { path: string; text?: string; based_on?: string };
             const { path } = args;
-            const plain = path.endsWith(".ino")
-              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
-              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const plain = path.endsWith("long.ino")
+              ? "int reading;\n".repeat(400)
+              : path.endsWith(".ino")
+                ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+                : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
             // What was saved, or what a test says another program wrote.
             // biome-ignore lint/suspicious/noExplicitAny: kept on the page, for tests to change.
             const kept_on_page = window as any;

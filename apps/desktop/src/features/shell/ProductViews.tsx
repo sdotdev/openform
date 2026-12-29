@@ -10,6 +10,7 @@ import { focused } from "../../focused";
 import { PANELS } from "../../panels";
 import { openView } from "../../transport";
 import { AgentCursor, useActivity } from "./AgentCursor";
+import { AsciiGlow } from "./AsciiGlow";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, type ViewId, type Views } from "./views";
 
@@ -73,7 +74,7 @@ export function ProductViews({ views }: { views: Views }) {
         const next = GROUPS.find((g) => g.id === id);
         if (next) views.go(last.current[next.id] ?? next.views[0]);
       }}
-      className="h-full min-h-0 gap-0"
+      className="relative h-full min-h-0 gap-0"
       ref={side}
       // While the user is busy here, the agent does not move the screen.
       onPointerDownCapture={(e) => {
@@ -91,6 +92,7 @@ export function ProductViews({ views }: { views: Views }) {
       onWheelCapture={views.shown.touched}
     >
       <AgentCursor views={views} side={side} />
+      {working && <AsciiGlow />}
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
           {GROUPS.filter((g) => g.id !== "team").map((g) => (

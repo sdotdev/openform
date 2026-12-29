@@ -1,5 +1,5 @@
 // A key that asks the AI for one thing, in one press. With no session to take it,
-// or while the AI is at work, the words wait in the chat's box instead.
+// or with words of the user's own in the chat's box, it waits there instead.
 import { Button } from "@openform/ui";
 import { useContext } from "react";
 import { SessionsContext, useSessions } from "./context";
@@ -19,20 +19,22 @@ export function SendToAi(asking: Asking) {
 }
 
 function Key({ store, label, text }: Asking & { store: SessionStore }) {
-  const { busy, drafts, unsent } = useSessions(store);
+  const { busy, drafts, unsent, queued } = useSessions(store);
   const session = store.current();
-  const turn = session?.turns.at(-1);
   // What the user has begun to write is theirs, so nothing is sent around it.
-  const written = (session ? drafts[session.id] : unsent)?.trim();
-  if (!session || busy || written || (turn && !turn.ended)) return <PutInChat label={label} text={text} />;
+  if (!session || busy || (session ? drafts[session.id] : unsent)?.trim())
+    return <PutInChat label={label} text={text} />;
+  const waits = queued[session.id]?.some((q) => q.text === text());
   return (
     <Button
+      disabled={waits}
       onClick={() => {
+        // While the AI is at work, the store puts it in line in this session's chat.
         store.type(text());
         void store.prompt();
       }}
     >
-      {label(providerName(session.provider) || "the agent")}
+      {waits ? "Next, after this answer" : label(providerName(session.provider) || "the agent")}
     </Button>
   );
 }

@@ -140,6 +140,7 @@ pub fn is_too_late(db: &Connection, event: &Event) -> Result<bool, HistoryError>
     let inside = match event.known() {
         Some(
             Body::TurnStarted(_)
+            | Body::TurnAdded(_)
             | Body::TurnEnded(_)
             | Body::ReplyText(_)
             | Body::ToolStarted(_)

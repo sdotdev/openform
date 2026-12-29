@@ -1322,6 +1322,84 @@ fn stop_ends_a_command_and_keeps_the_session() {
 
 #[test]
 #[ignore = "needs the real programs"]
+fn words_can_be_added_while_a_command_runs() {
+    for provider in Provider::ALL {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let command = "echo begun > begun.txt; sleep 4";
+        let (turn, question) = asked(&place, &agent, &json!({ "run": command }));
+        // Not while a question waits for the user.
+        let early = agent.0.add("Too early.").unwrap_err();
+        assert_eq!(early.code, ErrorCode::NotSupported, "{}", place.name());
+        agent
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap();
+        allowing(&place, &agent, &turn, |_| {
+            place.desk.has("begun.txt").then_some(())
+        });
+        let added = agent.0.add("Make the lamp blue as well.");
+        let end = place.desk.wait_for(&turn, |seen| seen.end.clone());
+        assert_eq!(end.outcome, TurnOutcome::Completed, "{}", place.name());
+        let recorded = place.desk.bodies().iter().any(
+            |body| matches!(body, Body::TurnAdded(a) if a.text == "Make the lamp blue as well."),
+        );
+        match added {
+            Ok(()) => {
+                println!("{}: took the words", place.name());
+                assert!(recorded, "{}", place.name());
+                assert!(place.model_was_told("lamp blue"), "{}", place.name());
+            }
+            Err(why) => {
+                println!("{}: takes none", place.name());
+                assert_eq!(why.code, ErrorCode::NotSupported, "{}", place.name());
+                assert!(!recorded && !place.model_was_told("lamp blue"));
+            }
+        }
+        assert!(!place.model_was_told("Too early."), "{}", place.name());
+        place.desk.check_order(place.name());
+    }
+}
+
+#[test]
+#[ignore = "needs the real programs"]
+fn words_added_before_a_stop_start_nothing_after_it() {
+    for provider in [Provider::Codex, Provider::Claude] {
+        let place = Place::new(provider);
+        let agent = place.open(None);
+        let command = "echo begun > begun.txt; sleep 4";
+        let (turn, question) = asked(&place, &agent, &json!({ "run": command }));
+        agent
+            .answer(&question.approval_id, Decision::AllowOnce)
+            .unwrap();
+        allowing(&place, &agent, &turn, |_| {
+            place.desk.has("begun.txt").then_some(())
+        });
+        agent.0.add("Make the lamp blue as well.").unwrap();
+        agent.stop().unwrap();
+        thread::sleep(Duration::from_secs(8));
+        assert!(!place.model_was_told("lamp blue"), "{}", place.name());
+        assert_eq!(
+            place.desk.turn(&turn).end.unwrap().outcome,
+            TurnOutcome::Stopped
+        );
+
+        let steps = model::steps(&json!([{ "say": "I am back." }]));
+        let turn = agent.prompt(&steps).unwrap();
+        let text = place
+            .desk
+            .wait_for(&turn, |seen| seen.end.is_some().then(|| seen.text.clone()));
+        println!(
+            "{}: after a stop it was told of the added words: {}",
+            place.name(),
+            place.model_was_told("lamp blue")
+        );
+        assert_eq!(text, "I am back.", "{}", place.name());
+        place.desk.check_order(place.name());
+    }
+}
+
+#[test]
+#[ignore = "needs the real programs"]
 fn stop_withdraws_a_question() {
     for provider in Provider::ALL {
         let place = Place::new(provider);

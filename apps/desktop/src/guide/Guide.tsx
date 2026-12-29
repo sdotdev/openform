@@ -12,6 +12,7 @@ import { useProject } from "../context";
 import { keep } from "../own";
 import { Problem } from "../Problem";
 import { SessionsContext } from "../sessions/context";
+import { writtenAnswers } from "./answers";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 import {
@@ -32,7 +33,7 @@ export function Speaker({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span className="shrink-0">
-        <AgentCharacter discipline="lead" tier="lead" size={44} />
+        <AgentCharacter discipline="lead" tier="lead" size={28} />
       </span>
       <p className="min-w-0 font-medium wrap-anywhere">{children}</p>
     </div>
@@ -134,7 +135,7 @@ export function Asking({
               </div>
             ))}
           </dl>
-          <Button onClick={() => onSend(`My answers:\n${all.map((q) => `- ${q.ask} ${given[q.id]}`).join("\n")}`)}>
+          <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: given[q.id] ?? "" }))))}>
             Send my answers
           </Button>
         </div>
@@ -220,10 +221,12 @@ export function Plan({
   const shaped = block.parts.filter((p) => p.shape || p.known).length;
   const gaps = stillMissing(block, opened.project);
   const holds = [
-    count(block.requirements.length, "requirement"),
+    block.requirements.length > 0 && count(block.requirements.length, "requirement"),
     count(block.parts.length, "part"),
     count(block.wires.length, "wire"),
-  ].join(", ");
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <div className={card}>
       <Speaker>{there ? "Added to your Brief." : coming ? "Adding the plan…" : "A first plan."}</Speaker>
@@ -239,7 +242,7 @@ export function Plan({
               </p>
               {onSend && (
                 <Button variant="outline" onClick={() => onSend(designRequest(gaps))}>
-                  Ask {by} to add them
+                  Have the modelling agent add them
                 </Button>
               )}
             </div>

@@ -137,12 +137,20 @@ export function FilesPanel() {
     if (wanted.current) void show(wanted.current);
   }, [project, list, show]);
 
+  // The file that the chat's agent works on. It is opened further down.
+  const views = useContext(ViewsContext);
+  const followed = useSyncExternalStore(
+    views?.shown.subscribe ?? nothing,
+    views ? () => views.shown.state().file : none,
+  );
+
   // The program is what the user asked for, so it is open before anything else, and in sight.
   // It is looked for once, and this comes before the effect below, which then has nothing to do.
   const looked = useRef(false);
   useEffect(() => {
     const listed = folders.get(TOP);
-    if (looked.current || picked.has(id) || !listed || wrong(listed)) return;
+    // Typed text that is not saved, or the file the agent works on, goes first.
+    if (looked.current || followed || picked.has(id) || unsavedFiles(id).size > 0 || !listed || wrong(listed)) return;
     // A result may name a file that is no longer there.
     const recorded = programOf(project.artifacts);
     let path = listed.entries.some((e) => e.name === recorded?.split("/")[0]) ? recorded : undefined;
@@ -161,7 +169,7 @@ export function FilesPanel() {
     setOpen((before) => new Set([...before, ...above]));
     for (const folder of above) void list(folder);
     void show(path);
-  }, [folders, project, id, list, show]);
+  }, [folders, followed, project, id, list, show]);
 
   // openform's own records are folded away until asked for.
   const [records, setRecords] = useState(false);
@@ -182,11 +190,6 @@ export function FilesPanel() {
   }, [top, show, id]);
 
   // The file that the chat's agent works on is opened, with the folders above it.
-  const views = useContext(ViewsContext);
-  const followed = useSyncExternalStore(
-    views?.shown.subscribe ?? nothing,
-    views ? () => views.shown.state().file : none,
-  );
   useEffect(() => {
     if (!followed) return;
     const steps = followed.path.split("/").slice(0, -1);
@@ -626,8 +629,14 @@ function Text({ text, path }: { text: string; path: string }) {
   const prose = /\.(md|markdown|txt)$/i.test(path);
   const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
-    <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5" tabIndex={0}>
+    <div
+      className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+      tabIndex={0}
+      // The agent's cursor finds the file it reads by this, and counts its lines.
+      data-reading={path}
+      data-lines={count}
+    >
       <div className="flex gap-4">
         {!prose && (
           <pre aria-hidden="true" className="text-right text-muted-foreground select-none">

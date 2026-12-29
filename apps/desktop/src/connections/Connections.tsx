@@ -3,7 +3,7 @@ import { AgentCharacter } from "@openform/crew";
 // whether each one works, and how it is paid for. Every choice is a press.
 
 import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@openform/contracts";
-import { Button, Input, Status } from "@openform/ui";
+import { Button, Input, PixelLoader, Status } from "@openform/ui";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../crew";
@@ -25,7 +25,9 @@ function Facts({ of }: { of: ConnectionSetup }) {
   const { facts } = of;
   return (
     <details>
-      <summary className="cursor-pointer text-muted-foreground">What it needs, costs and who sees your data</summary>
+      <summary className="min-h-6 cursor-pointer text-muted-foreground">
+        What it needs, costs and who sees your data
+      </summary>
       <dl className="mt-1 grid gap-1">
         {[
           ["Needs", facts.needs],
@@ -131,10 +133,16 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   /** The program was just fetched here, so what comes next is said. */
   const [got, setGot] = useState(false);
   const [opened, setOpened] = useState(false);
-  const run = async (command: Command) => {
+  /** One after the other, and a failure ends it. */
+  const run = async (...commands: Command[]) => {
     setSending(true);
     setProblem(undefined);
-    setProblem(await store.act(command));
+    let error: CommandError | undefined;
+    for (const command of commands) {
+      error = await store.act(command);
+      if (error) break;
+    }
+    setProblem(error);
     setPressed(undefined);
     setSending(false);
   };
@@ -143,7 +151,16 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const choose = (change: Partial<ConnectionChoice>) => {
     const next = { ...choice, ...change };
     setPressed(next);
-    void run({ command: "choose_connection", args: { provider, choice: next } });
+    const chose: Command = { command: "choose_connection", args: { provider, choice: next } };
+    // Saying who pays, or turning it on, is asking to connect, so the check follows by itself.
+    const connects =
+      (change.pays !== undefined || change.on) &&
+      next.on &&
+      !unpaid({ ...of, choice: next }) &&
+      !keyless({ ...of, choice: next }) &&
+      supported &&
+      of.state !== "not_installed";
+    void (connects ? run(chose, { command: "check_connection", args: { provider, ask_ai: false } }) : run(chose));
   };
   const plan = ["plan", "My plan", true] as const;
   const key = ["key", "An API key", facts.takes_key] as const;
@@ -156,17 +173,52 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   // A connection that is off must not look ready.
   const [tone, state] = installed && !choice.on ? states.off : states[of.state];
   const unchosen = facts.asks_who_pays && installed && choice.on && !choice.pays;
-  const button = (words: string, act: () => void, disabled = busy) => (
+  const check_ = () => void run({ command: "check_connection", args: { provider, ask_ai: false } });
+  const signIn = () => void run({ command: "sign_in", args: { provider } });
+  const setUp = () => setOpened(true);
+  /** The one next step, on the row itself. */
+  const step: [string, () => void] | undefined =
+    !supported || busy
+      ? undefined
+      : !choice.on
+        ? ["Turn on", () => choose({ on: true })]
+        : !installed
+          ? of.gets.length
+            ? opened || asked
+              ? undefined
+              : ["Set up", setUp]
+            : ["Look again", () => void store.read()]
+          : unpaid(of) || keyless(of)
+            ? opened || asked
+              ? undefined
+              : ["Set up", setUp]
+            : of.state === "ready"
+              ? undefined
+              : of.state === "signed_out" && facts.can_sign_in && choice.pays !== "key"
+                ? ["Sign in", signIn]
+                : ["Connect", check_];
+  const line = of.busy
+    ? works[of.busy]
+    : of.gets.length && choice.on
+      ? "Needs a download first"
+      : of.says
+        ? visible(of.says)
+        : check
+          ? accounts[check.account]
+          : unchosen
+            ? "Choose how it is paid for."
+            : "";
+  const button = (words: string, act: () => void, disabled = false) => (
     <Button variant="outline" size="sm" disabled={disabled} aria-label={`${words}: ${of.title}`} onClick={act}>
       {words}
     </Button>
   );
 
   return (
-    <li aria-label={of.title}>
-      {/* One line a program. What needs the user is open by itself. */}
+    <li aria-label={of.title} className="relative">
+      {/* One line a program, with its next step. What needs the user is open by itself. */}
       <details className="group" open={opened || asked} onToggle={(e) => setOpened(e.currentTarget.open)}>
-        <summary className="flex min-h-19 cursor-pointer list-none items-center gap-3 py-4 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-19 cursor-pointer list-none items-center gap-3 py-4 pr-28 [&::-webkit-details-marker]:hidden">
           <AgentCharacter
             discipline={faceOf(of.title)}
             status={installed && choice.on ? "ready" : "queued"}
@@ -175,15 +227,10 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{of.title}</span>
             <span
-              className={`block break-words ${of.says && tone !== "idle" ? "text-status-warn" : "text-muted-foreground"}`}
+              className={`flex items-center gap-2 break-words ${line === of.says && tone !== "idle" ? "text-status-warn" : "text-muted-foreground"}`}
             >
-              {of.says
-                ? visible(of.says)
-                : check
-                  ? accounts[check.account]
-                  : unchosen
-                    ? "Choose how it is paid for"
-                    : ""}
+              {of.busy && <PixelLoader />}
+              {line}
             </span>
           </span>
           <Status tone={tone}>{state}</Status>
@@ -192,28 +239,17 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
             className="size-4 shrink-0 text-muted-foreground group-open:rotate-180 motion-safe:transition-transform"
           />
         </summary>
-        <div className="grid gap-2 pb-4">
-          {check && (
-            <p className="text-muted-foreground">
-              Checked {when(check.at)}. {accounts[check.account]}
-              {check.version &&
-                ` Version ${visible(check.version)}${check.tested ? "" : ", which openform was not tested with"}.`}
-            </p>
-          )}
-          {check?.reply && <p className="break-words">Its answer: {visible(check.reply)}</p>}
+        <div className="grid gap-3 pb-4">
           {choice.on && of.gets.length > 0 && <Get of={of} onGet={() => setGot(true)} />}
           {supported && choice.on && (
             <>
-              {facts.asks_who_pays ? (
+              {facts.asks_who_pays && (
                 <fieldset className="grid gap-1">
                   <legend className="sr-only">How {of.title} is paid for</legend>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
                     <span aria-hidden>Paid with</span>
                     {ways.map(([pays, words, can]) => (
-                      <label
-                        key={pays}
-                        className={`flex min-h-6 items-center gap-2 ${can ? "" : "text-muted-foreground"}`}
-                      >
+                      <label key={pays} className={`flex min-h-6 items-center gap-2 ${can ? "" : "hidden"}`}>
                         <input
                           type="radio"
                           className="size-4 accent-primary"
@@ -231,6 +267,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                       </label>
                     ))}
                   </div>
+                  {!shown.pays && !warned && of.says && <p className="text-status-warn">Choose how it is paid for.</p>}
                   {warned && (
                     <div role="alert" className="grid gap-1.5 text-status-warn">
                       <p>{facts.plan_warning}</p>
@@ -243,79 +280,114 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                       </div>
                     </div>
                   )}
-                  {!shown.pays && !warned && <p className="text-status-warn">Choose how it is paid for.</p>}
-                  {!facts.takes_key && <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>}
                 </fieldset>
-              ) : (
-                <p className="text-muted-foreground">
-                  Each of its models has its own way of being paid for, which you set up in {of.title}.
-                </p>
               )}
               {facts.keeps_key && shown.pays === "key" && !warned && <Key of={of} busy={sending} run={run} />}
-              {facts.crew_warning && shown.pays !== "key" && (
-                <label className="flex items-start gap-1.5">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={shown.crew_on_plan}
-                    disabled={sending}
-                    onChange={(e) => choose({ crew_on_plan: e.target.checked })}
-                  />
-                  <span>
-                    A crew may use my plan.
-                    <span className="block text-muted-foreground">{facts.crew_warning}</span>
-                  </span>
-                </label>
+              {installed && !facts.can_sign_in && of.state === "signed_out" && (
+                <p className="text-muted-foreground">{facts.sign_in}</p>
               )}
-              {installed && <Models of={of} sending={sending} run={run} />}
-              {installed && !facts.can_sign_in && <p className="text-muted-foreground">{facts.sign_in}</p>}
-              {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
             </>
           )}
-          {/* A kept key can always be removed, also when the program is off or gone. */}
-          {of.key_since && <p>openform keeps a key for it, since {when(of.key_since)}.</p>}
-          {of.key_since && (
-            <div>
-              {button("Remove the key", () => void run({ command: "forget_key", args: { provider } }), sending)}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {!installed && supported && button("Look again", () => void store.read())}
-            {installed && choice.on && (
-              <>
-                {button(
-                  "Check",
-                  () => void run({ command: "check_connection", args: { provider, ask_ai: false } }),
-                  busy || unpaid(of) || keyless(of),
-                )}
-                {button(
-                  "Test with a short request",
-                  () => void run({ command: "check_connection", args: { provider, ask_ai: true } }),
-                  busy || unpaid(of) || keyless(of),
-                )}
-                {facts.can_sign_in &&
-                  choice.pays === "plan" &&
-                  check?.account !== "signed_in" &&
-                  button("Sign in", () => void run({ command: "sign_in", args: { provider } }))}
-                {facts.can_sign_out && button("Sign out", () => void run({ command: "sign_out", args: { provider } }))}
-              </>
-            )}
-            {/* Turning it off also ends a check or a sign-in that waits. */}
-            {supported &&
-              (choice.on
-                ? button("Turn off", () => choose({ on: false }), sending)
-                : button("Turn on", () => choose({ on: true }), sending))}
-            {/* Only what the user added. What the program keeps itself stays. */}
-            {provider.startsWith("other/") &&
-              button("Remove", () => void run({ command: "remove_agent", args: { provider } }), sending)}
-          </div>
           <p role="status" className="text-muted-foreground empty:hidden">
             {of.busy ? works[of.busy] : sending ? "Saving…" : got && !of.gets.length && choice.on ? next(of) : ""}
           </p>
           <Problem error={problem} />
-          <Facts of={of} />
+          {/* Everything that is not needed to connect. */}
+          <details>
+            <summary className="min-h-6 cursor-pointer text-muted-foreground">
+              More
+              {installed && of.models?.length
+                ? ` · ${of.models.filter((m) => m.on).length} of ${of.models.length} models on`
+                : ""}
+            </summary>
+            <div className="mt-2 grid gap-2">
+              {check && (
+                <p className="text-muted-foreground">
+                  Checked {when(check.at)}. {accounts[check.account]}
+                  {check.version &&
+                    ` Version ${visible(check.version)}${check.tested ? "" : ", which openform was not tested with"}.`}
+                </p>
+              )}
+              {check?.reply && <p className="break-words">Its answer: {visible(check.reply)}</p>}
+              {supported && choice.on && (
+                <>
+                  {!facts.asks_who_pays && (
+                    <p className="text-muted-foreground">
+                      Each of its models has its own way of being paid for, which you set up in {of.title}.
+                    </p>
+                  )}
+                  {facts.asks_who_pays && !facts.takes_key && (
+                    <p className="text-muted-foreground">openform cannot keep a key for it yet.</p>
+                  )}
+                  {facts.crew_warning && shown.pays !== "key" && (
+                    <label className="flex items-start gap-1.5">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={shown.crew_on_plan}
+                        disabled={sending}
+                        onChange={(e) => choose({ crew_on_plan: e.target.checked })}
+                      />
+                      <span>
+                        A crew may use my plan.
+                        <span className="block text-muted-foreground">{facts.crew_warning}</span>
+                      </span>
+                    </label>
+                  )}
+                  {installed && <Models of={of} sending={sending} run={run} />}
+                  {installed && !facts.can_sign_in && of.state !== "signed_out" && (
+                    <p className="text-muted-foreground">{facts.sign_in}</p>
+                  )}
+                  {installed && <p className="text-muted-foreground">{testCost(of)}</p>}
+                </>
+              )}
+              {/* A kept key can always be removed, also when the program is off or gone. */}
+              {of.key_since && <p>openform keeps a key for it, since {when(of.key_since)}.</p>}
+              <div className="flex flex-wrap gap-2 empty:hidden">
+                {of.key_since &&
+                  button("Remove the key", () => void run({ command: "forget_key", args: { provider } }), sending)}
+                {installed && choice.on && !busy && !unpaid(of) && !keyless(of) && (
+                  <>
+                    {button("Check", check_)}
+                    {button(
+                      "Test with a short request",
+                      () => void run({ command: "check_connection", args: { provider, ask_ai: true } }),
+                    )}
+                  </>
+                )}
+                {installed && choice.on && !busy && (
+                  <>
+                    {facts.can_sign_in &&
+                      choice.pays === "plan" &&
+                      check?.account !== "signed_in" &&
+                      step?.[0] !== "Sign in" &&
+                      button("Sign in", signIn)}
+                    {facts.can_sign_out &&
+                      button("Sign out", () => void run({ command: "sign_out", args: { provider } }))}
+                  </>
+                )}
+                {/* Turning it off also ends a check or a sign-in that waits. */}
+                {supported && choice.on && button("Turn off", () => choose({ on: false }), sending)}
+                {/* Only what the user added. What the program keeps itself stays. */}
+                {provider.startsWith("other/") &&
+                  button("Remove", () => void run({ command: "remove_agent", args: { provider } }), sending)}
+              </div>
+              <Facts of={of} />
+            </div>
+          </details>
         </div>
       </details>
+      {step && (
+        <Button
+          size="sm"
+          variant={step[0] === "Turn on" ? "outline" : "default"}
+          className="absolute top-6 right-0"
+          aria-label={`${step[0]}: ${of.title}`}
+          onClick={step[1]}
+        >
+          {step[0]}
+        </Button>
+      )}
     </li>
   );
 }

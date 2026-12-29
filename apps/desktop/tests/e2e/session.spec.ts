@@ -356,7 +356,8 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
     ["tool.ended", { call: "c1", outcome: "completed", interrupted: false }],
   ]);
   await expect(list).toContainText("Done");
-  await list.locator("summary", { hasText: "pnpm test" }).press("Enter");
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
+  await list.locator("summary", { hasText: "Ran a command" }).press("Enter");
   await expect(list).toContainText("3 passed");
   await accessible(page);
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
@@ -637,7 +638,7 @@ test("a quiet turn is told, naming a tool that runs, and nothing is stopped", as
     ["tool.started", { call: "c1", tool: "command", label: "cargo build" }],
   ]);
   await page.clock.fastForward("02:30");
-  await expect(page.getByText(/^Running for \d+ minutes: cargo build$/)).toBeVisible();
+  await expect(page.getByText(/^Running a command for \d+ minutes\.$/)).toBeVisible();
   expect(await sent(page, "stop")).toHaveLength(0);
 });
 
@@ -671,8 +672,9 @@ test("hidden characters in a tool's name, result and files are shown too", async
     ["turn.ended", { outcome: "completed", interrupted: false }],
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
+  await list.locator("summary", { hasText: "Wrote a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Edit a[U+202E]b");
-  await list.locator("summary", { hasText: "Edit a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Wrote a[U+202E]b");
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
 });
@@ -927,12 +929,70 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
   await expect(list).not.toContainText("Lid");
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
   await list.locator("summary", { hasText: "Read the project" }).press("Enter");
   await expect(list.getByRole("heading", { name: "Arm", exact: true })).toBeVisible();
   await expect(list.getByRole("strong")).toHaveText("turns");
   await expect(list).toContainText("Lid");
   for (const raw of ['{"', "\\n", "**"]) await expect(list).not.toContainText(raw);
   await accessible(page);
+});
+
+test("words sent while the agent works wait, can be taken back, and go on after it", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  const waiting = page.getByRole("list", { name: "Waiting for the agent" });
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await box.fill("And add a knob");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(waiting.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Stop" }).first()).toBeVisible();
+  // This program takes nothing while it works.
+  await expect(page.getByRole("button", { name: "Send now" })).toHaveCount(0);
+  await accessible(page);
+  await waiting.getByRole("button", { name: "Take back" }).first().press("Enter");
+  await expect(box).toHaveValue("Make it blue");
+  await box.fill("Half a thought");
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
+  await expect(waiting).toHaveCount(0);
+  await expect.poll(async () => (await sent(page, "prompt")).length).toBe(2);
+  expect((await sent(page, "prompt"))[1]?.args).toMatchObject({ text: briefed("And add a knob") });
+  await expect(box).toHaveValue("Half a thought");
+});
+
+test("Stop puts what waited back in the box, and sends none of it", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await page.getByRole("button", { name: "Stop" }).first().press("Enter");
+  await expect(box).toHaveValue("Make it blue");
+  await events(page, [["turn.ended", { outcome: "stopped", interrupted: false }]]);
+  await expect(page.getByText("Stopped.", { exact: true })).toBeVisible();
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  expect(await sent(page, "add_to_turn")).toHaveLength(0);
+});
+
+test("an agent that takes words while it works gets them after its step", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [["session.ready", { provider: "codex", model: "fake", resumed: true }, { turn_id: undefined }]]);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await events(page, [["tool.started", { call: "c1", tool: "command", label: "pnpm test" }]]);
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Send now" })).toBeVisible();
+  expect(await sent(page, "add_to_turn")).toHaveLength(0);
+  await events(page, [["tool.ended", { call: "c1", outcome: "completed", interrupted: false }]]);
+  await expect.poll(async () => (await sent(page, "add_to_turn")).length).toBe(1);
+  await events(page, [["turn.added", { text: "Make it blue" }]]);
+  await expect(page.getByRole("list", { name: "Waiting for the agent" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Requests and replies" })).toContainText("Added: Make it blue");
 });
 
 /** Makes a project from words on the first screen. */
@@ -1059,4 +1119,57 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, now()]]);
   await expect(cursor).toBeHidden();
   await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const)
+  test(`what the agent reads is opened, boxed and left alone once the user takes over, ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await open(page);
+    await start(page);
+    await ready(page);
+    const now = () => ({ timestamp: new Date().toISOString() });
+    const read = (call: string, label: string) =>
+      events(page, [["tool.started", { call, tool: "read", label }, now()]]);
+    const box = page.getByTestId("agent-mark");
+    const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+    await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+    await expect(box).toBeHidden();
+
+    await read("r1", "Read firmware/arm.ino (5 - 7)");
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+    await selected("Code and files");
+    // Three lines of twenty pixels, and the room round them.
+    await expect.poll(async () => Math.round((await box.boundingBox())?.height ?? 0)).toBe(68);
+    const line5 = await page.locator("[data-reading] pre").first().boundingBox();
+    await expect
+      .poll(async () => Math.round((await box.boundingBox())?.y ?? 0))
+      .toBe(Math.round((line5?.y ?? 0) + 80 - 4));
+
+    // The user goes elsewhere: nothing is boxed there, and the next reading takes nobody back.
+    await page.waitForTimeout(800);
+    await page.getByRole("tab", { name: "Brief" }).click();
+    await expect(box).toBeHidden();
+    await read("r2", "Read firmware/arm.ino");
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+    await selected("Brief");
+    await expect(box).toBeHidden();
+  });
+
+test("a long file is scrolled at a reading pace, not raced through", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+  await events(page, [["tool.started", { call: "r1", tool: "read", label: "Read firmware/long.ino" }, now()]]);
+  const at = () => page.locator("[data-reading]").evaluate((el) => el.scrollTop);
+  // The line being read moves down first, for some seconds in a tall window, and
+  // only then does the file follow it.
+  await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(0);
+  // Ninety pixels a second, of a file that is eight thousand tall.
+  await page.waitForTimeout(3000);
+  expect(await at()).toBeLessThan(500);
 });

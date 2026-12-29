@@ -34,6 +34,7 @@ enum Pending {
     Model,
     /// Its reply is what ends the turn.
     Prompt,
+    Add,
 }
 
 /// What is known of a tool so far. Agents tell it bit by bit.
@@ -237,6 +238,8 @@ pub struct Acp {
     can_resume: bool,
     /// The other way to go on, which first says the whole old conversation again.
     can_load: bool,
+    /// It takes more words while a turn runs.
+    steers: bool,
     /// It is saying it again now, and all of it is in the history already.
     loading: bool,
     tools: BTreeMap<String, Known>,
@@ -800,6 +803,7 @@ impl Acp {
             account: None,
             can_resume: false,
             can_load: false,
+            steers: false,
             loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
@@ -810,6 +814,17 @@ impl Acp {
             woken_tools: BTreeMap::new(),
             shortened: None,
         }
+    }
+
+    /// The user's words, as the program is given them.
+    fn written(&self, text: &str) -> Json {
+        let text = if self.habits.sends_named_files {
+            // The model still reads it, and can read the file with its tool.
+            text.replace('@', "@\u{200b}")
+        } else {
+            text.to_owned()
+        };
+        json!([{ "type": "text", "text": text }])
     }
 
     fn request(&mut self, method: &str, params: Json, what: Pending) {
@@ -841,6 +856,7 @@ impl Acp {
                     }
                 }
                 return match to {
+                    Pending::Add => self.turn.push(Output::Added(false)),
                     Pending::Prompt => self.end(TurnOutcome::Failed, Some(found)),
                     _ => self.turn.push(Output::Unusable(found)),
                 };
@@ -874,6 +890,10 @@ impl Acp {
                 self.unusable(ProblemKind::Other, message);
             }
             Pending::Prompt => self.finished(&result),
+            Pending::Add => {
+                let taken = result["outcome"] == "injected";
+                self.turn.push(Output::Added(taken));
+            }
         }
     }
 
@@ -888,6 +908,7 @@ impl Acp {
         let agent = &result["agentInfo"];
         let can_resume = result["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
         self.can_resume = can_resume;
+        self.steers = result["_meta"]["steering"]["supported"] == true;
         self.can_load = result["agentCapabilities"]["loadSession"] == true;
         let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
@@ -1865,15 +1886,24 @@ impl Adapter for Acp {
         self.turn.begin();
         // What was called before has nothing to do with this turn.
         self.matched = (0..self.noted().len()).collect();
-        let text = if self.habits.sends_named_files {
-            // The model still reads it, and can read the file with its tool.
-            text.replace('@', "@\u{200b}")
-        } else {
-            text.to_owned()
-        };
-        let prompt = json!([{ "type": "text", "text": text }]);
+        let prompt = self.written(text);
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         self.request("session/prompt", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn can_add(&self) -> bool {
+        self.steers
+    }
+
+    fn add(&mut self, text: &str) -> Vec<Output> {
+        // "Promptrequired": with no turn running it keeps nothing, and begins none.
+        let params = json!({
+            "sessionId": self.session,
+            "prompt": self.written(text),
+            "_meta": { "steering": { "idleBehavior": "promptRequired" } },
+        });
+        self.request("_session/steering", params, Pending::Add);
         self.turn.take()
     }
 

@@ -144,7 +144,9 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await chat.getByRole("button", { name: "I don't know, choose for me" }).press("Enter");
   await chat.getByRole("button", { name: "Send my answers" }).press("Enter");
   const second = (await prompts(page))[1] as string;
-  expect(second).toBe("My answers:\n- How many keys? 12\n- Do you want a knob to turn? I don't know, choose for me");
+  expect(second).toBe(
+    "My answers:\n- How many keys?\n  12\n- Do you want a knob to turn?\n  I don't know, choose for me",
+  );
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${PLAIN_DESIGN}`)]);
   await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
@@ -408,7 +410,7 @@ test("a design that leaves a part undrawn goes back to the agent by itself, twic
   await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(2);
   await events(page, [turn("t3", (await prompts(page))[1] as string), ...reply("t3", block)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat.getByRole("button", { name: /to add them/ })).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: /add them/ })).toBeVisible({ timeout: 30_000 });
   await expect(chat).toContainText("Not drawn: Lamp head.");
   expect(await prompts(page)).toHaveLength(2);
   await accessible(page);
