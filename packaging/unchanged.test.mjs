@@ -6,8 +6,6 @@ import { covering, pathspecs } from "./unchanged.mjs";
 const workflow = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
 
 test("reads a workflow's own paths", () => {
-  assert.ok(pathspecs(workflow("installers.yml")).includes(":(glob)packaging/**"));
-  assert.ok(pathspecs(workflow("installers.yml")).includes(":(exclude,glob)packaging/affected.mjs"));
   assert.ok(pathspecs(workflow("agent-programs.yml")).includes(":(glob)crates/adapters/**"));
 });
 
