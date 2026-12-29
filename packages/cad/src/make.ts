@@ -6,7 +6,7 @@ import { geometryOf } from "@openform/materials/solid";
 import type { ManifoldToplevel } from "manifold-3d";
 import type { Solid } from "replicad";
 import type { Engine } from "./engine.ts";
-import { measure, trianglesOf, writeStl } from "./mesh-files.ts";
+import { trianglesOf, writeStl } from "./mesh-files.ts";
 import { inspect, keyOf, readStep, type StepFile } from "./open-step.ts";
 import { readStl } from "./open-stl.ts";
 import { Refused } from "./refused.ts";
@@ -133,10 +133,9 @@ export async function toStl(
   const mesh_mm = ask.mesh_mm ?? 0.02;
   if (!(mesh_mm > 0 && mesh_mm < 1e6)) throw new Refused("Say how fine the triangles should be, in mm above 0.");
   const { positions, triangles } = step ? stepMesh(await engine(), ask, mesh_mm) : fromStl(ask).shapes.solid;
-  const all = trianglesOf({ positions, triangles });
-  const { count } = measure(all);
-  const stl = writeStl(count, all);
-  return { stl, triangles: count };
+  const count = triangles.length / 3;
+  const stl = writeStl(count, trianglesOf({ positions, triangles }));
+  return { stl, triangles: (stl.length - 84) / 50 };
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));

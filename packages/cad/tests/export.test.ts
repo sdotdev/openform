@@ -14,6 +14,7 @@ import {
   trianglesOf,
   write3mf,
   writeGlb,
+  writeStl,
 } from "../src/mesh-files.ts";
 import { thread } from "./thread.ts";
 
@@ -297,5 +298,5 @@ test("whichever way is up, it points up in a GLB file, and the readers notice a 
 test("a triangle with two corners in one place is not in the file", () => {
   const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1.000001, 0, 0]);
   const mesh = { positions, triangles: new Uint32Array([0, 1, 2, 1, 3, 2]) };
-  expect(measure(trianglesOf(mesh)).count).toBe(1);
+  expect(measure(stlTriangles(writeStl(2, trianglesOf(mesh)))).count).toBe(1);
 });
