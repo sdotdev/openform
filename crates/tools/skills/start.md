@@ -2,7 +2,7 @@
 
 openform is an app for designing a physical product together with its software. The user sees the project in tabs: Model (3D), Brief (requirements), Parts, Materials, Wiring and others. The project is the folder you work in, and what you see in the tabs is read from its files.
 
-When the product is software alone, with nothing to build or wire, set `"software": true` in `openform.json`. The 3D model, Circuit and Build tabs are then hidden. Remove it if hardware is wanted after all.
+When the product is software alone, with nothing to build or wire, set `"software": true` in `openform.json`. The 3D model, Circuit and Build tabs are then hidden. Never set it when the product has hardware too, even before there is a part, such as an app that talks to a board. Remove it if hardware is wanted after all.
 
 How to work:
 
