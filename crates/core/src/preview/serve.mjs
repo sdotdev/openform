@@ -29,6 +29,7 @@ const word = await new Promise((done) => {
 let picking = false;
 let tellPages = () => {};
 let tellSerial = () => {};
+let openAt = 0;
 let after = "";
 process.stdin.on("data", (data) => {
   after += data;
@@ -298,6 +299,9 @@ const picker = (root) => ({
     tellSerial = (text) => server.ws.send("openform:serial", { text });
     server.ws.on("openform:serial-open", (data) => {
       const baud = Number.isInteger(data?.baud) && data.baud > 0 && data.baud < 2 ** 31 ? data.baud : 0;
+      // Only a change is said, so that a page that loads says nothing.
+      if (baud === openAt) return;
+      openAt = baud;
       say({ app_open: baud });
     });
     server.ws.on("openform:serial", (data) => {
