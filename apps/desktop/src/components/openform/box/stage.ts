@@ -460,12 +460,14 @@ function firstBox(colour: Colour): Scene {
 
 /** Where each drawing comes to lie: across, towards us, and how it is turned. */
 const LIE: [number, number, number][] = [
-  [-0.55, 1.75, 0.16],
-  [-2.7, 0.7, -0.3],
-  [2.55, -0.4, 0.34],
-  [1.9, 1.6, -0.14],
-  [-2.2, -1.2, 0.22],
-  [0.5, -1.9, -0.26],
+  [0.95, 2.05, 0.12],
+  [2.75, 1.15, -0.2],
+  [-2.3, -1.45, 0.22],
+  [-3.2, 0.05, -0.16],
+  [-2.75, 1.25, 0.3],
+  [-0.95, 2.05, -0.14],
+  [2.3, -1.45, -0.26],
+  [3.2, 0.05, 0.18],
 ];
 
 /** Where the picked drawing is held up. */
@@ -485,51 +487,79 @@ function follow(keys: Key[], t: number): Key {
 }
 
 /** How high the claw's middle is over what its tips hold. */
-const REACH = 0.24;
+const REACH = 0.2;
 /** The picked drawing: the first, which is the example that comes with openform. */
 const PICKED = 0;
+/** How large a drawing lies, so that eight of them have room. */
+const SIZE = 0.9;
 
-/** The claw's whole story: it carries each drawing out, then goes back for one. */
+/**
+ * The four arms: which way each one reaches in from, where in the chest it takes hold,
+ * and the two drawings it brings out. They set off in this order, one just after another.
+ */
+const ARMS: { from: number; at: [number, number]; takes: [number, number] }[] = [
+  { from: 0.55, at: [0.6, -0.75], takes: [6, 7] },
+  { from: Math.PI + 0.25, at: [-0.55, -0.1], takes: [4, 5] },
+  // The picked one comes out last, by the arm that then shows it.
+  { from: -0.25, at: [0.55, -0.1], takes: [1, PICKED] },
+  { from: Math.PI - 0.55, at: [-0.6, -0.75], takes: [2, 3] },
+];
+const PICKER = 2;
+const STAGGER = 0.22;
+
+/** The claws' whole story: each carries two drawings out, then one shows the picked one. */
 function errands() {
-  const [bx, bz] = [0, -0.4];
-  const keys: Key[] = [
-    [0, 2.6, 6.5, bz, 1],
-    [1.0, 1.2, 4, bz, 1],
-  ];
-  /** When each drawing is taken and let go of. */
+  /** When each drawing is taken and let go of, and by which arm. */
   const held: [number, number][] = [];
-  let t = 1.25;
-  // The picked one comes out last, and each errand is quicker than the one before.
-  for (const [n, i] of [1, 2, 3, 4, 5, 0].entries()) {
-    const long = [1.15, 0.95, 0.78, 0.68, 0.62, 0.62][n] as number;
-    const [x, z] = LIE[i] as [number, number, number];
-    const side = n % 2 ? 0.45 : -0.45;
-    keys.push([t + long * 0.24, bx + side, 0.95, bz, 1]);
-    keys.push([t + long * 0.36, bx + side, 0.95, bz, 0]);
-    keys.push([t + long * 0.56, bx + side * 0.5, 2.9, bz, 0]);
-    keys.push([t + long * 0.84, x, 0.75, z, 0]);
-    keys.push([t + long * 0.92, x, 0.75, z, 1]);
-    held[i] = [t + long * 0.34, t + long * 0.86];
-    t += long;
-  }
-  // It thinks: over one, over another, and then down on the one it wants.
-  const [ax, az] = LIE[2] as [number, number, number];
+  const carrier: number[] = [];
+  const done = 1.25 + STAGGER * (ARMS.length - 1) + 1.15 + 1;
   const [px, pz] = LIE[PICKED] as [number, number, number];
-  const grab = t + 1.15;
-  keys.push([t + 0.35, ax, 1.9, az, 1]);
-  keys.push([t + 0.55, ax, 1.6, az, 0.7]);
-  keys.push([t + 0.85, px, 1.7, pz, 1]);
-  keys.push([grab - 0.05, px, REACH, pz - 0.45, 1]);
-  keys.push([grab + 0.12, px, REACH, pz - 0.45, 0]);
-  // Held by its top edge, up in front of the eyes.
-  const top: [number, number] = [shown.y + 0.78 + REACH, shown.z - 0.67];
-  keys.push([grab + 0.85, shown.x, top[0], top[1], 0]);
+  const grab = done + 0.75;
   const change = grab + 1.3;
-  keys.push([change, shown.x, top[0], top[1], 0]);
-  keys.push([change + 0.2, shown.x, top[0] + 0.2, top[1], 1]);
-  keys.push([change + 0.9, 3.2, 8, top[1] - 1, 1]);
-  return { keys, held, grab, change, end: change + 1.5 };
+  const arms = ARMS.map(({ from, at: [bx, bz], takes }, n) => {
+    /** Off the picture, back along the way it reaches from. */
+    const away = (far: number): [number, number, number] => [bx + Math.cos(from) * far, 6.5, bz - Math.sin(from) * far];
+    let t = 1.25 + STAGGER * n;
+    const keys: Key[] = [
+      [0, ...away(4), 1],
+      [t - 0.25, ...away(1.5), 1],
+    ];
+    for (const [round, i] of takes.entries()) {
+      const long = round ? 1 : 1.15;
+      const [x, z] = LIE[i] as [number, number, number];
+      keys.push([t + long * 0.24, bx, 0.95, bz, 1]);
+      keys.push([t + long * 0.36, bx, 0.95, bz, 0]);
+      // Each arm lifts to a height of its own, so that two sheets do not cut each other.
+      keys.push([t + long * 0.58, (bx + x) / 2, 2.4 + n * 0.25, (bz + z) / 2, 0]);
+      keys.push([t + long * 0.84, x, 0.7, z, 0]);
+      keys.push([t + long * 0.92, x, 0.7, z, 1]);
+      held[i] = [t + long * 0.34, t + long * 0.86];
+      carrier[i] = n;
+      t += long;
+    }
+    if (n !== PICKER) {
+      keys.push([t + 0.3, x0(keys), 2.6, z0(keys), 1]);
+      keys.push([t + 1, ...away(5), 1]);
+      return keys;
+    }
+    // It waits for the others, looks them all over, and goes down on the one it wants.
+    keys.push([t + 0.25, px, 1.7, pz, 1]);
+    keys.push([grab - 0.05, px, REACH, pz - 0.4, 1]);
+    keys.push([grab + 0.12, px, REACH, pz - 0.4, 0]);
+    // Held by its top edge, up in front of the eyes.
+    const top: [number, number] = [shown.y + 0.78 + REACH, shown.z - 0.67];
+    keys.push([grab + 0.85, shown.x, top[0], top[1], 0]);
+    keys.push([change, shown.x, top[0], top[1], 0]);
+    keys.push([change + 0.2, shown.x, top[0] + 0.2, top[1], 1]);
+    keys.push([change + 0.9, 3.2, 8, top[1] - 1, 1]);
+    return keys;
+  });
+  return { arms, held, carrier, grab, change, end: change + 1.5 };
 }
+
+/** Across and towards us, where an arm last was. */
+const x0 = (keys: Key[]) => (keys.at(-1) as Key)[1];
+const z0 = (keys: Key[]) => (keys.at(-1) as Key)[3];
 
 const PLAN = errands();
 /** When the drawing is in the claw, and when the story is over. */
@@ -575,13 +605,17 @@ function makeModel(colour: Colour) {
 function secondBox(colour: Colour): Scene {
   const scene = world(colour);
   const box = makeChest(colour);
-  const claw = makeClaw(colour);
-  claw.root.scale.setScalar(1.3);
+  const claws = ARMS.map(({ from }) => {
+    const claw = makeClaw(colour);
+    claw.root.scale.setScalar(1.1);
+    claw.root.rotation.y = from;
+    return claw;
+  });
   const contact = patch("black", 3.8, 0.7);
   contact.position.set(0, 0.005, -0.4);
   const model = makeModel(colour);
   model.root.position.copy(shown);
-  scene.add(box.root, claw.root, contact, model.root);
+  scene.add(box.root, ...claws.map((c) => c.root), contact, model.root);
   const sheets = DOODLES.map((doodle) => {
     const map = new THREE.CanvasTexture(drawDoodle(doodle, colour));
     map.colorSpace = THREE.SRGBColorSpace;
@@ -637,30 +671,34 @@ function secondBox(colour: Colour): Scene {
       box.root.rotation.set(0, -0.35, Math.sin(t * 40) * 0.035 * tug);
       contact.visible = drop === 1 && left > 0;
 
-      const [, x, y, z, grip] = follow(PLAN.keys, t);
-      claw.root.position.set(x, y, z);
-      claw.grip(grip);
+      for (const [n, claw] of claws.entries()) {
+        const [, x, y, z, grip] = follow(PLAN.arms[n] as Key[], t);
+        claw.root.position.set(x, y, z);
+        claw.grip(grip);
+      }
 
       for (const [i, sheet] of sheets.entries()) {
         const [lx, lz, turn] = LIE[i] as [number, number, number];
         const [taken, dropped] = PLAN.held[i] as [number, number];
         sheet.visible = t >= taken;
+        const keys = PLAN.arms[PLAN.carrier[i] as number] as Key[];
+        const [, x, y, z] = follow(keys, t);
         if (t < dropped) {
           // In the claw, and growing as it comes out of the box.
           const out = span(t, taken, taken + 0.25);
           const swing = Math.sin((t - taken) * 11) * 0.18;
           sheet.position.set(x, y - REACH, z);
           sheet.rotation.set(-Math.PI / 2 + 0.5, swing * 0.5, turn + swing);
-          sheet.scale.setScalar(mix(0.45, 1, ease(out)));
+          sheet.scale.setScalar(mix(0.45, SIZE, ease(out)));
           sag(sheet, ease(out));
           continue;
         }
         // Let go of, it slides down the last bit and lies flat.
         const fall = ease(span(t, dropped, dropped + 0.28));
-        const [, , hy] = follow(PLAN.keys, dropped);
+        const [, , hy] = follow(keys, dropped);
         sheet.position.set(lx, mix(hy - REACH, 0.02 + i * 0.006, fall), lz);
         sheet.rotation.set(mix(-Math.PI / 2 + 0.5, -Math.PI / 2, fall), 0, turn);
-        sheet.scale.setScalar(1);
+        sheet.scale.setScalar(SIZE);
         sag(sheet, 1 - fall);
         if (i !== PICKED || t < PLAN.grab) continue;
         const up = ease(span(t, PLAN.grab + 0.05, PLAN.grab + 0.85));
@@ -668,7 +706,8 @@ function secondBox(colour: Colour): Scene {
         // It turns over itself on the way out of the drawing, and is gone.
         const gone = ease(span(t, PLAN.change, PLAN.change + 0.3));
         sheet.rotation.set(mix(-Math.PI / 2, -0.72, up), 0, mix(turn, 0, up));
-        sheet.scale.set((1 + up * 0.55) * (1 - gone), (1 + up * 0.55) * (1 - gone * 0.4), 1);
+        const grown = mix(SIZE, 1.55, up);
+        sheet.scale.set(grown * (1 - gone), grown * (1 - gone * 0.4), 1);
         sheet.visible = gone < 1;
       }
       model.build(span(t, PLAN.change + 0.1, PLAN.change + 1.2));
