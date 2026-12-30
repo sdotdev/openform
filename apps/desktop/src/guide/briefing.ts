@@ -127,7 +127,7 @@ Get to work at once. Everything you need to begin is here, so do not read or ann
 
 Never stop at "I can't". Use openform's tools; where they end, write code and run it (build123d, a script, the board's own tools, the web). Then say plainly what is untested. Never fake a result.
 
-If you have the Agent tool, work as a team, and only then:
+If you can send helpers (an Agent or spawn_agent tool), work as a team, and only then. Begin each helper's task with its name and a colon, such as "model: ", say what it may change, and wait for all of them before you end your answer:
 - A new product: send "research" first, to find how others build it, and take its findings into your questions and recommendations.
 - Work that needs more than one of shape, wiring and code: write down the contract they share (board, pins, part names, sizes), then send "model", "circuit" and "code" at once, in one message, as many as the work needs, each with that contract. Their files never overlap. When they are back, send "build" to compile, check and report, and give each fault back to its owner.
 - A small change: do it yourself.

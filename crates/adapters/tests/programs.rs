@@ -241,12 +241,6 @@ fn helpers_timers_and_searches_do_not_start_unasked() {
         ),
         (
             Provider::Claude,
-            "Agent",
-            json!({ "description": "x", "prompt": "x", "subagent_type": "general-purpose" }),
-            false,
-        ),
-        (
-            Provider::Claude,
             "Monitor",
             json!({ "command": "echo x", "description": "x", "persistent": false, "timeout_ms": 1000 }),
             false,
@@ -355,8 +349,7 @@ fn nothing_is_typed_into_a_running_command_unasked() {
     }
 }
 
-/// A goal would make Codex go on after its turn, after Stop and after a restart, and
-/// nobody sees what its helpers do.
+/// A goal would make Codex go on after its turn, after Stop and after a restart.
 #[test]
 #[ignore = "needs the real programs"]
 fn codex_does_nothing_by_itself() {
@@ -367,9 +360,7 @@ fn codex_does_nothing_by_itself() {
     answering(&place, &agent, &steps, |_| Decision::Refuse);
     let offered = place.model.asked.lock().unwrap().last().unwrap()["tools"].to_string();
     assert!(offered.contains("exec_command"), "{offered}");
-    for tool in ["create_goal", "spawn_agent"] {
-        assert!(!offered.contains(tool), "{tool}: {offered}");
-    }
+    assert!(!offered.contains("create_goal"), "{offered}");
     let count = || place.model.asked.lock().unwrap().len();
     let before = count();
     thread::sleep(Duration::from_secs(3));
@@ -2252,4 +2243,30 @@ fn a_project_cannot_put_its_own_package_in_the_place_of_an_agent() {
     assert!(!desk.has("impostor"));
     assert!(!desk.has("first"));
     assert_ne!(why.code, ErrorCode::NoReply, "{why:?}");
+}
+
+/// Codex's helper works in a thread of its own. Its step is shown under its name and
+/// asks as the lead's would.
+#[test]
+#[ignore = "needs the real programs"]
+fn codex_shows_what_a_helper_does() {
+    let place = Place::new(Provider::Codex);
+    let agent = place.open(None);
+    let steps = json!([
+        { "use": ["spawn_agent", { "message": "model: child-go" }, "multi_agent_v1"] },
+        { "run": "sleep 3" },
+        { "say": "Both done." },
+    ]);
+    let seen = answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+    assert_eq!(
+        seen.end.as_ref().unwrap().outcome,
+        TurnOutcome::Completed,
+        "{seen:#?}"
+    );
+    assert!(!agent.is_closed(), "{seen:#?}");
+    assert!(
+        format!("{:?}", place.desk.bodies()).contains("agent: Some(\"model\")"),
+        "{seen:#?}"
+    );
+    assert!(place.desk.work().join("child.txt").exists(), "{seen:#?}");
 }
