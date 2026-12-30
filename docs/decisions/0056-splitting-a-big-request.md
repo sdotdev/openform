@@ -1,5 +1,7 @@
 # 0056: A big first request is shared between agents
 
+**Withdrawn on 30 December 2026.** In the owner's first try with a real AI, the split showed four cards, asked about PowerShell commands in a hidden copy, and made no part in seven minutes. A request in the chat is now one agent's. The split code is removed; Team still runs a crew when the user starts one. What follows is kept as the record.
+
 **Date:** 29 December 2026. **Status:** decided by the owner ("split to agents by default no asking"), not yet tried with a real AI. It goes on from 0012, 0016 and 0047.
 
 ## Decision
