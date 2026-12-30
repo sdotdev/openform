@@ -212,7 +212,14 @@ fn each_known_part_is_listed_and_its_record_passes_the_check() {
     let ids: Vec<_> = list
         .lines()
         // Screws, nuts and the like share one line.
-        .flat_map(|line| line.strip_prefix("- ").unwrap().split_once(':').unwrap().0.split(", "))
+        .flat_map(|line| {
+            line.strip_prefix("- ")
+                .unwrap()
+                .split_once(':')
+                .unwrap()
+                .0
+                .split(", ")
+        })
         .collect();
     assert!(ids.contains(&"push-button"), "{list}");
     for id in ids {
