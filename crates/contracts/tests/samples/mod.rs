@@ -1022,6 +1022,7 @@ pub fn project() -> Project {
                     friction: Quantity::unknown("Not measured yet"),
                     to_start: known(3.0, Unit::NewtonMillimetre),
                 },
+                follows: None,
                 driven_by: Some(Drive {
                     motor: id("shoulder"),
                     ratio: -0.5,
@@ -1042,6 +1043,7 @@ pub fn project() -> Project {
                     to_start: known(0.3, Unit::Newton),
                 },
                 driven_by: None,
+                follows: None,
             },
         ],
         wires: vec![Wire {

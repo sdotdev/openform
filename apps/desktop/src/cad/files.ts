@@ -21,6 +21,8 @@ export interface SourceFile {
 export interface FromCode {
   step: Uint8Array;
   sizes: Size[];
+  /** Named points that other pieces are fixed to. */
+  mates?: Record<string, Point>;
 }
 
 export interface ShapeFile {
@@ -35,6 +37,7 @@ export interface ShapeFile {
   };
   /** The box around it, along the axes of the file. */
   box_mm: { min: Point; max: Point };
+  mates?: Record<string, Point>;
   geometry: Geometry;
   /** How close the shape for contact is, or why there is none. */
   contact: { past_mm: number; mesh_mm: number } | { why_none: string };
@@ -190,7 +193,10 @@ export function madeFiles(folder: string, made: Made, code?: FromCode): NewFile[
   return [
     { path: `${folder}/${VIEW}`, content: { as: "base64", content: toBase64(packView(made.view)) } },
     json(`${folder}/${SOLIDS}`, made.contact),
-    json(`${folder}/${SHAPE}`, { ...shapeFile(made), ...(code && { sizes: code.sizes }) }),
+    json(`${folder}/${SHAPE}`, {
+      ...shapeFile(made),
+      ...(code && { sizes: code.sizes, ...(code.mates && { mates: code.mates }) }),
+    }),
     ...(code ? [{ path: `${folder}/${STEP}`, content: { as: "base64" as const, content: toBase64(code.step) } }] : []),
   ];
 }

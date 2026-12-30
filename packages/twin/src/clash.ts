@@ -1,5 +1,5 @@
 // Says in plain words where two pieces hit each other in a run.
-import type { InstanceId, JointId, Project } from "@openform/contracts";
+import type { InstanceId, Joint, JointId, Project } from "@openform/contracts";
 import type { Vector } from "./space.ts";
 import type { Frame } from "./twin.ts";
 
@@ -36,7 +36,7 @@ export function clashes(project: Project, frame: Frame): Clash[] {
   const found = frame.touches.map(({ pieces, now, first, times, deepest_mm }): Clash => {
     const joint = first.joint && jointOf(project, first.joint.joint_id);
     // The one that the joint moves is the one that hits.
-    const movers = joint ? carriedBy(project, joint.child) : new Set<string>();
+    const movers = joint ? movedBy(project, joint) : new Set<string>();
     const [one, two] = !movers.has(pieces[0]) && movers.has(pieces[1]) ? [pieces[1], pieces[0]] : pieces;
     const names = [pieceName(project, one), pieceName(project, two)];
     const text =
@@ -63,6 +63,13 @@ export function clashes(project: Project, frame: Frame): Clash[] {
     };
   });
   return found.sort((a, b) => a.seconds - b.seconds);
+}
+
+/** Every piece that a joint moves, with what the joints geared to it move. */
+export function movedBy(project: Project, joint: Joint): Set<InstanceId> {
+  const geared = new Set([joint.id]);
+  for (const id of geared) for (const j of project.joints) if (j.follows?.joint === id) geared.add(j.id);
+  return new Set(project.joints.filter((j) => geared.has(j.id)).flatMap((j) => [...carriedBy(project, j.child)]));
 }
 
 /** A piece, and everything that hangs on it. */

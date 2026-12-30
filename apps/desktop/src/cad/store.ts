@@ -15,12 +15,13 @@ import {
   type Part,
   type Process,
   type Project,
+  type ProjectRecord,
   type SourceAt,
   type SourceRef,
   type StoredFile,
 } from "@openform/contracts";
 import { type Known, nameFor, recordOf, wrongChoice } from "@openform/library";
-import { type Box, boxAt, comeApart, refit, shift } from "@openform/twin";
+import { type Box, boxAt, comeApart, type Mates, refit, shift } from "@openform/twin";
 import type { Keeping, Kept } from "../checks/answer";
 import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
@@ -375,6 +376,12 @@ export class Cad {
    * Keeps a shape that an agent's code has made, as the shape of a part. It was built in the agent's own box, so
    * nothing runs here. A part that is not there is made, and `at` says where the pieces stand, with z up.
    */
+  /** For an agent's `move`. */
+  async write(records: ProjectRecord[]) {
+    await this.session.refresh();
+    this.#must(await this.session.write(records));
+  }
+
   keep({ part_id, name, code, made, built, at, stop }: Keeping): Promise<Kept> {
     return new Promise((done, failed) => {
       if (this.#opened().access.mode !== "read_write")
@@ -1080,8 +1087,8 @@ export class Cad {
     this.#step("making");
     const code = { code: new TextDecoder().decode(bytes), language, sizes: said.sizes };
     const builders = { cad: this.#client, scripts: own ?? scripts, owner: this.session };
-    const { step, sizes } = await this.#timed((left) => build(builders, code, today(), left, stop, SLOW));
-    return { step, sizes };
+    const { step, sizes, mates } = await this.#timed((left) => build(builders, code, today(), left, stop, SLOW));
+    return { step, sizes, ...(mates && { mates }) };
   }
 
   async #shapeOf(code: FromCode, stop: AbortSignal): Promise<Shaped> {
@@ -1164,7 +1171,7 @@ export class Cad {
     const part = this.#part(partId);
     const { made: old, source } = this.files(partId);
     // The box of the shape that goes, to see what hung where on it.
-    const was = old && (await this.#shape(old).catch(() => undefined))?.box_mm;
+    const before = old && (await this.#shape(old).catch(() => undefined));
     const folder = `${source ? folderOf(source.cad.path) : freeFolder(this.#project(), part.name)}/made`;
     this.#must(
       await this.session.saveResult({
@@ -1177,7 +1184,10 @@ export class Cad {
         files: madeFiles(folder, made, code),
       }),
     );
-    if (was) await this.#refit(partId, was, boxOf(made));
+    if (before) {
+      const mates = { was: before.mates ?? {}, is: code?.mates ?? {} };
+      await this.#refit(partId, before.box_mm, boxOf(made), mates);
+    }
     const now = this.#part(partId);
     if (now.mass.from === "calculated") {
       this.#must(
@@ -1189,11 +1199,18 @@ export class Cad {
   }
 
   /** What hangs on the part's pieces stays where it was fixed to them. */
-  async #refit(partId: string, was: Box, is: Box) {
-    const { instances, joints } = refit(this.#project(), partId, was, is, (piece) => {
-      const box = this.#boxAt(piece);
-      return box && (box.min.map((low, n) => (low + (box.max[n] as number)) / 2) as Point);
-    });
+  async #refit(partId: string, was: Box, is: Box, mates: Mates) {
+    const { instances, joints } = refit(
+      this.#project(),
+      partId,
+      was,
+      is,
+      (piece) => {
+        const box = this.#boxAt(piece);
+        return box && (box.min.map((low, n) => (low + (box.max[n] as number)) / 2) as Point);
+      },
+      mates,
+    );
     if (!instances.length && !joints.length) return;
     this.#must(
       await this.session.write([

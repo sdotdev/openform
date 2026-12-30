@@ -124,13 +124,18 @@ async function compiled(ask: Ask, project_id: ProjectId, stop: AbortSignal): Pro
 }
 
 /** How a shape is saved for this question, or why it cannot be. */
-function keeper(projectId: string, inCopy = false): Pick<Context, "keep" | "why_not"> {
+function keeper(projectId: string, inCopy = false): Pick<Context, "keep" | "write" | "why_not"> {
   if (inCopy)
     return {
       why_not:
         'You work in a copy of the project, where openform does not save shapes. Try the code with "shape", and hand it in with your result.',
     };
   return {
+    write: async (records) => {
+      const cad = await cadOf(projectId);
+      if (!cad) throw new Error("This project is not open on openform's screen, so nothing was moved.");
+      await cad.write(records);
+    },
     keep: async (shape) => {
       const cad = await cadOf(projectId);
       if (!cad) throw new Error("This project is not open on openform's screen, so nothing was saved.");

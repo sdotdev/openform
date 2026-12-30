@@ -105,6 +105,8 @@ export interface Size {
 export interface Built {
   /** In the order of the code, with the values that were used. */
   sizes: Size[];
+  /** Named points on the part, in its own directions, that other pieces are fixed to. Part code only. */
+  mates?: Record<string, [number, number, number]>;
   /** The part. Give it to `make`, as any other STEP file. */
   step: Uint8Array;
   /** What is in that file, read back from it. */

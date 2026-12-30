@@ -151,6 +151,16 @@ export function Joints({
                 onPointerUp={letGo}
                 onKeyUp={letGo}
               />
+              {project.joints.some((j) => j.follows?.joint === joint.id) && (
+                <p className="text-muted-foreground">
+                  Also moves{" "}
+                  {project.joints
+                    .filter((j) => j.follows?.joint === joint.id)
+                    .map((j) => `${j.name} (×${Number(j.follows?.ratio.toFixed(3))})`)
+                    .join(", ")}
+                  .
+                </p>
+              )}
               {limiting === joint.id && <Limits joint={joint} done={() => setLimiting(undefined)} />}
               {hit && (
                 <p className="text-status-warn">

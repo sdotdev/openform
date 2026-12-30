@@ -1280,6 +1280,13 @@ entries: Array<FileEntry>,
  */
 left_out: number, };
 
+export type Follows = { joint: JointId, 
+/**
+ * Below zero when it turns the other way, as two meshing gears do. For a
+ * sliding joint that follows a turning one (a rack), in mm for each degree.
+ */
+ratio: number, };
+
 /**
  * A folder with a `SKILL.md` that openform came across, and that nobody looked at yet.
  */
@@ -1445,7 +1452,12 @@ export type Joint = { id: JointId, name: string, parent: InstanceId, child: Inst
 /**
  * Absent when it moves only by hand or by gravity.
  */
-driven_by?: Drive, };
+driven_by?: Drive, 
+/**
+ * Geared to another joint: this one is at `ratio` × that one. Both are at
+ * zero as drawn, so there is no offset. A motor drives the other one.
+ */
+follows?: Follows, };
 
 export type JointAt = { joint_id: JointId, 
 /**

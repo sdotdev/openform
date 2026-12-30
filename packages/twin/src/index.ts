@@ -1,5 +1,5 @@
 export { Awake } from "./awake.ts";
-export { type Clash, carriedBy, clashes } from "./clash.ts";
+export { type Clash, carriedBy, clashes, movedBy } from "./clash.ts";
 export { type Listener, TwinClient, type WorkerLike } from "./client.ts";
 export { type Closeness, loadContact, type Shapes, type Solid, type Touch, type TouchStart } from "./contact.ts";
 export { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
@@ -19,7 +19,7 @@ export type { Weight, Weights } from "./load.ts";
 export { Mechanism } from "./motion.ts";
 export { BOARDS, MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";
-export { type Box, boxAt, comeApart, posesAt, putAt, refit, shift } from "./place.ts";
+export { type Box, boxAt, comeApart, type Mates, posesAt, putAt, redrawn, refit, shift } from "./place.ts";
 export type { Problem, ProblemKind } from "./problems.ts";
 export { type Change, proposed, type Wish } from "./proposed.ts";
 export { about, after, type Pose, type Turn, turnBy, type Vector } from "./space.ts";

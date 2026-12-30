@@ -49,6 +49,10 @@ function main(cad, { radius, height }) {
 }
 ```
 
+Where another piece is fixed to this one (a hinge, a screw, a mating face), name the point in `mates(sizes)`, in the part's own directions. When the shape changes, the joint there moves with its name, and what hangs on it comes along. Without a name openform guesses from the box around the shape. build123d scripts cannot name points yet.
+
+Such as `const mates = (sizes) => ({ elbow: [0, 0, sizes.length] });`.
+
 ## build123d, for any other shape
 
 For a sweep, a loft, a hollowed shell, a thread or a free surface. Give `language` "build123d". The script is Python and leaves its finished solid in `part`. A size is a plain number with a comment, `[min:max]` and a label, with `(deg)` or `(count)` after the range if it is not in mm. Not there: lettering, files, 3MF, SVG and DXF.

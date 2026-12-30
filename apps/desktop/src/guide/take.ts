@@ -223,7 +223,8 @@ const UNREAD = "openform could not read your block.";
 export const CHECK = "openform has added your design.";
 const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps, "wiring" for the wires and "build" for firmware. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
 
-const changes = (i: { tool: string; label: string }) => i.tool === "edit" || /openform_app\W+save_shape/.test(i.label);
+const changes = (i: { tool: string; label: string }) =>
+  i.tool === "edit" || /openform_app\W+(save_shape|move)\b/.test(i.label);
 
 export const VERIFY = "openform noticed that you changed the project.";
 const VERIFYING = `${VERIFY} Check what you changed with your openform tools ("check", then "look", "fit", "wiring" or "build" as it applies) and repair what they find. If it is right, or you have no such tools, say so in one line with no block.`;

@@ -32,9 +32,39 @@ export class Mechanism {
         limits.add(`Where ${joint.name} stops is not known, so nothing stops it there.`);
       }
       const moving = { joint, position: 0, lowest, highest };
-      moving.position = clamp(moving, start.find((s) => s.joint_id === joint.id)?.position ?? 0);
       this.#joints.set(joint.id, moving);
     }
+    // A geared joint's stops are stops of the one that it follows, too.
+    for (const { joint, lowest, highest } of this.#joints.values()) {
+      const [lead, ratio] = this.#lead(joint.id);
+      const moving = this.#joints.get(lead);
+      if (!moving || lead === joint.id) continue;
+      const [low, high] = ratio > 0 ? [lowest, highest] : [highest, lowest];
+      if (low !== undefined) moving.lowest = Math.max(moving.lowest ?? Number.NEGATIVE_INFINITY, low / ratio);
+      if (high !== undefined) moving.highest = Math.min(moving.highest ?? Number.POSITIVE_INFINITY, high / ratio);
+      if (moving.joint.driven_by) {
+        // shortcut: gears pass motion only. Pass torques too when a check needs them.
+        limits.add(`What ${joint.name} carries is not counted as load on the motor of ${moving.joint.name}.`);
+      }
+    }
+    for (const moving of this.#joints.values()) moving.position = clamp(moving, 0);
+    // A position given for a geared joint counts only when none is given for the one that it follows.
+    const given = new Set(start.map((s) => s.joint_id));
+    for (const { joint_id, position } of start) {
+      const [lead] = this.#lead(joint_id);
+      if (lead === joint_id || !given.has(lead)) this.move(joint_id, position);
+    }
+  }
+
+  /** The joint that this one gets its position from, itself when it is not geared, and by what ratio. */
+  #lead(id: JointId): [JointId, number] {
+    let ratio = 1;
+    let at = id;
+    for (let follows = this.#joints.get(at)?.joint.follows; follows; follows = this.#joints.get(at)?.joint.follows) {
+      ratio *= follows.ratio;
+      at = follows.joint;
+    }
+    return [at, ratio];
   }
 
   get joints(): Iterable<Joint> {
@@ -42,19 +72,23 @@ export class Mechanism {
   }
 
   position(id: JointId): number {
-    return this.#joints.get(id)?.position ?? 0;
+    const [lead, ratio] = this.#lead(id);
+    return (this.#joints.get(lead)?.position ?? 0) * ratio + 0;
   }
 
-  /** The nearest position within its stops. */
+  /** The nearest position within its stops, and those of the joints geared to it. */
   within(id: JointId, position: number): number {
-    const moving = this.#joints.get(id);
-    return moving ? clamp(moving, position) : 0;
+    const [lead, ratio] = this.#lead(id);
+    const moving = this.#joints.get(lead);
+    return moving ? clamp(moving, position / ratio) * ratio + 0 : 0;
   }
 
+  /** Moving a geared joint moves the one that it follows. */
   move(id: JointId, position: number) {
-    const moving = this.#joints.get(id);
-    if (!moving || moving.position === position) return;
-    moving.position = position;
+    const [lead, ratio] = this.#lead(id);
+    const moving = this.#joints.get(lead);
+    if (!moving || moving.position === position / ratio) return;
+    moving.position = position / ratio;
     this.#poses.clear();
   }
 
