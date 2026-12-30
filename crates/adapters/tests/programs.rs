@@ -2270,3 +2270,27 @@ fn codex_shows_what_a_helper_does() {
     );
     assert!(place.desk.work().join("child.txt").exists(), "{seen:#?}");
 }
+
+/// Sending a helper asks nothing and does not end the lead.
+#[test]
+#[ignore = "needs the real programs"]
+fn claude_can_send_a_helper() {
+    let place = Place::new(Provider::Claude);
+    let agent = place.open(None);
+    let input = json!({ "description": "d", "prompt": "child-go", "subagent_type": "model" });
+    // The stand-in names calls by how long the talk is, so the lead takes a step first
+    // and no call of its own shares a name with the helper's.
+    let steps =
+        json!([{ "run": "echo one" }, { "use": ["Agent", input] }, { "say": "Both done." }]);
+    let seen = answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+    assert_eq!(
+        seen.end.as_ref().unwrap().outcome,
+        TurnOutcome::Completed,
+        "{seen:#?}"
+    );
+    assert!(!agent.is_closed(), "{seen:#?}");
+    assert!(
+        format!("{:?}", place.desk.bodies()).contains("agent: Some(\"model\")"),
+        "{seen:#?}"
+    );
+}

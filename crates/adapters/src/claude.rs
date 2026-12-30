@@ -19,7 +19,8 @@ use crate::acp::{Habits, OwnTools};
 pub const HABITS: Habits = Habits {
     provider: "claude",
     tool_name: "/_meta/claudeCode/toolName",
-    harmless: &[],
+    // Sending a helper changes nothing: its own tools ask as the lead's do.
+    harmless: &["Agent"],
     own_tools: Some(OwnTools::Before("mcp__openform_app__")),
     must_ask: &[],
     web: &[],
