@@ -160,7 +160,7 @@ fn read(wish: &Wish) -> Result<Check, Why> {
             if wish.removes {
                 return Err(Why::Deletes);
             }
-            important(command).map_or(Ok(Check::Yes), Err)
+            important(command).map_or_else(|| Ok(project.check(command, details)), Err)
         }
         (ToolKind::Read, None) => match files.iter().any(|file| is_secret(Path::new(&file.path))) {
             true => Err(Why::Secret),
@@ -168,7 +168,8 @@ fn read(wish: &Wish) -> Result<Check, Why> {
         },
         // What it runs stands under another name, so all of it is looked at.
         (ToolKind::Command, None) => {
-            important(&details.raw["input"].to_string()).map_or(Ok(Check::Yes), Err)
+            let input = details.raw["input"].to_string();
+            important(&input).map_or_else(|| Ok(project.check(&input, details)), Err)
         }
         _ => Ok(Check::Judge),
     }
@@ -208,6 +209,42 @@ fn important(command: &str) -> Option<Why> {
     None
 }
 
+/// Whether a command names a place that may be outside `folder`: a way up, the
+/// home folder, a variable of the system, or a whole path that is not in it.
+/// Without a sandbox nothing else would hold it there.
+fn may_leave(command: &str, folder: &str) -> bool {
+    let plain = |text: &str| text.replace('\\', "/").to_lowercase();
+    let folder = plain(folder);
+    let folder = folder.trim_end_matches('/');
+    let mut line = plain(command.trim());
+    // The shell that Codex runs it with is named by its whole path.
+    if let Some(end) = ["powershell.exe", "pwsh.exe", "cmd.exe", "bash", "zsh", "sh"]
+        .iter()
+        .find_map(|shell| {
+            let first = line.split(" -").next()?.trim_end_matches('"');
+            first.ends_with(shell).then_some(first.len())
+        })
+    {
+        line = line.split_off(end);
+    }
+    if ["$env:", "$home", "${home", "environment]", "~"]
+        .iter()
+        .any(|sign| line.contains(sign))
+        || line.matches('%').count() > 1
+    {
+        return true;
+    }
+    line.split(|c: char| c.is_whitespace() || ";|&()<>{}\"'`=,".contains(c))
+        .any(|word| {
+            let drive = word.as_bytes().get(1) == Some(&b':');
+            let whole = (word.starts_with('/') && word.len() > 2) || drive;
+            let inside = word
+                .strip_prefix(folder)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+            word.split('/').any(|part| part == "..") || (whole && !inside && word != "/dev/null")
+        })
+}
+
 /// What these changes would make that is not there yet.
 pub fn makes(folder: &str, details: &ApprovalDetails) -> Vec<PathBuf> {
     let made = BTreeSet::new();
@@ -245,6 +282,20 @@ impl<'a> Project<'a> {
     fn of(folder: &str, made: &'a BTreeSet<PathBuf>) -> Option<Self> {
         let root = fs::canonicalize(folder).ok()?;
         Some(Self { root, made })
+    }
+
+    /// An ordinary command goes when it stays in the project. What may reach
+    /// further is looked at first.
+    fn check(&self, command: &str, details: &ApprovalDetails) -> Check {
+        let folder = self.root.to_string_lossy();
+        // Windows resolves a folder to `\\?\C:\…`, which no command says.
+        let folder = folder.strip_prefix(r"\\?\").unwrap_or(&folder);
+        let runs_in = details.folder.as_deref().unwrap_or(folder);
+        if may_leave(command, folder) || self.resolve(&self.root, runs_in).is_none() {
+            Check::Judge
+        } else {
+            Check::Yes
+        }
     }
 
     /// Where a path leads, if that is in the project. `from` is the folder it is
@@ -334,6 +385,29 @@ fn has_other_names(_: &fs::Metadata) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_that_may_leave_the_project_is_looked_at() {
+        let folder = "C:\\Users\\a\\lamp";
+        for command in [
+            "echo x > ../notes.txt",
+            "Set-Content C:\\Windows\\x 1",
+            "cp a ~/b",
+            "echo x > $env:TEMP\\y",
+            "type %APPDATA%\\y",
+            "tee /etc/hosts",
+        ] {
+            assert!(may_leave(command, folder), "{command}");
+        }
+        for command in [
+            "npm test",
+            "echo x > notes.txt 2>/dev/null",
+            "\"C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -Command 'Get-Content brief.md'",
+            "type C:\\Users\\a\\lamp\\brief.md",
+        ] {
+            assert!(!may_leave(command, folder), "{command}");
+        }
+    }
 
     #[test]
     fn what_matters_is_the_users() {
