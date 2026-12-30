@@ -14,6 +14,7 @@ import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
+import { balance } from "./balance";
 import { apart, assembled, meshReader } from "./assembled";
 import type { Cut } from "./picture";
 import type { picture } from "./picture-client";
@@ -86,7 +87,7 @@ const NOT_CHECKED: Record<"wiring" | "shape" | "fit" | "look" | "verify", readon
   ],
   fit: ["Whether the pieces can be put together, and in which order."],
   verify: [
-    "Whether it is strong enough, stands without tipping, or a motor can hold it. None of these is worked out yet.",
+    "Whether it is strong enough. Tipping and joint loads are at rest, at a few poses, with no load on it and nothing that moves fast.",
     `Walls were measured at points on the surface, so a small thin spot can be missed. A part was taken as it is drawn, with z up, on a bed of ${LIMITS.bed_mm} mm each way.`,
   ],
 };
@@ -522,6 +523,15 @@ export class Checks {
           );
       }
     }
+    const meshes: Record<string, Mesh> = {};
+    for (const part of project.parts) {
+      const mesh = await meshOf(part.id);
+      if (mesh) meshes[part.id] = mesh;
+    }
+    const stands = balance(project, meshes);
+    failures.push(...stands.failures);
+    warnings.push(...stands.warnings);
+    unknown.push(...stands.unknown);
     const list = (all: string[]) => within(all, MOST / 4).kept;
     return {
       answer: {
