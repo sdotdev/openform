@@ -203,6 +203,20 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       return [...was.filter((p) => p.joint_id !== joint), { joint_id: joint as JointId, position }];
     });
   };
+  /** Joints that the agent asked to move. One at a time, so that each stops at what the others leave free. */
+  const [wanted, setWanted] = useState<readonly [string, number][]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a step is taken when new limits have arrived.
+  useEffect(() => {
+    const [next, ...rest] = wanted;
+    if (!next || !current) return;
+    const range = ranges.find((r) => r.joint.id === next[0] || r.joint.name === next[0]);
+    setWanted(rest);
+    if (!range) return;
+    const to = Math.min(range.free[1], Math.max(range.free[0], next[1]));
+    const moved = [...pose.filter((p) => p.joint_id !== range.joint.id), { joint_id: range.joint.id, position: to }];
+    setPose(moved);
+    setStill(moved);
+  }, [wanted, current]);
   /** The joint that moves a piece, when it can be dragged. */
   const jointAt = (x: number, y: number) => {
     const id = playing || preview ? undefined : view?.at(x, y);
@@ -396,6 +410,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const shown = useShown("view3d", view !== undefined, (show) => {
     if (!view || !shown) return;
     if (show.piece) pick(show.piece);
+    if (show.joints) setWanted(Object.entries(show.joints).map(([joint, to]) => [joint, to ?? 0]));
     const { cut, explode } = show;
     if (cut) {
       const section = { across: cut.across, share: cut.at / 100, other: cut.other_side === true };

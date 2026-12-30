@@ -2,14 +2,16 @@
 // before something is in the way. Only to see it: nothing is saved.
 import type { JointAt, Project } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { RotateCcwIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { AskAbout } from "../guide/Point";
 import { useCad } from "./context";
 import type { Mesh } from "./files";
 import { hitText, type Range } from "./swing";
 
 const NONE: Range[] = [];
+/** Once there and back, in ms. */
+const SWEEP_MS = 4000;
 
 interface Found {
   ranges: Range[];
@@ -60,6 +62,35 @@ export function Joints({
   letGo: () => void;
   reset: () => void;
 }) {
+  const [playing, setPlaying] = useState<string>();
+  const step = useRef({ move, ranges });
+  step.current = { move, ranges };
+  useEffect(() => {
+    if (!playing) return;
+    const range = step.current.ranges.find((r) => r.joint.id === playing);
+    if (!range) return;
+    const [low, high] = range.free;
+    // It sets off from where it is now.
+    const share = high > low ? (Math.min(high, Math.max(low, from.current)) - low) / (high - low) : 0;
+    const offset = Math.acos(1 - 2 * share) / (2 * Math.PI);
+    let frame = 0;
+    let start: number | undefined;
+    const tick = (now: number) => {
+      start ??= now;
+      const turn = offset + (now - start) / SWEEP_MS;
+      step.current.move(playing, low + ((high - low) * (1 - Math.cos(turn * 2 * Math.PI))) / 2);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+  const from = useRef(0);
+  const stop = () => {
+    if (!playing) return;
+    setPlaying(undefined);
+    letGo();
+  };
+
   return (
     <details className="absolute bottom-2 left-2 max-h-[55%] w-60 overflow-auto rounded-xl bg-card p-2 text-xs" open>
       <summary className="cursor-pointer font-medium">Joints</summary>
@@ -77,6 +108,21 @@ export function Joints({
                   {joint.name}
                 </label>
                 <span className="text-muted-foreground tabular-nums">{shown}</span>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-6 rounded-full"
+                  aria-label={playing === joint.id ? `Stop ${joint.name}` : `Play ${joint.name}`}
+                  aria-pressed={playing === joint.id}
+                  onClick={() => {
+                    if (playing) stop();
+                    if (playing === joint.id) return;
+                    from.current = at;
+                    setPlaying(joint.id);
+                  }}
+                >
+                  {playing === joint.id ? <PauseIcon aria-hidden /> : <PlayIcon aria-hidden />}
+                </Button>
                 <AskAbout icon subject={{ record: "joint", id: joint.id, pose }} />
               </div>
               <input
@@ -87,7 +133,10 @@ export function Joints({
                 step={1}
                 value={at}
                 aria-valuetext={shown}
-                onChange={(e) => move(joint.id, Number(e.target.value))}
+                onChange={(e) => {
+                  setPlaying(undefined);
+                  move(joint.id, Number(e.target.value));
+                }}
                 onPointerUp={letGo}
                 onKeyUp={letGo}
               />
@@ -109,7 +158,15 @@ export function Joints({
         </p>
       )}
       {pose.some((p) => p.position) && (
-        <Button size="sm" variant="ghost" className="mt-1 rounded-full" onClick={reset}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-1 rounded-full"
+          onClick={() => {
+            setPlaying(undefined);
+            reset();
+          }}
+        >
           <RotateCcwIcon aria-hidden />
           Back to as drawn
         </Button>

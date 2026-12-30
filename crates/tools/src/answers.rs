@@ -91,7 +91,7 @@ pub const TOOLS: [(&str, &str); 14] = [
     ),
     (
         "verify",
-        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs and pieces that nothing holds, each with its figure. Run it before you say that a design is ready, and repair every failure.",
+        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over and whether each joint is held against its own weight, each with its figure. Run it before you say that a design is ready, and repair every failure.",
     ),
     (
         "shape",
@@ -284,6 +284,11 @@ fn shown() -> Value {
             },
             "required": ["across", "at"],
             "additionalProperties": false,
+        },
+        "joints": {
+            "type": "object",
+            "description": "Moves joints in the 3D model, only to see it: each joint's name or id to degrees or mm from as drawn. A joint stops before something is in the way.",
+            "additionalProperties": { "type": "integer", "minimum": -360, "maximum": 360 },
         },
         "wire": id("The id of a wire, from overview. All that is joined to it is lit in the circuit."),
         "material": id("The id of a material of the project."),
