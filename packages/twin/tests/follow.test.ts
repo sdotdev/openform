@@ -59,3 +59,17 @@ test("a joint whose pieces stand apart is named", () => {
   const found = comeApart(project, ({ id }) => ({ min: [0, 0, tops[id]![0]], max: [1, 1, tops[id]![1]] }));
   assert.deepEqual(found, [{ piece: "head", joined_to: "arm", gap_mm: 50 }]);
 });
+
+test("a piece that is told to stay is not taken along", () => {
+  const made = shift(
+    project,
+    new Map([
+      ["arm", [5, 0, 0]],
+      ["head", [0, 0, 0]],
+    ]),
+  );
+  assert.deepEqual(
+    made.instances.map((i) => i.id),
+    ["arm"],
+  );
+});
