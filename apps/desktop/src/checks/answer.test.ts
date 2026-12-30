@@ -110,7 +110,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, run."],
+    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, verify, run."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
@@ -513,4 +513,30 @@ describe("saving a shape", () => {
     [{ ...ask, at: [[1, 2]] }, '"at"'],
     [{ ...ask, cut: { across: "up", at: 5 } }, '"cut"'],
   ])("refuses %j", (question, words) => expect(() => readQuestion(question)).toThrow(words));
+});
+
+describe("joints", () => {
+  test("fit says how far each joint gets before something is in the way", async () => {
+    const { joints } = good(await ask({ check: "fit" }));
+    expect(joints).toMatchObject([{ name: "Shoulder", free: [0, 40], in_the_way: expect.any(Array) }]);
+    expect(joints[0].in_the_way[0]).toContain("Arm hits Lid at 42°");
+  }, 60_000);
+
+  test("look takes joints to turn", async () => {
+    await expect(ask({ check: "look", joints: { Elbow: 10 } })).resolves.toMatchObject({
+      problem: expect.stringContaining('no joint "Elbow"'),
+    });
+  });
+});
+
+describe("verify", () => {
+  test("lists what keeps the desk arm from being ready, each in words", async () => {
+    const reply = await ask({ check: "verify" }, { project: arm });
+    if (!("answer" in reply)) throw new Error(reply.problem);
+    const answer = good(reply);
+    expect(answer.ready).toBe(false);
+    expect(answer.failures).toContain("Arm hits Lid at 42°, with the other joints as they are.");
+    expect(answer.failures).toContainEqual(expect.stringContaining("Button could not be checked."));
+    expect(answer.failures).toContain("Nothing holds Button: no chain of joints ties it to a piece that stays put.");
+  });
 });

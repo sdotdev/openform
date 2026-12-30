@@ -398,7 +398,15 @@ fn a_project_too_large_is_not_read() {
 #[test]
 fn a_check_of_the_window_says_so_when_it_is_closed() {
     let folder = project();
-    for tool in ["wiring", "fit", "shape", "save_shape", "look", "run"] {
+    for tool in [
+        "wiring",
+        "fit",
+        "verify",
+        "shape",
+        "save_shape",
+        "look",
+        "run",
+    ] {
         let (text, is_error) = call(folder.path(), tool, json!({}));
         assert!(is_error && text.contains("window is closed"), "{text}");
     }

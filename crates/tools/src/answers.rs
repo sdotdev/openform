@@ -56,7 +56,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 13] = [
+pub const TOOLS: [(&str, &str); 14] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
@@ -87,7 +87,11 @@ pub const TOOLS: [(&str, &str); 13] = [
     ),
     (
         "fit",
-        "Checks whether the shapes of the pieces overlap or fit, as the 3D tab does. New code for parts can be tried in the check before it is saved.",
+        "Checks whether the shapes of the pieces overlap or fit, as the 3D tab does, and moves every joint through its range to find what gets in the way. Change the design until each joint moves freely as far as it is meant to. New code for parts can be tried in the check before it is saved.",
+    ),
+    (
+        "verify",
+        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over and whether each joint is held against its own weight, each with its figure. Run it before you say that a design is ready, and repair every failure.",
     ),
     (
         "shape",
@@ -115,7 +119,15 @@ pub const TOOLS: [(&str, &str); 13] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 6] = ["wiring", "fit", "shape", "save_shape", "look", "run"];
+const IN_THE_WINDOW: [&str; 7] = [
+    "wiring",
+    "fit",
+    "verify",
+    "shape",
+    "save_shape",
+    "look",
+    "run",
+];
 
 /// The only one that changes the project.
 const SAVES: &str = "save_shape";
@@ -168,7 +180,10 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                     "cut": cut,
                 })
             } else if *name == "look" {
-                json!({ "cut": cut })
+                json!({
+                    "cut": cut,
+                    "joints": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Joints to move for this picture, by name, in degrees or mm. The others are as drawn. Nothing is saved." },
+                })
             } else if *name == "wiring" {
                 json!({
                     "code": { "type": "string", "description": "A SKiDL script to try, as the skill \"circuits\" says. Without it, the wiring as it is." },
@@ -269,6 +284,11 @@ fn shown() -> Value {
             },
             "required": ["across", "at"],
             "additionalProperties": false,
+        },
+        "joints": {
+            "type": "object",
+            "description": "Moves joints in the 3D model, only to see it: each joint's name or id to degrees or mm from as drawn. A joint stops before something is in the way.",
+            "additionalProperties": { "type": "integer", "minimum": -360, "maximum": 360 },
         },
         "wire": id("The id of a wire, from overview. All that is joined to it is lit in the circuit."),
         "material": id("The id of a material of the project."),

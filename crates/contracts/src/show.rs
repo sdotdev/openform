@@ -3,6 +3,8 @@
 //! The tool server reads it from the agent, and the screen gets it with the
 //! tool's end.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -35,6 +37,9 @@ pub struct Show {
     pub explode: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cut: Option<ShowCut>,
+    /// Moves joints, by name or id, to degrees or mm from as drawn. Only to see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joints: Option<BTreeMap<String, i16>>,
     /// Lights all that is joined to this wire in the circuit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
@@ -68,6 +73,11 @@ impl Show {
             && within(self.zoom.map(i16::from), 10)
             && self.explode.is_none_or(|n| n <= 100)
             && self.cut.is_none_or(|cut| cut.at <= 100)
+            && self
+                .joints
+                .iter()
+                .flatten()
+                .all(|(_, to)| to.unsigned_abs() <= 360)
     }
 }
 

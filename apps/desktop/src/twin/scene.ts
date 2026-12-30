@@ -655,6 +655,19 @@ export class View {
     this.draw();
   }
 
+  /** Where a point of the product is on the canvas, and how much a direction there points at the eye, from -1 to 1. */
+  sight(point: readonly number[], way: readonly number[]) {
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    const at = new Vector3(...(point as [number, number, number]));
+    const towards = this.#camera.position
+      .clone()
+      .sub(at)
+      .normalize()
+      .dot(new Vector3(...(way as [number, number, number])).normalize());
+    at.project(this.#camera);
+    return { x: ((at.x + 1) / 2) * clientWidth, y: ((1 - at.y) / 2) * clientHeight, towards };
+  }
+
   turn(angle: number, height: number) {
     this.#angle += angle;
     this.#height = Math.max(-1.4, Math.min(1.4, this.#height + height));
