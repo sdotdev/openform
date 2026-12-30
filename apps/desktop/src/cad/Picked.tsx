@@ -9,6 +9,7 @@ import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
 import { AskAbout, SinceAsked } from "../guide/Point";
 import { ByHand } from "./ByHand";
+import { CadTools } from "./CadTools";
 import { useCad, useCadState } from "./context";
 import { Sizes } from "./FromCode";
 import { filesOf, isCode, type Mesh } from "./files";
@@ -20,6 +21,7 @@ export function Picked({
   show,
   close,
   pose,
+  byHand,
   children,
 }: {
   piece: Instance;
@@ -29,6 +31,8 @@ export function Picked({
   close: () => void;
   /** Where the joints are turned to in the model. */
   pose: readonly JointAt[];
+  /** CAD mode: its shape can be changed by hand. */
+  byHand?: boolean;
   /** What learning mode says of it. */
   children?: ReactNode;
 }) {
@@ -73,6 +77,7 @@ export function Picked({
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
       {!busy && isOldWeight(part, shape) && <OldWeight />}
       {cad && <ByHand piece={piece} meshes={meshes} cad={cad} show={show} />}
+      {byHand && cad && state && <CadTools piece={piece} meshes={meshes} cad={cad} state={state} />}
       {sizes && cad && state && (
         <>
           {pieces > 1 && <p>A change goes to all {pieces} pieces of this part.</p>}

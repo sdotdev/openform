@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { RoleToast } from "./components/openform/Roles";
 import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
@@ -215,6 +216,7 @@ export function App({
                 pickFolder={pickFolder}
                 projectsFolder={projectsFolder}
               />
+              <RoleToast />
             </FirstRun>
           )}
         </main>

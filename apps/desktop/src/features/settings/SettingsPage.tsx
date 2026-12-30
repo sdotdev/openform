@@ -14,6 +14,7 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { RoleChips } from "../../components/openform/Roles";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
 import { Licences } from "../../Licences";
@@ -169,6 +170,9 @@ export function SettingsPage({
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>
             <Rows>
+              <Row title="What applies to you">
+                <RoleChips />
+              </Row>
               <Row title="Theme">
                 <fieldset className="flex flex-wrap gap-0.5 rounded-full bg-muted p-0.5">
                   <legend className="sr-only">Theme</legend>

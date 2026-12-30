@@ -1,0 +1,85 @@
+// General mode: a piece is pressed, and a small box beside it asks what to change. It goes to the AI's chat.
+import type { Instance } from "@openform/contracts";
+import { Button, Textarea } from "@openform/ui";
+import { SendHorizontalIcon, XIcon } from "lucide-react";
+import { useContext, useState } from "react";
+import { useProject } from "../context";
+import { ViewsContext } from "../features/shell/views";
+import { pointedText } from "../guide/pointed";
+import { PROVIDER, read } from "../own";
+import { SessionsContext } from "../sessions/context";
+
+export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: number; close: () => void }) {
+  const store = useContext(SessionsContext);
+  const views = useContext(ViewsContext);
+  const { opened } = useProject();
+  const [what, setWhat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const readOnly = opened.access.mode !== "read_write";
+
+  const send = async () => {
+    const about = pointedText(opened.project, { record: "piece", id: piece.id });
+    if (!store || !what.trim() || !about || busy) return;
+    setBusy(true);
+    // What was being written in the chat stays there.
+    const session = store.current();
+    const { drafts, unsent } = store.getState();
+    const before = (session ? drafts[session.id] : unsent) ?? "";
+    store.type(`${about}${what.trim()}`); // The words for the AI end with "What I want: ".
+    views?.chat("prompt");
+    const provider = read(PROVIDER);
+    if (!session && provider) await store.start(provider);
+    if (store.current()) {
+      await store.prompt();
+      if (before.trim()) store.type(before);
+    }
+    close();
+  };
+
+  return (
+    <form
+      aria-label={`Change ${piece.name}`}
+      className="absolute z-10 grid w-64 gap-2 rounded-2xl bg-card p-3 shadow-lg"
+      // Beside where it was pressed, and whole inside the picture.
+      style={{ left: `clamp(0.5rem, ${x + 12}px, 100% - 16.5rem)`, top: `clamp(0.5rem, ${y}px, 100% - 10rem)` }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+      onKeyDown={(e) => e.key === "Escape" && close()}
+    >
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate font-medium">{piece.name}</p>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          className="rounded-full"
+          aria-label="Close"
+          onClick={close}
+        >
+          <XIcon aria-hidden />
+        </Button>
+      </div>
+      <Textarea
+        autoFocus
+        aria-label="What do you want to change?"
+        placeholder="What do you want to change?"
+        className="min-h-16 resize-none rounded-lg bg-muted"
+        value={what}
+        disabled={readOnly || !store}
+        onChange={(e) => setWhat(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          void send();
+        }}
+      />
+      {(readOnly || !store) && <p className="text-xs text-muted-foreground">This project is open for reading only.</p>}
+      <Button type="submit" size="sm" className="justify-self-end rounded-full" disabled={!what.trim() || busy}>
+        <SendHorizontalIcon aria-hidden />
+        Ask the AI
+      </Button>
+    </form>
+  );
+}

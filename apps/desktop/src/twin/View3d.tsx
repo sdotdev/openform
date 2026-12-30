@@ -1,5 +1,5 @@
 import type { JointAt, JointId, Project, Show } from "@openform/contracts";
-import { Mechanism, posesAt } from "@openform/twin";
+import { Mechanism, posesAt, putAt } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import {
   ArrowDownIcon,
@@ -15,14 +15,17 @@ import {
   MaximizeIcon,
   MinusIcon,
   Move3dIcon,
+  MoveIcon,
   PlusIcon,
   PrinterIcon,
+  Rotate3dIcon,
   RulerIcon,
 } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
 import { Joints, useRanges } from "../cad/Joints";
+import { NewShape } from "../cad/NewShape";
 import { OpenIn } from "../cad/OpenIn";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
@@ -36,6 +39,8 @@ import { useExplain } from "../learn/explain";
 import { missingWords, targetsOf } from "../learn/targets";
 import { preloadable } from "../preloadable";
 import { resultOf } from "../results/saved-runs";
+import { useRoles } from "../roles";
+import { AskBox } from "./AskBox";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
@@ -282,6 +287,15 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     return store.onFrame(place);
   }, [view, store, project, shapes, meshes, preview, tried, only]);
 
+  // General asks the AI about what is pressed. CAD shapes and moves it by hand. Who said they do CAD starts there.
+  const role = useRoles();
+  const [picked_mode, setMode] = useKept<"general" | "cad" | undefined>("how the model is changed", undefined);
+  const mode = picked_mode ?? (role("cad") || role("design") ? "cad" : "general");
+  const { session, opened } = useProject();
+  const canEdit = opened.access.mode === "read_write";
+  const [hand, setHand] = useState<"translate" | "rotate">();
+  /** Where in the picture the last press picked a piece, for the box that asks about it. */
+  const [asked, setAsked] = useState<{ id: string; x: number; y: number }>();
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
   // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
@@ -311,6 +325,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     setOver(true);
   }, [Boolean(searching)]);
   const pick = (id: string | undefined) => {
+    setAsked(undefined);
     setPicked(id);
     setOver(false);
     // What the run found comes back when the piece is put down. The other two do not.
@@ -371,6 +386,15 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     if (!view || !arrows.current || !wanted.length) return;
     return view.point(arrows.current, wanted, setMissing);
   }, [view, pointed]);
+
+  const handled = hand && mode === "cad" && canEdit && !playing && !preview && !tried ? picked?.id : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: after the pieces are drawn anew they are other objects.
+  useEffect(() => {
+    view?.handle(handled, hand ?? "translate", (id, pose) => {
+      const records = putAt(project, id as Parameters<typeof putAt>[1], { at: pose.at_mm, turn: pose.turn });
+      void session.write(records, []);
+    });
+  }, [view, handled, hand, project, shapes, meshes, only]);
 
   const press = (key: string) => {
     const by = KEYS[key];
@@ -467,6 +491,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
             }}
             onPointerDown={(e) => {
+              if (view?.holding()) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
               const { left, top } = e.currentTarget.getBoundingClientRect();
@@ -485,7 +510,10 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               } else view?.settle();
               if (!from) return;
               const { left, top } = e.currentTarget.getBoundingClientRect();
-              pick(view?.at(e.clientX - left, e.clientY - top));
+              const [x, y] = [e.clientX - left, e.clientY - top];
+              const id = view?.at(x, y);
+              pick(id);
+              if (id && mode === "general" && !playing && !preview) setAsked({ id, x, y });
             }}
             onPointerCancel={() => {
               pressed.current = undefined;
@@ -689,6 +717,54 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 )}
                 <OpenIn />
               </div>
+              <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-0.5">
+                <legend className="sr-only">How you change it</legend>
+                {(
+                  [
+                    ["general", "General", "Press a piece and say what to change"],
+                    ["cad", "CAD", "Move, turn and shape pieces by hand"],
+                  ] as const
+                ).map(([id, name, does]) => (
+                  <Button
+                    key={id}
+                    size="sm"
+                    variant="ghost"
+                    className={TOOL}
+                    aria-pressed={mode === id}
+                    title={does}
+                    onClick={() => {
+                      setMode(id);
+                      setAsked(undefined);
+                    }}
+                  >
+                    {name}
+                  </Button>
+                ))}
+              </fieldset>
+              {mode === "cad" && canEdit && !playing && (
+                <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
+                  {(
+                    [
+                      ["translate", "Move", MoveIcon],
+                      ["rotate", "Turn", Rotate3dIcon],
+                    ] as const
+                  ).map(([id, name, Icon]) => (
+                    <Button
+                      key={id}
+                      size="sm"
+                      variant="ghost"
+                      className={TOOL}
+                      aria-pressed={hand === id}
+                      title={picked ? `${name} ${picked.name} by dragging` : "Pick a piece first"}
+                      onClick={() => setHand(hand === id ? undefined : id)}
+                    >
+                      <Icon aria-hidden />
+                      {name}
+                    </Button>
+                  ))}
+                  <NewShape />
+                </div>
+              )}
               {project.instances.length > 0 && (
                 <div hidden={!listed} className="pointer-events-auto w-44 rounded-2xl bg-card p-1">
                   {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard. */}
@@ -764,6 +840,10 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     ? "Nothing to draw yet. Say in the chat what you want to make."
                     : "Nothing to draw: no placed piece has a 3D shape yet. Open a CAD file or make a part in Parts."}
             </p>
+          )}
+
+          {asked && asked.id === picked?.id && mode === "general" && (
+            <AskBox key={asked.id} piece={picked} x={asked.x} y={asked.y} close={() => setAsked(undefined)} />
           )}
 
           <div className="pointer-events-none absolute right-12 bottom-2 left-2 grid justify-items-center gap-1.5">
@@ -872,6 +952,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               piece={picked}
               meshes={meshes}
               show={setTried}
+              byHand={mode === "cad"}
               close={() => pick(undefined)}
               fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}
             >
