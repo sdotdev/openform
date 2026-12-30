@@ -692,3 +692,7 @@ test("a shape can be a build123d script, and is then kept as Python", () => {
   ]);
   expect(scripted("blender").broken?.why).toContain("parts[0].language");
 });
+
+test("a block whose backticks were left off is still read", () => {
+  expect(readParts('openform\n{"kind":"build"}\n```')[0]?.block).toEqual({ kind: "build" });
+});

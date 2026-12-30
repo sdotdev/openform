@@ -41,7 +41,7 @@ import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
-import { AGENTS, firstRole, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
 import { ViewsContext } from "../shell/views";
 import { Branch } from "./Branch";
 import { Diff } from "./Diff";
@@ -441,7 +441,7 @@ const Answer = memo(function Answer({
   const [watched] = useState(!turn.ended);
   const work = onTheWay(turn.items);
   const { folder } = useProject().opened;
-  const roles = rolesOf(turn.prompt, turn.items, folder);
+  const roles = rolesOf(turn.items);
   const agents = [...new Set(roles.filter((_, at) => work.has(turn.items[at] as Item)))];
   const last = turn.items.at(-1);
   const now = turn.ended ? undefined : roles.at(-1);
@@ -497,7 +497,16 @@ const Answer = memo(function Answer({
                 role={role}
                 end={at === agents.length - 1}
                 // Not "Done" while the turn still runs, also when words are arriving below.
-                doing={role === now ? (last?.kind === "reply" ? "Writing" : doing) : undefined}
+                // Helpers work side by side, so each with a step still open is at work.
+                doing={
+                  role === now
+                    ? last?.kind === "reply"
+                      ? "Writing"
+                      : doing
+                    : !turn.ended && own.some((i) => i.kind === "tool" && i.outcome === undefined)
+                      ? "Working"
+                      : undefined
+                }
                 did={step ? visible(wordsOf(step, folder)) : "Done"}
                 changed={own.some((i) => i.kind === "tool" && !!i.diffs?.length)}
                 failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
@@ -511,7 +520,7 @@ const Answer = memo(function Answer({
       {turn.items.filter((i) => !work.has(i) && !opening.includes(i)).map(draw)}
       {quiet && agents.length === 0 && (
         <p className="flex items-center gap-2">
-          <AgentCharacter discipline={roles.at(-1) ?? firstRole(turn.prompt)} status="working" size={22} />
+          <AgentCharacter discipline={roles.at(-1) ?? "lead"} status="working" size={22} />
           <ThinkingLoader label="Thinking…" />
         </p>
       )}

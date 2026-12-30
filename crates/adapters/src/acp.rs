@@ -1462,11 +1462,17 @@ impl Acp {
         };
         let (kind, must_ask) = (known.kind, known.must_ask);
         if first {
+            // Claude's adapter says which call started the helper that takes this step.
+            let parent = update["_meta"]["claudeCode"]["parentToolUseId"].as_str();
+            let agent = parent
+                .and_then(|parent| self.tools.get(parent))
+                .and_then(|k| owned(&k.input["subagent_type"]));
             self.turn.tool_started(NewTool {
                 call: call.into(),
                 kind,
                 label: title,
                 must_ask,
+                agent,
             });
         } else {
             self.turn.tool_renamed(call, &title);

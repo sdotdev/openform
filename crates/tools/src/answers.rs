@@ -21,7 +21,7 @@ use crate::Project;
 pub const SKILLS: &[(&str, &str, &str)] = &[
     (
         "start",
-        "How to work in openform. Read it first.",
+        "How to work in openform, for when you were not told.",
         include_str!("../skills/start.md"),
     ),
     (
@@ -56,7 +56,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 14] = [
+pub const TOOLS: [(&str, &str); 15] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
@@ -110,6 +110,10 @@ pub const TOOLS: [(&str, &str); 14] = [
         "Runs the product in openform's simulation and says which pieces clash, what went wrong and how it ended. With \"talk\" it also tests what the board answers over serial. It is a simulation, not the real product.",
     ),
     (
+        "build",
+        "Compiles the sketch in the project's firmware folder for its board (Arduino Uno, Nano, Mega 2560 or ESP32-S3) and returns the compiler's mistakes, or the size. Run it after you change firmware.",
+    ),
+    (
         "show",
         "Brings something on screen for the user, beside the chat: a tab, a piece in the 3D model, the model turned, zoomed, taken apart or cut open, a wire in the circuit, a material, or the simulated run played. Use it while you explain something, so that the user sees what you mean. It changes only what is in view. Things that are on different tabs need calls of their own.",
     ),
@@ -119,7 +123,7 @@ pub const TOOLS: [(&str, &str); 14] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 7] = [
+const IN_THE_WINDOW: [&str; 8] = [
     "wiring",
     "fit",
     "verify",
@@ -127,6 +131,7 @@ const IN_THE_WINDOW: [&str; 7] = [
     "save_shape",
     "look",
     "run",
+    "build",
 ];
 
 /// The only one that changes the project.
@@ -136,7 +141,7 @@ const SAVES: &str = "save_shape";
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Read the skill \"start\" before your first work, and \"overview\" for what was decided before. After you change project files, run \"check\", and then \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\", \"verify\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
 }
 
 /// The user's own ones, which can change while an agent is at work.

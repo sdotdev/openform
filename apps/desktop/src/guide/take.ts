@@ -206,7 +206,12 @@ export async function takeAnswer(
   if (unread && !prompt.startsWith(UNREAD)) {
     return send(sessions, from.id, turn, `${UNREAD} ${unread}\nPlease write the whole block again.`);
   }
-  if (!design || !now) return;
+  if (!design || !now) {
+    // Files or shapes that it changed itself are checked too, once.
+    const changed = found.items.some((i) => i.kind === "tool" && i.outcome === "completed" && changes(i));
+    if (changed && !prompt.startsWith(CHECK) && !prompt.startsWith(VERIFY)) send(sessions, from.id, turn, VERIFYING);
+    return;
+  }
   const gaps = stillMissing(design, now);
   if (anyGap(gaps) || failed.length) return askForRest(sessions, from.id, turn, project, gaps, failed);
   keep(`openform.gaps.${project}.${from.id}`, "");
@@ -216,7 +221,12 @@ export async function takeAnswer(
 
 const UNREAD = "openform could not read your block.";
 export const CHECK = "openform has added your design.";
-const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps and "wiring" for the wires. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
+const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps, "wiring" for the wires and "build" for firmware. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
+
+const changes = (i: { tool: string; label: string }) => i.tool === "edit" || /openform_app\W+save_shape/.test(i.label);
+
+export const VERIFY = "openform noticed that you changed the project.";
+const VERIFYING = `${VERIFY} Check what you changed with your openform tools ("check", then "look", "fit", "wiring" or "build" as it applies) and repair what they find. If it is right, or you have no such tools, say so in one line with no block.`;
 
 /** Sends openform's words as the next request, unless the user has moved on or begun to write. */
 function send(sessions: SessionStore, session: string, turn: string, words: string): boolean {
