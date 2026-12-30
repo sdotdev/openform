@@ -362,6 +362,7 @@ function AgentRow({
   doing,
   did,
   failed,
+  changed,
   end,
   children,
 }: {
@@ -371,6 +372,8 @@ function AgentRow({
   /** The last thing it did. */
   did: string;
   failed: number;
+  /** It changed a file, which stays in sight when it is done. */
+  changed: boolean;
   /** The last of the branches. */
   end: boolean;
   children: ReactNode;
@@ -378,7 +381,7 @@ function AgentRow({
   const views = useContext(ViewsContext);
   // Open while it works, so that its steps and notes are seen. A press of the user's wins.
   const [pressed, setPressed] = useState<boolean>();
-  const open = pressed ?? doing !== undefined;
+  const open = pressed ?? (doing !== undefined || changed);
   const face = <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={32} />;
   return (
     <div className="flex min-w-0 items-start gap-2 text-sm">
@@ -496,6 +499,7 @@ const Answer = memo(function Answer({
                 // Not "Done" while the turn still runs, also when words are arriving below.
                 doing={role === now ? (last?.kind === "reply" ? "Writing" : doing) : undefined}
                 did={step ? visible(wordsOf(step, folder)) : "Done"}
+                changed={own.some((i) => i.kind === "tool" && !!i.diffs?.length)}
                 failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
               >
                 {own.map(draw)}

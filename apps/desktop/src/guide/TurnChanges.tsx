@@ -9,7 +9,7 @@ import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
 import type { Session } from "../session";
 import { visible } from "../sessions/visible";
-import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
+import { inShort, listedToo, type TurnChange, turnChange, undoOf } from "./changes";
 import { changeAt, changeKey, changeText, keepChange, listenChanges } from "./kept-changes";
 
 type Opened = NonNullable<ReturnType<Session["getState"]>["opened"]>;
@@ -106,9 +106,7 @@ export function TurnChanges({ turn }: { turn: string }) {
     ...change.changed.map((one) => ["Changed", one] as const),
     ...change.removed.map((one) => ["Removed", one] as const),
   ];
-  // By name, as a count such as "79 added" says nothing.
-  const names = lines.map(([, one]) => visible(one.name));
-  const told = `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` and ${names.length - 2} more` : ""}`;
+  const told = inShort(lines.map(([, one]) => one));
   const readOnly = opened.access.mode !== "read_write";
   const undo = async (anyway: boolean) => {
     const now = session.getState().opened;
@@ -153,7 +151,7 @@ export function TurnChanges({ turn }: { turn: string }) {
       <details className="min-w-0 basis-auto! open:basis-full!">
         <summary className="cursor-pointer py-1 text-muted-foreground">
           {change.undone ? "Undone: " : "Changed in your project: "}
-          {told}
+          {visible(told)}
         </summary>
         <ul className="mt-1 list-disc pl-5 wrap-anywhere">
           {lines.map(([verb, one]) => (

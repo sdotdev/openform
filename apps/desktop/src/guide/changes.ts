@@ -60,6 +60,34 @@ function held({ project }: OpenedProject): Map<string, Held> {
   return all;
 }
 
+const MANY: Partial<Record<RecordRef["record"], string>> = {
+  requirement: "requirements",
+  part: "parts",
+  instance: "pieces",
+  joint: "joints",
+  wire: "wires",
+  material: "materials",
+  friction: "friction figures",
+  simulation: "runs",
+  artifact: "results",
+};
+
+/** One line of what changed: a thing by its name where it is the only one of its sort. */
+export function inShort(all: One[]): string {
+  const sorts = new Map<string, string[]>();
+  for (const { target, name } of all) {
+    // The dossier is what the Brief shows.
+    const [sort, said] = target.record === "dossier" ? ["brief", "the Brief"] : [target.record, name];
+    const names = sorts.get(sort) ?? [];
+    if (!names.includes(said)) sorts.set(sort, [...names, said]);
+  }
+  return [...sorts]
+    .map(([sort, names]) =>
+      names.length > 1 ? `${names.length} ${MANY[sort as RecordRef["record"]] ?? sort}` : names[0],
+    )
+    .join(", ");
+}
+
 /** As many as are told of for one thing. */
 const FIELDS = 4;
 

@@ -15,3 +15,8 @@ test("numbers the old and the new lines of a hunk", () => {
 test("a new file is all added lines, and dashes in code stay code", () => {
   expect(diffLines("+a\n+--- b\n").map((l) => l.text)).toEqual(["a", "--- b"]);
 });
+
+test("a file written anew shows only the lines that differ", () => {
+  const lines = diffLines("-a\n-b\n-c\n+a\n+B\n+c\n");
+  expect(counted(lines)).toEqual({ added: 1, removed: 1 });
+});
