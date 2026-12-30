@@ -9,6 +9,7 @@ import { openStep } from "./open-step.ts";
 import { isStl, openStl } from "./open-stl.ts";
 import { isPart21 } from "./part21.ts";
 import { Refused } from "./refused.ts";
+import { swing } from "./swing.ts";
 import type { FromCad, Job, JobName, Result, ToCad } from "./wire.ts";
 
 /** The most that the engine may hold, in MB. */
@@ -36,6 +37,8 @@ async function work(job: Job, engine: () => Promise<Engine>, { manifold, quick }
       return exportTo(engine, job);
     case "fit":
       return fit(await engine(), await manifold(), job);
+    case "swing":
+      return swing(await manifold(), job);
     case "open":
     case "to_stl":
     case "make": {

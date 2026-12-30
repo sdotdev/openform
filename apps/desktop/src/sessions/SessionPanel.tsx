@@ -232,10 +232,18 @@ function Sessions({ store }: { store: SessionStore }) {
       input.current?.focus({ preventScroll: true });
   }, [hasBox, readOnly]);
   // What @ can point at. The words go to the agent as they are written.
-  const parts = useMemo(
-    () => opened.project.parts.map((p) => ({ id: p.id, label: p.name, kind: "doc" as const, detail: "Part" })),
-    [opened.project.parts],
-  );
+  const parts = useMemo(() => {
+    const { parts, instances, joints } = opened.project;
+    const item = (id: string, label: string, detail: string) => ({ id, label, kind: "doc" as const, detail });
+    return [
+      ...parts.map((p) => item(p.id, p.name, "Part")),
+      // A piece with the name of its part is already there.
+      ...instances
+        .filter((i) => !parts.some((p) => p.name === i.name))
+        .map((i) => item(`piece ${i.id}`, i.name, "Piece")),
+      ...joints.map((j) => item(`joint ${j.id}`, j.name, "Joint")),
+    ];
+  }, [opened.project]);
   // The button that was pressed to allow the start is gone, so nothing has the focus.
   useEffect(() => {
     if (isOpen && !running && document.activeElement === document.body) input.current?.focus();

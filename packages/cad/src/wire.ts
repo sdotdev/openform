@@ -42,6 +42,21 @@ export interface Jobs {
     answer: Fit;
   };
   /**
+   * Moves pieces through steps and says, for each run, the first step at which a mover goes into a piece
+   * that stands still. `movers` and `pieces` of a hit are places in `pieces`. Each step places every piece.
+   */
+  swing: {
+    ask: {
+      parts: { positions: Float32Array; triangles: Uint32Array }[];
+      /** The part of each piece, as a place in `parts`. */
+      pieces: number[];
+      /** Every piece as drawn. What two share there is allowed. */
+      drawn: Placing[];
+      runs: { movers: number[]; steps: Placing[][] }[];
+    };
+    answer: Swing;
+  };
+  /**
    * Writes parts to one file for other programs, each where it stands. The file is read again and measured.
    * In a GLB file, `up` of the product becomes the y axis.
    */
@@ -60,6 +75,17 @@ export interface Jobs {
     ask: { bytes: Uint8Array; unit_mm?: number; bodies?: number[]; mesh_mm?: number };
     answer: { stl: Uint8Array; triangles: number };
   };
+}
+
+export interface Placing {
+  at_mm: Point;
+  turn: number[];
+}
+
+export interface Swing {
+  runs: ({ step: number; pieces: [number, number]; mm3: number } | null)[];
+  /** Pieces whose triangles do not close, so nothing is said of them. */
+  open: number[];
 }
 
 export type JobName = keyof Jobs;

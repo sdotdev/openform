@@ -514,3 +514,17 @@ describe("saving a shape", () => {
     [{ ...ask, cut: { across: "up", at: 5 } }, '"cut"'],
   ])("refuses %j", (question, words) => expect(() => readQuestion(question)).toThrow(words));
 });
+
+describe("joints", () => {
+  test("fit says how far each joint gets before something is in the way", async () => {
+    const { joints } = good(await ask({ check: "fit" }));
+    expect(joints).toMatchObject([{ name: "Shoulder", free: [0, 40], in_the_way: expect.any(Array) }]);
+    expect(joints[0].in_the_way[0]).toContain("Arm hits Lid at 42°");
+  }, 60_000);
+
+  test("look takes joints to turn", async () => {
+    await expect(ask({ check: "look", joints: { Elbow: 10 } })).resolves.toMatchObject({
+      problem: expect.stringContaining('no joint "Elbow"'),
+    });
+  });
+});

@@ -16,6 +16,7 @@ export {
   withRecords,
 } from "./fixes.ts";
 export type { Weight, Weights } from "./load.ts";
+export { Mechanism } from "./motion.ts";
 export { BOARDS, MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";
 export { type Box, boxAt, comeApart, posesAt, putAt, refit, shift } from "./place.ts";
@@ -24,5 +25,6 @@ export { type Change, proposed, type Wish } from "./proposed.ts";
 export { about, after, type Pose, type Turn, turnBy, type Vector } from "./space.ts";
 export { type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
 export { type Sent, USB_WARNING, type UsbNow } from "./usb.ts";
+export { known } from "./values.ts";
 export type { Pace } from "./wire.ts";
 export { checkWires, type WireCheck } from "./wires.ts";

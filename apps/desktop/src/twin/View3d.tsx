@@ -1,4 +1,5 @@
-import type { Project, Show } from "@openform/contracts";
+import type { JointAt, JointId, Project, Show } from "@openform/contracts";
+import { Mechanism, posesAt } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import {
   ArrowDownIcon,
@@ -18,9 +19,10 @@ import {
   PrinterIcon,
   RulerIcon,
 } from "lucide-react";
-import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
+import { Joints, useRanges } from "../cad/Joints";
 import { OpenIn } from "../cad/OpenIn";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
@@ -178,7 +180,56 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const { preview, looking: searching } = useFixes(store).state;
   const undrawn = preview || only ? undefined : gaps;
   // How a piece would move on what holds it, for as long as somebody tries that.
-  const [tried, setTried] = useState<Places>();
+  const [held, setTried] = useState<Places>();
+  /** Where the joints were dragged or slid to, only to see it. `still` follows when one is let go of. */
+  const [pose, setPose] = useState<readonly JointAt[]>([]);
+  const [still, setStill] = useState(pose);
+  const playing = state.frame !== undefined;
+  const turned = useMemo(
+    () => (playing || !pose.some((p) => p.position) ? undefined : posesAt(project, pose)),
+    [playing, project, pose],
+  );
+  const tried = held ?? turned;
+  const { ranges, open: unchecked, current } = useRanges(project, meshes, still);
+  const drag = useRef<{ joint: string; x: number; y: number; to: number }>(undefined);
+  const jointTo = (joint: string, to: number) => {
+    if (!current) return;
+    const range = ranges.find((r) => r.joint.id === joint);
+    setPose((was) => {
+      const from = was.find((p) => p.joint_id === joint)?.position ?? 0;
+      // It stops before something is in the way, and can always go back.
+      const [low, high] = range ? [Math.min(range.free[0], from), Math.max(range.free[1], from)] : [to, to];
+      const position = Math.min(high, Math.max(low, to));
+      return [...was.filter((p) => p.joint_id !== joint), { joint_id: joint as JointId, position }];
+    });
+  };
+  /** The joint that moves a piece, when it can be dragged. */
+  const jointAt = (x: number, y: number) => {
+    const id = playing || preview ? undefined : view?.at(x, y);
+    if (!id) return undefined;
+    const joint = new Mechanism(project, pose, new Set()).chain(id).find((j) => j.moves.motion !== "fixed");
+    return ranges.find((r) => r.joint.id === joint?.id);
+  };
+  /** How far a move of the mouse turns or slides a joint. */
+  const dragged = (joint: string, from: { x: number; y: number }, to: { x: number; y: number }) => {
+    const line = new Mechanism(project, pose, new Set()).line(joint as JointId);
+    if (!line || !view) return 0;
+    const centre = view.sight(line.point, line.axis);
+    if (!line.turns) {
+      const end = view.sight(
+        line.point.map((p, n) => p + 10 * (line.axis[n] as number)),
+        line.axis,
+      );
+      const [x, y] = [(end.x - centre.x) / 10, (end.y - centre.y) / 10];
+      return ((to.x - from.x) * x + (to.y - from.y) * y) / Math.max(x * x + y * y, 0.01);
+    }
+    // Seen along its edge there is no circle to follow, so the mouse goes sideways.
+    if (Math.abs(centre.towards) < 0.25) return (to.x - from.x + (from.y - to.y)) * 0.5;
+    const angle = (p: { x: number; y: number }) => Math.atan2(p.y - centre.y, p.x - centre.x);
+    const by = ((angle(to) - angle(from)) * 180) / Math.PI;
+    // The screen's y goes down, so the other way round.
+    return -Math.sign(centre.towards) * (((by + 540) % 360) - 180);
+  };
   useEffect(() => {
     if (!view) return;
     const look = (partId: string) => {
@@ -410,7 +461,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             ref={canvas}
             tabIndex={0}
             role="img"
-            aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom. Pick a piece in the list of pieces.`}
+            aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom. Dragging a piece on a joint moves it. Pick a piece in the list of pieces.`}
             className="absolute inset-0 size-full touch-none"
             onKeyDown={(e) => {
               if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
@@ -418,21 +469,44 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
+              const { left, top } = e.currentTarget.getBoundingClientRect();
+              const [x, y] = [e.clientX - left, e.clientY - top];
+              // With Alt the view turns, also over a piece that could be dragged.
+              const range = e.button === 0 && !e.altKey ? jointAt(x, y) : undefined;
+              const at = pose.find((p) => p.joint_id === range?.joint.id)?.position ?? 0;
+              drag.current = range && { joint: range.joint.id, x, y, to: at };
             }}
             onPointerUp={(e) => {
               const from = pressed.current;
               pressed.current = undefined;
-              view?.settle();
+              if (drag.current) {
+                drag.current = undefined;
+                setStill(pose);
+              } else view?.settle();
               if (!from) return;
               const { left, top } = e.currentTarget.getBoundingClientRect();
               pick(view?.at(e.clientX - left, e.clientY - top));
             }}
             onPointerCancel={() => {
               pressed.current = undefined;
+              drag.current = undefined;
             }}
             onPointerMove={(e) => {
               const from = pressed.current;
               if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) pressed.current = undefined;
+              const held = drag.current;
+              if (held) {
+                if (from) return;
+                const { left, top } = e.currentTarget.getBoundingClientRect();
+                const to = { x: e.clientX - left, y: e.clientY - top };
+                const range = ranges.find((r) => r.joint.id === held.joint);
+                if (!range) return;
+                const next = held.to + dragged(held.joint, held, to);
+                // Kept within the free way, so that coming back takes effect at once.
+                Object.assign(held, to, { to: Math.min(range.free[1], Math.max(range.free[0], next)) });
+                jointTo(held.joint, held.to);
+                return;
+              }
               if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
             }}
             onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
@@ -456,6 +530,20 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             >
               <Vector from={[6, 2]} to={[6, 32]} label="g" />
             </svg>
+          )}
+          {!playing && !preview && ranges.length > 0 && (
+            <Joints
+              project={project}
+              ranges={ranges}
+              open={unchecked}
+              pose={pose}
+              move={jointTo}
+              letGo={() => setStill(pose)}
+              reset={() => {
+                setPose([]);
+                setStill([]);
+              }}
+            />
           )}
           {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
 
@@ -505,7 +593,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 {preview
                   ? `As it would be at the start. Not applied: ${preview.fix.text}`
                   : tried
-                    ? "Only to see how it would move. Nothing is changed."
+                    ? held
+                      ? "Only to see how it would move. Nothing is changed."
+                      : "Nothing is saved."
                     : state.frame
                       ? `At ${state.frame.seconds.toFixed(2)} s of the run.`
                       : spread > 0
@@ -777,6 +867,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             ))}
           {picked && !running && (
             <Picked
+              pose={pose}
               key={picked.id}
               piece={picked}
               meshes={meshes}
