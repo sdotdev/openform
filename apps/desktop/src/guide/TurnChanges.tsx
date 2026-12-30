@@ -37,7 +37,7 @@ export function useTurnChanges(
   useEffect(() => {
     if (!projectId) return;
     let gone = false;
-    const running = new Map<string, { was: Opened; together: Set<string>; taken?: boolean }>();
+    const running = new Map<string, { was: Opened; together: Set<string>; later: Set<string>; taken?: boolean }>();
     // One answer is taken in at a time.
     let taking = Promise.resolve();
     const take = ({ stream, events }: Batch) => {
@@ -52,8 +52,12 @@ export function useTurnChanges(
           const others = [...running].filter(([, other]) => !other.taken);
           const together = new Set(others.map(([id]) => id));
           for (const [, other] of others) other.together.add(turn);
-          running.set(turn, { was: opened, together });
+          for (const other of running.values()) if (other.taken) other.later.add(turn);
+          running.set(turn, { was: opened, together, later: new Set() });
         }
+        // One that started during that reading and then uses a tool may be in what is read.
+        if (event.kind === "tool.started")
+          for (const other of running.values()) if (other.later.has(turn)) other.together.add(turn);
         if (event.kind !== "turn.ended") continue;
         const at = running.get(turn);
         if (!at) continue;
