@@ -56,7 +56,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 14] = [
+pub const TOOLS: [(&str, &str); 15] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
@@ -90,6 +90,10 @@ pub const TOOLS: [(&str, &str); 14] = [
         "Checks whether the shapes of the pieces overlap or fit, as the 3D tab does, and moves every joint through its range to find what gets in the way. Change the design until each joint moves freely as far as it is meant to. New code for parts can be tried in the check before it is saved.",
     ),
     (
+        "verify",
+        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over and whether each joint is held against its own weight, each with its figure. Run it before you say that a design is ready, and repair every failure.",
+    ),
+    (
         "shape",
         "Builds part code or a build123d script and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides, cut open if you ask. Try code with this and look at the picture. It saves nothing.",
     ),
@@ -119,9 +123,10 @@ pub const TOOLS: [(&str, &str); 14] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 7] = [
+const IN_THE_WINDOW: [&str; 8] = [
     "wiring",
     "fit",
+    "verify",
     "shape",
     "save_shape",
     "look",
@@ -136,7 +141,7 @@ const SAVES: &str = "save_shape";
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\", \"verify\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
 }
 
 /// The user's own ones, which can change while an agent is at work.
@@ -284,6 +289,11 @@ fn shown() -> Value {
             },
             "required": ["across", "at"],
             "additionalProperties": false,
+        },
+        "joints": {
+            "type": "object",
+            "description": "Moves joints in the 3D model, only to see it: each joint's name or id to degrees or mm from as drawn. A joint stops before something is in the way.",
+            "additionalProperties": { "type": "integer", "minimum": -360, "maximum": 360 },
         },
         "wire": id("The id of a wire, from overview. All that is joined to it is lit in the circuit."),
         "material": id("The id of a material of the project."),

@@ -2559,6 +2559,10 @@ zoom?: number,
  */
 explode?: number, cut?: ShowCut, 
 /**
+ * Moves joints, by name or id, to degrees or mm from as drawn. Only to see it.
+ */
+joints?: { [key in string]: number }, 
+/**
  * Lights all that is joined to this wire in the circuit.
  */
 wire?: WireId, material?: MaterialId, 
