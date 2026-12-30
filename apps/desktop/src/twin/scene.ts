@@ -28,6 +28,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { Arrows, type Missing, type Target } from "../learn/arrows";
 import { Cut } from "./cut";
@@ -200,6 +201,9 @@ export class View {
   #waiting = 0;
   readonly #watching = new Set<() => void>();
   #arrows: Arrows | undefined;
+  /** The handles that move or turn one piece by hand, made when first asked for. */
+  #handles: TransformControls | undefined;
+  #handled: ((id: string, pose: Places[string]) => void) | undefined;
   readonly #unlisten: () => void;
 
   constructor(
@@ -275,6 +279,8 @@ export class View {
 
   /** Gives the pieces to draw. The same ones again change nothing, so the view stays where the user turned it. */
   show(pieces: readonly Piece[]) {
+    // A piece that is drawn anew is another object, so the handles are put on again after this.
+    this.#handles?.detach();
     if (pieces.length === this.#shown.length && pieces.every((p, at) => same(p, this.#shown[at]))) return;
     const before = this.#drawn;
     this.#drawn = new Map();
@@ -745,6 +751,41 @@ export class View {
     });
   }
 
+  /** Puts handles on a piece, or takes them away. `done` is told where it was let go. */
+  handle(id: string | undefined, mode: "translate" | "rotate", done: (id: string, pose: Places[string]) => void) {
+    const group = id === undefined ? undefined : this.#pieces.get(id);
+    this.#handled = done;
+    if (!group) {
+      this.#handles?.detach();
+      this.draw();
+      return;
+    }
+    if (!this.#handles) {
+      const handles = new TransformControls(this.#camera, this.#renderer.domElement);
+      // The steps that a hand can set without typing.
+      handles.setTranslationSnap(1);
+      handles.setRotationSnap(Math.PI / 12);
+      handles.addEventListener("change", () => this.draw());
+      handles.addEventListener("mouseUp", () => {
+        const piece = handles.object;
+        if (!piece) return;
+        const at = piece.position.toArray();
+        const turn = piece.quaternion.toArray() as [number, number, number, number];
+        for (const [name, group] of this.#pieces) if (group === piece) this.#handled?.(name, { at_mm: at, turn });
+      });
+      this.#scene.add(handles.getHelper());
+      this.#handles = handles;
+    }
+    this.#handles.setMode(mode);
+    this.#handles.attach(group);
+    this.draw();
+  }
+
+  /** Whether the pointer is on a handle, so that the press is not for the view. */
+  holding() {
+    return Boolean(this.#handles?.object && this.#handles.axis);
+  }
+
   /** The piece at a place in the picture, in pixels from its top left corner. */
   at(x: number, y: number): string | undefined {
     const { clientWidth, clientHeight } = this.#renderer.domElement;
@@ -795,6 +836,7 @@ export class View {
   }
 
   #clear() {
+    this.#handles?.detach();
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#removeFloor();
@@ -807,6 +849,7 @@ export class View {
 
   dispose() {
     this.#arrows = undefined;
+    this.#handles?.dispose();
     this.#unlisten();
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);

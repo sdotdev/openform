@@ -1,6 +1,7 @@
 // What the user has in front of them in the 3D view, to go with what they write, so that
 // "this piece" and "this joint" mean something to the AI.
 import type { JointAt, Project } from "@openform/contracts";
+import { expertWords } from "../roles";
 import { visible } from "../sessions/visible";
 
 const seen = new Map<string, string>();
@@ -22,5 +23,5 @@ export function lookingAt(project: Project, picked: string | undefined, pose: re
 /** The request with what is on screen after it, in words the user reads too. */
 export const withView = (project: string, words: string) => {
   const said = seen.get(project);
-  return said ? `${words}\n\n(In the 3D view: ${said}.)` : words;
+  return [words, said && `(In the 3D view: ${said}.)`, expertWords()].filter(Boolean).join("\n\n");
 };

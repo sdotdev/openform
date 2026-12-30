@@ -27,6 +27,7 @@ import {
 } from "@openform/contracts";
 import { link as engines } from "../engines/manager";
 import { asked, briefed } from "../guide/briefing";
+import { type Role, setRole } from "../roles";
 import type { Ask } from "../session";
 
 /** How much of a tool's output is kept for the screen. The history holds all of it. */ import { withView } from "../twin/looking";
@@ -731,7 +732,12 @@ export class SessionStore {
       case "tool.ended": {
         const { outcome, summary, interrupted, files, show } = e.payload;
         const news = this.#loaded && Date.now() - at < SHOW_MS;
-        if (show && outcome === "completed" && news && sid === this.current()?.id) this.onShow?.(show);
+        if (show && outcome === "completed" && news && sid === this.current()?.id) {
+          const { expert, ...inView } = show;
+          // The user said so in words; it is not held back like a change of view.
+          for (const [role, on] of Object.entries(expert ?? {})) setRole(role as Role, on === true);
+          if (Object.keys(inView).length) this.onShow?.(inView);
+        }
         const from = sid ? this.#state.sessions.find((s) => s.id === sid)?.since[e.payload.call] : undefined;
         item(e.payload.call, (tool) => ({
           ...tool,

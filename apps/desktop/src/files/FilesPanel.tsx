@@ -8,6 +8,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, u
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
+import { useRoles } from "../roles";
 import { visible } from "../sessions/visible";
 import { diff } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
@@ -491,6 +492,10 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
     setFailed(undefined);
   };
 
+  const programmer = useRoles()("code");
+  // Who did not say they program is asked once per file, so that Edit is not pressed by accident.
+  const [asking, setAsking] = useState(false);
+
   const said = (words: string) => (
     <div className="grid min-h-40 flex-1 place-items-center p-6 text-center text-muted-foreground">
       <p>{words}</p>
@@ -532,13 +537,31 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
               <>
                 {found && <span className="text-xs text-muted-foreground">{size(found.size)}</span>}
                 {editable && (
-                  <Button variant="secondary" size="sm" onClick={start}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-expanded={programmer ? undefined : asking}
+                    onClick={() => (programmer ? start() : setAsking(!asking))}
+                  >
                     Edit
                   </Button>
                 )}
               </>
             )}
           </header>
+          {!open && asking && editable && (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs">
+              <p className="min-w-48 flex-1 text-muted-foreground">
+                The AI can change this for you in the chat. A change by hand can stop things from working.
+              </p>
+              <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
+                Leave it
+              </Button>
+              <Button variant="secondary" size="sm" onClick={start}>
+                Edit it myself
+              </Button>
+            </div>
+          )}
           {open && conflict && (
             <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs text-status-warn">
               <p className="min-w-48 flex-1">

@@ -326,18 +326,24 @@ export class Cad {
   // Parts made by code
 
   /** Adds a small part as code in that language, to change from there. */
-  begin(language: Language) {
+  begin(language: Language, code = STARTERS[language], name = "Plate", upright = false) {
     this.#add({
       file: "a part made by code",
       run: async (stop) => {
         const source = {
-          name: codeName("Plate", language),
-          bytes: utf8(STARTERS[language]),
+          name: codeName(name, language),
+          bytes: utf8(code),
           said: { format: 1 as const },
         };
         const shaped = await this.#make(source, stop);
         this.#step("saving");
-        return this.#save(source, shaped, undefined);
+        // Upright, its own z is up in the product, so that top and underside are what they say.
+        const as = upright && {
+          count: 1,
+          turn: this.#upright(),
+          record: (id: string, name: string) => ({ ...newPart(id, name), count: 1 }),
+        };
+        return this.#save(source, shaped, undefined, as || undefined);
       },
     });
   }

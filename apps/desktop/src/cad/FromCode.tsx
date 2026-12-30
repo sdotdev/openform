@@ -3,6 +3,7 @@ import type { Part } from "@openform/contracts";
 import { Button, Input, Label, Textarea } from "@openform/ui";
 import { useEffect, useId, useState } from "react";
 import { useKept } from "../kept";
+import { useRoles } from "../roles";
 import type { Cad, CadState } from "./store";
 import { limitsText, sizeProblem } from "./words";
 
@@ -127,6 +128,10 @@ export function Code({ part, version, cad, readOnly }: { part: Part; version: st
     };
   }, [open, cad, part.id, version]);
   const changed = draft !== undefined && draft !== code;
+  const programmer = useRoles()("code");
+  // So that nobody changes code by a slip of the hand. Text that was changed already stays open to change.
+  const [unlocked, setUnlocked] = useKept(`code of ${part.id} unlocked`, false);
+  const locked = !programmer && !unlocked && !changed;
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer text-muted-foreground underline underline-offset-4">
@@ -146,10 +151,18 @@ export function Code({ part, version, cad, readOnly }: { part: Part; version: st
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
-            readOnly={readOnly}
+            readOnly={readOnly || locked}
             value={draft ?? code}
             onChange={(e) => setDraft(e.target.value)}
           />
+          {locked && !readOnly && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-40 flex-1 text-muted-foreground">To change it, ask the AI, or edit it yourself.</p>
+              <Button size="sm" variant="secondary" className="rounded-full" onClick={() => setUnlocked(true)}>
+                Edit it myself
+              </Button>
+            </div>
+          )}
           {changed && !readOnly && (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => cad.rewrite(part.id, draft)}>

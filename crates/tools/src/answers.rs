@@ -115,7 +115,7 @@ pub const TOOLS: [(&str, &str); 15] = [
     ),
     (
         "show",
-        "Brings something on screen for the user, beside the chat: a tab, a piece in the 3D model, the model turned, zoomed, taken apart or cut open, a wire in the circuit, a material, or the simulated run played. Use it while you explain something, so that the user sees what you mean. It changes only what is in view. Things that are on different tabs need calls of their own.",
+        "Brings something on screen for the user, beside the chat: a tab, a piece in the 3D model, the model turned, zoomed, taken apart or cut open, a wire in the circuit, a material, or the simulated run played. Use it while you explain something, so that the user sees what you mean. When the user says in their own words that they are, or are no longer, an expert in CAD, code, electronics or design, or that they want to do that by hand, set \"expert\"; never set it on your own guess. It changes only what is in view and which by-hand tools are out. Things that are on different tabs need calls of their own.",
     ),
 ];
 
@@ -298,6 +298,12 @@ fn shown() -> Value {
         "wire": id("The id of a wire, from overview. All that is joined to it is lit in the circuit."),
         "material": id("The id of a material of the project."),
         "run": one_of(&["play", "pause", "reset"], "The simulated run under the model."),
+        "expert": {
+            "type": "object",
+            "description": "Turns expert mode on (true) or off (false), only as the user asked. It opens the by-hand tools of that field, and you are then told so with their requests.",
+            "properties": { "cad": { "type": "boolean" }, "code": { "type": "boolean" }, "electronics": { "type": "boolean" }, "design": { "type": "boolean" } },
+            "additionalProperties": false,
+        },
     })
 }
 

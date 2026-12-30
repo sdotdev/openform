@@ -2577,7 +2577,11 @@ wire?: WireId, material?: MaterialId,
 /**
  * The simulated run under the model.
  */
-run?: ShowRun, };
+run?: ShowRun, 
+/**
+ * Fields that the user said they are, or are no longer, an expert in.
+ */
+expert?: { [key in ShowExpert]?: boolean }, };
 
 /**
  * Cuts the picture open.
@@ -2591,6 +2595,8 @@ at: number,
  * Keeps the other side.
  */
 other_side?: boolean, };
+
+export type ShowExpert = "cad" | "code" | "electronics" | "design";
 
 export type ShowRun = "play" | "pause" | "reset";
 
