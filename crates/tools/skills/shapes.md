@@ -11,6 +11,8 @@ openform makes a 3D shape from code, and any shape can be made. A file of code t
 5. When all parts are there, call "look" and compare the whole product with what the user asked for. Then "fit": it says what overlaps and what only nearly touches. Repair, save, and look again.
 6. Say what you did not check, in one sentence.
 
+Name every dimension that someone may want to change as a size. For a print that goes together: walls of 1.2 mm or more, 0.3 mm between faces that move against each other, no part larger than the bed, and a part drawn the way it will be printed. "verify" checks these.
+
 All sizes are in mm and z points up. A part is drawn around its own zero point, and `at` puts that point in the product. Draw parts that meet around the same point, such as the foot of the neck, so that their places are easy to get right. Parts that are glued or screwed together must touch or overlap a little, and one part must be one body.
 
 ## Part code
