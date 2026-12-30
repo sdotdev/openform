@@ -65,13 +65,14 @@ export function FirstRun({
   return done ? (
     children
   ) : (
-    <ConnectAI ask={ask} onBatch={onBatch} onSetUp={onSetUp} onDone={finish} status={status}>
+    <ConnectAI replay={replay} ask={ask} onBatch={onBatch} onSetUp={onSetUp} onDone={finish} status={status}>
       {children}
     </ConnectAI>
   );
 }
 
 function ConnectAI({
+  replay,
   ask,
   onBatch,
   onSetUp,
@@ -79,6 +80,7 @@ function ConnectAI({
   status,
   children,
 }: {
+  replay: boolean;
   ask: Ask;
   onBatch: OnBatch;
   onSetUp: () => void;
@@ -94,7 +96,8 @@ function ConnectAI({
   if (none.current === undefined && (list || problem)) none.current = !list || offered(list).length === 0;
   // It takes the keyboard when it first appears.
   const title = useCallback((heading: HTMLHeadingElement | null) => heading?.focus(), []);
-  if (none.current) return children;
+  // Asked for again, the box is shown whatever there is to connect.
+  if (none.current && !replay) return children;
   const inBox = (asked: ReactNode) => (
     <Suspense fallback={null}>
       <Opening status={status} onSkip={onDone}>
@@ -130,10 +133,11 @@ function ConnectAI({
           Connect your first AI
         </h1>
         <p className="text-muted-foreground">
-          {programs.some(missing)
-            ? "openform can get the ones that are not on your computer yet."
-            : "openform found these on your computer."}{" "}
-          Your crew works with it.
+          {programs.length === 0
+            ? "No AI program can be used here now. Settings has them under AI connections."
+            : programs.some(missing)
+              ? "openform can get the ones that are not on your computer yet."
+              : "openform found these on your computer. Your crew works with it."}
         </p>
       </div>
       <div className="grid w-full max-w-[480px] gap-2">

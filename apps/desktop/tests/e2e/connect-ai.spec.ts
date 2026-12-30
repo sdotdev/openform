@@ -95,3 +95,12 @@ test("the box can be skipped, and watched again from Settings", async ({ page })
   await page.getByRole("button", { name: "Watch it again" }).click();
   await expect(page.getByRole("button", { name: "Open the box" })).toBeVisible();
 });
+
+test("asked for again, the box is shown also with no AI to connect", async ({ page }) => {
+  await open(page, [connection({ state: "not_installed" })]);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "About" }).click();
+  await page.getByRole("button", { name: "Watch it again" }).click();
+  await unbox(page);
+  await expect(page.getByRole("heading", { name: "Connect your first AI" })).toBeVisible();
+});
