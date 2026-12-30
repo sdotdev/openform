@@ -33,6 +33,8 @@ export interface Context {
   /** Saves a shape in the open project. Missing where nothing can be saved, with `why_not` as the reason. */
   keep?: (shape: Keeping) => Promise<Kept>;
   why_not?: string;
+  /** Compiles the sketch of the open project. Missing where it cannot be. */
+  build?: () => Promise<Reply>;
 }
 
 /** A shape that was built, to be saved as a part's. */
@@ -166,6 +168,10 @@ export class Checks {
           return await this.#look(question.cut, question.joints, context);
         case "fit":
           return await this.#boxed(this.#scripts, (box) => this.#fit(question.shapes ?? [], box, context));
+        case "build":
+          return context.build
+            ? await context.build()
+            : { problem: context.why_not ?? "openform cannot build here.", not_checked: ["Nothing was built."] };
         case "verify":
           return await this.#boxed(this.#scripts, (box) => this.#verify(box, context));
         case "run":

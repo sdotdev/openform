@@ -62,6 +62,7 @@ pub fn tool(call: &str) -> Body {
         tool: ToolKind::Command,
         label: "make".into(),
         part_id: None,
+        agent: None,
     })
 }
 

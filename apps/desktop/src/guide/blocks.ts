@@ -12,8 +12,10 @@ export interface Question {
   ask: string;
   why?: string;
   options: string[];
-  /** The one the agent would pick, as a place in `options`. */
-  suggest?: number;
+  /** What the agent would pick, as places in `options`. More than one only with `multi`. */
+  suggest?: number[];
+  /** Any number of the options can be picked. */
+  multi?: boolean;
 }
 
 export interface Questions {
@@ -209,15 +211,19 @@ const once = (all: string[], at: string, what: string) =>
 function questions(raw: Json): Questions {
   const all = list(raw.questions, "questions", 1, 7).map((entry, n): Question => {
     const at = `questions[${n}]`;
-    const q = object(entry, at, ["id", "ask", "why", "options", "suggest"]);
+    const q = object(entry, at, ["id", "ask", "why", "options", "suggest", "multi"]);
     const options = list(q.options, `${at}.options`, 2, 6).map((o, i) => text(o, `${at}.options[${i}]`, 80));
     once(options, `${at}.options`, "choice");
+    const multi = q.multi === true;
+    const picks = q.suggest === undefined ? [] : multi && Array.isArray(q.suggest) ? q.suggest : [q.suggest];
+    const suggest = picks.slice(0, 6).map((p) => whole(p, `${at}.suggest`, 0, options.length - 1));
     return {
       id: id(q.id, `${at}.id`),
       ask: text(q.ask, `${at}.ask`, 160),
       options,
       ...(q.why !== undefined && { why: text(q.why, `${at}.why`, 200) }),
-      ...(q.suggest !== undefined && { suggest: whole(q.suggest, `${at}.suggest`, 0, options.length - 1) }),
+      ...(suggest.length && { suggest }),
+      ...(multi && { multi }),
     };
   });
   once(
@@ -583,7 +589,8 @@ export function readReply(reply: string): Reply {
 /** The whole reply, a part for each block in it. Only the last part has words after it. */
 export function readParts(reply: string): Reply[] {
   const parts: Reply[] = [];
-  let rest = reply;
+  // A model now and then leaves the backticks off the line that opens a block.
+  let rest = reply.replace(/(^|\n)openform[ \t]*\r?\n(?=\{\s*"kind")/g, `$1\`\`\`openform\n`);
   do {
     const part = readReply(rest);
     rest = part.after;

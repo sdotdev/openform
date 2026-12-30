@@ -280,6 +280,12 @@ function Sessions({ store }: { store: SessionStore }) {
       tabIndex={-1}
       aria-label="Chat"
       className="flex h-full min-h-0 flex-col gap-2 p-3 focus-visible:-outline-offset-2"
+      // As in a terminal. A menu or a list that is open takes Escape for itself first.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || !session || !running || halting) return;
+        e.preventDefault();
+        void store.stop(session.id);
+      }}
       // Whatever moves here, by palette or notice, lands on Deny while a question waits.
       onFocus={(e) => {
         if (e.target !== e.currentTarget) return;

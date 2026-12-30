@@ -129,12 +129,65 @@ const words = EditorState.phrases.of({
 /** Marks a change that came from outside, which is not typing. */
 const fromOutside = Annotation.define<boolean>();
 
+/** About how long a change takes to type itself in, in ms. */
+const TYPED = 1500;
+
+/**
+ * Puts another program's text in place of `from` to `to`, a little on each frame.
+ * A key or a press of the user's puts the rest in first, so that they never edit half a file.
+ * Returns what stops it.
+ */
+function typeIn(view: EditorView, from: number, to: number, insert: string) {
+  const put = (start: number, end: number, words: string, follow: boolean) =>
+    view.dispatch({
+      changes: { from: start, to: end, insert: words },
+      annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)],
+      ...(follow && { effects: EditorView.scrollIntoView(start + words.length) }),
+    });
+  if (insert.length < 8 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    put(from, to, insert, false);
+    return undefined;
+  }
+  put(from, to, "", true);
+  let done = 0;
+  let frame = 0;
+  let began = 0;
+  const events = ["keydown", "beforeinput", "paste", "drop", "pointerdown"] as const;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    for (const name of events) view.dom.removeEventListener(name, finish, true);
+  };
+  const write = (upTo: number, follow: boolean) => {
+    // Never between the two halves of one sign.
+    const half = insert.charCodeAt(upTo - 1);
+    const end = half >= 0xd800 && half <= 0xdbff ? upTo + 1 : upTo;
+    if (end > done) put(from + done, from + done, insert.slice(done, end), follow);
+    done = Math.max(done, end);
+  };
+  const finish = () => {
+    stop();
+    write(insert.length, false);
+  };
+  const tick = (now: number) => {
+    began ||= now;
+    write(Math.min(insert.length, Math.ceil((insert.length * (now - began)) / TYPED)), true);
+    if (done < insert.length) frame = requestAnimationFrame(tick);
+    else stop();
+  };
+  for (const name of events) view.dom.addEventListener(name, finish, true);
+  frame = requestAnimationFrame(tick);
+  return stop;
+}
+
 export default function Editor({
   text,
   name,
   change,
   save,
+  fresh = false,
 }: {
+  /** The agent has just written it, so it is typed in from nothing. */
+  fresh?: boolean;
   text: string;
   name: string;
   change: (text: string) => void;
@@ -146,6 +199,7 @@ export default function Editor({
   const now = useRef({ text, change, save });
   now.current = { text, change, save };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `fresh` matters only as the editor is made.
   useEffect(() => {
     if (!place.current) return;
     // The page lets no <style> in that it did not bring (tauri.conf.json), and the
@@ -153,13 +207,14 @@ export default function Editor({
     // style sheet object, which the page's rules allow.
     const root = place.current.shadowRoot ?? place.current.attachShadow({ mode: "open" });
     const start = now.current.text;
+    const shown = fresh ? "" : start;
     const ending = /\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
     const language = Object.hasOwn(BY_ENDING, ending) ? BY_ENDING[ending] : undefined;
     const view = new EditorView({
       parent: root,
       root,
       state: EditorState.create({
-        doc: start,
+        doc: shown,
         extensions: [
           lineNumbers(),
           history(),
@@ -212,8 +267,8 @@ export default function Editor({
     return () => view.destroy();
   }, [name]);
 
-  // Text that another program wrote is taken up. Only what differs is replaced, so
-  // that the cursor stays where it was.
+  // Text that another program wrote is taken up, typed in so that the change is seen.
+  // Only what differs is replaced, so that the cursor stays where it was.
   useEffect(() => {
     const view = editor.current;
     if (!view) return;
@@ -223,10 +278,8 @@ export default function Editor({
     while (from < old.length && old[from] === text[from]) from++;
     let end = 0;
     while (end < old.length - from && end < text.length - from && old.at(-1 - end) === text.at(-1 - end)) end++;
-    view.dispatch({
-      changes: { from, to: old.length - end, insert: text.slice(from, text.length - end) },
-      annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)],
-    });
+    const insert = text.slice(from, text.length - end);
+    return typeIn(view, from, old.length - end, insert);
   }, [text]);
 
   return <div ref={place} className="min-h-0 flex-1 overflow-hidden" />;

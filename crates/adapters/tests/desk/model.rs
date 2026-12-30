@@ -200,6 +200,13 @@ fn step(body: &Value) -> Value {
             if text.contains("the one word \"ready\"") {
                 return json!({ "say": "Ready." });
             }
+            // What a test's lead gives a helper to do.
+            if text.contains("child-go") && !text.contains(STEPS) {
+                return match done {
+                    0 => json!({ "run": "touch child.txt" }),
+                    _ => json!({ "say": "Child done." }),
+                };
+            }
             // Claude Code puts a prompt that got no answer into the next one.
             if let Some((_, steps)) = text.rsplit_once(STEPS) {
                 let mut steps = serde_json::Deserializer::from_str(steps).into_iter::<Value>();

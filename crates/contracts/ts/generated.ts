@@ -2964,7 +2964,11 @@ export type ToolStarted = { call: string, tool: ToolKind, label: string,
 /**
  * The part it is working on, when it is known.
  */
-part_id?: PartId, };
+part_id?: PartId, 
+/**
+ * The helper that took this step, when the lead sent one.
+ */
+agent?: string, };
 
 export type Total = { 
 /**

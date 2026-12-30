@@ -107,6 +107,7 @@ pub fn bodies() -> Vec<Body> {
             tool: ToolKind::Edit,
             label: "Change lid height".into(),
             part_id: Some(id("lid")),
+            agent: None,
         }),
         Body::ToolRenamed(ToolRenamed {
             call: "call_1".into(),

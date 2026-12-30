@@ -92,7 +92,7 @@ export default function Opening({
               </Button>
             </>
           ) : (
-            <p className="text-xl font-semibold tracking-tight">Meet your crew</p>
+            <p className="text-xl font-semibold tracking-tight">One agent for each part of your product</p>
           )}
           <Button id="look-around" variant="link" className="text-muted-foreground" onClick={onSkip}>
             Skip
