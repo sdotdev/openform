@@ -1,7 +1,7 @@
 // Whether the product stands, and what holds each joint against its own weight. Gravity only, at rest,
 // over a few poses: the statics that CAD tools show as "centre of mass" and "joint torque".
 
-import { type JointAt, type Project, type Quantity } from "@openform/contracts";
+import type { JointAt, Project, Quantity } from "@openform/contracts";
 import { carriedBy, Mechanism, turnBy } from "@openform/twin";
 import type { Mesh, Point } from "../cad/files";
 import { ends } from "../cad/swing";

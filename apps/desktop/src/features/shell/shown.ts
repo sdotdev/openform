@@ -39,10 +39,24 @@ const GUARD_MS = 700;
 const KEPT = 5;
 
 /** The same ranges as the core's, checked again before anything moves. */
-export function inRange({ turn_degrees: turn = 0, tip_degrees: tip = 0, zoom = 0, explode = 0, cut }: Show) {
+export function inRange({
+  turn_degrees: turn = 0,
+  tip_degrees: tip = 0,
+  zoom = 0,
+  explode = 0,
+  cut,
+  joints = {},
+}: Show) {
   const within = (n: number, most: number) => Math.abs(n) <= most;
   const share = (n: number) => n >= 0 && n <= 100;
-  return within(turn, 360) && within(tip, 90) && within(zoom, 10) && share(explode) && share(cut?.at ?? 0);
+  return (
+    within(turn, 360) &&
+    within(tip, 90) &&
+    within(zoom, 10) &&
+    share(explode) &&
+    share(cut?.at ?? 0) &&
+    Object.values(joints).every((n) => within(n ?? 0, 360))
+  );
 }
 
 export interface Asked {

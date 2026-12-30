@@ -285,6 +285,11 @@ fn shown() -> Value {
             "required": ["across", "at"],
             "additionalProperties": false,
         },
+        "joints": {
+            "type": "object",
+            "description": "Moves joints in the 3D model, only to see it: each joint's name or id to degrees or mm from as drawn. A joint stops before something is in the way.",
+            "additionalProperties": { "type": "integer", "minimum": -360, "maximum": 360 },
+        },
         "wire": id("The id of a wire, from overview. All that is joined to it is lit in the circuit."),
         "material": id("The id of a material of the project."),
         "run": one_of(&["play", "pause", "reset"], "The simulated run under the model."),

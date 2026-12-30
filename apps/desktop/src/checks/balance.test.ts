@@ -7,7 +7,9 @@ function box([x, y, z]: [number, number, number]) {
   const positions = new Float32Array(
     [0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => [n & 1 ? x : 0, n & 2 ? y : 0, n & 4 ? z : 0]),
   );
-  const faces = [0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5];
+  const faces = [
+    0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5,
+  ];
   return { positions, triangles: new Uint32Array(faces), edges: new Float32Array() };
 }
 
@@ -55,7 +57,9 @@ describe("balance", () => {
     const meshes = { base: box([20, 20, 10]), arm: box([200, 20, 5]) };
     const { failures, warnings } = balance(project(10), meshes as never);
     // 0.1 kg, 100 mm out: 98 N·mm.
-    expect(failures).toEqual(["Elbow takes 98.1 N·mm to hold its own weight, more than its friction of 10 N·mm, so it falls."]);
+    expect(failures).toEqual([
+      "Elbow takes 98.1 N·mm to hold its own weight, more than its friction of 10 N·mm, so it falls.",
+    ]);
     expect(warnings[0]).toContain("35 mm past its foot");
     expect(balance(project(200), meshes as never).failures).toEqual([]);
   });
