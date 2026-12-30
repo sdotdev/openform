@@ -209,7 +209,8 @@ export function App({
           {!opened && (
             <FirstRun
               key={replay}
-              replay={replay > 0} onReplayed={() => setReplay(0)}
+              replay={replay > 0}
+              onReplayed={() => setReplay(0)}
               ask={ask}
               onBatch={onBatch}
               onSetUp={openSettings}

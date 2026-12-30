@@ -55,7 +55,11 @@ export default function Opening({
       >
         {/* The box is a second way to press the button below. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the button does it by keyboard. */}
-        <div ref={host} className={`absolute inset-x-0 bottom-0 ${up ? "top-14" : "top-0"} ${out ? "" : "cursor-pointer"}`} onClick={open} />
+        <div
+          ref={host}
+          className={`absolute inset-x-0 bottom-0 ${up ? "top-14" : "top-0"} ${out ? "" : "cursor-pointer"}`}
+          onClick={open}
+        />
         {out && (
           <ul aria-label="Your crew" className="pointer-events-none absolute inset-0">
             {CREW.map((trade, i) => {
