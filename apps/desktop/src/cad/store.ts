@@ -483,6 +483,7 @@ export class Cad {
       part: part.name,
       pieces: own().map((i) => i.name),
       ...(apart.length && { joints_come_apart: apart }),
+      after: this.#project(),
     };
   }
 

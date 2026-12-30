@@ -56,7 +56,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 13] = [
+pub const TOOLS: [(&str, &str); 14] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
@@ -90,6 +90,10 @@ pub const TOOLS: [(&str, &str); 13] = [
         "Checks whether the shapes of the pieces overlap or fit, as the 3D tab does, and moves every joint through its range to find what gets in the way. Change the design until each joint moves freely as far as it is meant to. New code for parts can be tried in the check before it is saved.",
     ),
     (
+        "verify",
+        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs and pieces that nothing holds, each with its figure. Run it before you say that a design is ready, and repair every failure.",
+    ),
+    (
         "shape",
         "Builds part code or a build123d script and says whether it makes a shape, how big it is and what is wrong with it, with a picture of it from four sides, cut open if you ask. Try code with this and look at the picture. It saves nothing.",
     ),
@@ -115,7 +119,15 @@ pub const TOOLS: [(&str, &str); 13] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 6] = ["wiring", "fit", "shape", "save_shape", "look", "run"];
+const IN_THE_WINDOW: [&str; 7] = [
+    "wiring",
+    "fit",
+    "verify",
+    "shape",
+    "save_shape",
+    "look",
+    "run",
+];
 
 /// The only one that changes the project.
 const SAVES: &str = "save_shape";
