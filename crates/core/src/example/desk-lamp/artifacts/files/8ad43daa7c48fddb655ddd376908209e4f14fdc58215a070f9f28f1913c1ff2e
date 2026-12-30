@@ -1,7 +1,7 @@
 // The plate that everything stands on, with the wall that holds the servo.
 // All sizes are in mm, and y points up.
 const sizes = {
-  width: { label: "Width", value: 124, min: 60, max: 200 },
+  width: { label: "Width", value: 80, min: 60, max: 200 },
   depth: { label: "Depth", value: 195, min: 170, max: 250 },
   height: { label: "Height", value: 10, min: 3, max: 40 },
 };
