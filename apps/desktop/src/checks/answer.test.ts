@@ -539,4 +539,25 @@ describe("verify", () => {
     expect(answer.failures).toContainEqual(expect.stringContaining("Button could not be checked."));
     expect(answer.failures).toContain("Nothing holds Button: no chain of joints ties it to a piece that stays put.");
   });
+
+  test("asks what fastens a fixed joint, until a piece of hardware reaches both", async () => {
+    const asked = async (project: Project) => {
+      const reply = await ask({ check: "verify" }, { project });
+      if (!("answer" in reply)) throw new Error(reply.problem);
+      return reply.not_checked.join(" ");
+    };
+    const note = "What fastens Lid and Base";
+    expect(await asked(arm)).toContain(note);
+    // The arm's part stands in for a screw: it is moved to where it reaches the base and the lid.
+    const lid = arm.instances.find((i) => i.id === "lid")?.place;
+    const met = lid?.state === "known" ? { ...lid, at_mm: [0, 10, 0] as [number, number, number] } : lid;
+    const screwed: Project = {
+      ...arm,
+      parts: arm.parts.map((p) =>
+        p.id === "arm" ? { ...p, settings: { hardware: { kind: "word", value: "screw-m3x8" } } } : p,
+      ),
+      instances: arm.instances.map((i) => (i.id === "arm" && met ? { ...i, place: met } : i)),
+    };
+    expect(await asked(screwed)).not.toContain(note);
+  });
 });

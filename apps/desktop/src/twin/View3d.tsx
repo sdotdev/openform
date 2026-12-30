@@ -252,7 +252,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     const look = (partId: string) => {
       const at = project.parts.findIndex((p) => p.id === partId);
       const part = project.parts[at];
-      return { colour: part && colourOf(project, part), tone: at, bought: part?.twin_model !== undefined };
+      return { colour: part && colourOf(project, part), tone: at, bought: part?.twin_model !== undefined || !!part?.settings.bought };
     };
     view.show(
       project.instances.flatMap((i) => {

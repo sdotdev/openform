@@ -4,7 +4,7 @@
 import { CadClient, CadProblem, type CadWorker, type Fit, type Made } from "@openform/cad";
 import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { checkWires, comeApart, posesAt, type WorkerLike } from "@openform/twin";
+import { boxAt, checkWires, comeApart, type Vector, posesAt, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
 import { type FromCode, filesOf, type Mesh, type Point, readShape, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
@@ -506,6 +506,29 @@ export class Checks {
         .filter((i) => !reached.has(i.id))
         .map((i) => `Nothing holds ${i.name}: no chain of joints ties it to a piece that stays put.`),
     );
+    const partAt = (id: string) => project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id);
+    const isHardware = (id: string) => partAt(id)?.settings.hardware !== undefined;
+    /** The box around a piece where it is drawn. */
+    const around = async (id: string) => {
+      const place = project.instances.find((i) => i.id === id)?.place;
+      const mesh = partAt(id) && (await meshOf(partAt(id)?.id as string));
+      if (place?.state !== "known" || !mesh) return undefined;
+      const along = [0, 1, 2].map((a) => mesh.positions.filter((_, n) => n % 3 === a));
+      const least = along.map((all) => all.reduce((m, n) => Math.min(m, n), Number.POSITIVE_INFINITY));
+      const most = along.map((all) => all.reduce((m, n) => Math.max(m, n), Number.NEGATIVE_INFINITY));
+      return boxAt({ min: least as Vector, max: most as Vector }, { at: place.at_mm, turn: place.turn });
+    };
+    // shortcut: by their boxes, so a screw beside both pieces passes; compare the solids if that misleads.
+    const fastened = async (one: string, other: string) => {
+      const boxes = await Promise.all([one, other].map(around));
+      for (const { id } of project.instances.filter((i) => isHardware(i.id))) {
+        const own = await around(id);
+        const reaches = (box: (typeof boxes)[number]) =>
+          own && box && [0, 1, 2].every((a) => own.min[a]! <= box.max[a]! + 0.1 && own.max[a]! >= box.min[a]! - 0.1);
+        if (boxes.every(reaches)) return true;
+      }
+      return false;
+    };
     const madeHere = new Set(project.instances.filter((i) => printed.some((p) => p.id === i.part_id)).map((i) => i.id));
     for (const joint of project.joints) {
       const pair = pairs.find((p) => p.pieces.includes(joint.parent) && p.pieces.includes(joint.child));
@@ -514,7 +537,8 @@ export class Checks {
       const names = `${nameOf(joint.child)} and ${nameOf(joint.parent)}`;
       if (joint.moves.motion === "fixed") {
         if (gap) failures.push(`${names} are fixed to each other, but do not touch. ${gap}`);
-        else unknown.push(`What fastens ${names}: a screw, a snap or glue has to hold them.`);
+        else if (![joint.parent, joint.child].some(isHardware) && !(await fastened(joint.parent, joint.child)))
+          unknown.push(`What fastens ${names}: no screw, nut or insert reaches both, so a snap or glue has to.`);
       } else if (!joint.driven_by && madeHere.has(joint.parent) && madeHere.has(joint.child) && pair) {
         const mm = pair.fit === "touch" ? 0 : pair.fit === "apart" ? pair.gap_mm : undefined;
         if (mm !== undefined && mm < LIMITS.clearance_mm - 0.01)
@@ -682,8 +706,9 @@ function looseEnds({ wires, instances, parts }: Project) {
 }
 
 /** Printed at home, and not bought: openform's known parts and what has a weight or another process are not. */
-const isPrinted = ({ twin_model, mass }: Project["parts"][number]) =>
-  !twin_model && (mass.from === "calculated" ? mass.process.process === "printed" : mass.mass.state !== "known");
+const isPrinted = ({ twin_model, mass, settings }: Project["parts"][number]) =>
+  !twin_model &&
+  !settings.bought && (mass.from === "calculated" ? mass.process.process === "printed" : mass.mass.state !== "known");
 
 /** The exact shape of a part, as the project has it. */
 async function saved(project: Project, partId: string, read: Context["read"]) {

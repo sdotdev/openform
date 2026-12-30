@@ -134,3 +134,27 @@ function main(cad, { keys, pitch, hole }) {
   return plate;
 }
 ```
+
+## Screws, inserts, hinges and wire channels
+
+openform knows M2, M2.5 and M3 socket head screws, nuts, washers and heat-set inserts (`known_parts`, or `"known": "screw-m3x12"` in a design block). Use them as pieces where two parts are fastened, so that "verify" sees what holds a fixed joint and they are counted and bought. Do not draw your own.
+
+| Hole in a print | M2 | M2.5 | M3 |
+| --- | --- | --- | --- |
+| Screw goes through | 2.4 | 2.9 | 3.4 |
+| Head sinks in (wide × deep) | 4.4 × 2.2 | 5.1 × 2.7 | 6.1 × 3.2 |
+| Heat-set insert, and wall round it | 3.2, 1.3 | 3.9, 1.6 | 4.0, 1.6 |
+| Nut pocket, across the flats | 4.2 | 5.2 | 5.7 |
+
+An insert's hole is at least 1 mm deeper than the insert. A screw into an insert or a nut must reach it: the printed thickness above it plus 3 to 6 mm of thread.
+
+A hinge that stays where it is put: an M3 screw through both pieces, a washer between them and a nut that is tightened until it holds. Say that how stiff it is has not been measured.
+
+A wire channel is a groove cut along the path the wires take, 3 mm wide and deep for two or three thin wires, open so that they can be laid in, and wider where a plug must pass:
+
+```js
+function main(cad) {
+  const arm = cad.makeBox([0, 0, 0], [100, 14, 8]);
+  return arm.cut(cad.makeBox([-1, 5.5, 5], [101, 8.5, 9]));
+}
+```

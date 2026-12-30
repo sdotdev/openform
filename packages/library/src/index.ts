@@ -1,13 +1,14 @@
 // Parts that openform knows, complete enough to be wired, drawn and run.
 import type { Evidence, Part, Quantity } from "@openform/contracts";
 import { boards } from "./boards.ts";
+import { hardware } from "./hardware.ts";
 import { evidence, type Kind, type Known, type Source } from "./known.ts";
 import { chosenFrom, parts } from "./parts.ts";
 
 export type { Choice, Kind, Known, Source } from "./known.ts";
 
 /** In the order in which they are shown. */
-export const LIBRARY: readonly Known[] = [...boards, ...parts];
+export const LIBRARY: readonly Known[] = [...boards, ...parts, ...hardware];
 
 export const KINDS: Record<Kind, string> = {
   board: "Boards",
@@ -16,6 +17,7 @@ export const KINDS: Record<Kind, string> = {
   screen: "Screens",
   motor: "Motors",
   basic: "Basic parts",
+  hardware: "Screws and nuts",
 };
 
 export const known = (id: string): Known | undefined => LIBRARY.find((k) => k.id === id);
@@ -76,7 +78,13 @@ export function entryOf(part: Part): Known | undefined {
       .map((p) => p.id)
       .sort()
       .join(" ");
-  return LIBRARY.find(({ figures }) => figures.twin_model === part.twin_model && pins(figures) === pins(part));
+  // Hardware has no simulation and no pins, so only the word in its settings tells it from a print.
+  const { hardware } = part.settings;
+  if (hardware?.kind === "word") return known(hardware.value);
+  return LIBRARY.find(
+    ({ kind, figures }) =>
+      kind !== "hardware" && figures.twin_model === part.twin_model && pins(figures) === pins(part),
+  );
 }
 
 /** All documents that an entry's figures are from, each once. */
@@ -111,14 +119,16 @@ function short(pins: string[]): string {
 }
 const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 
-/** What an agent needs to use and place these parts by their ids: one line for each. */
+/** What an agent needs to use and place these parts by their ids: one line for each, and one for all hardware. */
 export function listForAgents(): string {
-  return LIBRARY.map((entry) => {
+  const fasteners = `- ${hardware.map((e) => e.id).join(", ")}: screws, nuts, washers and heat-set inserts. A screw hangs below its zero point, the underside of its head; an insert below its top. Its hole: clearance 2.4, 2.9 and 3.4 mm for M2, M2.5 and M3, insert 3.2, 3.9 and 4 mm.`;
+  const lines = LIBRARY.filter((e) => e.kind !== "hardware").map((entry) => {
     const { id, name, product, choices, notes, figures, box_mm } = entry;
     const joined = figures.joined_pins.map((group) => ` ${group.join(", ")} are joined inside.`).join("");
     const chosen = choices.map((c) => ` Choose "${c.setting}" in ${unitOf(c.unit)}, or it is ${c.usual}.`).join("");
     const pins = short(figures.pins.map((p) => p.id).sort(byNumber));
     const reach = ["x", "y", "z"].map((axis, n) => `${axis} ${box_mm.min[n]} to ${box_mm.max[n]}`).join(", ");
-    return `- ${id}: ${name} (${product}). Reaches ${reach}. Pins: ${pins}.${joined}${chosen} ${notes.join(" ")}`;
-  }).join("\n");
+    return `- ${id}: ${name} (${product}). Reaches ${reach}. ${pins ? `Pins: ${pins}.` : ""}${joined}${chosen} ${notes.join(" ")}`;
+  });
+  return [...lines, fasteners].join("\n");
 }
