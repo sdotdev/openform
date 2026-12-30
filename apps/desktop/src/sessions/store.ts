@@ -29,7 +29,8 @@ import { link as engines } from "../engines/manager";
 import { asked, briefed } from "../guide/briefing";
 import type { Ask } from "../session";
 
-/** How much of a tool's output is kept for the screen. The history holds all of it. */
+/** How much of a tool's output is kept for the screen. The history holds all of it. */ import { withView } from "../twin/looking";
+
 export const OUTPUT_KEPT = 4000;
 /** Older than this, a request to show something is history. */
 const SHOW_MS = 15_000;
@@ -368,7 +369,7 @@ export class SessionStore {
         this.#lined(id).map((q) => (q.id === queued ? { ...q, sending: now } : q)),
       );
     sending(true);
-    const args = { project_id: this.projectId, session_id: id, text: item.text };
+    const args = { project_id: this.projectId, session_id: id, text: withView(this.projectId, item.text) };
     const reply = await this.#send({ command: "add_to_turn", args });
     if (reply.result !== "failed") {
       this.#line(
@@ -429,7 +430,10 @@ export class SessionStore {
     this.#set({ busy: true, problem: undefined });
     // openform's words go with the first request after every opening, however the session was opened.
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
-    const sent = await this.#send({ command: "prompt", args: { ...args, text: told ? text : briefed(text) } });
+    const sent = await this.#send({
+      command: "prompt",
+      args: { ...args, text: withView(this.projectId, told ? text : briefed(text)) },
+    });
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;

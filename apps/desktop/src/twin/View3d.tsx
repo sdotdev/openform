@@ -42,6 +42,7 @@ import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
 import { freshText, useFresh } from "./fresh";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
+import { lookingAt } from "./looking";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
 import { Undrawn, useUndrawn } from "./Undrawn";
@@ -300,6 +301,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
 
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
+  useEffect(() => lookingAt(project, pickedId, still), [project, pickedId, still]);
   // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
   const [under, setUnder] = useKept<Under | undefined>("under the model", undefined);
   const [turning, setTurning] = useState(false);
