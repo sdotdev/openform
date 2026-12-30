@@ -43,3 +43,26 @@ export function useRoles() {
 }
 
 export const useRolesAsked = () => useSyncExternalStore(subscribe, () => read(ASKED) !== "");
+
+/** What each field is called when it is typed in the chat, after "/". */
+export const COMMANDS = { cad: "CAD", code: "code", electronics: "electronics", design: "design" } as const;
+
+/** "/cad", "/code off", "/electronics why does it reset?": the field, on or off, and the rest of the words. */
+export function expertCommand(words: string) {
+  const [, role, off, rest] = /^\s*\/(cad|code|electronics|design)(?![\w-])(\s+off\b)?\s*([\s\S]*)$/i.exec(words) ?? [];
+  if (!role) return undefined;
+  return { role: role.toLowerCase() as Role, on: !off, rest: (rest ?? "").trim() };
+}
+
+export function setRole(role: Role, on: boolean) {
+  if (rolesNow().includes(role) !== on) toggleRole(role);
+}
+
+/** What the AI is told with a request, so that it talks to an expert as one. Nothing for everybody else. */
+export function expertWords() {
+  const fields = rolesNow()
+    .filter((role) => role in COMMANDS)
+    .map((role) => COMMANDS[role]);
+  if (!fields.length) return "";
+  return `(I am an expert in ${fields.join(" and ")}. In that, use the exact terms and numbers, and skip the basics.)`;
+}

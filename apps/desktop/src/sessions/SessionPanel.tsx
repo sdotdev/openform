@@ -18,10 +18,12 @@ import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
+import { expertCommand, setRole } from "../roles";
 import { hearSaid } from "../said";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
+import { Expert } from "./Expert";
 import { Lined } from "./Lined";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore } from "./store";
@@ -139,15 +141,23 @@ function Sessions({ store }: { store: SessionStore }) {
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
   const send = async () => {
     if (readOnly || halting) return;
+    // "/cad" and the like turn on expert mode for a field. What is written after it is sent.
+    const command = expertCommand(draft);
+    const words = command ? command.rest : draft;
+    if (command) {
+      setRole(command.role, command.on);
+      store.type(words);
+      if (!words) return;
+    }
     // While the agent works, it waits in line.
     if (running) return void store.prompt();
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
     // A start that needs something first, such as a download, goes on by itself.
-    if (!session && !made && draft.trim()) setDue(projectId, { ...due, words: draft, tried: standing });
+    if (!session && !made && words.trim()) setDue(projectId, { ...due, words, tried: standing });
     // Only what was pressed for goes out: words added while the session started stay in the box.
-    if (made && (session || store.getState().drafts[made.id] === draft)) {
+    if (made && (session || store.getState().drafts[made.id] === words)) {
       setDue(projectId, undefined);
       void store.prompt();
     }
@@ -475,6 +485,16 @@ function Sessions({ store }: { store: SessionStore }) {
                 : undefined
             }
             onTakeBack={(id) => store.takeBack(session.id, id)}
+          />
+        )}
+        {hasBox && !readOnly && (
+          <Expert
+            draft={draft}
+            pick={(role) => {
+              setRole(role, true);
+              store.type("");
+              input.current?.focus();
+            }}
           />
         )}
         {hasBox && (

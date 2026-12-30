@@ -13,6 +13,11 @@ import { start } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
+// Somebody with no field of their own, so that the words sent are exactly the ones typed.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => window.top === window && localStorage.removeItem("openform.roles")),
+);
+
 async function open(page: Page, core: Core = {}, agent = true) {
   const problems: string[] = [];
   page.on("console", (m) => {
@@ -210,6 +215,7 @@ test("an answer that was stopped is not added by itself, and one press adds it",
 });
 
 test("wiring as a script: what would change is shown, added by one press, and taken back", async ({ page }) => {
+  await page.addInitScript(() => window.top === window && localStorage.setItem("openform.roles", "code"));
   const problems = await open(page, { example: true });
   await start(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);

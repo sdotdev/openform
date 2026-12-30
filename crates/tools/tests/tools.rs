@@ -422,10 +422,13 @@ fn show_takes_only_what_the_project_has_and_writes_nothing() {
         json!({ "view": "model", "turn_degrees": 90, "explode": 60 }),
     );
     assert!(!is_error, "{text}");
+    let (text, is_error) = call(folder.path(), "show", json!({ "expert": { "cad": true } }));
+    assert!(!is_error, "{text}");
     for wrong in [
         json!({}),
         json!({ "press": "save" }),
         json!({ "view": "settings" }),
+        json!({ "expert": { "money": true } }),
         json!({ "piece": "none" }),
         json!({ "wire": "none" }),
         json!({ "material": "none" }),

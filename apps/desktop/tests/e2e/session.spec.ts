@@ -7,6 +7,11 @@ import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
+// Somebody with no field of their own, so that the words sent are exactly the ones typed.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => window.top === window && localStorage.removeItem("openform.roles")),
+);
+
 async function open(page: Page, core: Core = {}, agent = true) {
   const problems: string[] = [];
   page.on("console", (m) => {
@@ -376,6 +381,7 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
 });
 
 test("a question does not take the keyboard from the code editor", async ({ page }) => {
+  await page.addInitScript(() => window.top === window && localStorage.setItem("openform.roles", "code"));
   const problems = await open(page);
   await begin(page);
   await tab(page, "Code and files");
@@ -886,6 +892,23 @@ test("the agent takes the model apart and turns it", async ({ page }) => {
   await expect(canvas).toHaveAttribute("data-apart", "0.8");
   await expect(page.getByTestId("agent-cursor")).toBeVisible();
   await page.screenshot({ path: "test-results/agent-shows.png" });
+});
+
+test("what the user said they are an expert in is turned on for them", async ({ page }) => {
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "I'm an electrical engineer, let me wire it myself" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    [
+      "tool.ended",
+      { call: "s1", outcome: "completed", interrupted: false, show: { expert: { electronics: true } } },
+      now(),
+    ],
+  ]);
+  await expect(page.getByRole("button", { name: "Turn off expert mode for electronics" })).toBeVisible();
 });
 
 test("the agent plays the run also where the model cannot be drawn", async ({ page }) => {

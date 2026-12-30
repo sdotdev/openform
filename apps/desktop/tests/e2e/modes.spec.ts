@@ -124,6 +124,21 @@ test("general asks the AI from a box beside the piece, and CAD shapes it by hand
   expect(JSON.stringify(await sent(page, "prompt"))).toContain("What I want: Make it 10 mm taller");
   await pause(page);
 
+  // In the chat, "/" offers the fields. The AI is told, and the field can be turned off again.
+  const request = page.getByRole("textbox", { name: "Request" });
+  await request.pressSequentially("/el", { delay: 40 });
+  await pause(page);
+  await page.getByRole("button", { name: /Expert mode for electronics/ }).click();
+  const off = page.getByRole("button", { name: "Turn off expert mode for electronics" });
+  await expect(off).toBeVisible();
+  await request.pressSequentially("/cad which fit for the lid?", { delay: 20 });
+  await pause(page);
+  await request.press("Enter");
+  await expect(page.getByRole("button", { name: "Turn off expert mode for CAD" })).toBeVisible();
+  await pause(page);
+  await off.click();
+  await expect(off).toHaveCount(0);
+
   // Somebody who did not say they program has to say so before typing into code.
   await tab(page, "Parts");
   const part = page.getByRole("list", { name: "Parts" }).locator("> li").filter({ hasText: "Box" });
