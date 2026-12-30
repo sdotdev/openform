@@ -5,7 +5,7 @@ import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
-import { Sounds } from "../../components/openform/box/Sounds";
+import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CHOSEN, makeStage, type Stage, SURPRISED } from "../../components/openform/box/stage";
 
 export default function Surprise({ onPicked, onClose }: { onPicked: () => void; onClose: () => void }) {

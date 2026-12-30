@@ -7,7 +7,7 @@ import { Button } from "@openform/ui";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
-import { Sounds } from "../../components/openform/box/Sounds";
+import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CREW, makeStage, OPENED, type Stage } from "../../components/openform/box/stage";
 
 export default function Opening({
