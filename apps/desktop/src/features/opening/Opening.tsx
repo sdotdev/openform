@@ -7,6 +7,7 @@ import { Button } from "@openform/ui";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
+import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CREW, makeStage, OPENED, type Stage } from "../../components/openform/box/stage";
 
 export default function Opening({
@@ -45,7 +46,20 @@ export default function Opening({
     <div className="openform-box relative flex min-h-full flex-col items-center justify-end overflow-hidden">
       {/* The box is a second way to press the button below. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the button does it by keyboard. */}
-      <div ref={host} className={`absolute inset-0 ${step === "shut" ? "cursor-pointer" : ""}`} onClick={open} />
+      <div
+        ref={host}
+        className={`absolute inset-0 ${step === "shut" ? "cursor-pointer" : ""}`}
+        onClick={open}
+        onPointerMove={(e) => {
+          // Near the box, which sits a little above the middle.
+          const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+          const x = e.clientX - left - width / 2;
+          const y = e.clientY - top - height * 0.45;
+          stage.current?.near(Math.hypot(x, y) < height * 0.24);
+        }}
+        onPointerLeave={() => stage.current?.near(false)}
+      />
+      <Sounds className="absolute top-3 right-3" />
       {step !== "shut" && (
         <ul aria-label="Your crew" className="sr-only">
           {CREW.map((trade) => (
@@ -67,7 +81,13 @@ export default function Opening({
           {step === "shut" ? (
             <>
               <p className="mb-2 text-xl font-semibold tracking-tight">Your crew is inside</p>
-              <Button size="lg" autoFocus onClick={open}>
+              <Button
+                size="lg"
+                autoFocus
+                onClick={open}
+                onPointerEnter={() => stage.current?.near(true)}
+                onPointerLeave={() => stage.current?.near(false)}
+              >
                 Open the box
               </Button>
             </>
