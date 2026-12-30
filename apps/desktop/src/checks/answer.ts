@@ -1,7 +1,7 @@
 // Answers an agent's question with openform's own checks, those that the tabs use. It writes nothing to the
 // project, and says with every answer what it did not look at.
 
-import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
+import { CadClient, CadProblem, type CadWorker, type Fit, type Made } from "@openform/cad";
 import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
 import { checkWires, comeApart, posesAt, type WorkerLike } from "@openform/twin";
@@ -448,14 +448,24 @@ export class Checks {
   /** Everything that stands between the design and a print that goes together, each with its figure. */
   async #verify(box: Scripts, context: Context): Promise<Reply> {
     const { project, read, stop } = context;
-    const fitted = await this.#fit([], box, context);
+    let found: Pick<Fit, "pairs" | "not_checked"> = { pairs: [], not_checked: [] };
+    const fitted = await this.#fit([], box, context, (report) => {
+      found = report;
+    });
     if (!("answer" in fitted)) return fitted;
-    const { pairs, joints = [] } = fitted.answer as {
-      pairs: { pieces: [string, string]; names: string[]; fit: string; text: string }[];
+    const { pairs } = found;
+    const { joints = [], not_checked_in_motion = [] } = fitted.answer as {
       joints?: { in_the_way?: string[] }[];
+      not_checked_in_motion?: string[];
     };
+    const named = (ids: string[]) => ids.map((id) => project.instances.find((i) => i.id === id)?.name ?? id);
+    // What could not be checked keeps it from being ready too.
     const failures: string[] = [
-      ...pairs.filter((p) => p.fit === "overlap").map((p) => `${p.names.join(" and ")}: ${p.text}`),
+      ...pairs
+        .filter((p) => p.fit === "overlap" || p.fit === "not_checked")
+        .map((p) => `${named(p.pieces).join(" and ")}: ${pairText(p)}`),
+      ...found.not_checked.map((n) => `${named([n.piece])} could not be checked. ${n.why}`),
+      ...not_checked_in_motion,
       ...joints.flatMap((j) => j.in_the_way ?? []),
     ];
     const warnings: string[] = [];
@@ -498,13 +508,14 @@ export class Checks {
     const madeHere = new Set(project.instances.filter((i) => printed.some((p) => p.id === i.part_id)).map((i) => i.id));
     for (const joint of project.joints) {
       const pair = pairs.find((p) => p.pieces.includes(joint.parent) && p.pieces.includes(joint.child));
-      const gap = pair && /apart/.test(pair.fit) ? pair.text : undefined;
+      // A pair that is not listed was too far apart to be compared.
+      const gap = !pair ? "They are far apart." : pair.fit === "apart" ? pairText(pair) : undefined;
       const names = `${nameOf(joint.child)} and ${nameOf(joint.parent)}`;
       if (joint.moves.motion === "fixed") {
         if (gap) failures.push(`${names} are fixed to each other, but do not touch. ${gap}`);
         else unknown.push(`What fastens ${names}: a screw, a snap or glue has to hold them.`);
       } else if (!joint.driven_by && madeHere.has(joint.parent) && madeHere.has(joint.child) && pair) {
-        const mm = pair.fit === "touch" ? 0 : (pair as { gap_mm?: number }).gap_mm;
+        const mm = pair.fit === "touch" ? 0 : pair.fit === "apart" ? pair.gap_mm : undefined;
         if (mm !== undefined && mm < LIMITS.clearance_mm - 0.01)
           failures.push(
             `${joint.name}: ${names} have ${round(mm)} mm between them, and a printed joint needs ${LIMITS.clearance_mm} mm.`,
@@ -531,6 +542,8 @@ export class Checks {
     shapes: ({ part_id: string } & PartCode)[],
     box: Scripts,
     { project, read, stop }: Context,
+    /** Gets every pair and all that was left out, as the answer itself may be shortened. */
+    all?: (report: Pick<Fit, "pairs" | "not_checked">) => void,
   ): Promise<Reply> {
     const partOf = (id: string) => project.parts.find((p) => p.id === id);
     for (const { part_id } of shapes) {
@@ -564,13 +577,13 @@ export class Checks {
     const found = await this.#client.run({ job: "fit", parts, pieces: placed }, FIT_S, stop);
     const moving = await this.#moving(project, read, tried, parts, ids, stop);
     const report = { format: 1 as const, ...found, not_checked: [...not_checked, ...found.not_checked] };
+    all?.(report);
     const nameOf = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
     const { kept, left } = within(
       inOrder(found.pairs).map((pair) => ({
         pieces: pair.pieces,
         names: pair.pieces.map(nameOf),
         fit: pair.fit,
-        ...(pair.fit === "apart" && { gap_mm: pair.gap_mm }),
         text: pairText(pair),
       })),
       MOST,

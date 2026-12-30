@@ -536,6 +536,7 @@ describe("verify", () => {
     const answer = good(reply);
     expect(answer.ready).toBe(false);
     expect(answer.failures).toContain("Arm hits Lid at 42°, with the other joints as they are.");
+    expect(answer.failures).toContainEqual(expect.stringContaining("Button could not be checked."));
     expect(answer.failures).toContain("Nothing holds Button: no chain of joints ties it to a piece that stays put.");
   });
 });
