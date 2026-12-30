@@ -1,0 +1,10 @@
+{
+  "tagline": "A lamp that looks up while you hold a button",
+  "summary": "A small desk lamp with a pencil cup. An Arduino Uno tilts it up with one servo and lights a red lamp.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}

@@ -495,7 +495,10 @@ fn stop_ends_the_agents_and_takes_their_questions_back() {
 fn a_crew_can_work_in_the_example_as_soon_as_it_is_made() {
     let mut desk = Desk::new(vec![]);
     let parent = desk.dir.path().to_str().unwrap().to_owned();
-    match desk.ask(Command::CreateExample { parent }) {
+    match desk.ask(Command::CreateExample {
+        parent,
+        example: None,
+    }) {
         Ok(Answer::Project(opened)) => desk.project = opened.project.manifest.id.clone(),
         other => panic!("{other:?}"),
     }

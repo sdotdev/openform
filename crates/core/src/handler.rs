@@ -947,13 +947,18 @@ impl Core {
                 notices.extend(store.untold());
                 Ok((store, notices))
             }),
-            Command::CreateExample { parent } => self.opened(full_path(&parent)?, |parent| {
-                let (mut store, mut notices) =
-                    ProjectStore::create_example(parent, jiff::Timestamp::now())?;
-                store.start_apart(&self.apart);
-                notices.extend(store.untold());
-                Ok((store, notices))
-            }),
+            Command::CreateExample { parent, example } => {
+                self.opened(full_path(&parent)?, |parent| {
+                    let (mut store, mut notices) = ProjectStore::create_example(
+                        parent,
+                        example.as_deref(),
+                        jiff::Timestamp::now(),
+                    )?;
+                    store.start_apart(&self.apart);
+                    notices.extend(store.untold());
+                    Ok((store, notices))
+                })
+            }
             Command::OpenProject { folder } => self.open(full_path(&folder)?),
             Command::DeleteProject { folder, name, id } => {
                 self.delete(full_path(&folder)?, &name, id.as_ref())

@@ -28,7 +28,14 @@ impl Bench {
         let parent = dir.path().join("projects");
         fs::create_dir(&parent).unwrap();
         let parent = parent.to_str().unwrap().into();
-        let opened = project(&core, Command::CreateExample { parent }).unwrap();
+        let opened = project(
+            &core,
+            Command::CreateExample {
+                parent,
+                example: None,
+            },
+        )
+        .unwrap();
         let (folder, id) = (opened.folder.into(), opened.project.manifest.id);
         Self {
             dir,

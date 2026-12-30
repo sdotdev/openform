@@ -130,13 +130,15 @@ impl ProjectStore {
     /// a copy that is there already.
     pub fn create_example(
         parent: &Path,
+        which: Option<&str>,
         now: jiff::Timestamp,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        let example = example::Example::find(which)?;
         let mut last = 0;
         loop {
-            let (n, place, name) = example::free_place(parent, last)?;
-            let project = example::project(&name, now)?;
-            match Self::create_like(&place, &project, example::contents()) {
+            let (n, place, name) = example::free_place(example, parent, last)?;
+            let project = example.project(&name, now)?;
+            match Self::create_like(&place, &project, example.contents()) {
                 // Another window took the place in this moment.
                 Err(
                     ProjectError::AlreadyExists(_)

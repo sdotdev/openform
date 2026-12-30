@@ -10,7 +10,7 @@ use super::*;
 use crate::files::fault::{self, Then};
 
 fn copy_of_it(parent: &Path) -> (ProjectStore, Vec<Notice>) {
-    ProjectStore::create_example(parent, jiff::Timestamp::now()).unwrap()
+    ProjectStore::create_example(parent, None, jiff::Timestamp::now()).unwrap()
 }
 
 /// All that a copy must be, wherever it came from.
@@ -120,7 +120,7 @@ fn another_copy_leaves_what_is_there_alone() {
 /// Folders named as a copy names them, with files that no copy left there.
 #[test]
 fn a_folder_with_something_of_the_users_is_never_used() {
-    let (first, _) = example::contents().next().unwrap();
+    let (first, _) = example::ALL[0].contents().next().unwrap();
     for file in [
         "artifacts/files/.gitattributes",
         "artifacts/files/mine.step",
@@ -165,7 +165,7 @@ fn a_copy_that_was_cut_short_is_finished_or_made_again() {
     for n in (1..).step_by(7) {
         let dir = TempDir::new().unwrap();
         fault::watch(Some((n, Then::Fail)));
-        let made = ProjectStore::create_example(dir.path(), jiff::Timestamp::now());
+        let made = ProjectStore::create_example(dir.path(), None, jiff::Timestamp::now());
         let seen = fault::seen();
         if seen.count < n {
             assert_eq!(seen.too_early, Vec::<PathBuf>::new());
@@ -195,25 +195,57 @@ fn a_copy_that_was_cut_short_is_finished_or_made_again() {
     assert!(again > 10, "{again}");
 }
 
+#[test]
+fn each_other_example_is_whole_and_takes_only_its_own_results() {
+    for example in &example::ALL[1..] {
+        let dir = TempDir::new().unwrap();
+        let made =
+            ProjectStore::create_example(dir.path(), Some(example.key), jiff::Timestamp::now());
+        let (mut store, notices) = made.unwrap();
+        assert_eq!(notices, []);
+        assert!(store.root().ends_with(example.name));
+        is_whole(&mut store);
+        for shape in store.read_shapes().unwrap() {
+            let ShapeRead::Done { out_of_date, .. } = shape.shape else {
+                panic!("{shape:?}");
+            };
+            assert!(out_of_date.is_empty(), "{}", example.key);
+        }
+        for part in &store.project().parts.clone() {
+            if let openform_contracts::material::MassProperties::Calculated { geometry, .. } =
+                &part.mass
+            {
+                assert!(store.is_measured(&part.id, geometry), "{}", part.id);
+            }
+        }
+        // The desk arm's own shapes do not come along.
+        assert!(example.contents().count() == example::ALL[0].contents().count());
+    }
+}
+
 /// The example is made up, and must never look as if somebody measured it.
 #[test]
 fn the_example_does_not_pretend() {
-    let project = example::project("Desk arm", jiff::Timestamp::now()).unwrap();
-    let text = serde_json::to_string(&project).unwrap();
-    for never in [
-        r#""supplied_by":"user""#,
-        r#""supplied_by":"manufacturer""#,
-        r#""supplied_by":"agent""#,
-        r#""obtained":"measured""#,
-        r#""obtained":"datasheet""#,
-        r#""confirmed_by_user""#,
-        r#""who":"user""#,
-        r#""who":"agent""#,
-        r#""kind":"test_report""#,
-    ] {
-        assert!(!text.contains(never), "{never}");
+    for example in example::ALL {
+        let project = example
+            .project(example.name, jiff::Timestamp::now())
+            .unwrap();
+        let text = serde_json::to_string(&project).unwrap();
+        for never in [
+            r#""supplied_by":"user""#,
+            r#""supplied_by":"manufacturer""#,
+            r#""supplied_by":"agent""#,
+            r#""obtained":"measured""#,
+            r#""obtained":"datasheet""#,
+            r#""confirmed_by_user""#,
+            r#""who":"user""#,
+            r#""who":"agent""#,
+            r#""kind":"test_report""#,
+        ] {
+            assert!(!text.contains(never), "{never}");
+        }
+        assert!(project.brief.contains("example that came with openform"));
     }
-    assert!(project.brief.contains("example that came with openform"));
 }
 
 /// Many tests use the project in `tests/fixtures`, so what they prove is only true of
@@ -225,7 +257,9 @@ fn the_example_works_like_the_one_that_the_tests_use() {
         let on_top = fixtures.join("v3-shapes").join(path);
         fs::read(on_top).or_else(|_| fs::read(fixtures.join("v4").join(path)))
     };
-    let shipped = example::project("Desk arm", jiff::Timestamp::now()).unwrap();
+    let shipped = example::ALL[0]
+        .project("Desk arm", jiff::Timestamp::now())
+        .unwrap();
     let json = |path: String| -> serde_json::Value {
         serde_json::from_slice(&tested(&path).unwrap()).unwrap()
     };

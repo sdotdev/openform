@@ -741,7 +741,9 @@ mod tests {
     #[test]
     fn an_older_version_that_a_run_names_goes_with_the_question() {
         let root = tempfile::tempdir().unwrap();
-        let mut project = crate::example::project("Arm", jiff::Timestamp::now()).unwrap();
+        let mut project = crate::example::ALL[0]
+            .project("Arm", jiff::Timestamp::now())
+            .unwrap();
         let firmware = project.artifacts.iter_mut();
         let firmware = firmware
             .into_iter()
@@ -774,7 +776,9 @@ mod tests {
     #[test]
     fn an_older_version_of_an_old_project_goes_with_the_question_too() {
         let root = tempfile::tempdir().unwrap();
-        let project = crate::example::project("Arm", jiff::Timestamp::now()).unwrap();
+        let project = crate::example::ALL[0]
+            .project("Arm", jiff::Timestamp::now())
+            .unwrap();
         let firmware = project.artifacts.iter();
         let firmware = firmware
             .into_iter()

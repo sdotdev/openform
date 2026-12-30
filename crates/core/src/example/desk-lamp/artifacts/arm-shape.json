@@ -1,0 +1,51 @@
+{
+  "id": "arm-shape",
+  "name": "Arm, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "arm-code"
+        },
+        "revision": "ef7d6f451e555af64bdf2234a03810912b8098e2bc71b2c81810550e61f966df"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Arm/made/view.bin",
+        "bytes": 14448,
+        "sha256": "d5702ad3b0748e20f9e21f8656973014a862f6d1949c5666e7821a44099cb175"
+      },
+      {
+        "path": "cad/Arm/made/part.solids.json",
+        "bytes": 10019,
+        "sha256": "2d896c6fdb6007b041ef4822d665947a0bf9b7250b813ca290fbd386d57310d1"
+      },
+      {
+        "path": "cad/Arm/made/shape.json",
+        "bytes": 1382,
+        "sha256": "f11fd8cf5c272efe5c2b49e9d3612cbe539869f1970c69aca5d06eb0b3e666a8"
+      },
+      {
+        "path": "cad/Arm/made/part.step",
+        "bytes": 53340,
+        "sha256": "2b7176646c8cbcfc617f9eaffeb59c1fcbb53aee6c2af1276133edb6347da88b"
+      }
+    ]
+  }
+}
