@@ -8,6 +8,8 @@ const own = { asks_who_pays: false };
 async function open(page: Page, list: ReturnType<typeof connection>[]) {
   await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
   await fakeCore(page, { firstRun: true });
+  // The question fades in, and contrast cannot be read off words half there.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
 }
 /** The first start is a box, and the question is inside it. */
