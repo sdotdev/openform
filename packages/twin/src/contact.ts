@@ -360,8 +360,8 @@ function howFarOff(name: string, close: Closeness | undefined): string | undefin
 export class Contacts {
   readonly #mechanism: Mechanism;
   readonly #mode: Contact;
-  /** The pairs that each joint can change, with the piece that it moves first. */
-  readonly #moved = new Map<JointId, { pair: Pair; mover: 0 | 1 }[]>();
+  /** The pairs that each joint can change, also through the joints geared to it. */
+  readonly #moved = new Map<JointId, { pair: Pair; by: { joint: JointId; ratio: number; mover: 0 | 1 }[] }[]>();
   readonly #pairs: Pair[] = [];
   /** Pieces that may touch something without the twin seeing it as it is. */
   readonly unsure: InstanceId[] = [];
@@ -424,9 +424,13 @@ export class Contacts {
           [onlyB, 1],
         ] as const) {
           for (const joint of joints) {
-            const mine = this.#moved.get(joint.id) ?? [];
-            mine.push({ pair, mover });
-            this.#moved.set(joint.id, mine);
+            const [lead, ratio] = mechanism.lead(joint.id);
+            const mine = this.#moved.get(lead) ?? [];
+            const last = mine.at(-1);
+            const entry = last?.pair === pair ? last : { pair, by: [] };
+            if (entry !== last) mine.push(entry);
+            entry.by.push({ joint: joint.id, ratio, mover });
+            this.#moved.set(lead, mine);
           }
         }
         this.#settle(pair, this.#measure(pair), 0);
@@ -492,11 +496,15 @@ export class Contacts {
     let from = mechanism.position(joint);
     const way = Math.sign(to - from);
     const once = new Map<string, number>();
-    const reaches = mine.map(({ pair, mover }) => {
-      const reach = once.get(pair.ids[mover]) ?? this.#reach(joint, pair, mover);
-      once.set(pair.ids[mover], reach);
-      return reach;
-    });
+    // At most: what each geared joint adds, however the two ways point.
+    const reaches = mine.map(({ pair, by }) =>
+      by.reduce((sum, { joint, ratio, mover }) => {
+        const key = `${joint} ${pair.ids[mover]}`;
+        const reach = once.get(key) ?? this.#reach(joint, pair, mover);
+        once.set(key, reach);
+        return sum + reach * Math.abs(ratio);
+      }, 0),
+    );
     while (from !== to) {
       let step = Math.abs(to - from);
       for (const [n, { pair }] of mine.entries()) {

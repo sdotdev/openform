@@ -13,6 +13,9 @@ export type Question =
   | ({ check: "shape"; cut?: Cut } & PartCode)
   /** Builds the code as `shape` does, and keeps it as the part's shape. A part that is not there is made. */
   | ({ check: "save_shape"; part_id?: string; name?: string; at?: Point[]; cut?: Cut } & PartCode)
+  /** Puts a piece somewhere else, or draws the product with a joint at another position. All that hangs on it comes along. */
+  | { check: "move"; piece: string; to: Point }
+  | { check: "move"; joint: string; to: number }
   /** The whole product, with every piece where it stands. */
   | { check: "look"; cut?: Cut; joints?: Record<string, number> }
   /** Compiles the sketch of the open project. */
@@ -126,6 +129,13 @@ export function readQuestion(asked: unknown): Question {
       return { check: "shape", ...partCode(asked), ...cutOf(asked.cut) };
     case "save_shape":
       return saveShape(asked);
+    case "move": {
+      const { piece, joint, to } = asked;
+      if (typeof piece === "string" && joint === undefined && isPoint(to)) return { check: "move", piece, to };
+      if (typeof joint === "string" && piece === undefined && typeof to === "number" && Number.isFinite(to))
+        return { check: "move", joint, to };
+      throw new BadQuestion('Give "piece" with "to" as [x, y, z] in mm, or "joint" with "to" as degrees or mm.');
+    }
     case "look":
       return { check: "look", ...cutOf(asked.cut), ...jointsOf(asked.joints) };
     case "build":
@@ -155,7 +165,7 @@ export function readQuestion(asked: unknown): Question {
     }
     default:
       throw new BadQuestion(
-        "There is no such check. There are: wiring, shape, save_shape, look, fit, verify, run, build.",
+        "There is no such check. There are: wiring, shape, save_shape, move, look, fit, verify, run, build.",
       );
   }
 }

@@ -27,7 +27,7 @@ use ts_rs::TS;
 
 use crate::artifact::{Artifact, ArtifactKind, BadArtifact, SourceRef};
 use crate::assembly::{
-    Actuator, Instance, Joint, Pin, PinAt, Setting, SharedLimit, Wire, unit_length,
+    Actuator, Instance, Joint, Motion, Pin, PinAt, Setting, SharedLimit, Wire, unit_length,
 };
 use crate::id::{
     ArtifactId, InstanceId, JointId, MaterialId, PartId, PinId, ProjectId, RequirementId, TaskId,
@@ -712,6 +712,35 @@ impl Project {
                 return Err(BadProject::TwoParents(joint.child.clone()));
             }
         }
+        for joint in &self.joints {
+            let Some(follows) = &joint.follows else {
+                continue;
+            };
+            let moves = |j: &Joint| !matches!(j.moves, Motion::Fixed);
+            let good = follows.ratio.is_finite()
+                && follows.ratio != 0.0
+                && joint.driven_by.is_none()
+                && moves(joint)
+                && self
+                    .joints
+                    .iter()
+                    .any(|j| j.id == follows.joint && moves(j));
+            if !good {
+                return Err(BadProject::BadCoupling(joint.name.clone()));
+            }
+        }
+        for joint in &self.joints {
+            let mut at = joint;
+            for _ in &self.joints {
+                let Some(follows) = &at.follows else { break };
+                if let Some(next) = self.joints.iter().find(|j| j.id == follows.joint) {
+                    at = next;
+                }
+            }
+            if at.follows.is_some() {
+                return Err(BadProject::BadCoupling(joint.name.clone()));
+            }
+        }
         no_ring(self.instances.iter().map(|i| {
             let parent = parents.get(&i.id).map(|p| (*p).clone());
             (&i.id, i.name.as_str(), parent.into_iter().collect())
@@ -858,6 +887,10 @@ pub enum BadProject {
     NotAMotor { joint: String, instance: InstanceId },
     #[error("{0} hangs from two joints, and can hang from only one")]
     TwoParents(InstanceId),
+    #[error(
+        "the joint \"{0}\" is geared wrongly: \"follows\" needs another moving joint, a ratio that is not zero, no motor of its own and no ring"
+    )]
+    BadCoupling(String),
     #[error("these need each other in a ring: {0}")]
     Ring(String),
     #[error("wire {wire} goes to pin {pin} of {instance}, which has no such pin")]

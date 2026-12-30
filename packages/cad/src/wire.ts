@@ -52,7 +52,8 @@ export interface Jobs {
       pieces: number[];
       /** Every piece as drawn. What two share there is allowed. */
       drawn: Placing[];
-      runs: { movers: number[]; steps: Placing[][] }[];
+      /** `apart` are pairs of movers that move against each other, as geared pieces do. */
+      runs: { movers: number[]; apart?: [number, number][]; steps: Placing[][] }[];
     };
     answer: Swing;
   };
@@ -105,6 +106,8 @@ export interface Size {
 export interface Built {
   /** In the order of the code, with the values that were used. */
   sizes: Size[];
+  /** Named points on the part, in its own directions, that other pieces are fixed to. Part code only. */
+  mates?: Record<string, [number, number, number]>;
   /** The part. Give it to `make`, as any other STEP file. */
   step: Uint8Array;
   /** What is in that file, read back from it. */

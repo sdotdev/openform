@@ -185,6 +185,8 @@ How two pieces are joined, `joints/j1.json`: `fixed` for screwed or glued. A pie
 }
 ```
 
+Gears, belts, links that move together: one joint follows another with `"follows": { "joint": "j1", "ratio": -0.5 }`. It is then at ratio × that joint, both zero as drawn. Meshing gears of 20 and 40 teeth: on the 40-tooth joint, `-0.5`. A rack on a pinion is a `slides` joint that follows the turning one, ratio in mm for each degree. A motor drives only the joint that is followed. Gear teeth are not checked for meshing, and closed linkages (rings of joints, such as a four-bar) cannot be said.
+
 ## A material
 
 `materials/pla.json`. `family` is `metal`, `wood`, `masonry`, `glass`, `plastic`, `rubber`, `filament`, `resin` or `other`. Every figure needs its source, so leave what you do not have as unknown.

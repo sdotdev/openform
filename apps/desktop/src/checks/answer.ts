@@ -2,9 +2,9 @@
 // project, and says with every answer what it did not look at.
 
 import { CadClient, CadProblem, type CadWorker, type Fit, type Made } from "@openform/cad";
-import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
+import type { ArtifactRef, JointId, PinAt, Project, ProjectRecord, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { boxAt, checkWires, comeApart, posesAt, type Vector, type WorkerLike } from "@openform/twin";
+import { boxAt, checkWires, comeApart, posesAt, putAt, redrawn, type Vector, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
 import { type FromCode, filesOf, type Mesh, type Point, readShape, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
@@ -32,6 +32,8 @@ export interface Context {
   stop: AbortSignal;
   /** Saves a shape in the open project. Missing where nothing can be saved, with `why_not` as the reason. */
   keep?: (shape: Keeping) => Promise<Kept>;
+  /** Writes records of the open project, as `keep` does for shapes. */
+  write?: (records: ProjectRecord[]) => Promise<void>;
   why_not?: string;
   /** Compiles the sketch of the open project. Missing where it cannot be. */
   build?: () => Promise<Reply>;
@@ -164,6 +166,8 @@ export class Checks {
           return await this.#boxed(this.#scripts, (box) => this.#shape(question, question.cut, box, context.stop));
         case "save_shape":
           return await this.#boxed(this.#scripts, (box) => this.#save(question, box, context));
+        case "move":
+          return await move(question, context);
         case "look":
           return await this.#look(question.cut, question.joints, context);
         case "fit":
@@ -655,6 +659,32 @@ export class Checks {
       ],
     };
   }
+}
+
+async function move(
+  question: Extract<Question, { check: "move" }>,
+  { project, write, why_not, stop }: Context,
+): Promise<Reply> {
+  const unchanged = ["Nothing was moved."];
+  if (!write) return { problem: why_not ?? "openform cannot move here.", not_checked: unchanged };
+  const named = "piece" in question ? question.piece : question.joint;
+  const found = ("piece" in question ? project.instances : project.joints).find(
+    (x) => x.id === named || x.name === named,
+  );
+  if (!found)
+    return { problem: `There is no ${"piece" in question ? "piece" : "joint"} "${named}".`, not_checked: unchanged };
+  let records: ProjectRecord[];
+  if ("piece" in question) {
+    const piece = found as Project["instances"][number];
+    const turn = piece.place.state === "known" ? piece.place.turn : ([0, 0, 0, 1] as [number, number, number, number]);
+    records = putAt(project, piece.id, { at: question.to, turn });
+  } else records = redrawn(project, found.id as JointId, question.to);
+  stop.throwIfAborted();
+  if (records.length) await write(records);
+  return {
+    answer: { moved: records.flatMap((r) => (r.record === "instance" || r.record === "joint" ? [r.value.name] : [])) },
+    not_checked: ['Whether anything is now in the way. Look with "look" and check with "fit".'],
+  };
 }
 
 /** The product with joints, named by name or id, moved to these positions. */

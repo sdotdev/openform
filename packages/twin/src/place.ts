@@ -1,5 +1,15 @@
 // Puts a piece somewhere else by hand, with everything that hangs on it.
-import type { Instance, InstanceId, Joint, JointAt, PartId, Project, ProjectRecord } from "@openform/contracts";
+import type {
+  Instance,
+  InstanceId,
+  Joint,
+  JointAt,
+  JointId,
+  PartId,
+  Project,
+  ProjectRecord,
+  Quantity,
+} from "@openform/contracts";
 import { carriedBy } from "./clash.ts";
 import { Mechanism } from "./motion.ts";
 import { add, after, length, minus, type Pose, scale, type Turn, turnBy, type Vector } from "./space.ts";
@@ -66,6 +76,47 @@ export function putAt(project: Project, id: InstanceId, to: Pose): ProjectRecord
   return records;
 }
 
+/**
+ * The design drawn again with a joint at another position, which becomes its
+ * zero. What it moves stands where it got to, joint lines go along, and stops
+ * are counted from the new zero. A geared joint moves the one that it follows.
+ */
+export function redrawn(project: Project, id: JointId, to: number) {
+  const mechanism = new Mechanism(project, [], new Set());
+  mechanism.move(id, mechanism.within(id, to));
+  const records: ProjectRecord[] = [];
+  for (const instance of project.instances) {
+    const pose = mechanism.pose(instance.id);
+    const { place } = instance;
+    if (!pose || place.state !== "known") continue;
+    const next = { state: "known" as const, at_mm: at(pose.at), turn: unit(pose.turn) as Turn };
+    if (JSON.stringify(next) !== JSON.stringify(place))
+      records.push({ record: "instance", value: { ...instance, place: next } });
+  }
+  for (const joint of project.joints) {
+    const line = mechanism.line(joint.id);
+    const { moves } = joint;
+    if (!line || moves.motion === "fixed") continue;
+    const by = mechanism.position(joint.id);
+    const less = (q: Quantity) => (q.state === "known" ? { ...q, number: round(q.number - by, 3) } : q);
+    const next = {
+      ...moves,
+      axis: scale(line.axis, 1 / length(line.axis)),
+      ...(moves.motion === "turns" && { about_mm: at(line.point) }),
+      lowest: less(moves.lowest),
+      highest: less(moves.highest),
+    };
+    // A motor's zero stays, so what it says for this joint goes down by as much.
+    const driven_by = joint.driven_by && { ...joint.driven_by, offset: round(joint.driven_by.offset - by, 3) };
+    if (by || JSON.stringify(next.axis) !== JSON.stringify(moves.axis) || moved(next, moves))
+      records.push({ record: "joint", value: { ...joint, moves: next, ...(driven_by && { driven_by }) } });
+  }
+  return records;
+}
+
+const moved = (a: Joint["moves"], b: Joint["moves"]) =>
+  a.motion === "turns" && b.motion === "turns" && JSON.stringify(a.about_mm) !== JSON.stringify(b.about_mm);
+
 /** Where every piece is with the joints at these positions. Joints that are not named are at zero, or at their nearest limit. */
 export function posesAt(project: Project, joints: readonly JointAt[]): Frame["places"] {
   const mechanism = new Mechanism(project, joints, new Set());
@@ -116,7 +167,7 @@ const NEAR = { mm: 12, share: 0.1 };
  * Where a point that was fixed to the old shape is on the new one, in the part's own directions.
  * Near a face it keeps its distance to that face, as an arm's end does. Farther in it
  * stays, because new code keeps what is inside a shape at the same figures.
- * shortcut: the box stands for the shape. Named points on a shape would say it exactly.
+ * The box stands for the shape only where the code names no point.
  */
 function onNew(point: Vector, was: Box, is: Box): Vector {
   return point.map((p, n) => {
@@ -126,6 +177,29 @@ function onNew(point: Vector, was: Box, is: Box): Vector {
     if (Math.min(toLow, toHigh) > near || toLow === toHigh) return p;
     return p + (toLow < toHigh ? (is.min[n] as number) - low : (is.max[n] as number) - high);
   }) as Vector;
+}
+
+/** A part's named points before and after its shape changed, in the part's own directions. */
+export interface Mates {
+  was: Record<string, Vector>;
+  is: Record<string, Vector>;
+}
+
+/** How far a joint may be from a named point and still be fixed to it, in mm. */
+const ON = 1;
+
+/** Where the point goes that the joint is fixed to, if the code names it. A turning joint's line has to run through it. */
+function mated(point: Vector, axis: Vector | undefined, { was, is }: Mates): Vector | undefined {
+  let best: { far: number; to: Vector } | undefined;
+  for (const [name, from] of Object.entries(was)) {
+    const to = is[name];
+    if (!to) continue;
+    const off = minus(from, point);
+    const along = axis ? off.reduce((sum, n, a) => sum + n * (axis[a] as number), 0) : 0;
+    const far = length(axis ? minus(off, scale(axis, along)) : off);
+    if (far <= ON && (!best || far < best.far)) best = { far, to: add(point, minus(to, from)) };
+  }
+  return best?.to;
 }
 
 /**
@@ -139,6 +213,7 @@ export function refit(
   was: Box,
   is: Box,
   middleOf: (piece: Instance) => Vector | undefined = () => undefined,
+  mates: Mates = { was: {}, is: {} },
 ) {
   let now = project;
   const changed = { instances: new Map<InstanceId, Instance>(), joints: new Map<string, Joint>() };
@@ -152,7 +227,9 @@ export function refit(
       const fixedAt = joint.moves.motion === "turns" ? joint.moves.about_mm : (middleOf(child) ?? child.place.at_mm);
       const [x, y, z, w] = parent.place.turn;
       const own = turnBy([-x, -y, -z, w], minus(fixedAt, parent.place.at_mm));
-      const move = at(turnBy(parent.place.turn, minus(onNew(own, was, is), own)));
+      const axis = joint.moves.motion === "turns" ? turnBy([-x, -y, -z, w], joint.moves.axis) : undefined;
+      const to = mated(own, axis, mates) ?? onNew(own, was, is);
+      const move = at(turnBy(parent.place.turn, minus(to, own)));
       const next = shift(now, new Map([[child.id, move]]));
       for (const i of next.instances) changed.instances.set(i.id, i);
       for (const j of next.joints) changed.joints.set(j.id, j);

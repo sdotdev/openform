@@ -232,7 +232,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const jointAt = (x: number, y: number) => {
     const id = playing || preview ? undefined : view?.at(x, y);
     if (!id) return undefined;
-    const joint = new Mechanism(project, pose, new Set()).chain(id).find((j) => j.moves.motion !== "fixed");
+    const joint = new Mechanism(project, pose, new Set())
+      .chain(id)
+      .find((j) => j.moves.motion !== "fixed" && !j.follows);
     return ranges.find((r) => r.joint.id === joint?.id);
   };
   /** How far a move of the mouse turns or slides a joint. */

@@ -101,11 +101,11 @@ fn it_starts_as_the_programs_ask() {
     assert_eq!(replies[1]["result"]["protocolVersion"], "2025-06-18");
     let tools = replies[2]["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), openform_tools::TOOLS.len());
-    // Only one tool changes the project, and it says so. None says that it may destroy or reach out.
+    // Only two tools change the project, and they say so. None says that it may destroy or reach out.
     for tool in tools {
         assert_eq!(
             tool["annotations"]["readOnlyHint"] == true,
-            tool["name"] != "save_shape"
+            tool["name"] != "save_shape" && tool["name"] != "move"
         );
         assert_eq!(tool["annotations"]["destructiveHint"], false);
         assert_eq!(tool["annotations"]["openWorldHint"], false);

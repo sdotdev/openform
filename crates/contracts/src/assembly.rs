@@ -54,6 +54,18 @@ pub struct Joint {
     /// Absent when it moves only by hand or by gravity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driven_by: Option<Drive>,
+    /// Geared to another joint: this one is at `ratio` × that one. Both are at
+    /// zero as drawn, so there is no offset. A motor drives the other one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Follows>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Follows {
+    pub joint: JointId,
+    /// Below zero when it turns the other way, as two meshing gears do. For a
+    /// sliding joint that follows a turning one (a rack), in mm for each degree.
+    pub ratio: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -56,7 +56,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 15] = [
+pub const TOOLS: [(&str, &str); 16] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
@@ -102,6 +102,10 @@ pub const TOOLS: [(&str, &str); 15] = [
         "Builds code as \"shape\" does and keeps it as a part's shape, so that it is in the 3D model. A part that is not there is made. The user can undo it.",
     ),
     (
+        "move",
+        "Moves in the design, with all that hangs on it by joints: a piece to where its shape's zero point should stand, or a joint to a position that becomes its new zero, with its stops counted from there. The user can undo it.",
+    ),
+    (
         "look",
         "A picture of the whole product from four sides, every piece where it stands and in its own colour, cut open if you ask. With the box around each piece, and the pieces that hang in the air or are not drawn.",
     ),
@@ -123,25 +127,26 @@ pub const TOOLS: [(&str, &str); 15] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 8] = [
+const IN_THE_WINDOW: [&str; 9] = [
     "wiring",
     "fit",
     "verify",
     "shape",
     "save_shape",
+    "move",
     "look",
     "run",
     "build",
 ];
 
-/// The only one that changes the project.
-const SAVES: &str = "save_shape";
+/// The only ones that change the project.
+const SAVES: [&str; 2] = ["save_shape", "move"];
 
 /// Far more than a project by hand holds, and little beside what a model can read.
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\", \"verify\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" changes the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\", \"verify\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\" and \"move\" change the project; \"show\" changes only what the user has in view.".into()
 }
 
 /// The user's own ones, which can change while an agent is at work.
@@ -183,6 +188,12 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                         "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                     },
                     "cut": cut,
+                })
+            } else if *name == "move" {
+                json!({
+                    "piece": { "type": "string", "description": "A piece, by id or name. Then \"to\" is [x, y, z] in mm." },
+                    "joint": { "type": "string", "description": "Or a joint, by id or name. Then \"to\" is degrees or mm." },
+                    "to": { "anyOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }] },
                 })
             } else if *name == "look" {
                 json!({
@@ -250,13 +261,14 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                     "required": match *name {
                         "skill" => vec!["name"],
                         "shape" | "save_shape" => vec!["code"],
+                        "move" => vec!["to"],
                         _ => vec![],
                     },
                 },
                 // Codex asks the user about a tool that may destroy or reach out. None does:
                 // a saved shape keeps the version before it, and the user can undo it.
                 "annotations": {
-                    "readOnlyHint": *name != SAVES,
+                    "readOnlyHint": !SAVES.contains(name),
                     "destructiveHint": false,
                     "openWorldHint": false,
                 },
