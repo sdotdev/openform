@@ -387,6 +387,12 @@
           "markdownDescription": "Enables the open_preview command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-source",
+          "markdownDescription": "Enables the open_source command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_view command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-view",
@@ -469,6 +475,12 @@
           "type": "string",
           "const": "deny-open-preview",
           "markdownDescription": "Denies the open_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-source",
+          "markdownDescription": "Denies the open_source command without any pre-configured scope."
         },
         {
           "description": "Denies the open_view command without any pre-configured scope.",
