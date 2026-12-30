@@ -256,7 +256,10 @@ it("the ends typed in the Joints panel are saved as the user's, and in order", (
       to_start: { state: "unknown", reason: "x" },
     },
   };
-  expect(limited(joint, "10", "-10")).toEqual({ wrong: "The first end must not be higher than the second." });
+  expect(limited(joint, "10", "-10")).toEqual({ wrong: "The first end must be lower than the second." });
+  expect(limited(joint, "200", "")).toHaveProperty("wrong");
+  const slide = { ...joint, moves: { ...joint.moves, motion: "slides" as const } } as Joint;
+  expect(limited(slide, "", "")).toHaveProperty("wrong");
   expect(limited(joint, "-45", "")).toMatchObject({
     moves: { lowest: { number: -45, unit: "deg", evidence: { supplied_by: "user" } }, highest: { state: "unknown" } },
   });

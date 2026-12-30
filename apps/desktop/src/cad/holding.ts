@@ -170,8 +170,15 @@ export function limited(joint: Joint, lowest: string, highest: string): Joint | 
   const { moves } = joint;
   if (moves.motion === "fixed") return { wrong: "It does not move." };
   if ([lowest, highest].some((n) => !Number.isFinite(Number(n)))) return { wrong: "Give numbers for the ends." };
-  if (lowest.trim() && highest.trim() && Number(lowest) > Number(highest)) {
-    return { wrong: "The first end must not be higher than the second." };
+  // An end that is left out counts as in `ends` of swing.ts. With no way left, the joint would leave the panel.
+  const far = moves.motion === "turns" ? 180 : 0;
+  if (!((highest.trim() ? Number(highest) : far) > (lowest.trim() ? Number(lowest) : -far))) {
+    return {
+      wrong:
+        moves.motion === "turns"
+          ? "The first end must be lower than the second."
+          : "Give two ends, the first lower than the second.",
+    };
   }
   const unit = moves.motion === "turns" ? "deg" : "mm";
   return {
