@@ -357,12 +357,6 @@
           "markdownDescription": "Enables the close_answer command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_program command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-program",
-          "markdownDescription": "Enables the get_program command without any pre-configured scope."
-        },
-        {
           "description": "Enables the listen command without any pre-configured scope.",
           "type": "string",
           "const": "allow-listen",
@@ -451,12 +445,6 @@
           "type": "string",
           "const": "deny-close-answer",
           "markdownDescription": "Denies the close_answer command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_program command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-program",
-          "markdownDescription": "Denies the get_program command without any pre-configured scope."
         },
         {
           "description": "Denies the listen command without any pre-configured scope.",
