@@ -215,10 +215,26 @@ export function Plan({
   ]
     .filter(Boolean)
     .join(", ");
+  // A design that only puts pieces elsewhere adds nothing, so it does not say that it did.
+  const moves = block.parts.every((p) => p.move) && !block.wires.length && !block.requirements.length;
+  const said = moves
+    ? there
+      ? "Moved in your model."
+      : coming
+        ? "Moving the pieces…"
+        : "A move."
+    : there
+      ? "Added to your Brief."
+      : coming
+        ? "Adding the plan…"
+        : "A first plan.";
   return (
     <div className={card}>
-      <Speaker>{there ? "Added to your Brief." : coming ? "Adding the plan…" : "A first plan."}</Speaker>
-      <p className="text-muted-foreground">{holds}. Nobody has checked them.</p>
+      <Speaker>{said}</Speaker>
+      <p className="text-muted-foreground">
+        {moves ? count(block.parts.length, "part") : holds}. Nobody has checked{" "}
+        {block.parts.length === 1 && moves ? "it" : "them"}.
+      </p>
       <Problem error={problem} />
       {there ? (
         <>

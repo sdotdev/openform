@@ -109,18 +109,22 @@ export function shift(project: Project, by: ReadonlyMap<InstanceId, Vector>) {
   return { instances, joints };
 }
 
+/** A point this near a face of a shape, in mm or in shares of its length, is fixed to that face. */
+const NEAR = { mm: 12, share: 0.1 };
+
 /**
  * Where a point that was fixed to the old shape is on the new one, in the part's own directions.
- * It keeps its distance to the nearer face, or to the middle when it was there.
+ * Near a face it keeps its distance to that face, as an arm's end does. Farther in it
+ * stays, because new code keeps what is inside a shape at the same figures.
  * shortcut: the box stands for the shape. Named points on a shape would say it exactly.
  */
 function onNew(point: Vector, was: Box, is: Box): Vector {
   return point.map((p, n) => {
     const [low, high] = [was.min[n] as number, was.max[n] as number];
-    const middle = (low + high) / 2;
-    if (Math.abs(p - middle) <= (high - low) * 0.05)
-      return p + ((is.min[n] as number) + (is.max[n] as number)) / 2 - middle;
-    return p + (p < middle ? (is.min[n] as number) - low : (is.max[n] as number) - high);
+    const near = Math.max(NEAR.mm, (high - low) * NEAR.share);
+    const [toLow, toHigh] = [Math.abs(p - low), Math.abs(high - p)];
+    if (Math.min(toLow, toHigh) > near || toLow === toHigh) return p;
+    return p + (toLow < toHigh ? (is.min[n] as number) - low : (is.max[n] as number) - high);
   }) as Vector;
 }
 

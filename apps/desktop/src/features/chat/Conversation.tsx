@@ -480,6 +480,10 @@ function useFollow() {
   const following = useRef(true);
   /** The lowest the box has been since it last stood at the newest words. */
   const low = useRef(0);
+  /** When the reader last used the wheel, a finger, the pointer or a key on the box. */
+  const used = useRef(0);
+  /** How tall the box was at its last scroll, to tell a reader's step up from words being laid out. */
+  const tall = useRef(0);
   /** The reader is up in what was said, so there is a key to go back down. */
   const [away, setAway] = useState(false);
   useLayoutEffect(() => {
@@ -521,6 +525,10 @@ function useFollow() {
       element.focus({ preventScroll: true });
     },
     ref: box,
+    onWheel: () => (used.current = performance.now()),
+    onTouchMove: () => (used.current = performance.now()),
+    onPointerDown: () => (used.current = performance.now()),
+    onKeyDown: () => (used.current = performance.now()),
     onScroll: () => {
       const element = box.current;
       if (!element) return;
@@ -529,12 +537,15 @@ function useFollow() {
       // Only a real step up from the newest words stops it following them.
       const at = element.scrollTop;
       const below = element.scrollHeight - at - element.clientHeight;
+      // Messages off screen take their real height late, which moves the box up by itself.
+      const theirs = element.scrollHeight === tall.current || performance.now() - used.current < 800;
+      tall.current = element.scrollHeight;
       setAway(!following.current && below >= 40);
       if (below < 40) {
         setAway(false);
         following.current = true;
         low.current = at;
-      } else if (at < low.current - 24) {
+      } else if (at < low.current - 24 && theirs) {
         following.current = false;
         setAway(true);
       } else low.current = Math.max(low.current, at);
