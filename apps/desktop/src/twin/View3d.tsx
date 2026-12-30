@@ -29,6 +29,7 @@ import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
 import { useProject } from "../context";
 import { CrewContext } from "../crew";
+import { useActivity } from "../features/shell/AgentCursor";
 import { useShown } from "../features/shell/shown";
 import { useKept } from "../kept";
 import type { Missing, Target } from "../learn/arrows";
@@ -41,6 +42,7 @@ import { useChosen, usePicked } from "./chosen";
 import { colourOf } from "./colours";
 import { freshText, useFresh } from "./fresh";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
+import { lookingAt } from "./looking";
 import { keepPicture } from "./picture";
 import { type CutAt, type Places, View } from "./scene";
 import { Undrawn, useUndrawn } from "./Undrawn";
@@ -131,6 +133,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const labels = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>();
   const [failed, setFailed] = useState(false);
+  const working = useActivity() !== undefined;
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
   // Its figures, because every reading of the project gives a new list. A canvas
@@ -298,6 +301,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
 
   const [chosen] = useChosen(store);
   const [pickedId, setPicked] = usePicked(store);
+  useEffect(() => lookingAt(project, pickedId, still), [project, pickedId, still]);
   // Only one thing is under the picture: what is known of a piece, how all of them fit, or files to write.
   const [under, setUnder] = useKept<Under | undefined>("under the model", undefined);
   const [turning, setTurning] = useState(false);
@@ -776,7 +780,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 : lost
                   ? "The computer took the graphics away. The view is drawn again when they are back."
                   : project.parts.length === 0
-                    ? "Nothing to draw yet. Say in the chat what you want to make."
+                    ? working
+                      ? "Designing it. The shape shows here as soon as there is one."
+                      : "Nothing to draw yet. Say in the chat what you want to make."
                     : "Nothing to draw: no placed piece has a 3D shape yet. Open a CAD file or make a part in Parts."}
             </p>
           )}

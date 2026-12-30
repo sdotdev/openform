@@ -29,7 +29,8 @@ import { link as engines } from "../engines/manager";
 import { asked, briefed } from "../guide/briefing";
 import type { Ask } from "../session";
 
-/** How much of a tool's output is kept for the screen. The history holds all of it. */
+/** How much of a tool's output is kept for the screen. The history holds all of it. */ import { withView } from "../twin/looking";
+
 export const OUTPUT_KEPT = 4000;
 /** Older than this, a request to show something is history. */
 const SHOW_MS = 15_000;
@@ -57,6 +58,8 @@ export type Item =
       output: string;
       summary: string | undefined;
       files: string[];
+      /** What changed in them, where the program said. */
+      diffs?: { path: string; diff: string }[];
       /** How long it ran, from the events' own times. */
       took?: number;
     };
@@ -67,6 +70,9 @@ export interface Turn {
   items: Item[];
   /** Undefined while it runs. */
   ended: TurnEnded | undefined;
+  /** When it started, and how long it ran, from the events' own times. */
+  started?: number;
+  took?: number;
   /** The agent's own list of steps, as it last gave it. */
   plan?: PlanStep[];
   /** The program had nothing kept of the session after this, and began it anew. */
@@ -363,7 +369,7 @@ export class SessionStore {
         this.#lined(id).map((q) => (q.id === queued ? { ...q, sending: now } : q)),
       );
     sending(true);
-    const args = { project_id: this.projectId, session_id: id, text: item.text };
+    const args = { project_id: this.projectId, session_id: id, text: withView(this.projectId, item.text) };
     const reply = await this.#send({ command: "add_to_turn", args });
     if (reply.result !== "failed") {
       this.#line(
@@ -424,7 +430,10 @@ export class SessionStore {
     this.#set({ busy: true, problem: undefined });
     // openform's words go with the first request after every opening, however the session was opened.
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
-    const sent = await this.#send({ command: "prompt", args: { ...args, text: told ? text : briefed(text) } });
+    const sent = await this.#send({
+      command: "prompt",
+      args: { ...args, text: withView(this.projectId, told ? text : briefed(text)) },
+    });
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;
@@ -646,7 +655,7 @@ export class SessionStore {
       case "turn.started":
         if (!sid || !tid) return;
         if (this.#loaded && sid === this.current()?.id) this.onNewRequest?.();
-        this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt })) });
+        this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt, started: at })) });
         this.#set({
           sessions: this.#with(sid, (s) => ({
             ...s,
@@ -725,6 +734,7 @@ export class SessionStore {
           summary,
           interrupted,
           files: files?.map((f) => f.path) ?? [],
+          diffs: files?.flatMap((f) => (f.diff ? [{ path: f.path, diff: f.diff }] : [])) ?? [],
         }));
         // The end of a step is when the next words reach it soonest.
         const next = sid && this.#lined(sid)[0];
@@ -754,7 +764,11 @@ export class SessionStore {
           })),
         });
         this.#set({
-          sessions: this.#turn(sid, tid, (t) => ({ ...t, ended: e.payload })),
+          sessions: this.#turn(sid, tid, (t) => ({
+            ...t,
+            ended: e.payload,
+            ...(t.started !== undefined && { took: at - t.started }),
+          })),
           approvals: this.#state.approvals.filter((a) => a.sessionId !== sid || a.turnId !== tid),
         });
         this.#stopped(sid);
