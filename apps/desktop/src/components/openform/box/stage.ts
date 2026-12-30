@@ -786,7 +786,9 @@ export function makeStage(
   let clock = 0;
   let close = 0;
   let hovered = false;
-  const waiting = () => !still && idle !== undefined && end === 0;
+  // Its life rests after a few seconds unless the pointer is on it: without a graphics
+  // chip, drawing for ever takes whole processors.
+  const waiting = () => !still && idle !== undefined && end === 0 && (clock < 8 || hovered || close > 0);
   const lens = () => {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
@@ -849,6 +851,7 @@ export function makeStage(
     },
     near: (on) => {
       hovered = on;
+      if (on && !frame && waiting()) frame = requestAnimationFrame(tick);
     },
     raise: () => {
       want = 1;
