@@ -60,7 +60,12 @@ export function Workspace({
   const cad = useCadHolder(session);
   // What an answer made goes into the project as the answer ends.
   useTurnChanges(session, opened?.project.manifest.id, onBatch, async (turn) => {
-    if (sessions) await takeAnswer(session, sessions, () => cad.get(), turn);
+    if (!sessions) return;
+    const parts = () => session.getState().opened?.project.parts.length ?? 0;
+    const empty = parts() === 0;
+    await takeAnswer(session, sessions, () => cad.get(), turn);
+    // The first parts are shown as they arrive.
+    if (empty && parts() > 0) views.current?.show("view3d");
   });
   useSetAside(session, opened?.project.manifest.id, onBatch);
   const agentsOf = (ids: string[]) => {

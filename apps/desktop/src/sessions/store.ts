@@ -11,6 +11,7 @@ import {
   type Decision,
   type Event,
   isKnown,
+  type PlanStep,
   type Preview,
   type ProjectId,
   type ReceivedEvent,
@@ -64,6 +65,8 @@ export interface Turn {
   items: Item[];
   /** Undefined while it runs. */
   ended: TurnEnded | undefined;
+  /** The agent's own list of steps, as it last gave it. */
+  plan?: PlanStep[];
   /** The program had nothing kept of the session after this, and began it anew. */
   forgotten?: boolean;
   /** openform gives the new one what was said, with the next request. */
@@ -164,6 +167,8 @@ export class SessionStore {
   #reader: StreamReader;
   /** Text streamed and not saved yet, by turn and block, then by piece. */
   #previews = new Map<string, Map<number, string>>();
+  /** Sessions of a run's agents. Their words are not the chat's, not even while they stream. */
+  readonly #ofRuns = new Set<SessionId>();
   /** The turn whose previews go next. The one that ended last keeps its own for a while. */
   #endedLast = new Map<SessionId, TurnId>();
   #closed = false;
@@ -564,6 +569,7 @@ export class SessionStore {
 
   #preview(previews: readonly Preview[]) {
     for (const p of previews) {
+      if (this.#ofRuns.has(p.session_id)) continue;
       const key = `${p.turn_id}/${p.of}/${p.block}`;
       const pieces = this.#previews.get(key) ?? new Map<number, string>();
       this.#previews.set(key, pieces);
@@ -596,6 +602,7 @@ export class SessionStore {
 
   #event(e: Event) {
     // An agent of a run is no chat of the user's. Only its questions are asked here.
+    if (e.run_id && e.session_id) this.#ofRuns.add(e.session_id);
     if (e.run_id && e.kind !== "approval.requested" && e.kind !== "approval.closed") return;
     const { session_id: sid, turn_id: tid } = e;
     // The time it happened, so that history read later is not taken for news.
@@ -721,6 +728,10 @@ export class SessionStore {
           void this.add(sid, next.id);
         return;
       }
+      case "plan.updated":
+        if (!sid || !tid) return;
+        this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, plan: e.payload.steps })) });
+        return;
       case "model.picked":
         if (!sid) return;
         this.#set({ sessions: this.#with(sid, (s) => ({ ...s, model: e.payload.model })) });

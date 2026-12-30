@@ -32,6 +32,7 @@ import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan, UNREAD } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
+import { CHECK } from "../../guide/take";
 import { Writing } from "../../guide/Writing";
 import { Arriving, DRAW } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
@@ -39,6 +40,8 @@ import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
 import { AGENTS, firstRole, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { PlanList } from "./PlanList";
+import { writing } from "./writing";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
@@ -119,9 +122,26 @@ function Words({
       by={by}
       turn={n ? `${turn}.${n}` : turn}
       arriving={arriving && n === parts.length - 1}
+      text={text}
       onAnswer={onAnswer}
     />
   ));
+}
+
+/** What has come of the block that is being written, as a short list to watch. */
+function Steps({ text }: { text: string }) {
+  const steps = writing(text.slice(text.lastIndexOf("```openform")));
+  if (!steps) return <p className="working justify-self-start">Writing it down…</p>;
+  return (
+    <ul aria-label="Progress" className="grid justify-self-start gap-0.5">
+      {steps.map(({ name, state, found }) => (
+        <li key={name} className={state === "now" ? "working" : "text-muted-foreground"}>
+          {state === "done" ? "✓" : state === "now" ? "›" : "○"} {name}
+          {found && <span className="text-muted-foreground"> · {visible(found)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Part({
@@ -130,8 +150,11 @@ function Part({
   by,
   turn,
   arriving,
+  text,
   onAnswer,
 }: {
+  /** The whole reply as it has come so far. */
+  text: string;
   part: ReturnType<typeof shownReply>;
   /** A brief card that a later one takes the place of. */
   replaced: boolean;
@@ -146,7 +169,7 @@ function Part({
     <>
       {before && <Arriving text={before} arriving={arriving && !block && !unfinished && !broken} />}
       {/* Only where the words still come in: a block left open further up is not being written. */}
-      {unfinished && arriving && <p className="working justify-self-start">Writing it down…</p>}
+      {unfinished && arriving && <Steps text={text} />}
       {((block && !replaced) || broken) && (
         <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] ${rise ? "arrive" : ""}`}>
           {block?.kind === "questions" && <Asking block={block} onSend={onAnswer} />}
@@ -222,10 +245,15 @@ function Asked() {
   const [rise] = useState(!turn.ended);
   return (
     <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
-      <Said
-        label="Asked"
-        words={request.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : request.words}
-      />
+      {request.words.startsWith(CHECK) ? (
+        // openform's own request, not the user's words.
+        <p className="justify-self-start text-sm text-muted-foreground">Checking the design…</p>
+      ) : (
+        <Said
+          label="Asked"
+          words={request.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : request.words}
+        />
+      )}
       {request.told && <Told />}
     </MessagePrimitive.Root>
   );
@@ -392,6 +420,7 @@ const Answer = memo(function Answer({
   return (
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
       {opening.map(draw)}
+      {turn.plan && <PlanList steps={turn.plan} live={!turn.ended} />}
       {agents.map((role) => {
         const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
         return (

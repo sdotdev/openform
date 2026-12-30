@@ -215,7 +215,7 @@ export async function takeAnswer(
 }
 
 const UNREAD = "openform could not read your block.";
-const CHECK = "openform has added your design.";
+export const CHECK = "openform has added your design.";
 const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture and "fit" for overlaps. Is everything where I asked, on or inside what it should be, and nothing twice? Repair what is wrong with one more design (use "move": true). If it is right, or you have no such tools, say so in one line with no block.`;
 
 /** Sends openform's words as the next request, unless the user has moved on or begun to write. */

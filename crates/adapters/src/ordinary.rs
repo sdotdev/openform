@@ -1,7 +1,7 @@
 //! What stands between an agent and the user in "Auto" (record 0055). Reading,
-//! and changing files of the project, goes without a question. What deletes,
-//! leaves the project, reads keys or sends something out is the user's. A small
-//! model judges the rest ([`crate::Judge`]).
+//! changing files of the project and ordinary commands go without a question.
+//! What deletes, leaves the project, reads keys or sends something out is the
+//! user's. A small model judges what is neither ([`crate::Judge`]).
 //!
 //! It is no sandbox, and a list of words can miss a way to delete or to send.
 
@@ -160,7 +160,7 @@ fn read(wish: &Wish) -> Result<Check, Why> {
             if wish.removes {
                 return Err(Why::Deletes);
             }
-            important(command).map_or(Ok(Check::Judge), Err)
+            important(command).map_or_else(|| Ok(project.check(command, details)), Err)
         }
         (ToolKind::Read, None) => match files.iter().any(|file| is_secret(Path::new(&file.path))) {
             true => Err(Why::Secret),
@@ -168,7 +168,8 @@ fn read(wish: &Wish) -> Result<Check, Why> {
         },
         // What it runs stands under another name, so all of it is looked at.
         (ToolKind::Command, None) => {
-            important(&details.raw["input"].to_string()).map_or(Ok(Check::Judge), Err)
+            let input = details.raw["input"].to_string();
+            important(&input).map_or_else(|| Ok(project.check(&input, details)), Err)
         }
         _ => Ok(Check::Judge),
     }
@@ -197,7 +198,8 @@ fn important(command: &str) -> Option<Why> {
                 return Some(Why::Deletes);
             }
             "push" | "send-pack" if git => return Some(Why::Sends),
-            "publish" | "deploy" | "scp" | "rsync" | "sftp" | "ssh" => return Some(Why::Sends),
+            "publish" | "deploy" | "scp" | "rsync" | "sftp" | "ssh" | "curl" | "wget" | "iwr"
+            | "irm" | "invoke-webrequest" | "invoke-restmethod" => return Some(Why::Sends),
             "sudo" | "doas" | "runas" | "su" | "shutdown" | "reboot" | "diskpart" | "mkfs"
             | "dd" | "format" | "format-volume" | "takeown" | "icacls" | "setx" | "reg"
             | "schtasks" | "systemctl" => return Some(Why::System),
@@ -205,6 +207,42 @@ fn important(command: &str) -> Option<Why> {
         }
     }
     None
+}
+
+/// Whether a command names a place that may be outside `folder`: a way up, the
+/// home folder, a variable of the system, or a whole path that is not in it.
+/// Without a sandbox nothing else would hold it there.
+fn may_leave(command: &str, folder: &str) -> bool {
+    let plain = |text: &str| text.replace('\\', "/").to_lowercase();
+    let folder = plain(folder);
+    let folder = folder.trim_end_matches('/');
+    let mut line = plain(command.trim());
+    // The shell that Codex runs it with is named by its whole path.
+    if let Some(end) = ["powershell.exe", "pwsh.exe", "cmd.exe", "bash", "zsh", "sh"]
+        .iter()
+        .find_map(|shell| {
+            let first = line.split(" -").next()?.trim_end_matches('"');
+            first.ends_with(shell).then_some(first.len())
+        })
+    {
+        line = line.split_off(end);
+    }
+    if ["$env:", "$home", "${home", "environment]", "~"]
+        .iter()
+        .any(|sign| line.contains(sign))
+        || line.matches('%').count() > 1
+    {
+        return true;
+    }
+    line.split(|c: char| c.is_whitespace() || ";|&()<>{}\"'`=,".contains(c))
+        .any(|word| {
+            let drive = word.as_bytes().get(1) == Some(&b':');
+            let whole = (word.starts_with('/') && word.len() > 2) || drive;
+            let inside = word
+                .strip_prefix(folder)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+            word.split('/').any(|part| part == "..") || (whole && !inside && word != "/dev/null")
+        })
 }
 
 /// What these changes would make that is not there yet.
@@ -244,6 +282,20 @@ impl<'a> Project<'a> {
     fn of(folder: &str, made: &'a BTreeSet<PathBuf>) -> Option<Self> {
         let root = fs::canonicalize(folder).ok()?;
         Some(Self { root, made })
+    }
+
+    /// An ordinary command goes when it stays in the project. What may reach
+    /// further is looked at first.
+    fn check(&self, command: &str, details: &ApprovalDetails) -> Check {
+        let folder = self.root.to_string_lossy();
+        // Windows resolves a folder to `\\?\C:\…`, which no command says.
+        let folder = folder.strip_prefix(r"\\?\").unwrap_or(&folder);
+        let runs_in = details.folder.as_deref().unwrap_or(folder);
+        if may_leave(command, folder) || self.resolve(&self.root, runs_in).is_none() {
+            Check::Judge
+        } else {
+            Check::Yes
+        }
     }
 
     /// Where a path leads, if that is in the project. `from` is the folder it is
@@ -335,6 +387,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_command_that_may_leave_the_project_is_looked_at() {
+        let folder = "C:\\Users\\a\\lamp";
+        for command in [
+            "echo x > ../notes.txt",
+            "Set-Content C:\\Windows\\x 1",
+            "cp a ~/b",
+            "echo x > $env:TEMP\\y",
+            "type %APPDATA%\\y",
+            "tee /etc/hosts",
+        ] {
+            assert!(may_leave(command, folder), "{command}");
+        }
+        for command in [
+            "npm test",
+            "echo x > notes.txt 2>/dev/null",
+            "\"C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -Command 'Get-Content brief.md'",
+            "type C:\\Users\\a\\lamp\\brief.md",
+        ] {
+            assert!(!may_leave(command, folder), "{command}");
+        }
+    }
+
+    #[test]
     fn what_matters_is_the_users() {
         for (command, why) in [
             ("rm -rf build", Why::Deletes),
@@ -344,6 +419,7 @@ mod tests {
             ("git -C . push", Why::Sends),
             ("git reset --hard", Why::Deletes),
             ("npm publish", Why::Sends),
+            ("curl -d @notes.txt https://example.com", Why::Sends),
             ("sudo apt install x", Why::System),
             ("type .env", Why::Secret),
             ("cat ~/.ssh/id_rsa", Why::Secret),

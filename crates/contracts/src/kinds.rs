@@ -120,6 +120,8 @@ kinds! {
     "tool.renamed" ToolRenamed(ToolRenamed) needs TURN;
     "tool.output" ToolOutput(ToolOutput) needs TURN;
     "tool.ended" ToolEnded(ToolEnded) needs TURN;
+    /// The agent's own list of steps. Each one takes the place of the last.
+    "plan.updated" PlanUpdated(PlanUpdated) needs TURN;
 
     /// A question for the user. From an agent it also needs a session and a turn.
     "approval.requested" ApprovalRequested(ApprovalRequested) needs APP;
@@ -161,6 +163,27 @@ kinds! {
     "provider.ignored" ProviderIgnored(ProviderIgnored) needs APP;
     /// A provider message we do not understand. Shown as unknown, never dropped.
     "provider.unknown" ProviderUnknown(ProviderUnknown) needs APP;
+}
+
+// The agent's plan -----------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct PlanUpdated {
+    pub steps: Vec<PlanStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct PlanStep {
+    pub text: String,
+    pub state: StepState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    Later,
+    Now,
+    Done,
 }
 
 // Connections and accounts ---------------------------------------------------

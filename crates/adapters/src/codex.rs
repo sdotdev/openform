@@ -102,7 +102,6 @@ const SKIPPED: &[&str] = &[
     "thread/unarchived",
     "thread/tokenUsage/updated",
     "turn/diff/updated",
-    "turn/plan/updated",
     "warning",
 ];
 /// Parts of a turn that are not tools. What the agent says arrives as pieces.
@@ -608,6 +607,7 @@ impl Codex {
                     self.known(turn);
                 }
             }
+            "turn/plan/updated" => self.turn.plan(&params["plan"], "step"),
             // This must always end the turn, whatever it says.
             "turn/completed" => self.completed(&params["turn"]),
             "item/started" | "item/completed" => {

@@ -37,10 +37,12 @@ const inside = (folder: string, name: string) =>
 
 /** A project name from what the user wrote: its first few words. */
 const nameFrom = (idea: string) => {
+  // The thing itself: "Design a small desk lamp with a …" is a "Small desk lamp".
   const words = idea
     .replace(/[^\p{L}\p{N}\s-]/gu, " ")
     .trim()
-    .replace(/^(a|an|the)\s+/i, "")
+    .replace(/^(?:(?:please|can you|could you|i want|design|make|build|create|me|a|an|the)\s+)+/i, "")
+    .replace(/\s+(?:with|that|which|run|for|and|to)\s.*$/is, "")
     .split(/\s+/)
     .slice(0, 4)
     .join(" ");
@@ -196,6 +198,8 @@ export function Welcome({
 
   const make = async () => {
     const words = idea.trim();
+    // A new product opens on its Brief, not on the tab that was open last.
+    if (words) keep(TAB, "brief");
     await session.create(newFolder.trim(), name.trim());
     // The sentence becomes the brief, so that it is kept and can be changed, and
     // the chat sends it to the AI: the press on this screen was the Send.
