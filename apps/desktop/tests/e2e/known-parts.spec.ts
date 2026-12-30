@@ -52,6 +52,7 @@ test("an Uno is added with one press, with its pins, its weight, a shape and whe
     "Screens",
     "Motors",
     "Basic parts",
+    "Screws and nuts",
   ]);
   await list(page).getByLabel("Search the known parts").fill("arduino");
   // The Uno, the Nano and the Mega.
