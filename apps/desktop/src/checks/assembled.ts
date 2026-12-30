@@ -28,9 +28,10 @@ type Read = (result: ArtifactRef, path: string) => Promise<Uint8Array>;
 
 const round = (n: number) => Number(n.toFixed(2)) + 0;
 
-export async function assembled(project: Project, read: Read, stop: AbortSignal): Promise<Assembled> {
+/** The triangles of each part that has a shape, read once. */
+export function meshReader(project: Project, read: Read) {
   const meshes = new Map<string, Promise<Mesh>>();
-  const meshOf = (partId: string) => {
+  return (partId: string) => {
     const made = filesOf(project, partId).made;
     if (!made) return undefined;
     let mesh = meshes.get(partId);
@@ -43,6 +44,10 @@ export async function assembled(project: Project, read: Read, stop: AbortSignal)
     }
     return mesh;
   };
+}
+
+export async function assembled(project: Project, read: Read, stop: AbortSignal): Promise<Assembled> {
+  const meshOf = meshReader(project, read);
   // A project with y up keeps what was drawn with z up a quarter turn about x.
   const yUp = project.manifest.up[1] === 1;
   const positions: number[] = [];

@@ -185,7 +185,9 @@ export function leftOpen(project: Project, { not_checked, far, near_mm }: FitRep
     ...(far
       ? [`${far} ${far === 1 ? "pair is" : "pairs are"} more than ${near_mm} mm apart, so the gap was not measured.`]
       : []),
-    ...(project.joints.length ? ["Joints were looked at only as they are drawn, and not at any other angle."] : []),
+    ...(project.joints.length
+      ? ["Joints were looked at here only as they are drawn. Joints beside the model moves each one through its range."]
+      : []),
     "How far a printer or a cutter is off. Real pieces need room for that.",
   ];
 }

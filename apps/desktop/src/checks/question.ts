@@ -14,7 +14,7 @@ export type Question =
   /** Builds the code as `shape` does, and keeps it as the part's shape. A part that is not there is made. */
   | ({ check: "save_shape"; part_id?: string; name?: string; at?: Point[]; cut?: Cut } & PartCode)
   /** The whole product, with every piece where it stands. */
-  | { check: "look"; cut?: Cut }
+  | { check: "look"; cut?: Cut; joints?: Record<string, number> }
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
   /** Without an id it is the first run of the project, or the one that openform would set up. */
@@ -48,6 +48,13 @@ function partCode({ code: given, language = "part code", sizes }: Record<string,
 }
 
 const MOST_PIECES = 100;
+
+function jointsOf(joints: unknown): { joints?: Record<string, number> } {
+  if (joints === undefined) return {};
+  if (!isObject(joints) || !Object.values(joints).every((n) => Number.isFinite(n)))
+    throw new BadQuestion('"joints" needs the names of joints, each with the degrees or mm to move it to.');
+  return { joints: joints as Record<string, number> };
+}
 
 function cutOf(cut: unknown): { cut?: Cut } {
   if (cut === undefined) return {};
@@ -116,7 +123,7 @@ export function readQuestion(asked: unknown): Question {
     case "save_shape":
       return saveShape(asked);
     case "look":
-      return { check: "look", ...cutOf(asked.cut) };
+      return { check: "look", ...cutOf(asked.cut), ...jointsOf(asked.joints) };
     case "fit": {
       const { shapes } = asked;
       if (shapes === undefined) return { check: "fit" };

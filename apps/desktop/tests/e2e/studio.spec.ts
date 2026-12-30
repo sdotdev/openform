@@ -438,7 +438,7 @@ test("pieces without an exact shape are named, and a check that is not saved say
   await fit(page).getByRole("button", { name: "Check again" }).click();
   await expect(fit(page)).toContainText("No two pieces could be compared.", { timeout: 30_000 });
   await expect(fit(page)).toContainText(/Base, .*Uno.*: No 3D shape yet\./);
-  await expect(fit(page)).toContainText("Joints were looked at only as they are drawn, and not at any other angle.");
+  await expect(fit(page)).toContainText("Joints were looked at here only as they are drawn.");
   await accessible(page);
 });
 
