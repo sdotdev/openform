@@ -40,6 +40,7 @@ test("who pays is never chosen for the user, and the screen can be passed", asyn
 test("while the programs are looked for it says so, and can be passed", async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, { openformConnections: { list: [], app: [], hang: true } }));
   await fakeCore(page, { firstRun: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await unbox(page);
   await expect(page.getByText("Looking for your AI programs…")).toBeVisible();

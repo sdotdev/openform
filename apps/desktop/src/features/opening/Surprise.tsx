@@ -34,18 +34,22 @@ export default function Surprise({ onPicked, onClose }: { onPicked: () => void; 
   );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
+      {/* All below the title bar is the scene: no card, no edge. */}
       <DialogContent
         showCloseButton={false}
-        className="openform-box flex h-[min(44rem,92vh)] w-[min(60rem,94vw)] max-w-none flex-col items-center gap-2 sm:max-w-none"
+        className="openform-box top-12 left-0 block h-[calc(100vh-3rem)] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-background p-0 shadow-none ring-0 before:hidden sm:max-w-none"
       >
-        <DialogTitle className="text-2xl" aria-live="polite">
-          {picked ? "A robot arm! Making it now" : "Let us see what is in here"}
-        </DialogTitle>
-        <p className="text-muted-foreground">
-          {picked ? "The example desk arm. No AI is used." : "Picking one of the drawings"}
-        </p>
-        <div ref={host} className="min-h-0 w-full flex-1" />
+        <div ref={host} className="absolute inset-0" />
+        <div className="relative grid justify-items-center gap-1 pt-6">
+          <DialogTitle className="text-2xl" aria-live="polite">
+            {picked ? "A robot arm! Making it now" : "Let us see what is in here"}
+          </DialogTitle>
+          <p className="text-muted-foreground">
+            {picked ? "The example desk arm. No AI is used." : "Picking one of the drawings"}
+          </p>
+        </div>
         <Button
+          className="absolute bottom-6 left-1/2 -translate-x-1/2"
           variant="ghost"
           onClick={() => {
             clearTimeout(later.current);
