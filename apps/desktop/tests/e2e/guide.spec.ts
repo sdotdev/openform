@@ -363,6 +363,10 @@ test("what an answer added is listed under it, and one press undoes it", async (
   await page.getByRole("button", { name: "Got it" }).click();
   await expect(page.getByText(/pieces? new/)).toHaveCount(0);
   await expect(chat).toContainText("Added part Key switch");
+  // openform's own check of the design comes right after, and is no answer at the same time.
+  await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(1);
+  await events(page, [turn("t2", (await prompts(page))[0] as string), ...reply("t2", "All good.")]);
+  await expect(chat).toContainText("All good.");
   await expect(chat).not.toContainText("Another answer was being given");
   await accessible(page);
   await page.screenshot({ path: "test-results/guide-changes.png" });

@@ -9,7 +9,7 @@ openform makes a 3D shape from code, and any shape can be made. A file of code t
 3. Repair and try again until it is what you meant. When it fails twice in the same place, make it in smaller steps and try after each.
 4. Keep it with "save_shape", with `at` where its pieces stand.
 5. When all parts are there, call "look" and compare the whole product with what the user asked for. Then "fit": it says what overlaps and what only nearly touches. Repair, save, and look again.
-6. Say what you did not check.
+6. Say what you did not check, in one sentence.
 
 All sizes are in mm and z points up. A part is drawn around its own zero point, and `at` puts that point in the product. Draw parts that meet around the same point, such as the foot of the neck, so that their places are easy to get right. Parts that are glued or screwed together must touch or overlap a little, and one part must be one body.
 
