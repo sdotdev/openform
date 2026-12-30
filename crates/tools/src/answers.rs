@@ -87,7 +87,7 @@ pub const TOOLS: [(&str, &str); 14] = [
     ),
     (
         "fit",
-        "Checks whether the shapes of the pieces overlap or fit, as the 3D tab does. New code for parts can be tried in the check before it is saved.",
+        "Checks whether the shapes of the pieces overlap or fit, as the 3D tab does, and moves every joint through its range to find what gets in the way. Change the design until each joint moves freely as far as it is meant to. New code for parts can be tried in the check before it is saved.",
     ),
     (
         "shape",
@@ -180,7 +180,10 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                     "cut": cut,
                 })
             } else if *name == "look" {
-                json!({ "cut": cut })
+                json!({
+                    "cut": cut,
+                    "joints": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Joints to move for this picture, by name, in degrees or mm. The others are as drawn. Nothing is saved." },
+                })
             } else if *name == "wiring" {
                 json!({
                     "code": { "type": "string", "description": "A SKiDL script to try, as the skill \"circuits\" says. Without it, the wiring as it is." },

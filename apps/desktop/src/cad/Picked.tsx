@@ -1,6 +1,6 @@
 // The piece that was picked in the model: what is known of it, and its sizes.
 
-import type { Instance } from "@openform/contracts";
+import type { Instance, JointAt } from "@openform/contracts";
 import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
 import { PackageIcon, XIcon } from "lucide-react";
@@ -19,6 +19,7 @@ export function Picked({
   meshes,
   show,
   close,
+  pose,
   children,
 }: {
   piece: Instance;
@@ -26,6 +27,8 @@ export function Picked({
   /** Shows the pieces somewhere else for a moment, or as they are again. */
   show: (places: Frame["places"] | undefined) => void;
   close: () => void;
+  /** Where the joints are turned to in the model. */
+  pose: readonly JointAt[];
   /** What learning mode says of it. */
   children?: ReactNode;
 }) {
@@ -64,7 +67,7 @@ export function Picked({
           <XIcon aria-hidden />
         </Button>
       </div>
-      <SinceAsked record="part" id={part.id} />
+      <SinceAsked record="piece" id={piece.id} />
       {children}
       {made && <ShapeOf shape={shape} busy={busy} />}
       <Weight project={project} part={part} choose={made && "Choose what it is made of in Parts."} />
@@ -81,7 +84,7 @@ export function Picked({
       )}
       {cad && state && <Progress cad={cad} state={state} partId={part.id} />}
       <div className="flex flex-wrap gap-2 *:flex-1">
-        <AskAbout subject={{ record: "part", id: part.id }} />
+        <AskAbout subject={{ record: "piece", id: piece.id, pose }} />
         {views && (
           <Button size="sm" variant="secondary" className="rounded-full" onClick={() => views.show("parts")}>
             <PackageIcon aria-hidden />

@@ -9,6 +9,7 @@ import {
   type Command,
   type CommandError,
   type Instance,
+  type JointAt,
   type Material,
   newCommandId,
   type Part,
@@ -65,6 +66,7 @@ import {
   toCompare,
 } from "./fit";
 import { STARTERS } from "./starter";
+import { swing } from "./swing";
 import { sizeText } from "./words";
 
 /** What only the user can say about a file. */
@@ -1263,6 +1265,11 @@ export class Cad {
 
   files(partId: string): PartFiles {
     return filesOf(this.#project(), partId);
+  }
+
+  /** How far each joint gets before pieces go into each other, from where the joints are now. */
+  swing(project: Project, meshes: Record<string, Mesh>, now: readonly JointAt[], stop?: AbortSignal) {
+    return swing(this.#client, project, meshes, now, { ...(stop && { stop }) });
   }
 
   /** The triangles of a part, for the 3D view. */
