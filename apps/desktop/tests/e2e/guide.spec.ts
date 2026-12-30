@@ -310,7 +310,7 @@ test("an agent's sketch is built from the chat, and its mistakes go back to it",
   await chat.getByRole("button", { name: "Build firmware" }).press("Enter");
   await expect(chat).toContainText("The sketch did not build, so nothing was saved.");
   await expect(chat).toContainText("firmware/main.ino, line 3");
-  await chat.getByRole("button", { name: "Send the mistakes to the agent" }).press("Enter");
+  await chat.getByRole("button", { name: "Fix it" }).press("Enter");
   await expect.poll(async () => (await prompts(page))[0]).toContain("'nope' was not declared");
 });
 
@@ -416,7 +416,7 @@ test("a design that leaves a part undrawn goes back to the agent by itself, twic
   await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(2);
   await events(page, [turn("t3", (await prompts(page))[1] as string), ...reply("t3", block)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat.getByRole("button", { name: /add them/ })).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: "Fix it" })).toBeVisible({ timeout: 30_000 });
   await expect(chat).toContainText("Not drawn: Lamp head.");
   expect(await prompts(page)).toHaveLength(2);
   await accessible(page);

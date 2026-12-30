@@ -193,8 +193,7 @@ function ofTool(item: Tool, folder: string): Omit<Activity, "key"> | undefined {
       words: `${done ? "Read" : "Reading"} ${name}`,
       ...placeOf(path),
       read: true,
-      // What is only read never takes the user away from where they are.
-      open: false,
+      open: !aside(path),
       ...(found.lines && { lines: found.lines }),
     };
   }
