@@ -349,7 +349,7 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
   ]);
   await expect(list).toContainText("Done");
   await list.locator("summary", { hasText: "agent" }).press("Enter");
-  await list.locator("summary", { hasText: "Ran a command" }).press("Enter");
+  await list.getByRole("button").filter({ hasText: "Ran a command" }).press("Enter");
   await expect(list).toContainText("3 passed");
   await accessible(page);
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
@@ -665,7 +665,7 @@ test("hidden characters in a tool's name, result and files are shown too", async
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
   await list.locator("summary", { hasText: "agent" }).press("Enter");
-  await list.locator("summary", { hasText: "Wrote a[U+202E]b" }).press("Enter");
+  await list.getByRole("button").filter({ hasText: "Wrote a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Edit a[U+202E]b");
   await expect(list).toContainText("Wrote a[U+202E]b");
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
@@ -922,7 +922,7 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   const list = page.getByRole("list", { name: "Requests and replies" });
   await expect(list).not.toContainText("Lid");
   await list.locator("summary", { hasText: "agent" }).press("Enter");
-  await list.locator("summary", { hasText: "Read the project" }).press("Enter");
+  await list.getByRole("button").filter({ hasText: "Read the project" }).press("Enter");
   await expect(list.getByRole("heading", { name: "Arm", exact: true })).toBeVisible();
   await expect(list.getByRole("strong")).toHaveText("turns");
   await expect(list).toContainText("Lid");

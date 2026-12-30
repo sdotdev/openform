@@ -9,7 +9,7 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
-import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
+import { Button, readable, stepName, Answer as ToolAnswer } from "@openform/ui";
 import { ArrowDown } from "lucide-react";
 import {
   createContext,
@@ -23,6 +23,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { ThinkingLoader } from "@/components/affectui/thinking-loader";
+import { ToolCallCard, type ToolCallStatus } from "@/components/affectui/tool-call-card";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { useProject } from "../../context";
 import { readAnswers } from "../../guide/answers";
@@ -268,19 +270,28 @@ function Answered() {
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
   const { folder } = useProject().opened;
+  const { store } = useShown();
   const { own } = stepName(shortly(item.label, folder));
-  const tone: StepTone = item.interrupted
+  const status: ToolCallStatus = item.interrupted
     ? "warning"
     : item.outcome === "completed"
-      ? "done"
+      ? "success"
       : item.outcome === "failed"
-        ? "failed"
-        : "quiet";
+        ? "error"
+        : item.outcome
+          ? "quiet"
+          : "running";
   // The line says what kind of step it is. What exactly ran is inside.
   const whole = !own;
   const more = whole || item.summary || item.output || item.files.length > 0;
   return (
-    <Step name={visible(wordsOf(item, folder))} state={toolState(item.outcome, item.interrupted)} tone={tone}>
+    <ToolCallCard
+      name={visible(wordsOf(item, folder))}
+      state={toolState(item.outcome, item.interrupted)}
+      status={status}
+      startedAt={store.current()?.since[item.call]}
+      duration={item.took}
+    >
       {more ? (
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
@@ -305,7 +316,7 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
             ))}
         </>
       ) : undefined}
-    </Step>
+    </ToolCallCard>
   );
 }
 
@@ -352,7 +363,7 @@ function AgentRow({
           <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={22} />
         </span>
         <span className="shrink-0 font-medium text-foreground">{AGENTS[role]}</span>
-        <span className={`truncate ${doing ? "working" : ""}`}>{doing ? `${doing}…` : "Done"}</span>
+        {doing ? <ThinkingLoader label={`${doing}…`} /> : <span className="truncate">Done</span>}
         {failed > 0 && <span className="shrink-0 text-destructive">{failed} failed</span>}
       </summary>
       <div className={`${within} mt-1 ml-3 gap-1 border-l pl-3`}>{children}</div>
@@ -439,7 +450,7 @@ const Answer = memo(function Answer({
       {quiet && agents.length === 0 && (
         <p className="flex items-center gap-2">
           <AgentCharacter discipline={roles.at(-1) ?? firstRole(turn.prompt)} status="working" size={22} />
-          <span className="working">Thinking…</span>
+          <ThinkingLoader label="Thinking…" />
         </p>
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}

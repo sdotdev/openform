@@ -57,6 +57,8 @@ export type Item =
       output: string;
       summary: string | undefined;
       files: string[];
+      /** How long it ran, from the events' own times. */
+      took?: number;
     };
 
 export interface Turn {
@@ -715,8 +717,10 @@ export class SessionStore {
         const { outcome, summary, interrupted, files, show } = e.payload;
         const news = this.#loaded && Date.now() - at < SHOW_MS;
         if (show && outcome === "completed" && news && sid === this.current()?.id) this.onShow?.(show);
+        const from = sid ? this.#state.sessions.find((s) => s.id === sid)?.since[e.payload.call] : undefined;
         item(e.payload.call, (tool) => ({
           ...tool,
+          ...(from !== undefined && { took: at - from }),
           outcome,
           summary,
           interrupted,
