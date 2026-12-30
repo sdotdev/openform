@@ -1,7 +1,7 @@
 // CAD mode: a new part from a plain shape, to build up by hand. It is a part made by code like any other.
-import { Button } from "@openform/ui";
 import { BoxIcon, CircleIcon, CylinderIcon } from "lucide-react";
 import { useCad } from "./context";
+import { ToolButton } from "./ToolButton";
 
 const SHAPES = [
   ["Box", BoxIcon, "cad.makeBaseBox(size, size, size)"],
@@ -12,15 +12,12 @@ const SHAPES = [
 export function NewShape() {
   const cad = useCad();
   if (!cad) return null;
-  return SHAPES.map(([name, Icon, shape]) => (
-    <Button
+  return SHAPES.map(([name, icon, shape]) => (
+    <ToolButton
       key={name}
-      size="icon-sm"
-      variant="ghost"
-      className="rounded-full"
-      aria-label={`New ${name.toLowerCase()}`}
-      title={`New ${name.toLowerCase()}`}
-      onClick={() =>
+      name={name}
+      icon={icon}
+      press={() =>
         cad.begin(
           "part code",
           `// All sizes are in mm.
@@ -34,8 +31,6 @@ function main(cad, { size }) {
           true,
         )
       }
-    >
-      <Icon aria-hidden />
-    </Button>
+    />
   ));
 }

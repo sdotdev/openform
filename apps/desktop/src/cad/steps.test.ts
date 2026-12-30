@@ -67,6 +67,10 @@ test("every step of part code is built by the CAD engine", { timeout: 120_000 },
     at: [0, 0, 5],
   };
   expect(await after(lid)).toBeLessThan(plate);
+  // A part of two bodies is taken whole.
+  const two = `function main(cad) {\n  return [cad.makeBaseBox(5, 5, 5).translate([-10, 0, 0]), cad.makeBaseBox(5, 5, 5).translate([10, 0, 0])];\n}\n`;
+  const both = await after({ ...lid, code: two, spin: { axis: [0, 0, 1], degrees: 0 }, at: [0, 0, 0] } as Step);
+  expect(both).toBeCloseTo(plate - 250, 0);
   // One step after another.
   expect(await volume(addStep(addStep(PLATE, hole, "part code"), lid, "part code"))).toBeLessThan(plate - 1000);
 });

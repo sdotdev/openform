@@ -1,24 +1,22 @@
 // "What applies to you?": asked once in a corner of the first screens, and kept in Settings.
 import { Button } from "@openform/ui";
+import { Switch } from "@openform/ui/components/switch";
 import { ROLES, rolesAnswered, toggleRole, useRoles, useRolesAsked } from "../../roles";
 
-export function RoleChips() {
+export function RoleSwitches() {
   const has = useRoles();
   return (
-    <fieldset className="flex flex-wrap gap-1.5">
+    <fieldset className="grid gap-2.5">
       <legend className="sr-only">What applies to you</legend>
       {ROLES.map(([role, name, does]) => (
-        <Button
-          key={role}
-          size="sm"
-          variant={has(role) ? "default" : "secondary"}
-          className="rounded-full"
-          aria-pressed={has(role)}
-          title={does}
-          onClick={() => toggleRole(role)}
-        >
-          {name}
-        </Button>
+        // biome-ignore lint/a11y/noLabelWithoutControl: the switch is the control inside it.
+        <label key={role} className="flex items-center gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm">{name}</span>
+            <span className="block text-xs text-muted-foreground">{does}</span>
+          </span>
+          <Switch aria-label={name} checked={has(role)} onCheckedChange={() => toggleRole(role)} />
+        </label>
       ))}
     </fieldset>
   );
@@ -29,14 +27,14 @@ export function RoleToast() {
   return (
     <aside
       aria-label="What applies to you?"
-      className="fixed right-4 bottom-4 z-30 grid w-80 gap-2 rounded-2xl bg-card p-4 shadow-lg"
+      className="fixed right-4 bottom-4 z-30 grid w-80 gap-3 rounded-2xl bg-card p-4 shadow-lg"
     >
-      <h2 className="font-medium">What applies to you?</h2>
-      <p className="text-xs text-muted-foreground">
-        The AI does the work for everybody. Pick any of these to also do it by hand. You can change this in Settings.
-      </p>
-      <RoleChips />
-      <Button size="sm" variant="ghost" className="justify-self-end rounded-full" onClick={rolesAnswered}>
+      <div>
+        <h2 className="font-medium">What applies to you?</h2>
+        <p className="text-xs text-muted-foreground">The AI does the work for everybody. These add doing it by hand.</p>
+      </div>
+      <RoleSwitches />
+      <Button size="sm" variant="secondary" className="justify-self-end rounded-full" onClick={rolesAnswered}>
         Done
       </Button>
     </aside>

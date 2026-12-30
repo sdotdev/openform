@@ -21,17 +21,20 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
     const about = pointedText(opened.project, { record: "piece", id: piece.id });
     if (!store || !what.trim() || !about || busy) return;
     setBusy(true);
-    // What was being written in the chat stays there.
     const session = store.current();
     const { drafts, unsent } = store.getState();
     const before = (session ? drafts[session.id] : unsent) ?? "";
-    store.type(`${about}${what.trim()}`); // The words for the AI end with "What I want: ".
+    // The words for the AI end with "What I want: ".
+    const words = `${about}${what.trim()}`;
     views?.chat("prompt");
-    const provider = read(PROVIDER);
-    if (!session && provider) await store.start(provider);
-    if (store.current()) {
-      await store.prompt();
-      if (before.trim()) store.type(before);
+    // Something is being written in the chat already, so both wait there for the user to send.
+    if (before.trim()) store.type(`${before}\n\n${words}`);
+    else {
+      store.type(words);
+      const provider = read(PROVIDER);
+      if (!session && provider) await store.start(provider);
+      // While the program starts, this marks the words to be sent when it is ready.
+      if (store.current()) await store.prompt();
     }
     close();
   };

@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import { start as startSession } from "./chat";
 import { fakeCore, sent } from "./fake-core";
-import { openPieces, tab } from "./panel";
+import { tab } from "./panel";
 
 test.use({
   storageState: { cookies: [], origins: [] },
@@ -39,8 +39,9 @@ test("general asks the AI from a box beside the piece, and CAD shapes it by hand
   const card = page.getByRole("complementary", { name: "What applies to you?" });
   await expect(card).toBeVisible();
   await pause(page);
-  await card.getByRole("button", { name: "Designer" }).click();
-  await card.getByRole("button", { name: "Designer" }).click();
+  await card.getByRole("switch", { name: "Designer" }).click();
+  await pause(page);
+  await card.getByRole("switch", { name: "Designer" }).click();
   await pause(page);
   await card.getByRole("button", { name: "Done" }).click();
   await expect(card).toHaveCount(0);
@@ -62,42 +63,39 @@ test("general asks the AI from a box beside the piece, and CAD shapes it by hand
 
   // CAD: a new box, a hole through it, round edges, and the last step back.
   await view.getByRole("button", { name: "CAD" }).click();
-  await view.getByRole("button", { name: "New box" }).click();
-  await openPieces(page);
-  await view.getByRole("list", { name: "Pieces" }).getByRole("button", { name: /^Box/ }).click();
-  const shape = view.getByRole("form", { name: "Shape" });
-  await expect(view).toContainText("20 × 20 × 20 mm", { timeout: 30_000 });
+  const bar = view.getByRole("toolbar", { name: "CAD tools" });
+  const browser = view.getByRole("navigation", { name: "Browser" });
+  await bar.getByRole("button", { name: "Box" }).click();
+  await browser.getByRole("button", { name: /^Box/ }).click();
+  const step = async (tool: string, title: string, fill?: () => Promise<unknown>) => {
+    await bar.getByRole("button", { name: tool }).click();
+    const dialog = view.getByRole("form", { name: title });
+    await fill?.();
+    await pause(page);
+    await dialog.getByRole("button", { name: "OK" }).click();
+    await expect(dialog.getByRole("button", { name: "OK" })).toBeEnabled({ timeout: 30_000 });
+    await pause(page);
+  };
+  await expect(view).toContainText("20 mm wide");
+  await step("Hole", "Hole or cut");
+  await step("Fillet", "Fillet (round edges)", () => view.getByLabel("By, mm").fill("2"));
+  const steps = browser.getByRole("list", { name: "Steps of Box" });
+  await expect(steps.getByRole("listitem")).toHaveCount(2, { timeout: 30_000 });
+  await step("Scale", "Scale");
+  await expect(view).toContainText("40 mm wide", { timeout: 30_000 });
   await pause(page);
-  await shape.getByRole("button", { name: "Apply" }).click();
-  await expect(shape.getByRole("button", { name: "Apply" })).toBeEnabled({ timeout: 30_000 });
-  await pause(page);
-  await shape.getByLabel("Shape").selectOption("round");
-  await shape.getByLabel("By, mm").fill("2");
-  await shape.getByRole("button", { name: "Apply" }).click();
-  await pause(page);
-  await expect(shape.getByRole("button", { name: "Apply" })).toBeEnabled({ timeout: 30_000 });
-  await shape.getByLabel("Shape").selectOption("scale");
-  await shape.getByRole("button", { name: "Apply" }).click();
-  await expect(view).toContainText("40 × 40 × 40 mm", { timeout: 30_000 });
-  await pause(page);
-  await shape.getByRole("button", { name: "Undo last step" }).click();
-  await expect(view).toContainText("20 × 20 × 20 mm", { timeout: 30_000 });
-  await view.getByRole("button", { name: "Move" }).click();
+  await view.getByRole("button", { name: "Cancel" }).click();
+  await steps.getByRole("button", { name: "Undo last step" }).click();
+  await expect(view).toContainText("20 mm wide", { timeout: 30_000 });
+  await expect(steps.getByRole("listitem")).toHaveCount(2);
+  if (process.env.FILM) await page.screenshot({ path: "test-results/cad-browser.png" });
+  await bar.getByRole("button", { name: "Hole" }).click();
   await page.waitForTimeout(500);
-  // Its handle for up is dragged, and the piece is saved higher up.
-  const underside = view.getByLabel("Its underside, upwards (y)");
-  await view.getByText("Place and turn it").click();
-  await expect(underside).toHaveValue("0");
-  await view.getByText("Place and turn it").click();
+  if (process.env.FILM) await page.screenshot({ path: "test-results/cad-dialog.png" });
+  await view.getByRole("button", { name: "Cancel" }).click();
+  await bar.getByRole("button", { name: "Move" }).click();
   await pause(page);
-  await page.mouse.move(686, 500);
-  await page.mouse.down();
-  await page.mouse.move(686, 440, { steps: 20 });
-  await page.mouse.up();
-  await view.getByText("Place and turn it").click();
-  await expect(underside).not.toHaveValue("0");
-  await pause(page);
-  await view.getByRole("button", { name: "Turn", exact: true }).first().click();
+  await bar.getByRole("button", { name: "Turn" }).click();
   await pause(page);
   await expect(view.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);
 

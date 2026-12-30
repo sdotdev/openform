@@ -123,8 +123,9 @@ ${step.code.replace(/^/gm, "    ")}
     const given = typeof sizes === "undefined" ? {} : sizes;
     const values = Object.fromEntries(Object.entries(given).map(([id, size]) => [id, size.value]));
     const made = main(cad, { ...values, ...${JSON.stringify(step.sizes)} });
-    const one = Array.isArray(made) ? made[0] : made;
-    return one.shape ?? one;
+    // All of its bodies go along.
+    const bodies = (Array.isArray(made) ? made : [made]).map((one) => one.shape ?? one);
+    return bodies.reduce((all, body) => all.fuse(body));
   };
 `;
       change = `shape.${JOIN[step.mode]}(otherPart(cad)${turned}.translate([${list(step.at)}]))`;
@@ -191,6 +192,10 @@ function py(step: Step): string {
           "_other = {}",
           `exec(${JSON.stringify(step.code)}, _other)`,
           `_shape = getattr(_other["part"], "part", _other["part"])`,
+          // `part` may be a list or a dict of bodies, which all go along.
+          "if isinstance(_shape, (list, tuple, dict)):",
+          "    _bodies = list(_shape.values() if isinstance(_shape, dict) else _shape)",
+          "    _shape = _b.Compound(children=[getattr(_body, 'part', _body) for _body in _bodies])",
           `part = part ${SIGN[step.mode]} _b.Location((${list(step.at)}), (${list(step.angles)})) * _shape`,
         ];
     }
