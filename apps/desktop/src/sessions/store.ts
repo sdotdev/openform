@@ -188,6 +188,9 @@ export class SessionStore {
   /** Told when another chat is chosen or a new request starts. */
   onNewRequest: (() => void) | undefined;
 
+  /** What the project holds, for the first request of a session. */
+  holds: () => string = () => "";
+
   constructor(
     readonly projectId: ProjectId,
     readonly ask: Ask,
@@ -399,7 +402,7 @@ export class SessionStore {
     this.#set({ busy: true, problem: undefined });
     const text = items.map((q) => q.text).join("\n\n");
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
-    const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text) };
+    const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text, this.holds()) };
     const sent = await this.#send({ command: "prompt", args });
     this.#set({ busy: false });
     // More may have been put in line for the new request while this was on its way.
@@ -424,7 +427,10 @@ export class SessionStore {
     this.#set({ busy: true, problem: undefined });
     // openform's words go with the first request after every opening, however the session was opened.
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
-    const sent = await this.#send({ command: "prompt", args: { ...args, text: told ? text : briefed(text) } });
+    const sent = await this.#send({
+      command: "prompt",
+      args: { ...args, text: told ? text : briefed(text, this.holds()) },
+    });
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;

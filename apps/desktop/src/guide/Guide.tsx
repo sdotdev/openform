@@ -54,11 +54,9 @@ export function Asking({
   onSend: ((answers: string) => void) | undefined;
 }) {
   const id = useId();
-  const [at, setAt] = useState(0);
-  const [given, setGiven] = useState<Record<string, string>>({});
-  const [own, setOwn] = useState("");
-  /** What is ticked in a question that takes several. Untouched, it is what is recommended. */
-  const [ticked, setTicked] = useState<number[]>();
+  /** What the user ticked. An untouched question stands at what is recommended. */
+  const [picked, setPicked] = useState<Record<string, number[]>>({});
+  const [own, setOwn] = useState<Record<string, string>>({});
   const all = block.questions;
   if (!onSend) {
     return (
@@ -72,105 +70,63 @@ export function Asking({
       </div>
     );
   }
-  const question = all[at];
-  const answer = (words: string) => {
-    if (!question) return;
-    setGiven({ ...given, [question.id]: words });
-    setOwn("");
-    setTicked(undefined);
-    setAt(at + 1);
-  };
-  const picks = ticked ?? question?.suggest ?? [];
-  const recommended = (q: Questions["questions"][number]) => q.suggest?.map((n) => q.options[n]).join(", ");
-  const takeRecommended = () => {
-    const rest = all.slice(at).map((q) => [q.id, recommended(q) ?? CHOOSE]);
-    setGiven({ ...given, ...Object.fromEntries(rest) });
-    setTicked(undefined);
-    setAt(all.length);
-  };
+  const picks = (q: Questions["questions"][number]) => picked[q.id] ?? q.suggest ?? [];
+  const said = (q: Questions["questions"][number]) =>
+    own[q.id]?.trim() ||
+    picks(q)
+      .map((n) => q.options[n])
+      .join(", ") ||
+    CHOOSE;
+  const untouched = !Object.keys(picked).length && !Object.values(own).some((words) => words.trim());
   return (
     <div className={card}>
       <Speaker>{block.intro ?? "A few questions first."}</Speaker>
-      {question ? (
-        <fieldset key={question.id} className="grid gap-2" aria-labelledby={`${id}-ask`}>
-          <p className="text-muted-foreground" role="status">
-            Question {at + 1} of {all.length}
+      {all.map((q) => (
+        <fieldset key={q.id} className="grid gap-1" aria-labelledby={`${id}-${q.id}`}>
+          <p id={`${id}-${q.id}`} className="font-medium">
+            {q.ask}
           </p>
-          <p id={`${id}-ask`} className="font-medium">
-            {question.ask}
-          </p>
-          {question.why && <p className="text-muted-foreground">{question.why}</p>}
-          {question.options.map((option, n) => (
-            <Button
-              key={option}
-              variant="outline"
-              className={choice}
-              aria-pressed={question.multi ? picks.includes(n) : given[question.id] === option}
-              onClick={() =>
-                question.multi
-                  ? setTicked(picks.includes(n) ? picks.filter((p) => p !== n) : [...picks, n])
-                  : answer(option)
-              }
-            >
-              {question.multi && <span aria-hidden="true">{picks.includes(n) ? "☑" : "☐"}</span>}
-              {option}
-              {question.suggest?.includes(n) && <span className="ml-1 text-muted-foreground">(recommended)</span>}
-            </Button>
-          ))}
-          {question.multi && (
-            <Button disabled={!picks.length} onClick={() => answer(picks.map((n) => question.options[n]).join(", "))}>
-              Use these
-            </Button>
+          {(q.why || q.multi) && (
+            <p className="text-muted-foreground">
+              {[q.why, q.multi && "Pick all that apply."].filter(Boolean).join(" ")}
+            </p>
           )}
-          <Button variant="ghost" className={choice} onClick={() => answer(CHOOSE)}>
-            {CHOOSE}
-          </Button>
-          {all.slice(at).some((q) => q.suggest) && (
-            <Button variant="ghost" className={choice} onClick={takeRecommended}>
-              Use the recommended answers
-            </Button>
-          )}
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (own.trim()) answer(own.trim());
-            }}
-          >
-            <Label htmlFor={`${id}-own`} className="sr-only">
-              Your own answer
-            </Label>
-            <Input
-              id={`${id}-own`}
-              value={own}
-              placeholder="Or type your own"
-              onChange={(e) => setOwn(e.target.value)}
-            />
-            <Button type="submit" variant="outline" disabled={!own.trim()}>
-              Use
-            </Button>
-          </form>
+          <div className="flex flex-wrap gap-2">
+            {q.options.map((option, n) => {
+              const on = !own[q.id]?.trim() && picks(q).includes(n);
+              return (
+                <Button
+                  key={option}
+                  variant={on ? "secondary" : "outline"}
+                  className={choice}
+                  aria-pressed={on}
+                  onClick={() => {
+                    setOwn({ ...own, [q.id]: "" });
+                    const rest = picks(q).filter((p) => p !== n);
+                    setPicked({ ...picked, [q.id]: q.multi ? (on ? rest : [...rest, n]) : [n] });
+                  }}
+                >
+                  {on && <span aria-hidden="true">✓ </span>}
+                  {option}
+                  {q.suggest?.includes(n) && <span className="ml-1 text-muted-foreground">(recommended)</span>}
+                </Button>
+              );
+            })}
+          </div>
+          <Label htmlFor={`${id}-${q.id}-own`} className="sr-only">
+            Your own answer to: {q.ask}
+          </Label>
+          <Input
+            id={`${id}-${q.id}-own`}
+            value={own[q.id] ?? ""}
+            placeholder="Or type your own"
+            onChange={(e) => setOwn({ ...own, [q.id]: e.target.value })}
+          />
         </fieldset>
-      ) : (
-        <div className="grid gap-2">
-          <dl className="grid gap-1">
-            {all.map((q) => (
-              <div key={q.id}>
-                <dt className="text-muted-foreground">{q.ask}</dt>
-                <dd>{given[q.id]}</dd>
-              </div>
-            ))}
-          </dl>
-          <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: given[q.id] ?? "" }))))}>
-            Send my answers
-          </Button>
-        </div>
-      )}
-      {at > 0 && (
-        <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setAt(at - 1)}>
-          Back
-        </Button>
-      )}
+      ))}
+      <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: said(q) }))))}>
+        {untouched && all.every((q) => q.suggest) ? "Use the recommended answers" : "Send my answers"}
+      </Button>
     </div>
   );
 }

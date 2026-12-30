@@ -134,19 +134,16 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await chat.getByLabel("openform also told the agent how to help").press("Enter");
 
   // The first reply holds the brief and the questions. The brief needs no press.
-  await expect(chat).toContainText("Question 1 of 2");
+  await expect(chat).toContainText("How many keys?");
   await expect(chat).toContainText("This is in your Brief.");
   await expect(chat.getByRole("list", { name: "Requests and replies" }).getByText('"id":"keys"')).toBeHidden();
-  await chat.getByRole("button", { name: "9 (recommended)" }).press("Enter");
-  await chat.getByRole("button", { name: "Back" }).press("Enter");
+  await expect(chat.getByRole("button", { name: "9 (recommended)" })).toHaveAttribute("aria-pressed", "true");
   await chat.getByRole("button", { name: "12" }).press("Enter");
   await accessible(page);
-  await chat.getByRole("button", { name: "I don't know, choose for me" }).press("Enter");
+  await chat.getByRole("textbox", { name: "Your own answer to: Do you want a knob to turn?" }).fill("Later");
   await chat.getByRole("button", { name: "Send my answers" }).press("Enter");
   const second = (await prompts(page))[1] as string;
-  expect(second).toBe(
-    "My answers:\n- How many keys?\n  12\n- Do you want a knob to turn?\n  I don't know, choose for me",
-  );
+  expect(second).toBe("My answers:\n- How many keys?\n  12\n- Do you want a knob to turn?\n  Later");
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${PLAIN_DESIGN}`)]);
   await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
