@@ -8,7 +8,7 @@ import { type RefObject, useContext, useEffect, useState, useSyncExternalStore }
 import { useProject } from "../../context";
 import { SessionsContext } from "../../sessions/context";
 import type { SessionsState } from "../../sessions/store";
-import { type Activity, activityOf } from "./activity";
+import { type Activity, AGENTS, activityOf, whereAgents } from "./activity";
 import { ROOM, type Spot, useMark } from "./mark";
 import { type Shown, viewOf } from "./shown";
 import { groupOf, type Views } from "./views";
@@ -48,6 +48,15 @@ export function useActivity(): Activity | undefined {
   return activityOf(state, store.current(), opened.folder, (turn, block, saved, last) =>
     store.shown(turn, "reply", block, saved, last),
   );
+}
+
+/** The agents at work in the chat's running request: where each one is. */
+export function useCrewAt() {
+  const store = useContext(SessionsContext);
+  useSyncExternalStore(store?.subscribe ?? nothing, store?.getState ?? none);
+  const { opened } = useProject();
+  const turn = store?.current()?.turns.at(-1);
+  return turn && !turn.ended ? whereAgents(turn.prompt, turn.items, opened.folder) : undefined;
 }
 
 /** From this long on, the cursor says how long a step has taken, so that waiting is told from stopping. */
@@ -156,7 +165,8 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
         />
       )}
       <motion.div
-        aria-hidden
+        // Once the user has taken over, the agent's own cursor is what takes them back.
+        aria-hidden={!left}
         data-testid="agent-cursor"
         className="pointer-events-none fixed top-0 left-0 z-50 text-primary"
         // It arrives where it first appears, and travels from then on.
@@ -164,7 +174,14 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
         animate={{ x: to.x, y: to.y }}
         transition={still ? { duration: 0 } : { type: "spring", stiffness: 170, damping: 24, mass: 0.8 }}
       >
-        <div>
+        <button
+          type="button"
+          tabIndex={left ? 0 : -1}
+          aria-label={`Follow the ${AGENTS[work?.agent ?? "lead"]}`}
+          title="Follow"
+          onClick={shown.followAgain}
+          className={left ? "pointer-events-auto cursor-pointer" : ""}
+        >
           <MousePointer2Icon className="size-5 fill-current drop-shadow" />
           <span className="absolute top-3 left-3 flex items-center gap-1">
             <AgentCharacter discipline={work?.agent ?? "lead"} status="working" size={28} />
@@ -175,7 +192,7 @@ export function AgentCursor({ views, side }: { views: Views; side: RefObject<HTM
               </span>
             )}
           </span>
-        </div>
+        </button>
       </motion.div>
     </>
   );
