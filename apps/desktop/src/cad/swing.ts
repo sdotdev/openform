@@ -34,7 +34,7 @@ export function ends(project: Project) {
 }
 
 /**
- * Looks at each joint in both ways from as it is drawn, with the others where they are now. With `corners` it also does so with all
+ * Looks at each joint in both ways from where it is now. With `corners` it also does so with all
  * other joints at their lowest, and at their highest.
  */
 export async function swing(
@@ -63,8 +63,7 @@ export async function swing(
               ? j.highest
               : (now.find((p) => p.joint_id === j.joint.id)?.position ?? 0),
       }));
-      // From as it is drawn, and not from where it is now, or each look could creep a hair further in.
-      const from = Math.min(highest, Math.max(lowest, 0));
+      const from = Math.min(highest, Math.max(lowest, at.find((p) => p.joint_id === joint.id)?.position ?? 0));
       return [lowest, highest].map((to) => {
         const n = Math.min(MOST_STEPS, Math.ceil(Math.abs(to - from) / STEP[turns ? "turns" : "slides"]));
         const positions = Array.from({ length: n + 1 }, (_, k) => from + (n ? ((to - from) * k) / n : 0));
@@ -88,6 +87,10 @@ export async function swing(
         return { positions, triangles };
       }),
       pieces: pieces.map((i) => partIds.indexOf(i.part_id)),
+      drawn: (() => {
+        const places = posesAt(project, []);
+        return pieces.map((i) => places[i.id] as Placing);
+      })(),
       runs: runs.map(({ movers, steps }) => ({ movers, steps })),
     },
     SWING_S,
@@ -99,7 +102,7 @@ export async function swing(
       const hit = found.runs[n];
       if (run.joint !== joint || !hit) continue;
       const way = run.to === lowest ? 0 : 1;
-      if (run.rest === "as they are") range.free[way] = run.positions[hit.step - 1] as number;
+      if (run.rest === "as they are") range.free[way] = run.positions[Math.max(0, hit.step - 1)] as number;
       range.hits.push({
         at: run.positions[hit.step] as number,
         pieces: hit.pieces.map((p) => pieces[p]?.id as string) as [string, string],

@@ -4,10 +4,10 @@ import type { Manifold, ManifoldToplevel } from "manifold-3d";
 import { turned } from "./mesh-files.ts";
 import type { Jobs, Placing, Swing } from "./wire.ts";
 
-/** In mm³. Less than this more than the two share at the start is what their triangles make by themselves. */
+/** In mm³. Less than this more than the two share as drawn is what their triangles make by themselves. */
 export const GROWN_MM3 = 1;
 
-export function swing(wasm: ManifoldToplevel, { parts, pieces, runs }: Jobs["swing"]["ask"]): Swing {
+export function swing(wasm: ManifoldToplevel, { parts, pieces, drawn, runs }: Jobs["swing"]["ask"]): Swing {
   const bodies = parts.map(({ positions, triangles }) => {
     try {
       // `merge` joins the corners that two faces share. It throws when the triangles do not close.
@@ -33,12 +33,24 @@ export function swing(wasm: ManifoldToplevel, { parts, pieces, runs }: Jobs["swi
     both.delete();
     return volume;
   };
+  // Against the drawing, and not against where a run starts: a joint that was moved must not excuse an overlap.
+  const before = new Map<string, number>();
+  const asDrawn = (m: number, s: number) => {
+    let mm3 = before.get(`${m} ${s}`);
+    if (mm3 === undefined) {
+      const [a, b] = [at(m, drawn[m] as Placing), at(s, drawn[s] as Placing)];
+      mm3 = a && b ? shared(a, b) : 0;
+      a?.delete();
+      b?.delete();
+      before.set(`${m} ${s}`, mm3);
+    }
+    return mm3;
+  };
   const found = runs.map(({ movers, steps }) => {
     const moving = new Set(movers);
     const still = pieces.map((_, n) => n).filter((n) => !moving.has(n));
     const first = steps[0] as Placing[];
     const held = new Map(still.map((n) => [n, at(n, first[n] as Placing)]));
-    const before = new Map<string, number>();
     let hit: Swing["runs"][number] = null;
     for (const [step, places] of steps.entries()) {
       for (const m of movers) {
@@ -47,8 +59,7 @@ export function swing(wasm: ManifoldToplevel, { parts, pieces, runs }: Jobs["swi
         for (const [s, other] of held) {
           if (!other) continue;
           const mm3 = shared(one, other);
-          if (step === 0) before.set(`${m} ${s}`, mm3);
-          else if (mm3 > (before.get(`${m} ${s}`) ?? 0) + GROWN_MM3) hit ??= { step, pieces: [m, s], mm3 };
+          if (mm3 > GROWN_MM3 && mm3 > asDrawn(m, s) + GROWN_MM3) hit ??= { step, pieces: [m, s], mm3 };
         }
         one.delete();
       }

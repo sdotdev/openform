@@ -50,6 +50,8 @@ export interface Jobs {
       parts: { positions: Float32Array; triangles: Uint32Array }[];
       /** The part of each piece, as a place in `parts`. */
       pieces: number[];
+      /** Every piece as drawn. What two share there is allowed. */
+      drawn: Placing[];
       runs: { movers: number[]; steps: Placing[][] }[];
     };
     answer: Swing;

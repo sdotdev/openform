@@ -393,8 +393,14 @@ export class Checks {
           : await meshOf(part.id);
       if (mesh) meshes[part.id] = mesh;
     }
-    const { ranges } = await swing(this.#client, project, meshes, [], { corners: true, stop });
+    const { ranges, open } = await swing(this.#client, project, meshes, [], { corners: true, stop });
     return {
+      ...(open.length && {
+        not_checked_in_motion: open.map(
+          (id) =>
+            `${project.instances.find((i) => i.id === id)?.name}: its shape does not close, so "free" says nothing about it.`,
+        ),
+      }),
       joints: ranges.map((range) => ({
         name: range.joint.name,
         meant_to_go: [range.lowest, range.highest],

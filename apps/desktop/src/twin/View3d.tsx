@@ -190,9 +190,10 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     [playing, project, pose],
   );
   const tried = held ?? turned;
-  const { ranges } = useRanges(project, meshes, still);
+  const { ranges, open: unchecked, current } = useRanges(project, meshes, still);
   const drag = useRef<{ joint: string; x: number; y: number; to: number }>(undefined);
   const jointTo = (joint: string, to: number) => {
+    if (!current) return;
     const range = ranges.find((r) => r.joint.id === joint);
     setPose((was) => {
       const from = was.find((p) => p.joint_id === joint)?.position ?? 0;
@@ -534,6 +535,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             <Joints
               project={project}
               ranges={ranges}
+              open={unchecked}
               pose={pose}
               move={jointTo}
               letGo={() => setStill(pose)}
