@@ -3465,11 +3465,11 @@ fn show_moves_the_screen_for_programs_that_name_the_tools_their_own_way() {
     ));
 }
 
-/// In Auto a command is nobody's question until the small model has looked, and
-/// what deletes never goes to it (record 0055).
+/// In Auto an ordinary command just goes, and what deletes is the user's
+/// (record 0055).
 #[test]
-fn auto_holds_a_command_for_the_small_model() {
-    for yes in [true, false] {
+fn auto_lets_an_ordinary_command_go() {
+    for (command, goes) in [("npm test", true), ("rm -rf .", false)] {
         let open = Open {
             every_change: false,
             folder: env!("CARGO_MANIFEST_DIR").into(),
@@ -3477,35 +3477,14 @@ fn auto_holds_a_command_for_the_small_model() {
         };
         let mut talk = Talk::begin(CODEX, open);
         talk.reply("thread/start", &codex_session());
-        let turn = "t1";
-        talk.prompt(turn);
-        let asked = talk.asks(turn, "c1", "q1", &json!({ "command": "npm test" }));
-        assert!(question(&asked).is_none());
-        let id = asked.iter().find_map(|output| match output {
-            Output::Judge { approval, .. } => Some(approval.clone()),
-            _ => None,
-        });
-        let id = id.unwrap();
-        // Nobody was shown it, so nobody can press.
-        assert!(
-            talk.adapter
-                .turn()
-                .answer(&id, Decision::AllowOnce)
-                .is_err()
-        );
-        let after = talk.adapter.turn().judged(&id, yes);
-        assert!(question(&after).is_some());
-        let sent = after.iter().any(|o| matches!(o, Output::Send(_)));
-        assert_eq!(sent, yes);
-
-        let asked = talk.asks(turn, "c2", "q2", &json!({ "command": "rm -r x" }));
-        assert!(question(&asked).is_some());
+        talk.prompt("t1");
+        let asked = talk.asks("t1", "c1", "q1", &json!({ "command": command }));
         assert!(!asked.iter().any(|o| matches!(o, Output::Judge { .. })));
+        let sent = asked.iter().any(|o| matches!(o, Output::Send(_)));
+        assert_eq!(sent, goes, "{command}");
     }
 }
 
-/// What is hidden from the record cannot be got back, so it is not written over
-/// unasked.
 #[test]
 fn auto_asks_before_a_password_is_written_over() {
     let folder = tempfile::tempdir().unwrap();

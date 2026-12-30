@@ -320,14 +320,14 @@ test("what the user says they want becomes the project's name and brief", async 
   await start(page);
   const idea = page.getByRole("textbox", { name: "What do you want to make?" });
   await idea.fill("A desk arm that lifts the lid of a box");
-  await expect(page.getByText("Saves to /home/me/openform/desk-arm-that-lifts")).toBeVisible();
+  await expect(page.getByText("Saves to /home/me/openform/desk-arm")).toBeVisible();
   await idea.press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   await expect.poll(async () => (await sent(page, "change_project")).length).toBe(1);
   const [create] = await sent(page, "create_project");
   expect(create?.args).toEqual({
-    folder: "/home/me/openform/desk-arm-that-lifts",
-    name: "Desk arm that lifts",
+    folder: "/home/me/openform/desk-arm",
+    name: "Desk arm",
   });
   await expect(page.getByRole("region", { name: "Chat" })).toContainText("A desk arm that lifts the lid of a box");
 });

@@ -70,6 +70,12 @@ pub fn bodies() -> Vec<Body> {
             status: AccountStatus::NotReported,
         }),
         Body::UsageReported(used()),
+        Body::PlanUpdated(PlanUpdated {
+            steps: vec![PlanStep {
+                text: "Write the brief".into(),
+                state: StepState::Now,
+            }],
+        }),
         Body::ModelsListed(ModelsListed {
             provider: "codex".into(),
             models: vec![OfferedModel {

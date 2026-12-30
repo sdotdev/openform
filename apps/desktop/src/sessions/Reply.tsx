@@ -184,6 +184,8 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
       );
     }
     case "link":
+      // A file on this computer is named by the words alone: its whole path is noise.
+      if (!/^(?:[a-z][a-z0-9+.-]+:|\/\/|www\.)/i.test(token.href) && token.text !== token.href) return inside();
       // The words may say another place than the address.
       return token.raw === token.href || token.text === token.href ? (
         <span className="wrap-anywhere underline decoration-dotted">{token.href}</span>

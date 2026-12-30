@@ -269,7 +269,6 @@ const SKIPPED: &[&str] = &[
     "available_commands_update",
     "config_option_update",
     "current_mode_update",
-    "plan",
     "session_info_update",
     "user_message_chunk",
 ];
@@ -1114,7 +1113,11 @@ impl Acp {
         if !self.is_mine(params) {
             let works = matches!(
                 text(&params["update"], "sessionUpdate"),
-                "agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update"
+                "agent_message_chunk"
+                    | "agent_thought_chunk"
+                    | "plan"
+                    | "tool_call"
+                    | "tool_call_update"
             );
             if works && self.is_another(params) {
                 return self.turn.unasked_turn();
@@ -1130,6 +1133,7 @@ impl Acp {
             "compaction_summary_chunk" => {}
             "agent_message_chunk" => self.piece(PreviewOf::Reply, update),
             "agent_thought_chunk" => self.piece(PreviewOf::Thinking, update),
+            "plan" => self.turn.plan(&update["entries"], "content"),
             "tool_call" => self.tool(update, true),
             "tool_call_update" => self.tool(update, false),
             // Claude's adapter says here how much of the plan is used.

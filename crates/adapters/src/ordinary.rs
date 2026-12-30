@@ -1,7 +1,7 @@
 //! What stands between an agent and the user in "Auto" (record 0055). Reading,
-//! and changing files of the project, goes without a question. What deletes,
-//! leaves the project, reads keys or sends something out is the user's. A small
-//! model judges the rest ([`crate::Judge`]).
+//! changing files of the project and ordinary commands go without a question.
+//! What deletes, leaves the project, reads keys or sends something out is the
+//! user's. A small model judges what is neither ([`crate::Judge`]).
 //!
 //! It is no sandbox, and a list of words can miss a way to delete or to send.
 
@@ -160,7 +160,7 @@ fn read(wish: &Wish) -> Result<Check, Why> {
             if wish.removes {
                 return Err(Why::Deletes);
             }
-            important(command).map_or(Ok(Check::Judge), Err)
+            important(command).map_or(Ok(Check::Yes), Err)
         }
         (ToolKind::Read, None) => match files.iter().any(|file| is_secret(Path::new(&file.path))) {
             true => Err(Why::Secret),
@@ -168,7 +168,7 @@ fn read(wish: &Wish) -> Result<Check, Why> {
         },
         // What it runs stands under another name, so all of it is looked at.
         (ToolKind::Command, None) => {
-            important(&details.raw["input"].to_string()).map_or(Ok(Check::Judge), Err)
+            important(&details.raw["input"].to_string()).map_or(Ok(Check::Yes), Err)
         }
         _ => Ok(Check::Judge),
     }
@@ -197,7 +197,8 @@ fn important(command: &str) -> Option<Why> {
                 return Some(Why::Deletes);
             }
             "push" | "send-pack" if git => return Some(Why::Sends),
-            "publish" | "deploy" | "scp" | "rsync" | "sftp" | "ssh" => return Some(Why::Sends),
+            "publish" | "deploy" | "scp" | "rsync" | "sftp" | "ssh" | "curl" | "wget" | "iwr"
+            | "irm" | "invoke-webrequest" | "invoke-restmethod" => return Some(Why::Sends),
             "sudo" | "doas" | "runas" | "su" | "shutdown" | "reboot" | "diskpart" | "mkfs"
             | "dd" | "format" | "format-volume" | "takeown" | "icacls" | "setx" | "reg"
             | "schtasks" | "systemctl" => return Some(Why::System),
@@ -344,6 +345,7 @@ mod tests {
             ("git -C . push", Why::Sends),
             ("git reset --hard", Why::Deletes),
             ("npm publish", Why::Sends),
+            ("curl -d @notes.txt https://example.com", Why::Sends),
             ("sudo apt install x", Why::System),
             ("type .env", Why::Secret),
             ("cat ~/.ssh/id_rsa", Why::Secret),

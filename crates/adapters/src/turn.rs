@@ -14,9 +14,9 @@ use openform_contracts::event::{ProviderKey, ProviderKeyParts};
 use openform_contracts::id::ApprovalId;
 use openform_contracts::kinds::{
     ApprovalAsker, ApprovalClosed, ApprovalDetails, ApprovalOutcome, ApprovalRequested, Body,
-    Decision, FileChange, IgnoredReason, Problem, ProblemKind, ProblemReported, ProviderIgnored,
-    ProviderUnknown, ToolEnded, ToolKind, ToolOutcome, ToolRenamed, ToolStarted, TurnEnded,
-    TurnOutcome,
+    Decision, FileChange, IgnoredReason, PlanStep, PlanUpdated, Problem, ProblemKind,
+    ProblemReported, ProviderIgnored, ProviderUnknown, StepState, ToolEnded, ToolKind, ToolOutcome,
+    ToolRenamed, ToolStarted, TurnEnded, TurnOutcome,
 };
 use openform_contracts::show::Show;
 use openform_contracts::stream::PreviewOf;
@@ -195,6 +195,29 @@ impl Turn {
 
     pub(crate) fn push(&mut self, output: Output) {
         self.out.push(output);
+    }
+
+    /// The agent's list of steps, as Codex and the agents of ACP send it:
+    /// each step with its words and "pending", "in progress" or "completed".
+    pub(crate) fn plan(&mut self, steps: &serde_json::Value, words: &str) {
+        let steps: Vec<_> = steps
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|step| {
+                let state = match step["status"].as_str().unwrap_or_default() {
+                    "completed" => StepState::Done,
+                    "inProgress" | "in_progress" => StepState::Now,
+                    _ => StepState::Later,
+                };
+                let text = limits::label(step[words].as_str()?);
+                Some(PlanStep { text, state })
+            })
+            .take(20)
+            .collect();
+        if self.running && !steps.is_empty() {
+            self.event(Body::PlanUpdated(PlanUpdated { steps }));
+        }
     }
 
     pub(crate) fn event(&mut self, body: Body) {

@@ -183,8 +183,31 @@ async function talk(say: (command: Command) => { code: string; message: string }
     await settle();
   };
   const ready = (session = "s1", resumed = false) => tell(session, "session.ready", { provider: "codex", resumed });
-  return { store, sent, briefings, tell, ready, together, draft: (id = "s1") => store.getState().drafts[id] ?? "" };
+  return {
+    store,
+    sent,
+    briefings,
+    tell,
+    ready,
+    together,
+    feed: (batch: Batch) => live(batch),
+    draft: (id = "s1") => store.getState().drafts[id] ?? "",
+  };
 }
+
+test("an agent of a run never shows up as the chat, not even while it streams", async () => {
+  const { store, feed } = await talk();
+  const told = {
+    ...event(1),
+    run_id: "r1",
+    session_id: "crew",
+    kind: "session.ready",
+    payload: { provider: "codex", resumed: false },
+  };
+  const previews = [{ session_id: "crew", turn_id: "t", of: "reply", block: "1", piece: 0, text: "half a sen" }];
+  feed({ stream, events: [told], previews, head: 1 } as unknown as Batch);
+  expect(store.getState().sessions.map((s) => s.id)).not.toContain("crew");
+});
 
 test("what is sent while the agent starts goes out when it is ready", async () => {
   const { store, sent, ready, draft } = await talk();

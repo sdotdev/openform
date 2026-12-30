@@ -7,8 +7,6 @@ export const IDEA = "openform.idea";
 
 /** The tab of a project that was open last. */
 export const TAB = "openform.tab";
-/** "off" when the user does not want big requests shared between agents. */
-export const SPLIT = "openform.split";
 /** The AI program that a session starts with, unless the user picks another. */
 export const PROVIDER = "openform.provider";
 /** Set once the first screen, which asks who helps, is done with. */
