@@ -186,8 +186,9 @@ export function planned(
       if (there.place.state === "known") {
         const from = there.place.at_mm;
         const by = to.at_mm.map((v, i) => v - (from[i] as number)) as [number, number, number];
-        if (by.every((v) => !v)) continue;
+        // Also when it is nothing: a piece that is told to stay is not taken along by what holds it.
         moved.set(piece, by);
+        if (by.every((v) => !v)) continue;
       }
       before.push({ record: "instance", value: there });
       records.push({ record: "instance", value: { ...there, place } });
