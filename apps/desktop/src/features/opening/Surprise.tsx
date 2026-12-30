@@ -5,7 +5,8 @@ import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
-import { makeStage, type Stage } from "../../components/openform/box/stage";
+import { Sounds } from "../../components/openform/box/SoundToggle";
+import { CHOSEN, makeStage, type Stage, SURPRISED } from "../../components/openform/box/stage";
 
 export default function Surprise({ onPicked, onClose }: { onPicked: () => void; onClose: () => void }) {
   const still = useReducedMotion() ?? false;
@@ -20,12 +21,15 @@ export default function Surprise({ onPicked, onClose }: { onPicked: () => void; 
       if (!node) return;
       const finish = () => {
         setPicked(true);
-        later.current = setTimeout(() => make.current(), 2200);
+        later.current = setTimeout(() => make.current(), 1200);
       };
+      // The words change as the claw takes it.
+      const said = still ? undefined : setTimeout(() => setPicked(true), CHOSEN * 1000);
       stage.current = makeStage(node, "surprise", still);
-      if (stage.current) stage.current.play(6.4, finish);
+      if (stage.current) stage.current.play(SURPRISED, finish);
       else finish();
       return () => {
+        clearTimeout(said);
         clearTimeout(later.current);
         stage.current?.stop();
       };
@@ -40,6 +44,7 @@ export default function Surprise({ onPicked, onClose }: { onPicked: () => void; 
         className="openform-box top-12 left-0 block h-[calc(100vh-3rem)] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-background p-0 shadow-none ring-0 before:hidden sm:max-w-none"
       >
         <div ref={host} className="absolute inset-0" />
+        <Sounds className="absolute top-3 right-3 z-10" />
         <div className="relative grid justify-items-center gap-1 pt-6">
           <DialogTitle className="text-2xl" aria-live="polite">
             {picked ? "A robot arm! Making it now" : "Let us see what is in here"}

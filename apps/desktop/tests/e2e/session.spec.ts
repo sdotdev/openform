@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { briefed } from "../../src/guide/briefing";
+import { BRIEFING } from "../../src/guide/briefing";
 import { start } from "./chat";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
@@ -11,6 +11,13 @@ import { tab } from "./panel";
 test.beforeEach(({ page }) =>
   page.addInitScript(() => window.top === window && localStorage.removeItem("openform.roles")),
 );
+
+/** The request as it goes out first: openform's words, what the project holds, then the user's. */
+const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const told = (words: string) =>
+  expect.stringMatching(
+    new RegExp(`^${literal(`<openform-guide>\n${BRIEFING}`)}[\\s\\S]*</openform-guide>\n\n${literal(words)}$`),
+  );
 
 async function open(page: Page, core: Core = {}, agent = true) {
   const problems: string[] = [];
@@ -207,7 +214,7 @@ test("the way to a first answer is said at each step, and the text waits for the
   await ready(page);
   await expect(box).toHaveValue("");
   expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
-    { session_id: "ses-1", text: briefed("A macropad") },
+    { session_id: "ses-1", text: told("A macropad") },
   ]);
 });
 
@@ -262,7 +269,7 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await ready(page);
   await expect(box).toHaveValue("");
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
-    text: briefed("A desk arm that lifts a lid\nwith a servo"),
+    text: told("A desk arm that lifts a lid\nwith a servo"),
   });
   await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
@@ -281,7 +288,7 @@ test("with no session, sending starts one and the request goes to it", async ({ 
   await ready(page);
   await expect(box).toHaveValue("");
   expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
-    { session_id: "ses-1", text: briefed("A macropad") },
+    { session_id: "ses-1", text: told("A macropad") },
   ]);
 });
 
@@ -330,7 +337,7 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
   await begin(page);
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
     session_id: "ses-1",
-    text: briefed("Make the arm longer"),
+    text: told("Make the arm longer"),
   });
   const piece = (n: number, text: string) => ({
     session_id: "ses-1",
@@ -974,7 +981,7 @@ test("words sent while the agent works wait, can be taken back, and go on after 
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
   await expect(waiting).toHaveCount(0);
   await expect.poll(async () => (await sent(page, "prompt")).length).toBe(2);
-  expect((await sent(page, "prompt"))[1]?.args).toMatchObject({ text: briefed("And add a knob") });
+  expect((await sent(page, "prompt"))[1]?.args).toMatchObject({ text: told("And add a knob") });
   await expect(box).toHaveValue("Half a thought");
 });
 
@@ -1028,7 +1035,7 @@ test("Send on the first screen sends the words to the AI, with no second Send", 
   await make(page, "A macropad");
   await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
   await ready(page);
-  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+  await expect.poll(() => asked(page)).toEqual([told("A macropad")]);
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
 });
 
@@ -1045,7 +1052,7 @@ test("with no AI that knows who pays, the chat asks that and then sends the word
   await chat.getByRole("button", { name: "My plan" }).press("Enter");
   await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
   await ready(page);
-  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+  await expect.poll(() => asked(page)).toEqual([told("A macropad")]);
 });
 
 test("words that were changed while they waited are not sent without a press", async ({ page }) => {

@@ -35,6 +35,8 @@ pub struct NewTool {
     pub label: String,
     /// The program was told to ask before it uses this one.
     pub must_ask: bool,
+    /// The helper that took this step.
+    pub agent: Option<String>,
 }
 
 /// How a program says that a tool ended.
@@ -419,6 +421,7 @@ impl Turn {
             tool: tool.kind,
             label: label.clone(),
             part_id: None,
+            agent: tool.agent.as_deref().map(limits::label),
         });
         self.out.push(Output::Event(body, key));
         self.tools.push(Tool {

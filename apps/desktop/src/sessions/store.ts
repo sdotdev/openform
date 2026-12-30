@@ -49,6 +49,8 @@ export type Item =
   | { kind: "reply"; block: string; text: string; lastPiece: number }
   | {
       kind: "tool";
+      /** The helper that took this step. */
+      agent?: string;
       call: string;
       label: string;
       /** What sort of tool it is. */
@@ -194,6 +196,9 @@ export class SessionStore {
   onShow: ((show: Show) => void) | undefined;
   /** Told when another chat is chosen or a new request starts. */
   onNewRequest: (() => void) | undefined;
+
+  /** What the project holds, for the first request of a session. */
+  holds: () => string = () => "";
 
   constructor(
     readonly projectId: ProjectId,
@@ -406,7 +411,7 @@ export class SessionStore {
     this.#set({ busy: true, problem: undefined });
     const text = items.map((q) => q.text).join("\n\n");
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
-    const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text) };
+    const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text, this.holds()) };
     const sent = await this.#send({ command: "prompt", args });
     this.#set({ busy: false });
     // More may have been put in line for the new request while this was on its way.
@@ -433,7 +438,7 @@ export class SessionStore {
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
     const sent = await this.#send({
       command: "prompt",
-      args: { ...args, text: withView(this.projectId, told ? text : briefed(text)) },
+      args: { ...args, text: withView(this.projectId, told ? text : briefed(text, this.holds())) },
     });
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
@@ -693,7 +698,7 @@ export class SessionStore {
       }
       case "tool.started": {
         if (!sid || !tid) return;
-        const { call, label, tool } = e.payload;
+        const { call, label, tool, agent } = e.payload;
         this.#set({ sessions: this.#with(sid, (s) => ({ ...s, since: { ...s.since, [call]: at } })) });
         this.#set({
           sessions: this.#turn(sid, tid, (t) => ({
@@ -705,6 +710,7 @@ export class SessionStore {
                 call,
                 label,
                 tool,
+                ...(agent && { agent }),
                 outcome: undefined,
                 interrupted: false,
                 output: "",

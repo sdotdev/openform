@@ -56,7 +56,7 @@ export function useCrewAt() {
   useSyncExternalStore(store?.subscribe ?? nothing, store?.getState ?? none);
   const { opened } = useProject();
   const turn = store?.current()?.turns.at(-1);
-  return turn && !turn.ended ? whereAgents(turn.prompt, turn.items, opened.folder) : undefined;
+  return turn && !turn.ended ? whereAgents(turn.items, opened.folder) : undefined;
 }
 
 /** From this long on, the cursor says how long a step has taken, so that waiting is told from stopping. */

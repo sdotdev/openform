@@ -8,6 +8,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPixelatedPass } from "three/addons/postprocessing/RenderPixelatedPass.js";
 import { type Colour, DOODLES, drawDoodle } from "./doodles";
+import { play, type Sound } from "./sounds";
 
 /** How large one pixel of the picture is, in screen pixels. */
 const PIXEL = 3;
@@ -122,6 +123,59 @@ function makeCarton(colour: Colour) {
   const tape = slab(WIDE + 0.08, 0.02, 0.3, matte(colour("--tape"), 0.4));
   root.add(tape);
 
+  // A hand hole in the side that is seen, with light behind it and someone looking out.
+  const hole = new THREE.Group();
+  hole.position.set(WIDE / 2 + 0.035, TALL * 0.64, 0);
+  hole.rotation.y = Math.PI / 2;
+  const pill = (w: number, h: number, material: THREE.Material, z: number) => {
+    const shape = new THREE.Shape();
+    const r = h / 2;
+    shape.absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2, false);
+    shape.absarc(r - w / 2, 0, r, Math.PI / 2, (Math.PI * 3) / 2, false);
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+    mesh.position.z = z;
+    hole.add(mesh);
+    return mesh;
+  };
+  const lit = new THREE.MeshBasicMaterial({ color: colour("--glow"), transparent: true });
+  pill(0.82, 0.36, lit, 0);
+  pill(0.74, 0.28, new THREE.MeshBasicMaterial({ color: colour("--ink") }), 0.004);
+  const white = new THREE.MeshBasicMaterial({ color: colour("--paper") });
+  const eyes = [-1, 1].map((side) => {
+    const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.15), white);
+    eye.position.set(side * 0.12, 0, 0.008);
+    hole.add(eye);
+    return eye;
+  });
+  root.add(hole);
+
+  // The light that gets out under the lid while it is being pushed from inside.
+  const seam = new THREE.MeshBasicMaterial({ color: colour("--glow"), transparent: true, opacity: 0 });
+  for (const [w, d, x, z] of [
+    [WIDE, 0.05, 0, DEEP / 2 + 0.035],
+    [0.05, DEEP, WIDE / 2 + 0.035, 0],
+  ] as const) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), seam);
+    line.position.set(x, TALL - 0.01, z);
+    root.add(line);
+  }
+
+  /** What the shut box does: `push` lifts the lid from inside, `look` is where the eyes go. */
+  const stir = (push: number, warm: number, look: number, blink: number) => {
+    front.rotation.x = push * 0.3;
+    back.rotation.x = -push * 0.3;
+    left.rotation.z = push * 0.16;
+    right.rotation.z = -push * 0.16;
+    tape.position.set(0, TALL + 0.09 + Math.sin(push * 0.3) * (DEEP / 2), 0);
+    seam.opacity = clamp(warm * 0.12 + push * 1.5);
+    lit.opacity = 0.35 + warm * 0.65;
+    glow.intensity = 3 * warm + 7 * push;
+    for (const [i, eye] of eyes.entries()) {
+      eye.position.x = (i ? 1 : -1) * 0.12 + look * 0.13;
+      eye.scale.y = blink;
+    }
+  };
+
   /** 0 is taped shut, 1 is wide open. The tape comes off first. */
   const open = (v: number) => {
     const peel = ease(span(v, 0, 0.25));
@@ -134,8 +188,12 @@ function makeCarton(colour: Colour) {
     left.rotation.z = 2.3 * spring(span(v, 0.4, 0.92));
     right.rotation.z = -2.3 * spring(span(v, 0.46, 1));
     glow.intensity = 9 * ease(span(v, 0.35, 0.8));
+    const gone = 1 - span(v, 0, 0.3);
+    seam.opacity *= gone;
+    // The eyes leave the hole, for who had them is coming out.
+    hole.visible = v < 0.4;
   };
-  return { root, open };
+  return { root, open, stir };
 }
 
 /** The second one is another thing altogether: a blue chest with a lid and metal corners. */
@@ -231,7 +289,7 @@ function makeClaw(colour: Colour) {
   });
   /** 0 is shut, 1 is wide open. */
   const grip = (v: number) => {
-    for (const [i, finger] of fingers.entries()) finger.rotation.z = (i ? 1 : -1) * (v * 0.6 - 0.15);
+    for (const [i, finger] of fingers.entries()) finger.rotation.z = (i ? 1 : -1) * (v * 0.75 - 0.42);
   };
   return { root, grip };
 }
@@ -287,6 +345,8 @@ function ground(colour: Colour) {
 export interface Stage {
   /** Plays up to `to` seconds, and calls `done` once when it is there. */
   play: (to: number, done?: () => void) => void;
+  /** Whether the pointer is on the box, which wakes what is inside. */
+  near: (on: boolean) => void;
   /** Moves the whole picture up and makes it smaller, to leave room underneath. */
   raise: () => void;
   stop: () => void;
@@ -297,6 +357,10 @@ interface Scene {
   camera: THREE.PerspectiveCamera;
   /** Puts everything where it is at `t` seconds. */
   pose: (t: number) => void;
+  /** What is heard, and at which second. */
+  cues: [number, Sound][];
+  /** Set where something goes on while the story waits at its start. */
+  idle?: (clock: number, near: number) => void;
 }
 
 /** Light and floor, the same for both boxes: a soft key, and the app's blue from behind. */
@@ -341,9 +405,32 @@ function firstBox(colour: Colour): Scene {
   const crew = CREW.map((trade) => makeAgent(colour, trade));
   scene.add(box.root, contact, ...crew);
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80);
+  /** While it is shut: something inside wants out. `near` is 1 with the pointer on it. */
+  const idle = (clock: number, near: number) => {
+    // A double knock every few seconds, and without end while the pointer is on it.
+    const beat = (clock + 1.6) % mix(3.4, 1.1, near);
+    const knock = Math.sin(Math.PI * span(beat, 0, 0.22)) + 0.6 * Math.sin(Math.PI * span(beat, 0.28, 0.5));
+    const push = knock * mix(0.55, 0.85, near) + near * 0.25;
+    const warm = 0.5 + 0.5 * Math.sin(clock * 2.2);
+    // The eyes go left, right and back to the front, and blink.
+    const look = Math.sin(clock * 0.9) > 0.35 ? 1 : Math.sin(clock * 0.9) < -0.35 ? -1 : 0;
+    const blink = clock % 2.7 < 0.12 || knock > 0.5 ? 0.15 : 1 + near * 0.35;
+    box.stir(push, mix(warm * 0.6, 1, near), look * (1 - near), blink);
+    box.root.position.y = knock * mix(0.1, 0.17, near);
+    box.root.rotation.z = Math.sin(clock * 38) * 0.035 * knock;
+    const swell = 1 + near * 0.04;
+    box.root.scale.set(swell, swell, swell);
+  };
   return {
     scene,
     camera,
+    idle,
+    cues: [
+      [0.02, "tape"],
+      [0.34, "thud"],
+      [1.0, "paper"],
+      [1.9, "chime"],
+    ],
     pose: (t) => {
       const v = span(t, 0, 1.6);
       box.open(v);
@@ -352,7 +439,7 @@ function firstBox(colour: Colour): Scene {
       const hop = Math.sin(Math.PI * span(t, 0.3, 0.75));
       box.root.scale.set(1 + crouch * 0.07, 1 - crouch * 0.1 + hop * 0.05, 1 + crouch * 0.07);
       box.root.position.y = hop * 0.3;
-      box.root.rotation.y = -0.5;
+      box.root.rotation.set(0, -0.5, 0);
       for (const [i, agent] of crew.entries()) {
         const side = i - (CREW.length - 1) / 2;
         const out = span(t, 0.85 + i * 0.13, 1.85 + i * 0.13);
@@ -373,31 +460,167 @@ function firstBox(colour: Colour): Scene {
 
 /** Where each drawing comes to lie: across, towards us, and how it is turned. */
 const LIE: [number, number, number][] = [
-  [-0.55, 1.75, 0.16],
-  [-2.7, 0.7, -0.3],
-  [2.55, -0.4, 0.34],
-  [1.9, 1.6, -0.14],
-  [-2.2, -1.2, 0.22],
-  [0.5, -1.9, -0.26],
+  [0.95, 2.05, 0.12],
+  [2.75, 1.15, -0.2],
+  [-2.3, -1.45, 0.22],
+  [-3.2, 0.05, -0.16],
+  [-2.75, 1.25, 0.3],
+  [-0.95, 2.05, -0.14],
+  [2.3, -1.45, -0.26],
+  [3.2, 0.05, 0.18],
 ];
 
 /** Where the picked drawing is held up. */
-const shown = new THREE.Vector3(0, 2.4, 2.7);
+const shown = new THREE.Vector3(0, 2.3, 2.7);
 
-/** The second box: a claw rummages in it, the drawings come out, and one is picked. */
+/** Where the claw is at a second, and how wide it is open. */
+type Key = [t: number, x: number, y: number, z: number, grip: number];
+
+function follow(keys: Key[], t: number): Key {
+  const next = keys.findIndex((k) => k[0] >= t);
+  if (next === 0) return keys[0] as Key;
+  if (next < 0) return keys.at(-1) as Key;
+  const a = keys[next - 1] as Key;
+  const b = keys[next] as Key;
+  const v = ease(span(t, a[0], b[0]));
+  return a.map((from, i) => mix(from, b[i] as number, v)) as Key;
+}
+
+/** How high the claw's middle is over what its tips hold. */
+const REACH = 0.2;
+/** The picked drawing: the first, which is the example that comes with openform. */
+const PICKED = 0;
+/** How large a drawing lies, so that eight of them have room. */
+const SIZE = 0.9;
+
+/**
+ * The four arms: which way each one reaches in from, where in the chest it takes hold,
+ * and the two drawings it brings out. They set off in this order, one just after another.
+ */
+const ARMS: { from: number; at: [number, number]; takes: [number, number] }[] = [
+  { from: 0.55, at: [0.6, -0.75], takes: [6, 7] },
+  { from: Math.PI + 0.25, at: [-0.55, -0.1], takes: [4, 5] },
+  // The picked one comes out last, by the arm that then shows it.
+  { from: -0.25, at: [0.55, -0.1], takes: [1, PICKED] },
+  { from: Math.PI - 0.55, at: [-0.6, -0.75], takes: [2, 3] },
+];
+const PICKER = 2;
+const STAGGER = 0.22;
+
+/** The claws' whole story: each carries two drawings out, then one shows the picked one. */
+function errands() {
+  /** When each drawing is taken and let go of, and by which arm. */
+  const held: [number, number][] = [];
+  const carrier: number[] = [];
+  const done = 1.25 + STAGGER * (ARMS.length - 1) + 1.15 + 1;
+  const [px, pz] = LIE[PICKED] as [number, number, number];
+  const grab = done + 0.75;
+  const change = grab + 1.3;
+  const arms = ARMS.map(({ from, at: [bx, bz], takes }, n) => {
+    /** Off the picture, back along the way it reaches from. */
+    const away = (far: number): [number, number, number] => [bx + Math.cos(from) * far, 6.5, bz - Math.sin(from) * far];
+    let t = 1.25 + STAGGER * n;
+    const keys: Key[] = [
+      [0, ...away(4), 1],
+      [t - 0.25, ...away(1.5), 1],
+    ];
+    for (const [round, i] of takes.entries()) {
+      const long = round ? 1 : 1.15;
+      const [x, z] = LIE[i] as [number, number, number];
+      keys.push([t + long * 0.24, bx, 0.95, bz, 1]);
+      keys.push([t + long * 0.36, bx, 0.95, bz, 0]);
+      // Each arm lifts to a height of its own, so that two sheets do not cut each other.
+      keys.push([t + long * 0.58, (bx + x) / 2, 2.4 + n * 0.25, (bz + z) / 2, 0]);
+      keys.push([t + long * 0.84, x, 0.7, z, 0]);
+      keys.push([t + long * 0.92, x, 0.7, z, 1]);
+      held[i] = [t + long * 0.34, t + long * 0.86];
+      carrier[i] = n;
+      t += long;
+    }
+    if (n !== PICKER) {
+      keys.push([t + 0.3, x0(keys), 2.6, z0(keys), 1]);
+      keys.push([t + 1, ...away(5), 1]);
+      return keys;
+    }
+    // It waits for the others, looks them all over, and goes down on the one it wants.
+    keys.push([t + 0.25, px, 1.7, pz, 1]);
+    keys.push([grab - 0.05, px, REACH, pz - 0.4, 1]);
+    keys.push([grab + 0.12, px, REACH, pz - 0.4, 0]);
+    // Held by its top edge, up in front of the eyes.
+    const top: [number, number] = [shown.y + 0.78 + REACH, shown.z - 0.67];
+    keys.push([grab + 0.85, shown.x, top[0], top[1], 0]);
+    keys.push([change, shown.x, top[0], top[1], 0]);
+    keys.push([change + 0.2, shown.x, top[0] + 0.2, top[1], 1]);
+    keys.push([change + 0.9, 3.2, 8, top[1] - 1, 1]);
+    return keys;
+  });
+  return { arms, held, carrier, grab, change, end: change + 1.5 };
+}
+
+/** Across and towards us, where an arm last was. */
+const x0 = (keys: Key[]) => (keys.at(-1) as Key)[1];
+const z0 = (keys: Key[]) => (keys.at(-1) as Key)[3];
+
+const PLAN = errands();
+/** When the drawing is in the claw, and when the story is over. */
+export const CHOSEN = PLAN.grab;
+export const SURPRISED = PLAN.end;
+
+/** The desk arm in the flesh, roughly: what the picked drawing turns into. */
+function makeModel(colour: Colour) {
+  const root = new THREE.Group();
+  const part = (geometry: THREE.BufferGeometry, name: string, x: number, y: number, turn = 0) => {
+    const mesh = new THREE.Mesh(geometry, matte(colour(name), 0.45, 0.15));
+    mesh.position.set(x, y, 0);
+    mesh.rotation.z = turn;
+    mesh.castShadow = true;
+    root.add(mesh);
+    return mesh;
+  };
+  const pin = (r: number, deep: number) => new THREE.CylinderGeometry(r, r, deep, 20).rotateX(Math.PI / 2);
+  // From the bottom up, which is the order they arrive in.
+  part(new THREE.BoxGeometry(1.7, 0.4, 1.1), "--crate", 0, -0.75);
+  part(new THREE.BoxGeometry(1.74, 0.12, 1.14), "--metal", 0, -0.49);
+  part(new THREE.BoxGeometry(0.42, 0.34, 0.42), "--sleeve", -0.35, -0.26);
+  part(pin(0.2, 0.5), "--metal", -0.35, -0.05);
+  part(new THREE.BoxGeometry(0.26, 1.15, 0.26), "--arm", -0.12, 0.44, -0.44);
+  part(pin(0.17, 0.4), "--metal", 0.13, 0.95);
+  part(new THREE.BoxGeometry(0.95, 0.22, 0.22), "--arm", 0.55, 0.88, -0.14);
+  part(new THREE.BoxGeometry(0.2, 0.3, 0.3), "--metal", 1.04, 0.79, -0.14);
+  const pieces = root.children.map((mesh) => [mesh, mesh.position.y] as const);
+  /** 0 is nothing, 1 is whole. Each piece drops into place in its turn. */
+  const build = (v: number) => {
+    root.visible = v > 0;
+    for (const [i, [mesh, y]] of pieces.entries()) {
+      const own = span(v, i * 0.08, i * 0.08 + 0.36);
+      mesh.visible = own > 0;
+      mesh.scale.setScalar(spring(own));
+      mesh.position.y = y + (1 - ease(own)) * 0.9;
+    }
+  };
+  return { root, build };
+}
+
+/** The second box: a claw takes the drawings out one by one, picks one, and it becomes real. */
 function secondBox(colour: Colour): Scene {
   const scene = world(colour);
   const box = makeChest(colour);
-  const claw = makeClaw(colour);
-  claw.root.scale.setScalar(1.45);
+  const claws = ARMS.map(({ from }) => {
+    const claw = makeClaw(colour);
+    claw.root.scale.setScalar(1.1);
+    claw.root.rotation.y = from;
+    return claw;
+  });
   const contact = patch("black", 3.8, 0.7);
   contact.position.set(0, 0.005, -0.4);
-  scene.add(box.root, claw.root, contact);
+  const model = makeModel(colour);
+  model.root.position.copy(shown);
+  scene.add(box.root, ...claws.map((c) => c.root), contact, model.root);
   const sheets = DOODLES.map((doodle) => {
     const map = new THREE.CanvasTexture(drawDoodle(doodle, colour));
     map.colorSpace = THREE.SRGBColorSpace;
     const sheet = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 1.31),
+      new THREE.PlaneGeometry(1.75, 1.31, 12, 8),
       new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 1 }),
     );
     sheet.castShadow = true;
@@ -405,65 +628,95 @@ function secondBox(colour: Colour): Scene {
     scene.add(sheet);
     return sheet;
   });
+  /** Paper that is pinched sags on both sides of the pinch. */
+  const flat = (sheets[0] as (typeof sheets)[number]).geometry.attributes.position?.array.slice() as Float32Array;
+  const sag = (sheet: (typeof sheets)[number], v: number) => {
+    const at = sheet.geometry.attributes.position as THREE.BufferAttribute;
+    if (sheet.userData.sag === v) return;
+    sheet.userData.sag = v;
+    for (let i = 0; i < at.count; i++) {
+      const x = (flat[i * 3] as number) / 0.875;
+      at.setZ(i, v * (0.16 * Math.exp(-x * x * 26) - 0.5 * x * x));
+    }
+    at.needsUpdate = true;
+    sheet.geometry.computeVertexNormals();
+  };
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
+  const cues: [number, Sound][] = [
+    [0.45, "thud"],
+    [0.65, "clank"],
+    [PLAN.grab, "paper"],
+    [PLAN.change, "chime"],
+  ];
+  for (const [taken, dropped] of PLAN.held) cues.push([taken, "clank"], [dropped + 0.1, "paper"]);
   return {
     scene,
     camera,
+    cues,
     pose: (t) => {
       // It drops in, and opens.
       const drop = span(t, 0, 0.45);
       const land = Math.sin(Math.PI * span(t, 0.45, 0.7));
       box.open(span(t, 0.6, 1.35));
-      const rummage = span(t, 1.9, 2.0) * (1 - span(t, 2.75, 2.85));
+      // It shakes a little each time the claw takes something.
+      const tug = PLAN.held.reduce(
+        (most, [taken]) => Math.max(most, Math.sin(Math.PI * span(t, taken - 0.1, taken + 0.2))),
+        0,
+      );
       box.root.position.set(0, (1 - drop * drop) * 6, -0.4);
-      box.root.scale.set(1 + land * 0.08, 1 - land * 0.12, 1 + land * 0.08);
-      box.root.rotation.set(0, -0.35, Math.sin(t * 34) * 0.04 * rummage);
-      contact.visible = drop === 1;
+      // Its work done, the box makes room for what came out of it.
+      const left = 1 - ease(span(t, PLAN.change, PLAN.change + 0.7));
+      box.root.scale.set(1 + land * 0.08, 1 - land * 0.12 + tug * 0.04, 1 + land * 0.08).multiplyScalar(left);
+      box.root.visible = left > 0;
+      box.root.rotation.set(0, -0.35, Math.sin(t * 40) * 0.035 * tug);
+      contact.visible = drop === 1 && left > 0;
 
-      // The claw: in, about, out with a flick, away, and back to point.
-      const down = ease(span(t, 1.3, 1.9));
-      const out = ease(span(t, 2.8, 3.1));
-      const away = ease(span(t, 3.3, 3.8));
-      const point = ease(span(t, 4.5, 5.0)) * (1 - ease(span(t, 5.55, 6.0)));
-      const [px, pz] = LIE[0] as [number, number, number];
-      let x = mix(2.6, 0, down) + Math.sin(t * 13) * 0.18 * rummage;
-      let y = mix(6, 0.6, down) + out * 2.4 + away * 4;
-      let z = -0.1 + Math.cos(t * 11) * 0.12 * rummage;
-      let grip = 1 - span(t, 2.6, 2.8) + span(t, 3.0, 3.15);
-      if (t > 4) {
-        const tap = Math.sin(Math.PI * span(t, 5.05, 5.45));
-        x = mix(3.4, px + 0.2, point);
-        y = mix(6, 0.55 - tap * 0.35, point);
-        z = mix(1, pz, point);
-        grip = 1 - tap;
+      for (const [n, claw] of claws.entries()) {
+        const [, x, y, z, grip] = follow(PLAN.arms[n] as Key[], t);
+        claw.root.position.set(x, y, z);
+        claw.grip(grip);
       }
-      claw.root.position.set(x, y, z);
-      claw.grip(clamp(grip));
 
       for (const [i, sheet] of sheets.entries()) {
         const [lx, lz, turn] = LIE[i] as [number, number, number];
-        const fly = span(t, 2.9 + i * 0.09, 3.85 + i * 0.09);
-        sheet.visible = fly > 0;
-        const v = 1 - (1 - fly) ** 2;
-        const flutter = (1 - v) * (i % 2 ? 1 : -1);
-        sheet.position.set(
-          mix(0, lx, v),
-          mix(TALL, 0.02 + i * 0.006, v * v) + Math.sin(Math.PI * fly) * 2.6,
-          mix(-0.4, lz, v),
-        );
-        sheet.rotation.set(-Math.PI / 2 + flutter * 2.4, flutter * 1.3, turn + flutter * 3.5);
-        sheet.scale.setScalar(mix(0.4, 1, ease(span(fly, 0, 0.5))));
-        if (i === 0) {
-          // The picked one comes up to be seen.
-          const up = ease(span(t, 5.5, 6.4));
-          sheet.position.lerp(shown, up);
-          sheet.rotation.set(mix(sheet.rotation.x, -0.72, up), sheet.rotation.y, mix(sheet.rotation.z, 0, up));
-          sheet.scale.multiplyScalar(1 + up * 0.55);
+        const [taken, dropped] = PLAN.held[i] as [number, number];
+        sheet.visible = t >= taken;
+        const keys = PLAN.arms[PLAN.carrier[i] as number] as Key[];
+        const [, x, y, z] = follow(keys, t);
+        if (t < dropped) {
+          // In the claw, and growing as it comes out of the box.
+          const out = span(t, taken, taken + 0.25);
+          const swing = Math.sin((t - taken) * 11) * 0.18;
+          sheet.position.set(x, y - REACH, z);
+          sheet.rotation.set(-Math.PI / 2 + 0.5, swing * 0.5, turn + swing);
+          sheet.scale.setScalar(mix(0.45, SIZE, ease(out)));
+          sag(sheet, ease(out));
+          continue;
         }
+        // Let go of, it slides down the last bit and lies flat.
+        const fall = ease(span(t, dropped, dropped + 0.28));
+        const [, , hy] = follow(keys, dropped);
+        sheet.position.set(lx, mix(hy - REACH, 0.02 + i * 0.006, fall), lz);
+        sheet.rotation.set(mix(-Math.PI / 2 + 0.5, -Math.PI / 2, fall), 0, turn);
+        sheet.scale.setScalar(SIZE);
+        sag(sheet, 1 - fall);
+        if (i !== PICKED || t < PLAN.grab) continue;
+        const up = ease(span(t, PLAN.grab + 0.05, PLAN.grab + 0.85));
+        sheet.position.lerp(shown, up);
+        // It turns over itself on the way out of the drawing, and is gone.
+        const gone = ease(span(t, PLAN.change, PLAN.change + 0.3));
+        sheet.rotation.set(mix(-Math.PI / 2, -0.72, up), 0, mix(turn, 0, up));
+        const grown = mix(SIZE, 1.55, up);
+        sheet.scale.set(grown * (1 - gone), grown * (1 - gone * 0.4), 1);
+        sheet.visible = gone < 1;
       }
-      const over = ease(span(t, 2.8, 4.2));
-      camera.position.set(0, mix(6.4, 8.4, over), mix(13.5, 8.4, over));
-      camera.lookAt(0, mix(1.7, 0.4, over), mix(0, 0.2, over));
+      model.build(span(t, PLAN.change + 0.1, PLAN.change + 1.2));
+      model.root.rotation.set(0.1, mix(-2.4, -0.35, ease(span(t, PLAN.change, PLAN.end))), 0);
+      model.root.scale.setScalar(1.25);
+      const over = ease(span(t, 1.0, 2.4));
+      const close = ease(span(t, PLAN.change, PLAN.end));
+      camera.position.set(0, mix(mix(6.4, 9, over), 6.4, close), mix(mix(13.5, 10.5, over), 10, close));
+      camera.lookAt(0, mix(mix(1.7, 0.4, over), 1.6, close), mix(0, 1.4, close));
     },
   };
 }
@@ -481,7 +734,7 @@ export function makeStage(host: HTMLElement, which: "first" | "surprise", still:
   renderer.domElement.setAttribute("aria-hidden", "true");
   renderer.domElement.style.cssText = "display:block;width:100%;height:100%;image-rendering:pixelated";
   host.append(renderer.domElement);
-  const { scene, camera, pose } = which === "first" ? firstBox(colour) : secondBox(colour);
+  const { scene, camera, pose, cues, idle } = which === "first" ? firstBox(colour) : secondBox(colour);
   const composer = new EffectComposer(renderer);
   const pixels = new RenderPixelatedPass(PIXEL, scene, camera, { normalEdgeStrength: 0.25, depthEdgeStrength: 0.35 });
   composer.addPass(pixels);
@@ -495,6 +748,11 @@ export function makeStage(host: HTMLElement, which: "first" | "surprise", still:
   /** How far the picture has been moved up, 0 to 1, and whether it should be. */
   let high = 0;
   let want = 0;
+  /** The life of the shut box: its own clock, and how close the pointer is, 0 to 1. */
+  let clock = 0;
+  let close = 0;
+  let hovered = false;
+  const waiting = () => !still && idle !== undefined && end === 0;
   const lens = () => {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
@@ -509,19 +767,28 @@ export function makeStage(host: HTMLElement, which: "first" | "surprise", still:
   };
   const draw = () => {
     pose(t);
+    if (waiting()) idle?.(clock, ease(close));
     lens();
     composer.render();
   };
   const tick = (now: number) => {
     // A slow or hidden moment does not jump the story ahead.
     const passed = Math.min(0.1, (now - (last ?? now)) / 1000);
+    // Waiting needs no more than thirty pictures a second.
+    if (waiting() && last !== undefined && passed < 0.031) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    clock += passed;
+    close = clamp(close + (hovered ? passed : -passed) / 0.25);
+    for (const [at, sound] of cues) if (t < at && at <= Math.min(end, t + passed)) play(sound);
     t = Math.min(end, t + passed);
     high = Math.min(want, high + passed / 0.8);
     last = now;
     draw();
     const done = t >= end ? then : undefined;
     if (done) then = undefined;
-    if (t < end || high < want) frame = requestAnimationFrame(tick);
+    if (t < end || high < want || waiting()) frame = requestAnimationFrame(tick);
     else {
       last = undefined;
       frame = 0;
@@ -545,6 +812,9 @@ export function makeStage(host: HTMLElement, which: "first" | "surprise", still:
         draw();
         done?.();
       } else if (!frame) frame = requestAnimationFrame(tick);
+    },
+    near: (on) => {
+      hovered = on;
     },
     raise: () => {
       want = 1;

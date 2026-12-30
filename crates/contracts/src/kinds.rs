@@ -391,6 +391,9 @@ pub struct ToolStarted {
     /// The part it is working on, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_id: Option<PartId>,
+    /// The helper that took this step, when the lead sent one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

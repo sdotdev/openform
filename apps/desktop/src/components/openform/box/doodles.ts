@@ -2,9 +2,9 @@
 // shaky lines gone over twice, colouring that misses the edges, and wax grain.
 
 export type Colour = (name: string) => string;
-export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant";
+export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant" | "clock" | "kettle";
 /** The first one is the one that is picked: it is the example that comes with openform. */
-export const DOODLES: Doodle[] = ["arm", "lamp", "rocket", "car", "cat", "plant"];
+export const DOODLES: Doodle[] = ["arm", "lamp", "rocket", "car", "cat", "plant", "clock", "kettle"];
 
 type Point = [number, number];
 type Line = { colour: string; points: Point[]; width?: number };
@@ -326,6 +326,88 @@ const ART: Record<Doodle, { word: string; shapes: Shape[]; lines: Line[] }> = {
           [176, 86],
           [184, 90],
           [182, 70],
+        ],
+      },
+    ],
+  },
+  clock: {
+    word: "CLOCK",
+    shapes: [
+      { colour: "red", fill: "yellow", points: around(120, 100, 52) },
+      { colour: "red", fill: "red", points: around(80, 52, 14) },
+      { colour: "red", fill: "red", points: around(160, 52, 14) },
+    ],
+    lines: [
+      {
+        colour: "black",
+        points: [
+          [120, 66],
+          [120, 100],
+          [146, 112],
+        ],
+        width: 6,
+      },
+      {
+        colour: "black",
+        points: [
+          [88, 142],
+          [76, 164],
+        ],
+      },
+      {
+        colour: "black",
+        points: [
+          [152, 142],
+          [164, 164],
+        ],
+      },
+    ],
+  },
+  kettle: {
+    word: "KETTLE",
+    shapes: [
+      {
+        colour: "green",
+        fill: "green",
+        points: [
+          [80, 78],
+          [160, 78],
+          [174, 152],
+          [66, 152],
+          [80, 78],
+        ],
+      },
+      {
+        colour: "green",
+        fill: "green",
+        points: [
+          [78, 96],
+          [40, 68],
+          [50, 60],
+          [82, 82],
+          [78, 96],
+        ],
+      },
+      { colour: "black", fill: "black", points: box(64, 152, 112, 12) },
+    ],
+    lines: [
+      {
+        colour: "black",
+        points: [
+          [92, 78],
+          [100, 46],
+          [142, 46],
+          [150, 78],
+        ],
+        width: 7,
+      },
+      {
+        colour: "blue",
+        points: [
+          [38, 50],
+          [30, 40],
+          [40, 32],
+          [32, 22],
         ],
       },
     ],

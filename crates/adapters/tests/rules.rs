@@ -2521,11 +2521,37 @@ fn claude_gets_openforms_rules_with_every_session() {
         let ask = names(&options["settings"]["permissions"]["ask"]);
         // Whatever the model is given either asks, or only reads or plans.
         for tool in names(&options["tools"]) {
-            let free = ["Read", "Glob", "Grep", "TodoWrite"].contains(&&*tool)
+            // Sending a helper changes nothing: its own tools ask as the lead's do.
+            let free = ["Read", "Glob", "Grep", "TodoWrite", "Agent"].contains(&&*tool)
                 || tool.starts_with("Task") && tool != "Task";
             assert_ne!(ask.contains(&tool), free, "{tool}");
         }
     }
+}
+
+#[test]
+fn a_step_of_a_helper_is_told_with_its_name() {
+    let mut talk = Talk::ready(Provider::Claude);
+    talk.prompt("t1");
+    let call = |id: &str, input: Value, meta: Value| {
+        json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "A step",
+            "rawInput": input, "_meta": { "claudeCode": meta } })
+    };
+    talk.update(&call(
+        "a1",
+        json!({ "subagent_type": "model" }),
+        json!({ "toolName": "Agent" }),
+    ));
+    let outputs = talk.update(&call(
+        "c1",
+        json!({}),
+        json!({ "toolName": "Read", "parentToolUseId": "a1" }),
+    ));
+    let agent = outputs.iter().find_map(|o| match o {
+        Output::Event(Body::ToolStarted(tool), _) => tool.agent.as_deref(),
+        _ => None,
+    });
+    assert_eq!(agent, Some("model"), "{outputs:?}");
 }
 
 /// Whose account it is decides who pays. Its name stays out of the history.
