@@ -76,7 +76,7 @@ export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: str
       )}
       {built && !built.saved && onSend && (
         <Button variant="outline" onClick={() => onSend(mistakesFor(built))}>
-          Send the mistakes to the agent
+          Fix it
         </Button>
       )}
     </div>

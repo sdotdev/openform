@@ -31,8 +31,9 @@ describe("the first launch", () => {
   });
 
   it("opens the desk arm with one click, as a copy of the user's own", async () => {
-    await button("Open an example").click();
-    await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist();
+    await button("Surprise me").click();
+    // The drawings come first, and a computer without a graphics card draws them slowly.
+    await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist({ timeout: 120_000 });
     await expect($("h1")).toHaveText("Desk arm");
     expect(readdirSync(home())).toEqual(["Desk arm"]);
   });

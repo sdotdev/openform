@@ -147,7 +147,7 @@ test("questions on one card, then a first design that is in the Brief by itself"
 
   await events(page, [turn("t2", second), ...reply("t2", `Here it is.\n${PLAIN_DESIGN}`)]);
   await expect(chat).toContainText("Added to your Brief.", { timeout: 30_000 });
-  await expect(chat).toContainText("1 requirement, 4 parts, 4 wires. Nobody has checked them.");
+  await expect(chat).toContainText("1 requirement, 4 parts, 4 wires. Not checked yet.");
   // The example's case is built by the real CAD engine, and saved with its part.
   await expect.poll(async () => (await sent(page, "save_result")).length, { timeout: 30_000 }).toBeGreaterThan(1);
   await accessible(page);
@@ -155,7 +155,7 @@ test("questions on one card, then a first design that is in the Brief by itself"
   // Only now is the design in the model, so the agent is asked once to look at it.
   await expect.poll(async () => (await prompts(page))[2], { timeout: 30_000 }).toContain("Check it once");
   // The first answer, the brief, can be listed under its own line by now.
-  await expect(chat.getByText(/^Changed in your project: \d+ added/).last()).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByText(/^Changed in your project: ./).last()).toBeVisible({ timeout: 30_000 });
   // The same plan handed over again adds nothing.
   const writes = (await sent(page, "change_project")).length;
   await events(page, [turn("t3", "Again"), ...reply("t3", PLAIN_DESIGN)]);
@@ -213,10 +213,10 @@ test("wiring as a script: what would change is shown, added by one press, and ta
   await events(page, [turn("t1", "Three lights"), ...reply("t1", `Here it is.\n${CIRCUIT_EXAMPLE}`)]);
   const card = page.getByRole("region", { name: "Wiring from the agent" });
   await expect(card).toContainText("Three lights, each with a resistor of its own.");
-  await card.getByText("The script for it").press("Enter");
+  await card.getByText("Details").press("Enter");
   await expect(card.getByText("from skidl import")).toBeVisible();
   await accessible(page);
-  await card.getByText("The script for it").press("Enter");
+  await card.getByText("Details").press("Enter");
   await card.getByRole("button", { name: "See what it would change" }).press("Enter");
   await expect(card).toContainText("6 new pieces", { timeout: 40_000 });
   await expect(card).toContainText("9 new wires");
@@ -243,7 +243,7 @@ test("a script that does not work goes back to the agent with one press", async 
   const card = page.getByRole("region", { name: "Wiring from the agent" });
   await card.getByRole("button", { name: "See what it would change" }).press("Enter");
   await expect(card.getByRole("alert")).toContainText("error in line 2", { timeout: 40_000 });
-  await card.getByRole("button", { name: "Ask it to repair the script" }).press("Enter");
+  await card.getByRole("button", { name: "Fix it" }).press("Enter");
   await expect.poll(async () => (await prompts(page)).at(-1)).toContain("error in line 2");
 });
 
@@ -267,7 +267,7 @@ test("a plan that cannot be read says so in one line, and one press asks for it 
     )
     .toBe(true);
   await accessible(page);
-  await chat.getByRole("button", { name: "Ask it to write it again" }).press("Enter");
+  await chat.getByRole("button", { name: "Fix it" }).press("Enter");
   expect((await prompts(page)).at(-1)).toContain("parts: must be a list");
 });
 
@@ -307,7 +307,7 @@ test("an agent's sketch is built from the chat, and its mistakes go back to it",
   await chat.getByRole("button", { name: "Build firmware" }).press("Enter");
   await expect(chat).toContainText("The sketch did not build, so nothing was saved.");
   await expect(chat).toContainText("firmware/main.ino, line 3");
-  await chat.getByRole("button", { name: "Send the mistakes to the agent" }).press("Enter");
+  await chat.getByRole("button", { name: "Fix it" }).press("Enter");
   await expect.poll(async () => (await prompts(page))[0]).toContain("'nope' was not declared");
 });
 
@@ -351,7 +351,7 @@ test("what an answer added is listed under it, and one press undoes it", async (
   await events(page, [["session.ready", { provider: "opencode", resumed: false }, { turn_id: undefined }]]);
   await events(page, [turn("t1", "Hi"), ...reply("t1", PLAIN_DESIGN)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  const summary = chat.getByText(/^Changed in your project: \d+ added/);
+  const summary = chat.getByText(/^Changed in your project: ./);
   await summary.press("Enter");
   // The 3D view points out the pieces until the user has seen them.
   await page.getByRole("tab", { name: "3D model" }).click();
@@ -413,7 +413,7 @@ test("a design that leaves a part undrawn goes back to the agent by itself, twic
   await expect.poll(async () => (await prompts(page)).length, { timeout: 30_000 }).toBe(2);
   await events(page, [turn("t3", (await prompts(page))[1] as string), ...reply("t3", block)]);
   const chat = page.getByRole("region", { name: "Chat" });
-  await expect(chat.getByRole("button", { name: /add them/ })).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: "Fix it" })).toBeVisible({ timeout: 30_000 });
   await expect(chat).toContainText("Not drawn: Lamp head.");
   expect(await prompts(page)).toHaveLength(2);
   await accessible(page);

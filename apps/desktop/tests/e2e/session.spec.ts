@@ -355,7 +355,6 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
     ["tool.ended", { call: "c1", outcome: "completed", interrupted: false }],
   ]);
   await expect(list).toContainText("Done");
-  await list.locator("summary", { hasText: "agent" }).press("Enter");
   await list.getByRole("button").filter({ hasText: "Ran a command" }).press("Enter");
   await expect(list).toContainText("3 passed");
   await accessible(page);

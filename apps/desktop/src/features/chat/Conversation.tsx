@@ -24,7 +24,7 @@ import {
   useState,
 } from "react";
 import { ThinkingLoader } from "@/components/affectui/thinking-loader";
-import { ToolCallCard, type ToolCallStatus } from "@/components/affectui/tool-call-card";
+import { ToolCallCard, type ToolCallStatus, took } from "@/components/affectui/tool-call-card";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { useProject } from "../../context";
 import { readAnswers } from "../../guide/answers";
@@ -44,6 +44,7 @@ import { Handed } from "../../wiring/FromScript";
 import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
 import { ViewsContext } from "../shell/views";
 import { Branch } from "./Branch";
+import { Diff } from "./Diff";
 import { PlanList } from "./PlanList";
 import { writing } from "./writing";
 
@@ -270,7 +271,7 @@ function Answered() {
 }
 
 /** A tool's step, folded to one line. */
-function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
+function ToolStep({ item, live }: { item: Extract<Turn["items"][number], { kind: "tool" }>; live: boolean }) {
   const { folder } = useProject().opened;
   const { store } = useShown();
   const { own } = stepName(shortly(item.label, folder));
@@ -285,8 +286,11 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
           : "running";
   // The line says what kind of step it is. What exactly ran is inside.
   const whole = !own;
-  const more = whole || item.summary || item.output || item.files.length > 0;
-  return (
+  const diffs = item.diffs ?? [];
+  // A change is shown under the line, so it is not listed a second time inside it.
+  const named = diffs.length ? [] : item.files;
+  const more = whole || item.summary || item.output || named.length > 0;
+  const line = (
     <ToolCallCard
       name={visible(wordsOf(item, folder))}
       state={toolState(item.outcome, item.interrupted)}
@@ -298,10 +302,8 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
           {item.summary && <ToolAnswer text={item.summary} draw={DRAW} own={own} />}
-          {item.files.length > 0 && (
-            <p className="text-muted-foreground">
-              {visible(item.files.map((file) => shortly(file, folder)).join(", "))}
-            </p>
+          {named.length > 0 && (
+            <p className="text-muted-foreground">{visible(named.map((file) => shortly(file, folder)).join(", "))}</p>
           )}
           {item.output &&
             (own || readable(item.output) ? (
@@ -319,6 +321,15 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
         </>
       ) : undefined}
     </ToolCallCard>
+  );
+  if (!diffs.length) return line;
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
+      {line}
+      {diffs.map((d) => (
+        <Diff key={d.path} path={d.path} diff={d.diff} folder={folder} live={live} />
+      ))}
+    </div>
   );
 }
 
@@ -351,6 +362,7 @@ function AgentRow({
   doing,
   did,
   failed,
+  changed,
   end,
   children,
 }: {
@@ -360,11 +372,16 @@ function AgentRow({
   /** The last thing it did. */
   did: string;
   failed: number;
+  /** It changed a file, which stays in sight when it is done. */
+  changed: boolean;
   /** The last of the branches. */
   end: boolean;
   children: ReactNode;
 }) {
   const views = useContext(ViewsContext);
+  // Open while it works, so that its steps and notes are seen. A press of the user's wins.
+  const [pressed, setPressed] = useState<boolean>();
+  const open = pressed ?? (doing !== undefined || changed);
   const face = <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={32} />;
   return (
     <div className="flex min-w-0 items-start gap-2 text-sm">
@@ -379,8 +396,15 @@ function AgentRow({
       >
         {face}
       </button>
-      <details className="min-w-0 flex-1 pb-2">
-        <summary className="cursor-pointer list-none rounded-sm py-0.5 text-muted-foreground hover:text-foreground">
+      <details className="min-w-0 flex-1 pb-2" open={open}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a summary is a button to the keyboard and to readers. */}
+        <summary
+          className="cursor-pointer list-none rounded-sm py-0.5 text-muted-foreground hover:text-foreground"
+          onClick={(e) => {
+            e.preventDefault();
+            setPressed(!open);
+          }}
+        >
           <span className="block font-medium text-foreground">{AGENTS[role]}</span>
           <span className="flex min-w-0 items-center gap-2">
             {doing ? (
@@ -432,7 +456,7 @@ const Answer = memo(function Answer({
     if (item.kind === "tool")
       return (
         <div key={`t-${item.call}`} className={`min-w-0 ${watched && !turn.ended ? "arrive" : ""}`}>
-          <ToolStep item={item} />
+          <ToolStep item={item} live={watched && !turn.ended} />
         </div>
       );
     // What the user said meanwhile stays in sight, where it was said.
@@ -484,6 +508,7 @@ const Answer = memo(function Answer({
                       : undefined
                 }
                 did={step ? visible(wordsOf(step, folder)) : "Done"}
+                changed={own.some((i) => i.kind === "tool" && !!i.diffs?.length)}
                 failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
               >
                 {own.map(draw)}
@@ -500,6 +525,9 @@ const Answer = memo(function Answer({
         </p>
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}
+      {turn.ended && (turn.took ?? 0) >= 1000 && (
+        <p className="text-muted-foreground text-xs">Worked for {took(turn.took as number).replace(".0s", "s")}</p>
+      )}
       {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (
         <p className="border-t pt-2 text-muted-foreground">
