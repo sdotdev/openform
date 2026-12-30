@@ -57,6 +57,8 @@ export function Asking({
   const [at, setAt] = useState(0);
   const [given, setGiven] = useState<Record<string, string>>({});
   const [own, setOwn] = useState("");
+  /** What is ticked in a question that takes several. Untouched, it is what is recommended. */
+  const [ticked, setTicked] = useState<number[]>();
   const all = block.questions;
   if (!onSend) {
     return (
@@ -75,7 +77,16 @@ export function Asking({
     if (!question) return;
     setGiven({ ...given, [question.id]: words });
     setOwn("");
+    setTicked(undefined);
     setAt(at + 1);
+  };
+  const picks = ticked ?? question?.suggest ?? [];
+  const recommended = (q: Questions["questions"][number]) => q.suggest?.map((n) => q.options[n]).join(", ");
+  const takeRecommended = () => {
+    const rest = all.slice(at).map((q) => [q.id, recommended(q) ?? CHOOSE]);
+    setGiven({ ...given, ...Object.fromEntries(rest) });
+    setTicked(undefined);
+    setAt(all.length);
   };
   return (
     <div className={card}>
@@ -94,16 +105,31 @@ export function Asking({
               key={option}
               variant="outline"
               className={choice}
-              aria-pressed={given[question.id] === option}
-              onClick={() => answer(option)}
+              aria-pressed={question.multi ? picks.includes(n) : given[question.id] === option}
+              onClick={() =>
+                question.multi
+                  ? setTicked(picks.includes(n) ? picks.filter((p) => p !== n) : [...picks, n])
+                  : answer(option)
+              }
             >
+              {question.multi && <span aria-hidden="true">{picks.includes(n) ? "☑" : "☐"}</span>}
               {option}
-              {question.suggest === n && <span className="ml-1 text-muted-foreground">(suggested)</span>}
+              {question.suggest?.includes(n) && <span className="ml-1 text-muted-foreground">(recommended)</span>}
             </Button>
           ))}
+          {question.multi && (
+            <Button disabled={!picks.length} onClick={() => answer(picks.map((n) => question.options[n]).join(", "))}>
+              Use these
+            </Button>
+          )}
           <Button variant="ghost" className={choice} onClick={() => answer(CHOOSE)}>
             {CHOOSE}
           </Button>
+          {all.slice(at).some((q) => q.suggest) && (
+            <Button variant="ghost" className={choice} onClick={takeRecommended}>
+              Use the recommended answers
+            </Button>
+          )}
           <form
             className="flex gap-2"
             onSubmit={(e) => {

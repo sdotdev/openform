@@ -158,7 +158,7 @@ pub fn tools_folder(folder: &str) -> String {
 }
 
 /// The tools that it has. All only read but "save_shape", which can be undone.
-pub const TOOLS: [&str; 13] = [
+pub const TOOLS: [&str; 14] = [
     "skill",
     "known_parts",
     "overview",
@@ -171,6 +171,7 @@ pub const TOOLS: [&str; 13] = [
     "save_shape",
     "look",
     "run",
+    "build",
     "show",
 ];
 

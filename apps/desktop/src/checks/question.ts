@@ -15,6 +15,8 @@ export type Question =
   | ({ check: "save_shape"; part_id?: string; name?: string; at?: Point[]; cut?: Cut } & PartCode)
   /** The whole product, with every piece where it stands. */
   | { check: "look"; cut?: Cut }
+  /** Compiles the sketch of the open project. */
+  | { check: "build" }
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
   /** Without an id it is the first run of the project, or the one that openform would set up. */
@@ -117,6 +119,8 @@ export function readQuestion(asked: unknown): Question {
       return saveShape(asked);
     case "look":
       return { check: "look", ...cutOf(asked.cut) };
+    case "build":
+      return { check: "build" };
     case "fit": {
       const { shapes } = asked;
       if (shapes === undefined) return { check: "fit" };
@@ -139,6 +143,6 @@ export function readQuestion(asked: unknown): Question {
       return { check: "run", ...(simulation_id !== undefined && { simulation_id }), ...(talk && { talk }) };
     }
     default:
-      throw new BadQuestion("There is no such check. There are: wiring, shape, save_shape, look, fit, run.");
+      throw new BadQuestion("There is no such check. There are: wiring, shape, save_shape, look, fit, run, build.");
   }
 }

@@ -110,7 +110,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, run."],
+    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, run, build."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],

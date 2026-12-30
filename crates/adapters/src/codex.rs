@@ -691,6 +691,7 @@ impl Codex {
                 kind: tool,
                 label,
                 must_ask,
+                agent: None,
             });
         }
         let changed = match tool {
@@ -796,6 +797,7 @@ impl Codex {
                 kind,
                 label: title.clone(),
                 must_ask: true,
+                agent: None,
             });
         }
         // The last two come while the command runs, or after its first try.

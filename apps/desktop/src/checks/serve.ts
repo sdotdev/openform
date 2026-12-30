@@ -1,7 +1,7 @@
 // Takes the questions of agents' tools from the core, one after another, and answers
 // each with openform's checks. Without this window nobody answers, and the tool says so.
 import type { CadWorker } from "@openform/cad";
-import type { ArtifactRef, ArtifactVersion, Project } from "@openform/contracts";
+import type { ArtifactRef, ArtifactVersion, Project, ProjectId } from "@openform/contracts";
 import type { WorkerLike } from "@openform/twin";
 import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
@@ -100,6 +100,29 @@ async function bytesOf(ask: Ask, asked: Asked, result: ArtifactRef, path: string
   return bytes;
 }
 
+/** The sketch as it lies in the open project, compiled, with the compiler's mistakes. */
+async function compiled(ask: Ask, project_id: ProjectId, stop: AbortSignal): Promise<Reply> {
+  const halt = () => void ask({ command: "stop_build" }).catch(() => {});
+  stop.addEventListener("abort", halt, { once: true });
+  try {
+    const reply = await ask({ command: "build_firmware", args: { project_id } });
+    const not_checked = ['Whether the firmware does what it should. The tool "run" says more.'];
+    if (reply.result === "failed")
+      return {
+        problem: `${reply.error.message} ${reply.error.next_step} If the compiler is not there yet, hand over a build block so the user can download it.`,
+        not_checked: ["Nothing was built."],
+      };
+    if (reply.answer.answer !== "built") return { problem: "openform gave no build result.", not_checked };
+    const { mistakes, flash_bytes, ram_bytes, saved } = reply.answer.value;
+    return {
+      answer: { built: !!saved, mistakes: mistakes.slice(0, 20), flash_bytes, ram_bytes },
+      not_checked,
+    };
+  } finally {
+    stop.removeEventListener("abort", halt);
+  }
+}
+
 /** How a shape is saved for this question, or why it cannot be. */
 function keeper(projectId: string, inCopy = false): Pick<Context, "keep" | "why_not"> {
   if (inCopy)
@@ -126,6 +149,7 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
   if (stop.aborted) return;
   const context: Context = {
     ...keeper(asked.project_id, asked.in_copy),
+    ...(!asked.in_copy && { build: () => compiled(ask, asked.project_id, stop) }),
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, asked, result, path),
     versionOf: async (result: ArtifactRef) => theirs(asked, result),

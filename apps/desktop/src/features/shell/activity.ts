@@ -31,37 +31,31 @@ export interface Activity {
   agent?: Role;
 }
 
-/** The agents as they are shown. The chat's one AI takes each on for that work. */
+/** The agents as they are shown: the chat's AI leads, and its helpers have names of their own. */
 export const AGENTS = {
   lead: "Lead agent",
   mechanical: "Modelling agent",
   electronics: "Circuit agent",
   firmware: "Code agent",
+  tester: "Checking agent",
   brand: "Brand agent",
+  // The character of software work, which nothing else uses.
+  software: "Research agent",
 } as const;
 export type Role = keyof typeof AGENTS;
 
-const ROLES: Partial<Record<ViewId, Role>> = {
-  view3d: "mechanical",
-  materials: "mechanical",
-  wiring: "electronics",
-  files: "firmware",
-  brand: "brand",
+/** By the name the program gives the helper. */
+const HELPERS: Record<string, Role> = {
+  research: "software",
+  model: "mechanical",
+  circuit: "electronics",
+  code: "firmware",
+  build: "tester",
 };
 
-/** A request to draw what the model leaves out is the modelling agent's from its first moment. */
-export const firstRole = (prompt: string): Role => (/model does not show/i.test(prompt) ? "mechanical" : "lead");
-
-/** Who each step of a turn is shown as. One with no place of its own is the one before's. */
-export function rolesOf(prompt: string, items: Item[], folder: string): Role[] {
-  let role = firstRole(prompt);
-  return items.map((item) => {
-    const view =
-      item.kind === "tool" ? ofTool({ ...item, outcome: item.outcome && "completed" }, folder)?.view : undefined;
-    if (view) role = ROLES[view] ?? "lead";
-    return role;
-  });
-}
+/** Who took each step. Only a helper that was really sent is named, all else is the lead's. */
+export const rolesOf = (items: Item[]): Role[] =>
+  items.map((item) => (item.kind === "tool" && HELPERS[item.agent ?? ""]) || "lead");
 
 /** A step in plain words, never the command itself. */
 export function wordsOf(item: Tool, folder: string): string {
@@ -91,6 +85,7 @@ const OWN: Record<string, [string, string, Place]> = {
   ],
   fit: ["Checking how the pieces fit", "Checked the fit", { view: "view3d", part: "model", on: [MODEL], open: true }],
   shape: ["Trying a shape", "Tried a shape", { view: "view3d", part: "model", on: [MODEL], open: true }],
+  build: ["Compiling the code", "Compiled the code", { ...all("files"), open: true }],
   run: ["Running the simulation", "Ran the simulation", { view: "view3d", part: "run", on: [MODEL], open: true }],
 };
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
@@ -213,8 +208,8 @@ export function activityOf(
   const work = doing(state, session, folder, said);
   const turn = session?.turns.at(-1);
   if (!work || !turn) return work;
-  const agent = (work.view && ROLES[work.view]) ?? rolesOf(turn.prompt, turn.items, folder).at(-1);
-  return { ...work, agent: agent ?? firstRole(turn.prompt) };
+  const at = turn.items.findLast((i) => i.kind === "tool" && `${turn.id}/${i.call}` === work.step);
+  return { ...work, agent: rolesOf(at ? [at] : turn.items.slice(-1))[0] ?? "lead" };
 }
 
 function doing(

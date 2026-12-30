@@ -39,7 +39,7 @@ import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
-import { AGENTS, firstRole, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
 import { PlanList } from "./PlanList";
 import { writing } from "./writing";
 
@@ -376,7 +376,7 @@ const Answer = memo(function Answer({
   const [watched] = useState(!turn.ended);
   const work = onTheWay(turn.items);
   const { folder } = useProject().opened;
-  const roles = rolesOf(turn.prompt, turn.items, folder);
+  const roles = rolesOf(turn.items);
   const agents = [...new Set(roles.filter((_, at) => work.has(turn.items[at] as Item)))];
   const last = turn.items.at(-1);
   const now = turn.ended ? undefined : roles.at(-1);
@@ -438,7 +438,7 @@ const Answer = memo(function Answer({
       {turn.items.filter((i) => !work.has(i) && !opening.includes(i)).map(draw)}
       {quiet && agents.length === 0 && (
         <p className="flex items-center gap-2">
-          <AgentCharacter discipline={roles.at(-1) ?? firstRole(turn.prompt)} status="working" size={22} />
+          <AgentCharacter discipline={roles.at(-1) ?? "lead"} status="working" size={22} />
           <span className="working">Thinking…</span>
         </p>
       )}

@@ -137,7 +137,7 @@ test("questions one at a time, then a first design that is in the Brief by itsel
   await expect(chat).toContainText("Question 1 of 2");
   await expect(chat).toContainText("This is in your Brief.");
   await expect(chat.getByRole("list", { name: "Requests and replies" }).getByText('"id":"keys"')).toBeHidden();
-  await chat.getByRole("button", { name: "9 (suggested)" }).press("Enter");
+  await chat.getByRole("button", { name: "9 (recommended)" }).press("Enter");
   await chat.getByRole("button", { name: "Back" }).press("Enter");
   await chat.getByRole("button", { name: "12" }).press("Enter");
   await accessible(page);
