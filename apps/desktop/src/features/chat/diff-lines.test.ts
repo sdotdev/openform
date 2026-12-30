@@ -1,0 +1,17 @@
+import { expect, test } from "vitest";
+import { counted, diffLines } from "./diff-lines";
+
+test("numbers the old and the new lines of a hunk", () => {
+  const lines = diffLines("@@ -3,3 +3,3 @@\n int a;\n-int b;\n+int c;\n int d;\n\\ No newline at end of file\n");
+  expect(lines.map((l) => [l.mark, l.at, l.text])).toEqual([
+    [" ", 3, "int a;"],
+    ["-", 4, "int b;"],
+    ["+", 4, "int c;"],
+    [" ", 5, "int d;"],
+  ]);
+  expect(counted(lines)).toEqual({ added: 1, removed: 1 });
+});
+
+test("a new file is all added lines, and dashes in code stay code", () => {
+  expect(diffLines("+a\n+--- b\n").map((l) => l.text)).toEqual(["a", "--- b"]);
+});

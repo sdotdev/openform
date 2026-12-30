@@ -93,7 +93,7 @@ const MODEL = '[data-show="model"]';
 const OWN: Record<string, [string, string, Place]> = {
   skill: ["Reading openform's guide", "Read openform's guide", {}],
   overview: ["Reading the project", "Read the project", { ...all("brief"), read: true, open: true }],
-  check: ["Checking the project's files", "Checked the project's files", { ...all("files"), read: true, open: true }],
+  check: ["Checking the project's files", "Checked the project's files", { ...all("files"), read: true }],
   weight: ["Working out the weight", "Worked out the weight", { ...all("materials"), read: true, open: true }],
   costs: ["Adding up the costs", "Added up the costs", { ...all("buy"), read: true, open: true }],
   wiring: [
@@ -108,6 +108,11 @@ const OWN: Record<string, [string, string, Place]> = {
 const NAMED = /^(?:mcp__)?openform_app(?:__|_|: ?|\.)(\w+)$/;
 
 const quoted = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
+/** Notes and records kept as text. The user is not taken to them when they are written. */
+const aside = (path: string) =>
+  /\.(md|markdown|txt|json|openform)$/i.test(path) &&
+  !/^(brief\.md|dossier\.json|requirements\/|parts\/|instances\/|wires\/|materials\/|buying\.json)/.test(path);
 
 /** Where the records and files of a project are seen. */
 function placeOf(path: string): Place {
@@ -175,7 +180,7 @@ function ofTool(item: Tool, folder: string): Omit<Activity, "key"> | undefined {
     const gone = /(^|,\s*)Delete\b/.test(item.label) && !/(^|,\s*)(Create|Edit|Write|Update)\b/.test(item.label);
     const [doing, did] = gone ? ["Removing", "Removed"] : ["Writing", "Wrote"];
     const words = `${done ? did : doing} ${name || "a file"}`;
-    return path ? { words, ...placeOf(path), open: true } : { words };
+    return path ? { words, ...placeOf(path), open: !aside(path) } : { words };
   }
   if (item.tool === "command") return { words: done ? "Ran a command" : "Running a command" };
   if (item.tool === "web" || item.tool === "search") return { words: done ? "Searched" : "Searching" };
@@ -188,7 +193,8 @@ function ofTool(item: Tool, folder: string): Omit<Activity, "key"> | undefined {
       words: `${done ? "Read" : "Reading"} ${name}`,
       ...placeOf(path),
       read: true,
-      open: true,
+      // What is only read never takes the user away from where they are.
+      open: false,
       ...(found.lines && { lines: found.lines }),
     };
   }

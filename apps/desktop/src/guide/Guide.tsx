@@ -165,7 +165,7 @@ export function Broken({ why, onSend }: { why: string; onSend: ((words: string) 
           className="justify-self-start"
           onClick={() => onSend(`${UNREAD} ${why}\nPlease write the whole block again.`)}
         >
-          Ask it to write it again
+          Fix it
         </Button>
       )}
     </div>
@@ -229,12 +229,10 @@ export function Plan({
         ? "Adding the plan…"
         : "A first plan.";
   return (
-    <div className={card}>
-      <Speaker>{said}</Speaker>
-      <p className="text-muted-foreground">
-        {moves ? count(block.parts.length, "part") : holds}. Nobody has checked{" "}
-        {block.parts.length === 1 && moves ? "it" : "them"}.
-      </p>
+    // Once it is in the project it is a note and not a card, so that a turn does not stack them.
+    <div className={there ? "grid min-w-0 gap-2 text-sm" : card}>
+      {there ? <p className="font-medium">✓ {said}</p> : <Speaker>{said}</Speaker>}
+      <p className="text-muted-foreground">{moves ? count(block.parts.length, "part") : holds}. Not checked yet.</p>
       <Problem error={problem} />
       {there ? (
         <>
@@ -246,7 +244,7 @@ export function Plan({
               </p>
               {onSend && (
                 <Button variant="outline" onClick={() => onSend(designRequest(gaps))}>
-                  Have the modelling agent add them
+                  Fix it
                 </Button>
               )}
             </div>
@@ -280,7 +278,7 @@ export function Plan({
                     )
                   }
                 >
-                  Ask it to write it again
+                  Fix it
                 </Button>
               )}
             </div>

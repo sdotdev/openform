@@ -57,6 +57,8 @@ export type Item =
       output: string;
       summary: string | undefined;
       files: string[];
+      /** What changed in them, where the program said. */
+      diffs?: { path: string; diff: string }[];
       /** How long it ran, from the events' own times. */
       took?: number;
     };
@@ -67,6 +69,9 @@ export interface Turn {
   items: Item[];
   /** Undefined while it runs. */
   ended: TurnEnded | undefined;
+  /** When it started, and how long it ran, from the events' own times. */
+  started?: number;
+  took?: number;
   /** The agent's own list of steps, as it last gave it. */
   plan?: PlanStep[];
   /** The program had nothing kept of the session after this, and began it anew. */
@@ -646,7 +651,7 @@ export class SessionStore {
       case "turn.started":
         if (!sid || !tid) return;
         if (this.#loaded && sid === this.current()?.id) this.onNewRequest?.();
-        this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt })) });
+        this.#set({ sessions: this.#turn(sid, tid, (t) => ({ ...t, prompt: e.payload.prompt, started: at })) });
         this.#set({
           sessions: this.#with(sid, (s) => ({
             ...s,
@@ -725,6 +730,7 @@ export class SessionStore {
           summary,
           interrupted,
           files: files?.map((f) => f.path) ?? [],
+          diffs: files?.flatMap((f) => (f.diff ? [{ path: f.path, diff: f.diff }] : [])) ?? [],
         }));
         // The end of a step is when the next words reach it soonest.
         const next = sid && this.#lined(sid)[0];
@@ -754,7 +760,11 @@ export class SessionStore {
           })),
         });
         this.#set({
-          sessions: this.#turn(sid, tid, (t) => ({ ...t, ended: e.payload })),
+          sessions: this.#turn(sid, tid, (t) => ({
+            ...t,
+            ended: e.payload,
+            ...(t.started !== undefined && { took: at - t.started }),
+          })),
           approvals: this.#state.approvals.filter((a) => a.sessionId !== sid || a.turnId !== tid),
         });
         this.#stopped(sid);
