@@ -153,8 +153,12 @@ A hinge that stays where it is put: an M3 screw through both pieces, a washer be
 A wire channel is a groove cut along the path the wires take, 3 mm wide and deep for two or three thin wires, open so that they can be laid in, and wider where a plug must pass:
 
 ```js
-function main(cad) {
-  const arm = cad.makeBox([0, 0, 0], [100, 14, 8]);
-  return arm.cut(cad.makeBox([-1, 5.5, 5], [101, 8.5, 9]));
+const sizes = {
+  length: { label: "Length", value: 100, min: 40, max: 250 },
+  channel: { label: "Wire channel", value: 3, min: 2, max: 8 },
+};
+function main(cad, { length, channel }) {
+  const arm = cad.makeBox([0, 0, 0], [length, 14, 8]);
+  return arm.cut(cad.makeBox([-1, 7 - channel / 2, 8 - channel], [length + 1, 7 + channel / 2, 9]));
 }
 ```
