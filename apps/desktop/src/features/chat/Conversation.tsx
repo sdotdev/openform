@@ -42,6 +42,7 @@ import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
 import { AGENTS, firstRole, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { Lanes, type Ran } from "./Lanes";
 import { PlanList } from "./PlanList";
 import { writing } from "./writing";
 
@@ -398,6 +399,14 @@ const Answer = memo(function Answer({
   const firstStep = turn.items.findIndex((i) => i.kind === "tool");
   // What was said before the first step stands above the agents' rows.
   const opening = turn.items.filter((i, at) => at < firstStep && !work.has(i));
+  const since = store.current()?.since;
+  const ran: Ran[] = turn.items.flatMap((item, at) => {
+    if (item.kind !== "tool") return [];
+    const from = since?.[item.call];
+    // A step that was cut off has no length to draw.
+    if (from === undefined || (item.took === undefined && (turn.ended || item.outcome))) return [];
+    return [{ role: roles[at] as Role, tool: item.tool, from, took: item.took, failed: item.outcome === "failed" }];
+  });
   const draw = (item: Item) => {
     if (item.kind === "tool")
       return (
@@ -432,6 +441,7 @@ const Answer = memo(function Answer({
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
       {opening.map(draw)}
       {turn.plan && <PlanList steps={turn.plan} live={!turn.ended} />}
+      {ran.length > 1 && <Lanes steps={ran} live={!turn.ended} />}
       {agents.map((role) => {
         const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
         return (
