@@ -217,7 +217,7 @@ export function Welcome({
 
   const [surprise, setSurprise] = useState(false);
   const [noPlace, setNoPlace] = useState(false);
-  const example = async () => {
+  const example = async (which?: string) => {
     setNoPlace(false);
     // The folder for projects is not known on every computer. Then the user says where.
     // Asked again, as a quick press comes before the first answer.
@@ -226,7 +226,7 @@ export function Welcome({
     if (!place) return;
     // It is there to be looked at, whatever view the last project was left in.
     keep(TAB, "view3d");
-    await session.createExample(place);
+    await session.createExample(place, which);
   };
 
   const [noChooser, setNoChooser] = useState(false);
@@ -427,7 +427,7 @@ export function Welcome({
                   type="button"
                   variant="secondary"
                   disabled={busy}
-                  title="Makes the example that comes with openform. No account or internet needed."
+                  title="Makes one of the examples that come with openform. No account or internet needed."
                   onClick={() => setSurprise(true)}
                 >
                   <Gift aria-hidden />
@@ -442,9 +442,9 @@ export function Welcome({
             <Suspense fallback={null}>
               <Surprise
                 onClose={() => setSurprise(false)}
-                onPicked={() => {
+                onPicked={(which) => {
                   setSurprise(false);
-                  void example();
+                  void example(which);
                 }}
               />
             </Suspense>

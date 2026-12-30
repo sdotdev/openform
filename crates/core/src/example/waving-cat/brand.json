@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Waving cat",
+  "tagline": "Waves when you press",
+  "shape": "hexagon",
+  "letters": "WC",
+  "ink": "#5a2410",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}

@@ -3,8 +3,11 @@
 //! a download or an account.
 //!
 //! `example/desk-arm` is an ordinary project folder without the readable copies of its
-//! results, which openform makes when it opens a copy.
+//! results, which openform makes when it opens a copy. The other folders in `example`
+//! hold only the files that are different from the desk arm's: the same board, wires and
+//! firmware in another shape.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use openform_contracts::project::Project;
@@ -13,18 +16,113 @@ use crate::ProjectError;
 use crate::error::At as _;
 use crate::folder::{self, Files, PRIVATE};
 
-/// Its folder and its project have this name, and a second copy has a number as well.
-pub const NAME: &str = "Desk arm";
 /// Far more than anyone wants beside each other.
 const MOST: u32 = 1000;
 
+type Embedded = &'static [(&'static str, &'static [u8])];
+
 macro_rules! files {
-    ($($name:literal,)*) => {
-        &[$(($name, include_bytes!(concat!("example/desk-arm/", $name)))),*]
+    ($folder:literal, $($name:literal,)*) => {
+        &[$(($name, include_bytes!(concat!("example/", $folder, "/", $name)) as &[u8])),*]
     };
 }
 
-pub const FILES: &[(&str, &[u8])] = files![
+pub struct Example {
+    /// What the command calls it, which is also its folder here.
+    pub key: &'static str,
+    /// Its folder and its project have this name, and a second copy has a number as well.
+    pub name: &'static str,
+    /// What is different from the desk arm.
+    over: Embedded,
+}
+
+/// The first is the one that is made when none is asked for.
+pub const ALL: &[Example] = &[
+    Example {
+        key: "desk-arm",
+        name: "Desk arm",
+        over: &[],
+    },
+    Example {
+        key: "waving-cat",
+        name: "Waving cat",
+        over: files![
+            "waving-cat",
+            "artifacts/arm-code.json",
+            "artifacts/arm-shape.json",
+            "artifacts/base-code.json",
+            "artifacts/base-shape.json",
+            "artifacts/files/09bf884807cf954a8df2148614759ab7c92354cb9145929985d240656e74adf8",
+            "artifacts/files/1365a04273ad40137b8d6bbd7858970e1fead09a78e56733c949f4edff523545",
+            "artifacts/files/2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1",
+            "artifacts/files/470db51c0265cba2f2772012100c742ee86ae9e87c74edf1592b08226f42932a",
+            "artifacts/files/4aa46369b4f0078a5c30c5dba3f51f701881ad63b8b839dcfd86a3ec1ae322ee",
+            "artifacts/files/61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967",
+            "artifacts/files/79381aa5c82f4eca8bf8dd5d7b180e1d6a296699156a823bd3abeac32c4f4970",
+            "artifacts/files/9347346650b04cfe8b2667b35a847cfe5cd2b7d04436275b2c78ddf7539c2a10",
+            "artifacts/files/938b3650461e91d130b9ea62363fc4d29a63769cb2b2a2310d1c01cafc6737a0",
+            "artifacts/files/b9a958d1d466c100a683ae1dd142f24bad636c3854ae35907e32454293613866",
+            "artifacts/files/becd67c88d03dcb6e3916bfc490f7057bd5e4ef0c48fe582ec2bd62418c00228",
+            "artifacts/files/c22451d63fe19caeb07a7bed10486d31f6e406e31b31c3012b6cd4b670fb1b32",
+            "artifacts/files/c54ba962ca842bd8612ace5e9722c1a8f9b8818fccd691765906b9eac33af5ce",
+            "artifacts/files/d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0",
+            "artifacts/files/f654035d410082b8c79f564da888966beaff1d1e9dd3155808ff0fe04163bcf1",
+            "artifacts/files/fabb6d712f7cfc0abd3c772e28d4a39814836edffbbfea15f4b1695e41a3790c",
+            "artifacts/lid-code.json",
+            "artifacts/lid-shape.json",
+            "brand.json",
+            "brief.md",
+            "dossier.json",
+            "instances/arm.json",
+            "instances/lid.json",
+            "parts/arm.json",
+            "parts/base.json",
+            "parts/lid.json",
+            "requirements/clear-lid.json",
+        ],
+    },
+    Example {
+        key: "desk-lamp",
+        name: "Desk lamp",
+        over: files![
+            "desk-lamp",
+            "artifacts/arm-code.json",
+            "artifacts/arm-shape.json",
+            "artifacts/base-code.json",
+            "artifacts/base-shape.json",
+            "artifacts/files/059fe66e488d38af6111541dd3f449656fa5fb7847594e5a497574f74838105a",
+            "artifacts/files/2b7176646c8cbcfc617f9eaffeb59c1fcbb53aee6c2af1276133edb6347da88b",
+            "artifacts/files/2d896c6fdb6007b041ef4822d665947a0bf9b7250b813ca290fbd386d57310d1",
+            "artifacts/files/2e963ba4029613dc01c9dbac697165410f024c94bc96d6dbcdcb3ec68517dae6",
+            "artifacts/files/2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1",
+            "artifacts/files/61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967",
+            "artifacts/files/7c938b19d99c39f5a51f9605a8052d77c729037056fe1b309e4f59d95d5eb443",
+            "artifacts/files/8ad43daa7c48fddb655ddd376908209e4f14fdc58215a070f9f28f1913c1ff2e",
+            "artifacts/files/a379b729a057668dab9f89caf6c195c8e51b73d540494eb80db9819244ca942e",
+            "artifacts/files/a4eb9c06e1573a3db5f8190ff967e1a26c156320c8ca41cc8b338cbeac989f51",
+            "artifacts/files/d5702ad3b0748e20f9e21f8656973014a862f6d1949c5666e7821a44099cb175",
+            "artifacts/files/d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0",
+            "artifacts/files/db81d67f21f92a02c1bdeff30acb2d40d6d77eb1395f434f788ba3948107c6ee",
+            "artifacts/files/dbf1e53b8e6eba440b76642e9d05ed2922df56ffb2ab7e0aa3d5aea3e9edbf3c",
+            "artifacts/files/f11fd8cf5c272efe5c2b49e9d3612cbe539869f1970c69aca5d06eb0b3e666a8",
+            "artifacts/files/ff8e883592df274f564b859573e62cbc36381a0371e42d12a4c187bf0130a491",
+            "artifacts/lid-code.json",
+            "artifacts/lid-shape.json",
+            "brand.json",
+            "brief.md",
+            "dossier.json",
+            "instances/arm.json",
+            "instances/lid.json",
+            "parts/arm.json",
+            "parts/base.json",
+            "parts/lid.json",
+            "requirements/clear-lid.json",
+        ],
+    },
+];
+
+pub const FILES: Embedded = files![
+    "desk-arm",
     "artifacts/arm-code.json",
     "artifacts/arm-shape.json",
     "artifacts/base-code.json",
@@ -128,30 +226,50 @@ pub const FILES: &[(&str, &[u8])] = files![
 /// Where the contents of results are.
 const CONTENTS: &str = "artifacts/files/";
 
-/// A new project like the example, with an id of its own.
-pub fn project(name: &str, now: jiff::Timestamp) -> Result<Project, ProjectError> {
-    let records = FILES.iter().filter(|(path, _)| !path.starts_with(CONTENTS));
-    let records: Files = records
-        .map(|(path, bytes)| ((*path).into(), bytes.to_vec()))
-        .collect();
-    let mut project = folder::decode_each(&records)?;
-    let fresh = folder::new_project(name, now).manifest;
-    project.manifest.id = fresh.id;
-    project.manifest.name = fresh.name;
-    project.manifest.created_at = fresh.created_at;
-    Ok(project)
-}
+impl Example {
+    pub fn find(key: Option<&str>) -> Result<&'static Self, ProjectError> {
+        let Some(key) = key else { return Ok(&ALL[0]) };
+        let found = ALL.iter().find(|example| example.key == key);
+        found.ok_or_else(|| ProjectError::Invalid(format!("there is no example \"{key}\"")))
+    }
 
-/// What its results hold, by path.
-pub fn contents() -> impl Iterator<Item = (&'static str, &'static [u8])> {
-    let all = FILES.iter().copied();
-    all.filter(|(path, _)| path.starts_with(CONTENTS))
+    fn files(&self) -> BTreeMap<&'static str, &'static [u8]> {
+        FILES.iter().chain(self.over).copied().collect()
+    }
+
+    /// A new project like this example, with an id of its own.
+    pub fn project(&self, name: &str, now: jiff::Timestamp) -> Result<Project, ProjectError> {
+        let files = self.files().into_iter();
+        let records = files.filter(|(path, _)| !path.starts_with(CONTENTS));
+        let records: Files = records
+            .map(|(path, bytes)| (path.into(), bytes.to_vec()))
+            .collect();
+        let mut project = folder::decode_each(&records)?;
+        let fresh = folder::new_project(name, now).manifest;
+        project.manifest.id = fresh.id;
+        project.manifest.name = fresh.name;
+        project.manifest.created_at = fresh.created_at;
+        Ok(project)
+    }
+
+    /// What its results hold, by path. What only the desk arm's results hold is left out.
+    pub fn contents(&self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
+        let files = self.files();
+        let records = files.iter().filter(|(path, _)| !path.starts_with(CONTENTS));
+        let records: String = records
+            .map(|(_, bytes)| String::from_utf8_lossy(bytes))
+            .collect();
+        files.into_iter().filter(move |(path, _)| {
+            path.strip_prefix(CONTENTS)
+                .is_some_and(|hash| records.contains(hash))
+        })
+    }
 }
 
 /// Whether a folder holds nothing but what a copy left that was cut short, or nothing
 /// at all. A copy may be put there without the user losing a byte. What cannot be read
 /// was not left by one.
-fn was_cut_short(place: &Path) -> bool {
+fn was_cut_short(example: &Example, place: &Path) -> bool {
     let only = |folder: &str, known: &[&str]| {
         folder::names(place, folder).is_ok_and(|names| {
             let mut names = names.iter();
@@ -163,7 +281,10 @@ fn was_cut_short(place: &Path) -> bool {
         let path = format!("{CONTENTS}{name}");
         let whole = match &*name {
             ".gitattributes" => Some(folder::NO_NEW_LINES),
-            _ => contents().find(|(known, _)| *known == path).map(|c| c.1),
+            _ => example
+                .contents()
+                .find(|(known, _)| *known == path)
+                .map(|c| c.1),
         };
         let found = folder::read_file(place, &path).ok().flatten();
         whole.is_some_and(|whole| found.is_some_and(|found| whole.starts_with(&found)))
@@ -176,17 +297,21 @@ fn was_cut_short(place: &Path) -> bool {
 
 /// The first free place for a copy in `parent`, and its name. A folder that only holds
 /// what a copy left that was cut short is free as well.
-pub fn free_place(parent: &Path, after: u32) -> Result<(u32, PathBuf, String), ProjectError> {
+pub fn free_place(
+    example: &Example,
+    parent: &Path,
+    after: u32,
+) -> Result<(u32, PathBuf, String), ProjectError> {
     for n in after + 1..=MOST {
         let name = match n {
-            1 => NAME.to_owned(),
-            n => format!("{NAME} {n}"),
+            1 => example.name.to_owned(),
+            n => format!("{} {n}", example.name),
         };
         let place = parent.join(&name);
         let is_free = match place.symlink_metadata() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
             Err(e) => return Err(e).at(&place),
-            Ok(found) => found.is_dir() && was_cut_short(&place),
+            Ok(found) => found.is_dir() && was_cut_short(example, &place),
         };
         if is_free {
             return Ok((n, place, name));

@@ -337,12 +337,16 @@ test("the example opens with one click, as a copy in the folder for projects", a
   await page.addInitScript(() => localStorage.setItem("openform.tab", "agents"));
   // Without the drawings' show, which is filmed and not timed here.
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // The draw is by chance: the first of them here.
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
   await start(page, { example: true });
   await accessible(page);
   await page.getByRole("button", { name: "Surprise me" }).click();
   await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true");
   expect(await sent(page, "create_example")).toEqual([
-    { command: "create_example", args: { parent: "/home/me/openform" } },
+    { command: "create_example", args: { parent: "/home/me/openform", example: "desk-arm" } },
   ]);
   expect(await sent(page, "create_project")).toEqual([]);
   // Whoever has work of their own sees that first.
@@ -358,7 +362,7 @@ test("the example goes where the user says when no folder for projects is known"
   await start(page, { example: true, noPlace: true });
   await page.getByRole("button", { name: "Surprise me" }).press("Enter");
   await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
-  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
+  expect((await sent(page, "create_example")).map((c) => c.args)).toMatchObject([{ parent: "/work/chosen" }]);
 });
 
 test("a quick press on the example waits for the folder for projects, and asks for none", async ({ page }) => {
@@ -367,7 +371,7 @@ test("a quick press on the example waits for the folder for projects, and asks f
   await start(page, { example: true, noPlace: "late" });
   await page.getByRole("button", { name: "Surprise me" }).press("Enter");
   await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
-  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/home/me/openform" }]);
+  expect((await sent(page, "create_example")).map((c) => c.args)).toMatchObject([{ parent: "/home/me/openform" }]);
 });
 
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {

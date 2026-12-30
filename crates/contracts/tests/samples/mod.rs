@@ -1208,6 +1208,7 @@ pub fn requests() -> Vec<Request> {
         },
         Command::CreateExample {
             parent: "/work".into(),
+            example: Some("waving-cat".into()),
         },
         Command::OpenProject {
             folder: "/work".into(),

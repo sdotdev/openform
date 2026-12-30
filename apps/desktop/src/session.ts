@@ -179,8 +179,9 @@ export class Session {
   }
 
   /** A copy of the example that comes with openform, in a new folder in `parent`. */
-  createExample(parent: string) {
-    return this.#show("Copying the example…", { command: "create_example", args: { parent } });
+  createExample(parent: string, example?: string) {
+    const args = { parent, ...(example && { example }) };
+    return this.#show("Copying the example…", { command: "create_example", args });
   }
 
   async open(folder: string) {

@@ -667,7 +667,11 @@ export type Checker = { "by": "command", program: string, arguments: Array<strin
 
 export type CloseReason = "closed" | "program_ended" | "ended";
 
-export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
+export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
+/**
+ * Which one: `desk-arm` (when left out), `waving-cat` or `desk-lamp`.
+ */
+example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
  * The name the user was asked about. Another project there is refused.
  */
@@ -2256,7 +2260,11 @@ export type ReplyText = {
  */
 block: string, first_piece: number, last_piece: number, text: string, };
 
-export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
+export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
+/**
+ * Which one: `desk-arm` (when left out), `waving-cat` or `desk-lamp`.
+ */
+example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
  * The name the user was asked about. Another project there is refused.
  */

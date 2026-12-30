@@ -1,0 +1,51 @@
+{
+  "id": "lid-shape",
+  "name": "Lid, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "lid"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "lid-code"
+        },
+        "revision": "5ab30c7025a7e76c6912887729c9ab268062fa9bd961a8ac2f0bdfb5b2038535"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Lid/made/view.bin",
+        "bytes": 28704,
+        "sha256": "9347346650b04cfe8b2667b35a847cfe5cd2b7d04436275b2c78ddf7539c2a10"
+      },
+      {
+        "path": "cad/Lid/made/part.solids.json",
+        "bytes": 50817,
+        "sha256": "fabb6d712f7cfc0abd3c772e28d4a39814836edffbbfea15f4b1695e41a3790c"
+      },
+      {
+        "path": "cad/Lid/made/shape.json",
+        "bytes": 1317,
+        "sha256": "b9a958d1d466c100a683ae1dd142f24bad636c3854ae35907e32454293613866"
+      },
+      {
+        "path": "cad/Lid/made/part.step",
+        "bytes": 97850,
+        "sha256": "79381aa5c82f4eca8bf8dd5d7b180e1d6a296699156a823bd3abeac32c4f4970"
+      }
+    ]
+  }
+}

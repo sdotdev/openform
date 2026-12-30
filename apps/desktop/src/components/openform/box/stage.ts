@@ -488,8 +488,16 @@ function follow(keys: Key[], t: number): Key {
 
 /** How high the claw's middle is over what its tips hold. */
 const REACH = 0.2;
-/** The picked drawing: the first, which is the example that comes with openform. */
+/** The place of the picked drawing. Which example is drawn there differs. */
 const PICKED = 0;
+/** The examples that openform comes with, and which drawing each one is. */
+export const EXAMPLES = [
+  { key: "desk-arm", drawing: "arm", said: "A robot arm!", is: "The example desk arm." },
+  { key: "waving-cat", drawing: "cat", said: "A waving cat!", is: "The example cat that waves." },
+  { key: "desk-lamp", drawing: "lamp", said: "A desk lamp!", is: "The example lamp that looks up." },
+] as const;
+export type Example = (typeof EXAMPLES)[number];
+
 /** How large a drawing lies, so that eight of them have room. */
 const SIZE = 0.9;
 
@@ -566,8 +574,8 @@ const PLAN = errands();
 export const CHOSEN = PLAN.grab;
 export const SURPRISED = PLAN.end;
 
-/** The desk arm in the flesh, roughly: what the picked drawing turns into. */
-function makeModel(colour: Colour) {
+/** The example in the flesh, roughly: what the picked drawing turns into. */
+function makeModel(colour: Colour, which: Example["key"]) {
   const root = new THREE.Group();
   const part = (geometry: THREE.BufferGeometry, name: string, x: number, y: number, turn = 0) => {
     const mesh = new THREE.Mesh(geometry, matte(colour(name), 0.45, 0.15));
@@ -580,13 +588,31 @@ function makeModel(colour: Colour) {
   const pin = (r: number, deep: number) => new THREE.CylinderGeometry(r, r, deep, 20).rotateX(Math.PI / 2);
   // From the bottom up, which is the order they arrive in.
   part(new THREE.BoxGeometry(1.7, 0.4, 1.1), "--crate", 0, -0.75);
-  part(new THREE.BoxGeometry(1.74, 0.12, 1.14), "--metal", 0, -0.49);
-  part(new THREE.BoxGeometry(0.42, 0.34, 0.42), "--sleeve", -0.35, -0.26);
-  part(pin(0.2, 0.5), "--metal", -0.35, -0.05);
-  part(new THREE.BoxGeometry(0.26, 1.15, 0.26), "--arm", -0.12, 0.44, -0.44);
-  part(pin(0.17, 0.4), "--metal", 0.13, 0.95);
-  part(new THREE.BoxGeometry(0.95, 0.22, 0.22), "--arm", 0.55, 0.88, -0.14);
-  part(new THREE.BoxGeometry(0.2, 0.3, 0.3), "--metal", 1.04, 0.79, -0.14);
+  if (which === "waving-cat") {
+    part(new THREE.CylinderGeometry(0.42, 0.55, 0.75, 20), "--arm", -0.25, -0.17);
+    part(new THREE.SphereGeometry(0.4, 20, 16), "--arm", -0.25, 0.55);
+    for (const side of [-1, 1]) {
+      part(new THREE.ConeGeometry(0.16, 0.34, 4), "--arm", -0.25 + side * 0.25, 0.94, -side * 0.35);
+      part(new THREE.SphereGeometry(0.06, 8, 8), "--floor", -0.25 + side * 0.15, 0.6).position.z = 0.38;
+    }
+    part(new THREE.BoxGeometry(0.2, 0.75, 0.2), "--sleeve", 0.45, 0.15, -0.35).position.z = 0.35;
+    part(new THREE.SphereGeometry(0.19, 16, 12), "--metal", 0.6, 0.55).position.z = 0.35;
+  } else if (which === "desk-lamp") {
+    part(new THREE.CylinderGeometry(0.34, 0.38, 0.12, 24), "--metal", -0.35, -0.49);
+    part(new THREE.BoxGeometry(0.12, 1.25, 0.12), "--metal", -0.15, 0.1, -0.38);
+    part(pin(0.12, 0.3), "--sleeve", 0.08, 0.68);
+    part(new THREE.BoxGeometry(0.85, 0.12, 0.12), "--metal", 0.45, 0.85, 0.42);
+    part(new THREE.ConeGeometry(0.42, 0.5, 24, 1, true), "--arm", 0.88, 0.86, 0.3);
+    part(new THREE.SphereGeometry(0.14, 12, 10), "--crate", 0.95, 0.63);
+  } else {
+    part(new THREE.BoxGeometry(1.74, 0.12, 1.14), "--metal", 0, -0.49);
+    part(new THREE.BoxGeometry(0.42, 0.34, 0.42), "--sleeve", -0.35, -0.26);
+    part(pin(0.2, 0.5), "--metal", -0.35, -0.05);
+    part(new THREE.BoxGeometry(0.26, 1.15, 0.26), "--arm", -0.12, 0.44, -0.44);
+    part(pin(0.17, 0.4), "--metal", 0.13, 0.95);
+    part(new THREE.BoxGeometry(0.95, 0.22, 0.22), "--arm", 0.55, 0.88, -0.14);
+    part(new THREE.BoxGeometry(0.2, 0.3, 0.3), "--metal", 1.04, 0.79, -0.14);
+  }
   const pieces = root.children.map((mesh) => [mesh, mesh.position.y] as const);
   /** 0 is nothing, 1 is whole. Each piece drops into place in its turn. */
   const build = (v: number) => {
@@ -602,7 +628,10 @@ function makeModel(colour: Colour) {
 }
 
 /** The second box: a claw takes the drawings out one by one, picks one, and it becomes real. */
-function secondBox(colour: Colour): Scene {
+function secondBox(colour: Colour, which: Example["key"]): Scene {
+  // The claws always do the same: the drawing of the example changes places with the arm's.
+  const drawing = EXAMPLES.find((e) => e.key === which)?.drawing ?? "arm";
+  const drawings = DOODLES.map((d) => (d === "arm" ? drawing : d === drawing ? "arm" : d));
   const scene = world(colour);
   const box = makeChest(colour);
   const claws = ARMS.map(({ from }) => {
@@ -613,10 +642,10 @@ function secondBox(colour: Colour): Scene {
   });
   const contact = patch("black", 3.8, 0.7);
   contact.position.set(0, 0.005, -0.4);
-  const model = makeModel(colour);
+  const model = makeModel(colour, which);
   model.root.position.copy(shown);
   scene.add(box.root, ...claws.map((c) => c.root), contact, model.root);
-  const sheets = DOODLES.map((doodle) => {
+  const sheets = drawings.map((doodle) => {
     const map = new THREE.CanvasTexture(drawDoodle(doodle, colour));
     map.colorSpace = THREE.SRGBColorSpace;
     const sheet = new THREE.Mesh(
@@ -722,7 +751,12 @@ function secondBox(colour: Colour): Scene {
 }
 
 /** Undefined where the computer cannot draw in 3D. */
-export function makeStage(host: HTMLElement, which: "first" | "surprise", still: boolean): Stage | undefined {
+export function makeStage(
+  host: HTMLElement,
+  which: "first" | "surprise",
+  still: boolean,
+  example: Example["key"] = "desk-arm",
+): Stage | undefined {
   const colour: Colour = (name) => getComputedStyle(host).getPropertyValue(name).trim();
   let renderer: THREE.WebGLRenderer;
   try {
@@ -734,7 +768,7 @@ export function makeStage(host: HTMLElement, which: "first" | "surprise", still:
   renderer.domElement.setAttribute("aria-hidden", "true");
   renderer.domElement.style.cssText = "display:block;width:100%;height:100%;image-rendering:pixelated";
   host.append(renderer.domElement);
-  const { scene, camera, pose, cues, idle } = which === "first" ? firstBox(colour) : secondBox(colour);
+  const { scene, camera, pose, cues, idle } = which === "first" ? firstBox(colour) : secondBox(colour, example);
   const composer = new EffectComposer(renderer);
   const pixels = new RenderPixelatedPass(PIXEL, scene, camera, { normalEdgeStrength: 0.25, depthEdgeStrength: 0.35 });
   composer.addPass(pixels);

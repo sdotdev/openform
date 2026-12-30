@@ -3,7 +3,7 @@
 
 export type Colour = (name: string) => string;
 export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant" | "clock" | "kettle";
-/** The first one is the one that is picked: it is the example that comes with openform. */
+/** The first one is in the picked place. "Surprise me" can swap another into it. */
 export const DOODLES: Doodle[] = ["arm", "lamp", "rocket", "car", "cat", "plant", "clock", "kettle"];
 
 type Point = [number, number];

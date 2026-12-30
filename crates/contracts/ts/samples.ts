@@ -1797,7 +1797,8 @@ export const requests: Request[] = [
     "command_id": "c3",
     "command": "create_example",
     "args": {
-      "parent": "/work"
+      "parent": "/work",
+      "example": "waving-cat"
     }
   },
   {
