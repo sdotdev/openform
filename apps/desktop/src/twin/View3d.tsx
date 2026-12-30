@@ -597,6 +597,30 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
 
             <div className="pointer-events-none absolute top-2 right-2 left-2 flex flex-wrap items-start justify-between gap-2">
               <div className="grid max-w-72 justify-items-start gap-1.5">
+                <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
+                  <legend className="sr-only">How you change it</legend>
+                  {(
+                    [
+                      ["general", "General", "Press a piece and say what to change"],
+                      ["cad", "CAD", "Move, turn and shape pieces by hand"],
+                    ] as const
+                  ).map(([id, name, does]) => (
+                    <Button
+                      key={id}
+                      size="sm"
+                      variant="ghost"
+                      className={TOOL}
+                      aria-pressed={mode === id}
+                      title={does}
+                      onClick={() => {
+                        setMode(id);
+                        setAsked(undefined);
+                      }}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </fieldset>
                 {both && (
                   <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
                     <legend className="sr-only">Pieces shown</legend>
@@ -683,7 +707,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
               <div
                 ref={tools}
-                className="ml-auto grid justify-items-end gap-1.5"
+                // Over the box that asks about a piece, so that it never covers a tool or the list.
+                className="relative z-20 ml-auto grid justify-items-end gap-1.5"
                 onKeyDown={(e) => e.key === "Escape" && setListed(false)}
               >
                 <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
@@ -738,30 +763,6 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   )}
                   <OpenIn />
                 </div>
-                <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-0.5">
-                  <legend className="sr-only">How you change it</legend>
-                  {(
-                    [
-                      ["general", "General", "Press a piece and say what to change"],
-                      ["cad", "CAD", "Move, turn and shape pieces by hand"],
-                    ] as const
-                  ).map(([id, name, does]) => (
-                    <Button
-                      key={id}
-                      size="sm"
-                      variant="ghost"
-                      className={TOOL}
-                      aria-pressed={mode === id}
-                      title={does}
-                      onClick={() => {
-                        setMode(id);
-                        setAsked(undefined);
-                      }}
-                    >
-                      {name}
-                    </Button>
-                  ))}
-                </fieldset>
                 {cadTools && tool && picked && (
                   <CadDialog
                     key={`${picked.id} ${tool}`}
@@ -866,7 +867,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               )}
             </div>
             {!failed && drawn > 0 && (
-              <div className="pointer-events-none absolute right-2 bottom-14 flex items-end gap-1.5">
+              <div className="pointer-events-none absolute right-2 bottom-14 z-30 flex items-end gap-1.5">
                 {turning && (
                   <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-1">
                     <legend className="sr-only">Move the 3D view</legend>

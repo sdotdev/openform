@@ -216,7 +216,8 @@ export function App({
                 pickFolder={pickFolder}
                 projectsFolder={projectsFolder}
               />
-              <RoleToast />
+              {/* Not over Settings, which has the same switches. */}
+              {!settings && <RoleToast />}
             </FirstRun>
           )}
         </main>

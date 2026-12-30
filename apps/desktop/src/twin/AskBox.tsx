@@ -15,7 +15,6 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
   const { opened } = useProject();
   const [what, setWhat] = useState("");
   const [busy, setBusy] = useState(false);
-  const readOnly = opened.access.mode !== "read_write";
 
   const send = async () => {
     const about = pointedText(opened.project, { record: "piece", id: piece.id });
@@ -38,6 +37,9 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
     }
     close();
   };
+
+  // Without an AI, or in a project that is only read, there is nothing to ask.
+  if (!store || opened.access.mode !== "read_write") return null;
 
   return (
     <form
@@ -70,7 +72,6 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
         placeholder="What do you want to change?"
         className="min-h-16 resize-none rounded-lg bg-muted"
         value={what}
-        disabled={readOnly || !store}
         onChange={(e) => setWhat(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -78,7 +79,6 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
           void send();
         }}
       />
-      {(readOnly || !store) && <p className="text-xs text-muted-foreground">This project is open for reading only.</p>}
       <Button type="submit" size="sm" className="justify-self-end rounded-full" disabled={!what.trim() || busy}>
         <SendHorizontalIcon aria-hidden />
         Ask the AI

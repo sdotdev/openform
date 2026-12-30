@@ -98,6 +98,8 @@ describe("a part from a build123d script", () => {
 
   it("does not get the browser from Python", async () => {
     await $("summary=Its code").click();
+    // Nobody here said they program, so the code is opened for typing first.
+    await $("button=Edit it myself").click();
     await make("import js\nfrom build123d import *\npart = Box(33, 22, 11)\njs.Array.new(5)\n");
     await shows("js.Array.new is not in openform");
     await make("from build123d import *\npart = Box(33, 22, 11)\n");
