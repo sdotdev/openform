@@ -5,7 +5,11 @@ const KEY = "openform.sounds";
 
 export type Sound = "tape" | "paper" | "thud" | "clank" | "chime";
 
+/** What was pressed in this window, which holds also where nothing can be kept. */
+let chosen: boolean | undefined;
+
 export function soundsOn() {
+  if (chosen !== undefined) return chosen;
   try {
     return localStorage.getItem(KEY) !== "off";
   } catch {
@@ -14,19 +18,30 @@ export function soundsOn() {
 }
 
 export function setSounds(on: boolean) {
+  chosen = on;
   try {
     localStorage.setItem(KEY, on ? "on" : "off");
   } catch {
-    // Then it holds until the window closes, in the button that was pressed.
+    // Then it holds until the window closes.
   }
 }
 
 let audio: AudioContext | undefined;
 
-export function play(sound: Sound) {
+/** Some computers let a window make a sound only once it is started from a press. */
+function wake() {
   if (!soundsOn() || typeof AudioContext === "undefined") return;
   audio ??= new AudioContext();
+  if (audio.state === "suspended") void audio.resume();
+}
+if (typeof window !== "undefined")
+  for (const press of ["pointerdown", "keydown"]) window.addEventListener(press, wake, { capture: true });
+
+export function play(sound: Sound) {
+  if (!soundsOn()) return;
+  wake();
   const at = audio;
+  if (!at) return;
   const now = at.currentTime;
   const out = (from: number, loud: number, long: number) => {
     const gain = at.createGain();
