@@ -1098,13 +1098,12 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await step("c2", "other", "openform_app: fit", {});
   await expect(cursor).toContainText("Checked the fit");
   await selected("Brief");
-  await page.getByRole("button", { name: "Follow the AI" }).click();
+  await page.getByTestId("agent-cursor").getByRole("button").click();
   await selected("3D model");
   await expect(cursor).toContainText("Checked the fit");
 
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, now()]]);
   await expect(cursor).toBeHidden();
-  await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
 });
 
 for (const reducedMotion of ["no-preference", "reduce"] as const)

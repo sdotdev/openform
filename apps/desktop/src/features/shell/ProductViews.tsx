@@ -1,6 +1,7 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
 
+import { AgentCharacter } from "@openform/crew";
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import {
@@ -10,19 +11,19 @@ import {
   CodeXml,
   FileText,
   FlaskConical,
-  LocateFixed,
   Maximize2,
   Minimize2,
   Package,
   Tag,
 } from "lucide-react";
-import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";
 import { focused } from "../../focused";
 import { PANELS } from "../../panels";
 import { openView } from "../../transport";
-import { AgentCursor, useActivity } from "./AgentCursor";
+import { AgentCursor, useActivity, useCrewAt } from "./AgentCursor";
 import { AsciiGlow } from "./AsciiGlow";
+import { AGENTS } from "./activity";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, shows, type ViewId, type Views } from "./views";
 
@@ -60,12 +61,30 @@ export function ProductViews({ views }: { views: Views }) {
     openView(projectId, view).catch((why) => setFailed(String(why)));
   };
   const group = groupOf(view);
-  const { held, left } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
+  const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
   const last = useRef<Partial<Record<string, ViewId>>>({});
   last.current[group.id] = view;
   const side = useRef<HTMLDivElement>(null);
   const working = useActivity() !== undefined;
+  const crew = useCrewAt();
+  /** The faces of the agents that are in one of a tab's views. */
+  const facesAt = (ids: readonly ViewId[]) =>
+    [...(crew?.where ?? [])]
+      .filter(([, at]) => ids.includes(at.view))
+      .map(([role, at]) => (
+        // The tab's own press shows the view; on the face it also follows the agent again.
+        // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the keyboard follows from the chat
+        <span
+          key={role}
+          data-testid={`tab-face-${role}`}
+          title={`${AGENTS[role]}: ${at.words}`}
+          onClick={role === crew?.now ? views.shown.followAgain : undefined}
+          className={role === crew?.now ? "" : "opacity-60"}
+        >
+          <AgentCharacter discipline={role} status={role === crew?.now ? "working" : "ready"} size={18} />
+        </span>
+      ));
   const down = useRef(false);
   useEffect(() => {
     views.shown.atWork = () => {
@@ -128,16 +147,10 @@ export function ProductViews({ views }: { views: Views }) {
           {groups
             .filter((g) => g.id !== "team")
             .map((g) => (
-              <Trigger key={g.id} id={g.id} title={g.title} />
+              <Trigger key={g.id} id={g.id} title={g.title} faces={facesAt(g.views)} />
             ))}
         </TabsList>
         <span role="status" className="ml-auto flex gap-2">
-          {left && working && held.length === 0 && (
-            <Button size="sm" variant="ghost" title="Follow the AI" onClick={views.shown.followAgain}>
-              <LocateFixed aria-hidden />
-              <span className="@max-4xl:sr-only">Follow the AI</span>
-            </Button>
-          )}
           {held.length > 0 && (
             <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
               Show me
@@ -192,12 +205,13 @@ export function ProductViews({ views }: { views: Views }) {
   );
 }
 
-function Trigger({ id, title }: { id: keyof typeof ICONS | "team"; title: string }) {
+function Trigger({ id, title, faces }: { id: keyof typeof ICONS | "team"; title: string; faces?: ReactNode }) {
   const Icon = id === "team" ? undefined : ICONS[id];
   return (
     <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
       {Icon ? <Icon aria-hidden className="@max-4xl:hidden" /> : <TeamFaces />}
       {title}
+      {faces}
     </TabsTrigger>
   );
 }
