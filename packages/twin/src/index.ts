@@ -18,7 +18,7 @@ export {
 export type { Weight, Weights } from "./load.ts";
 export { BOARDS, MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";
-export { posesAt, putAt } from "./place.ts";
+export { type Box, boxAt, comeApart, posesAt, putAt, refit, shift } from "./place.ts";
 export type { Problem, ProblemKind } from "./problems.ts";
 export { type Change, proposed, type Wish } from "./proposed.ts";
 export { about, after, type Pose, type Turn, turnBy, type Vector } from "./space.ts";

@@ -4,7 +4,7 @@
 import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
 import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { checkWires, type WorkerLike } from "@openform/twin";
+import { checkWires, comeApart, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
 import { type FromCode, filesOf, type Point, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
@@ -51,6 +51,8 @@ export interface Kept {
   pieces: string[];
   /** Set when sizes that the user had changed are not in the new shape. */
   sizes_dropped?: string;
+  /** Pieces that no longer reach what holds them. */
+  joints_come_apart?: { piece: string; joined_to: string; gap_mm: number }[];
 }
 
 /** Text from the project is in both as data. `not_checked` belongs to the answer, and is passed on with it. */
@@ -346,6 +348,8 @@ export class Checks {
       ),
     );
     const floating = apart(all.pieces);
+    // Its boxes have z up, and comeApart only measures between them.
+    const broken = comeApart(project, (piece) => all.pieces.find((p) => p.id === piece.id)?.box_mm);
     return {
       ...(drawn.pictures && { pictures: drawn.pictures }),
       answer: {
@@ -353,6 +357,7 @@ export class Checks {
         pieces: pieces.kept,
         ...(pieces.left && { pieces_left_out: pieces.left }),
         ...(floating.length && { apart_from_all_others: within(floating, MOST / 10).kept }),
+        ...(broken.length && { joints_come_apart: within(broken, MOST / 10).kept }),
         ...(all.not_drawn.length && { not_drawn: within(all.not_drawn, MOST / 10).kept }),
       },
       not_checked: [...(drawn.why ? [drawn.why] : []), ...NOT_CHECKED.look],

@@ -1,8 +1,19 @@
 // From a design that an agent handed over to the records of the project, written
 // in one change.
 
-import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
+import type {
+  Instance,
+  Joint,
+  Part,
+  Pin,
+  Project,
+  ProjectRecord,
+  Quantity,
+  RecordChange,
+  RecordRef,
+} from "@openform/contracts";
 import { known, recordOf } from "@openform/library";
+import { shift } from "@openform/twin";
 import type { Language } from "../cad/build";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
 import type { Design, DesignJoint } from "./blocks";
@@ -106,7 +117,7 @@ export function planned(
   /** The design's pin ids that are another id on the part that is there. */
   const renamed = new Map<string, string>();
   /** Pieces that were moved, with how far. */
-  const moved = new Map<string, number[]>();
+  const moved = new Map<string, [number, number, number]>();
   for (const part of design.parts) {
     const old = again.has(part.id) ? undefined : there.get(part.id);
     const id = old?.id ?? newId();
@@ -174,7 +185,7 @@ export function planned(
       const place = there.place.state === "known" ? { ...there.place, at_mm: to.at_mm } : to;
       if (there.place.state === "known") {
         const from = there.place.at_mm;
-        const by = to.at_mm.map((v, i) => v - (from[i] as number));
+        const by = to.at_mm.map((v, i) => v - (from[i] as number)) as [number, number, number];
         if (by.every((v) => !v)) continue;
         moved.set(piece, by);
       }
@@ -211,13 +222,17 @@ export function planned(
     wired.add(ends(from, to));
     records.push({ record: "wire", value: { id: newId(), from, to } });
   }
-  // The line that a moved piece turns or slides on goes with it.
-  for (const joint of project.joints ?? []) {
-    const by = moved.get(joint.child);
-    if (!by || joint.moves.motion !== "turns") continue;
-    const about_mm = joint.moves.about_mm.map((v, i) => v + (by[i] as number)) as [number, number, number];
-    before.push({ record: "joint", value: joint });
-    records.push({ record: "joint", value: { ...joint, moves: { ...joint.moves, about_mm } } });
+  // What hangs on a moved piece comes along, and so do the lines that these turn or slide on.
+  const along = shift({ ...project, joints: project.joints ?? [] }, moved);
+  for (const value of along.instances) {
+    // What the design places itself stays where it says.
+    if (records.some((r) => r.record === "instance" && r.value.id === value.id)) continue;
+    before.push({ record: "instance", value: project.instances.find((i) => i.id === value.id) as Instance });
+    records.push({ record: "instance", value });
+  }
+  for (const value of along.joints) {
+    before.push({ record: "joint", value: project.joints.find((j) => j.id === value.id) as Joint });
+    records.push({ record: "joint", value });
   }
   for (const joint of design.joints) {
     hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
