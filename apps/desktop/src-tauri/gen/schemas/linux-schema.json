@@ -357,12 +357,6 @@
           "markdownDescription": "Enables the close_answer command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_program command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-program",
-          "markdownDescription": "Enables the get_program command without any pre-configured scope."
-        },
-        {
           "description": "Enables the listen command without any pre-configured scope.",
           "type": "string",
           "const": "allow-listen",
@@ -391,12 +385,6 @@
           "type": "string",
           "const": "allow-open-preview",
           "markdownDescription": "Enables the open_preview command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the open_source command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-source",
-          "markdownDescription": "Enables the open_source command without any pre-configured scope."
         },
         {
           "description": "Enables the open_view command without any pre-configured scope.",
@@ -453,12 +441,6 @@
           "markdownDescription": "Denies the close_answer command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_program command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-program",
-          "markdownDescription": "Denies the get_program command without any pre-configured scope."
-        },
-        {
           "description": "Denies the listen command without any pre-configured scope.",
           "type": "string",
           "const": "deny-listen",
@@ -487,12 +469,6 @@
           "type": "string",
           "const": "deny-open-preview",
           "markdownDescription": "Denies the open_preview command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the open_source command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-source",
-          "markdownDescription": "Denies the open_source command without any pre-configured scope."
         },
         {
           "description": "Denies the open_view command without any pre-configured scope.",
@@ -2773,12 +2749,6 @@
           "type": "string",
           "const": "opener:deny-reveal-item-in-dir",
           "markdownDescription": "Denies the reveal_item_in_dir command without any pre-configured scope."
-        },
-        {
-          "description": "Default permissions for the plugin",
-          "type": "string",
-          "const": "wdio-webdriver:default",
-          "markdownDescription": "Default permissions for the plugin"
         }
       ]
     },
