@@ -5,16 +5,26 @@ import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
-import { Sounds } from "../../components/openform/box/Sounds";
+import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CHOSEN, EXAMPLES, type Example, makeStage, type Stage, SURPRISED } from "../../components/openform/box/stage";
 
 const LAST = "openform.surprised";
 
 /** Any of them but the one that came last. */
 function choose(): Example {
-  const rest = EXAMPLES.filter((e) => e.key !== localStorage.getItem(LAST));
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST);
+  } catch {
+    // Nothing can be kept here: then any of them.
+  }
+  const rest = EXAMPLES.filter((e) => e.key !== last);
   const chosen = rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
-  localStorage.setItem(LAST, chosen.key);
+  try {
+    localStorage.setItem(LAST, chosen.key);
+  } catch {
+    // As above.
+  }
   return chosen;
 }
 
