@@ -146,7 +146,7 @@ fn session() -> Json {
 fn team() -> Json {
     let agent = |description: &str, prompt: &str| {
         let prompt = format!(
-            "You work inside openform, where a person designs a product with its software, in the project's folder. {prompt} Never stop at \"I can't\": use openform's tools, or write code and run it, and say what is untested. Never make up a figure or a result. Report back in a few short lines."
+            "You work inside openform, where a person designs a product with its software, in the project's folder. {prompt} Never stop at \"I can't\": use openform's tools, or write code and run it, and say what is untested. Never make up a figure or a result. Be quick: openform's tools are enough to check your work, so do not build checking scripts of your own, and stop once it does what was asked. Report back in a few short lines."
         );
         json!({ "description": description, "prompt": prompt })
     };
@@ -157,11 +157,11 @@ fn team() -> Json {
         ),
         "model": agent(
             "Makes the 3D shapes, places and joints.",
-            "Make the shapes and places with \"shape\", \"save_shape\" and \"look\", to the contract you are given. Leave the firmware folder alone.",
+            "Make the shapes and places with \"shape\", \"save_shape\" and \"look\", to the contract you are given. Change parts, pieces and places only with \"save_shape\", never by editing their files. Leave the firmware folder alone.",
         ),
         "circuit": agent(
             "Designs the wiring and checks it.",
-            "Join the parts' pins to the contract you are given, in the project's wires or a SKiDL script, and check them with \"wiring\". Leave shapes and firmware alone.",
+            "Join the parts' pins to the contract you are given, in the project's wires or a SKiDL script, and check them with \"wiring\". Never edit part or piece files. Leave shapes and firmware alone.",
         ),
         "code": agent(
             "Writes the firmware and software.",
