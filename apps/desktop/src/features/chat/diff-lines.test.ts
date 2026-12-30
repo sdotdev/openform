@@ -20,3 +20,7 @@ test("a file written anew shows only the lines that differ", () => {
   const lines = diffLines("-a\n-b\n-c\n+a\n+B\n+c\n");
   expect(counted(lines)).toEqual({ added: 1, removed: 1 });
 });
+
+test("a change of only the last line's end is still shown", () => {
+  expect(counted(diffLines("-hello\n+hello\n\\ No newline at end of file\n"))).toEqual({ added: 1, removed: 1 });
+});

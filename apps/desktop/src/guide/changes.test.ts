@@ -13,4 +13,6 @@ test("tells many of one sort as a number, and one by its name", () => {
     "the Brief, part Lid",
   );
   expect(inShort([one("wire", "a"), one("wire", "b")])).toBe("2 wires");
+  const same = (id: string) => ({ target: { record: "friction", id }, name: "a friction figure" }) as One;
+  expect(inShort([same("a"), same("b")])).toBe("2 friction figures");
 });

@@ -74,16 +74,19 @@ const MANY: Partial<Record<RecordRef["record"], string>> = {
 
 /** One line of what changed: a thing by its name where it is the only one of its sort. */
 export function inShort(all: One[]): string {
-  const sorts = new Map<string, string[]>();
+  // By record, not by name: two things can be called the same.
+  const sorts = new Map<string, Map<string, string>>();
   for (const { target, name } of all) {
     // The dossier is what the Brief shows.
-    const [sort, said] = target.record === "dossier" ? ["brief", "the Brief"] : [target.record, name];
-    const names = sorts.get(sort) ?? [];
-    if (!names.includes(said)) sorts.set(sort, [...names, said]);
+    const [sort, key, said] =
+      target.record === "dossier" || target.record === "brief"
+        ? ["brief", "brief", "the Brief"]
+        : [target.record, keyOf(target), name];
+    sorts.set(sort, (sorts.get(sort) ?? new Map()).set(key, said));
   }
   return [...sorts]
     .map(([sort, names]) =>
-      names.length > 1 ? `${names.length} ${MANY[sort as RecordRef["record"]] ?? sort}` : names[0],
+      names.size > 1 ? `${names.size} ${MANY[sort as RecordRef["record"]] ?? sort}` : [...names.values()][0],
     )
     .join(", ");
 }

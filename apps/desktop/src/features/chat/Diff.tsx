@@ -13,9 +13,9 @@ const SHORT = 12;
 /** About how long a change takes to type itself in, in ms. */
 const TYPED = 1500;
 
-/** The part of `text` to show now, when it came while it was watched. A step's change comes all
- * at once, so it is typed in at a pace that can be followed, however long it is. */
-function useTyped(text: string, live: boolean): [string, boolean] {
+/** How many of `all` lines to show now, when they came while being watched. A step's change
+ * comes all at once, so it is typed in at a pace that can be followed, however long it is. */
+function useTyped(all: number, live: boolean): number {
   const [typing] = useState(() => live && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [at, setAt] = useState(typing ? 0 : Number.POSITIVE_INFINITY);
   useEffect(() => {
@@ -24,14 +24,14 @@ function useTyped(text: string, live: boolean): [string, boolean] {
     let began = 0;
     const tick = (now: number) => {
       began ||= now;
-      const to = Math.ceil((text.length * (now - began)) / TYPED);
+      const to = Math.ceil((all * (now - began)) / TYPED);
       setAt(to);
-      if (to < text.length) frame = requestAnimationFrame(tick);
+      if (to < all) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [text, typing]);
-  return [text.slice(0, at), at < text.length];
+  }, [all, typing]);
+  return Math.min(at, all);
 }
 
 const TONES = { "+": "bg-status-ok/10", "-": "bg-destructive/10", " ": "", "…": "" } as const;
@@ -41,8 +41,9 @@ export function Diff({ path, diff, folder, live }: { path: string; diff: string;
   const [open, setOpen] = useState(true);
   const [whole, setWhole] = useState(false);
   const all = useMemo(() => diffLines(diff), [diff]);
-  const [shown, coming] = useTyped(diff, live);
-  const lines = useMemo(() => (coming ? diffLines(shown) : all), [coming, shown, all]);
+  const shown = useTyped(all.length, live);
+  const coming = shown < all.length;
+  const lines = coming ? all.slice(0, shown) : all;
   const { added, removed } = counted(all);
   const inside = inProject(path, folder);
   const name = visible(path.replaceAll("\\", "/").split("/").at(-1) ?? path);
