@@ -2,6 +2,7 @@
 // over a few poses: the statics that CAD tools show as "centre of mass" and "joint torque".
 
 import type { JointAt, Project, Quantity } from "@openform/contracts";
+import { massOf } from "@openform/materials";
 import { carriedBy, Mechanism, turnBy } from "@openform/twin";
 import type { Mesh, Point } from "../cad/files";
 import { ends } from "../cad/swing";
@@ -37,11 +38,13 @@ export function solid({ positions, triangles }: Pick<Mesh, "positions" | "triang
 }
 
 /** What one piece of a part weighs, and where its weight sits in it. Estimated when nobody has weighed it. */
-function weightOf(part: Project["parts"][number], mesh: Mesh) {
+function weightOf(project: Project, part: Project["parts"][number], mesh: Mesh) {
   const shape = solid(mesh);
   if (!shape) return undefined;
   const { mass } = part;
-  const onRecord = known(mass.from === "supplied" ? mass.mass : mass.masses.at(-1)?.mass);
+  // By the core's rules: a weighing of an earlier shape does not count, and the most trusted one wins.
+  const found = massOf(project, part);
+  const onRecord = found.state === "known" ? found.kg : undefined;
   const middle =
     mass.from === "supplied" && mass.centre_of_gravity.state === "known"
       ? (mass.centre_of_gravity.at_mm as Point)
@@ -81,7 +84,7 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
   const weights = new Map(
     project.parts.flatMap((part) => {
       const mesh = meshes[part.id];
-      const weight = mesh && weightOf(part, mesh);
+      const weight = mesh && weightOf(project, part, mesh);
       return weight ? [[part.id, weight] as const] : [];
     }),
   );
@@ -109,8 +112,18 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
   const flat = [side, cross(up, side)] as const;
   const onGround = (p: Point) => [dot(p, flat[0]), dot(p, flat[1])];
   const drawn = new Mechanism(project, [], new Set());
+  // What is fixed to a held piece stands with it, such as feet on a chassis.
+  const still = new Set(project.instances.filter((i) => i.held).map((i) => i.id));
+  for (let size = -1; size < still.size; ) {
+    size = still.size;
+    for (const { parent, child, moves } of project.joints) {
+      if (moves.motion !== "fixed") continue;
+      if (still.has(parent)) still.add(child);
+      if (still.has(child)) still.add(parent);
+    }
+  }
   const corners = pieces
-    .filter((i) => i.held)
+    .filter((i) => still.has(i.id))
     .flatMap((piece) => {
       const pose = drawn.pose(piece.id);
       const { positions } = meshes[piece.part_id] as Mesh;

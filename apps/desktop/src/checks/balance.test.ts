@@ -19,7 +19,15 @@ const project = (friction: number) =>
     manifest: { up: [0, 0, 1] },
     parts: ["base", "arm"].map((id) => ({
       id,
-      mass: { from: "supplied", mass: known(0.1), centre_of_gravity: { state: "unknown" } },
+      mass: {
+        from: "supplied",
+        mass: {
+          ...known(0.1),
+          unit: "kg",
+          evidence: { supplied_by: "user", obtained: "measured", date: "2026-12-30" },
+        },
+        centre_of_gravity: { state: "unknown" },
+      },
     })),
     instances: ["base", "arm"].map((id) => ({
       id,
@@ -62,5 +70,26 @@ describe("balance", () => {
     ]);
     expect(warnings[0]).toContain("35 mm past its foot");
     expect(balance(project(200), meshes as never).failures).toEqual([]);
+  });
+
+  it("stands on a foot that is fixed to the held piece", () => {
+    const made = project(200);
+    made.parts.push({ ...made.parts[0], id: "foot" } as never);
+    made.instances.push({
+      ...made.instances[0],
+      id: "foot",
+      part_id: "foot",
+      held: false,
+      place: { state: "known", at_mm: [0, 0, -5], turn: [0, 0, 0, 1] },
+    } as never);
+    made.joints.push({
+      id: "screw",
+      name: "Screw",
+      parent: "base",
+      child: "foot",
+      moves: { motion: "fixed" },
+    } as never);
+    const meshes = { base: box([20, 20, 10]), arm: box([200, 20, 5]), foot: box([150, 20, 5]) };
+    expect(balance(made, meshes as never).warnings).toEqual([]);
   });
 });
