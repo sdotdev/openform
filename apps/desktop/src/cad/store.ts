@@ -19,6 +19,7 @@ import {
   type StoredFile,
 } from "@openform/contracts";
 import { type Known, nameFor, recordOf, wrongChoice } from "@openform/library";
+import { type Box, boxAt, comeApart, refit, shift } from "@openform/twin";
 import type { Keeping, Kept } from "../checks/answer";
 import { safeName } from "../names";
 import { addedTo, asTheyAre, sourceName } from "../results/sources";
@@ -452,17 +453,35 @@ export class Cad {
       );
     }
     const yUp = this.#project().manifest.up[1] === 1;
-    const moved = own().flatMap((piece, n) => {
+    const moves = new Map<string, Point>();
+    const placed = own().flatMap((piece, n) => {
       const to = at?.[n];
       if (!to) return [];
       const [x, y, z] = to;
       const at_mm: Point = yUp ? [x, z, 0 - y] : [x, y, z];
-      // One that was turned by hand stays turned.
-      const turn = piece.place.state === "known" ? piece.place.turn : this.#upright();
-      return [{ record: "instance" as const, value: { ...piece, place: { state: "known" as const, at_mm, turn } } }];
+      if (piece.place.state === "known") {
+        const from = piece.place.at_mm;
+        moves.set(piece.id, at_mm.map((v, a) => v - (from[a] as number)) as Point);
+        return [];
+      }
+      const place = { state: "known" as const, at_mm, turn: this.#upright() };
+      return [{ record: "instance" as const, value: { ...piece, place } }];
     });
-    if (moved.length) this.#must(await this.session.write(moved));
-    return { part_id: partId, part: part.name, pieces: own().map((i) => i.name) };
+    // What hangs on a piece that moves comes along. One that was turned by hand stays turned.
+    const { instances, joints } = shift(this.#project(), moves);
+    const records = [
+      ...placed,
+      ...instances.map((value) => ({ record: "instance" as const, value })),
+      ...joints.map((value) => ({ record: "joint" as const, value })),
+    ];
+    if (records.length) this.#must(await this.session.write(records));
+    const apart = comeApart(this.#project(), (piece) => this.#boxAt(piece, { partId, box: boxOf(made) }));
+    return {
+      part_id: partId,
+      part: part.name,
+      pieces: own().map((i) => i.name),
+      ...(apart.length && { joints_come_apart: apart }),
+    };
   }
 
   /** Adds pieces of a part that openform knows, with its pins, figures and simple shape. A part that is there already gets more pieces. */
@@ -1126,6 +1145,8 @@ export class Cad {
   async #saveShape(partId: string, sources: SourceAt[], { made, code }: Shaped) {
     const part = this.#part(partId);
     const { made: old, source } = this.files(partId);
+    // The box of the shape that goes, to see what hung where on it.
+    const was = old && (await this.#shape(old).catch(() => undefined))?.box_mm;
     const folder = `${source ? folderOf(source.cad.path) : freeFolder(this.#project(), part.name)}/made`;
     this.#must(
       await this.session.saveResult({
@@ -1138,6 +1159,7 @@ export class Cad {
         files: madeFiles(folder, made, code),
       }),
     );
+    if (was) await this.#refit(partId, was, boxOf(made));
     const now = this.#part(partId);
     if (now.mass.from === "calculated") {
       this.#must(
@@ -1146,6 +1168,28 @@ export class Cad {
         ]),
       );
     }
+  }
+
+  /** What hangs on the part's pieces stays where it was fixed to them. */
+  async #refit(partId: string, was: Box, is: Box) {
+    const { instances, joints } = refit(this.#project(), partId, was, is, (piece) => {
+      const box = this.#boxAt(piece);
+      return box && (box.min.map((low, n) => (low + (box.max[n] as number)) / 2) as Point);
+    });
+    if (!instances.length && !joints.length) return;
+    this.#must(
+      await this.session.write([
+        ...instances.map((value) => ({ record: "instance" as const, value })),
+        ...joints.map((value) => ({ record: "joint" as const, value })),
+      ]),
+    );
+  }
+
+  /** Where a piece reaches, when its shape has been read. */
+  #boxAt({ part_id, place }: Instance, made?: { partId: string; box: Box }): Box | undefined {
+    const shape = this.#state.shapes[part_id];
+    const box = made?.partId === part_id ? made.box : shape?.read === "done" ? shape.shape.box_mm : undefined;
+    return box && place.state === "known" ? boxAt(box, { at: place.at_mm, turn: place.turn }) : undefined;
   }
 
   /** What the part is made of, for its weight. The shape's figures come from the file that was made with it. */
@@ -1353,12 +1397,12 @@ function turned([x, y, z]: Point, [a, b, c, w]: Turn): Point {
 }
 
 function boxOf({ view: { positions } }: Made) {
-  const [min, max] = [
+  const [min, max]: [Point, Point] = [
     [Infinity, Infinity, Infinity],
     [-Infinity, -Infinity, -Infinity],
   ];
   for (let at = 0; at < positions.length; at++) {
-    const [axis, value] = [at % 3, positions[at] as number];
+    const [axis, value] = [(at % 3) as 0 | 1 | 2, positions[at] as number];
     min[axis] = Math.min(min[axis] as number, value);
     max[axis] = Math.max(max[axis] as number, value);
   }
