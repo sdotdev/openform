@@ -4,7 +4,7 @@
 import { CadClient, CadProblem, type CadWorker, type Fit, type Made } from "@openform/cad";
 import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { boxAt, checkWires, comeApart, type Vector, posesAt, type WorkerLike } from "@openform/twin";
+import { boxAt, checkWires, comeApart, posesAt, type Vector, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
 import { type FromCode, filesOf, type Mesh, type Point, readShape, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
@@ -506,7 +506,8 @@ export class Checks {
         .filter((i) => !reached.has(i.id))
         .map((i) => `Nothing holds ${i.name}: no chain of joints ties it to a piece that stays put.`),
     );
-    const partAt = (id: string) => project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id);
+    const partAt = (id: string) =>
+      project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id);
     const isHardware = (id: string) => partAt(id)?.settings.hardware !== undefined;
     /** The box around a piece where it is drawn. */
     const around = async (id: string) => {
@@ -524,7 +525,13 @@ export class Checks {
       for (const { id } of project.instances.filter((i) => isHardware(i.id))) {
         const own = await around(id);
         const reaches = (box: (typeof boxes)[number]) =>
-          own && box && [0, 1, 2].every((a) => own.min[a]! <= box.max[a]! + 0.1 && own.max[a]! >= box.min[a]! - 0.1);
+          own &&
+          box &&
+          [0, 1, 2].every(
+            (a) =>
+              (own.min[a] as number) <= (box.max[a] as number) + 0.1 &&
+              (own.max[a] as number) >= (box.min[a] as number) - 0.1,
+          );
         if (boxes.every(reaches)) return true;
       }
       return false;
@@ -708,7 +715,8 @@ function looseEnds({ wires, instances, parts }: Project) {
 /** Printed at home, and not bought: openform's known parts and what has a weight or another process are not. */
 const isPrinted = ({ twin_model, mass, settings }: Project["parts"][number]) =>
   !twin_model &&
-  !settings.bought && (mass.from === "calculated" ? mass.process.process === "printed" : mass.mass.state !== "known");
+  !settings.bought &&
+  (mass.from === "calculated" ? mass.process.process === "printed" : mass.mass.state !== "known");
 
 /** The exact shape of a part, as the project has it. */
 async function saved(project: Project, partId: string, read: Context["read"]) {

@@ -109,7 +109,7 @@ const nut = ([m, d, flats, high]: (typeof nuts)[number]) =>
     `ISO 4032 hex nut, ${m}`,
     "A six-sided nut for a screw of the same size. A pocket of its shape in a print holds it still.",
     NUTS,
-    (((Math.sqrt(3) / 2) * flats ** 2 - (Math.PI / 4) * d ** 2) * high) * STEEL,
+    ((Math.sqrt(3) / 2) * flats ** 2 - (Math.PI / 4) * d ** 2) * high * STEEL,
     { min: [-flats / 2, -flats / Math.sqrt(3), 0], max: [flats / 2, flats / Math.sqrt(3), high] },
     `// An ${m} hex nut, lying on z = 0. No thread is drawn.
 function main(cad) {

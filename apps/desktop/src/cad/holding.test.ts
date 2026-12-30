@@ -5,7 +5,7 @@ import { example } from "@openform/contracts/example";
 import { known, recordOf } from "@openform/library";
 import { loadContact, posesAt, Twin } from "@openform/twin";
 import { beforeAll, describe, expect, it } from "vitest";
-import { changeOf, type Draft, draftOf, holders, OUTSIDE, SHAFT, showable, withChoice } from "./holding";
+import { changeOf, type Draft, draftOf, holders, limited, OUTSIDE, SHAFT, showable, withChoice } from "./holding";
 
 beforeAll(loadContact);
 
@@ -237,5 +237,27 @@ describe("what holds a piece", () => {
     expect(wrong({ ...good, stands: "" })).toBe("Say where the motor stands, as drawn.");
     expect(wrong({ ...good, along: "x", at: ["1", "", "2"] })).toContain("all three figures");
     expect(wrong({ ...good, by: "nobody" })).toContain("no longer in the project");
+  });
+});
+
+it("the ends typed in the Joints panel are saved as the user's, and in order", () => {
+  const joint: Joint = {
+    id: "j" as Joint["id"],
+    name: "Elbow",
+    parent: "a" as Joint["parent"],
+    child: "b" as Joint["child"],
+    moves: {
+      motion: "turns",
+      about_mm: [0, 0, 0],
+      axis: [1, 0, 0],
+      lowest: { state: "unknown", reason: "x" },
+      highest: { state: "unknown", reason: "x" },
+      friction: { state: "unknown", reason: "x" },
+      to_start: { state: "unknown", reason: "x" },
+    },
+  };
+  expect(limited(joint, "10", "-10")).toEqual({ wrong: "The first end must not be higher than the second." });
+  expect(limited(joint, "-45", "")).toMatchObject({
+    moves: { lowest: { number: -45, unit: "deg", evidence: { supplied_by: "user" } }, highest: { state: "unknown" } },
   });
 });

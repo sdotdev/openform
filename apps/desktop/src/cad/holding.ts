@@ -165,6 +165,21 @@ function end(typed: string, unit: "deg" | "mm", before: Quantity | undefined): Q
   return { state: "known", number, unit, evidence: { supplied_by: "user", obtained: "estimate", date: today() } };
 }
 
+/** The joint with its ends as typed, or what is wrong with them. An empty box is not decided yet. */
+export function limited(joint: Joint, lowest: string, highest: string): Joint | { wrong: string } {
+  const { moves } = joint;
+  if (moves.motion === "fixed") return { wrong: "It does not move." };
+  if ([lowest, highest].some((n) => !Number.isFinite(Number(n)))) return { wrong: "Give numbers for the ends." };
+  if (lowest.trim() && highest.trim() && Number(lowest) > Number(highest)) {
+    return { wrong: "The first end must not be higher than the second." };
+  }
+  const unit = moves.motion === "turns" ? "deg" : "mm";
+  return {
+    ...joint,
+    moves: { ...moves, lowest: end(lowest, unit, moves.lowest), highest: end(highest, unit, moves.highest) },
+  };
+}
+
 export interface Change {
   write: ProjectRecord[];
   gone: RecordRef[];

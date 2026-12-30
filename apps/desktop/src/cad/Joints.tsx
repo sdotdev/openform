@@ -1,8 +1,8 @@
 // The joints beside the model: each one can be slid or dragged through its way, and stops
 // before something is in the way. Only to see it: nothing is saved.
-import type { JointAt, Project } from "@openform/contracts";
-import { Button } from "@openform/ui";
-import { PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import type { Joint, JointAt, Project, Quantity } from "@openform/contracts";
+import { Button, Input } from "@openform/ui";
+import { PauseIcon, PlayIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AskAbout } from "../guide/Point";
 import { useCad } from "./context";
@@ -63,6 +63,7 @@ export function Joints({
   reset: () => void;
 }) {
   const [playing, setPlaying] = useState<string>();
+  const [limiting, setLimiting] = useState<string>();
   const step = useRef({ move, ranges });
   step.current = { move, ranges };
   useEffect(() => {
@@ -123,6 +124,16 @@ export function Joints({
                 >
                   {playing === joint.id ? <PauseIcon aria-hidden /> : <PlayIcon aria-hidden />}
                 </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-6 rounded-full"
+                  aria-label={`Where ${joint.name} stops`}
+                  aria-expanded={limiting === joint.id}
+                  onClick={() => setLimiting(limiting === joint.id ? undefined : joint.id)}
+                >
+                  <SlidersHorizontalIcon aria-hidden />
+                </Button>
                 <AskAbout icon subject={{ record: "joint", id: joint.id, pose }} />
               </div>
               <input
@@ -140,6 +151,7 @@ export function Joints({
                 onPointerUp={letGo}
                 onKeyUp={letGo}
               />
+              {limiting === joint.id && <Limits joint={joint} done={() => setLimiting(undefined)} />}
               {hit && (
                 <p className="text-status-warn">
                   Free from {Math.round(free[0])}
@@ -172,5 +184,54 @@ export function Joints({
         </Button>
       )}
     </details>
+  );
+}
+
+function Limits({ joint, done }: { joint: Joint; done: () => void }) {
+  const cad = useCad();
+  const { moves } = joint;
+  const said = (q: Quantity | undefined) => (q?.state === "known" ? String(q.number) : "");
+  const [lowest, setLowest] = useState(moves.motion === "fixed" ? "" : said(moves.lowest));
+  const [highest, setHighest] = useState(moves.motion === "fixed" ? "" : said(moves.highest));
+  const [wrong, setWrong] = useState<string>();
+  const unit = moves.motion === "turns" ? "°" : "mm";
+  if (!cad) return null;
+  return (
+    <form
+      className="flex flex-wrap items-end gap-1"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const why = await cad.setLimits(joint.id, lowest, highest);
+        setWrong(why);
+        if (!why) done();
+      }}
+    >
+      {(
+        [
+          ["From", lowest, setLowest],
+          ["To", highest, setHighest],
+        ] as const
+      ).map(([label, value, change]) => (
+        <label key={label} htmlFor={`${label}-${joint.id}`} className="grid gap-0.5">
+          {label}, {unit}
+          <Input
+            id={`${label}-${joint.id}`}
+            type="number"
+            step="any"
+            className="h-7 w-20 font-mono text-xs"
+            value={value}
+            onChange={(e) => change(e.target.value)}
+          />
+        </label>
+      ))}
+      <Button type="submit" size="sm" className="rounded-full">
+        Save
+      </Button>
+      {wrong && (
+        <p role="alert" className="w-full text-status-warn">
+          {wrong}
+        </p>
+      )}
+    </form>
   );
 }
