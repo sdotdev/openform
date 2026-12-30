@@ -54,6 +54,7 @@ export function SettingsPage({
   part,
   onPart,
   onClose,
+  onReplay,
   about,
   views,
   ask,
@@ -65,6 +66,8 @@ export function SettingsPage({
   onPart: (part: Part) => void;
   onClose: () => void;
   about: About | undefined;
+  /** Shows the box of the first start once more. */
+  onReplay: () => void;
   views: Views | undefined;
   ask: Ask;
   onBatch: OnBatch;
@@ -230,6 +233,11 @@ export function SettingsPage({
                 title={about ? `openform ${about.version}` : "The version is not known yet."}
                 note={about && `Project format ${about.project_schema}, history format ${about.event_schema}.`}
               />
+              <Row title="The opening" note="The box from the first start.">
+                <Button variant="secondary" onClick={onReplay}>
+                  Watch it again
+                </Button>
+              </Row>
               <Row title="Licences" note="Every library in openform, and its licence.">
                 <Licences />
               </Row>

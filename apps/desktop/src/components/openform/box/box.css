@@ -1,0 +1,19 @@
+/* What things in the opening are made of. These are materials, so both themes share them. */
+.openform-box {
+  --cardboard: #b98a58;
+  --cardboard-dark: #8d6439;
+  --cardboard-light: #d4a873;
+  --tape: #d9c08f;
+  --ink: #3a2a18;
+  --paper: #f6f2e8;
+  --glow: #ffd9a0;
+  --skin: #e8b08a;
+  --sleeve: #2b59c3;
+  --crayon-red: #e0433a;
+  --crayon-blue: #2f6fd6;
+  --crayon-green: #2e9e5b;
+  --crayon-yellow: #f2b824;
+  --crayon-purple: #8a4fc4;
+  --crayon-black: #2c2c30;
+  --crayon-orange: #f07a24;
+}

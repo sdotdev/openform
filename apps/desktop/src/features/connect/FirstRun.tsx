@@ -1,11 +1,11 @@
-// The first start: who helps. It chooses only which program a session starts
+// The first start: the box, then who helps. It chooses only which program a session starts
 // with. Who pays, keys and sign-ins stay in the AI connections, as the user's
 // own presses, and nothing is started here.
 
 import type { ConnectionSetup } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from "react";
 import { Get, useFollowEngines } from "../../connections/Get";
 import { useConnections } from "../../connections/store";
 import { accounts, states, whyNot } from "../../connections/words";
@@ -13,6 +13,9 @@ import type { OnBatch } from "../../crew";
 import { AI_PICKED, keep, PROVIDER, read } from "../../own";
 import { readRecent } from "../../recent";
 import type { Ask } from "../../session";
+
+// It brings the 3D library with it, so it loads only when the box is shown.
+const Opening = lazy(() => import("../opening/Opening"));
 
 const missing = (c: ConnectionSetup) => c.state === "not_installed";
 
@@ -36,8 +39,13 @@ export function FirstRun({
   onBatch,
   onSetUp,
   status,
+  replay,
+  onReplayed,
   children,
 }: {
+  onReplayed: () => void;
+  /** Set when the user asks in Settings to see the opening again. */
+  replay: boolean;
   ask: Ask;
   onBatch: OnBatch;
   onSetUp: () => void;
@@ -45,10 +53,14 @@ export function FirstRun({
   status: string;
   children: ReactNode;
 }) {
-  const [done, setDone] = useState(() => !remembers() || read(AI_PICKED) !== "" || readRecent().length > 0);
+  const [done, setDone] = useState(
+    () => !replay && (!remembers() || read(AI_PICKED) !== "" || readRecent().length > 0),
+  );
   const finish = () => {
     keep(AI_PICKED, "1");
     setDone(true);
+    // Or closing the next project would show the box again.
+    if (replay) onReplayed();
   };
   return done ? (
     children
@@ -80,15 +92,19 @@ function ConnectAI({
   // Decided by the first answer, so that the screen never changes under the user.
   const none = useRef<boolean>(undefined);
   if (none.current === undefined && (list || problem)) none.current = !list || offered(list).length === 0;
-  const title = useRef<HTMLHeadingElement>(null);
-  const shown = none.current === false;
-  useEffect(() => {
-    if (shown) title.current?.focus();
-  }, [shown]);
+  // It takes the keyboard when it first appears.
+  const title = useCallback((heading: HTMLHeadingElement | null) => heading?.focus(), []);
   if (none.current) return children;
+  const inBox = (asked: ReactNode) => (
+    <Suspense fallback={null}>
+      <Opening status={status} onSkip={onDone}>
+        {asked}
+      </Opening>
+    </Suspense>
+  );
   if (!list)
-    return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-3 px-6 py-8">
+    return inBox(
+      <div className="flex flex-col items-center gap-3 px-6 pb-8">
         <p>Looking for your AI programs…</p>
         <Button variant="outline" onClick={() => void store?.read()}>
           Look again
@@ -99,7 +115,7 @@ function ConnectAI({
         <p id="status" role="status" className="sr-only">
           {status}
         </p>
-      </div>
+      </div>,
     );
   const programs = offered(list);
   const chosen =
@@ -107,36 +123,19 @@ function ConnectAI({
     programs.find((c) => !whyNot(c)) ??
     programs.find((c) => !missing(c)) ??
     programs[0];
-  const box = "rounded-xl border bg-card px-3 py-2 text-center";
-  const boxes = [
-    [chosen?.title ?? "", "AI program"],
-    ["openform", "you say what runs"],
-    ["Your folder", "plain files"],
-  ];
-  return (
-    <div className="paper flex min-h-full flex-col items-center justify-center gap-6 px-6 py-8">
+  return inBox(
+    <div className="flex flex-col items-center gap-5 px-6 pb-8">
       <div className="grid gap-2 text-center">
         <h1 ref={title} tabIndex={-1} className="text-3xl font-semibold tracking-tight text-balance">
-          Pick who helps you make things
+          Connect your first AI
         </h1>
         <p className="text-muted-foreground">
           {programs.some(missing)
             ? "openform can get the ones that are not on your computer yet."
             : "openform found these on your computer."}{" "}
-          You only do this once.
+          Your crew works with it.
         </p>
       </div>
-      <ol aria-label="How it goes together" className="flex w-full max-w-[480px] items-center">
-        {boxes.map(([name, what], at) => (
-          <li key={what} className="flex flex-1 items-center">
-            {at > 0 && <span aria-hidden="true" className="w-8 shrink-0 border-t border-dashed border-primary" />}
-            <span className={`${box} min-w-0 flex-1 ${at === 1 ? "border-primary" : ""}`}>
-              <span className="block truncate text-sm font-medium">{name}</span>
-              <span className="block text-xs text-muted-foreground">{what}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
       <div className="grid w-full max-w-[480px] gap-2">
         <fieldset className="grid gap-2">
           <legend className="sr-only">AI program</legend>
@@ -184,6 +183,6 @@ function ConnectAI({
           {status}
         </p>
       </div>
-    </div>
+    </div>,
   );
 }
