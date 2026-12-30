@@ -4,6 +4,7 @@
 //! strict: one new word in a message could make all of it unreadable, and then a
 //! turn would never end.
 
+use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -28,6 +29,8 @@ pub const NAME: &str = "codex";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Pending {
+    /// Stop for a helper. Whatever comes back, the lead's own Stop counts.
+    Helper,
     Initialize,
     Account,
     Open,
@@ -40,7 +43,19 @@ enum Pending {
     Interrupt,
 }
 
+/// The names that a helper can go by, as openform's words to the lead give them.
+const HELPERS: [&str; 5] = ["research", "model", "circuit", "code", "build"];
+
+#[derive(Default)]
+struct Helper {
+    name: Option<String>,
+    /// Its turn that runs.
+    turn: Option<String>,
+}
+
 pub struct Codex {
+    /// The helpers that this session started, by their thread.
+    helpers: HashMap<String, Helper>,
     files: Arc<dyn Files>,
     rpc: Rpc<Pending>,
     turn: Turn,
@@ -180,6 +195,7 @@ fn protocol(message: String) -> Problem {
 impl Codex {
     pub fn new(open: Open, files: Arc<dyn Files>) -> Self {
         Self {
+            helpers: HashMap::new(),
             files,
             rpc: Rpc::new(false),
             turn: Turn::new(NAME),
@@ -289,14 +305,29 @@ impl Codex {
     fn interrupt(&mut self, turn: &str) {
         let params = json!({ "threadId": self.thread, "turnId": turn });
         self.request("turn/interrupt", params, Pending::Interrupt);
+        // Stop is for the helpers as well.
+        let helpers: Vec<_> = self
+            .helpers
+            .iter()
+            .filter_map(|(thread, h)| {
+                Some(json!({ "threadId": thread, "turnId": h.turn.as_ref()? }))
+            })
+            .collect();
+        for params in helpers {
+            self.request("turn/interrupt", params, Pending::Helper);
+        }
     }
 
     /// Whether a message is about another session or another turn. Codex can run
     /// several sessions in one program, and can start turns and helpers by itself.
     fn not_ours(&self, method: &str, params: &Json) -> Option<Others> {
         let thread = params["threadId"].as_str();
+        // One of its own helpers works for the turn that runs, never outside it.
+        if thread.is_some_and(|thread| self.helpers.contains_key(thread)) {
+            return (!self.turn.is_running()).then_some(Others::New);
+        }
         if thread.is_some_and(|thread| self.thread.as_deref() != Some(thread)) {
-            // openform opened no other, so it is a helper that Codex started.
+            // openform opened no other, and no step of ours started it.
             let works = method == "turn/started" || method.starts_with("item/");
             return Some(if works {
                 Others::New
@@ -407,7 +438,7 @@ impl Codex {
                 }
             }
             Pending::Add => self.turn.push(Output::Added(true)),
-            Pending::Interrupt => {}
+            Pending::Interrupt | Pending::Helper => {}
         }
     }
 
@@ -540,7 +571,7 @@ impl Codex {
             // deadline for Stop sees to it.
             // No turn runs, or one that takes nothing more, such as a review.
             Pending::Add => self.turn.push(Output::Added(false)),
-            Pending::Interrupt => {}
+            Pending::Interrupt | Pending::Helper => {}
             // With a model switched off, its own might be that one.
             Pending::Settings | Pending::Models
                 if self
@@ -592,6 +623,31 @@ impl Codex {
         }
         let delta = text(params, "delta");
         let item = &*limits::name(text(params, "itemId"));
+        let thread = params["threadId"].as_str().unwrap_or_default();
+        if let Some(helper) = self.helpers.get_mut(thread) {
+            // Only its steps are shown. What it says and its turns are for the lead.
+            match method {
+                "turn/started" => helper.turn = owned(&params["turn"]["id"]),
+                "turn/completed" => helper.turn = None,
+                "item/started" | "item/completed" => {
+                    let kind = text(&params["item"], "type");
+                    if matches!(
+                        kind,
+                        "commandExecution" | "fileChange" | "mcpToolCall" | "webSearch"
+                    ) {
+                        let name = helper.name.clone();
+                        self.item(&params["item"], method == "item/completed", name);
+                    }
+                }
+                "item/commandExecution/outputDelta" => self.turn.tool_output(item, delta),
+                "serverRequest/resolved" => {
+                    let id = &params["requestId"];
+                    self.turn.withdrawn(|reply| reply["id"] == *id);
+                }
+                _ => {}
+            }
+            return;
+        }
         match method {
             "account/updated" => self.request("account/read", json!({}), Pending::Account),
             "account/rateLimits/updated" => {
@@ -611,7 +667,7 @@ impl Codex {
             // This must always end the turn, whatever it says.
             "turn/completed" => self.completed(&params["turn"]),
             "item/started" | "item/completed" => {
-                self.item(&params["item"], method == "item/completed");
+                self.item(&params["item"], method == "item/completed", None);
             }
             // Codex closed a question itself, for example because its turn moved on.
             "serverRequest/resolved" => {
@@ -651,8 +707,24 @@ impl Codex {
         }
     }
 
-    fn item(&mut self, item: &Json, ended: bool) {
+    fn item(&mut self, item: &Json, ended: bool, agent: Option<String>) {
         let kind = text(item, "type");
+        if kind == "collabAgentToolCall" {
+            // Its threads are known from here on. The lead begins a helper's task
+            // with the name that it goes by, such as "model:".
+            let task = text(item, "prompt");
+            let name = task
+                .split_once(':')
+                .map(|(name, _)| name.trim().to_lowercase());
+            let name = name.filter(|name| HELPERS.contains(&name.as_str()));
+            for thread in item["receiverThreadIds"].as_array().into_iter().flatten() {
+                if let Some(thread) = owned(thread) {
+                    let helper = self.helpers.entry(thread).or_default();
+                    helper.name = helper.name.take().or_else(|| name.clone());
+                }
+            }
+            return;
+        }
         if NOT_TOOLS.contains(&kind) {
             return;
         }
@@ -691,6 +763,7 @@ impl Codex {
                 kind: tool,
                 label,
                 must_ask,
+                agent,
             });
         }
         let changed = match tool {
@@ -796,6 +869,9 @@ impl Codex {
                 kind,
                 label: title.clone(),
                 must_ask: true,
+                agent: params["threadId"]
+                    .as_str()
+                    .and_then(|thread| self.helpers.get(thread)?.name.clone()),
             });
         }
         // The last two come while the command runs, or after its first try.

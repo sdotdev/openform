@@ -60,7 +60,11 @@ openform writes its rules again right before every start, because an agent could
 
 Some tools show a screen that ACP does not have: Antigravity's `ask_question`, and Grok's plan mode and `ask_user_question`. They are refused, and the agent is told to ask in its reply.
 
-The helpers of all five are switched off, because openform would not see what they do.
+Helpers are switched off in OpenCode, Antigravity and Grok Build, because openform would not see what they do.
+
+**Claude Code's helpers are on since 30 December 2026** (the owner asked for agents that work at once, under their own names). They run inside the turn of the one session, because background tasks stay off. Their tool calls arrive on that session with the id of the call that started the helper (`_meta.claudeCode.parentToolUseId`, adapter 0.120.1), so openform shows and names each step, and they ask under the same rules as the lead. openform defines four: research, model, circuit, code and build. OpenCode, Antigravity and Grok Build keep one agent, which is shown as one.
+
+**Codex's helpers are on since the same day** (`features.multi_agent`, tried with 0.180.0). Each works in a thread of its own on the same connection; openform knows it from the lead's `collabAgentToolCall` item, shows its steps under its name, answers its questions under the same rules, and stops it with Stop. A thread that no step of the lead started, and a helper that goes on after the lead's turn has ended, still end the agent.
 
 **Codex's plugins are switched off as well.** At its first start in a user account Codex 0.180.0 fetches 122 MB of them from `github.com/openai/plugins`, and nobody is asked. This also switches off the plugins that the user has added to Codex, but only for the Codex that openform starts. The setup screen says so.
 

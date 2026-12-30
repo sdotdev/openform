@@ -15,6 +15,8 @@ export type Question =
   | ({ check: "save_shape"; part_id?: string; name?: string; at?: Point[]; cut?: Cut } & PartCode)
   /** The whole product, with every piece where it stands. */
   | { check: "look"; cut?: Cut; joints?: Record<string, number> }
+  /** Compiles the sketch of the open project. */
+  | { check: "build" }
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
   /** Whether the product as it is saved could be printed and put together. */
@@ -126,6 +128,8 @@ export function readQuestion(asked: unknown): Question {
       return saveShape(asked);
     case "look":
       return { check: "look", ...cutOf(asked.cut), ...jointsOf(asked.joints) };
+    case "build":
+      return { check: "build" };
     case "verify":
       return { check: "verify" };
     case "fit": {
@@ -150,6 +154,8 @@ export function readQuestion(asked: unknown): Question {
       return { check: "run", ...(simulation_id !== undefined && { simulation_id }), ...(talk && { talk }) };
     }
     default:
-      throw new BadQuestion("There is no such check. There are: wiring, shape, save_shape, look, fit, verify, run.");
+      throw new BadQuestion(
+        "There is no such check. There are: wiring, shape, save_shape, look, fit, verify, run, build.",
+      );
   }
 }

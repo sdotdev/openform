@@ -207,6 +207,54 @@ How two pieces are joined, `joints/j1.json`: `fixed` for screwed or glued. A pie
 }
 ```
 
+## What to buy
+
+`buying.json` holds what to buy, where, and what selling costs. Only write what you saw on a page: the shop, the link, the price and the day. `part` is the id of a part of the project. Money is in millionths, so 4.50 is 4500000. An offer of yours is a proposal until the user takes it.
+
+```json file=buying.json
+{
+  "format": 1,
+  "currency": "GBP",
+  "country": "GB",
+  "units": 1,
+  "items": [
+    {
+      "id": "switch",
+      "name": "Key switch",
+      "each": 1,
+      "supply": { "by": "bought" },
+      "offers": [
+        {
+          "id": "switch-shop",
+          "shop": "Example shop",
+          "link": "https://example.com/switch",
+          "price": { "millionths": 4500000, "currency": "GBP" },
+          "pack": 10,
+          "min_packs": 1,
+          "price_steps": [],
+          "tax": "unknown",
+          "seen": "2026-12-30",
+          "brought_by": { "who": "agent", "name": "research" }
+        }
+      ]
+    }
+  ],
+  "selling": {
+    "batches": [100],
+    "costs": [
+      {
+        "id": "packaging",
+        "kind": "packaging",
+        "how": { "how": "each", "amount": { "millionths": 300000, "currency": "GBP" } },
+        "note": "Quoted by the shop",
+        "link": "https://example.com/box",
+        "seen": "2026-12-30"
+      }
+    ]
+  }
+}
+```
+
 ## A simulated run
 
 `simulations/s1.json` says what happens in a run: which buttons are pressed and when. `boards` names the built firmware that a board runs. You cannot make built firmware by writing a file, so leave `boards` empty unless the project already has it, and say that the run has no program yet.

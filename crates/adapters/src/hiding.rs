@@ -383,6 +383,7 @@ mod tests {
             tool: ToolKind::Command,
             label: "x".into(),
             part_id: None,
+            agent: None,
         };
         add(&to, Body::ToolStarted(started));
         whole("I look at item");
