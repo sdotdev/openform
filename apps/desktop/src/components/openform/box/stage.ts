@@ -514,7 +514,7 @@ export function makeStage(host: HTMLElement, which: "first" | "surprise", still:
   };
   const tick = (now: number) => {
     // A slow or hidden moment does not jump the story ahead.
-    const passed = Math.min(0.05, (now - (last ?? now)) / 1000);
+    const passed = Math.min(0.1, (now - (last ?? now)) / 1000);
     t = Math.min(end, t + passed);
     high = Math.min(want, high + passed / 0.8);
     last = now;
