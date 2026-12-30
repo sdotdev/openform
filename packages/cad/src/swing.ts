@@ -46,7 +46,7 @@ export function swing(wasm: ManifoldToplevel, { parts, pieces, drawn, runs }: Jo
     }
     return mm3;
   };
-  const found = runs.map(({ movers, steps }) => {
+  const found = runs.map(({ movers, apart = [], steps }) => {
     const moving = new Set(movers);
     const still = pieces.map((_, n) => n).filter((n) => !moving.has(n));
     const first = steps[0] as Placing[];
@@ -62,6 +62,13 @@ export function swing(wasm: ManifoldToplevel, { parts, pieces, drawn, runs }: Jo
           if (mm3 > GROWN_MM3 && mm3 > asDrawn(m, s) + GROWN_MM3) hit ??= { step, pieces: [m, s], mm3 };
         }
         one.delete();
+      }
+      for (const [m, s] of apart) {
+        const [one, other] = [at(m, places[m] as Placing), at(s, places[s] as Placing)];
+        const mm3 = one && other ? shared(one, other) : 0;
+        if (mm3 > GROWN_MM3 && mm3 > asDrawn(m, s) + GROWN_MM3) hit ??= { step, pieces: [m, s], mm3 };
+        one?.delete();
+        other?.delete();
       }
       if (hit) break;
     }

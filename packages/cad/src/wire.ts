@@ -52,7 +52,8 @@ export interface Jobs {
       pieces: number[];
       /** Every piece as drawn. What two share there is allowed. */
       drawn: Placing[];
-      runs: { movers: number[]; steps: Placing[][] }[];
+      /** `apart` are pairs of movers that move against each other, as geared pieces do. */
+      runs: { movers: number[]; apart?: [number, number][]; steps: Placing[][] }[];
     };
     answer: Swing;
   };

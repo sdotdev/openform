@@ -36,7 +36,7 @@ export class Mechanism {
     }
     // A geared joint's stops are stops of the one that it follows, too.
     for (const { joint, lowest, highest } of this.#joints.values()) {
-      const [lead, ratio] = this.#lead(joint.id);
+      const [lead, ratio] = this.lead(joint.id);
       const moving = this.#joints.get(lead);
       if (!moving || lead === joint.id) continue;
       const [low, high] = ratio > 0 ? [lowest, highest] : [highest, lowest];
@@ -51,13 +51,13 @@ export class Mechanism {
     // A position given for a geared joint counts only when none is given for the one that it follows.
     const given = new Set(start.map((s) => s.joint_id));
     for (const { joint_id, position } of start) {
-      const [lead] = this.#lead(joint_id);
-      if (lead === joint_id || !given.has(lead)) this.move(joint_id, position);
+      const [lead] = this.lead(joint_id);
+      if (lead === joint_id || !given.has(lead)) this.move(joint_id, this.within(joint_id, position));
     }
   }
 
   /** The joint that this one gets its position from, itself when it is not geared, and by what ratio. */
-  #lead(id: JointId): [JointId, number] {
+  lead(id: JointId): [JointId, number] {
     let ratio = 1;
     let at = id;
     for (let follows = this.#joints.get(at)?.joint.follows; follows; follows = this.#joints.get(at)?.joint.follows) {
@@ -72,20 +72,20 @@ export class Mechanism {
   }
 
   position(id: JointId): number {
-    const [lead, ratio] = this.#lead(id);
+    const [lead, ratio] = this.lead(id);
     return (this.#joints.get(lead)?.position ?? 0) * ratio + 0;
   }
 
   /** The nearest position within its stops, and those of the joints geared to it. */
   within(id: JointId, position: number): number {
-    const [lead, ratio] = this.#lead(id);
+    const [lead, ratio] = this.lead(id);
     const moving = this.#joints.get(lead);
     return moving ? clamp(moving, position / ratio) * ratio + 0 : 0;
   }
 
   /** Moving a geared joint moves the one that it follows. */
   move(id: JointId, position: number) {
-    const [lead, ratio] = this.#lead(id);
+    const [lead, ratio] = this.lead(id);
     const moving = this.#joints.get(lead);
     if (!moving || moving.position === position / ratio) return;
     moving.position = position / ratio;

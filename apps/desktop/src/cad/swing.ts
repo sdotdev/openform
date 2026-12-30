@@ -49,6 +49,7 @@ export async function swing(
   const joints = ends(project);
   const pieces = project.instances.filter((i) => i.place.state === "known" && meshes[i.part_id]);
   if (!joints.length || pieces.length < 2) return { ranges: [], open: [] };
+  const mechanism = new Mechanism(project, [], new Set());
   const partIds = [...new Set(pieces.map((i) => i.part_id))];
   const others = corners
     ? (["as they are", "at their lowest", "at their highest"] as const)
@@ -77,7 +78,16 @@ export async function swing(
           return pieces.map((i) => places[i.id] as Placing);
         });
         const movers = pieces.flatMap((i, k) => (moving.has(i.id) ? [k] : []));
-        return { joint, rest, to, positions, movers, steps };
+        // Pieces that different geared joints carry also move against each other.
+        const by = (k: number) =>
+          mechanism
+            .chain((pieces[k] as (typeof pieces)[number]).id)
+            .find((j) => j.moves.motion !== "fixed" && mechanism.lead(j.id)[0] === joint.id)?.id;
+        const carriers = movers.map(by);
+        const apart = movers.flatMap((a, n) =>
+          movers.flatMap((b, m): [number, number][] => (m > n && carriers[n] !== carriers[m] ? [[a, b]] : [])),
+        );
+        return { joint, rest, to, positions, movers, apart, steps };
       });
     });
   });
@@ -93,7 +103,7 @@ export async function swing(
         const places = posesAt(project, []);
         return pieces.map((i) => places[i.id] as Placing);
       })(),
-      runs: runs.map(({ movers, steps }) => ({ movers, steps })),
+      runs: runs.map(({ movers, apart, steps }) => ({ movers, apart, steps })),
     },
     SWING_S,
     stop,

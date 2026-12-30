@@ -47,3 +47,8 @@ test("a joint on a named point goes where the name goes", () => {
   const moved = refit(hung, "b" as never, box, box, undefined, { was: { p: [-30, 0, 5] }, is: { p: [-20, 0, 5] } });
   expect(moved.instances[0]?.place).toMatchObject({ at_mm: [20, 0, 0] });
 });
+
+test("a start outside the stops is brought to the stop", () => {
+  const mechanism = new Mechanism(project, [{ joint_id: "j2" as never, position: 180 }], new Set());
+  expect(mechanism.position("j2" as never)).toBe(45);
+});
