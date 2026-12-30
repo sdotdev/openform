@@ -12,10 +12,12 @@ export type {
   Made,
   MakeOptions,
   Opened,
+  Placing,
   Point,
   Result,
   Size,
   Solids,
+  Swing,
   Unit,
   View,
 } from "./wire.ts";

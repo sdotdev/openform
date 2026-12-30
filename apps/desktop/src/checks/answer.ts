@@ -4,16 +4,17 @@
 import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
 import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { checkWires, comeApart, type WorkerLike } from "@openform/twin";
+import { checkWires, comeApart, posesAt, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
-import { type FromCode, filesOf, type Point, readSource, refOf } from "../cad/files";
+import { type FromCode, filesOf, type Mesh, type Point, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
 import { today } from "../cad/store";
+import { ends, hitText, swing } from "../cad/swing";
 import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
-import { apart, assembled } from "./assembled";
+import { apart, assembled, meshReader } from "./assembled";
 import type { Cut } from "./picture";
 import type { picture } from "./picture-client";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
@@ -154,7 +155,7 @@ export class Checks {
         case "save_shape":
           return await this.#boxed(this.#scripts, (box) => this.#save(question, box, context));
         case "look":
-          return await this.#look(question.cut, context);
+          return await this.#look(question.cut, question.joints, context);
         case "fit":
           return await this.#boxed(this.#scripts, (box) => this.#fit(question.shapes ?? [], box, context));
         case "run":
@@ -324,7 +325,12 @@ export class Checks {
     };
   }
 
-  async #look(cut: Cut | undefined, { project, read, stop }: Context): Promise<Reply> {
+  async #look(
+    cut: Cut | undefined,
+    joints: Record<string, number> | undefined,
+    { project: drawnAs, read, stop }: Context,
+  ): Promise<Reply> {
+    const project = joints ? posed(drawnAs, joints) : drawnAs;
     const all = await assembled(project, read, stop);
     if (!all.pieces.length) {
       return {
@@ -364,6 +370,43 @@ export class Checks {
     };
   }
 
+  /** How far each joint gets before pieces go into each other, with what was tried in the check. */
+  async #moving(
+    project: Project,
+    read: Context["read"],
+    tried: ReadonlyMap<string, unknown>,
+    built: { bytes: Uint8Array }[],
+    ids: string[],
+    stop: AbortSignal,
+  ) {
+    if (!ends(project).length) return {};
+    const meshOf = meshReader(project, read);
+    const meshes: Record<string, Mesh> = {};
+    for (const part of project.parts) {
+      const at = ids.indexOf(part.id);
+      // The shape of code that is only tried has no saved triangles yet.
+      const mesh =
+        tried.has(part.id) && at >= 0
+          ? await this.#client
+              .run({ job: "make", bytes: (built[at] as { bytes: Uint8Array }).bytes, date: today() }, FIT_S, stop, SLOW)
+              .then((made): Mesh => made.view)
+          : await meshOf(part.id);
+      if (mesh) meshes[part.id] = mesh;
+    }
+    const { ranges } = await swing(this.#client, project, meshes, [], { corners: true, stop });
+    return {
+      joints: ranges.map((range) => ({
+        name: range.joint.name,
+        meant_to_go: [range.lowest, range.highest],
+        free: range.free.map((n) => Math.round(n)),
+        unit: range.turns ? "degrees" : "mm",
+        ...(range.hits.length && {
+          in_the_way: range.hits.map((hit) => `${hitText(project, range, hit)}, with the other joints ${hit.others}.`),
+        }),
+      })),
+    };
+  }
+
   async #fit(
     shapes: ({ part_id: string } & PartCode)[],
     box: Scripts,
@@ -399,6 +442,7 @@ export class Checks {
     stop.throwIfAborted();
     const placed = pieces.map(({ part_id, ...piece }) => ({ ...piece, part: ids.indexOf(part_id) }));
     const found = await this.#client.run({ job: "fit", parts, pieces: placed }, FIT_S, stop);
+    const moving = await this.#moving(project, read, tried, parts, ids, stop);
     const report = { format: 1 as const, ...found, not_checked: [...not_checked, ...found.not_checked] };
     const nameOf = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
     const { kept, left } = within(
@@ -411,7 +455,12 @@ export class Checks {
       MOST,
     );
     return {
-      answer: { summary: summary(report), pairs: kept, ...(left && { pairs_left_out: left }) },
+      answer: {
+        summary: summary(report),
+        ...moving,
+        pairs: kept,
+        ...(left && { pairs_left_out: left }),
+      },
       not_checked: [
         ...openPoints(leftOpen(project, report)),
         ...NOT_CHECKED.fit,
@@ -422,6 +471,26 @@ export class Checks {
       ],
     };
   }
+}
+
+/** The product with joints, named by name or id, moved to these positions. */
+function posed(project: Project, joints: Record<string, number>): Project {
+  const at = Object.entries(joints).map(([name, position]) => {
+    const joint = project.joints.find((j) => j.id === name || j.name === name);
+    if (!joint)
+      throw new BadQuestion(
+        `There is no joint "${name}". There are: ${project.joints.map((j) => j.name).join(", ") || "none"}.`,
+      );
+    return { joint_id: joint.id, position };
+  });
+  const places = posesAt(project, at);
+  return {
+    ...project,
+    instances: project.instances.map((i) => {
+      const to = places[i.id];
+      return to ? { ...i, place: { state: "known" as const, at_mm: to.at_mm, turn: to.turn } } : i;
+    }),
+  };
 }
 
 function wiring(project: Project): Reply {
