@@ -11,8 +11,8 @@ import {
   Label,
   PixelField,
 } from "@openform/ui";
-import { Box, ChevronRight, FolderOpen, FolderPen, Play, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Box, ChevronRight, FolderOpen, FolderPen, Gift, Trash2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import { setDue } from "./due";
 import { folderName, namedProject, without } from "./names";
@@ -21,6 +21,8 @@ import { Problem } from "./Problem";
 import { forgetRecent, readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
 import { readPicture } from "./twin/picture";
+
+const Surprise = lazy(() => import("./features/opening/Surprise"));
 
 export type PickFolder = () => Promise<string | null>;
 
@@ -213,6 +215,7 @@ export function Welcome({
     }
   };
 
+  const [surprise, setSurprise] = useState(false);
   const [noPlace, setNoPlace] = useState(false);
   const example = async () => {
     setNoPlace(false);
@@ -424,16 +427,27 @@ export function Welcome({
                   type="button"
                   variant="secondary"
                   disabled={busy}
-                  title="A desk arm that hits its own lid. No account or internet needed."
-                  onClick={() => void example()}
+                  title="Makes the example that comes with openform. No account or internet needed."
+                  onClick={() => setSurprise(true)}
                 >
-                  <Play aria-hidden />
-                  Open an example
+                  <Gift aria-hidden />
+                  Surprise me
                 </Button>
                 {openFolder}
               </div>
               {noPlaceSays}
             </div>
+          )}
+          {surprise && (
+            <Suspense fallback={null}>
+              <Surprise
+                onClose={() => setSurprise(false)}
+                onPicked={() => {
+                  setSurprise(false);
+                  void example();
+                }}
+              />
+            </Suspense>
           )}
           <Dialog open={doomed !== undefined} onOpenChange={(open) => !open && !deleting && setDoomed(undefined)}>
             <DialogContent initialFocus={keepIt}>

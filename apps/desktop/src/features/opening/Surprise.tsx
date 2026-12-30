@@ -1,0 +1,64 @@
+// "Surprise me": a hand takes drawings out of a box and picks one. What it picks is the
+// example that comes with openform, so no AI is asked and nothing is spent.
+
+import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
+import { useReducedMotion } from "motion/react";
+import { useCallback, useRef, useState } from "react";
+import "../../components/openform/box/box.css";
+import { makeStage, type Stage } from "../../components/openform/box/stage";
+
+export default function Surprise({ onPicked, onClose }: { onPicked: () => void; onClose: () => void }) {
+  const still = useReducedMotion() ?? false;
+  const [picked, setPicked] = useState(false);
+  const stage = useRef<Stage>(undefined);
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const make = useRef(onPicked);
+  make.current = onPicked;
+  // The dialog draws its content after its first commit, so the box starts when its place is there.
+  const host = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const finish = () => {
+        setPicked(true);
+        later.current = setTimeout(() => make.current(), 2200);
+      };
+      stage.current = makeStage(node, "surprise", still);
+      if (stage.current) stage.current.play(6.4, finish);
+      else finish();
+      return () => {
+        clearTimeout(later.current);
+        stage.current?.stop();
+      };
+    },
+    [still],
+  );
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      {/* All below the title bar is the scene: no card, no edge. */}
+      <DialogContent
+        showCloseButton={false}
+        className="openform-box top-12 left-0 block h-[calc(100vh-3rem)] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-background p-0 shadow-none ring-0 before:hidden sm:max-w-none"
+      >
+        <div ref={host} className="absolute inset-0" />
+        <div className="relative grid justify-items-center gap-1 pt-6">
+          <DialogTitle className="text-2xl" aria-live="polite">
+            {picked ? "A robot arm! Making it now" : "Let us see what is in here"}
+          </DialogTitle>
+          <p className="text-muted-foreground">
+            {picked ? "The example desk arm. No AI is used." : "Picking one of the drawings"}
+          </p>
+        </div>
+        <Button
+          className="absolute bottom-6 left-1/2 -translate-x-1/2"
+          variant="ghost"
+          onClick={() => {
+            clearTimeout(later.current);
+            onClose();
+          }}
+        >
+          Cancel
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
