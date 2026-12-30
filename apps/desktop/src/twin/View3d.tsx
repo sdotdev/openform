@@ -610,6 +610,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             )}
             {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
 
+            {/* Before the tools, so that they are drawn over it. */}
+            {asked && asked.id === picked?.id && mode === "general" && (
+              <AskBox key={asked.id} piece={picked} x={asked.x} y={asked.y} close={() => setAsked(undefined)} />
+            )}
+
             <div className="pointer-events-none absolute top-2 right-2 left-2 flex flex-wrap items-start justify-between gap-2">
               <div className="grid max-w-72 justify-items-start gap-1.5">
                 <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
@@ -722,8 +727,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
               <div
                 ref={tools}
-                // Over the box that asks about a piece, so that it never covers a tool or the list.
-                className="relative z-20 ml-auto grid justify-items-end gap-1.5"
+                className="ml-auto grid justify-items-end gap-1.5"
                 onKeyDown={(e) => e.key === "Escape" && setListed(false)}
               >
                 <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
@@ -865,10 +869,6 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               </p>
             )}
 
-            {asked && asked.id === picked?.id && mode === "general" && (
-              <AskBox key={asked.id} piece={picked} x={asked.x} y={asked.y} close={() => setAsked(undefined)} />
-            )}
-
             <div className="pointer-events-none absolute right-12 bottom-2 left-2 grid justify-items-center gap-1.5">
               {explain && !picked && (!under || under.name === "Run") && (
                 <p className="rounded-full bg-card px-3 py-1 text-xs text-muted-foreground">
@@ -882,7 +882,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               )}
             </div>
             {!failed && drawn > 0 && (
-              <div className="pointer-events-none absolute right-2 bottom-14 z-30 flex items-end gap-1.5">
+              <div className="pointer-events-none absolute right-2 bottom-14 flex items-end gap-1.5">
                 {turning && (
                   <fieldset className="pointer-events-auto flex gap-0.5 rounded-full bg-card p-1">
                     <legend className="sr-only">Move the 3D view</legend>

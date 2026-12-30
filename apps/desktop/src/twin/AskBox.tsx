@@ -44,7 +44,7 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
   return (
     <form
       aria-label={`Change ${piece.name}`}
-      className="absolute z-10 grid w-64 gap-2 rounded-2xl bg-card p-3 shadow-lg"
+      className="absolute grid w-64 gap-2 rounded-2xl bg-card p-3 shadow-lg"
       // Beside where it was pressed, and whole inside the picture.
       style={{ left: `clamp(0.5rem, ${x + 12}px, 100% - 16.5rem)`, top: `clamp(0.5rem, ${y}px, 100% - 10rem)` }}
       onSubmit={(e) => {
