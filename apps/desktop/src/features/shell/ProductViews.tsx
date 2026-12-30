@@ -82,7 +82,7 @@ export function ProductViews({ views }: { views: Views }) {
           onClick={role === crew?.now ? views.shown.followAgain : undefined}
           className={role === crew?.now ? "" : "opacity-60"}
         >
-          <AgentCharacter discipline={role} status={role === crew?.now ? "working" : "ready"} size={18} />
+          <AgentCharacter discipline={role} status={role === crew?.now ? "working" : "ready"} size={20} />
         </span>
       ));
   const down = useRef(false);
@@ -208,10 +208,13 @@ export function ProductViews({ views }: { views: Views }) {
 function Trigger({ id, title, faces }: { id: keyof typeof ICONS | "team"; title: string; faces?: ReactNode }) {
   const Icon = id === "team" ? undefined : ICONS[id];
   return (
-    <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
+    <TabsTrigger value={id} className={`relative ${PILL}`} data-show={`tab-${id}`}>
       {Icon ? <Icon aria-hidden className="@max-4xl:hidden" /> : <TeamFaces />}
       {title}
-      {faces}
+      {/* Stuck on the tab's top corner, half outside it. */}
+      <span className="absolute top-0 right-0 z-10 flex -translate-y-1/2 translate-x-1/3 rotate-12 -space-x-1.5 empty:hidden">
+        {faces}
+      </span>
     </TabsTrigger>
   );
 }
