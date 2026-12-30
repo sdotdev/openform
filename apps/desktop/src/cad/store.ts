@@ -65,6 +65,7 @@ import {
   readFit,
   toCompare,
 } from "./fit";
+import { limited } from "./holding";
 import { STARTERS } from "./starter";
 import { swing } from "./swing";
 import { sizeText } from "./words";
@@ -568,6 +569,20 @@ export class Cad {
       };
     });
     return { pieces, beside };
+  }
+
+  /** Saves where a joint stops. Gives back why it could not. */
+  async setLimits(jointId: string, lowest: string, highest: string): Promise<string | undefined> {
+    try {
+      const joint = this.#project().joints.find((j) => j.id === jointId);
+      if (!joint) throw new Refusal("That joint is no longer in the project.");
+      const next = limited(joint, lowest, highest);
+      if ("wrong" in next) throw new Refusal(next.wrong);
+      this.#must(await this.session.write([{ record: "joint", value: next }]));
+      return undefined;
+    } catch (error) {
+      return said(error);
+    }
   }
 
   /** Gives a piece that has no place yet one beside all that is there. Gives back why it could not. */

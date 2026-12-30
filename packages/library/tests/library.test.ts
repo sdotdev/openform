@@ -91,13 +91,13 @@ describe("the library", () => {
 
   it("tells an agent the id and the pins of each in one short line", () => {
     const lines = listForAgents().split("\n");
-    expect(lines).toHaveLength(LIBRARY.length);
+    expect(lines).toHaveLength(LIBRARY.filter((k) => k.kind !== "hardware").length + 1);
     expect(lines[0]).toMatch(
       /^- arduino-uno-r3: Arduino Uno .* Pins: 3v3, 5v, a0 to a5, d0 to d13, gnd-1 to gnd-3, vin\./,
     );
     expect(lines[3]).toContain("io0 to io21, io38 to io48");
-    expect(lines.at(-1)).toContain('Choose "resistance" in Ω, or it is 220.');
-    expect(listForAgents().length).toBeLessThan(5000);
+    expect(lines.at(-2)).toContain('Choose "resistance" in Ω, or it is 220.');
+    expect(listForAgents().length).toBeLessThan(5500);
   });
 
   it("gives a new record each time, so that a change to one does not reach the library", () => {
