@@ -589,7 +589,8 @@ export function readReply(reply: string): Reply {
 /** The whole reply, a part for each block in it. Only the last part has words after it. */
 export function readParts(reply: string): Reply[] {
   const parts: Reply[] = [];
-  let rest = reply;
+  // A model now and then leaves the backticks off the line that opens a block.
+  let rest = reply.replace(/(^|\n)openform[ \t]*\r?\n(?=\{\s*"kind")/g, `$1\`\`\`openform\n`);
   do {
     const part = readReply(rest);
     rest = part.after;
