@@ -4,9 +4,8 @@ export type Line = { mark: " " | "-" | "+" | "…"; text: string };
 
 /** Beyond this the lines are not matched up: the two middles are shown whole. */
 const MOST = 4_000_000;
-const AROUND = 3;
 
-export function diff(from: string, to: string): Line[] {
+export function diff(from: string, to: string, around = 3): Line[] {
   const a = from.split("\n");
   const b = to.split("\n");
   let start = 0;
@@ -53,7 +52,8 @@ export function diff(from: string, to: string): Line[] {
   // Only the changes, with a few lines around each.
   const near = new Set<number>();
   all.forEach((line, i) => {
-    if (line.mark !== " ") for (let k = i - AROUND; k <= i + AROUND; k++) near.add(k);
+    if (line.mark === " ") return;
+    for (let k = Math.max(0, i - around); k <= Math.min(all.length - 1, i + around); k++) near.add(k);
   });
   const shown: Line[] = [];
   all.forEach((line, i) => {

@@ -57,6 +57,8 @@ export function App({
   const [about, setAbout] = useState<About>();
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
+  /** Counts the times the opening was asked for again. */
+  const [replay, setReplay] = useState(0);
   /** The part of the settings on screen, or nothing when they are closed. */
   const [settings, setSettings] = useState<Part>();
   const [slot, setSlot] = useState<HTMLUListElement | null>(null);
@@ -206,7 +208,15 @@ export function App({
             </Suspense>
           </OpenConnections>
           {!opened && (
-            <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
+            <FirstRun
+              key={replay}
+              replay={replay > 0}
+              onReplayed={() => setReplay(0)}
+              ask={ask}
+              onBatch={onBatch}
+              onSetUp={openSettings}
+              status={status.text}
+            >
               <Welcome
                 returning={wasOpen.current}
                 session={session}
@@ -226,6 +236,10 @@ export function App({
             part={settings}
             onPart={setSettings}
             onClose={closeSettings}
+            onReplay={() => {
+              atHome();
+              setReplay((n) => n + 1);
+            }}
             about={about}
             views={views}
             ask={ask}

@@ -60,6 +60,14 @@ type Read<T> = T | { wrong: string; gone?: boolean };
 const wrong = <T,>(read: Read<T> | undefined): read is { wrong: string } =>
   typeof read === "object" && read !== null && "wrong" in read;
 
+/** A file that the agent wrote a moment ago, and that has not been typed in on screen yet. */
+let written: string | undefined;
+const justWritten = (path: string) => {
+  const fresh = written === path;
+  if (fresh) queueMicrotask(() => (written = undefined));
+  return fresh;
+};
+
 export function FilesPanel() {
   const { session, opened } = useProject();
   const { project, folder } = opened;
@@ -200,6 +208,8 @@ export function FilesPanel() {
   // The file that the chat's agent works on is opened, with the folders above it.
   useEffect(() => {
     if (!followed) return;
+    // Only the agent's writing moves the view to a file by itself.
+    written = followed.path;
     const steps = followed.path.split("/").slice(0, -1);
     const above = steps.map((_, i) => steps.slice(0, i + 1).join("/") as ProjectPath);
     setOpen((before) => new Set([...before, ...above]));
@@ -587,6 +597,7 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             ) : (
               <Suspense fallback={said("Reading…")}>
                 <Editor
+                  fresh={justWritten(path)}
                   text={draft.text}
                   name={path}
                   change={(text) => keep({ ...draft, text })}

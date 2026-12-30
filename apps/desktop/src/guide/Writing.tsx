@@ -21,6 +21,21 @@ export function Writing({ block, by, turn }: { block: Writeup; by: string; turn:
   // Whether the Brief says exactly this now, however it got there.
   const added = JSON.stringify(sorted(opened.project.dossier)) === JSON.stringify(sorted(value));
   const taken = readAdded(key) !== undefined;
+  // Once it is in, one line says so. A card is only for what still waits for a press.
+  if (added && !problem)
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-sm">
+        <span>
+          <span aria-hidden className="text-status-ok">
+            ✓{" "}
+          </span>
+          This is in your Brief.
+        </span>
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => show?.("brief")}>
+          Open the Brief
+        </Button>
+      </p>
+    );
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl bg-card p-3">
       <Speaker>{added ? "This is in your Brief." : coming ? "Writing your Brief…" : "I wrote up the brief."}</Speaker>

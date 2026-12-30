@@ -12,7 +12,8 @@ export interface One {
 
 export interface TurnChange {
   added: One[];
-  changed: (One & { was: ProjectRecord })[];
+  /** `fields` says which values differ, such as "length: 180 → 240". */
+  changed: (One & { was: ProjectRecord; fields?: string[] })[];
   removed: (One & { was: ProjectRecord })[];
   /** The revision of each of them when the turn ended, to see what was changed since. */
   now: Record<string, string>;
@@ -59,6 +60,59 @@ function held({ project }: OpenedProject): Map<string, Held> {
   return all;
 }
 
+const MANY: Partial<Record<RecordRef["record"], string>> = {
+  requirement: "requirements",
+  part: "parts",
+  instance: "pieces",
+  joint: "joints",
+  wire: "wires",
+  material: "materials",
+  friction: "friction figures",
+  simulation: "runs",
+  artifact: "results",
+};
+
+/** One line of what changed: a thing by its name where it is the only one of its sort. */
+export function inShort(all: One[]): string {
+  // By record, not by name: two things can be called the same.
+  const sorts = new Map<string, Map<string, string>>();
+  for (const { target, name } of all) {
+    // The dossier is what the Brief shows.
+    const [sort, key, said] =
+      target.record === "dossier" || target.record === "brief"
+        ? ["brief", "brief", "the Brief"]
+        : [target.record, keyOf(target), name];
+    sorts.set(sort, (sorts.get(sort) ?? new Map()).set(key, said));
+  }
+  return [...sorts]
+    .map(([sort, names]) =>
+      names.size > 1 ? `${names.size} ${MANY[sort as RecordRef["record"]] ?? sort}` : [...names.values()][0],
+    )
+    .join(", ");
+}
+
+/** As many as are told of for one thing. */
+const FIELDS = 4;
+
+/** Which values differ, by their names, with both where they are short enough to read. */
+export function fieldsChanged(was: unknown, now: unknown, at: string[] = [], out: string[] = []): string[] {
+  if (out.length >= FIELDS || JSON.stringify(was) === JSON.stringify(now)) return out;
+  const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  if (object(was) && object(now)) {
+    for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      // Who set a value and when is not what changed about the thing.
+      if (key !== "source") fieldsChanged(was[key], now[key], /^\d+$|^value$/.test(key) ? at : [...at, key], out);
+    }
+    return out;
+  }
+  const short = (v: unknown) => (typeof v === "number" ? String(Math.round(v * 1000) / 1000) : v);
+  const plain = (v: unknown) => typeof v === "number" || (typeof v === "string" && v.length <= 24);
+  const name = at.join(" ").replaceAll("_", " ") || "value";
+  const said = plain(was) && plain(now) ? `${name}: ${short(was)} → ${short(now)}` : name;
+  if (!out.includes(said)) out.push(said);
+  return out;
+}
+
 const revisions = (all: RecordChange[]) => new Map(all.map((r) => [keyOf(r.target), r.revision ?? ""]));
 
 /** What differs, or nothing when the turn left the project as it was. */
@@ -66,10 +120,10 @@ export function turnChange(before: OpenedProject, after: OpenedProject): TurnCha
   const [was, is] = [held(before), held(after)];
   const [then, now] = [revisions(before.revisions), revisions(after.revisions)];
   const change: TurnChange = { added: [], changed: [], removed: [], now: {} };
-  for (const [key, { target, name }] of is) {
+  for (const [key, { target, name, value }] of is) {
     const old = was.get(key);
     if (old && then.get(key) === now.get(key)) continue;
-    if (old) change.changed.push({ target, name, was: old.value });
+    if (old) change.changed.push({ target, name, was: old.value, fields: fieldsChanged(old.value.value, value.value) });
     else change.added.push({ target, name });
     change.now[key] = now.get(key) ?? "";
   }

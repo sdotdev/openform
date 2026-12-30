@@ -9,7 +9,7 @@ import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
 import type { Session } from "../session";
 import { visible } from "../sessions/visible";
-import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
+import { inShort, listedToo, type TurnChange, turnChange, undoOf } from "./changes";
 import { changeAt, changeKey, changeText, keepChange, listenChanges } from "./kept-changes";
 
 type Opened = NonNullable<ReturnType<Session["getState"]>["opened"]>;
@@ -106,10 +106,7 @@ export function TurnChanges({ turn }: { turn: string }) {
     ...change.changed.map((one) => ["Changed", one] as const),
     ...change.removed.map((one) => ["Removed", one] as const),
   ];
-  const counts = (["added", "changed", "removed"] as const)
-    .filter((kind) => change[kind].length)
-    .map((kind) => `${change[kind].length} ${kind}`)
-    .join(", ");
+  const told = inShort(lines.map(([, one]) => one));
   const readOnly = opened.access.mode !== "read_write";
   const undo = async (anyway: boolean) => {
     const now = session.getState().opened;
@@ -149,16 +146,20 @@ export function TurnChanges({ turn }: { turn: string }) {
     </ul>
   );
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm *:basis-full">
+    // The one result of a turn.
+    <div className="flex min-w-0 flex-wrap items-center rounded-xl bg-card px-3 py-1 gap-x-3 gap-y-1 text-sm *:basis-full">
       <details className="min-w-0 basis-auto! open:basis-full!">
         <summary className="cursor-pointer py-1 text-muted-foreground">
           {change.undone ? "Undone: " : "Changed in your project: "}
-          {counts}
+          {visible(told)}
         </summary>
         <ul className="mt-1 list-disc pl-5 wrap-anywhere">
           {lines.map(([verb, one]) => (
             <li key={`${verb} ${JSON.stringify(one.target)}`}>
               {verb} {visible(one.name)}
+              {"fields" in one && !!(one.fields as string[] | undefined)?.length && (
+                <span className="text-muted-foreground"> ({visible((one.fields as string[]).join(", "))})</span>
+              )}
             </li>
           ))}
         </ul>
