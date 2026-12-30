@@ -47,7 +47,9 @@ const nameFrom = (idea: string) => {
     .replace(/\s+(?:with|that|which|run|for|and|to)\s.*$/is, "")
     .split(/\s+/)
     .slice(0, 4)
-    .join(" ");
+    .join(" ")
+    // A name cut at four words does not end on "an" or "of".
+    .replace(/(?:\s+(?:a|an|the|of|on|in|at|my|your))+$/i, "");
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
