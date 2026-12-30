@@ -110,7 +110,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, run."],
+    [{ check: "delete" }, "There are: wiring, shape, save_shape, look, fit, verify, run."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
@@ -526,5 +526,17 @@ describe("joints", () => {
     await expect(ask({ check: "look", joints: { Elbow: 10 } })).resolves.toMatchObject({
       problem: expect.stringContaining('no joint "Elbow"'),
     });
+  });
+});
+
+describe("verify", () => {
+  test("lists what keeps the desk arm from being ready, each in words", async () => {
+    const reply = await ask({ check: "verify" }, { project: arm });
+    if (!("answer" in reply)) throw new Error(reply.problem);
+    const answer = good(reply);
+    expect(answer.ready).toBe(false);
+    expect(answer.failures).toContain("Arm hits Lid at 42°, with the other joints as they are.");
+    expect(answer.failures).toContainEqual(expect.stringContaining("Button could not be checked."));
+    expect(answer.failures).toContain("Nothing holds Button: no chain of joints ties it to a piece that stays put.");
   });
 });
