@@ -426,8 +426,9 @@ export class Contacts {
           for (const joint of joints) {
             const [lead, ratio] = mechanism.lead(joint.id);
             const mine = this.#moved.get(lead) ?? [];
-            let entry = mine.at(-1);
-            if (entry?.pair !== pair) mine.push((entry = { pair, by: [] }));
+            const last = mine.at(-1);
+            const entry = last?.pair === pair ? last : { pair, by: [] };
+            if (entry !== last) mine.push(entry);
             entry.by.push({ joint: joint.id, ratio, mover });
             this.#moved.set(lead, mine);
           }
