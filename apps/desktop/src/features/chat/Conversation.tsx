@@ -9,7 +9,7 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
-import { Button, readable, Step, type StepTone, stepName, Answer as ToolAnswer } from "@openform/ui";
+import { Button, readable, stepName, Answer as ToolAnswer } from "@openform/ui";
 import { ArrowDown } from "lucide-react";
 import {
   createContext,
@@ -23,6 +23,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { ThinkingLoader } from "@/components/affectui/thinking-loader";
+import { ToolCallCard, type ToolCallStatus } from "@/components/affectui/tool-call-card";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
 import { useProject } from "../../context";
 import { readAnswers } from "../../guide/answers";
@@ -40,6 +42,8 @@ import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { Handed } from "../../wiring/FromScript";
 import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { ViewsContext } from "../shell/views";
+import { Branch } from "./Branch";
 import { PlanList } from "./PlanList";
 import { writing } from "./writing";
 
@@ -268,19 +272,28 @@ function Answered() {
 /** A tool's step, folded to one line. */
 function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool" }> }) {
   const { folder } = useProject().opened;
+  const { store } = useShown();
   const { own } = stepName(shortly(item.label, folder));
-  const tone: StepTone = item.interrupted
+  const status: ToolCallStatus = item.interrupted
     ? "warning"
     : item.outcome === "completed"
-      ? "done"
+      ? "success"
       : item.outcome === "failed"
-        ? "failed"
-        : "quiet";
+        ? "error"
+        : item.outcome
+          ? "quiet"
+          : "running";
   // The line says what kind of step it is. What exactly ran is inside.
   const whole = !own;
   const more = whole || item.summary || item.output || item.files.length > 0;
   return (
-    <Step name={visible(wordsOf(item, folder))} state={toolState(item.outcome, item.interrupted)} tone={tone}>
+    <ToolCallCard
+      name={visible(wordsOf(item, folder))}
+      state={toolState(item.outcome, item.interrupted)}
+      status={status}
+      startedAt={store.current()?.since[item.call]}
+      duration={item.took}
+    >
       {more ? (
         <>
           {whole && <p className="font-mono text-xs whitespace-pre-wrap">{visible(item.label)}</p>}
@@ -305,7 +318,7 @@ function ToolStep({ item }: { item: Extract<Turn["items"][number], { kind: "tool
             ))}
         </>
       ) : undefined}
-    </Step>
+    </ToolCallCard>
   );
 }
 
@@ -332,31 +345,59 @@ function lastBrief(items: Item[]) {
   );
 }
 
-/** One agent's work in a turn: a row that says what it does, and its own stream inside. */
+/** One agent's work in a turn: a branch with its face and what it does, which opens to its own stream. */
 function AgentRow({
   role,
   doing,
+  did,
   failed,
+  end,
   children,
 }: {
   role: Role;
   /** Missing when it is done. */
   doing: string | undefined;
+  /** The last thing it did. */
+  did: string;
   failed: number;
+  /** The last of the branches. */
+  end: boolean;
   children: ReactNode;
 }) {
+  const views = useContext(ViewsContext);
+  const face = <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={32} />;
   return (
-    <details className="min-w-0 text-sm">
-      <summary className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
-        <span className="shrink-0">
-          <AgentCharacter discipline={role} status={doing ? "working" : "ready"} size={22} />
-        </span>
-        <span className="shrink-0 font-medium text-foreground">{AGENTS[role]}</span>
-        <span className={`truncate ${doing ? "working" : ""}`}>{doing ? `${doing}…` : "Done"}</span>
-        {failed > 0 && <span className="shrink-0 text-destructive">{failed} failed</span>}
-      </summary>
-      <div className={`${within} mt-1 ml-3 gap-1 border-l pl-3`}>{children}</div>
-    </details>
+    <div className="flex min-w-0 items-start gap-2 text-sm">
+      <Branch end={end} working={doing !== undefined} />
+      {/* Its face takes the user back to where it works. */}
+      <button
+        type="button"
+        className="mt-1 shrink-0 cursor-pointer rounded-md"
+        aria-label={`Follow the ${AGENTS[role]}`}
+        title={`Follow the ${AGENTS[role]}`}
+        onClick={views?.shown.followAgain}
+      >
+        {face}
+      </button>
+      <details className="min-w-0 flex-1 pb-2">
+        <summary className="cursor-pointer list-none rounded-sm py-0.5 text-muted-foreground hover:text-foreground">
+          <span className="block font-medium text-foreground">{AGENTS[role]}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            {doing ? (
+              <ThinkingLoader label={`${doing}…`} />
+            ) : (
+              <span className="truncate">
+                <span aria-hidden>✓ </span>
+                <span className="sr-only">Done: </span>
+                {did}
+              </span>
+            )}
+            {failed > 0 && <span className="shrink-0 text-destructive">{failed} failed</span>}
+          </span>
+        </summary>
+        <div className={`${within} mt-1 gap-1 border-l pl-3`}>{children}</div>
+      </details>
+    </div>
   );
 }
 
@@ -380,7 +421,7 @@ const Answer = memo(function Answer({
   const agents = [...new Set(roles.filter((_, at) => work.has(turn.items[at] as Item)))];
   const last = turn.items.at(-1);
   const now = turn.ended ? undefined : roles.at(-1);
-  const doing = last?.kind === "tool" && last.outcome === undefined ? wordsOf(last, folder) : "Thinking";
+  const doing = last?.kind === "tool" && last.outcome === undefined ? visible(wordsOf(last, folder)) : "Thinking";
   /** Nothing on screen is moving, so say that the agent still is. */
   const quiet = !turn.ended && (!last || (last.kind === "tool" && last.outcome !== undefined));
   const brief = lastBrief(turn.items);
@@ -421,25 +462,41 @@ const Answer = memo(function Answer({
     <MessagePrimitive.Root className={`${within} gap-2 empty:hidden ${cheap}`}>
       {opening.map(draw)}
       {turn.plan && <PlanList steps={turn.plan} live={!turn.ended} />}
-      {agents.map((role) => {
-        const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
-        return (
-          <AgentRow
-            key={role}
-            role={role}
-            // Not "Done" while the turn still runs, also when words are arriving below.
-            doing={role === now ? (last?.kind === "reply" ? "Writing" : doing) : undefined}
-            failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
-          >
-            {own.map(draw)}
-          </AgentRow>
-        );
-      })}
+      {agents.length > 0 && (
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+          {agents.map((role, at) => {
+            const own = turn.items.filter((i, at) => roles[at] === role && work.has(i));
+            const step = own.findLast((i) => i.kind === "tool");
+            return (
+              <AgentRow
+                key={role}
+                role={role}
+                end={at === agents.length - 1}
+                // Not "Done" while the turn still runs, also when words are arriving below.
+                // Helpers work side by side, so each with a step still open is at work.
+                doing={
+                  role === now
+                    ? last?.kind === "reply"
+                      ? "Writing"
+                      : doing
+                    : !turn.ended && own.some((i) => i.kind === "tool" && i.outcome === undefined)
+                      ? "Working"
+                      : undefined
+                }
+                did={step ? visible(wordsOf(step, folder)) : "Done"}
+                failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
+              >
+                {own.map(draw)}
+              </AgentRow>
+            );
+          })}
+        </div>
+      )}
       {turn.items.filter((i) => !work.has(i) && !opening.includes(i)).map(draw)}
       {quiet && agents.length === 0 && (
         <p className="flex items-center gap-2">
           <AgentCharacter discipline={roles.at(-1) ?? "lead"} status="working" size={22} />
-          <span className="working">Thinking…</span>
+          <ThinkingLoader label="Thinking…" />
         </p>
       )}
       {end && <p className="text-status-warn">{visible(end)}</p>}

@@ -222,9 +222,11 @@ export function Workspace({
                     <Split
                       full={full}
                       chat={
-                        <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
-                          <Chat />
-                        </ShowTab.Provider>
+                        <ViewsContext.Provider value={views.current}>
+                          <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
+                            <Chat />
+                          </ShowTab.Provider>
+                        </ViewsContext.Provider>
                       }
                     >
                       <ViewsContext.Provider value={views.current}>

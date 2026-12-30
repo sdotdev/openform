@@ -114,7 +114,7 @@ const PLAIN_DESIGN = DESIGN_EXAMPLE.replace(JSON.stringify(SHAPE_EXAMPLE), JSON.
 const prompts = async (page: Page) =>
   (await sent(page, "prompt")).map((s) => (s.args as unknown as { text: string }).text);
 
-test("questions one at a time, then a first design that is in the Brief by itself", async ({ page }) => {
+test("questions on one card, then a first design that is in the Brief by itself", async ({ page }) => {
   const problems = await open(page);
   const chat = page.getByRole("region", { name: "Chat" });
   await expect(chat).toContainText("What do you want to change?");

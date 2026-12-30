@@ -57,6 +57,18 @@ const HELPERS: Record<string, Role> = {
 export const rolesOf = (items: Item[]): Role[] =>
   items.map((item) => (item.kind === "tool" && HELPERS[item.agent ?? ""]) || "lead");
 
+/** Where each agent of a turn last worked, and what it did there. */
+export function whereAgents(items: Item[], folder: string) {
+  const roles = rolesOf(items);
+  const where = new Map<Role, { view: ViewId; words: string }>();
+  items.forEach((item, at) => {
+    if (item.kind !== "tool") return;
+    const view = ofTool({ ...item, outcome: item.outcome && "completed" }, folder)?.view;
+    if (view) where.set(roles[at] as Role, { view, words: wordsOf(item, folder) });
+  });
+  return { where, now: roles.at(-1) };
+}
+
 /** A step in plain words, never the command itself. */
 export function wordsOf(item: Tool, folder: string): string {
   const done = item.outcome !== undefined;
