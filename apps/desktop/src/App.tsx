@@ -5,6 +5,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -16,11 +17,14 @@ import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { FirstRun } from "./features/connect/FirstRun";
 import { type Part, SettingsPage } from "./features/settings/SettingsPage";
+import { Shortcuts, WasUpdated } from "./features/shell/DesktopNotices";
+import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
 import { Header } from "./features/shell/Header";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
+import { REOPEN, read } from "./own";
 import { Palette } from "./Palette";
 import type { Projects } from "./projects";
-import { noteRecent } from "./recent";
+import { noteRecent, readRecent } from "./recent";
 import type { Ask } from "./session";
 import { statusOf } from "./status";
 import { type PickFolder, Welcome } from "./Welcome";
@@ -57,6 +61,7 @@ export function App({
   const [about, setAbout] = useState<About>();
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   /** Counts the times the opening was asked for again. */
   const [replay, setReplay] = useState(0);
   /** The part of the settings on screen, or nothing when they are closed. */
@@ -110,8 +115,47 @@ export function App({
     document.title = name ? `${name} · openform` : "openform";
   }, [folder, name, id]);
 
+  /** The shortcuts of the shell. Says whether the press was one of them. */
+  const shortcut = useEffectEvent((e: KeyboardEvent) => {
+    const mac = navigator.platform.startsWith("Mac");
+    const mod = mac ? e.metaKey : e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (e.altKey || e.defaultPrevented) return false;
+    if (e.ctrlKey && key === "tab") {
+      const { open, shown } = projects.getState();
+      const at = open.indexOf(shown);
+      // From the first screen, Tab goes to the first and Shift+Tab to the last.
+      const next =
+        at < 0 ? (e.shiftKey ? open.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + open.length) % open.length;
+      const one = open[next];
+      if (one) {
+        closeSettings();
+        projects.show(one);
+      }
+      return true;
+    }
+    if (app && (mac ? e.ctrlKey && e.metaKey && key === "f" : key === "f11")) void toggleFullScreen();
+    else if (!mod) return false;
+    else if (key === "=" || key === "+") resize(1);
+    else if (key === "-") resize(-1);
+    else if (key === "0") resize(0);
+    else if (e.shiftKey) return false;
+    else if (key === ",") setSettings("ai");
+    else if (key === "n") newProject();
+    else if (key === "o") void openFolder();
+    else if (key === "w") {
+      if (opened) void session.close();
+    } else if (key === "/") setShortcuts(true);
+    else return false;
+    return true;
+  });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (shortcut(e)) {
+        e.preventDefault();
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const key = e.key.toLowerCase();
       if (key === "k") {
@@ -133,6 +177,19 @@ export function App({
       document.removeEventListener("visibilitychange", flush);
     };
   }, [projects, session]);
+
+  const reopen = useEffectEvent(() => {
+    const last = read(REOPEN) === "yes" ? readRecent()[0] : undefined;
+    if (last) void session.open(last.folder);
+  });
+  // Once, as the window opens. After the listeners, so that nothing is missed.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    startDesktop();
+    reopen();
+  }, []);
 
   // A file that is dropped where nothing takes it would replace the whole app.
   useEffect(() => {
@@ -170,6 +227,8 @@ export function App({
         onClose={() => void session.close()}
         onAbout={() => setSettings("about")}
         onCommands={() => setPalette(true)}
+        onShortcuts={() => setShortcuts(true)}
+        onShowFolder={folder === undefined ? undefined : () => void showFolder(folder)}
         project={opened?.project}
         onSoftware={
           opened && opened.access.mode !== "read_only"
@@ -178,6 +237,8 @@ export function App({
         }
         onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
+      <WasUpdated version={about?.version} />
+      <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
       <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />
       {engines.runs && (
         <Suspense fallback={null}>
