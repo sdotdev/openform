@@ -7,7 +7,7 @@ import { carriedBy, pieceName } from "./clash.ts";
 import type { Shapes } from "./contact.ts";
 import type { Mechanism } from "./motion.ts";
 import type { Problems } from "./problems.ts";
-import { add, turnBy, type Vector } from "./space.ts";
+import { add, minus, turnBy, type Vector } from "./space.ts";
 
 /** How much longer than its way, when built, a wire is taken to be cut. */
 const SPARE = 1.15;
@@ -87,6 +87,8 @@ interface Lead {
   across: { id: JointId; from: number; name: string }[];
   /** The pieces that a point of the wire was inside of as built. */
   inside: Set<InstanceId>;
+  /** The problems with this wire that are happening now. */
+  open: string[];
 }
 
 export class Snags {
@@ -98,7 +100,7 @@ export class Snags {
   /** The solids of each piece that a joint moves. */
   readonly #moving: {
     id: InstanceId;
-    solids: { shape: RAPIER.Shape; at: Vector; turn: [number, number, number, number] }[];
+    solids: { shape: RAPIER.Shape; low: Vector; high: Vector; at: Vector; turn: [number, number, number, number] }[];
   }[] = [];
 
   constructor(project: Project, mechanism: Mechanism, shapes: Shapes, problems: Problems, up: Vector) {
@@ -118,14 +120,19 @@ export class Snags {
             : new RAPIER.ConvexPolyhedron(new Float32Array(s.points_mm.flat()), null);
         const at: Vector = s.solid === "box" ? s.at_mm : [0, 0, 0];
         const turn = (s.solid === "box" && s.turn) || ([0, 0, 0, 1] as [number, number, number, number]);
-        return [{ shape, at, turn }];
+        // The box round the solid, in the solid's own space.
+        const bound = (pick: (...n: number[]) => number, side: number): Vector =>
+          [0, 1, 2].map((k) =>
+            s.solid === "box" ? side * (s.half_mm[k] as number) : pick(...s.points_mm.map((p) => p[k] as number)),
+          ) as Vector;
+        return [{ shape, low: bound(Math.min, -1), high: bound(Math.max, 1), at, turn }];
       });
       this.#moving.push({ id, solids });
     }
     for (const wire of project.wires) {
       const ends = [wire.from, wire.to].map((pin) => this.#end(pin));
       if (ends.some((e) => !e)) continue;
-      const lead: Lead = { wire, ends: ends as Lead["ends"], cut: 0, across: [], inside: new Set() };
+      const lead: Lead = { wire, ends: ends as Lead["ends"], cut: 0, across: [], inside: new Set(), open: [] };
       const path = this.#path(lead);
       if (!path) continue;
       lead.cut = length(path) * SPARE + SPARE_MM;
@@ -167,7 +174,7 @@ export class Snags {
       .filter(({ id, solids }) => {
         const pose = this.#mechanism.pose(id);
         if (!pose || ends.some((e) => e.id === id)) return false;
-        return solids.some(({ shape, at, turn }) => {
+        return solids.some(({ shape, low, high, at, turn }) => {
           const centre = add(pose.at, turnBy(pose.turn, at));
           const [x, y, z, w] = turn;
           const [a, b, c, d] = pose.turn;
@@ -178,7 +185,14 @@ export class Snags {
             w: d * w - a * x - b * y - c * z,
           };
           const where = { x: centre[0], y: centre[1], z: centre[2] };
-          return points.some((p) => shape.containsPoint(where, rotation, { x: p[0], y: p[1], z: p[2] }));
+          const back: [number, number, number, number] = [-rotation.x, -rotation.y, -rotation.z, rotation.w];
+          // Rapier builds the whole shape again for each point it is asked about, so ask
+          // only about points that are in the box round it.
+          return points.some((p) => {
+            const near = turnBy(back, minus(p, centre));
+            if (near.some((n, k) => n < (low[k] as number) || n > (high[k] as number))) return false;
+            return shape.containsPoint(where, rotation, { x: p[0], y: p[1], z: p[2] });
+          });
         });
       })
       .map(({ id }) => id);
@@ -193,32 +207,31 @@ export class Snags {
       const [one, two] = [from, to].map((p) => pieceName(this.#project, p.instance_id));
       const name = `The ${lead.wire.colour ? `${lead.wire.colour} ` : ""}wire from ${one} to ${two}`;
       const short = length(path) - lead.cut;
+      const open: string[] = [];
+      const found = (kind: "wire_pulled" | "wire_twisted" | "wire_caught", text: string) =>
+        open.push(this.#problems.begin(seconds, kind, text, [from, to]));
       if (short > 0) {
-        this.#problems.begin(
-          seconds,
+        found(
           "wire_pulled",
           `${name} is pulled tight: it needs ${Math.ceil(short)} mm more. Leave a longer loop at the joint, or move an end nearer to it.`,
-          [from, to],
         );
       }
       for (const joint of lead.across) {
         if (Math.abs(this.#mechanism.position(joint.id) - joint.from) <= 360) continue;
-        this.#problems.begin(
-          seconds,
+        found(
           "wire_twisted",
           `${name} winds round ${joint.name} and will tangle or break. Put both ends on one side of the joint, or pass it through a slip ring.`,
-          [from, to],
         );
       }
       for (const id of this.#hits(lead, path)) {
         if (lead.inside.has(id)) continue;
-        this.#problems.begin(
-          seconds,
+        found(
           "wire_caught",
           `${pieceName(this.#project, id)} moves into ${name.replace("The", "the")} and can snag it. Route the wire away, or tie it down.`,
-          [from, to],
         );
       }
+      for (const key of lead.open) if (!open.includes(key)) this.#problems.end(seconds, key);
+      lead.open = open;
     }
   }
 }

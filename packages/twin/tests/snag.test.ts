@@ -74,6 +74,10 @@ test("a wire to a turning arm is pulled, winds up, and is caught by what sweeps 
   expect(kinds()).toContain("wire_twisted");
   expect(kinds()).toContain("wire_pulled");
   expect(kinds()).toContain("wire_caught");
+  // Back where it started, nothing is happening any more.
+  at.shoulder = 0;
+  snags.check(3);
+  expect(problems.list().filter((p) => p.now)).toEqual([]);
 });
 
 test("a wire's jumper is the next length sold above its way with some to spare", () => {
