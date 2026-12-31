@@ -109,7 +109,7 @@ export function Picker({
         />
         {/* Shorter while there is a download to say yes to, so that both fit. */}
         <fieldset
-          className={`flex ${of?.gets.includes(of.provider) ? "h-32" : "h-52"} flex-col gap-0.5 overflow-y-auto`}
+          className={`flex min-w-0 ${of?.gets.includes(of.provider) ? "h-32" : "h-52"} flex-col gap-0.5 overflow-y-auto`}
         >
           <legend className="sr-only">AI program</legend>
           {local.map((m) => (
@@ -135,7 +135,7 @@ export function Picker({
               className={row}
               onClick={() => onPick(c.provider)}
             >
-              <span className="flex min-w-0 items-center gap-2">
+              <span className="flex max-w-[60%] shrink-0 items-center gap-2">
                 <Logo of={c.provider} />
                 <span className="truncate font-medium">{c.title}</span>
               </span>
