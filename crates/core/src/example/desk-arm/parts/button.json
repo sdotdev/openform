@@ -32,8 +32,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          -6.0,
+          1.0,
+          -4.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -50,8 +60,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          6.0,
+          1.0,
+          -4.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -68,8 +88,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          -6.0,
+          1.0,
+          4.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -86,8 +116,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "Not measured yet."
+        "state": "known",
+        "at_mm": [
+          6.0,
+          1.0,
+          4.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     }
   ],

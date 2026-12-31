@@ -11,6 +11,7 @@ import {
   CheckIcon,
   CircleHelpIcon,
   DownloadIcon,
+  EyeIcon,
   Layers,
   MaximizeIcon,
   MinusIcon,
@@ -42,7 +43,7 @@ import { useRoles } from "../roles";
 import { AskBox } from "./AskBox";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
-import { colourOf } from "./colours";
+import { colourOf, wireColour } from "./colours";
 import { freshText, useFresh } from "./fresh";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { lookingAt } from "./looking";
@@ -282,6 +283,16 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       ),
     );
     view.stand(recorded);
+    view.wire(
+      project.wires.map((wire) => {
+        const end = ({ instance_id, pin_id }: typeof wire.from) => {
+          const piece = project.instances.find((i) => i.id === instance_id);
+          const pin = project.parts.find((p) => p.id === piece?.part_id)?.pins.find((p) => p.id === pin_id);
+          return { id: instance_id, at: pin?.place?.state === "known" ? pin.place.at_mm : undefined };
+        };
+        return { from: end(wire.from), to: end(wire.to), via: wire.via, colour: wireColour(wire.colour) };
+      }),
+    );
     // Not known at first: the same pieces can still have the tint of before.
     let touched: string | undefined;
     let last = 0;
@@ -385,6 +396,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   useEffect(() => {
     if (!view) return;
     view.explode(spread);
+    view.seeThrough(way === "through");
     setCut(view.section(way === "section" ? section : undefined));
   }, [view, way, section, spread, sizes, project, shapes, meshes, preview, only]);
   // A reset ends the run, and what was picked from it.
@@ -951,6 +963,17 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     <MaximizeIcon aria-hidden />
                   </Button>
                   <Ways looking={looking} change={look} />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={TOOL}
+                    aria-label="See through"
+                    title="See through"
+                    aria-pressed={looking.way === "through"}
+                    onClick={() => look({ ...looking, way: looking.way === "through" ? "whole" : "through" })}
+                  >
+                    <EyeIcon aria-hidden />
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
