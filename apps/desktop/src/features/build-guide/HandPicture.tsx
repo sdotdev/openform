@@ -2,7 +2,7 @@
 import type { HandAction, Project, Wire } from "@openform/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
-import { fitted, PartClose } from "./PartShape";
+import { fitted, PartClose, socketAt } from "./PartShape";
 import { real, wireColour } from "./paint";
 import { laid } from "./WirePicture";
 
@@ -32,7 +32,7 @@ function Board({ project, id, pin }: { project: Project; id: string; pin?: strin
   return (
     <g>
       {part && <PartClose project={project} part={part} at={pins} />}
-      <text y={-135} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--foreground)">
+      <text x={-190} y={-135} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--foreground)">
         {visible(instance?.name ?? "")}
       </text>
       {on && (
@@ -122,8 +122,11 @@ export function HandPicture({
       {action.do === "cut" && (
         <>
           <Wires wires={wires} strip={false} still={still} />
-          {/* Scissors coming down across them. */}
-          <motion.g animate={still ? { y: 150 } : { y: [0, 300] }} transition={forever}>
+          {/* Scissors coming down onto them, and closing there. */}
+          <motion.g
+            animate={still ? { y: 135 } : { y: [50, 135, 135, 50] }}
+            transition={{ ...forever, times: [0, 0.3, 0.8, 1] }}
+          >
             <path
               d="M 380 -10 L 420 40 M 420 -10 L 380 40"
               stroke="var(--foreground)"
@@ -265,17 +268,36 @@ export function HandPicture({
       {(action.do === "plug" || action.do === "unplug") &&
         (() => {
           const id = action.do === "plug" ? action.into : action.from;
-          // The socket is at the left of the board, towards the top.
           const move = action.do === "plug" ? [-70, 0, 0] : [0, -70, -70];
+          const { instance, part } = partAt(project, id);
+          const pins = fitted(part, laid(part?.pins ?? []));
+          const socket = socketAt(part, pins);
+          // The board large and near the middle, with the plug's tip just inside its socket.
+          const size = 1.5;
+          const [left, top] = [380, 170];
+          const x = left + size * socket.x + 8;
+          const y = top + size * socket.y;
+          const tall = size * socket.tall;
           return (
             <>
-              <g transform="translate(430 170)">
-                <Board project={project} id={id} />
+              <text x={left} y={55} textAnchor="middle" fontSize={20} fontWeight={600} fill="var(--foreground)">
+                {visible(instance?.name ?? "")}
+              </text>
+              <g transform={`translate(${left} ${top}) scale(${size})`}>
+                {part && <PartClose project={project} part={part} at={pins} />}
               </g>
               <motion.g animate={still ? { x: 0 } : { x: move }} transition={{ ...forever, times: [0, 0.6, 1] }}>
-                <path d="M -40 139 L 200 139" stroke={real("grey")} strokeWidth={14} />
-                <rect x={200} y={118} width={58} height={42} rx={8} fill={real("black")} stroke={real("grey")} />
-                <rect x={258} y={122} width={30} height={34} rx={3} fill={real("solder")} />
+                <path d={`M -80 ${y} H ${x - 88}`} stroke={real("grey")} strokeWidth={14} />
+                <rect
+                  x={x - 88}
+                  y={y - tall * 0.7}
+                  width={58}
+                  height={tall * 1.4}
+                  rx={8}
+                  fill={real("black")}
+                  stroke={real("grey")}
+                />
+                <rect x={x - 30} y={y - tall / 2} width={30} height={tall} rx={3} fill={real("solder")} />
               </motion.g>
             </>
           );
