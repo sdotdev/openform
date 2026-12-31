@@ -49,7 +49,14 @@ export function WasUpdated({ version }: { version: string | undefined }) {
     if (!version) return;
     const ran = read(RAN);
     if (ran && ran !== version) setUpdated(true);
-    keep(RAN, version);
+    // Kept at the first press, not on arrival: a profile that nobody has used stores nothing.
+    const note = () => keep(RAN, version);
+    addEventListener("pointerdown", note, { once: true, capture: true });
+    addEventListener("keydown", note, { once: true, capture: true });
+    return () => {
+      removeEventListener("pointerdown", note, { capture: true });
+      removeEventListener("keydown", note, { capture: true });
+    };
   }, [version]);
   if (!updated) return null;
   return (
