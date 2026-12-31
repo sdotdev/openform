@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use openform_core::Core;
 
-use crate::{preview_window, view_window};
+use crate::{desktop, preview_window, view_window};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Manager, RunEvent, State, Window, WindowEvent, Wry};
 
@@ -20,6 +21,8 @@ pub struct Closing {
     page_listens: AtomicBool,
     /// Raised by every question and every answer, so an old limit counts for nothing.
     turn: AtomicU64,
+    /// The user said to quit although an AI is working.
+    anyway: AtomicBool,
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -50,6 +53,30 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     }
     let closing = window.state::<Closing>();
+    if desktop::busy(window.app_handle()) && !closing.anyway.load(SeqCst) {
+        api.prevent_close();
+        let window = window.clone();
+        window
+            .dialog()
+            .message("An AI is still working. Quitting stops it.")
+            .parent(&window)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Quit".into(),
+                "Keep working".into(),
+            ))
+            .show({
+                let window = window.clone();
+                move |quit| {
+                    if quit {
+                        window.state::<Closing>().anyway.store(true, SeqCst);
+                        if let Err(failed) = window.close() {
+                            eprintln!("openform could not close its window: {failed}");
+                        }
+                    }
+                }
+            });
+        return;
+    }
     // Before the page listens there is nothing typed to lose.
     if !closing.page_listens.load(SeqCst) {
         return;
@@ -98,6 +125,19 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             true,
             Some("CmdOrCtrl+Q"),
         )?)?;
+    }
+    // Cmd+W closes a project here (features/shell/desktop.ts), not the window.
+    for item in menu.items()? {
+        let MenuItemKind::Submenu(submenu) = item else {
+            continue;
+        };
+        let close = submenu.items()?.iter().position(|item| {
+            matches!(item, MenuItemKind::Predefined(item)
+                if item.text().is_ok_and(|text| text.trim_start_matches('&').starts_with("Close")))
+        });
+        if let Some(at) = close {
+            submenu.remove_at(at)?;
+        }
     }
     Ok(menu)
 }

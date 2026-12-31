@@ -2,6 +2,7 @@
 // in a column on the left, and one part at a time beside it.
 import type { About } from "@openform/contracts";
 import { Button, Input, useTheme } from "@openform/ui";
+import { Switch } from "@openform/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import {
   ArrowLeftIcon,
@@ -9,7 +10,9 @@ import {
   HardDriveDownloadIcon,
   HistoryIcon,
   InfoIcon,
+  MinusIcon,
   PaletteIcon,
+  PlusIcon,
   SearchIcon,
   SparklesIcon,
 } from "lucide-react";
@@ -18,10 +21,11 @@ import { RoleSwitches } from "../../components/openform/Roles";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
 import { Licences } from "../../Licences";
-import { CHAT_WIDTH, forget, IDEA } from "../../own";
+import { CHAT_WIDTH, forget, IDEA, keep, REOPEN, read } from "../../own";
 import { preloadable } from "../../preloadable";
 import type { Ask } from "../../session";
 import type { PickFolder } from "../../Welcome";
+import { app, checkForUpdates, resize, useUpdates, useZoom } from "../shell/desktop";
 import type { Views } from "../shell/views";
 
 const Connections = preloadable(async () => (await import("../../connections/Connections")).default);
@@ -79,6 +83,9 @@ export function SettingsPage({
   /** Some parts are there only with an engine manager, or with a project open. */
   const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
   const { theme, setTheme } = useTheme();
+  const zoom = useZoom();
+  const updates = useUpdates();
+  const [reopen, setReopen] = useState(() => read(REOPEN) === "yes");
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
   const groups = PARTS.map((group) =>
@@ -192,6 +199,31 @@ export function SettingsPage({
                   ))}
                 </fieldset>
               </Row>
+              {app && (
+                <Row title="Size" note="How large everything is.">
+                  <div className="flex items-center gap-2">
+                    <Button size="icon-sm" variant="secondary" aria-label="Smaller" onClick={() => resize(-1)}>
+                      <MinusIcon aria-hidden />
+                    </Button>
+                    <Button size="sm" variant="ghost" aria-label="Usual size" onClick={() => resize(0)}>
+                      {Math.round(zoom * 100)}%
+                    </Button>
+                    <Button size="icon-sm" variant="secondary" aria-label="Larger" onClick={() => resize(1)}>
+                      <PlusIcon aria-hidden />
+                    </Button>
+                  </div>
+                </Row>
+              )}
+              <Row title="Open the last project at start">
+                <Switch
+                  aria-label="Open the last project at start"
+                  checked={reopen}
+                  onCheckedChange={(on) => {
+                    setReopen(on);
+                    keep(REOPEN, on ? "yes" : "");
+                  }}
+                />
+              </Row>
               <Row title="Layout" note="The chat's width and the view that opens.">
                 <Button
                   variant="secondary"
@@ -237,6 +269,28 @@ export function SettingsPage({
                 title={about ? `openform ${about.version}` : "The version is not known yet."}
                 note={about && `Project format ${about.project_schema}, history format ${about.event_schema}.`}
               />
+              {app && (
+                <Row
+                  title="Updates"
+                  note={
+                    updates === "checking"
+                      ? "Looking for a newer version…"
+                      : updates === "newest"
+                        ? "This is the newest version."
+                        : updates === "failed"
+                          ? "openform could not look for a newer version. Check your connection and try again."
+                          : updates === "unsupported"
+                            ? "This copy does not update itself. Install a newer one over it."
+                            : typeof updates === "object"
+                              ? `Version ${updates.available} is ready. Use Update in the top bar.`
+                              : undefined
+                  }
+                >
+                  <Button variant="secondary" disabled={updates === "checking"} onClick={() => void checkForUpdates()}>
+                    Check for updates
+                  </Button>
+                </Row>
+              )}
               <Row title="The opening" note="The box from the first start.">
                 <Button variant="secondary" onClick={onReplay}>
                   Watch it again

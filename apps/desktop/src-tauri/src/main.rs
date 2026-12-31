@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod close;
+mod desktop;
 mod icons;
 #[cfg(target_os = "linux")]
 mod no_gpu;
@@ -91,7 +92,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
     // Before the window: the web view reads the switch when it starts.
     #[cfg(target_os = "linux")]
     no_gpu::restart_if_needed();
-    let mut shell = tauri::Builder::default()
+    let mut shell = desktop::plugins(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
         .manage(close::Closing::default())
         .manage(preview_window::Opened::default())
@@ -108,6 +109,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             let (core, source) = (Core::for_tests(data.clone()), Source::Test);
             let core = Arc::new(core);
             openform_crew::join(&core, data, source);
+            desktop::follow(app.handle(), &core);
             app.manage(core);
             // The windows of the configuration are opened here and not by Tauri, which gives every file one policy.
             for window in &app.config().app.windows {
@@ -151,12 +153,14 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             view_window::open_view,
             view_window::view_request,
             close::page_listens,
-            close::close_answer
+            close::close_answer,
+            desktop::check_update,
+            desktop::install_update,
+            desktop::set_zoom,
+            desktop::toggle_full_screen,
+            desktop::show_folder,
+            desktop::open_web
         ]);
-    #[cfg(feature = "update-test")]
-    {
-        shell = shell.plugin(tauri_plugin_updater::Builder::new().build());
-    }
     // Lets a test drive the window over WebDriver. It listens on this computer
     // only, and only when TAURI_WEBDRIVER_PORT is set.
     #[cfg(feature = "e2e")]

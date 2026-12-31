@@ -18,6 +18,12 @@ const COMMANDS: &[&str] = &[
     "view_request",
     "page_listens",
     "close_answer",
+    "check_update",
+    "install_update",
+    "set_zoom",
+    "toggle_full_screen",
+    "show_folder",
+    "open_web",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

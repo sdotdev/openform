@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-toggle-full-screen"
+description = "Enables the toggle_full_screen command without any pre-configured scope."
+commands.allow = ["toggle_full_screen"]
+
+[[permission]]
+identifier = "deny-toggle-full-screen"
+description = "Denies the toggle_full_screen command without any pre-configured scope."
+commands.deny = ["toggle_full_screen"]
