@@ -3,7 +3,7 @@
 
 import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
 import { useReducedMotion } from "motion/react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
 import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CHOSEN, EXAMPLES, type Example, makeStage, type Stage, SURPRISED } from "../../components/openform/box/stage";
@@ -19,13 +19,7 @@ function choose(): Example {
     // Nothing can be kept here: then any of them.
   }
   const rest = EXAMPLES.filter((e) => e.key !== last);
-  const chosen = rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
-  try {
-    localStorage.setItem(LAST, chosen.key);
-  } catch {
-    // As above.
-  }
-  return chosen;
+  return rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
 }
 
 export default function Surprise({
@@ -36,6 +30,14 @@ export default function Surprise({
   onClose: () => void;
 }) {
   const [chosen] = useState(choose);
+  // Kept only once it is on screen: React may start a first drawing again, which would then pick another.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST, chosen.key);
+    } catch {
+      // As above.
+    }
+  }, [chosen]);
   const still = useReducedMotion() ?? false;
   const [picked, setPicked] = useState(false);
   const stage = useRef<Stage>(undefined);
@@ -50,13 +52,16 @@ export default function Surprise({
         setPicked(true);
         later.current = setTimeout(() => make.current(chosen.key), 1200);
       };
-      // The words change as the claw takes it.
-      const said = still ? undefined : setTimeout(() => setPicked(true), CHOSEN * 1000);
-      stage.current = makeStage(node, "surprise", still, chosen.key);
-      if (stage.current) stage.current.play(SURPRISED, finish);
+      const made = makeStage(node, "surprise", still, chosen.key);
+      stage.current = made;
+      // The words wait for the picture's own clock: on a slow computer it runs behind a timer's.
+      if (made)
+        made.play(CHOSEN, () => {
+          setPicked(true);
+          made.play(SURPRISED, finish);
+        });
       else finish();
       return () => {
-        clearTimeout(said);
         clearTimeout(later.current);
         stage.current?.stop();
       };

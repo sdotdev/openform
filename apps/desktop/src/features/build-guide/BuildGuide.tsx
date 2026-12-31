@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { PartPicture } from "../../cad/PartPicture";
 import { useProject } from "../../context";
+import { Later } from "../../preloadable";
 import { say } from "../../said";
 import { Reply } from "../../sessions/Reply";
 import { visible } from "../../sessions/visible";
@@ -14,7 +15,8 @@ import { send } from "../../transport";
 import { smallJpeg } from "./photo";
 import { StepPicture } from "./StepPicture";
 
-const ASK = 'Write the build guide for this product: the steps to put it together. Read the skill "guide" first.';
+const ASK =
+  'Write the assembly instructions for this product, for somebody who has never built anything. Read the skill "guide" first.';
 /** An agent may be writing steps while this is on screen. */
 const AGAIN_MS = 5000;
 
@@ -76,7 +78,14 @@ export function BuildGuide() {
       {visible(problem)}
     </p>
   );
-  if (!guide) return failed || <p className="text-muted-foreground">Loading the steps…</p>;
+  if (!guide)
+    return (
+      failed || (
+        <Later>
+          <p className="text-muted-foreground">Loading the steps…</p>
+        </Later>
+      )
+    );
   const { steps, gaps } = guide;
   // Where the user left off: the first step that is not done.
   const open = steps.findIndex((s) => !s.done || s.changed);
@@ -113,10 +122,10 @@ export function BuildGuide() {
         </>
       ) : (
         <EmptyState
-          label="Build guide"
-          title="No build steps yet"
-          description="The AI can write them from your design."
-          actions={writable && <Button onClick={() => say(ASK)}>Ask for them</Button>}
+          label="Assembly instructions"
+          title="No assembly steps yet"
+          description="Step-by-step instructions for putting your product together. The AI writes them from your design."
+          actions={writable && <Button onClick={() => say(ASK)}>Write the steps</Button>}
         />
       )}
       {gaps.length > 0 && (

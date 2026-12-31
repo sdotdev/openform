@@ -36,7 +36,16 @@ test("no view flashes a loading text when it is opened, or opened again", async 
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 
   // The code of the views arrives while nothing else is going on.
-  for (const chunk of ["MaterialsPanel-", "WiringPanel-", "Brand-", "View3d-", "FitPanel-", "PartsPanel-", "Team-"]) {
+  for (const chunk of [
+    "MaterialsPanel-",
+    "WiringPanel-",
+    "Brand-",
+    "View3d-",
+    "FitPanel-",
+    "PartsPanel-",
+    "Team-",
+    "BuildGuide-",
+  ]) {
     await expect.poll(async () => (await fetched(page)).some((name) => name.includes(chunk)), chunk).toBe(true);
   }
   // Fetching the code starts no engine.
