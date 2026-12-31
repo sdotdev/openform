@@ -84,7 +84,12 @@ figures matter, such as when a change moves them.
 
 ## Updating
 
-openform has no updates of its own yet, and the updater is compiled only with
-the `update-test` feature, into builds the test throws away. The test covers
+A release of openform has no updates yet. The updater is compiled only with the
+`update-test` feature, into builds the test throws away, and with `test-updates`,
+into the testing channel: `test-updates.yml` puts a signed Windows installer of
+the newest main on the prerelease `testing`, and that build's Settings, About has
+an Update button. It needs the secret `TEST_UPDATE_KEY`, the private half of the
+public key in `tauri.test-updates.json`. A new pair: `pnpm exec tauri signer
+generate`; installed testing builds then have to be installed once more. The test covers
 the AppImage, the Windows installer and the macOS app. A `.deb` is updated by
 installing the newer package, which the test also does.

@@ -20,7 +20,10 @@ const projects = new Projects(() => new Session(send));
 void listen();
 // A view's window has nothing to save, and answers no agent.
 if (!viewWindow) {
-  void onWindowClosing(() => projects.mayClose());
+  void onWindowClosing(
+    () => projects.mayClose(),
+    () => projects.goOn(),
+  );
   // Loaded on its own, because it brings the engines' code.
   void import("./checks/serve").then(({ serveQuestions, windowChecks }) => serveQuestions(desk, send, windowChecks()));
 }

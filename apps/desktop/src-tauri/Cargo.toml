@@ -25,7 +25,8 @@ tauri-plugin-dialog = "2.9"
 # the page has none of its commands.
 tauri-plugin-opener = "2.7"
 tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
-# Only in the builds the update test makes. openform has no updates of its own yet.
+# Only in the builds the update test and the testing channel make. A release has
+# no updates of its own yet.
 tauri-plugin-updater = { version = "2.14", optional = true }
 # For an answer to an agent's question, and for the update test's configuration.
 serde_json = "1"
@@ -56,6 +57,8 @@ smoke = []
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
 # Installs an update from a local test server. Test builds only.
 update-test = ["dep:tauri-plugin-updater"]
+# The Update button, on the testing channel only (updates.rs).
+test-updates = ["dep:tauri-plugin-updater"]
 
 [lints]
 workspace = true
