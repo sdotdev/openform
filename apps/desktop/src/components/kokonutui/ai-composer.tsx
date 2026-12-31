@@ -16,6 +16,7 @@
 // - popLayout removed, the content policy refuses the style tag it adds
 // - sample context, models and the pretend run removed
 // - no running count of tokens while typing
+// - `picked` added: the model menu then takes several choices, and none of them means the first
 // - `sendWhileBusy` added: with it, words typed during a run get a Send key beside Stop
 
 /**
@@ -102,6 +103,9 @@ interface AIComposerProps
   /** What @ can pull in: files, docs, past chats and pages. */
   sources?: ComposerSource[];
   models?: ComposerModel[];
+  /** With it, several can be ticked, and the first of `models` stands for none ticked. */
+  picked?: string[];
+  onPickedChange?: (picked: string[]) => void;
   /** Name of the model picked at first. */
   defaultModel?: string;
   /** The message the composer opens with. Pass "" for an empty box. */
@@ -839,6 +843,29 @@ const ghostIcon = cn(
 
 const iconOf = (model: ComposerModel) => model.icon ?? null;
 
+const HEADING = "px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground";
+const CHOICE =
+  "relative flex cursor-default select-none items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-none transition-colors data-highlighted:bg-muted data-highlighted:text-foreground data-disabled:opacity-60";
+
+function Choice({ model, hasIcons, ticked }: { model: ComposerModel; hasIcons: boolean; ticked: boolean }) {
+  return (
+    <>
+      {hasIcons ? (
+        <span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5">{iconOf(model)}</span>
+      ) : null}
+      <span className="min-w-0 flex-1">
+        <span className="block text-foreground text-xs">{model.name}</span>
+        {model.description && (
+          <span className="block truncate text-[11px] text-muted-foreground" title={model.description}>
+            {model.description}
+          </span>
+        )}
+      </span>
+      <Check aria-hidden="true" className={cn("size-3.5 shrink-0 text-foreground", !ticked && "invisible")} />
+    </>
+  );
+}
+
 function ModelMenu({
   models,
   selected,
@@ -846,7 +873,11 @@ function ModelMenu({
   label = "Model",
   empty = "",
   extra,
+  picked,
+  onPickedChange,
 }: {
+  picked?: string[];
+  onPickedChange?: (picked: string[]) => void;
   /** What is picked here, as the menu's heading and in the button's name. */
   label?: string;
   /** What the button says while nothing can be picked. */
@@ -858,8 +889,9 @@ function ModelMenu({
   onSelect: (model: string) => void;
 }) {
   const current = models.find((model) => (model.value ?? model.name) === selected);
-  const shown = current?.name ?? empty;
-  const icon = current && iconOf(current);
+  const several = picked && picked.length > 1 && picked.includes(selected);
+  const shown = several ? `Selected ${picked.length} providers` : (current?.name ?? empty);
+  const icon = !several && current && iconOf(current);
   const hasIcons = models.some(iconOf);
   return (
     // Base UI's menu, styled here, so it looks and behaves the same whichever
@@ -914,49 +946,42 @@ function ModelMenu({
               "transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
             )}
           >
-            <Menu.RadioGroup
-              onValueChange={(name: string) => onSelect(name)}
-              value={selected}
-            >
-              <Menu.GroupLabel className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground ">
-                {label}
-              </Menu.GroupLabel>
-              {models.map((model) => (
-                <Menu.RadioItem
-                  className="relative flex cursor-default select-none items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-none transition-colors data-highlighted:bg-muted data-highlighted:text-foreground data-disabled:opacity-60 "
-                  closeOnClick
-                  key={model.value ?? model.name}
-                  value={model.value ?? model.name}
-                  disabled={model.disabled}
-                >
-                  {hasIcons ? (
-                    <span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
-                      {iconOf(model)}
-                    </span>
-                  ) : null}
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-foreground text-xs ">
-                      {model.name}
-                    </span>
-                    {model.description && (
-                      <span
-                        className="block truncate text-[11px] text-muted-foreground "
-                        title={model.description}
-                      >
-                        {model.description}
-                      </span>
-                    )}
-                  </span>
-                  <Check
-                    aria-hidden="true"
-                    className={cn(
-  "size-3.5 shrink-0 text-foreground ",
-                      (model.value ?? model.name) !== selected && "invisible"
-                    )}
-                  />
-                </Menu.RadioItem>
-              ))}
-            </Menu.RadioGroup>
+            {picked ? (
+              <Menu.Group>
+                <Menu.GroupLabel className={HEADING}>{label}</Menu.GroupLabel>
+                {models.map((model, at) => {
+                  const value = model.value ?? model.name;
+                  // The first stands for none ticked.
+                  const ticked = at === 0 ? picked.length === 0 : picked.includes(value);
+                  return (
+                    <Menu.CheckboxItem
+                      className={CHOICE}
+                      closeOnClick={at === 0}
+                      key={value}
+                      checked={ticked}
+                      onCheckedChange={(on) =>
+                        onPickedChange?.(at === 0 ? [] : on ? [...picked, value] : picked.filter((p) => p !== value))
+                      }
+                      disabled={model.disabled}
+                    >
+                      <Choice model={model} hasIcons={hasIcons} ticked={ticked} />
+                    </Menu.CheckboxItem>
+                  );
+                })}
+              </Menu.Group>
+            ) : (
+              <Menu.RadioGroup onValueChange={(name: string) => onSelect(name)} value={selected}>
+                <Menu.GroupLabel className={HEADING}>{label}</Menu.GroupLabel>
+                {models.map((model) => {
+                  const value = model.value ?? model.name;
+                  return (
+                    <Menu.RadioItem className={CHOICE} closeOnClick key={value} value={value} disabled={model.disabled}>
+                      <Choice model={model} hasIcons={hasIcons} ticked={value === selected} />
+                    </Menu.RadioItem>
+                  );
+                })}
+              </Menu.RadioGroup>
+            )}
             {extra}
           </Menu.Popup>
         </Menu.Positioner>
@@ -1283,6 +1308,8 @@ const FAILED_BUSY = "Your last message didn't go through";
 export default function AIComposer({
   sources = [],
   models = [],
+  picked,
+  onPickedChange,
   defaultModel = "",
   defaultValue = "",
   placeholder = "Ask anything. Type @ to add context",
@@ -1877,6 +1904,8 @@ export default function AIComposer({
               {(models.length > 0 || modelExtra) && (
                 <ModelMenu
                   models={models}
+                  picked={picked}
+                  onPickedChange={onPickedChange}
                   onSelect={setModel}
                   selected={model}
                   label={modelLabel}
