@@ -62,7 +62,15 @@ function main(cad) {
   ],
   on: { light: "neck" },
   turns: [
-    { id: "neck-tilt", name: "Neck", motor: "neck-servo", child: "neck", about: [0, 19, 30], axis: [0, 1, 0], range: [0, 35] },
+    {
+      id: "neck-tilt",
+      name: "Neck",
+      motor: "neck-servo",
+      child: "neck",
+      about: [0, 19, 30],
+      axis: [0, 1, 0],
+      range: [0, 35],
+    },
   ],
   places: {
     battery: { plus: [31.5, 8, 8], minus: [31.5, -8, 8] },

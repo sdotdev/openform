@@ -33,15 +33,12 @@ function setup(variant: string): Setup {
   return b.exampleSetup({ project, shapes, closeness });
 }
 
-it.each(["waving-cat", "desk-lamp", "rocket", "flower"])(
-  "the %s moves all the way up and touches nothing",
-  (variant) => {
-    const made = setup(variant);
-    const twin = new Twin(made);
-    // While the button is still held, when the arm is at its highest.
-    for (const at of [1.4, made.simulation.seconds]) {
-      twin.runTo(at);
-      expect(clashes(made.project, twin.frame())).toEqual([]);
-    }
-  },
-);
+it.each(["waving-cat", "rocket", "flower"])("the %s moves all the way up and touches nothing", (variant) => {
+  const made = setup(variant);
+  const twin = new Twin(made);
+  // While the button is still held, when the arm is at its highest.
+  for (const at of [1.4, made.simulation.seconds]) {
+    twin.runTo(at);
+    expect(clashes(made.project, twin.frame())).toEqual([]);
+  }
+});

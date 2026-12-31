@@ -29,7 +29,15 @@ export type Definition = {
   // Parts made from code besides the chassis, drawn where they stand.
   custom?: { id: string; name: string; code: string }[];
   // Joints a servo turns. lowest and highest are in degrees from how the child is drawn.
-  turns?: { id: string; name: string; motor: string; child: string; about: Point; axis: Point; range: [number, number] }[];
+  turns?: {
+    id: string;
+    name: string;
+    motor: string;
+    child: string;
+    about: Point;
+    axis: Point;
+    range: [number, number];
+  }[];
   // Which part a piece or a custom part is fixed to, if not the chassis.
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
@@ -184,7 +192,7 @@ async function write(made: Definition, client: CadClient) {
       put(`parts/${part}.json`, record);
       await shape(part, found.name, found.shape);
     }
-    place(id, part, name, at, turn, false);
+    place(id, part, name, at, turn as Turn, false);
     if (!moving.has(id)) fix(id, name);
   }
   const efficiency = { state: "known", number: 1, unit: "1", evidence: chosen };
@@ -271,7 +279,8 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [car, lamp].filter((m) => !process.env.ONLY || m.key === process.env.ONLY)) await write(made, client);
+      for (const made of [car, lamp].filter((m) => !process.env.ONLY || m.key === process.env.ONLY))
+        await write(made, client);
     } finally {
       client.close();
     }

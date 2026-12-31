@@ -659,7 +659,19 @@ function main(cad) {
 `,
 };
 
-export const parts: Known[] = [button, key, knob, endless, led, whiteLed, screen, colourScreen, letters, servo, resistor];
+export const parts: Known[] = [
+  button,
+  key,
+  knob,
+  endless,
+  led,
+  whiteLed,
+  screen,
+  colourScreen,
+  letters,
+  servo,
+  resistor,
+];
 
 /** What a chosen figure says of itself. */
 export const chosenFrom = (id: string) =>
