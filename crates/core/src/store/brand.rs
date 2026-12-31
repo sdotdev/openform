@@ -25,6 +25,17 @@ fn problem(file: &BrandFile) -> Option<&'static str> {
         Some("needs a name of 60 characters at most")
     } else if long(&file.tagline, 80) {
         Some("has a line under the name of over 80 characters")
+    } else if [
+        &file.maker,
+        &file.address,
+        &file.contact,
+        &file.model,
+        &file.rating,
+    ]
+    .into_iter()
+    .any(|text| long(text, 100))
+    {
+        Some("has a line for the label of over 100 characters")
     } else if long(&file.letters, 3) {
         Some("has more than 3 letters in its mark")
     } else if !colour(&file.ink) || !colour(&file.paper) {
@@ -106,6 +117,11 @@ mod tests {
             paper: "#f4f1ea".into(),
             gap_mm: 3,
             card_um: 400,
+            maker: String::new(),
+            address: String::new(),
+            contact: String::new(),
+            model: String::new(),
+            rating: String::new(),
         }
     }
 

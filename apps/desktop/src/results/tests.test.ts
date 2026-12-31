@@ -1,7 +1,7 @@
 import type { ReceivedEvent } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { expect, it } from "vitest";
-import { allTests, checkRuns } from "./tests";
+import { allTests, checkRuns, requirementResults } from "./tests";
 
 const event = (id: string, payload: object) =>
   ({ event_id: id, timestamp: "2026-12-29T07:00:00Z", kind: "test.recorded", payload }) as unknown as ReceivedEvent;
@@ -31,4 +31,22 @@ it("gives every saved test all four", () => {
   const found = allTests(example, []);
   expect(found.length).toBeGreaterThan(0);
   for (const t of found) expect(t.command && t.version && t.time && t.log).toBeTruthy();
+});
+
+it("says a requirement passed only when every task for it was accepted", () => {
+  const [requirement] = example.requirements;
+  const [task] = example.tasks;
+  if (!requirement || !task) throw new Error("The example lost its requirement or its task.");
+  const with_ = (...states: (typeof task.state)[]) =>
+    requirementResults({
+      ...example,
+      requirements: [requirement],
+      tasks: states.map((state) => ({ ...task, state, requirements: [requirement.id] })),
+    })[0]?.result;
+  expect([with_(), with_("accepted"), with_("accepted", "queued"), with_("accepted", "failed")]).toEqual([
+    "not_tested",
+    "passed",
+    "not_tested",
+    "failed",
+  ]);
 });

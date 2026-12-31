@@ -5,7 +5,10 @@ import { useEffect, useState } from "react";
 import { useProject } from "../context";
 import { onBatch } from "../transport";
 import { readReport } from "./report";
-import { allTests, type TestRun } from "./tests";
+import { allTests, requirementResults, type TestRun } from "./tests";
+
+const words = { passed: "Passed", failed: "Failed", not_tested: "Not tested" } as const;
+const tones = { passed: "ok", failed: "clash", not_tested: "idle" } as const;
 
 export function TestLab() {
   const { session, opened } = useProject();
@@ -46,12 +49,23 @@ export function TestLab() {
     };
   }, [session, project, heard]);
   const runs = allTests(project, events);
+  const requirements = requirementResults(project);
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       {problem && (
         <p role="alert" className="mb-2 text-status-warn">
           {problem}
         </p>
+      )}
+      {requirements.length > 0 && (
+        <ul aria-label="Requirements" className="mb-2 flex flex-col gap-1 rounded-2xl border bg-card p-3">
+          {requirements.map((r) => (
+            <li key={r.id} className="flex items-start gap-2">
+              <span className="min-w-0 flex-1 wrap-break-word">{r.text}</span>
+              <Status tone={tones[r.result]}>{words[r.result]}</Status>
+            </li>
+          ))}
+        </ul>
       )}
       {runs.length === 0 ? (
         <p className="text-muted-foreground">

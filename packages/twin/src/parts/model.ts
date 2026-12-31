@@ -86,8 +86,16 @@ export interface SpiDevice {
 
 export type Reading =
   | { kind: "switch"; closed: boolean }
-  | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: "yes" | "no" | "unknown" }
+  | {
+      kind: "light";
+      colour?: string;
+      amps?: number;
+      average_amps?: number;
+      lit: "yes" | "no" | "unknown";
+      share?: number;
+    }
   | { kind: "resistor"; amps?: number }
+  | { kind: "transistor"; on: boolean }
   | { kind: "dial"; share: number; volts?: number }
   /** `turns` is how far it is from where it started, clockwise, from 0 to 1. */
   | { kind: "endless_knob"; turns: number; pressed: boolean }
@@ -151,6 +159,8 @@ export interface PartModel {
   readonly outputs?: readonly string[];
   /** The names it reads from the part's `settings`, with what each one means. */
   readonly settings: Readonly<Record<string, string>>;
+  /** The settings that a part's record may leave out. */
+  readonly optional?: readonly string[];
   /** The unit of each setting that is measured. */
   readonly units?: Readonly<Record<string, Unit>>;
   /** Pairs of pins that it can join with no resistance between them. */

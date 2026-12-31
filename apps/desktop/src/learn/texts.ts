@@ -23,6 +23,7 @@ export const PAGES = {
   led: `${SPARKFUN}/light-emitting-diodes-leds/all`,
   switch: `${SPARKFUN}/button-and-switch-basics/all`,
   encoder: "https://learn.adafruit.com/rotary-encoder/overview",
+  transistor: `${SPARKFUN}/transistors/all`,
   divider: `${SPARKFUN}/voltage-dividers/all`,
   servo: `${SPARKFUN}/hobby-servo-tutorial/all`,
   motor: `${SPARKFUN}/motors-and-selecting-the-right-one/all`,
@@ -112,6 +113,14 @@ export const PART: Record<string, Text> = {
     text: "An LED. Current passes one way only, from the long leg to the short one, and more current makes it brighter. It needs something that limits the current.",
     checked: "led",
   },
+  mosfet: {
+    text: "A switch that a pin works. While the voltage on its gate is high, current passes from drain to source, so a small pin can switch something that needs more than it can give.",
+    checked: "transistor",
+  },
+  npn: {
+    text: "A switch that a small current works. Current into its base lets a larger one pass from collector to emitter, so a small pin can switch something that needs more than it can give.",
+    checked: "transistor",
+  },
   dial: {
     text: "A knob that divides a voltage. Its middle pin gives a share that follows how far it is turned.",
     checked: "divider",
@@ -170,6 +179,10 @@ export const PROBLEM: Record<ProblemKind, Text> = {
   },
   short: {
     text: "A short circuit: the current finds a way with almost nothing to limit it. Things can get hot, burn or break.",
+    checked: "circuit",
+  },
+  two_supplies: {
+    text: "Two supplies on one wire push current into each other, and can damage both.",
     checked: "circuit",
   },
   too_much_current: { text: "More current than a part is made for heats it, and can burn it out.", checked: "circuit" },

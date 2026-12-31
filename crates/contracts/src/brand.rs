@@ -39,6 +39,27 @@ pub struct BrandFile {
     pub gap_mm: u32,
     /// The thickness of the card, in thousandths of a millimetre, 100 to 2000.
     pub card_um: u32,
+    /// What a label of a thing for sale says about who made it and what it is.
+    /// Only the person's own words: openform claims nothing. Each at most 100.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub maker: String,
+    /// The maker's postal address.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub address: String,
+    /// The maker's email address or website.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub contact: String,
+    /// The model, batch or serial number.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub model: String,
+    /// The electrical rating, such as "5 V DC, 1 A".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub rating: String,
 }
 
 /// What `read_brand` and `save_brand` answer.

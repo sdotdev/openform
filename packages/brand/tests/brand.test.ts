@@ -5,6 +5,7 @@ import {
   boxProblem,
   boxSvg,
   brandProblem,
+  insertSvg,
   insideFor,
   labelSvg,
   markSvg,
@@ -163,4 +164,9 @@ it("the box as a PDF is one page at true size, with its layers and words", () =>
     expect(pdf.slice(at, at + 8)).toContain(`${i + 1} 0 obj`);
   });
   expect(notInPdf(["Łódź – €5", "図"])).toBe("Łź図");
+});
+
+it("an insert is drawn only where the box has room round the product", () => {
+  expect(insertSvg({ length: 120, width: 90, height: 80 }, { length: 100, width: 70 })).toContain('id="cut"');
+  expect(insertSvg({ length: 100, width: 70, height: 80 }, { length: 100, width: 70 })).toBeUndefined();
 });
