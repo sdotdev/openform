@@ -66,6 +66,9 @@ pub(crate) const UNO: &str = "arduino-uno";
 /// The id of the ESP32-S3 compiler.
 pub(crate) const ESP32: &str = "esp32-s3";
 
+/// The id of the ESP32-C3 compiler.
+pub(crate) const ESP32_C3: &str = "esp32-c3";
+
 /// The engines there are for this computer.
 pub(crate) fn catalog() -> Vec<store::Engine> {
     let listed = |platform| {
@@ -74,6 +77,7 @@ pub(crate) fn catalog() -> Vec<store::Engine> {
             store::ripgrep(platform),
             store::uno(platform),
             store::esp32(platform),
+            store::esp32c3(platform),
             store::claude_adapter(),
             store::codex(platform),
             store::opencode(platform),

@@ -37,7 +37,7 @@ function twin(): WorkerLike {
     now: () => performance.now(),
     soon: (work) => setTimeout(() => open && work(), 0),
     later: (work, ms) => setTimeout(() => open && work(), ms),
-    esp32s3: async () => ({
+    esp32: async () => ({
       chip: twinFile("esp32-s3/dist/esp32-s3.wasm"),
       rom: twinFile("esp32-s3/dist/rom.elf"),
     }),

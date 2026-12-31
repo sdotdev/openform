@@ -28,3 +28,5 @@ whole flash, without the empty end, compressed. The builds hold code from:
 macropad needs "USB Mode: USB-OTG (TinyUSB)" and CDC on boot off, as that script sets for `usb-keyboard`.
 
 To build an Uno one again, also with a changed library, compile it for `arduino:avr:uno` with those versions.
+
+`c3.bin.gz` is `c3.ino` and `phone-c3.bin.gz` is `phone.ino`, built the same way for an ESP32-C3 by openform's own build: the Arduino core 3.3.13 (LGPL-2.1 or later), ESP-IDF in `esp32c3-libs` (Apache-2.0), and newlib, libgcc and libstdc++ with riscv32-esp-elf 14.4.0_20261030.

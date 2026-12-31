@@ -1,9 +1,10 @@
-The start-up code (mask ROM) of the ESP32-S3 is Copyright (c) 2015-2022 Espressif Systems
-(Shanghai) Co. Ltd. Espressif gives its file under the Apache License 2.0:
+The start-up code (mask ROM) of the ESP32-S3 and of the ESP32-C3 is Copyright (c) 2015-2022 Espressif Systems
+(Shanghai) Co. Ltd. Espressif gives its files under the Apache License 2.0:
 https://github.com/espressif/esp-rom-elfs
 
 What it holds from others, as Espressif lists it, read on 28 December 2026 at
 https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/COPYRIGHT.html
+and on 31 December 2026 at .../en/latest/esp32c3/COPYRIGHT.html, which names the same.
 
 ROM Source Code Copyrights
 Espressif SoCs mask ROM hardware includes binaries compiled from portions of the following third

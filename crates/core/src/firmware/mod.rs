@@ -1,7 +1,7 @@
 //! Builds the project's sketch for its board, an Arduino Uno,
 //! Nano or Mega 2560 or an ESP32-S3,
 //! with openform's compilers. The steps are those of the cores' `platform.txt`.
-//! What differs for the ESP32-S3 is in `esp32.rs`.
+//! What differs for the ESP32-S3 and ESP32-C3 is in `esp32.rs`.
 //!
 //! The sketch is every `.ino`, `.cpp`, `.c` and `.h` file directly in the
 //! project's `firmware` folder. It may include only its own files and those of
@@ -116,6 +116,7 @@ pub(crate) enum Board {
     /// An Arduino Mega 2560, or a copy of it such as Elegoo's.
     Mega,
     Esp32S3,
+    Esp32C3,
 }
 
 impl Board {
@@ -124,6 +125,7 @@ impl Board {
         match self {
             Self::Uno | Self::Nano | Self::Mega => crate::engines::UNO,
             Self::Esp32S3 => crate::engines::ESP32,
+            Self::Esp32C3 => crate::engines::ESP32_C3,
         }
     }
 
@@ -131,6 +133,7 @@ impl Board {
         match self {
             Self::Uno | Self::Nano | Self::Mega => "Arduino compiler",
             Self::Esp32S3 => "ESP32-S3 compiler",
+            Self::Esp32C3 => "ESP32-C3 compiler",
         }
     }
 
@@ -140,6 +143,7 @@ impl Board {
             Self::Nano => "a Nano",
             Self::Mega => "a Mega 2560",
             Self::Esp32S3 => "an ESP32-S3",
+            Self::Esp32C3 => "an ESP32-C3",
         }
     }
 
@@ -149,7 +153,7 @@ impl Board {
             Self::Uno => UNO_ROOM,
             Self::Nano => NANO_ROOM,
             Self::Mega => MEGA_ROOM,
-            Self::Esp32S3 => (esp32::FLASH, esp32::RAM),
+            Self::Esp32S3 | Self::Esp32C3 => (esp32::FLASH, esp32::RAM),
         }
     }
 
@@ -157,12 +161,21 @@ impl Board {
         match self {
             Self::Uno | Self::Nano => "-mmcu=atmega328p",
             Self::Mega => "-mmcu=atmega2560",
-            Self::Esp32S3 => esp32::MACHINE,
+            Self::Esp32S3 => esp32::Chip::S3.machine(),
+            Self::Esp32C3 => esp32::Chip::C3.machine(),
         }
     }
 }
 
 impl Board {
+    /// Which ESP32 it is, for those that are one.
+    fn esp32(self) -> esp32::Chip {
+        match self {
+            Self::Esp32C3 => esp32::Chip::C3,
+            _ => esp32::Chip::S3,
+        }
+    }
+
     /// The name that a sketch can ask for, on an AVR board.
     fn define(self) -> &'static str {
         match self {
@@ -372,10 +385,11 @@ impl Build<'_> {
         let exe = std::env::consts::EXE_SUFFIX;
         let (folder, name) = match self.board {
             Board::Uno | Board::Nano | Board::Mega => (UNO_COMPILER, format!("avr-{name}{exe}")),
-            Board::Esp32S3 if name == "esptool" => {
+            Board::Esp32S3 | Board::Esp32C3 if name == "esptool" => {
                 return self.engine.join(format!("{ESP32_ESPTOOL}{exe}"));
             }
             Board::Esp32S3 => (ESP32_COMPILER, format!("xtensa-esp32s3-elf-{name}{exe}")),
+            Board::Esp32C3 => (ESP32_COMPILER, format!("riscv32-esp-elf-{name}{exe}")),
         };
         self.engine.join(folder).join(name)
     }
@@ -413,7 +427,9 @@ impl Build<'_> {
                     .map(|a| (*a).to_owned())
                     .collect()
             }
-            Board::Esp32S3 => esp32::flags(&self.engine, &self.work, language),
+            Board::Esp32S3 | Board::Esp32C3 => {
+                esp32::flags(self.board.esp32(), &self.engine, &self.work, language)
+            }
         };
         if language == "asm" {
             args.extend(["-x", "assembler-with-cpp"].map(String::from));
@@ -473,7 +489,7 @@ impl Build<'_> {
                 .into_iter()
                 .map(|name| self.engine.join(UNO_LIBRARIES).join(name).join("src"))
                 .collect(),
-            Board::Esp32S3 => esp32::libraries(&self.engine, texts),
+            Board::Esp32S3 | Board::Esp32C3 => esp32::libraries(&self.engine, texts),
         };
 
         let first = Program {
@@ -497,9 +513,9 @@ impl Build<'_> {
                     .map(|folder| format!("-I{}", text(&self.engine.join(folder))))
                     .collect(),
             ),
-            Board::Esp32S3 => (
+            Board::Esp32S3 | Board::Esp32C3 => (
                 self.engine.join(openform_engines::ESP32_CORE),
-                esp32::includes(&self.engine),
+                esp32::includes(self.board.esp32(), &self.engine),
             ),
         };
         includes.extend(libraries.iter().map(|l| format!("-I{}", text(l))));
@@ -571,7 +587,7 @@ impl Build<'_> {
         // `ar` cannot list.
         let ar = match self.board {
             Board::Uno | Board::Nano | Board::Mega => "gcc-ar",
-            Board::Esp32S3 => "ar",
+            Board::Esp32S3 | Board::Esp32C3 => "ar",
         };
         let ran = compiler.run(ar, archive)?;
         if !ran.ok {
@@ -582,7 +598,10 @@ impl Build<'_> {
             Board::Uno | Board::Nano | Board::Mega => {
                 ("gcc", avr_link(self.board.machine(), objects))
             }
-            Board::Esp32S3 => ("g++", esp32::link(&self.engine, &self.work, objects)),
+            Board::Esp32S3 | Board::Esp32C3 => (
+                "g++",
+                esp32::link(self.board.esp32(), &self.engine, &self.work, objects),
+            ),
         };
         let ran = compiler.run(tool, link)?;
         if !ran.ok {
@@ -594,7 +613,7 @@ impl Build<'_> {
         }
         let (flash, ram) = match self.board {
             Board::Uno | Board::Nano | Board::Mega => sizes(&ran.out),
-            Board::Esp32S3 => esp32::sizes(&ran.out),
+            Board::Esp32S3 | Board::Esp32C3 => esp32::sizes(&ran.out),
         };
         let (most_flash, most_ram) = self.board.room();
         for (used, most, what) in [
@@ -610,7 +629,7 @@ impl Build<'_> {
         }
         let firmware = match self.board {
             Board::Uno | Board::Nano | Board::Mega => self.hex(&compiler)?,
-            Board::Esp32S3 => self.image(&compiler)?,
+            Board::Esp32S3 | Board::Esp32C3 => self.image(&compiler)?,
         };
         Ok(Built {
             firmware,
@@ -635,14 +654,17 @@ impl Build<'_> {
         fs::read(self.work.join("firmware.hex")).map_err(broken)
     }
 
-    /// The merged flash of an ESP32-S3.
+    /// The merged flash of an ESP32.
     fn image(&self, compiler: &Compiler<'_>) -> Result<Vec<u8>, Failed> {
         let steps = [
             (esp32::bootloader(&self.engine), "bootloader.bin"),
             ("firmware.elf".to_owned(), "app.bin"),
         ];
         for (index, (from, to)) in steps.into_iter().enumerate() {
-            let ran = compiler.run("esptool", esp32::image(from, to, index == 1))?;
+            let ran = compiler.run(
+                "esptool",
+                esp32::image(self.board.esp32(), from, to, index == 1),
+            )?;
             if !ran.ok {
                 return Err(broken("it could not write the firmware"));
             }
@@ -1005,7 +1027,7 @@ fn compile_all(
         while let Some((source, object)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
             let extra: &[&str] = match compiler.build.board {
                 Board::Uno | Board::Nano | Board::Mega => &["-c", "-flto", "-o", object],
-                Board::Esp32S3 => &["-c", "-DARDUINO_CORE_BUILD", "-o", object],
+                Board::Esp32S3 | Board::Esp32C3 => &["-c", "-DARDUINO_CORE_BUILD", "-o", object],
             };
             let ran = run_compiler(compiler, &text(source), extra, includes)?;
             if !ran.ok {

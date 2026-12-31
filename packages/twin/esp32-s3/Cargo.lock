@@ -27,6 +27,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "esp32c3"
+version = "0.5.0"
+dependencies = [
+ "emu-core",
+ "esp-periph",
+ "esp-soc",
+ "riscv-rv32",
+]
+
+[[package]]
 name = "esp32s3"
 version = "0.5.0"
 dependencies = [
@@ -42,7 +52,15 @@ version = "0.1.0"
 dependencies = [
  "esp-periph",
  "esp-soc",
+ "esp32c3",
  "esp32s3",
+]
+
+[[package]]
+name = "riscv-rv32"
+version = "0.5.0"
+dependencies = [
+ "emu-core",
 ]
 
 [[package]]

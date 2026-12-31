@@ -200,8 +200,8 @@ describe("a design that lacks something", () => {
     const [board, ...rest] = missing(design({ pieces: { "main board": esp, key: b.button } }, []));
     expect(board).toMatchObject({
       what: "board",
-      text: "openform can only simulate an Arduino Uno, an Arduino Nano or an ESP32-S3, and main board is not marked as one.",
-      todo: 'If it is one, say so in its part: twin_model "uno-r3" or "nano-v3" or "esp32-s3". If not, make a version of the design with an Arduino Uno, an Arduino Nano or an ESP32-S3 to see it run. Its shape and wiring can be checked without a run.',
+      text: "openform can only simulate an Arduino Uno, an Arduino Nano, an ESP32-S3 or an ESP32-C3, and main board is not marked as one.",
+      todo: 'If it is one, say so in its part: twin_model "uno-r3" or "nano-v3" or "esp32-s3" or "esp32-c3". If not, make a version of the design with an Arduino Uno, an Arduino Nano, an ESP32-S3 or an ESP32-C3 to see it run. Its shape and wiring can be checked without a run.',
     });
     // Its program would not help, so nobody is sent to write one.
     expect(rest).toEqual([]);

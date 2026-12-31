@@ -558,4 +558,130 @@ function main(cad) {
 `,
 };
 
-export const boards: Known[] = [uno, nano, mega, devkit];
+const C3_GUIDE = maker(
+  "ESP32-C3-DevKitM-1 user guide, header block",
+  "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+);
+const C3_SIZES = maker(
+  "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020",
+  "https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+);
+const C3 = maker("ESP32-C3 Series Datasheet v2.5", "https://documentation.espressif.com/esp32-c3_datasheet_en.pdf");
+
+const c3Three = is(3.3, "V", C3_GUIDE, "3.3 V power supply");
+const c3Strength = (n: number) => {
+  const amps = n >= 2 && n <= 5 ? 0.01 : n === 18 || n === 19 ? 0.04 : 0.02;
+  return is(amps, "A", C3, `The default drive strengths: ${amps * 1000} mA`, {
+    conditions: "As the pin starts. A program can set another strength.",
+  });
+};
+
+/** J1 and J3 of the guide, as printed, from the end with the antenna. */
+const C3_LEFT = ["G", "3V3", "3V3", 2, 3, "G", "RST", "G", 0, 1, 10, "G", "5V", "5V", "G"];
+const C3_RIGHT = ["G", "TX", "RX", "G", 9, 8, "G", 7, 6, 5, 4, "G", 18, 19, "G"];
+
+/** The holes are 22.86 apart and 1.27 from the sides, and 2.54 apart along the board. */
+const c3Place = (side: "left" | "right", n: number) =>
+  at(
+    [side === "left" ? 1.27 : 24.13, Number((1.31 + 2.54 * (14 - n)).toFixed(2)), BOARD],
+    C3_SIZES,
+    "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+  );
+
+const c3Can = (n: number): PinAbility[] => [
+  "pwm",
+  "i2c_data",
+  "i2c_clock",
+  "spi_data",
+  "spi_clock",
+  "spi_select",
+  "interrupt",
+  ...(n <= 4 ? (["analog_in"] as const) : []),
+  ...(n === 21 ? (["serial_send"] as const) : []),
+  ...(n === 20 ? (["serial_receive"] as const) : []),
+];
+
+let c3Grounds = 0;
+const c3Pins = (["left", "right"] as const).flatMap((side) =>
+  (side === "left" ? C3_LEFT : C3_RIGHT).flatMap((name, n) => {
+    const place = c3Place(side, n);
+    if (name === "G") {
+      c3Grounds += 1;
+      return [ground(`gnd-${c3Grounds}`, "G", place)];
+    }
+    if (name === "3V3") return [pin(`3v3-${n}`, "3V3", "source", c3Three, NOT_GIVEN, place)];
+    // The two 5V holes are one net, and one of them is enough to wire.
+    if (name === "5V") {
+      if (n !== 12) return [];
+      return [pin("5v", "5V", "source", is(5, "V", C3_GUIDE, "5 V power supply"), NOT_GIVEN, place)];
+    }
+    if (name === "RST") return [];
+    const number = name === "TX" ? 21 : name === "RX" ? 20 : (name as number);
+    return [pin(`io${number}`, `${name}`, "input_or_output", c3Three, c3Strength(number), place, c3Can(number))];
+  }),
+);
+
+const c3devkit: Known = {
+  id: "esp32-c3-devkitm-1",
+  name: "ESP32-C3 board",
+  kind: "board",
+  about:
+    "A small, cheap board with a computer, Wi-Fi and Bluetooth, and fewer pins than the ESP32-S3 board. It cannot be a USB keyboard. It gives and reads 3.3 V, and 5 V on a pin can break it.",
+  words: ["esp32", "esp32-c3", "c3", "devkit", "devkitm", "espressif", "risc-v", "board", "microcontroller", "wifi"],
+  product: "Espressif ESP32-C3-DevKitM-1",
+  notes: [
+    "RST and the second 5V hole are left out.",
+    "Pins 2, 8 and 9 decide how the chip starts, so nothing may pull them the wrong way while it does. Pin 9 is also the BOOT button.",
+    "Pins 18 and 19 are the chip's own USB, and pin 8 is the light on the board.",
+    "Pins 20 and 21 are the serial port that the sketch prints on, through the USB socket.",
+    "How much the 3V3 and 5V pins can give is not in the guide.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "esp32-c3",
+    mass: weighs(NOT_GIVEN),
+    pins: c3Pins,
+    joined_pins: [["3v3-1", "3v3-2"], c3Pins.filter((p) => p.role === "ground").map((p) => p.id)],
+    shared_limits: [
+      {
+        name: "All pins of the chip",
+        pins: c3Pins.filter((p) => p.role === "input_or_output").map((p) => p.id),
+        max_amps: is(1, "A", C3, "Cumulative IO output current 1000 mA"),
+      },
+    ],
+    settings: {},
+  },
+  sizes: {
+    from: [C3_SIZES],
+    estimates: "The thickness of the board, the heights of what is on it and the length of its pins.",
+  },
+  box_mm: { min: [0, -0.8, -8.5], max: [25.4, 44.3, 4] },
+  shape: `// An ESP32-C3-DevKitM-1, drawn simply. All sizes are in mm. The board lies on z = 0 with
+// its pins below, and y goes along it from the end with the cable. The outline and the places
+// of the pins are the maker's. The heights are usual ones.
+const THICK = 1.6;
+const HOLES = 15;
+
+function main(cad) {
+  let board = cad.makeBox([0, 0, 0], [25.4, 38.91, THICK]);
+  const more = [
+    // The module with the chip. Its antenna reaches past the board.
+    cad.makeBox([6.1, 27.7, THICK], [19.3, 44.3, THICK + 2.4]),
+    // The USB socket.
+    cad.makeBox([8.9, -0.8, THICK], [16.5, 4.8, THICK + 2.4]),
+  ];
+  for (const x of [1.27, 24.13]) {
+    const last = 1.31 + 2.54 * (HOLES - 1);
+    more.push(cad.makeBox([x - 1.27, 0.04, -2.5], [x + 1.27, last + 1.27, 0]));
+    for (let n = 0; n < HOLES; n++) {
+      const y = 1.31 + 2.54 * n;
+      more.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+    }
+  }
+  for (const one of more) board = board.fuse(one);
+  return board;
+}
+`,
+};
+
+export const boards: Known[] = [uno, nano, mega, devkit, c3devkit];

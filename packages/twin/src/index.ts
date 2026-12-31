@@ -2,7 +2,7 @@ export { Awake } from "./awake.ts";
 export { type Clash, carriedBy, clashes, movedBy } from "./clash.ts";
 export { type Listener, TwinClient, type WorkerLike } from "./client.ts";
 export { type Closeness, loadContact, type Shapes, type Solid, type Touch, type TouchStart } from "./contact.ts";
-export { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
+export { type ChipFiles, type EspModel, loadEsp32, loadEsp32S3 } from "./esp32-s3.ts";
 export { type FirstRun, firstRun, type Missing, withNewest } from "./first-run.ts";
 export {
   type Fit,

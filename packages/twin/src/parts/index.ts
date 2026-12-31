@@ -1,5 +1,12 @@
 import type { Part } from "@openform/contracts";
-import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
+import {
+  ESP32_C3_LEVELS,
+  ESP32_C3_NUMBERS,
+  ESP32_S3_LEVELS,
+  ESP32_S3_NUMBERS,
+  UNO_LEVELS,
+  UNO_PLACES,
+} from "../board.ts";
 import { clock, humiditySensor, motionChip } from "./chips.ts";
 import { colourScreen } from "./colour-screen.ts";
 import { fourDigits, ledMatrix } from "./displays.ts";
@@ -104,6 +111,18 @@ export const BOARDS: ReadonlyMap<
       mostVolts: ESP32_S3_LEVELS.mostVolts,
       // Its keyboard is a new device to the computer, which takes most of this to get to know it.
       before: 1,
+    },
+  ],
+  [
+    "esp32-c3",
+    {
+      name: "ESP32-C3",
+      file: ".bin",
+      todo: "Build the sketch for the ESP32-C3. openform runs the merged file of the whole flash, which ends in .merged.bin.",
+      called: "io0 to io10 and io18 to io21",
+      pins: ESP32_C3_NUMBERS.map((n) => `io${n}`),
+      mostVolts: ESP32_C3_LEVELS.mostVolts,
+      before: 0.5,
     },
   ],
 ]);

@@ -1,18 +1,18 @@
-// An ESP32-S3 on a board. esp32sim runs its two processors as WebAssembly (esp32-s3/src/lib.rs), and this file joins its pins to the twin.
-import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS } from "./board.ts";
+// An ESP32-S3 or ESP32-C3 on a board. esp32sim runs its processors as WebAssembly (esp32-s3/src/lib.rs), and this file joins its pins to the twin.
+import { ESP32_C3_LEVELS, ESP32_C3_NUMBERS, ESP32_S3_LEVELS, ESP32_S3_NUMBERS } from "./board.ts";
 import type { Chip, Drive, I2cBus, SpiBus } from "./chip.ts";
 import { Phone } from "./phone.ts";
 import { UsbComputer } from "./usb.ts";
 
-const HZ = 240_000_000;
-/**
- * The chip always finishes the piece that it is in, so that a run is the same
- * however the way there is cut up. It can be ahead of the twin by this much, and never behind.
- */
-const PIECE = HZ / 1000;
+/** The chips that this file runs, by the `twin_model` of their boards. */
+const CHIPS = {
+  "esp32-s3": { name: "ESP32-S3", hz: 240_000_000, numbers: ESP32_S3_NUMBERS, levels: ESP32_S3_LEVELS, image: 9 },
+  "esp32-c3": { name: "ESP32-C3", hz: 160_000_000, numbers: ESP32_C3_NUMBERS, levels: ESP32_C3_LEVELS, image: 5 },
+};
+export type EspModel = keyof typeof CHIPS;
+export const isEspModel = (model: string | null | undefined): model is EspModel => !!model && model in CHIPS;
 /** An app for this chip starts so, and the file of a whole flash starts with its bootloader. */
 const IMAGE = 0xe9;
-const S3 = 9;
 
 /** What openform's own layer over esp32sim gives. */
 interface Layer {
@@ -46,14 +46,15 @@ export interface ChipFiles {
   rom: Uint8Array;
 }
 
-let files: { module: WebAssembly.Module; rom: Uint8Array } | undefined;
+const files = new Map<EspModel, { module: WebAssembly.Module; rom: Uint8Array }>();
 
-/** Gives the chip its two files. Call it once before the first ESP32-S3. */
-export async function loadEsp32S3(read: () => Promise<ChipFiles>) {
-  if (files) return;
+/** Gives a chip its two files. Call it once before the first of its kind. */
+export async function loadEsp32(model: EspModel, read: () => Promise<ChipFiles>) {
+  if (files.has(model)) return;
   const { chip, rom } = await read();
-  files = { module: await WebAssembly.compile(chip), rom };
+  files.set(model, { module: await WebAssembly.compile(chip), rom });
 }
+export const loadEsp32S3 = (read: () => Promise<ChipFiles>) => loadEsp32("esp32-s3", read);
 
 /**
  * The chip's start-up code prints everything on its serial port and on USB. A
@@ -119,10 +120,13 @@ function maker(layer: () => Layer) {
   };
 }
 
-export class Esp32S3 implements Chip {
-  readonly pins = ESP32_S3_NUMBERS.map((n) => `io${n}`);
-  readonly levels = ESP32_S3_LEVELS;
-  readonly usb = new UsbComputer();
+export class Esp32 implements Chip {
+  readonly pins: readonly string[];
+  readonly levels: Chip["levels"];
+  /** Only the S3 is a USB device by itself. The C3's USB port is a serial port. */
+  readonly usb: UsbComputer | undefined;
+  readonly #model: EspModel;
+  readonly #of: (typeof CHIPS)[EspModel];
   readonly phone = new Phone({
     now: () => {
       const layer = this.#layer;
@@ -156,14 +160,21 @@ export class Esp32S3 implements Chip {
   #why = "";
 
   /** The whole flash in one file, as `arduino-cli` and `esptool merge-bin` make it. */
-  constructor(flash: Uint8Array) {
-    if (!files) throw new Error("The simulated ESP32-S3 is not loaded yet.");
-    checkFlash(flash);
-    const layer: Layer = new WebAssembly.Instance(files.module, {
+  constructor(model: EspModel, flash: Uint8Array) {
+    this.#model = model;
+    this.#of = CHIPS[model];
+    const { name, numbers } = this.#of;
+    this.pins = numbers.map((n) => `io${n}`);
+    this.levels = this.#of.levels;
+    if (model === "esp32-s3") this.usb = new UsbComputer();
+    const own = files.get(model);
+    if (!own) throw new Error(`The simulated ${name} is not loaded yet.`);
+    checkFlash(flash, this.#of);
+    const layer: Layer = new WebAssembly.Instance(own.module, {
       env: maker(() => layer),
       twin: {
         driven: (pin: number) => {
-          if (ESP32_S3_NUMBERS.includes(pin)) this.onDrive(`io${pin}`);
+          if (numbers.includes(pin)) this.onDrive(`io${pin}`);
         },
         measured: (pin: number) => {
           this.onAnalogRead(`io${pin}`);
@@ -184,11 +195,11 @@ export class Esp32S3 implements Chip {
             selects: named(selects),
           }),
         usb: (kind: number, at: number, length: number) =>
-          this.usb.hears(kind, new Uint8Array(layer.memory.buffer, at, length).slice()),
+          this.usb?.hears(kind, new Uint8Array(layer.memory.buffer, at, length).slice()),
       },
     }).exports as unknown as Layer;
     this.#layer = layer;
-    const { rom } = files;
+    const { rom } = own;
     this.#check(layer.start(this.#give(rom), rom.length, this.#give(flash), flash.length));
   }
 
@@ -201,19 +212,22 @@ export class Esp32S3 implements Chip {
   #check(failed: number) {
     if (failed)
       throw new Error(
-        `The simulated ESP32-S3 stopped at ${this.seconds.toFixed(3)} s, because the simulation cannot follow this program. A real board may run it. (${this.#why})`,
+        `The simulated ${this.#of.name} stopped at ${this.seconds.toFixed(3)} s, because the simulation cannot follow this program. A real board may run it. (${this.#why})`,
       );
   }
 
   get seconds() {
-    return this.#layer.cycles() / HZ;
+    return this.#layer.cycles() / this.#of.hz;
   }
 
   runTo(seconds: number) {
+    // The chip always finishes the piece that it is in, so that a run is the same
+    // however the way there is cut up. It can be ahead of the twin by this much, and never behind.
+    const piece = this.#of.hz / 1000;
     // A hair less, because a thousandth is no whole number to a computer.
-    const end = Math.ceil((seconds * HZ) / PIECE - 1e-6) * PIECE;
+    const end = Math.ceil((seconds * this.#of.hz) / piece - 1e-6) * piece;
     const layer = this.#layer;
-    for (let next = Math.floor(layer.cycles() / PIECE + 1) * PIECE; next <= end; next += PIECE) {
+    for (let next = Math.floor(layer.cycles() / piece + 1) * piece; next <= end; next += piece) {
       try {
         this.#check(layer.run(next));
       } catch (error) {
@@ -235,11 +249,11 @@ export class Esp32S3 implements Chip {
   }
 
   drive(pin: string): Drive {
-    return DRIVES[this.#layer.drive(number(pin))] ?? "off";
+    return DRIVES[this.#layer.drive(this.#number(pin))] ?? "off";
   }
 
   setVolts(pin: string, volts: number | undefined) {
-    const n = number(pin);
+    const n = this.#number(pin);
     if (volts === undefined) this.#volts.delete(n);
     else this.#volts.set(n, volts);
     let level = 2;
@@ -260,47 +274,65 @@ export class Esp32S3 implements Chip {
   }
 
   leavesOut() {
-    const lost = ESP32_S3_NUMBERS.filter((n) => this.#layer.unseen(n)).map((n) => `io${n}`);
+    const lost = this.#of.numbers.filter((n) => this.#layer.unseen(n)).map((n) => `io${n}`);
+    const unfollowed =
+      lost.length > 0
+        ? [
+            `The sketch uses PWM on ${lost.join(", ")} in a way that the simulation cannot follow, so its wire gets nothing.`,
+          ]
+        : [];
+    if (this.#model === "esp32-c3") {
+      return [
+        "This simulated ESP32-C3 has not been compared with a real board. How long it calculates is only roughly right, and so is what it measures near the top of its range.",
+        "Its SPI sends faster here than on a real board.",
+        "The only Wi-Fi is the board's own network (WiFi.softAP), with one phone that opens its web pages on port 80. It runs no JavaScript, and there is no HTTPS or WebSocket. A board that joins another network finds none, and there is no Bluetooth. Sleep and the power that the chip takes are left out.",
+        "Its USB port carries only what is printed, so the board cannot be a keyboard or another USB device.",
+        "An input pin with nothing wired to it reads high, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
+        ...unfollowed,
+      ];
+    }
     return [
       "This simulated ESP32-S3 has not been compared with a real board yet. How long it calculates is only roughly right, and so is what it measures above 2.9 V.",
       "Of its SPI controllers only the first works, which Arduino calls FSPI and uses by itself. It sends faster here than on a real board.",
       "The only Wi-Fi is the board's own network (WiFi.softAP), with one phone that opens its web pages on port 80. It runs no JavaScript, and there is no HTTPS or WebSocket. A board that joins another network finds none, and there is no Bluetooth. Sound, touch pins, sleep and the power that the chip takes are left out.",
       "An input pin with nothing wired to it reads high, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
-      ...(this.usb.now()
+      ...(this.usb?.now()
         ? [
             "The computer at the other end of the USB cable is openform's own model of USB, and has not been compared with a real board. A real computer may refuse the device.",
             "That computer has a US keyboard, so with another one some keys give other letters. It sends nothing back, so the light of Caps Lock and text over the same cable are left out.",
           ]
         : []),
-      ...(lost.length > 0
-        ? [
-            `The sketch uses PWM on ${lost.join(", ")} in a way that the simulation cannot follow, so its wire gets nothing.`,
-          ]
-        : []),
+      ...unfollowed,
     ];
   }
 
+  #number(pin: string) {
+    const n = Number(/^io(\d+)$/.exec(pin)?.[1]);
+    if (!this.#of.numbers.includes(n)) throw new Error(`The ${this.#of.name} has no pin "${pin}".`);
+    return n;
+  }
+
   tick() {}
+}
+
+export class Esp32S3 extends Esp32 {
+  constructor(flash: Uint8Array) {
+    super("esp32-s3", flash);
+  }
 }
 
 /** The pins of a mask, which has more bits than a computer's own whole numbers take. */
 export const named = (mask: number) =>
   ESP32_S3_NUMBERS.filter((n) => Math.floor(mask / 2 ** n) % 2 === 1).map((n) => `io${n}`);
 
-function number(pin: string) {
-  const n = Number(/^io(\d+)$/.exec(pin)?.[1]);
-  if (!ESP32_S3_NUMBERS.includes(n)) throw new Error(`The ESP32-S3 has no pin "${pin}".`);
-  return n;
-}
-
-function checkFlash(flash: Uint8Array) {
+function checkFlash(flash: Uint8Array, { name, image }: (typeof CHIPS)[EspModel]) {
   const wrong = (why: string) => {
     throw new Error(`The firmware cannot be read: ${why}`);
   };
   if (flash[0] !== IMAGE)
     wrong("it does not start with a bootloader. It must be the merged .bin file of the whole flash.");
   const chip = (flash[12] ?? 0) | ((flash[13] ?? 0) << 8);
-  if (chip !== S3) wrong("it was built for another chip than the ESP32-S3. Build the sketch for the ESP32-S3.");
+  if (chip !== image) wrong(`it was built for another chip than the ${name}. Build the sketch for the ${name}.`);
   if (flash[0x8000] !== 0xaa || flash[0x8001] !== 0x50)
     wrong(
       "the file has only a part of the flash. It must be the merged .bin file, with the bootloader and the partition table.",

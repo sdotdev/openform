@@ -32,7 +32,7 @@ openform is a desktop app for making a physical product by talking to AI agents.
 | **Brief.** What the product is, what it must do and what is still open. | **Code and files.** The project folder, with an editor for the sketch and other files. |
 
 - **Circuit.** Draw the wiring or write it with SKiDL, and have it checked for faults such as a supply that is asked for too much current.
-- **Simulation.** The unchanged firmware runs in a twin of an Arduino Uno or an ESP32-S3, and moves the model. openform can also put it on a real Uno (not yet tried on a real board).
+- **Simulation.** The unchanged firmware runs in a twin of an Arduino Uno, an ESP32-S3 or an ESP32-C3, and moves the model. openform can also put it on a real Uno (not yet tried on a real board).
 - **Build.** Step-by-step assembly pictures, the list of parts, and what to buy.
 - **Brand and tests.** A logo, box and label for a product you want to sell, and the tests it has passed or not.
 - **Talking.** Hold the microphone (or Ctrl+M) to dictate. The speech is turned into text on your computer.

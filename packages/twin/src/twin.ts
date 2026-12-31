@@ -5,7 +5,7 @@ import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
 import { ARENA_MM, Vehicle } from "./drive.ts";
-import { Esp32S3 } from "./esp32-s3.ts";
+import { Esp32, isEspModel } from "./esp32-s3.ts";
 import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
@@ -238,7 +238,7 @@ export class Twin {
       const kind = boardOf(board.part);
       if (!kind) {
         throw new Error(
-          `The twin can only run an Arduino Uno, a Nano or an ESP32-S3, and ${board.instance.name} is not marked as one.`,
+          `The twin can only run an Arduino Uno, a Nano, an ESP32-S3 or an ESP32-C3, and ${board.instance.name} is not marked as one.`,
         );
       }
       const built = firmware[this.#board];
@@ -246,7 +246,9 @@ export class Twin {
         throw new Error(`There is no built firmware for ${board.instance.name}. Build the sketch first.`);
       if ((typeof built === "string") !== (kind.file === ".hex"))
         throw new Error(`The firmware of ${board.instance.name} is for another board. ${kind.todo}`);
-      this.#chip = typeof built === "string" ? new Uno(built) : new Esp32S3(built);
+      const model = board.part.twin_model;
+      this.#chip =
+        typeof built === "string" ? new Uno(built) : new Esp32(isEspModel(model) ? model : "esp32-s3", built);
     }
     const chip = this.#chip;
     const checked = chip &&
