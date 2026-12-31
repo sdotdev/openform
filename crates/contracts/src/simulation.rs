@@ -115,9 +115,16 @@ pub struct TimedInput {
 pub enum Input {
     Press {
         instance_id: InstanceId,
+        /// Which key of a part that has many, such as `5` on a keypad.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        key: Option<String>,
     },
     LetGo {
         instance_id: InstanceId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        key: Option<String>,
     },
     Dial {
         instance_id: InstanceId,
@@ -125,9 +132,7 @@ pub enum Input {
         share: f64,
     },
     /// Someone moves it by hand.
-    MoveJoint {
-        joint: JointAt,
-    },
+    MoveJoint { joint: JointAt },
     /// Text that arrives at a board from the computer.
     Serial {
         instance_id: InstanceId,
@@ -218,8 +223,8 @@ impl Simulation {
     /// Every piece it names.
     pub fn instances(&self) -> impl Iterator<Item = &InstanceId> {
         let used = self.inputs.iter().filter_map(|i| match &i.input {
-            Input::Press { instance_id }
-            | Input::LetGo { instance_id }
+            Input::Press { instance_id, .. }
+            | Input::LetGo { instance_id, .. }
             | Input::Dial { instance_id, .. }
             | Input::Serial { instance_id, .. }
             | Input::JoinWifi { instance_id, .. }

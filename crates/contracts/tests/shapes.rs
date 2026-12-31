@@ -1047,6 +1047,7 @@ fn a_product_that_cannot_be_put_together_is_refused() {
             |p| {
                 p.simulations[0].inputs[0].input = Input::Press {
                     instance_id: id("gone"),
+                    key: None,
                 }
             },
             |b| matches!(b, BadProject::NoInstance { .. }),

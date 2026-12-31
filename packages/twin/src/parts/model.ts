@@ -82,8 +82,9 @@ export interface I2cDevice {
 /** Listens on the wires of SPI. It gets whole bytes, because a bit at a time would take too long. */
 export interface SpiDevice {
   /** No select when it listens all the time. */
-  readonly pins: { data: string; clock: string; select?: string };
-  write(bytes: Uint8Array): void;
+  readonly pins: { data: string; clock: string; select?: string; reply?: string };
+  /** What it sends back while the last byte goes in, when it has a pin to answer on. */
+  write(bytes: Uint8Array): number | void;
   /** So many bytes went past it and no other part took them: it was not chosen, or they went over other wires. */
   missed(why: "not_chosen" | "other_wires", count: number): void;
 }

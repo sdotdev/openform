@@ -142,13 +142,14 @@ export class Uno implements Chip {
     const wire = (pin: string) => (["high", "low"].includes(this.drive(pin)) ? [pin] : []);
     spi.onTransfer = (byte) => {
       if (!spi.isMaster) return 0xff;
-      let sent = byte;
-      if (spi.dataOrder === "lsbFirst") {
-        sent = 0;
-        for (let bit = 0; bit < 8; bit++) sent |= ((byte >> bit) & 1) << (7 - bit);
-      }
-      this.spi?.send(Uint8Array.of(sent), { data: wire("d11"), clock: wire("d13"), selects: [] });
-      return 0xff;
+      const flip = (value: number) => {
+        if (spi.dataOrder !== "lsbFirst") return value;
+        let turned = 0;
+        for (let bit = 0; bit < 8; bit++) turned |= ((value >> bit) & 1) << (7 - bit);
+        return turned;
+      };
+      const wires = { data: wire("d11"), clock: wire("d13"), selects: [], replies: ["d12"] };
+      return flip(this.spi?.send(Uint8Array.of(flip(byte)), wires) ?? 0xff);
     };
   }
 
