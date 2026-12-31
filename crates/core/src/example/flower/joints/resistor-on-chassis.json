@@ -1,0 +1,9 @@
+{
+  "id": "resistor-on-chassis",
+  "name": "Resistor on chassis",
+  "parent": "chassis",
+  "child": "resistor",
+  "moves": {
+    "motion": "fixed"
+  }
+}

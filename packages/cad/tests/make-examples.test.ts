@@ -11,6 +11,8 @@ import { madeFiles } from "../../../apps/desktop/src/cad/files.ts";
 import { known, recordOf } from "../../library/src/index.ts";
 import { car } from "../examples/car.ts";
 import { lamp } from "../examples/desk-lamp.ts";
+import { flower } from "../examples/flower.ts";
+import { rocket } from "../examples/rocket.ts";
 import { CadClient } from "../src/index.ts";
 import { thread } from "./thread.ts";
 
@@ -28,11 +30,15 @@ export type Definition = {
   wheels?: { id: string; motor: string; wheel: string; about: Point }[];
   // Parts made from code besides the chassis, drawn where they stand.
   custom?: { id: string; name: string; code: string }[];
-  // Joints a servo turns. lowest and highest are in degrees from how the child is drawn.
+  // Joints a servo turns, and joints geared to one of those. range is from how the child is
+  // drawn, in degrees, or in mm when it slides.
   turns?: {
     id: string;
     name: string;
-    motor: string;
+    motor?: string;
+    // Geared: this joint is at ratio times that one, in mm for each degree when it slides.
+    follows?: [joint: string, ratio: number];
+    slides?: boolean;
     child: string;
     about: Point;
     axis: Point;
@@ -197,36 +203,41 @@ async function write(made: Definition, client: CadClient) {
   }
   const efficiency = { state: "known", number: 1, unit: "1", evidence: chosen };
   const degrees = (number: number) => ({ state: "known", number, unit: "deg", evidence: chosen });
+  const mm = (number: number) => ({ state: "known", number, unit: "mm", evidence: chosen });
   const joint = (
     id: string,
     name: string,
-    parent: string,
+    motor: string | undefined,
     child: string,
     about_mm: Point,
     axis: Point,
     range?: [number, number],
+    more: { follows?: [string, number]; slides?: boolean } = {},
   ) =>
     put(`joints/${id}.json`, {
       id,
       name,
-      parent,
+      parent: motor ?? made.on?.[child] ?? "chassis",
       child,
-      moves: {
-        motion: "turns",
-        about_mm,
-        axis,
-        lowest: range ? degrees(range[0]) : nobody,
-        highest: range ? degrees(range[1]) : nobody,
-        friction: nobody,
-        to_start: nobody,
-      },
-      driven_by: { motor: parent, ratio: 1, offset: 0, efficiency },
+      moves: more.slides
+        ? { motion: "slides", axis, lowest: mm(range![0]), highest: mm(range![1]), friction: nobody, to_start: nobody }
+        : {
+            motion: "turns",
+            about_mm,
+            axis,
+            lowest: range ? degrees(range[0]) : nobody,
+            highest: range ? degrees(range[1]) : nobody,
+            friction: nobody,
+            to_start: nobody,
+          },
+      ...(motor && { driven_by: { motor, ratio: 1, offset: 0, efficiency } }),
+      ...(more.follows && { follows: { joint: more.follows[0], ratio: more.follows[1] } }),
     });
   for (const w of made.wheels ?? []) {
     const name = `${w.id[0]?.toUpperCase()}${w.id.slice(1)} axle`;
     joint(`${w.id}-axle`, name, w.motor, w.wheel, w.about, [0, 1, 0]);
   }
-  for (const t of made.turns ?? []) joint(t.id, t.name, t.motor, t.child, t.about, t.axis, t.range);
+  for (const t of made.turns ?? []) joint(t.id, t.name, t.motor, t.child, t.about, t.axis, t.range, t);
   for (const [a, b, colour] of made.wires) {
     const end = (text: string) => ({ instance_id: text.split(".")[0], pin_id: text.split(".")[1] });
     const id = `${a}-to-${b}`.replace(/\./g, "-");
@@ -279,7 +290,7 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [car, lamp].filter((m) => !process.env.ONLY || m.key === process.env.ONLY))
+      for (const made of [car, lamp, rocket, flower].filter((m) => !process.env.ONLY || m.key === process.env.ONLY))
         await write(made, client);
     } finally {
       client.close();

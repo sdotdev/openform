@@ -1,0 +1,51 @@
+{
+  "id": "rocket-shape",
+  "name": "Rocket, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "rocket"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "rocket-code"
+        },
+        "revision": "c9da9f1a6161a620b78149633b61e311572804c8d8b83716997dd8d3d866e3e5"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Rocket/view.bin",
+        "bytes": 17700,
+        "sha256": "97c9772c805f3d8f92958feb0d011126a21b94beed5445fa2d228debba80e9b6"
+      },
+      {
+        "path": "cad/Rocket/part.solids.json",
+        "bytes": 170,
+        "sha256": "891df7cbe4ba1aa4b2cec05301e91a0d2ac62d96d0598dda0c343e71d5c3341f"
+      },
+      {
+        "path": "cad/Rocket/shape.json",
+        "bytes": 1256,
+        "sha256": "d056bf8021da88728e8d49dab7daa5a5f9e28e112b27a439699168fb65afb7b1"
+      },
+      {
+        "path": "cad/Rocket/part.step",
+        "bytes": 58808,
+        "sha256": "2cd7442673dc39cae2d28bcb3ca87091284dcf671bf59c437991175130b6bd6a"
+      }
+    ]
+  }
+}

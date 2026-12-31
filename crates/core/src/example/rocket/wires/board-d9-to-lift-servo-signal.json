@@ -1,0 +1,12 @@
+{
+  "id": "board-d9-to-lift-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d9"
+  },
+  "to": {
+    "instance_id": "lift-servo",
+    "pin_id": "signal"
+  },
+  "colour": "orange"
+}

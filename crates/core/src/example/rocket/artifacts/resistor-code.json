@@ -1,0 +1,29 @@
+{
+  "id": "resistor-code",
+  "name": "Resistor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "resistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Resistor/Resistor.js",
+        "bytes": 505,
+        "sha256": "65751be285756ea94fdca253a11aa1428977227d1b20b9431076a99e18cf62af"
+      },
+      {
+        "path": "cad/Resistor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

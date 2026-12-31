@@ -1,0 +1,29 @@
+{
+  "id": "rocket-code",
+  "name": "Rocket, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "rocket"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Rocket/Rocket.js",
+        "bytes": 621,
+        "sha256": "8766f5ffc079295f249b4243939fe9ef4d26e611fafcc28da2196b212ee35891"
+      },
+      {
+        "path": "cad/Rocket/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

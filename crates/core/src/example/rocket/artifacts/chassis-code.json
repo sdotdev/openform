@@ -1,0 +1,29 @@
+{
+  "id": "chassis-code",
+  "name": "Launch pad, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "chassis"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Launch pad/Launch pad.js",
+        "bytes": 404,
+        "sha256": "7ad0d43425867e8ecbca0647f5aeab6b58078ffd5f518e162f4a5a4b3aa510b5"
+      },
+      {
+        "path": "cad/Launch pad/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

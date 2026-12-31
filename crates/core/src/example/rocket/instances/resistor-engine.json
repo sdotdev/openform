@@ -1,0 +1,20 @@
+{
+  "id": "resistor-engine",
+  "part_id": "resistor",
+  "name": "Engine resistor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      20,
+      24,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

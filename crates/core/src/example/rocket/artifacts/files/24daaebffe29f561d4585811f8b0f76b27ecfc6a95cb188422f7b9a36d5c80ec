@@ -1,0 +1,48 @@
+// Press the button to launch. Three beeps and blinks count down, then the servo's wheel
+// drives the rocket up its rail, holds it there and brings it back.
+#include <Servo.h>
+
+const int BUTTON = 2, COUNT = 6, ENGINE = 7, BUZZER = 8, LIFT = 9;
+const int TOP = 150;
+
+Servo lift;
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(COUNT, OUTPUT);
+  pinMode(ENGINE, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  Serial.begin(9600);
+  lift.write(0);
+  lift.attach(LIFT, 500, 2400);
+}
+
+void launch() {
+  for (int n = 3; n > 0; n--) {
+    Serial.println(n);
+    digitalWrite(COUNT, HIGH);
+    tone(BUZZER, 660, 200);
+    delay(300);
+    digitalWrite(COUNT, LOW);
+    delay(300);
+  }
+  Serial.println(F("Lift off"));
+  tone(BUZZER, 1320, 500);
+  digitalWrite(ENGINE, HIGH);
+  // A degree at a time, so the rocket climbs smoothly.
+  for (int angle = 0; angle <= TOP; angle++) {
+    lift.write(angle);
+    delay(15);
+  }
+  delay(1500);
+  digitalWrite(ENGINE, LOW);
+  for (int angle = TOP; angle >= 0; angle--) {
+    lift.write(angle);
+    delay(20);
+  }
+}
+
+void loop() {
+  // The app on the computer sends L to launch.
+  if (digitalRead(BUTTON) == LOW || Serial.read() == 'L') launch();
+}

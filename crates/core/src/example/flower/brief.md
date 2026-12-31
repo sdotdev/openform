@@ -1,8 +1,9 @@
 # Flower
 
-A flower in front of a leafy pot. It lifts its head while you hold a button, and an Arduino Uno moves it.
+A flower that blooms. Press the button and its four petals open and the light in the middle comes on. Press it again and it closes. One servo turns the first petal, and the other three are geared to it.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and lifts the flower.
-2. Ask for a change, such as a new colour or size.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
+2. On a real Uno, open `app/index.html` in Chrome or Edge, press **Connect** and open and close the flower from your computer, over its USB cable.
+3. Ask for a change, such as more petals or a slower bloom.
 
-This is an example that came with openform, and this copy is yours to change. The figures of the servo, the board and the light are typical ones and not from datasheets. Only the places of the Uno's pins are from a drawing, the one in KiCad's library.
+This is an example that came with openform.

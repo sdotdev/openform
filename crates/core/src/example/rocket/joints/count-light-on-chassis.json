@@ -1,0 +1,9 @@
+{
+  "id": "count-light-on-chassis",
+  "name": "Countdown light on chassis",
+  "parent": "chassis",
+  "child": "count-light",
+  "moves": {
+    "motion": "fixed"
+  }
+}

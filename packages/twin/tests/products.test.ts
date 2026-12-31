@@ -67,3 +67,33 @@ it("the lamp bends over and lights up, and its app switches it off", () => {
   twin.runTo(5);
   expect(twin.frame().joints["neck-tilt"]?.position).toBeCloseTo(0, 0);
 });
+
+it("the rocket counts down, climbs its rail and its app launches it again", () => {
+  const made = setup("rocket");
+  const twin = new Twin(made);
+  let top = 0;
+  for (let at = 1; at <= 10; at += 0.5) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    top = Math.max(top, frame.joints.lift?.position ?? 0);
+    expect(clashes(made.project, frame)).toEqual([]);
+    expect(frame.problems).toEqual([]);
+  }
+  expect(top).toBeGreaterThan(50);
+  twin.give({ input: "serial", instance_id: "board", text: "L" });
+  twin.runTo(14);
+  expect(twin.frame().joints.lift?.position).toBeGreaterThan(10);
+});
+
+it("the flower opens all four petals and its app closes them", () => {
+  const made = setup("flower");
+  const twin = new Twin(made);
+  twin.runTo(4);
+  const open = twin.frame();
+  expect(open.problems).toEqual([]);
+  expect(clashes(made.project, open)).toEqual([]);
+  for (const id of ["bloom", "bloom-2", "bloom-3", "bloom-4"]) expect(open.joints[id]?.position).toBeCloseTo(65, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "0" });
+  twin.runTo(8);
+  expect(twin.frame().joints.bloom?.position).toBeCloseTo(0, 0);
+});

@@ -1,0 +1,31 @@
+{
+  "id": "rocket",
+  "name": "Rocket",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "unknown",
+        "reason": "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model."
+      },
+      "centre": {
+        "state": "unknown",
+        "reason": "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model."
+      },
+      "volume_inertia": {
+        "state": "unknown",
+        "reason": "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model."
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

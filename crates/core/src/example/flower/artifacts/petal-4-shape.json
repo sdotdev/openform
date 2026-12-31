@@ -1,0 +1,51 @@
+{
+  "id": "petal-4-shape",
+  "name": "Petal 4, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "petal-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "petal-4-code"
+        },
+        "revision": "e0f65832e8815c177585b19713efa9eb7210a3ef0556040b54fec59720233afa"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Petal 4/view.bin",
+        "bytes": 2256,
+        "sha256": "a5526bd9eb7e95106e6b8c4ab56e28400ab57bfb9b2b98e1f329cae867fd5871"
+      },
+      {
+        "path": "cad/Petal 4/part.solids.json",
+        "bytes": 458,
+        "sha256": "69e3e96318f5bd5972cad655585e1b00c359d8ca2455ff5078bfe65544e32339"
+      },
+      {
+        "path": "cad/Petal 4/shape.json",
+        "bytes": 1214,
+        "sha256": "ab7e279b815a23f7abd168dc4c5c36426e95ce7d19a1c4c20f7161c32d6b76c5"
+      },
+      {
+        "path": "cad/Petal 4/part.step",
+        "bytes": 42694,
+        "sha256": "43307415ef2d834907ef781752af12369044e0c1062bf6e7adb12fd89b990aa0"
+      }
+    ]
+  }
+}
