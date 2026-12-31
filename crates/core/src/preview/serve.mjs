@@ -275,6 +275,60 @@ const fromProject = (root, file) => {
   }
 };
 
+// The preview's window shows the pages inside the outline of a phone or a computer. The page
+// says which it is made for with <meta name="openform-device" content="phone">.
+const DEVICE = "/@openform/device";
+const devicePage = `<!doctype html>
+<meta charset="utf-8">
+<title>Preview</title>
+<style>
+:root { color-scheme: light dark; --back: #fafafa; --body: #18181b; --edge: #66666e; --text: #18181b; --on: #1e40af; }
+@media (prefers-color-scheme: dark) { :root { --back: #0b0b0c; --body: #2a2a2e; --edge: #4a4a50; --text: #f4f4f5; --on: #2b59c3; } }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; background: var(--back); color: var(--text); font: 13px system-ui, sans-serif; }
+nav { display: flex; gap: 4px; padding: 8px; }
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 99px; padding: 4px 12px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--on); color: #fff; }
+main { flex: 1; align-self: stretch; position: relative; overflow: hidden; }
+#device { position: absolute; left: 50%; top: 50%; }
+#screen { position: relative; background: #fff; overflow: hidden; }
+iframe { display: block; border: 0; width: 100%; height: 100%; }
+.phone { padding: 12px; background: var(--body); border: 2px solid var(--edge); border-radius: 56px; }
+.phone #screen { width: 390px; height: 800px; padding-top: 44px; border-radius: 44px; }
+.phone #screen::before { content: ""; position: absolute; top: 10px; left: 50%; translate: -50%; width: 110px; height: 30px; border-radius: 99px; background: #000; }
+.phone iframe { height: 756px; }
+.computer #screen { width: 1280px; height: 800px; border: 16px solid var(--body); border-radius: 20px 20px 0 0; }
+.computer::after { content: ""; display: block; height: 28px; margin: 0 -72px; background: var(--edge); border-radius: 4px 4px 24px 24px; }
+.computer { margin: 0 72px; }
+</style>
+<nav aria-label="Show as"><button data-as="phone">Phone</button><button data-as="computer">Computer</button></nav>
+<main><div id="device"><div id="screen"><iframe src="/" title="The project's page"></iframe></div></div></main>
+<script>
+const device = document.getElementById("device");
+const room = device.parentElement;
+let chosen = sessionStorage.getItem("openform-device");
+const fit = () => {
+  const by = Math.min(1, (room.clientWidth - 24) / (device.offsetWidth + (device.className === "computer" ? 144 : 0)), (room.clientHeight - 24) / device.offsetHeight);
+  device.style.transform = "translate(-50%, -50%) scale(" + by + ")";
+  device.style.margin = "0";
+};
+const show = (as) => {
+  device.className = as;
+  for (const b of document.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.as === as));
+  fit();
+};
+for (const b of document.querySelectorAll("button"))
+  b.onclick = () => { chosen = b.dataset.as; sessionStorage.setItem("openform-device", chosen); show(chosen); };
+document.querySelector("iframe").onload = (event) => {
+  const said = event.target.contentDocument?.querySelector('meta[name="openform-device"]')?.content;
+  show(chosen ?? (said === "phone" ? "phone" : "computer"));
+};
+addEventListener("resize", fit);
+show(chosen ?? "computer");
+</script>
+`;
+const sendDevice = (response) =>
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(devicePage);
+
 const picker = (root) => ({
   name: "openform-pick",
   enforce: "pre",
@@ -300,6 +354,9 @@ const picker = (root) => ({
     { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + PICK }, injectTo: "body" },
   ],
   configureServer(server) {
+    server.middlewares?.use(DEVICE, (request, response, next) =>
+      request.method === "GET" ? sendDevice(response) : next(),
+    );
     tellPages = () => server.ws.send("openform:pick", { on: picking });
     tellSerial = (text) => server.ws.send("openform:serial", { text });
     server.ws.on("openform:serial-open", (data) => {
@@ -432,6 +489,7 @@ const servePlain = async () => {
       heard.get("openform:ready")?.({}, { send: (name, data) => tell(response, name, data) });
       return;
     }
+    if (path === DEVICE) return sendDevice(response);
     if (Object.hasOwn(scripts, path)) return send(200, TYPES[".js"], scripts[path]);
     const file = page(path);
     if (!file) return no(404);
