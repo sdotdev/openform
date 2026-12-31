@@ -47,7 +47,6 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "led-green-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-yellow-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-blue-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
-  "led-white-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-rgb-5mm": { size: [11, 5.9, 8.6 + 6], floor: -6 },
   photoresistor: { size: [5.1, 4.3, 3 + 6], floor: -6 },
   thermistor: { size: [5.1, 4.3, 3 + 6], floor: -6 },
