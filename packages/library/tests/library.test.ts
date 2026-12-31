@@ -97,7 +97,7 @@ describe("the library", () => {
     );
     expect(lines[3]).toContain("io0 to io21, io38 to io48");
     expect(lines.join("\n")).toContain('Choose "resistance" in Ω, or it is 220.');
-    expect(listForAgents().length).toBeLessThan(8000);
+    expect(listForAgents().length).toBeLessThan(11_000);
   });
 
   it("gives a new record each time, so that a change to one does not reach the library", () => {

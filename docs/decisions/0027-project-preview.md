@@ -49,3 +49,7 @@ On Node 22.24, `--permission` with writing only in the project stops a config fr
 - A link in the project that leads outside it is followed, so what it leads to is served. In a workspace, files of the parent folder are not, so such a project may not work yet.
 - What Vite loads from `node_modules`, and what a config names by a computed path, is not compared before the start.
 - The word that marks openform's lines keeps the project's lines from being taken by accident. It is no defence against code that means to imitate them.
+
+## Plain pages, without Vite
+
+A project with no Vite and an `app/index.html` is served by openform's own script (`serve.mjs`, told `plain`), so that a first demo needs nothing installed. None of the project's code runs outside the preview's window, and the question says so. The server listens on 127.0.0.1, serves only files inside `app/` and never hidden ones, answers only to its own address as `Host`, and takes messages only from its own `Origin`. The same serial port and picking scripts are added to each page. Picking cannot name a source line there.

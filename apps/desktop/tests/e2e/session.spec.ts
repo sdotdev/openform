@@ -142,6 +142,24 @@ test("words in the command menu that are no command wait in the chat's box, unse
   expect(await sent(page, "prompt")).toEqual([]);
 });
 
+test("an attached file of any kind goes into the project and is named in the request", async ({ page }) => {
+  await open(page);
+  const file = { name: "board.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") };
+  await page.getByLabel("Attach files").setInputFiles(file);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("Fit this board");
+  await box.press("Enter");
+  await expect
+    .poll(async () => (await sent(page, "attach")).map((c) => c.args))
+    .toMatchObject([{ name: "board.pdf", data: "JVBERg==" }]);
+  // The request waits for the session, with the file's name in it.
+  await expect(box).toHaveValue("Fit this board\n\nAttached file: attachments/board.pdf");
+  await ready(page);
+  await expect(box).toHaveValue("");
+  const texts = (await sent(page, "prompt")).map((c) => (c.args as { text: string }).text);
+  expect(texts.join()).toContain("Attached file: attachments/board.pdf");
+});
+
 test("with no session it says what is needed, and offers only what can be started", async ({ page }) => {
   await open(page);
   // A project opens ready to type: the box has the keyboard, and nothing has to be pressed first.

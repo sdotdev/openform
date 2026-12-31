@@ -1116,6 +1116,11 @@ impl Worker {
             self.turn = None;
             return Err(why);
         }
+        // Only the user's own words put files into a message.
+        if asked_by_user {
+            let folder = &self.start.open.folder;
+            self.adapter.attach(crate::attached::named(text, folder));
+        }
         let outputs = self.adapter.prompt(&sent);
         self.perform(outputs)?;
         // From now on the program's name for the session is worth keeping.
@@ -1133,6 +1138,8 @@ impl Worker {
             let _ = done.send(Err(not_added()));
             return;
         }
+        let folder = &self.start.open.folder;
+        self.adapter.attach(crate::attached::named(&text, folder));
         let outputs = self.adapter.add(&text);
         self.adding = Some((text, done));
         let _ = self.perform(outputs);

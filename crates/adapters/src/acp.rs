@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::attached::{Attached, Kind, address};
 use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
@@ -240,6 +241,10 @@ pub struct Acp {
     can_load: bool,
     /// It takes more words while a turn runs.
     steers: bool,
+    /// Which of pictures and recordings it takes as part of a message.
+    takes: (bool, bool),
+    /// The files of the words that are sent next.
+    attached: Vec<Attached>,
     /// It is saying it again now, and all of it is in the history already.
     loading: bool,
     tools: BTreeMap<String, Known>,
@@ -750,6 +755,11 @@ fn content<'a>(call: &'a Json, kind: &'static str) -> impl Iterator<Item = &'a J
     all.filter(move |c| c["type"] == kind)
 }
 
+/// The helper that a call sends, where it is one that sends a helper.
+fn sent_to(input: &Json) -> Option<&str> {
+    input["subagent_type"].as_str()
+}
+
 fn said_in(call: &Json) -> String {
     content(call, "content")
         .map(|c| text(&c["content"], "text"))
@@ -803,6 +813,8 @@ impl Acp {
             can_resume: false,
             can_load: false,
             steers: false,
+            takes: (false, false),
+            attached: vec![],
             loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
@@ -816,14 +828,35 @@ impl Acp {
     }
 
     /// The user's words, as the program is given them.
-    fn written(&self, text: &str) -> Json {
+    fn written(&mut self, text: &str) -> Json {
         let text = if self.habits.sends_named_files {
             // The model still reads it, and can read the file with its tool.
             text.replace('@', "@\u{200b}")
         } else {
             text.to_owned()
         };
-        json!([{ "type": "text", "text": text }])
+        let mut blocks = vec![json!({ "type": "text", "text": text })];
+        // A picture or a recording goes along when the agent takes it. Anything else is
+        // linked, which every agent of ACP has to accept.
+        blocks.extend(self.attached.drain(..).map(|file| {
+            let kind = match file.kind {
+                Kind::Picture if self.takes.0 => Some("image"),
+                Kind::Sound if self.takes.1 => Some("audio"),
+                _ => None,
+            };
+            match (kind, file.data) {
+                (Some(kind), Some(data)) => {
+                    json!({ "type": kind, "mimeType": file.mime, "data": data })
+                }
+                _ => json!({
+                    "type": "resource_link",
+                    "uri": address(&file.path),
+                    "name": file.name,
+                    "mimeType": file.mime,
+                }),
+            }
+        }));
+        Json::Array(blocks)
     }
 
     fn request(&mut self, method: &str, params: Json, what: Pending) {
@@ -909,6 +942,8 @@ impl Acp {
         self.can_resume = can_resume;
         self.steers = result["_meta"]["steering"]["supported"] == true;
         self.can_load = result["agentCapabilities"]["loadSession"] == true;
+        let takes = &result["agentCapabilities"]["promptCapabilities"];
+        self.takes = (takes["image"] == true, takes["audio"] == true);
         let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
             provider: self.habits.provider.into(),
@@ -1457,6 +1492,9 @@ impl Acp {
         }
         let title = if known.title.is_empty() {
             "A tool without a name".into()
+        } else if let Some(helper) = sent_to(&known.input) {
+            // The chat shows it as the lead speaking to this helper.
+            format!("{helper}: {}", known.title)
         } else {
             known.title.clone()
         };
@@ -1536,6 +1574,19 @@ impl Acp {
             .is_some_and(|k| command_in(&k.input).is_some());
         if runs && matches!(status, "in_progress" | "completed") {
             self.output(call, &said);
+        }
+        // What a helper tells the lead when it is done, without the program's own footnotes.
+        let sent = self
+            .tools
+            .get(call)
+            .and_then(|k| sent_to(&k.input))
+            .is_some();
+        if sent && status == "completed" {
+            let end = ["agentId:", "<usage>"]
+                .iter()
+                .filter_map(|m| said.find(m))
+                .min();
+            self.output(call, said[..end.unwrap_or(said.len())].trim_end());
         }
         if matches!(status, "completed" | "failed")
             && !self.match_noted(call)
@@ -1882,6 +1933,10 @@ impl Adapter for Acp {
 
     fn can_prompt(&self) -> Result<(), CommandError> {
         Ok(())
+    }
+
+    fn attach(&mut self, files: Vec<Attached>) {
+        self.attached = files;
     }
 
     fn prompt(&mut self, text: &str) -> Vec<Output> {

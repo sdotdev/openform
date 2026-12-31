@@ -145,6 +145,12 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `motor-driver-2` | two channels: `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4` (the four outs `output`), `motor_power`, `power`, `ground` |
 | `ultrasonic` | `vcc`, `trig`, `echo` (`output`), `ground`; it looks along its x axis |
 | `buzzer` | `plus`, `minus`; passive, for tone() |
+| `analog-sensor` | `end_1` (ground), `wiper` (signal), `end_2` (supply); a run sets the level |
+| `sensor-resistor` | `a`, `b`; light or heat changes it |
+| `tilt-switch` | `a`, `b` |
+| `slide-switch` | `a`, `common`, `b` |
+| `rgb-light` | `red`, `common` (minus), `green`, `blue` |
+| `joystick` | `ground`, `power`, `x`, `y`, `press` |
 
 A part with a `wheel_radius` setting (mm) on a joint that a motor turns is a wheel, and a product with wheels drives over the floor in a simulation.
 | `character-screen` | `data`, `clock`, `power`, `ground` |

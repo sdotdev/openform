@@ -2,6 +2,7 @@
 import type { Evidence, Part, Quantity } from "@openform/contracts";
 import { boards } from "./boards.ts";
 import { hardware } from "./hardware.ts";
+import { kit } from "./kit.ts";
 import { evidence, type Kind, type Known, type Source } from "./known.ts";
 import { chosenFrom, parts } from "./parts.ts";
 import { robot } from "./robot.ts";
@@ -9,7 +10,7 @@ import { robot } from "./robot.ts";
 export type { Choice, Kind, Known, Source } from "./known.ts";
 
 /** In the order in which they are shown. */
-export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...hardware];
+export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...kit, ...hardware];
 
 export const KINDS: Record<Kind, string> = {
   board: "Boards",
