@@ -453,6 +453,32 @@ previews: Array<Preview>,
  */
 head: number, };
 
+export type Behaviour = { 
+/**
+ * The web address of the datasheet that the code and its tests are built from.
+ */
+datasheet: string, 
+/**
+ * JavaScript, one line an item. `packages/twin/src/parts/made.ts` says what it may use.
+ */
+code: Array<string>, 
+/**
+ * Tests against the figures of the datasheet, in the form that `made.ts` reads.
+ */
+tests: Array<unknown>, 
+/**
+ * Its I2C address and pins, when it talks on a bus.
+ */
+i2c?: BehaviourI2c, 
+/**
+ * Its SPI pins, when it listens on them.
+ */
+spi?: BehaviourSpi, };
+
+export type BehaviourI2c = { address: number, data: string, clock: string, };
+
+export type BehaviourSpi = { data: string, clock: string, select?: string, };
+
 /**
  * A serial port over USB.
  */
@@ -1984,7 +2010,12 @@ actuator?: Actuator,
  * Absent when the twin only shows it. The ids of `pins` must be the ones the
  * model lists. The twin reports one that is missing, and never guesses.
  */
-twin_model?: string, };
+twin_model?: string, 
+/**
+ * How it behaves in a run, written by an AI for this project. The twin runs
+ * it in a sandbox, and ignores it when `twin_model` names a model of its own.
+ */
+behaviour?: Behaviour, };
 
 export type PartId = string;
 

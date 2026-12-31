@@ -126,6 +126,8 @@ export type Reading =
   | { kind: "distance"; cm: number; by_hand: boolean }
   /** `hz` is 0 when it is quiet. */
   | { kind: "sound"; hz: number }
+  /** What a part with its own code says about itself. */
+  | { kind: "text"; text: string }
   | {
       kind: "characters";
       on: boolean;
@@ -160,6 +162,8 @@ export interface PartRun {
   readonly motor?: Motor;
   readonly i2c?: I2cDevice;
   readonly spi?: SpiDevice;
+  /** Lets go of what it holds outside the twin. */
+  close?(): void;
   read(): Reading;
 }
 

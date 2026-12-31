@@ -16,8 +16,10 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
     "@openform/contracts": "workspace:*",
-    "avr8js": "0.21.2"
+    "avr8js": "0.21.2",
+    "quickjs-emscripten-core": "0.32.0"
   },
   "devDependencies": {
     "@openform/materials": "workspace:*",
