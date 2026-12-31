@@ -1,0 +1,6 @@
+// A 9 V block, Energizer 522, drawn simply. All sizes are in mm and the maker's.
+function main(cad) {
+  let battery = cad.makeBox([-13.25, -8.75, 0], [13.25, 8.75, 46.4]);
+  for (const x of [-6.35, 6.35]) battery = battery.fuse(cad.makeCylinder(2.9, 2.1, [x, 0, 46.4]));
+  return battery;
+}

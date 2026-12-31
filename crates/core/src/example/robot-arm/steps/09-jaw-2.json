@@ -1,0 +1,11 @@
+{
+  "title": "Fit the lower jaw",
+  "instruction": "Print the lower jaw and fit it on the forearm.",
+  "pieces": [
+    "jaw-2"
+  ],
+  "wires": [],
+  "after": [
+    "08-forearm"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Close the top",
+  "instruction": "Print the top and fit it on the base.",
+  "after": [
+    "03-cat"
+  ],
+  "pieces": [
+    "lid"
+  ]
+}

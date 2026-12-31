@@ -56,6 +56,11 @@ const FAR = 1e6;
  */
 const CLOSE = 0.2;
 
+/** In mm. Faces that lie on each other from the start, as at a bearing or a pivot, are this close. */
+const FLUSH = 0.001;
+/** In mm. Deeper than this, two such faces are going into each other. */
+const INTO = 0.05;
+
 interface Body {
   shape: RAPIER.Shape;
   local: Pose;
@@ -84,6 +89,8 @@ interface Pair {
   slack: number;
   /** Below zero when they overlap. */
   distance: number;
+  /** They lay on each other when the run began, and have not come apart or gone in since. */
+  rests?: boolean;
   touch?: Touch;
 }
 
@@ -433,7 +440,9 @@ export class Contacts {
             this.#moved.set(lead, mine);
           }
         }
-        this.#settle(pair, this.#measure(pair), 0);
+        const start = this.#measure(pair);
+        pair.rests = start.distance <= FLUSH && start.distance > -INTO;
+        this.#settle(pair, start, 0);
       }
     }
   }
@@ -452,6 +461,11 @@ export class Contacts {
   ) {
     pair.distance = distance;
     pair.slack = free;
+    // Resting on each other is no hit. A real one goes in, or comes back after a gap.
+    if (pair.rests) {
+      if (distance > INTO || -distance >= INTO) pair.rests = false;
+      else return;
+    }
     const touching = distance <= 0;
     const { touch } = pair;
     if (touching && !touch) {
@@ -528,6 +542,8 @@ export class Contacts {
         if (stop) {
           // Both the last free place and the touch are known. The joint stays at the first.
           const before = stop.pair.distance;
+          // What stops a joint is reported, also between faces that lay on each other.
+          stop.pair.rests = false;
           if (!stop.pair.touch?.now) this.#settle(stop.pair, stop, seconds, { joint_id: joint, position: next });
           stop.pair.slack = 0;
           stop.pair.distance = Math.min(before, 0);

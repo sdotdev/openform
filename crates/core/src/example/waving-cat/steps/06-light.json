@@ -1,0 +1,16 @@
+{
+  "title": "Fit the light",
+  "instruction": "Fit the light and its resistor, then connect the three wires shown.",
+  "after": [
+    "05-button"
+  ],
+  "pieces": [
+    "light",
+    "resistor"
+  ],
+  "wires": [
+    "light-power",
+    "light-resistor",
+    "light-ground"
+  ]
+}

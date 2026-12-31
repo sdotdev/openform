@@ -12,8 +12,8 @@
     "files": [
       {
         "path": "firmware/robot-arm.ino",
-        "bytes": 1464,
-        "sha256": "d45855db1a6b49ff0a0676500690f4bdfbacaa1e2d933b2d08eb6093a3a8fbf3"
+        "bytes": 1993,
+        "sha256": "9fd4b13c6f71498df9c64224588af9f5e679c70461f3bf2f225482bd737f0b38"
       }
     ]
   }

@@ -1,0 +1,9 @@
+{
+  "id": "battery-uno-on-chassis",
+  "name": "Battery for the Uno on chassis",
+  "parent": "chassis",
+  "child": "battery-uno",
+  "moves": {
+    "motion": "fixed"
+  }
+}

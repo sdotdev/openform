@@ -1,0 +1,12 @@
+{
+  "id": "stick-right-x-to-board-a2",
+  "from": {
+    "instance_id": "stick-right",
+    "pin_id": "x"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "a2"
+  },
+  "colour": "blue"
+}
