@@ -9,6 +9,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { Script } from "node:vm";
 import { afterEach, expect, test } from "vitest";
 
 const script = fileURLToPath(new URL("../../../../crates/core/src/preview/serve.mjs", import.meta.url));
@@ -32,8 +33,11 @@ function project(files: Record<string, string>) {
 }
 
 /** Starts the script, and gives what it says, line by line. */
-function serve(folder: string) {
-  const server = spawn(process.execPath, [script, folder], { cwd: folder, stdio: ["pipe", "pipe", "inherit"] });
+function serve(folder: string, ...more: string[]) {
+  const server = spawn(process.execPath, [script, folder, ...more], {
+    cwd: folder,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
   server.stdin.write("word\n");
   const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   const says = async (): Promise<Record<string, unknown>> => {
@@ -103,6 +107,35 @@ test("a project without Vite is not served", async () => {
   rmSync(join(folder, "node_modules"), { recursive: true });
   const { says } = serve(folder);
   expect(await says()).toEqual({ problem: "no_vite" });
+}, 30_000);
+
+test("serves the plain pages of a project without Vite, and hears them", async () => {
+  const folder = project({ ".env": "SECRET=1" });
+  rmSync(join(folder, "node_modules"), { recursive: true });
+  mkdirSync(join(folder, "app"));
+  writeFileSync(join(folder, "app", "index.html"), "<!doctype html><head></head><p>demo</p>");
+  const { server, says } = serve(folder, "plain");
+  const { port } = await says();
+  const here = `http://127.0.0.1:${port}`;
+  expect(await (await fetch(here)).text()).toContain('src="/@openform/serial.js"');
+  // Each must be a script that a browser can read.
+  for (const name of ["hot", "serial", "pick"]) new Script(await (await fetch(`${here}/@openform/${name}.js`)).text());
+  for (const out of ["/..%2f.env", "/%2e%2e/package.json", "/.env"]) expect((await fetch(here + out)).status).toBe(404);
+
+  const speak = (origin: string, event: string, data: object) =>
+    fetch(`${here}/@openform/say`, { method: "POST", headers: { origin }, body: JSON.stringify({ event, data }) });
+  expect((await speak("http://example.com", "openform:serial", { text: "no" })).status).toBe(403);
+  await speak(here, "openform:serial-open", { baud: 9600 });
+  expect(await says()).toEqual({ app_open: 9600 });
+  await speak(here, "openform:serial", { text: "ON\n" });
+  expect(await says()).toEqual({ app: "ON\n" });
+
+  const events = (await fetch(`${here}/@openform/events`)).body!.getReader();
+  server.stdin.write('serial "OK"\n');
+  let got = "";
+  while (!got.includes("openform:serial")) got += new TextDecoder().decode((await events.read()).value);
+  expect(got).toContain('"text":"OK"');
+  await events.cancel();
 }, 30_000);
 
 /** The addresses of this computer that others can reach. */

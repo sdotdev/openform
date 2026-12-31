@@ -2126,8 +2126,11 @@ impl Core {
         let root = hold(&self.open)
             .get(&project_id)
             .map(|project| project.store.root().to_owned());
-        let available =
-            root.is_some_and(|root| root.join("node_modules/vite/package.json").is_file());
+        let available = root.is_some_and(|root| {
+            ["node_modules/vite/package.json", "app/index.html"]
+                .iter()
+                .any(|file| root.join(file).is_file())
+        });
         let (picking, picked) = self.previews.picked(&project_id);
         Answer::Preview(PreviewNow {
             project_id,

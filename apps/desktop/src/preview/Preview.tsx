@@ -168,7 +168,8 @@ export function PreviewButton({ preview, link }: { preview: Preview; link: Retur
           <DialogHeader>
             <DialogTitle>Preview</DialogTitle>
             <DialogDescription>
-              The project's own pages, served by the Vite in its folder. That runs the project's code on your computer.
+              The project's own pages, on this computer only. A project that uses Vite has its code run on your
+              computer.
             </DialogDescription>
           </DialogHeader>
           <p role="status">{says[state.state]}</p>
