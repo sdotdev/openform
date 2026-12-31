@@ -583,9 +583,16 @@ function checkSafety(
       volts = Math.max(volts, Number.isNaN(here) ? 0 : here);
     }
     if (part.pins.some((p) => p.role === "supply")) most += amps;
-    if (/\bLED\b|\blamp\b/i.test(part.name) && amps * volts >= HOT_WATTS && !named(/heat ?sink/i))
+    // A light record says what it takes in its settings, and its legs are on no rail.
+    const set = (name: string) => {
+      const setting = part.settings[name];
+      return (setting?.kind === "measured" && known(setting.value)) || 0;
+    };
+    const watts = Math.max(amps * volts, set("forward_voltage") * set("max_current"));
+    const light = part.twin_model === "light" || /\bLED\b|\blamp\b/i.test(part.name);
+    if (light && watts >= HOT_WATTS && !named(/heat ?sink/i))
       limits.add(
-        `${instance.name} takes about ${Math.round(amps * volts * 10) / 10} W and gets hot. No part is a heatsink, and openform does not work out heat. Check the maker's datasheet.`,
+        `${instance.name} takes about ${Math.round(watts * 10) / 10} W and gets hot. No part is a heatsink, and openform does not work out heat. Check the maker's datasheet.`,
       );
   }
   if (most > USB_AMPS && !named(/\bfuse\b|polyfuse|\bPTC\b/i))

@@ -8,6 +8,7 @@ beforeAll(loadContact);
 const problems = (twin: Twin) => twin.frame().problems.map((p) => [p.kind, p.text]);
 const servoWires = ["uno.d9 servo.signal", "uno.5v servo.power", "uno.gnd-1 servo.ground"];
 const idle = b.setPins({});
+const measured = (value: ReturnType<typeof b.is>) => ({ kind: "measured" as const, value });
 
 describe("before anything runs", () => {
   const check = (pieces: b.Plan["pieces"], wires: string[]) =>
@@ -117,6 +118,16 @@ describe("before anything runs", () => {
       .limits.join("\n");
     expect(limits).toContain("about 3 W");
     expect(limits).toContain("no part is a fuse");
+    const bright = {
+      ...b.light,
+      settings: { forward_voltage: measured(b.is(3, "V")), max_current: measured(b.is(1, "A")) },
+    };
+    expect(
+      b
+        .twin({ pieces: { uno: b.uno, bright }, wires: [], hex: idle })
+        .frame()
+        .limits.join(),
+    ).toContain("3 W");
   });
 
   it("a motor straight on a pin", () => {
