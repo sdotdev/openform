@@ -38,6 +38,8 @@ export function bench(part: typeof b.servo) {
     },
     held: () => true,
     unsure: () => {},
+    after: undefined,
+    wallAhead: () => undefined,
   };
   return {
     ...bench,

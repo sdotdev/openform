@@ -165,6 +165,10 @@ export class Uno implements Chip {
     }
   }
 
+  after(seconds: number, what: () => void) {
+    this.#cpu.addClockEvent(what, Math.max(1, Math.round(seconds * HZ)));
+  }
+
   drive(pin: string): Drive {
     const place = UNO_PLACES.get(pin);
     if (!place) throw new Error(`The Uno has no pin "${pin}".`);

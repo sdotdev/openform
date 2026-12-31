@@ -24,7 +24,13 @@ export function readingText(reading: Reading): string {
     case "motor":
       return `At ${reading.position.toFixed(1)}`;
     case "driver":
-      return reading.output === "unknown" ? "Output not known" : `Output ${reading.output}`;
+      return [reading.output, reading.second]
+        .flatMap((o) => (o ? [o === "unknown" ? "Output not known" : `Output ${o}`] : []))
+        .join(", ");
+    case "distance":
+      return `Something ${Math.round(reading.cm)} cm away`;
+    case "sound":
+      return reading.hz ? `Sounding at ${reading.hz} Hz` : "Quiet";
     case "characters":
       return reading.on ? reading.rows.join(" / ") : "Screen off";
     case "pixels":
