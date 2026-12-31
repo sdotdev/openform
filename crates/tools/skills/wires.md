@@ -15,8 +15,10 @@ given arcs through the air. The aim is as little wire in sight as the product al
    in mm in the same coordinates as "at_mm" in instances/. The wire runs straight from its first
    pin through the points to its second, so put a point at each hole and each corner, and no
    segment through a solid part. Leave a wire that moves with a joint some slack at the joint.
-5. Run "check", then "look", and repair what they show.
+5. Run "check", then "look" for the shapes. "look" does not draw wires, so check the route by
+   numbers: every point and segment against the "box_mm" of each piece in "overview".
 
-End by saying which wires are hidden, where, and which are still in sight and why. "via" is only
+End by saying which wires are hidden, where, which are still in sight and why, and ask the user to check the wires
+in the Model view with "See through". "via" is only
 the drawn route: say that nobody has measured wire lengths or tried it on the real thing. Move
 the points again when you later move a part, as they do not follow it.

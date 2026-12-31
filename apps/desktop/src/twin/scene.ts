@@ -861,7 +861,7 @@ export class View {
     const on = this.#section !== undefined;
     this.#cut.show(on, this.#pieces);
     const planes = this.#cut.planes;
-    const own = [...this.#tones.values(), ...this.#colours.values()];
+    const own = [...this.#tones.values(), ...this.#colours.values(), ...this.#cores.values()];
     for (const material of [this.#faint, this.#edge, this.#clash, this.#picked, ...own]) {
       material.clippingPlanes = planes;
     }
@@ -1079,6 +1079,7 @@ export class View {
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#wired = "";
+    for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
     this.#wires.clear();
     this.#removeFloor();
     this.#removeTrails();
@@ -1102,7 +1103,6 @@ export class View {
     this.#faint.dispose();
     for (const material of this.#tones.values()) material.dispose();
     this.#edge.dispose();
-    for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
     for (const material of this.#cores.values()) material.dispose();
     this.#measure.dispose();
     this.#path.dispose();
