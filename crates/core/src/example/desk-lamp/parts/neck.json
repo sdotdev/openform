@@ -1,0 +1,63 @@
+{
+  "id": "neck",
+  "name": "Neck and shade",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 17843.724813938807,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          28.32854666499827,
+          19.00000000000001,
+          109.41569169360837
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          18154492.889656693,
+          27661586.521716982,
+          11919464.953958027
+        ],
+        "products": [
+          -3.725290298461914e-9,
+          8819200.772756733,
+          -3.725290298461914e-9
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

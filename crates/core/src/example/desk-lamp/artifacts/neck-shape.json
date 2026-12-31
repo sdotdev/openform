@@ -1,0 +1,51 @@
+{
+  "id": "neck-shape",
+  "name": "Neck and shade, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "neck"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "neck-code"
+        },
+        "revision": "c7a3b6a136213daeb7fb17a355db87cd0bdcfd7f91cf956e605b503d8fc158a4"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Neck and shade/view.bin",
+        "bytes": 20136,
+        "sha256": "e09071461f47c9c618039500e4ca4e332b7964969ba0ba581c2cdbeccb7b4051"
+      },
+      {
+        "path": "cad/Neck and shade/part.solids.json",
+        "bytes": 113956,
+        "sha256": "da3d6d5b7a2d275e534cb3514ef7c58d7c4210d629044cf5e27a6c10f25be0a2"
+      },
+      {
+        "path": "cad/Neck and shade/shape.json",
+        "bytes": 1252,
+        "sha256": "81f2da780b56766ed10dffb4b6304d724d5813c9c034784b7cfe975eacb6c730"
+      },
+      {
+        "path": "cad/Neck and shade/part.step",
+        "bytes": 48968,
+        "sha256": "60a5f4ea6eee647174879911bda3bbe28668b57a7d6e14e00dbc9568515c585a"
+      }
+    ]
+  }
+}

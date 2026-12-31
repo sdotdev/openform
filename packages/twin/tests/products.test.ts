@@ -54,3 +54,16 @@ it("the car drives, keeps off the walls and touches nothing", () => {
   // It stays inside the floor.
   for (const [x, y] of places) expect(Math.max(Math.abs(x!), Math.abs(y!))).toBeLessThan(750);
 });
+
+it("the lamp bends over and lights up, and its app switches it off", () => {
+  const made = setup("desk-lamp");
+  const twin = new Twin(made);
+  twin.runTo(3);
+  const lit = twin.frame();
+  expect(lit.problems).toEqual([]);
+  expect(clashes(made.project, lit)).toEqual([]);
+  expect(lit.joints["neck-tilt"]?.position).toBeCloseTo(35, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "0" });
+  twin.runTo(5);
+  expect(twin.frame().joints["neck-tilt"]?.position).toBeCloseTo(0, 0);
+});

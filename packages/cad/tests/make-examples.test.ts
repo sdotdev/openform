@@ -10,6 +10,7 @@ import { test } from "vitest";
 import { madeFiles } from "../../../apps/desktop/src/cad/files.ts";
 import { known, recordOf } from "../../library/src/index.ts";
 import { car } from "../examples/car.ts";
+import { lamp } from "../examples/desk-lamp.ts";
 import { CadClient } from "../src/index.ts";
 import { thread } from "./thread.ts";
 
@@ -24,11 +25,19 @@ export type Definition = {
   brief: string;
   chassis: { name: string; code: string };
   pieces: [id: string, entry: string, name: string, at: Point, turn?: Turn][];
-  wheels: { id: string; motor: string; wheel: string; about: Point }[];
+  wheels?: { id: string; motor: string; wheel: string; about: Point }[];
+  // Parts made from code besides the chassis, drawn where they stand.
+  custom?: { id: string; name: string; code: string }[];
+  // Joints a servo turns. lowest and highest are in degrees from how the child is drawn.
+  turns?: { id: string; name: string; motor: string; child: string; about: Point; axis: Point; range: [number, number] }[];
+  // Which part a piece or a custom part is fixed to, if not the chassis.
+  on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
   wires: [from: string, to: string, colour: string][];
   sketch: string;
   run: { name: string; press: string; seconds: number };
+  // Its web page in app/, one button for each letter that the sketch reads from the serial port.
+  app?: [label: string, send: string][];
 };
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -99,6 +108,11 @@ async function write(made: Definition, client: CadClient) {
 
   put("openform.json", { schema_version: 4, id: made.key, name: made.name, created_at: AT, up: [0, 0, 1] });
   put("brief.md", `${made.brief}\n`);
+  if (made.app) {
+    const page = readFileSync(join(ROOT, "packages/cad/examples/app.html"), "utf8");
+    const buttons = made.app.map(([label, send]) => `<button data-send="${send}" disabled>${label}</button>`);
+    put("app/index.html", page.replaceAll("{{name}}", made.name).replace("{{buttons}}", buttons.join("\n    ")));
+  }
   put("brand.json", { format: 1, name: made.name, ...made.brand, gap_mm: 4, card_um: 500 });
   put("dossier.json", {
     tagline: made.tagline,
@@ -115,20 +129,37 @@ async function write(made: Definition, client: CadClient) {
     JSON.parse(readFileSync(join(ROOT, "crates/core/src/example/desk-arm/materials/pla.json"), "utf8")),
   );
 
-  const geometry = await shape("chassis", made.chassis.name, made.chassis.code);
-  put("parts/chassis.json", {
-    id: "chassis",
-    name: made.chassis.name,
-    count: 1,
-    mass: { from: "calculated", material_id: "pla", process: { process: "solid" }, geometry, masses: [] },
-    pins: [],
-    joined_pins: [],
-    shared_limits: [],
-    settings: {},
-  });
+  for (const { id, name, code } of [{ id: "chassis", ...made.chassis }, ...(made.custom ?? [])]) {
+    const geometry = await shape(id, name, code);
+    put(`parts/${id}.json`, {
+      id,
+      name,
+      count: 1,
+      mass: { from: "calculated", material_id: "pla", process: { process: "solid" }, geometry, masses: [] },
+      pins: [],
+      joined_pins: [],
+      shared_limits: [],
+      settings: {},
+    });
+  }
   const place = (id: string, part_id: string, name: string, at_mm: Point, turn: Turn, held: boolean) =>
     put(`instances/${id}.json`, { id, part_id, name, place: { state: "known", at_mm, turn }, held });
+  const fix = (id: string, name: string) => {
+    const parent = made.on?.[id] ?? "chassis";
+    put(`joints/${id}-on-${parent}.json`, {
+      id: `${id}-on-${parent}`,
+      name: `${name} on ${parent}`,
+      parent,
+      child: id,
+      moves: { motion: "fixed" },
+    });
+  };
+  const moving = new Set([...(made.turns ?? []).map((t) => t.child), ...(made.wheels ?? []).map((w) => w.wheel)]);
   place("chassis", "chassis", made.chassis.name, [0, 0, 0], [0, 0, 0, 1], true);
+  for (const { id, name } of made.custom ?? []) {
+    place(id, id, name, [0, 0, 0], [0, 0, 0, 1], false);
+    if (!moving.has(id)) fix(id, name);
+  }
 
   // Pieces made from the same entry share one part.
   const parts = new Map<string, string>();
@@ -154,40 +185,40 @@ async function write(made: Definition, client: CadClient) {
       await shape(part, found.name, found.shape);
     }
     place(id, part, name, at, turn, false);
-    const wheel = made.wheels.find((w) => w.wheel === id);
-    if (!wheel) {
-      put(`joints/${id}-on-chassis.json`, {
-        id: `${id}-on-chassis`,
-        name: `${name} on chassis`,
-        parent: "chassis",
-        child: id,
-        moves: { motion: "fixed" },
-      });
-    }
+    if (!moving.has(id)) fix(id, name);
   }
-  for (const w of made.wheels) {
-    put(`joints/${w.id}-axle.json`, {
-      id: `${w.id}-axle`,
-      name: `${w.id[0]?.toUpperCase()}${w.id.slice(1)} axle`,
-      parent: w.motor,
-      child: w.wheel,
+  const efficiency = { state: "known", number: 1, unit: "1", evidence: chosen };
+  const degrees = (number: number) => ({ state: "known", number, unit: "deg", evidence: chosen });
+  const joint = (
+    id: string,
+    name: string,
+    parent: string,
+    child: string,
+    about_mm: Point,
+    axis: Point,
+    range?: [number, number],
+  ) =>
+    put(`joints/${id}.json`, {
+      id,
+      name,
+      parent,
+      child,
       moves: {
         motion: "turns",
-        about_mm: w.about,
-        axis: [0, 1, 0],
-        lowest: nobody,
-        highest: nobody,
+        about_mm,
+        axis,
+        lowest: range ? degrees(range[0]) : nobody,
+        highest: range ? degrees(range[1]) : nobody,
         friction: nobody,
         to_start: nobody,
       },
-      driven_by: {
-        motor: w.motor,
-        ratio: 1,
-        offset: 0,
-        efficiency: { state: "known", number: 1, unit: "1", evidence: chosen },
-      },
+      driven_by: { motor: parent, ratio: 1, offset: 0, efficiency },
     });
+  for (const w of made.wheels ?? []) {
+    const name = `${w.id[0]?.toUpperCase()}${w.id.slice(1)} axle`;
+    joint(`${w.id}-axle`, name, w.motor, w.wheel, w.about, [0, 1, 0]);
   }
+  for (const t of made.turns ?? []) joint(t.id, t.name, t.motor, t.child, t.about, t.axis, t.range);
   for (const [a, b, colour] of made.wires) {
     const end = (text: string) => ({ instance_id: text.split(".")[0], pin_id: text.split(".")[1] });
     const id = `${a}-to-${b}`.replace(/\./g, "-");
@@ -213,11 +244,14 @@ async function write(made: Definition, client: CadClient) {
     { tool: { name: "arduino:avr", version: "1.8.6" }, sources: [from("sketch", sketch)] },
     [[`firmware/${made.key}.hex`, readFileSync(ino.replace(/ino$/, "hex"))]],
   );
-  put("simulations/drive.json", {
-    id: "drive",
+  put("simulations/press.json", {
+    id: "press",
     name: made.run.name,
     boards: [{ instance_id: "board", firmware: { artifact_id: "firmware", version: 1 } }],
-    start: made.wheels.map((w) => ({ joint_id: `${w.id}-axle`, position: 0 })),
+    start: [
+      ...(made.wheels ?? []).map((w) => ({ joint_id: `${w.id}-axle`, position: 0 })),
+      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.range[0] })),
+    ],
     contact: "is_reported",
     inputs: [
       { at_seconds: 0.5, input: { input: "press", instance_id: made.run.press } },
@@ -237,7 +271,7 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [car]) await write(made, client);
+      for (const made of [car, lamp].filter((m) => !process.env.ONLY || m.key === process.env.ONLY)) await write(made, client);
     } finally {
       client.close();
     }

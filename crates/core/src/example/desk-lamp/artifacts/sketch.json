@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "Desk lamp sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/desk-lamp.ino",
+        "bytes": 1056,
+        "sha256": "9f0dc9d86261cb65f2136280fbf419ab98d12df59b8d61e75220a05eb86dd682"
+      }
+    ]
+  }
+}

@@ -17,7 +17,8 @@ export const car: Definition = {
 A small car that drives itself. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and the car drives on a walled floor.
-2. Ask for a change, such as a faster speed or a different turn.
+2. On a real Uno, open \`app/index.html\` in Chrome or Edge, press **Connect** and start and stop the car from your computer, over its USB cable.
+3. Ask for a change, such as a faster speed or a different turn.
 
 This is an example that came with openform.`,
   chassis: {
@@ -139,12 +140,19 @@ void setup() {
   int outputs[] = {BUZZER, TRIG, ENA, IN1, IN2, IN3, IN4, ENB};
   for (int pin : outputs) pinMode(pin, OUTPUT);
   pinMode(ECHO, INPUT);
+  Serial.begin(9600);
 }
 
 void loop() {
   bool down = digitalRead(BUTTON) == LOW;
+  bool was = going;
   if (down && !wasDown) going = !going;
   wasDown = down;
+  // The app on the computer sends 1 to set off and 0 to stop.
+  int command = Serial.read();
+  if (command == '1') going = true;
+  if (command == '0') going = false;
+  if (going != was) Serial.println(going ? F("Driving") : F("Stopped"));
   if (!going) {
     wheels(0, 0);
   } else if (distance() < CLOSE_CM) {
@@ -160,4 +168,8 @@ void loop() {
 }
 `,
   run: { name: "Press the button and let it drive", press: "button", seconds: 8 },
+  app: [
+    ["Go", "1"],
+    ["Stop", "0"],
+  ],
 };

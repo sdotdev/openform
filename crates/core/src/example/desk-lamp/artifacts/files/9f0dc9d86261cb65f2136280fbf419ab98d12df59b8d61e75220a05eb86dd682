@@ -1,0 +1,38 @@
+// Press the button to switch the lamp on or off. On, the neck bends over the desk and
+// the knob sets the brightness.
+#include <Servo.h>
+
+const int BUTTON = 2, LIGHT = 6, NECK = 9, KNOB = A0;
+const int UP = 0, DOWN = 35;
+
+Servo neck;
+bool on = false;
+bool wasDown = false;
+int angle = UP;
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(LIGHT, OUTPUT);
+  Serial.begin(9600);
+  neck.write(angle);
+  neck.attach(NECK, 500, 2400);
+}
+
+void loop() {
+  bool down = digitalRead(BUTTON) == LOW;
+  bool was = on;
+  if (down && !wasDown) on = !on;
+  wasDown = down;
+  // The app on the computer sends 1 for on and 0 for off.
+  int command = Serial.read();
+  if (command == '1') on = true;
+  if (command == '0') on = false;
+  if (on != was) Serial.println(on ? F("The lamp is on") : F("The lamp is off"));
+  // One degree at a time, so the neck moves gently.
+  int want = on ? DOWN : UP;
+  if (angle < want) angle++;
+  if (angle > want) angle--;
+  neck.write(angle);
+  analogWrite(LIGHT, on ? map(analogRead(KNOB), 0, 1023, 20, 255) : 0);
+  delay(20);
+}
