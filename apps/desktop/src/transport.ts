@@ -79,11 +79,28 @@ export const openView = (projectId: string, view: string) => invoke<null>("open_
 /** Opens the window of a preview that is on. The shell takes its address from the core. */
 export const openPreview = (projectId: string) => invoke<null>("open_preview", { projectId });
 
+let saveFirst: { mayClose: () => Promise<boolean>; stays: () => void } | undefined;
+
+/** Null in a build with no updates, else this version and a downloaded newer one, if there is one. */
+export const updateCheck = () => invoke<{ current: string; next: string | null } | null>("update_check");
+
+/** Saves what is typed, then installs the downloaded update. openform restarts. */
+export async function updateInstall() {
+  if (saveFirst && !(await saveFirst.mayClose())) throw "Not all of what you typed is saved yet.";
+  try {
+    await invoke("update_install");
+  } catch (failed) {
+    saveFirst?.stays();
+    throw failed;
+  }
+}
+
 /**
  * Asks `mayClose` when the user closes the window, and keeps it open on a no.
  * The shell holds the window meanwhile (close.rs).
  */
-export function onWindowClosing(mayClose: () => Promise<boolean>) {
+export function onWindowClosing(mayClose: () => Promise<boolean>, stays: () => void) {
+  saveFirst = { mayClose, stays };
   const answer = (close: boolean) => void invoke("close_answer", { close });
   addEventListener("openform:closing", () => void mayClose().then(answer, () => answer(false)));
   return invoke("page_listens");
