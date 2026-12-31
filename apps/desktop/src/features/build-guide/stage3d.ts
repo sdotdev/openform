@@ -67,7 +67,13 @@ export interface Stage {
  * time in seconds for as long as it is shown, and not at all for someone who wants no movement.
  * Throws where there is no 3D.
  */
-export function stage(canvas: HTMLCanvasElement, things: Object3D, move?: (seconds: number) => void): Stage {
+export function stage(
+  canvas: HTMLCanvasElement,
+  things: Object3D,
+  move?: (seconds: number) => void,
+  // What the camera frames, where that is more than is shown now, so that it stays still from step to step.
+  framed?: Box3,
+): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   const scene = new Scene();
@@ -76,7 +82,7 @@ export function stage(canvas: HTMLCanvasElement, things: Object3D, move?: (secon
   scene.add(things, sun, new AmbientLight(colour("white"), 1.6));
 
   const camera = new PerspectiveCamera(35, 1, 0.5, 2000);
-  const around = new Box3().setFromObject(things);
+  const around = framed ?? new Box3().setFromObject(things);
   const center = around.getCenter(new Vector3());
   const size3 = around.getSize(new Vector3());
   const radius = size3.length() / 2;
@@ -86,6 +92,9 @@ export function stage(canvas: HTMLCanvasElement, things: Object3D, move?: (secon
   controls.maxDistance = radius * 6;
   // Never from under the table.
   controls.maxPolarAngle = Math.PI * 0.47;
+  // Nor from behind, where every printed name reads upside down.
+  controls.minAzimuthAngle = -Math.PI * 0.4;
+  controls.maxAzimuthAngle = Math.PI * 0.4;
   const home = () => {
     const half = (camera.fov * Math.PI) / 360;
     // Far enough for its width and for its depth, which a look from above and in front shortens.

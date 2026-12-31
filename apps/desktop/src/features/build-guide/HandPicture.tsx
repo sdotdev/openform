@@ -95,6 +95,63 @@ function Wires({ wires, strip, still }: { wires: readonly Wire[]; strip: boolean
   );
 }
 
+/** How long, marked over the wires as on a drawing. */
+function Length({ from, to, says }: { from: number; to: number; says: string }) {
+  return (
+    <g>
+      <path
+        d={`M ${from} 14 V 34 M ${to} 14 V 34 M ${from} 24 H ${to}`}
+        stroke="var(--foreground)"
+        strokeWidth={3}
+        fill="none"
+      />
+      <text x={(from + to) / 2} y={14} textAnchor="middle" fontSize={18} fontWeight={700} fill="var(--foreground)">
+        {says}
+      </text>
+    </g>
+  );
+}
+
+/** Soldering in four moves, on one clock that the picture and its words share. */
+const SOLDER = { duration: 8, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" as const };
+const MOVES = ["Hold", "Heat both", "Feed solder", "Let cool"];
+
+function Moves({ still }: { still: boolean }) {
+  return (
+    <g>
+      {MOVES.map((move, at) => {
+        const x = 80 + at * 160;
+        const [on, off] = [at / 4, (at + 1) / 4];
+        return (
+          <motion.g
+            key={move}
+            animate={still ? {} : { opacity: [0.35, 0.35, 1, 1, 0.35, 0.35] }}
+            transition={{
+              ...SOLDER,
+              times: [0, Math.max(0, on - 0.01), on, off - 0.01, Math.min(1, off), 1],
+            }}
+          >
+            <text x={x} y={338} textAnchor="middle" fontSize={19} fontWeight={700} fill="var(--foreground)">
+              {at + 1} {move}
+            </text>
+          </motion.g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A clip of a helping hand, holding a thing still. */
+function Clip({ x, y }: { x: number; y: number }) {
+  return (
+    <g stroke={real("grey")} strokeWidth={7} strokeLinecap="round" fill="none">
+      {/* Two jaws closed round it, on a stalk. */}
+      <path d={`M ${x} ${y + 26} L ${x - 12} ${y + 8} V ${y - 8} M ${x} ${y + 26} L ${x + 12} ${y + 8} V ${y - 8}`} />
+      <path d={`M ${x} ${y + 26} V ${y + 62} m -18 0 h 36`} />
+    </g>
+  );
+}
+
 export function HandPicture({
   project,
   action,
@@ -114,7 +171,7 @@ export function HandPicture({
     action.do === "solder" ? own.flatMap((w) => [w.from, w.to]).find((e) => e.instance_id === action.at) : undefined;
   return (
     <svg
-      viewBox="0 0 640 320"
+      viewBox={action.do === "solder" ? "0 0 640 350" : action.do.endsWith("plug") ? "-150 0 790 320" : "0 0 640 320"}
       className="size-full min-h-64 rounded-2xl bg-muted/50"
       role="img"
       aria-label={`${SAYS[action.do]}.`}
@@ -122,6 +179,7 @@ export function HandPicture({
       {action.do === "cut" && (
         <>
           <Wires wires={wires} strip={false} still={still} />
+          {action.cm !== undefined && <Length from={120} to={520} says={`${action.cm} cm`} />}
           {/* Scissors coming down onto them, and closing there. */}
           <motion.g
             animate={still ? { y: 135 } : { y: [50, 135, 135, 50] }}
@@ -138,7 +196,12 @@ export function HandPicture({
           </motion.g>
         </>
       )}
-      {action.do === "strip" && <Wires wires={wires} strip still={still} />}
+      {action.do === "strip" && (
+        <>
+          <Wires wires={wires} strip still={still} />
+          <Length from={470} to={520} says="6 mm" />
+        </>
+      )}
       {action.do === "solder" && (
         <g transform="translate(320 180)">
           <Board project={project} id={action.at} pin={end?.pin_id} />
@@ -149,9 +212,11 @@ export function HandPicture({
             const [px, py] = [pin?.x ?? 0, pin?.y ?? 0];
             return (
               <>
+                <Clip x={px - 70} y={py + 16} />
+                <Clip x={px + 26} y={py + 8} />
                 <motion.g
                   animate={still ? {} : { x: [-160, 0, 0], y: [50, 0, 0] }}
-                  transition={{ ...forever, times: [0, 0.3, 1] }}
+                  transition={{ ...SOLDER, times: [0, 0.18, 1] }}
                 >
                   <path
                     d={`M ${px} ${py} q -60 10 -170 80`}
@@ -187,7 +252,7 @@ export function HandPicture({
                   stroke={real("solder")}
                   strokeWidth={4}
                   animate={still ? {} : { opacity: [0, 0, 1, 1, 0] }}
-                  transition={{ ...forever, times: [0, 0.4, 0.5, 0.8, 1] }}
+                  transition={{ ...SOLDER, times: [0, 0.49, 0.53, 0.64, 0.68] }}
                 />
                 <motion.circle
                   cx={px}
@@ -195,12 +260,30 @@ export function HandPicture({
                   r={11}
                   fill={real("solder")}
                   animate={still ? {} : { scale: [0, 0, 1, 1], opacity: [0, 0, 1, 1] }}
-                  transition={{ ...forever, times: [0, 0.55, 0.75, 1] }}
+                  transition={{ ...SOLDER, times: [0, 0.54, 0.72, 1] }}
+                />
+                {/* Heat rising off the joint, before any solder comes. */}
+                <motion.path
+                  d={`M ${px - 14} ${py - 20} q -8 -10 0 -20 M ${px + 2} ${py - 22} q -8 -10 0 -20`}
+                  fill="none"
+                  stroke={real("orange")}
+                  strokeWidth={4}
+                  animate={still ? {} : { opacity: [0, 0, 1, 0, 1, 0, 0] }}
+                  transition={{ ...SOLDER, times: [0, 0.28, 0.33, 0.39, 0.45, 0.5, 1] }}
+                />
+                {/* The shine of a good joint, once it is left alone. */}
+                <motion.path
+                  d={`M ${px - 24} ${py + 8} l -14 6 M ${px - 18} ${py - 18} l -12 -10 M ${px + 4} ${py + 22} l 2 15`}
+                  stroke={real("white")}
+                  strokeWidth={4}
+                  strokeLinecap="round"
+                  animate={still ? {} : { opacity: [0, 0, 1, 1] }}
+                  transition={{ ...SOLDER, times: [0, 0.78, 0.84, 1] }}
                 />
                 {/* The iron: tip, shaft, handle. */}
                 <motion.g
-                  animate={still ? { x: 30, y: -30 } : { x: [60, 0, 0, 60], y: [-40, 0, 0, -40] }}
-                  transition={{ ...forever, times: [0, 0.25, 0.85, 1] }}
+                  animate={still ? { x: 30, y: -30 } : { x: [90, 90, 0, 0, 90, 90], y: [-60, -60, 0, 0, -60, -60] }}
+                  transition={{ ...SOLDER, times: [0, 0.22, 0.28, 0.75, 0.82, 1] }}
                 >
                   <line
                     x1={px + 4}
@@ -226,41 +309,45 @@ export function HandPicture({
           })()}
         </g>
       )}
+      {action.do === "solder" && <Moves still={still} />}
       {action.do === "cover" &&
         wires.slice(0, 4).map((wire, i) => {
           const y = 70 + i * 62;
           return (
             <g key={wire.id}>
-              <line x1={90} y1={y} x2={320} y2={y} stroke={real("grey")} strokeWidth={21} strokeLinecap="round" />
+              <line x1={90} y1={y} x2={300} y2={y} stroke={real("grey")} strokeWidth={21} strokeLinecap="round" />
               <line
                 x1={90}
                 y1={y}
-                x2={320}
+                x2={300}
                 y2={y}
                 stroke={wireColour(wire.colour)}
                 strokeWidth={14}
                 strokeLinecap="round"
               />
-              <line x1={320} y1={y} x2={550} y2={y} stroke={real("solder")} strokeWidth={6} />
-              <circle cx={322} cy={y} r={11} fill={real("solder")} />
+              {/* The wire's copper and the part's leg, side by side, with solder over both. */}
+              <line x1={300} y1={y + 3} x2={385} y2={y + 3} stroke={real("copper")} strokeWidth={6} />
+              <line x1={325} y1={y - 3} x2={550} y2={y - 3} stroke={real("solder")} strokeWidth={6} />
+              <ellipse cx={355} cy={y} rx={34} ry={11} fill={real("solder")} />
+              <path d={`M 338 ${y - 5} h 24`} stroke={real("white")} strokeWidth={3} strokeLinecap="round" />
               <motion.rect
                 y={y - 17}
-                width={80}
+                width={120}
                 height={34}
                 rx={6}
                 fill={real("black")}
                 stroke={real("white")}
                 strokeWidth={2}
-                animate={still ? { x: 285 } : { x: [150, 285, 285, 285], scaleY: [1, 1, 0.65, 0.65] }}
-                transition={{ ...forever, times: [0, 0.45, 0.75, 1] }}
+                animate={still ? { x: 290 } : { x: [130, 130, 290, 290], scaleY: [1, 1, 1, 0.65] }}
+                transition={{ ...forever, duration: 4, times: [0, 0.3, 0.6, 0.8] }}
               />
               <motion.path
-                d={`M 305 ${y + 44} q -8 -10 0 -20 M 325 ${y + 44} q -8 -10 0 -20 M 345 ${y + 44} q -8 -10 0 -20`}
+                d={`M 330 ${y + 44} q -8 -10 0 -20 M 355 ${y + 44} q -8 -10 0 -20 M 380 ${y + 44} q -8 -10 0 -20`}
                 fill="none"
                 stroke={real("orange")}
                 strokeWidth={4}
                 animate={still ? {} : { opacity: [0, 0, 1, 0] }}
-                transition={{ ...forever, times: [0, 0.45, 0.6, 1] }}
+                transition={{ ...forever, duration: 4, times: [0, 0.6, 0.75, 1] }}
               />
             </g>
           );
@@ -286,8 +373,31 @@ export function HandPicture({
               <g transform={`translate(${left} ${top}) scale(${size})`}>
                 {part && <PartClose project={project} part={part} at={pins} />}
               </g>
+              {/* The computer the cable comes from. */}
+              <rect
+                x={-138}
+                y={90}
+                width={96}
+                height={66}
+                rx={6}
+                fill={real("black")}
+                stroke={real("grey")}
+                strokeWidth={4}
+              />
+              <rect x={-150} y={160} width={120} height={16} rx={5} fill={real("grey")} />
+              <text x={-90} y={205} textAnchor="middle" fontSize={20} fontWeight={600} fill="var(--foreground)">
+                Computer
+              </text>
+              <rect x={-30} y={161} width={18} height={14} rx={2} fill={real("black")} stroke={real("grey")} />
+              <motion.path
+                fill="none"
+                stroke={real("grey")}
+                strokeWidth={14}
+                initial={false}
+                animate={{ d: (still ? [0] : move).map((by) => `M -14 168 C 40 168 0 ${y} ${x - 88 + by} ${y}`) }}
+                transition={{ ...forever, times: still ? [0] : [0, 0.6, 1] }}
+              />
               <motion.g animate={still ? { x: 0 } : { x: move }} transition={{ ...forever, times: [0, 0.6, 1] }}>
-                <path d={`M -80 ${y} H ${x - 88}`} stroke={real("grey")} strokeWidth={14} />
                 <rect
                   x={x - 88}
                   y={y - tall * 0.7}

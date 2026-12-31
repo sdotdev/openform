@@ -125,7 +125,7 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
         </g>
       ))}
       {/* An edge round it, so that black and white are seen on any ground. */}
-      <path d={path} fill="none" stroke={real("grey")} strokeWidth={9} strokeLinecap="round" opacity={0.35} />
+      <path d={path} fill="none" stroke={real("grey")} strokeWidth={9} strokeLinecap="round" opacity={0.9} />
       <motion.path
         d={path}
         fill="none"
