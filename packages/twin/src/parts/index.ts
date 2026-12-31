@@ -1,6 +1,7 @@
 import type { Part } from "@openform/contracts";
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
 import { colourScreen } from "./colour-screen.ts";
+import { fourDigits, ledMatrix } from "./displays.ts";
 import { analogSensor, joystick, rgbLight, sensorResistor, sevenSegment, slideSwitch, tiltSwitch } from "./kit.ts";
 import { motionSensor, relay, shiftRegister } from "./logic.ts";
 import { madeModel } from "./made.ts";
@@ -9,6 +10,7 @@ import { driver, dualDriver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
 import { buzzer, distance } from "./sense.ts";
 import { button, dial, endlessKnob, keySwitch, light, resistor } from "./simple.ts";
+import { stepper } from "./stepper.ts";
 import { mosfet, npn } from "./transistors.ts";
 
 /** Every part that the twin can run, by the `twin_model` in its record. */
@@ -41,6 +43,9 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
     motionSensor,
     relay,
     shiftRegister,
+    fourDigits,
+    ledMatrix,
+    stepper,
   ].map((m) => [m.name, m]),
 );
 

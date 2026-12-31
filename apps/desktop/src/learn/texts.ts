@@ -183,6 +183,18 @@ export const PART: Record<string, Text> = {
     text: "Takes bits one at a time on one wire and then puts them out on eight pins at once.",
     checked: "openform",
   },
+  "four-digits": {
+    text: "Four digits that share their bars. A sketch lights them one at a time, too fast for the eye to see.",
+    checked: "led",
+  },
+  "led-matrix": {
+    text: "A square of dots behind a chip that keeps them lit, so the board only sends what changes.",
+    checked: "openform",
+  },
+  stepper: {
+    text: "A motor with four coils. Switching them on in turn moves it a small step at a time.",
+    checked: "openform",
+  },
   joystick: {
     text: "A thumb stick with two knobs inside, one for each direction, and a button under it.",
     checked: "divider",

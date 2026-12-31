@@ -644,7 +644,173 @@ const sevenSegment: Known = {
   ...boxed([12.5, 19, 8], digit.places),
 };
 
+const SEG4 = sheet("CC56-12EWA");
+const seg4Amps = is(0.03, "A", SEG4, "DC Forward Current 30 mA");
+const four = twoRows(
+  [
+    [
+      ["e", "E"],
+      ["d", "D"],
+      ["dp", "DP"],
+      ["c", "C"],
+      ["g", "G"],
+      ["digit_4", "DIG4"],
+    ],
+    [
+      ["digit_1", "DIG1"],
+      ["a", "A"],
+      ["f", "F"],
+      ["digit_2", "DIG2"],
+      ["digit_3", "DIG3"],
+      ["b", "B"],
+    ],
+  ],
+  15.24,
+);
+const fourDigits: Known = {
+  id: "seven-segment-4",
+  name: "Four-digit display",
+  kind: "output",
+  about: "Four digits of seven bars each, for a time or a count. A sketch lights one digit after the other, fast.",
+  words: ["seven", "segment", "7-segment", "4-digit", "four", "number", "clock", "display", "led", "5641as"],
+  product: "Kingbright CC56-12EWA, 14.2 mm, common cathode, the pinout of a 5641AS",
+  notes: [
+    "Give each bar its own resistor of 1 kΩ or more: a DIG pin, which goes low to light its digit, takes all eight.",
+  ],
+  choices: [],
+  figures: figures(
+    four.pins.map((p) => ({ ...p, max_amps: seg4Amps })),
+    {
+      twin_model: "four-digits",
+      settings: {
+        library: word("seven-segment-4"),
+        forward_voltage: measured(is(1.9, "V", SEG4, "VF typ. 1.9", { conditions: "At 10 mA." })),
+        max_current: measured(seg4Amps),
+      },
+    },
+  ),
+  ...boxed([50.3, 19, 8.1], four.places),
+};
+
+const MAX = maker(
+  "Maxim MAX7219 datasheet",
+  "https://www.analog.com/media/en/technical-documentation/data-sheets/MAX7219-MAX7221.pdf",
+);
+const logic = (id: string, label: string, x: number) =>
+  pin(
+    id,
+    label,
+    "input",
+    is(5, "V", MAX, "VIH 3.5 V at a 5 V supply", { range: [3.5, 5.5] }),
+    NOT_GIVEN,
+    at([x, 0, 0], LEGS),
+  );
+const matrix: Known = {
+  id: "led-matrix-max7219",
+  name: "Dot matrix",
+  kind: "output",
+  about: "64 red dots in a square, for letters and small pictures. Three pins of a board fill it.",
+  words: ["matrix", "dot", "8x8", "max7219", "display", "led", "screen"],
+  product: "Module with an 8 by 8 matrix and a Maxim MAX7219, common as FC-16",
+  notes: ["One module only: its DOUT, for a second one in a row, is left out."],
+  choices: [],
+  figures: figures(
+    [
+      pin(
+        "vcc",
+        "VCC",
+        "supply",
+        is(5, "V", MAX, "V+ 4.0 to 5.5 V", { range: [4, 5.5] }),
+        is(0.33, "A", MAX, "Operating supply current 330 mA at most"),
+        at([-5.08, 0, 0], LEGS),
+      ),
+      ground("ground", "GND", at([-2.54, 0, 0], LEGS)),
+      logic("data", "DIN", 0),
+      logic("select", "CS", 2.54),
+      logic("clock", "CLK", 5.08),
+    ],
+    { twin_model: "led-matrix" },
+  ),
+  ...boxed([32, 32, 14], row(5)),
+};
+
+const BYJ = maker(
+  "Kiatronics 28BYJ-48 5 V stepper motor sheet",
+  "https://www.mouser.com/datasheet/2/758/stepd-01-data-sheet-1143075.pdf",
+);
+const coil = (id: string, label: string, x: number) =>
+  pin(
+    id,
+    label,
+    "input",
+    is(5, "V", estimate("It drives a ULN2003 on the module."), undefined, { range: [2.4, 5.5] }),
+    NOT_GIVEN,
+    at([x, 20, 0], LEGS),
+  );
+const steps: Known = {
+  id: "stepper-28byj-48",
+  name: "Stepper motor",
+  kind: "motor",
+  about: "A motor that turns in small exact steps, to a place that the sketch chooses. It comes with its driver board.",
+  words: ["stepper", "step", "motor", "28byj-48", "28byj", "uln2003", "turn", "angle"],
+  product: "28BYJ-48, 5 V, with a ULN2003 driver board",
+  notes: ["4096 half steps turn its shaft once. It manages about 15 turns a minute, and loses steps above that."],
+  choices: [],
+  figures: figures(
+    [
+      coil("in1", "IN1", -6.35),
+      coil("in2", "IN2", -3.81),
+      coil("in3", "IN3", -1.27),
+      coil("in4", "IN4", 1.27),
+      pin(
+        "vcc",
+        "+",
+        "supply",
+        is(5, "V", BYJ, "Rated voltage 5 VDC", { range: [4.5, 5.5] }),
+        is(0.24, "A", estimate("Two coils of 50 Ω on 5 V, and the board's lights.")),
+        at([3.81, 20, 0], LEGS),
+      ),
+      ground("ground", "−", at([6.35, 20, 0], LEGS)),
+    ],
+    {
+      twin_model: "stepper",
+      actuator: {
+        moves: "turns",
+        control: { control: "voltage" },
+        ratings: [
+          {
+            volts: is(5, "V", BYJ, "Rated voltage 5 VDC"),
+            stall_strength: is(34.3, "N*mm", BYJ, "In-traction torque > 34.3 mN·m"),
+            free_speed: is(90, "deg/s", BYJ, "15 RPM"),
+            free_amps: NOT_GIVEN,
+            stall_amps: NOT_GIVEN,
+            idle_amps: NOT_GIVEN,
+          },
+        ],
+        inertia: NOT_GIVEN,
+      },
+    },
+  ),
+  sizes: { from: [BYJ], estimates: "The driver board, and where it lies behind the motor." },
+  shaft: { at_mm: [0, 0, 29], axis: [0, 0, 1] },
+  box_mm: { min: [-17.5, -22, -6], max: [17.5, 36, 29] },
+  shape: `// A 28BYJ-48 stepper with its driver board behind it. All sizes are in mm. The shaft stands up on x = 0, y = 0.
+function main(cad) {
+  const body = cad.makeCylinder(14, 19, [0, -8, 0], [0, 0, 1]);
+  const shaft = cad.makeCylinder(2.5, 10, [0, 0, 19], [0, 0, 1]);
+  const board = cad.makeBox([-17.5, 5, 0], [17.5, 36, 2]);
+  return [-6.35, -3.81, -1.27, 1.27, 3.81, 6.35].reduce(
+    (all, x) => all.fuse(cad.makeBox([x - 0.3, 19.7, -6], [x + 0.3, 20.3, 0.5])),
+    body.fuse(shaft).fuse(board),
+  );
+}
+`,
+};
+
 export const kit: Known[] = [
+  fourDigits,
+  matrix,
+  steps,
   pir,
   relay,
   shift,

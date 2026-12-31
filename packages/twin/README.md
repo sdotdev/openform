@@ -80,6 +80,9 @@ A part with no `twin_model` of openform's can carry its own code in `behaviour`,
 | `motion-sensor` | `vcc`, `out`, `ground` | None. A press is movement | Next to nothing |
 | `relay` | `signal`, `vcc`, `ground`, `no`, `com`, `nc`. On at a high signal | None | 70 Ω across its supply while on |
 | `shift-register` | `data`, `clock`, `latch`, `clear`, `enable`, `power`, `ground`, `q0`, `q1`, `q2`, `q3`, `q4`, `q5`, `q6`, `q7`, `next` | None | What the circuit takes from its outputs |
+| `four-digits` | `a`, `b`, `c`, `d`, `e`, `f`, `g`, `dp`, `digit_1`, `digit_2`, `digit_3`, `digit_4` | `forward_voltage`, `max_current` | As a light, for each bar |
+| `led-matrix` | `vcc`, `ground`, `data`, `select`, `clock` | None | Not worked out |
+| `stepper` | `in1`, `in2`, `in3`, `in4`, `vcc`, `ground` | None | The most its record says it draws |
 | `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
 | `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |
 | `analog-sensor` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row, between ground (`end_1`) and supply (`end_2`). A run sets the level |

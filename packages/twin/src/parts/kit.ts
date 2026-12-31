@@ -90,9 +90,16 @@ export const slideSwitch: PartModel = {
 };
 
 /** Lights in one case that share their minus side, each run by the model of a single light. */
-function lights(around: Surroundings, names: readonly string[], forward: (name: string) => string) {
+export function lights(
+  around: Surroundings,
+  names: readonly string[],
+  forward: (name: string) => string,
+  common = "common",
+  /** Sharing their bars with other digits, they have the wrong way round across them most of the time. */
+  shared = false,
+) {
   return names.map((name) => {
-    const pin = (id: string) => (id === "plus" ? name : "common");
+    const pin = (id: string) => (id === "plus" ? name : common);
     const volts = around.part.settings[forward(name)];
     // The single light's model, shown its own two pins and its own forward voltage.
     const one: Partial<Surroundings> = {
@@ -101,7 +108,7 @@ function lights(around: Surroundings, names: readonly string[], forward: (name: 
       pinName: (id) => around.pinName(pin(id)),
       net: (id) => around.net(pin(id)),
       volts: (id) => around.volts(pin(id)),
-      problem: (kind, text, pins) => around.problem(kind, text, pins?.map(pin)),
+      problem: (kind, text, pins) => (shared && kind === "backwards" ? "" : around.problem(kind, text, pins?.map(pin))),
     };
     return light.start(new Proxy(around, { get: (of, key) => one[key as keyof Surroundings] ?? Reflect.get(of, key) }));
   });
@@ -153,9 +160,9 @@ export const rgbLight: PartModel = {
   },
 };
 
-const SEGMENTS = ["a", "b", "c", "d", "e", "f", "g", "dp"] as const;
+export const SEGMENTS = ["a", "b", "c", "d", "e", "f", "g", "dp"] as const;
 /** The bars a to g that are lit for 0 to 9 and A to F, as one bit each, a the lowest. */
-const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
+export const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
 
 export const sevenSegment: PartModel = {
   name: "seven-segment",

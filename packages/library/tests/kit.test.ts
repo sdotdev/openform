@@ -167,3 +167,38 @@ it("a motion sensor counts on a display through a shift register, and switches a
   twin.give({ input: "press", instance_id: "pir" });
   expect(at(1).digit).toEqual({ kind: "text", text: "Shows 2" });
 });
+
+it("a sketch lights four digits, fills a matrix and turns a stepper", { timeout: 120_000 }, () => {
+  const segments = ["a", "b", "c", "d", "e", "f", "g", "dp"];
+  const { at } = run(
+    {
+      uno: take("arduino-uno-r3"),
+      digits: take("seven-segment-4"),
+      matrix: take("led-matrix-max7219"),
+      motor: take("stepper-28byj-48"),
+      ...Object.fromEntries(segments.map((s) => [`r${s}`, take("resistor", { resistance: 2200 })])),
+    },
+    [
+      ...segments.flatMap((s, n) => [`uno.d${n} r${s}.a`, `r${s}.b digits.${s}`]),
+      ...[1, 2, 3, 4].map((n) => `uno.a${n - 1} digits.digit_${n}`),
+      "uno.5v matrix.vcc",
+      "uno.gnd-1 matrix.ground",
+      "uno.d11 matrix.data",
+      "uno.d10 matrix.select",
+      "uno.d13 matrix.clock",
+      "uno.5v motor.vcc",
+      "uno.gnd-2 motor.ground",
+      "uno.d8 motor.in1",
+      "uno.d9 motor.in2",
+      "uno.a4 motor.in3",
+      "uno.a5 motor.in4",
+    ],
+    "display",
+  );
+  const shown = at(3);
+  expect(shown.digits).toEqual({ kind: "text", text: "Shows 12.34" });
+  expect(shown.matrix).toMatchObject({ kind: "pixels", on: true });
+  const { bits } = shown.matrix as { bits: Uint8Array };
+  expect([...bits]).toEqual([0x81, 0, 0, 0, 0, 0, 0, 0xf0]);
+  expect(shown.motor).toEqual({ kind: "motor", position: expect.closeTo(90, 1) });
+});
