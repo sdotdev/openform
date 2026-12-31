@@ -77,7 +77,7 @@ jobs:
             --title "Testing builds (not a release)" --notes "Unsigned development builds of openform for testing. Do not install."
           gh release upload testing "$name" --clobber
           gh release upload testing latest.json --clobber
-          gh release view testing --json assets --jq '.assets[].name' | grep -- '-setup.exe$' | grep -vx "$name" \
+          gh release view testing --json assets --jq '.assets[].name' | { grep -- '-setup.exe$' | grep -vx "$name" || true; } \
             | while read -r old; do gh release delete-asset testing "$old" --yes; done
         env:
           GH_TOKEN: ${{ github.token }}
