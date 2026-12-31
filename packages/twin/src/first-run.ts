@@ -127,7 +127,11 @@ function inputsFor(
   const endless = like(["rotary-encoder"]);
   const pushed = endless.filter((p) => wired(p, "press_1") && wired(p, "press_2"));
   const sticks = like(["joystick"]);
-  const buttons = [...like(["push-button", "key-switch", "tilt-switch", "slide-switch"]), ...sticks, ...pushed];
+  const buttons = [
+    ...like(["push-button", "key-switch", "tilt-switch", "slide-switch", "motion-sensor"]),
+    ...sticks,
+    ...pushed,
+  ];
   // A part with its own code is turned when its tests turn it.
   const turned = ({ part }: Piece) => {
     const tests = part.behaviour?.tests as { steps?: { input?: unknown }[] }[] | undefined;
