@@ -45,8 +45,8 @@ function main(cad) {
   const fin = (side) => cad.makeBox([-2, side > 0 ? 13 : -28, 6], [2, side > 0 ? 28 : -13, 34]);
   return [
     { shape: body, name: "Body", colour: "#e9ecf2" },
-    { shape: nose, name: "Nose", colour: "#d8343c" },
-    { shape: fin(1).fuse(fin(-1)), name: "Fins", colour: "#d8343c" },
+    { shape: nose.cut(body), name: "Nose", colour: "#d8343c" },
+    { shape: fin(1).fuse(fin(-1)).cut(body), name: "Fins", colour: "#d8343c" },
   ];
 }
 `,
