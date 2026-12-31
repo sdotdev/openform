@@ -28,7 +28,7 @@ import { Waiting } from "./sessions/Waiting";
 import { providerName } from "./sessions/words";
 import { TwinContext, type TwinHolder } from "./twin/context";
 import { twinStoreOf } from "./twin/use-twin";
-import { noticeText, readOnlyText } from "./words";
+import { asidesText, noticeText, readOnlyText } from "./words";
 
 export function Workspace({
   session,
@@ -142,6 +142,8 @@ export function Workspace({
   if (!opened) return null;
   const { access } = opened;
   const copied = state.notices.some((n) => n.notice === "copied");
+  const asides = state.notices.filter((n) => n.notice === "set_aside");
+  const firstAside = state.notices.findIndex((n) => n.notice === "set_aside");
 
   return (
     <SessionContext.Provider value={{ session, state }}>
@@ -194,29 +196,37 @@ export function Workspace({
             {state.notices.length > 0 && (
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard.
               <ul aria-label="Notices" className="max-h-[min(8rem,20dvh)] overflow-auto border-b" tabIndex={0}>
-                {state.notices.map((notice, at) => (
-                  <li
-                    // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
-                    key={`${notice.notice}-${at}`}
-                    className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
-                  >
-                    <span>{noticeText(notice)}</span>
-                    <span className="flex shrink-0 gap-2">
-                      {notice.notice === "copied" && copied && (
-                        <Button size="sm" onClick={() => void session.makeIndependent()}>
-                          Give it its own id
-                        </Button>
-                      )}
-                      {notice.notice === "set_aside" &&
-                        at === state.notices.findIndex((n) => n.notice === "set_aside") && (
-                          <Aside session={session} state={state} namesOf={agentsOf} />
+                {state.notices.map((notice, at) =>
+                  // Each save tells its own, and a column of them pushes the project off the screen.
+                  notice.notice === "set_aside" && at !== firstAside ? null : (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
+                      key={`${notice.notice}-${at}`}
+                      className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
+                    >
+                      <span>
+                        {notice.notice === "set_aside" && asides.length > 1 ? asidesText(asides) : noticeText(notice)}
+                      </span>
+                      <span className="flex shrink-0 gap-2">
+                        {notice.notice === "copied" && copied && (
+                          <Button size="sm" onClick={() => void session.makeIndependent()}>
+                            Give it its own id
+                          </Button>
                         )}
-                      <Button size="sm" variant="outline" onClick={() => session.dismiss(at)}>
-                        Dismiss
-                      </Button>
-                    </span>
-                  </li>
-                ))}
+                        {notice.notice === "set_aside" && <Aside session={session} state={state} namesOf={agentsOf} />}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            notice.notice === "set_aside" ? session.forget("set_aside") : session.dismiss(at)
+                          }
+                        >
+                          Dismiss
+                        </Button>
+                      </span>
+                    </li>
+                  ),
+                )}
               </ul>
             )}
           </div>

@@ -178,7 +178,7 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                 json!({ "code": code, "language": language, "sizes": sizes, "cut": cut })
             } else if *name == "save_shape" {
                 json!({
-                    "part_id": { "type": "string", "description": "The part whose shape this is, from overview." },
+                    "part_id": { "type": "string", "description": "The part whose shape this is, from overview. An id that is not there yet makes a part with it." },
                     "name": { "type": "string", "description": "Or its name. When no part is called so, one is made." },
                     "code": code,
                     "language": language,

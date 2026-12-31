@@ -53,6 +53,7 @@ import { writing } from "./writing";
 
 // The twin's code loads only when there is something for it.
 const Proposal = lazy(() => import("../../clash/Proposal"));
+const Markdown = lazy(() => import("../brief/Markdown"));
 
 /** A turn is two messages: what was asked, and what came back. */
 interface Said {
@@ -219,10 +220,13 @@ const cheap = "[contain-intrinsic-size:auto_6rem] [content-visibility:auto]";
 /** What one agent said to another. */
 function AgentSaid({ from, words }: { from: string; words: string }) {
   return (
-    <p className="min-w-0 rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">
+    <div className="min-w-0 rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-sm break-words">
       <span className="block text-muted-foreground text-xs">{from}</span>
-      {visible(words)}
-    </p>
+      {/* Helpers write Markdown, which as plain text is stars and long links. */}
+      <Suspense fallback={visible(words)}>
+        <Markdown text={visible(words)} />
+      </Suspense>
+    </div>
   );
 }
 
