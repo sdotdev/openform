@@ -42,6 +42,7 @@ function ascii(cell: number) {
       glyphs: { value: atlas },
       size: { value: new THREE.Vector2(1, 1) },
       cell: { value: cell },
+      pale: { value: !document.documentElement.classList.contains("dark") },
     },
     vertexShader:
       "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -49,6 +50,7 @@ function ascii(cell: number) {
       uniform sampler2D tDiffuse, glyphs;
       uniform vec2 size;
       uniform float cell;
+      uniform bool pale;
       varying vec2 vUv;
       void main() {
         vec2 px = vUv * size;
@@ -62,12 +64,15 @@ function ascii(cell: number) {
         float solid = step(0.3, c.a);
         vec3 colour = c.rgb / max(c.a, 0.001);
         float light = sqrt(clamp(dot(colour, vec3(0.299, 0.587, 0.114)), 0.0, 1.0));
+        // Ink on a pale page: the darker the surface, the denser the character.
+        if (pale) light = 1.0 - light;
         float i = min(floor(light * ${RAMP.length}.0), ${RAMP.length - 1}.0);
         float ink = texture2D(glyphs, vec2((i + fract(px.x / cell)) / ${RAMP.length}.0, fract(px.y / cell))).a * solid;
         // The character's density already says how lit it is, so its colour can stay bright.
         vec3 tint = mix(colour, colour / max(max(colour.r, colour.g), max(colour.b, 0.001)), 0.5);
         // A dim square of the surface's own colour behind it keeps the shape as solid as a pixel.
-        float under = 0.4 * solid;
+        float under = (pale ? 0.7 : 0.4) * solid;
+        if (pale) tint = colour * 0.55;
         gl_FragColor = vec4(mix(colour * under, tint, ink), mix(under, 1.0, ink));
       }`,
   });
