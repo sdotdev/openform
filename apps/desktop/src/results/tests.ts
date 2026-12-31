@@ -13,6 +13,8 @@ export interface TestRun {
   time: string;
   /** Where in the history it was recorded. */
   at?: number;
+  /** The team's attempt that it checked. */
+  attempt?: string | undefined;
   /** What it checked has changed since, so it no longer says anything. */
   changed?: boolean;
   /** The text, or the saved file that holds it. */
@@ -32,6 +34,7 @@ export const checkRuns = (events: ReceivedEvent[]): TestRun[] =>
       {
         id: e.event_id,
         at: e.sequence,
+        attempt: e.attempt_id,
         name,
         passed,
         command,
@@ -113,16 +116,15 @@ function isDesign(project: Project, { target }: RecordChange) {
 }
 
 /**
- * The last place in the history where the design was changed by anyone but a team's
- * merge. A merge is weighed against what each requirement's own work touched.
+ * The last change to the design, by anyone: a person, an agent or a team's merge.
+ * The merge of the attempt that was checked is the checked work itself, so it does not count.
  */
-const lastEdit = (project: Project, events: ReceivedEvent[]) =>
-  known(events).reduce(
-    (last, e) =>
-      e.kind === "project.changed" && !e.attempt_id && e.payload.changes.some((c) => isDesign(project, c))
-        ? e.sequence
-        : last,
-    0,
+const lastEdit = (project: Project, events: ReceivedEvent[], checked?: string) =>
+  known(events).findLast(
+    (e) =>
+      !(checked && e.attempt_id === checked) &&
+      ((e.kind === "project.changed" && e.payload.changes.some((c) => isDesign(project, c))) ||
+        (e.kind === "merge.finished" && e.payload.files.length > 0)),
   );
 
 /** Newest first. A command's result is marked when the design was changed after it. */
@@ -132,8 +134,7 @@ export const allTests = (
   late: ReadonlySet<string> = new Set(),
   own = readLeft(project.manifest.id),
 ): TestRun[] => {
-  const edited = lastEdit(project, events);
-  const editedAt = known(events).find((e) => e.sequence === edited)?.timestamp;
+  const editedAt = lastEdit(project, events)?.timestamp;
   return [
     ...(own
       ? [
@@ -149,34 +150,39 @@ export const allTests = (
           },
         ]
       : []),
-    ...checkRuns(events).map((run) => ({ ...run, changed: edited > (run.at ?? 0) })),
+    ...checkRuns(events).map((run) => ({
+      ...run,
+      changed: (lastEdit(project, events, run.attempt)?.sequence ?? 0) > (run.at ?? 0),
+    })),
     ...savedTests(project).map((run) => ({ ...run, changed: late.has(run.id) })),
   ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
 };
 
 /**
- * Whether a requirement's accepted work still stands: nothing was edited after it,
- * and no later merge touched what it made. Absent when the history does not say
+ * Whether a requirement's accepted work still stands: nothing was edited after any of
+ * its tasks was accepted, and no later merge of other work touched what it made. Absent when the history does not say
  * when it was accepted.
  */
 function stands(project: Project, events: ReceivedEvent[], requirement: string, tasks: Set<string>) {
   const all = known(events);
-  let accepted: number | undefined;
-  const done = new Set<string>();
+  const done = new Map<string, number>();
   for (const e of all)
-    if (e.kind === "task.state" && e.payload.state === "accepted" && e.task_id && tasks.has(e.task_id)) {
-      done.add(e.task_id);
-      accepted = e.sequence;
-    }
-  if (accepted === undefined || done.size < tasks.size) return undefined;
+    if (e.kind === "task.state" && e.payload.state === "accepted" && e.task_id && tasks.has(e.task_id))
+      done.set(e.task_id, e.sequence);
+  if (!done.size || done.size < tasks.size) return undefined;
+  // Each task was checked when it was accepted, so the first of them sets the mark.
+  const accepted = Math.min(...done.values());
   const own = new Set<string>();
   for (const e of all)
     if (e.kind === "merge.finished" && e.task_id && tasks.has(e.task_id))
       for (const key of [...e.payload.changes.map(keyOf), ...e.payload.files.map((f) => f.path)]) own.add(key);
   return !all.some((e) => {
-    if (e.sequence <= (accepted as number)) return false;
-    if (e.kind === "merge.finished")
+    if (e.sequence <= accepted) return false;
+    if (e.kind === "merge.finished") {
+      // The requirement's other tasks are its own work.
+      if (e.task_id && tasks.has(e.task_id)) return false;
       return [...e.payload.changes.map(keyOf), ...e.payload.files.map((f) => f.path)].some((k) => own.has(k));
+    }
     if (e.kind !== "project.changed") return false;
     return e.payload.changes.some(
       (c) =>

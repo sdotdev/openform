@@ -73,3 +73,33 @@ it("says a requirement passed only when every task for it was accepted", () => {
   };
   expect(with_(["accepted"], [...history, other as unknown as ReceivedEvent])).toBe("passed");
 });
+
+it("measures a requirement from its first accepted task, and a check against later merges", () => {
+  const [requirement] = example.requirements;
+  const [task] = example.tasks;
+  const [part] = example.parts;
+  if (!requirement || !task || !part) throw new Error("The example lost what this needs.");
+  const changes = [{ target: { record: "part", id: part.id } }];
+  const accepted = (task_id: string, sequence: number) =>
+    ({ kind: "task.state", sequence, task_id, payload: { state: "accepted" } }) as never;
+  const edit = { kind: "project.changed", sequence: 2, payload: { changes } } as never;
+  const project = {
+    ...example,
+    requirements: [requirement],
+    tasks: ["a", "b"].map((id) => ({ ...task, id, state: "accepted" as const, requirements: [requirement.id] })),
+  };
+  expect(requirementResults(project, [accepted("a", 1), edit, accepted("b", 3)])[0]?.result).toBe("changed");
+
+  const ran = {
+    kind: "test.recorded",
+    sequence: 1,
+    attempt_id: "one",
+    timestamp: "2026-12-29T06:00:00Z",
+    payload: { name: "Passes", passed: true, evidence: "", command: "npm test", version: "0" },
+  } as never;
+  const merge = (attempt_id: string) =>
+    ({ kind: "project.changed", sequence: 2, attempt_id, payload: { changes } }) as never;
+  const changed = (attempt: string) =>
+    allTests(project, [ran, merge(attempt)]).find((run) => run.name === "Passes")?.changed;
+  expect([changed("one"), changed("two")]).toEqual([false, true]);
+});
