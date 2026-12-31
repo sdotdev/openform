@@ -58,8 +58,7 @@ The Uno takes its power from its USB socket: a computer, or a phone charger to u
 The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
-  use:
-    "Put four AA cells in the holder, power the Uno from a USB charger, then press the bloom button.",
+  use: "Put four AA cells in the holder, power the Uno from a USB charger, then press the bloom button.",
   chassis: {
     name: "Pot and stem",
     code: `// The base, the stem and the head that holds the petals' hinges and the servo. All sizes

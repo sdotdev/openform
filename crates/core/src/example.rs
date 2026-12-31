@@ -262,7 +262,8 @@ impl Example {
     /// Its web page and the steps of its build guide, for the examples that have them.
     pub fn beside(&self) -> Files {
         let files = self.files().into_iter();
-        files.filter(|(path, _)| path.starts_with("app/") || path.starts_with("steps/"))
+        files
+            .filter(|(path, _)| path.starts_with("app/") || path.starts_with("steps/"))
             .map(|(path, bytes)| (path.into(), bytes.to_vec()))
             .collect()
     }

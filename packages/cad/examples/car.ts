@@ -31,8 +31,7 @@ No cable is needed to drive. A 9 V battery feeds the Uno through its VIN pin, an
 The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
-  use:
-    "Snap in the 9 V battery and four AA cells, unplug the USB cable, set the car on the floor and press the go button.",
+  use: "Snap in the 9 V battery and four AA cells, unplug the USB cable, set the car on the floor and press the go button.",
   chassis: {
     name: "Chassis",
     code: `// A flat chassis with a caster under its nose. All sizes are in mm, z is up, x is ahead.

@@ -32,8 +32,7 @@ The Uno takes its power from its USB socket: a computer, or a phone charger to u
 The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
-  use:
-    "Put four AA cells in the holder, power the Uno from a USB charger, then press the launch button.",
+  use: "Put four AA cells in the holder, power the Uno from a USB charger, then press the launch button.",
   chassis: {
     name: "Launch pad",
     code: `// The pad, the rail that guides the rocket and the stand of the wheel's servo. All sizes

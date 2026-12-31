@@ -109,8 +109,12 @@ function guide(made: Definition) {
     for (const i of taken) fitted.add(i.id);
     const wires = made.wires.filter((w) => !connected.has(w) && ends(w).every((e) => fitted.has(e)));
     for (const w of wires) connected.add(w);
-    const where = made.loose?.includes(item.id) ? "set it beside the product" : `fit it on the ${called(under(item.id))}`;
-    const also = along.length ? ` Put the ${along.map((i) => i.name.toLowerCase()).join(" and the ")} in place too.` : "";
+    const where = made.loose?.includes(item.id)
+      ? "set it beside the product"
+      : `fit it on the ${called(under(item.id))}`;
+    const also = along.length
+      ? ` Put the ${along.map((i) => i.name.toLowerCase()).join(" and the ")} in place too.`
+      : "";
     const join = wires.length ? ` Connect the ${wires.length === 1 ? "wire" : `${wires.length} wires`} shown.` : "";
     step(item.id, {
       title: `Fit the ${item.name.toLowerCase()}`,

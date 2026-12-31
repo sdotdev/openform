@@ -32,8 +32,7 @@ The Uno takes its power from its USB socket: a computer, or a phone charger to u
 The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
-  use:
-    "Put four AA cells in the holder, power the Uno from a USB charger, then press the lamp button.",
+  use: "Put four AA cells in the holder, power the Uno from a USB charger, then press the lamp button.",
   chassis: {
     name: "Base",
     code: `// The base of the lamp, with a block that holds the neck's servo. All sizes are in mm, z is up.

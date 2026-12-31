@@ -32,8 +32,7 @@ The Uno takes its power from its USB socket: a computer, or a phone charger to u
 The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
-  use:
-    "Put four AA cells in the holder, power the Uno by USB, then steer with the two sticks of the remote.",
+  use: "Put four AA cells in the holder, power the Uno by USB, then steer with the two sticks of the remote.",
   chassis: {
     name: "Base",
     code: `// The base, on which the waist's servo stands. All sizes are in mm, z is up.
