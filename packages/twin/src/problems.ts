@@ -16,6 +16,9 @@ export type ProblemKind =
   | "same_address"
   | "too_fast"
   | "stalled"
+  | "wire_pulled"
+  | "wire_twisted"
+  | "wire_caught"
   | "unknown_value"
   | "no_model"
   | "not_simulated";

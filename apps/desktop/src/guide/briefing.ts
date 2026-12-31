@@ -208,7 +208,7 @@ Apart from those short lines while you work, keep all the words outside blocks u
 export const expanded = (text: string) =>
   text.replace(
     /^\s*\/(cable-management|tidy-wires)\b/i,
-    'Tidy the wires of this product (cable management). Read openform\'s skill "wires" first and follow it.',
+    'Tidy the wires of this product (/cable-management). Read openform\'s skill "wires" first and follow it.',
   );
 
 /** The project in a few lines, so that the agent need not look before it begins. */

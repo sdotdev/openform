@@ -136,7 +136,8 @@ export function readOf(label: string): { named: string; lines?: [number, number]
   const found = /^(?:Read\s+)?(.+?)(?:\s+\((\d+) - (\d+)\)|\s+\(from line \d+\))?$/.exec(label.trim());
   const named = found?.[1];
   // "Read File" and other words name no file.
-  if (!named || !/[^\s./\\]\.\w+$|[/\\]/.test(named) || /[*?|<>]/.test(named)) return undefined;
+  // Some programs call a command a read, and its words are no path.
+  if (!named || !/[^\s./\\]\.\w+$|[/\\]/.test(named) || /[*?|<>;"$`\n]|&&|\s--?\w/.test(named)) return undefined;
   const from = Number(found[2]);
   const to = Number(found[3]);
   return { named, ...(from >= 1 && to >= from && { lines: [from, to] }) };
