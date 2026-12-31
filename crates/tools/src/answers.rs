@@ -92,7 +92,7 @@ pub const TOOLS: [(&str, &str); 16] = [
     ),
     (
         "verify",
-        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over and whether each joint is held against its own weight, each with its figure. Run it before you say that a design is ready, and repair every failure.",
+        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over and whether each joint is held against its own weight, each with its figure. Under \"out_of_date\" it lists what passed or was worked out before the latest changes. Run it before you say that a design is ready, and repair every failure.",
     ),
     (
         "shape",
