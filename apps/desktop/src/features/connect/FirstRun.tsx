@@ -4,24 +4,28 @@
 
 import type { ConnectionSetup } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { Check } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from "react";
 import { Get, useFollowEngines } from "../../connections/Get";
 import { useConnections } from "../../connections/store";
-import { accounts, states, whyNot } from "../../connections/words";
+import { whyNot } from "../../connections/words";
 import type { OnBatch } from "../../crew";
 import { AI_PICKED, keep, PROVIDER, read } from "../../own";
 import { readRecent } from "../../recent";
 import type { Ask } from "../../session";
+import { Picker } from "./Picker";
 
 // It brings the 3D library with it, so it loads only when the box is shown.
 const Opening = lazy(() => import("../opening/Opening"));
 
 const missing = (c: ConnectionSetup) => c.state === "not_installed";
 
-/** Programs that are on this computer, or that openform can get, and not turned off. */
-const offered = (list: ConnectionSetup[]) =>
-  list.filter((c) => c.choice.on && c.state !== "not_supported" && (!missing(c) || c.gets.includes(c.provider)));
+/** Every program that can run on this computer and is not turned off. */
+const listed = (list: ConnectionSetup[]) => list.filter((c) => c.choice.on && c.state !== "not_supported");
+
+const atHand = (c: ConnectionSetup) => !missing(c) || c.gets.includes(c.provider);
+
+/** Those that are on this computer, or that openform can get. */
+const offered = (list: ConnectionSetup[]) => listed(list).filter(atHand);
 
 /** Where nothing can be kept, "only once" would not be true, so the question is not asked. */
 function remembers() {
@@ -120,7 +124,8 @@ function ConnectAI({
         </p>
       </div>,
     );
-  const programs = offered(list);
+  // Those at hand first.
+  const programs = listed(list).sort((a, b) => Number(atHand(b)) - Number(atHand(a)));
   const chosen =
     programs.find((c) => c.provider === picked) ??
     programs.find((c) => !whyNot(c)) ??
@@ -135,51 +140,34 @@ function ConnectAI({
         <p className="text-muted-foreground">
           {programs.length === 0
             ? "No AI program can be used here now. Settings has them under AI connections."
-            : programs.some(missing)
+            : programs.some((c) => missing(c) && atHand(c))
               ? "openform can get the ones that are not on your computer yet."
               : "openform found these on your computer. Your crew works with it."}
         </p>
       </div>
       <div className="grid w-full max-w-[480px] gap-2">
-        <fieldset className="grid gap-2">
-          <legend className="sr-only">AI program</legend>
-          {programs.map((c) => (
-            <Button
-              key={c.provider}
-              variant="outline"
-              aria-pressed={c === chosen}
-              className="h-auto justify-between rounded-2xl bg-card px-4 py-3 text-left aria-pressed:border-primary dark:bg-card dark:aria-pressed:border-primary"
-              onClick={() => setPicked(c.provider)}
-            >
-              <span className="grid min-w-0">
-                <span className="font-medium">{c.title}</span>
-                <span className="text-xs font-normal text-muted-foreground">
-                  {states[c.state][1]}
-                  {c.check && ` · ${accounts[c.check.account]}`}
-                </span>
-              </span>
-              {c === chosen && <Check aria-hidden className="text-primary-ink" />}
+        <Picker store={store} programs={programs} chosen={chosen} onPick={setPicked} onByPath={onSetUp}>
+          {/* The press is the yes, so all that the question would show stands beside it. */}
+          {chosen && atHand(chosen) && chosen.gets.length > 0 && (
+            <Get of={chosen} onGet={() => setPicked(chosen.provider)} />
+          )}
+          {chosen && (!missing(chosen) || !atHand(chosen)) && whyNot(chosen) && (
+            <Button size="lg" onClick={onSetUp}>
+              Set up {chosen.title}
             </Button>
-          ))}
-        </fieldset>
-        {/* The press is the yes, so all that the question would show stands beside it. */}
-        {chosen && chosen.gets.length > 0 && <Get of={chosen} onGet={() => setPicked(chosen.provider)} />}
-        {chosen && !missing(chosen) && whyNot(chosen) && (
-          <Button size="lg" onClick={onSetUp}>
-            Set up {chosen.title}
-          </Button>
-        )}
-        {chosen && !whyNot(chosen) && (
-          <Button
-            size="lg"
-            onClick={() => {
-              keep(PROVIDER, chosen.provider);
-              onDone();
-            }}
-          >
-            Continue with {chosen.title}
-          </Button>
-        )}
+          )}
+          {chosen && !whyNot(chosen) && (
+            <Button
+              size="lg"
+              onClick={() => {
+                keep(PROVIDER, chosen.provider);
+                onDone();
+              }}
+            >
+              Continue with {chosen.title}
+            </Button>
+          )}
+        </Picker>
         <Button id="look-around" variant="link" className="text-muted-foreground" onClick={onDone}>
           Look around first, without an AI
         </Button>
