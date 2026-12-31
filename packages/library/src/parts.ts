@@ -171,24 +171,6 @@ function main(cad) {
 `,
 };
 
-const whiteLed: Known = {
-  ...led,
-  id: "led-white-5mm",
-  name: "White LED",
-  about: "A small white light. It needs a resistor in line with it, such as 100 Ω, or it burns out.",
-  words: ["led", "light", "lamp", "white", "diode", "5mm"],
-  product: "5 mm white LED, any maker",
-  figures: {
-    ...led.figures,
-    settings: {
-      ...led.figures.settings,
-      forward_voltage: measured(is(3.1, "V", estimate("Usual for a white LED."))),
-      colour: { kind: "word", value: "white" },
-      library: { kind: "word", value: "led-white-5mm" },
-    },
-  },
-};
-
 const CMF = maker("Vishay Dale CMF Industrial datasheet, CMF55", "https://www.farnell.com/datasheets/2574617.pdf");
 const resistorEnd = (id: string, x: number) =>
   pin(
@@ -665,7 +647,6 @@ export const parts: Known[] = [
   knob,
   endless,
   led,
-  whiteLed,
   screen,
   colourScreen,
   letters,
