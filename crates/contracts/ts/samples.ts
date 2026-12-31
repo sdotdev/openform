@@ -2287,7 +2287,16 @@ export const requests: Request[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           }
         },
@@ -3920,7 +3929,16 @@ export const replies: Reply[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           ],
           "artifacts": [
@@ -5006,7 +5024,16 @@ export const replies: Reply[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           ],
           "artifacts": [
@@ -6046,7 +6073,16 @@ export const replies: Reply[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           ],
           "artifacts": [
@@ -7082,7 +7118,16 @@ export const replies: Reply[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           ],
           "artifacts": [
@@ -8116,7 +8161,16 @@ export const replies: Reply[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           ],
           "artifacts": [
@@ -9152,7 +9206,16 @@ export const replies: Reply[] = [
                   }
                 }
               ],
-              "seconds": 5.0
+              "seconds": 5.0,
+              "checks": [
+                {
+                  "requirement_id": "r1",
+                  "at_seconds": 1.0,
+                  "instance_id": "shoulder",
+                  "field": "lit",
+                  "equals": "yes"
+                }
+              ]
             }
           ],
           "artifacts": [

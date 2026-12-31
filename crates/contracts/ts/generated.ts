@@ -711,6 +711,19 @@ not_kept: number, during: Array<SessionId>, };
  */
 export type Cheaper = { offer: string, saves: Money, };
 
+/**
+ * One thing that must be so at a moment of the run, for a requirement to be met.
+ */
+export type Check = { requirement_id: RequirementId, at_seconds: number, 
+/**
+ * The piece that is read. Without it, `contains` is looked for in what the board has printed.
+ */
+instance_id?: InstanceId, 
+/**
+ * Which part of the piece's reading, such as `lit`, `hz` or `rows`.
+ */
+field?: string, equals?: Seen, min?: number, max?: number, contains?: string, };
+
 export type Checker = { "by": "command", program: string, arguments: Array<string>, } | { "by": "reviewer" } | { "by": "user" };
 
 export type CloseReason = "closed" | "program_ended" | "ended";
@@ -2480,6 +2493,8 @@ export type SavedResult = { result: ArtifactRef, changed: Changed, };
  */
 export type ScreenAction = { "do": "click", on: string, } | { "do": "copy", text: string, } | { "do": "paste", into: string, } | { "do": "press", keys: Array<string>, } | { "do": "type", text: string, };
 
+export type Seen = boolean | number | string;
+
 /**
  * What the user says about making many to sell. openform estimates none of it.
  */
@@ -2709,7 +2724,11 @@ up?: [number, number, number], contact: Contact,
 /**
  * In order of time.
  */
-inputs: Array<TimedInput>, seconds: number, };
+inputs: Array<TimedInput>, seconds: number, 
+/**
+ * What a requirement needs to be seen in this run.
+ */
+checks?: Array<Check>, };
 
 /**
  * One saved run of the digital twin.

@@ -511,6 +511,16 @@ fn simulation() -> Simulation {
             })
             .collect(),
         seconds: 5.0,
+        checks: vec![Check {
+            requirement_id: id("r1"),
+            at_seconds: 1.0,
+            instance_id: Some(id("shoulder")),
+            field: Some("lit".into()),
+            equals: Some(Seen::Words("yes".into())),
+            min: None,
+            max: None,
+            contains: None,
+        }],
     }
 }
 

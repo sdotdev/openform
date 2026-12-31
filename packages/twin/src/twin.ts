@@ -64,6 +64,43 @@ export interface JointNow {
   held_by?: { by: "its_stop" } | { by: "contact"; with: [string, string] };
 }
 
+export interface Checked {
+  requirement_id: string;
+  at_seconds: number;
+  met: boolean;
+  /** What was looked at and what it read, in words. */
+  found: string;
+}
+
+/** Whether one check of a run is met by what the piece read, or by what the board printed. */
+export function checked(
+  check: NonNullable<Simulation["checks"]>[number],
+  reading: Reading | undefined,
+  printed: string,
+  name = check.instance_id,
+): Checked {
+  const { requirement_id, at_seconds, instance_id, field, equals, min, max, contains } = check;
+  const now: unknown = instance_id ? (reading as Record<string, unknown> | undefined)?.[field ?? ""] : printed;
+  // A light that openform cannot judge is neither on nor off.
+  const met =
+    now !== undefined &&
+    now !== "unknown" &&
+    (equals === undefined || now === equals) &&
+    (min === undefined || (typeof now === "number" && now >= min)) &&
+    (max === undefined || (typeof now === "number" && now <= max)) &&
+    (contains === undefined || (Array.isArray(now) ? now : [now]).some((t) => String(t).includes(contains)));
+  const wanted = [
+    equals !== undefined && `${JSON.stringify(equals)}`,
+    min !== undefined && `at least ${min}`,
+    max !== undefined && `at most ${max}`,
+    contains !== undefined && `with "${contains}"`,
+  ].filter(Boolean);
+  const read = instance_id
+    ? `${name} ${field} was ${now === undefined ? "not there" : JSON.stringify(typeof now === "number" ? Number(now.toFixed(3)) : now)}`
+    : `The board ${met ? "printed" : "did not print"} it`;
+  return { requirement_id, at_seconds, met, found: `At ${at_seconds} s, ${read} (wanted ${wanted.join(", ")}).` };
+}
+
 /** Everything a screen needs to draw one moment. It is always a simulation, never a real board. */
 export interface Frame {
   simulated: true;
@@ -85,6 +122,8 @@ export interface Frame {
   /** The phone, once the board has a Wi-Fi network of its own. */
   phone?: PhoneNow;
   problems: Problem[];
+  /** What was seen at the run's checks, so far. Absent when somebody stepped in by hand. */
+  checks?: Checked[];
   touches: Touch[];
   /**
    * Pieces without a shape or a place, or with a shape that is too far from the
@@ -170,12 +209,22 @@ export class Twin {
   /** The inputs of the simulation that have not come yet. */
   readonly #ahead: Simulation["inputs"];
   readonly #givenInputs: Simulation["inputs"] = [];
+  /** The checks that have not come yet, in order of time, and what was seen at those that have. */
+  readonly #unseen: NonNullable<Simulation["checks"]>;
+  readonly #seen: Checked[] = [];
+  readonly #names: Map<string, string>;
+  /** Words of checks that the board printed and that are no longer kept. */
+  readonly #printed = new Set<string>();
+  /** Set once a person or a talk did something that the run does not say, so it is not the saved run any more. */
+  #stepped_in = false;
 
   /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
   constructor({ project, simulation, firmware, shapes = {}, closeness = {}, weights = {} }: Setup) {
     this.#project = project;
     this.#simulation = simulation;
     this.#ahead = [...simulation.inputs];
+    this.#names = new Map(project.instances.map((i) => [i.id, i.name]));
+    this.#unseen = [...(simulation.checks ?? [])].sort((a, b) => a.at_seconds - b.at_seconds);
     if (simulation.boards.length > 1) {
       throw new Error("This run has more than one board, and the twin can run only one at a time for now.");
     }
@@ -318,13 +367,27 @@ export class Twin {
     while (this.#now < seconds) {
       const tick = (this.#ticks + 1) / TICKS_PER_SECOND;
       const input = this.#ahead[0]?.at_seconds ?? Number.POSITIVE_INFINITY;
-      const next = Math.min(seconds, tick, Math.max(input, this.#now));
+      const check = this.#unseen[0]?.at_seconds ?? Number.POSITIVE_INFINITY;
+      const next = Math.min(seconds, tick, Math.max(input, this.#now), Math.max(check, this.#now));
       this.#chip?.runTo(next);
       this.#now = next;
       if (next === tick) this.#tick();
       this.#giveDue();
+      this.#checkDue();
     }
     this.#giveDue();
+    this.#checkDue();
+  }
+
+  #checkDue() {
+    while ((this.#unseen[0]?.at_seconds ?? Number.POSITIVE_INFINITY) <= this.#now) {
+      const check = this.#unseen.shift() as NonNullable<Simulation["checks"]>[number];
+      const part = this.#parts.find((p) => p.id === check.instance_id);
+      const name = this.#names.get(check.instance_id ?? "");
+      const gone = this.#printed.has(check.contains ?? "") ? check.contains : "";
+      const printed = `${gone}\n${this.#serial.text}`;
+      this.#seen.push(checked(check, check.instance_id ? part?.run.read() : undefined, printed, name));
+    }
   }
 
   /** Where a joint is now, in degrees or mm. */
@@ -348,6 +411,7 @@ export class Twin {
     } else {
       this.#parts.find((p) => p.id === instance)?.run.input?.(input);
     }
+    this.#stepped_in = true;
     // Only now, because a refused input must not end up in the saved run.
     this.#givenInputs.push({ at_seconds: this.#now, input });
     this.#settle();
@@ -356,8 +420,10 @@ export class Twin {
   /** This run up to now, as a record that gives the same result again. */
   save(id: string, name: string): Simulation {
     if (this.#now <= 0) throw new Error("Nothing has run yet, so there is nothing to save.");
+    // What was done by hand is new, so what the old run had to show is not asked of it.
+    const { checks: _, ...simulation } = structuredClone(this.#simulation);
     return {
-      ...structuredClone(this.#simulation),
+      ...simulation,
       id,
       name,
       inputs: structuredClone(this.#givenInputs),
@@ -392,6 +458,7 @@ export class Twin {
       ...(usb && { usb }),
       ...(phone && { phone }),
       problems: this.#problems.list(),
+      ...(!this.#stepped_in && this.#seen.length && { checks: [...this.#seen] }),
       touches: this.#contacts.touches(),
       contact_unsure: [...this.#contacts.unsure],
       limits: [...new Set([...this.#limits, ...(this.#chip?.leavesOut() ?? [])])],
@@ -1002,7 +1069,10 @@ export class Twin {
   #giveDue() {
     for (let next = this.#ahead[0]; next && next.at_seconds <= this.#now; next = this.#ahead[0]) {
       this.#ahead.shift();
+      // The run's own input is not somebody stepping in.
+      const stepped_in = this.#stepped_in;
       this.give(next.input);
+      this.#stepped_in = stepped_in;
       const last = this.#givenInputs.at(-1);
       if (last) last.at_seconds = next.at_seconds;
     }
@@ -1012,6 +1082,9 @@ export class Twin {
     const serial = this.#serial;
     serial.text += this.#decoder.decode(Uint8Array.of(byte), { stream: true });
     if (serial.text.length <= 2 * MOST_SERIAL) return;
+    // What a check waits to see is noted before it is thrown away.
+    for (const { instance_id, contains } of this.#unseen)
+      if (!instance_id && contains && serial.text.includes(contains)) this.#printed.add(contains);
     serial.dropped += serial.text.length - MOST_SERIAL;
     serial.text = serial.text.slice(-MOST_SERIAL);
   }

@@ -1,11 +1,12 @@
 // Takes the questions of agents' tools from the core, one after another, and answers
 // each with openform's checks. Without this window nobody answers, and the tool says so.
 import type { CadWorker } from "@openform/cad";
-import type { ArtifactRef, ArtifactVersion, Project, ProjectId } from "@openform/contracts";
+import type { ArtifactRef, ArtifactVersion, Project, ProjectId, Simulation } from "@openform/contracts";
 import type { WorkerLike } from "@openform/twin";
 import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
-import { cadOf } from "../cad/open";
+import { cadOf, sessionOf } from "../cad/open";
+import { keepingRun } from "../results/saved-runs";
 import { outOfDate } from "../results/tests";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
@@ -158,6 +159,10 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
     ...(!asked.in_copy && {
       build: () => compiled(ask, asked.project_id, stop),
       late: () => outOfDate(ask, project),
+      keeping: async (simulation: Simulation) => {
+        const session = sessionOf(asked.project_id);
+        return session && keepingRun(session, project, simulation);
+      },
     }),
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, asked, result, path),

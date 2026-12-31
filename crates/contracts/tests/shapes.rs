@@ -1437,3 +1437,14 @@ fn a_weighed_print_beats_the_slicer_which_beats_an_estimate() {
         Some(Trust::Estimate)
     );
 }
+
+#[test]
+fn a_check_that_cannot_fail_is_refused() {
+    let project = samples::project();
+    let mut run = project.simulations[0].clone();
+    assert_eq!(run.check(), Ok(()));
+    run.checks[0].equals = None;
+    assert_eq!(run.check(), Err(BadValue::EmptyCheck));
+    run.checks[0].contains = Some(String::new());
+    assert_eq!(run.check(), Err(BadValue::EmptyCheck));
+}

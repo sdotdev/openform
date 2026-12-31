@@ -6,7 +6,7 @@ import { useProject } from "../context";
 import { listenTaking, takingVersion } from "../guide/take";
 import { onBatch } from "../transport";
 import { readReport } from "./report";
-import { allTests, history, lateResults, requirementResults, type TestRun } from "./tests";
+import { allTests, history, lateResults, type RunCheck, requirementResults, runChecks, type TestRun } from "./tests";
 
 const words = { passed: "Passed", failed: "Failed", changed: "Changed since", not_tested: "Not tested" } as const;
 const tones = { passed: "ok", failed: "clash", changed: "warn", not_tested: "idle" } as const;
@@ -38,9 +38,15 @@ export function TestLab() {
     };
   }, [session, project, heard]);
   const [late, setLate] = useState<ReadonlySet<string>>(new Set());
+  const [checks, setChecks] = useState<RunCheck[]>([]);
   useEffect(() => {
     let gone = false;
-    void lateResults(session.ask.bind(session), id).then((found) => !gone && setLate(found));
+    void lateResults(session.ask.bind(session), id).then(async (found) => {
+      if (gone) return;
+      setLate(found);
+      const seen = await runChecks(session.ask.bind(session), project, found);
+      if (!gone) setChecks(seen);
+    });
     return () => {
       gone = true;
     };
@@ -48,7 +54,7 @@ export function TestLab() {
   // openform's own check ends on its own time.
   useSyncExternalStore(listenTaking, takingVersion);
   const runs = allTests(project, events, late);
-  const requirements = requirementResults(project, events);
+  const requirements = requirementResults(project, events, checks);
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       {problem && (
@@ -60,7 +66,15 @@ export function TestLab() {
         <ul aria-label="Requirements" className="mb-2 flex flex-col gap-1 rounded-2xl border bg-card p-3">
           {requirements.map((r) => (
             <li key={r.id} className="flex items-start gap-2">
-              <span className="min-w-0 flex-1 wrap-break-word">{r.text}</span>
+              <span className="min-w-0 flex-1 wrap-break-word">
+                {r.text}
+                {/* What was really looked at, so that a weak check is seen as one. */}
+                {r.seen.map((c) => (
+                  <span key={`${c.run} ${c.found}`} className="block text-muted-foreground">
+                    Simulated run “{c.run}”: {c.found}
+                  </span>
+                ))}
+              </span>
               <Status tone={tones[r.result]}>{words[r.result]}</Status>
             </li>
           ))}

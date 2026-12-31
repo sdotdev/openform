@@ -223,6 +223,10 @@ pub enum BadValue {
     WrongOrder { low: f64, high: f64 },
     #[error("{number} is not possible here, because it must be from {low} to {high}")]
     Impossible { number: f64, low: f64, high: f64 },
+    #[error(
+        "a check needs \"instance_id\", \"field\" and \"equals\", \"min\", \"max\" or \"contains\", or only \"contains\""
+    )]
+    EmptyCheck,
     #[error("a ratio of zero would move nothing")]
     NoRatio,
     #[error("a fixed joint cannot be driven by a motor")]

@@ -64,6 +64,7 @@ function ran(frame: Frame & { clashes?: string[] }, project: Project): Report {
   });
   return {
     found: [
+      ...(frame.checks ?? []).map((c) => `${c.met ? "Met" : "Not met"}: ${c.found}`),
       ...clashes,
       ...problems,
       ...(clashes.length || problems.length ? [] : [clear]),
