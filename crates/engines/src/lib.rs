@@ -18,7 +18,7 @@ mod unpack;
 
 pub use catalog::{
     Engine, Format, Keep, Part, Platform, claude_adapter, codex, codex_program, node, opencode,
-    opencode_program, ripgrep,
+    opencode_program, ripgrep, speech,
 };
 pub use download::{Progress, host_of, read};
 pub use error::Error;

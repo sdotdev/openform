@@ -21,6 +21,7 @@ import { Problem } from "./Problem";
 import { forgetRecent, readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
 import { readPicture } from "./twin/picture";
+import { useVoice, VoiceBar, VoiceButtons } from "./voice/Voice";
 
 const Surprise = lazy(() => import("./features/opening/Surprise"));
 
@@ -199,6 +200,17 @@ export function Welcome({
     forget(IDEA);
   };
   const quiet = !state.busy && !status.failed && status.text !== "Starting…";
+  // Dictation only: a call needs a project and its agent.
+  const voice = useVoice({
+    box: "idea",
+    draft: idea,
+    type: (words) => {
+      setIdea(words);
+      keep(IDEA, words);
+    },
+    focus: () => document.getElementById("idea")?.focus(),
+  });
+  const listening = voice.mode === "dictating" || voice.mode === "finishing";
 
   const make = async () => {
     const words = idea.trim();
@@ -293,17 +305,21 @@ export function Welcome({
                 void make();
               }}
             >
+              <VoiceBar voice={voice} />
               <AIComposer
                 key={round}
-                className="max-w-none py-0 [&>div]:bg-transparent [&>div]:p-0"
+                // Grey while the words may still change.
+                className={`max-w-none py-0 [&>div]:bg-transparent [&>div]:p-0 ${listening ? "[&_.text-foreground]:text-muted-foreground" : ""}`}
+                tools={<VoiceButtons voice={voice} disabled={busy} calls={false} />}
+                readOnly={listening}
                 label="What do you want to make?"
                 inputId="idea"
                 placeholder="A macropad, a plant that asks for water, a lid that lifts itself"
-                defaultValue={idea}
+                value={idea}
                 canAttach={false}
                 allowEmpty={name.trim() !== ""}
                 keepOnSubmit
-                disabled={busy}
+                disabled={busy || listening}
                 status="ready"
                 onValueChange={(value) => {
                   setIdea(value);

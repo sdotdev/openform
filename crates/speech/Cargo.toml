@@ -1,0 +1,16 @@
+[package]
+name = "openform-speech"
+description = "Turns speech into text on this computer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Apache-2.0. Its build fetches the maker's prebuilt libraries, onnxruntime among them.
+serde.workspace = true
+sherpa-onnx = "2.0"
+
+[lints]
+workspace = true
