@@ -47,7 +47,7 @@ mod build {
     pub async fn check(app: &AppHandle, asked: bool) -> Result<Value, String> {
         let current = app.package_info().version.to_string();
         // A .deb is updated by installing the newer package.
-        if cfg!(target_os = "linux") && app.env().appimage.is_none() {
+        if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none() {
             return Ok(Value::Null);
         }
         let core = app.state::<Arc<Core>>().inner().clone();
