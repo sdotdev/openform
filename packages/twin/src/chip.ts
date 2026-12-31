@@ -1,3 +1,4 @@
+import type { Phone } from "./phone.ts";
 import type { UsbComputer } from "./usb.ts";
 
 /** What a pin of a chip does to its wire. A pull-up is a weak pull to the chip's own supply. */
@@ -53,6 +54,8 @@ export interface Chip {
   sendSerial(text: string): void;
   /** The computer at the other end of the USB cable, for a chip that is a USB device by itself. */
   readonly usb?: UsbComputer;
+  /** The phone on the board's own Wi-Fi, for a chip with a radio. */
+  readonly phone?: Phone;
   /** What this chip does and its simulation does not, in plain words. It can grow during a run. */
   leavesOut(): readonly string[];
   /** Called every simulated millisecond, for work that must not depend on how a run is cut into pieces. */

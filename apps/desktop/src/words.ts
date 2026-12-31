@@ -4,6 +4,14 @@ import type { Tone } from "@openform/ui";
 
 const count = (n: number, thing: string) => `${n.toLocaleString("en")} ${thing}${n === 1 ? "" : "s"}`;
 
+/** For several at once: their counts are of different moments, so none is given. */
+export function asidesText(all: Notice[]): string {
+  const lost = all.some((n) => n.notice === "set_aside" && n.not_kept);
+  return `Changes made while an agent was working wait for you to look. ${
+    lost ? "Some could not be kept, because there is no more room." : "Everything else was saved."
+  }`;
+}
+
 export function noticeText(notice: Notice): string {
   switch (notice.notice) {
     case "save_finished":

@@ -410,7 +410,6 @@ export class Cad {
                 : // A part is named after its file, so it may carry the cleaned form of the name.
                   (parts.find((p) => same(p.name) === same(name as string)) ??
                   parts.find((p) => same(p.name) === same(safeName(name as string, "part"))));
-            if (part_id !== undefined && !there) throw new Refusal(`The project has no part with the id "${part_id}".`);
             const old = there && this.files(there.id).source;
             if (old && !isCode(old.cad.path)) {
               throw new Refusal(
@@ -418,7 +417,7 @@ export class Cad {
               );
             }
             const source = {
-              name: codeName(there?.name ?? (name as string), code.language),
+              name: codeName(there?.name ?? name ?? (part_id as string), code.language),
               bytes: utf8(code.code),
               said: { format: 1 as const, ...(code.sizes && { sizes: code.sizes }) },
             };
@@ -430,6 +429,8 @@ export class Cad {
               .join(", ");
             this.#step("saving");
             const news = await this.#save(source, { made, code: built }, there?.id, {
+              // Helpers agree on ids before any part is there, so an unknown one is made.
+              id: part_id,
               count: at?.length || 1,
               turn: this.#upright(),
               record: (id, name) => ({ ...newPart(id, name), count: at?.length || 1 }),
@@ -1118,14 +1119,19 @@ export class Cad {
     source: Source,
     shaped: Shaped,
     into: string | undefined,
-    { count, turn, record }: { count: number; turn: Turn; record(id: string, name: string): Part } = {
+    {
+      id,
+      count,
+      turn,
+      record,
+    }: { id?: string | undefined; count: number; turn: Turn; record(id: string, name: string): Part } = {
       count: 1,
       turn: AS_DRAWN,
       record: newPart,
     },
   ): Promise<News> {
     const there = into === undefined ? undefined : this.#part(into);
-    const partId = there?.id ?? newCommandId();
+    const partId = there?.id ?? id ?? newCommandId();
     const name = there?.name ?? this.#freeName(stem(source.name).trim() || "Part");
     const old = there && this.files(partId).source;
     let beside = false;

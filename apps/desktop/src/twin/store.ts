@@ -1,7 +1,7 @@
 // The one twin of the open project. It outlives the panels, so that a run goes on
 // while the user moves between them, and pauses when none of them is on screen.
 
-import type { InstanceId, Project, Simulation } from "@openform/contracts";
+import type { InstanceId, Project, Simulation, WebMethod } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
@@ -78,6 +78,9 @@ export interface Ended {
   frame: Frame;
   tested: Tested;
 }
+
+/** A page that the phone asks the board for. */
+type WebRequest = { input: "web_request"; method: WebMethod; path: string; body: string };
 
 export class TwinStore {
   #state: TwinState = { ...empty, simulation: undefined, speed: 1, shapes: {}, unread: {} };
@@ -194,7 +197,7 @@ export class TwinStore {
     clearTimeout(this.#idle);
     userRuns(this, running);
     if (running) return;
-    if (this.#finished(frame)) this.#end();
+    if (this.#finished(frame) && !frame.phone) this.#end();
     else this.#idle = setTimeout(() => this.#end(), IDLE_MS);
   }
 
@@ -223,6 +226,8 @@ export class TwinStore {
           this.#until = 0;
           if (pace.running || frame.seconds > 0) this.#asked = false;
           if (frame.seconds > 0) this.#state = { ...this.#state, earlier: undefined };
+          // A person is slower than a run of a few seconds, so with a phone it goes on until it is paused.
+          if (pace.running && frame.phone && !this.#state.frame?.phone) client.run(this.#state.speed, "stopped");
           const soon = pace.running && this.#state.pace?.running && performance.now() - this.#told < WORDS_EVERY_MS;
           this.#state = { ...this.#state, opening: false };
           if (soon) {
@@ -271,9 +276,10 @@ export class TwinStore {
     this.#stepped = 0;
     clearTimeout(this.#idle);
     // A run that reached its end starts again from the beginning.
-    if (this.#finished(frame)) client.reset();
+    // With a phone on the board there is no end: it goes on where it is.
+    if (this.#finished(frame) && !frame?.phone) client.reset();
     // Nothing may run unseen, so a run asked for just before leaving waits.
-    if (this.#watchers > 0) client.run(speed, this.#live ? "stopped" : "its_end");
+    if (this.#watchers > 0) client.run(speed, this.#live || frame?.phone ? "stopped" : "its_end");
   }
 
   setLive(on: boolean) {
@@ -283,6 +289,15 @@ export class TwinStore {
   /** Text that arrives at a board from outside. Nothing takes it while no run is open. */
   say(instance_id: InstanceId, text: string) {
     this.#client?.give({ input: "serial", instance_id, text });
+  }
+
+  /** What a person does on the phone, which is on the Wi-Fi of the run's board. */
+  phone(input: { input: "join_wifi"; password: string } | WebRequest) {
+    const instance_id = this.#state.simulation?.boards[0]?.instance_id;
+    if (!instance_id) return;
+    this.#client?.give({ ...input, instance_id });
+    // The board only answers while it runs.
+    if (!this.#state.pace?.running) void this.start();
   }
 
   pause() {

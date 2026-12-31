@@ -1,0 +1,41 @@
+<!doctype html>
+<!--
+  The phone's browser in a run. It shows a page that the simulated board serves, which whoever wrote the sketch
+  chose, so it has no origin and runs no script but the one here: on Windows, Tauri puts the key to its commands into
+  every frame. The app sends the same policy with this file (apps/desktop/src-tauri/src/main.rs), and a test there
+  compares them. The long name in the policy is the SHA-256 of the script below: a browser says the new one when it
+  changes.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tiO3KCFs7KxWcFPDccjgvd1P19JSqugJe9JLr9VNr+c='; style-src 'unsafe-inline'; img-src data:; form-action 'none'">
+    <title>The phone</title>
+    <script>
+// The page is what the sketch sends, so none of its scripts run: the policy above lets only this one.
+// Links and forms go to openform, which asks the simulated board for the next page.
+const send = (message) => parent.postMessage(message, "*");
+addEventListener("message", ({ data, source }) => {
+  if (source !== parent || typeof data?.html !== "string") return;
+  const page = new DOMParser().parseFromString(data.html, "text/html");
+  for (const element of page.querySelectorAll("script, meta[http-equiv], base, link, iframe, object, embed")) element.remove();
+  document.documentElement.replaceWith(document.adoptNode(page.documentElement));
+});
+addEventListener("click", (event) => {
+  const link = event.target.closest?.("a[href], area[href]");
+  if (!link) return;
+  event.preventDefault();
+  send({ go: link.getAttribute("href") });
+});
+addEventListener("submit", (event) => {
+  event.preventDefault();
+  const { target: form, submitter } = event;
+  const method = (form.getAttribute("method") ?? "").toUpperCase() === "POST" ? "POST" : "GET";
+  const body = new URLSearchParams(new FormData(form, submitter)).toString();
+  send({ go: form.getAttribute("action") ?? "", method, body });
+});
+send({ ready: true });
+</script>
+  </head>
+  <body></body>
+</html>

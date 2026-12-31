@@ -97,6 +97,33 @@ test("a chip that the app cannot read is said, with what to do", async ({ page }
   await expect(run(page).getByRole("alert")).toContainText("could not be read from the app. Install openform again.");
 });
 
+test("a phone joins the board's own Wi-Fi, and its page switches the light", async ({ page }) => {
+  const lamp = design(
+    { esp: b.esp, r: b.resistor(150), lamp: b.light },
+    ["esp.io4 r.a", "r.b lamp.plus", "lamp.minus esp.gnd-1"],
+    "firmware/phone.ino.merged.bin",
+  );
+  const { problems } = await open(page, lamp, { bin: gunzipSync(firmware("phone.bin.gz")).toString("base64") });
+  await start(page);
+  // The panel opens by itself, as soon as the board's network is on the air.
+  const phone = page.getByRole("region", { name: "Phone, in the simulation" });
+  await expect(phone).toContainText('Sees the board\'s Wi-Fi "Lamp".', { timeout: 30_000 });
+  await phone.getByLabel("Wi-Fi password").fill("lamp1234");
+  await phone.getByRole("button", { name: "Join" }).click();
+  const shown = phone.frameLocator("iframe");
+  await expect(shown.locator("body")).toContainText("The lamp is off.", { timeout: 30_000 });
+  await shown.getByRole("link", { name: "Switch" }).click();
+  await expect(shown.locator("body")).toContainText("The lamp is on.", { timeout: 30_000 });
+  await shown.getByPlaceholder("Your name").fill("Sam");
+  await shown.getByRole("button", { name: "Greet" }).click();
+  await expect(shown.locator("body")).toContainText("Hello, Sam", { timeout: 30_000 });
+  // It is a run like any other: it can be paused, and a press on the phone takes it up again.
+  await page.getByRole("button", { name: "Pause" }).click();
+  await shown.getByRole("link", { name: "Switch" }).click();
+  await expect(shown.locator("body")).toContainText("The lamp is off.", { timeout: 30_000 });
+  expect(problems).toEqual([]);
+});
+
 const pad = (screen: b.Plan["pieces"][string]) =>
   design(
     { esp: b.esp, k1: b.button, k2: b.button, k3: b.button, k4: b.button, screen },
