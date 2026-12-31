@@ -1,14 +1,15 @@
 // Every test result of the project, in words. The command and the version are under Details.
 import type { ReceivedEvent } from "@openform/contracts";
 import { Status } from "@openform/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
+import { listenTaking, takingVersion } from "../guide/take";
 import { onBatch } from "../transport";
 import { readReport } from "./report";
-import { allTests, requirementResults, type TestRun } from "./tests";
+import { allTests, history, lateResults, requirementResults, type TestRun } from "./tests";
 
-const words = { passed: "Passed", failed: "Failed", not_tested: "Not tested" } as const;
-const tones = { passed: "ok", failed: "clash", not_tested: "idle" } as const;
+const words = { passed: "Passed", failed: "Failed", changed: "Changed since", not_tested: "Not tested" } as const;
+const tones = { passed: "ok", failed: "clash", changed: "warn", not_tested: "idle" } as const;
 
 export function TestLab() {
   const { session, opened } = useProject();
@@ -26,30 +27,28 @@ export function TestLab() {
       }),
     [id],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `project` and `heard` ask for another read
   useEffect(() => {
     let gone = false;
-    const stream = { stream: "project", project_id: project.manifest.id } as const;
-    void (async () => {
-      const all: ReceivedEvent[] = [];
-      for (let after = 0; !gone; ) {
-        const reply = await session.ask({ command: "read_events", args: { stream, after } });
-        if (reply.result === "failed") return setProblem(`${reply.error.message} ${reply.error.next_step}`);
-        if (reply.answer.answer !== "events") return;
-        const { events, head } = reply.answer.value;
-        all.push(...events);
-        const last = events.at(-1)?.sequence ?? after;
-        if (last <= after || last >= head) break;
-        after = last;
-      }
-      if (!gone) setEvents(all);
-    })();
+    void history(session.ask.bind(session), project.manifest.id, () => gone).then(
+      (all) => !gone && setEvents(all),
+      (error: Error) => !gone && setProblem(error.message),
+    );
     return () => {
       gone = true;
     };
   }, [session, project, heard]);
-  const runs = allTests(project, events);
-  const requirements = requirementResults(project);
+  const [late, setLate] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    let gone = false;
+    void lateResults(session.ask.bind(session), id).then((found) => !gone && setLate(found));
+    return () => {
+      gone = true;
+    };
+  }, [session, project]);
+  // openform's own check ends on its own time.
+  useSyncExternalStore(listenTaking, takingVersion);
+  const runs = allTests(project, events, late);
+  const requirements = requirementResults(project, events);
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       {problem && (
@@ -107,8 +106,12 @@ function Run({ run }: { run: TestRun }) {
     <li className="rounded-2xl border bg-card p-3">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate font-medium">{run.name}</span>
-        {run.passed !== undefined && (
-          <Status tone={run.passed ? "ok" : "clash"}>{run.passed ? "Passed" : "Failed"}</Status>
+        {run.changed ? (
+          <Status tone="warn">Changed since</Status>
+        ) : (
+          run.passed !== undefined && (
+            <Status tone={run.passed ? "ok" : "clash"}>{run.passed ? "Passed" : "Failed"}</Status>
+          )
         )}
         <time dateTime={run.time} className="text-xs text-muted-foreground">
           {new Date(run.time).toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" })}
