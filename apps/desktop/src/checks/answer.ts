@@ -37,6 +37,8 @@ export interface Context {
   why_not?: string;
   /** Compiles the sketch of the open project. Missing where it cannot be. */
   build?: () => Promise<Reply>;
+  /** What the user's project holds that no longer says anything. Missing where it is not known. */
+  late?: () => Promise<string[]>;
 }
 
 /** A shape that was built, to be saved as a part's. */
@@ -176,8 +178,12 @@ export class Checks {
           return context.build
             ? await context.build()
             : { problem: context.why_not ?? "openform cannot build here.", not_checked: ["Nothing was built."] };
-        case "verify":
-          return await this.#boxed(this.#scripts, (box) => this.#verify(box, context));
+        case "verify": {
+          const reply = await this.#boxed(this.#scripts, (box) => this.#verify(box, context));
+          const late = await context.late?.();
+          if (late?.length && "answer" in reply) Object.assign(reply.answer as object, { out_of_date: late });
+          return reply;
+        }
         case "run":
           return await run(context.project, question.simulation_id, {
             ...context,
