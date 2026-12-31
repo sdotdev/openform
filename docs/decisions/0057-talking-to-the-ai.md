@@ -1,4 +1,4 @@
-# 0056. Talking to the AI
+# 0057. Talking to the AI
 
 Date: 31 December 2026. Asked for by the owner.
 
