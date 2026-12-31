@@ -27,12 +27,13 @@ use std::{env, fs};
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{
-    Access, AsksAt, Connection, Disk, IN_PROJECT, Judge, Limits, Open, Provider, Start,
+    Access, AsksAt, Connection, Disk, IN_PROJECT, Judge, Limits, Open, Provider, Start, local,
 };
 use openform_contracts::agent_list::{AgentFrom, AgentList, DescribedAgent};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::connection::{
-    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork, TypedKey,
+    ConnectionChoice, ConnectionFacts, ConnectionSetup, ConnectionState, ConnectionWork,
+    ListedModel, TypedKey,
 };
 use openform_contracts::event::{Context, Draft, Source};
 use openform_contracts::id::{
@@ -901,6 +902,22 @@ impl Agents {
         self.books.usage.forget(provider.name());
     }
 
+    /// For OpenCode, those on this computer are as they are now, also before it
+    /// was ever checked, and one that is gone is not shown.
+    fn models_of(&self, provider: Provider) -> Vec<ListedModel> {
+        let mut models = self.books.models.of(provider.name());
+        if provider == Provider::OpenCode {
+            let off = self.books.models.off(provider.name()).unwrap_or_default();
+            models.retain(|model| !local::is_local(&model.id));
+            models.extend(local::find().into_iter().map(|one| ListedModel {
+                on: !off.contains(&one.id()),
+                id: one.id(),
+                name: one.name(),
+            }));
+        }
+        models
+    }
+
     fn connection(&self, provider: Provider, choice: ConnectionChoice) -> ConnectionSetup {
         let (busy, checked) = self.setups.now(provider);
         let simple = |state| Checked {
@@ -957,7 +974,7 @@ impl Agents {
             gets,
             choice,
             usage: self.books.usage.of(provider.name()),
-            models: self.books.models.of(provider.name()),
+            models: self.models_of(provider),
             facts,
         }
     }

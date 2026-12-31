@@ -17,6 +17,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+# Only to ask the model programs on this computer for their lists.
+ureq = { version = "3", default-features = false }
 
 [dev-dependencies]
 # The official ACP types, so that what is sent cannot drift from the protocol.

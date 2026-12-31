@@ -25,6 +25,7 @@ import {
   type TurnEnded,
   type TurnId,
 } from "@openform/contracts";
+import { partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
 import { asked, briefed } from "../guide/briefing";
 import { type Role, setRole } from "../roles";
@@ -298,11 +299,12 @@ export class SessionStore {
   }
 
   /** What was typed and not sent goes along. `first` is for a project where nothing was asked yet. */
-  async start(provider: string, first = "") {
+  async start(choice: string, first = "") {
+    const [provider, model] = partsOf(choice);
     const from = this.current()?.id;
     const answer = await this.#command({
       command: "start_session",
-      args: { project_id: this.projectId, provider },
+      args: { project_id: this.projectId, provider, ...(model && { model }) },
     });
     // What it failed for may be an engine that openform can now ask about.
     if (!answer) engines.look();
