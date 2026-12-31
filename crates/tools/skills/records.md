@@ -157,6 +157,9 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `four-digits` | `a`, `b`, `c`, `d`, `e`, `f`, `g`, `dp`, `digit_1`, `digit_2`, `digit_3`, `digit_4` (each its digit's minus) |
 | `led-matrix` | `vcc`, `ground`, `data`, `select`, `clock`; a MAX7219 |
 | `stepper` | `in1`, `in2`, `in3`, `in4`, `vcc`, `ground`; a 28BYJ-48 with a ULN2003, give it an `actuator` to turn a joint |
+| `clock` | `data`, `clock`, `power`, `ground`; a DS1307 |
+| `motion-chip` | `data`, `clock`, `power`, `ground`; an MPU-6050 |
+| `dht11` | `vcc`, `data`, `ground` |
 | `joystick` | `ground`, `power`, `x`, `y`, `press` |
 
 A part with a `wheel_radius` setting (mm) on a joint that a motor turns is a wheel, and a product with wheels drives over the floor in a simulation.

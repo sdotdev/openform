@@ -1,5 +1,5 @@
 // Shows "12.34" on a four-digit display on D0 to D7 and A0 to A3, fills two rows of a MAX7219 on
-// D10, D11 and D13, and turns a stepper on D8, D9, A4 and A5 a quarter turn.
+// D10, D11 and D13, and turns a stepper on D8, D9, A4 and A5 a quarter turn. After 4 s the display goes dark.
 #define F_CPU 16000000UL
 #include <avr/io.h>
 #include <util/delay.h>
@@ -47,9 +47,11 @@ int main(void) {
   by_hand(8, 0xf0);
   unsigned int step = 0;
   coils(halves[0]);
+  unsigned int rounds = 0;
   for (;;) {
+    if (rounds < 500) rounds++;
     for (unsigned char digit = 0; digit < 4; digit++) {
-      PORTD = signs[digit];
+      PORTD = rounds < 500 ? signs[digit] : 0;
       PORTC = (PORTC | 0x0f) & ~_BV(digit);
       _delay_ms(2);
       PORTC |= 0x0f;

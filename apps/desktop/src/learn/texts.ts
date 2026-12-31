@@ -195,6 +195,18 @@ export const PART: Record<string, Text> = {
     text: "A motor with four coils. Switching them on in turn moves it a small step at a time.",
     checked: "openform",
   },
+  clock: {
+    text: "A chip with its own crystal that counts seconds and days, and is asked for them over two wires.",
+    checked: "openform",
+  },
+  "motion-chip": {
+    text: "A chip with tiny weights on springs inside, which shift as it is tilted or turned.",
+    checked: "openform",
+  },
+  dht11: {
+    text: "Measures the air and answers on one wire, with short and long pulses for noughts and ones.",
+    checked: "openform",
+  },
   joystick: {
     text: "A thumb stick with two knobs inside, one for each direction, and a button under it.",
     checked: "divider",

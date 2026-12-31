@@ -36,7 +36,8 @@ export const fourDigits: PartModel = {
           for (const [n, one] of place.each.entries()) {
             one.tick?.(seconds);
             const reading = one.read();
-            if (reading.kind === "light" && reading.lit === "yes") bars |= 1 << n;
+            // The current now, because `lit` also counts what it was in the last tenth of a second.
+            if (reading.kind === "light" && reading.amps) bars |= 1 << n;
           }
           if (bars) Object.assign(place, { bars, at: around.seconds });
         }

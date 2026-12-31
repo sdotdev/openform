@@ -783,7 +783,8 @@ const steps: Known = {
             stall_strength: is(34.3, "N*mm", BYJ, "In-traction torque > 34.3 mN·m"),
             free_speed: is(90, "deg/s", BYJ, "15 RPM"),
             free_amps: NOT_GIVEN,
-            stall_amps: NOT_GIVEN,
+            // What a run counts against its supply.
+            stall_amps: is(0.24, "A", estimate("Two coils of 50 Ω on 5 V, and the board's lights.")),
             idle_amps: NOT_GIVEN,
           },
         ],
@@ -807,7 +808,113 @@ function main(cad) {
 `,
 };
 
+const DS = maker(
+  "Maxim DS1307 datasheet",
+  "https://www.analog.com/media/en/technical-documentation/data-sheets/DS1307.pdf",
+);
+const MPU = maker(
+  "InvenSense MPU-6000 and MPU-6050 product specification",
+  "https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet1.pdf",
+);
+const DHT = maker(
+  "Aosong DHT11 sheet, at Mouser",
+  "https://www.mouser.com/datasheet/2/758/DHT11-Technical-Data-Sheet-Translated-Version-1143054.pdf",
+);
+
+/** A module on the I2C bus, with its pins in a row. */
+function onTheBus(from: Source, supply: [number, number], amps: Source, most: number): Pin[] {
+  const volts = is(5, "V", from, `${supply[0]} to ${supply[1]} V`, { range: supply });
+  const line = (id: string, label: string, role: Pin["role"], x: number) =>
+    pin(id, label, role, volts, NOT_GIVEN, at([x, 0, 0], LEGS));
+  return [
+    pin("power", "VCC", "supply", volts, is(most, "A", amps), at([-3.81, 0, 0], LEGS)),
+    ground("ground", "GND", at([-1.27, 0, 0], LEGS)),
+    line("clock", "SCL", "input", 1.27),
+    line("data", "SDA", "input_or_output", 3.81),
+  ];
+}
+
+const chipPart = (
+  part: Pick<Known, "id" | "name" | "about" | "words" | "product" | "notes">,
+  pins: Pin[],
+  twin: string,
+) => ({
+  ...part,
+  kind: "input" as const,
+  choices: [],
+  figures: figures(pins, { twin_model: twin, settings: { library: word(part.id) } }),
+});
+
+const rtc: Known = {
+  ...chipPart(
+    {
+      id: "clock-ds1307",
+      name: "Clock",
+      about: "It keeps the date and the time, also while the board is off, when it has its coin cell.",
+      words: ["clock", "time", "date", "rtc", "ds1307", "calendar"],
+      product: "Module with a Maxim DS1307, at address 0x68",
+      notes: ["It has the same address as the motion chip MPU-6050, so only one of them fits on one bus."],
+    },
+    onTheBus(DS, [4.5, 5.5], estimate("The chip takes 1.5 mA, and the module has a light."), 0.01),
+    "clock",
+  ),
+  ...boxed([28, 26, 8], row(4)),
+};
+
+const mpu: Known = {
+  ...chipPart(
+    {
+      id: "motion-mpu6050",
+      name: "Tilt and motion chip",
+      about: "It senses which way is down and how fast it is turned.",
+      words: ["motion", "tilt", "gyro", "accelerometer", "imu", "mpu6050", "mpu-6050", "gy-521"],
+      product: "GY-521 module with an InvenSense MPU-6050, at address 0x68",
+      notes: ["The module takes 3.3 to 5 V, because it has its own regulator. AD0 is left open."],
+    },
+    onTheBus(MPU, [3, 5.5], estimate("The chip takes 3.9 mA, and the module has a regulator and a light."), 0.01),
+    "motion-chip",
+  ),
+  ...boxed([21, 16, 3], row(4)),
+};
+
+const dht: Known = {
+  ...chipPart(
+    {
+      id: "humidity-dht11",
+      name: "Temperature and humidity sensor",
+      about: "It measures how warm and how damp the air is, and sends both over one wire.",
+      words: ["temperature", "humidity", "dht", "dht11", "weather", "air", "sensor"],
+      product: "DHT11 module of three pins, with its pull-up resistor",
+      notes: ["Ask it once a second at the most."],
+    },
+    [
+      pin(
+        "data",
+        "S",
+        "output",
+        is(5, "V", DHT, "3.3 to 5.5 V", { range: [3, 5.5] }),
+        NOT_GIVEN,
+        at([-2.54, 0, 0], LEGS),
+      ),
+      pin(
+        "vcc",
+        "+",
+        "supply",
+        is(5, "V", DHT, "3.3 to 5.5 V", { range: [3.3, 5.5] }),
+        is(0.0025, "A", DHT, "2.5 mA at most"),
+        at([0, 0, 0], LEGS),
+      ),
+      ground("ground", "−", at([2.54, 0, 0], LEGS)),
+    ],
+    "dht11",
+  ),
+  ...boxed([15, 28, 8], row(3)),
+};
+
 export const kit: Known[] = [
+  rtc,
+  mpu,
+  dht,
   fourDigits,
   matrix,
   steps,

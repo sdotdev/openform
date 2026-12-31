@@ -176,6 +176,8 @@ it("a sketch lights four digits, fills a matrix and turns a stepper", { timeout:
       digits: take("seven-segment-4"),
       matrix: take("led-matrix-max7219"),
       motor: take("stepper-28byj-48"),
+      // The matrix and the motor together take more than a USB port gives.
+      battery: take("battery-4aa-nimh"),
       ...Object.fromEntries(segments.map((s) => [`r${s}`, take("resistor", { resistance: 2200 })])),
     },
     [
@@ -186,8 +188,9 @@ it("a sketch lights four digits, fills a matrix and turns a stepper", { timeout:
       "uno.d11 matrix.data",
       "uno.d10 matrix.select",
       "uno.d13 matrix.clock",
-      "uno.5v motor.vcc",
-      "uno.gnd-2 motor.ground",
+      "battery.plus motor.vcc",
+      "battery.minus motor.ground",
+      "battery.minus uno.gnd-2",
       "uno.d8 motor.in1",
       "uno.d9 motor.in2",
       "uno.a4 motor.in3",
@@ -201,4 +204,45 @@ it("a sketch lights four digits, fills a matrix and turns a stepper", { timeout:
   const { bits } = shown.matrix as { bits: Uint8Array };
   expect([...bits]).toEqual([0x81, 0, 0, 0, 0, 0, 0, 0xf0]);
   expect(shown.motor).toEqual({ kind: "motor", position: expect.closeTo(90, 1) });
+  expect(at(4.5).digits).toEqual({ kind: "text", text: "Dark" });
+});
+
+it("a sketch reads a clock or a motion chip over I2C, and a DHT11", { timeout: 120_000 }, () => {
+  for (const [chip, light] of [
+    ["clock-ds1307", "d8"],
+    ["motion-mpu6050", "d9"],
+  ] as const) {
+    const { at, twin } = run(
+      {
+        uno: take("arduino-uno-r3"),
+        chip: take(chip),
+        dht: take("humidity-dht11"),
+        seen: take("led-green-5mm"),
+        warm: take("led-red-5mm"),
+        r1: take("resistor"),
+        r2: take("resistor"),
+      },
+      [
+        "uno.5v chip.power",
+        "uno.gnd-1 chip.ground",
+        "uno.a4 chip.data",
+        "uno.a5 chip.clock",
+        "uno.5v dht.vcc",
+        "uno.gnd-2 dht.ground",
+        "uno.d2 dht.data",
+        `uno.${light} r1.a`,
+        "r1.b seen.plus",
+        "seen.minus uno.gnd-1",
+        "uno.d10 r2.a",
+        "r2.b warm.plus",
+        "warm.minus uno.gnd-1",
+      ],
+      "chips",
+    );
+    const shown = at(0.5);
+    expect(shown.seen).toMatchObject({ lit: "yes" });
+    expect(shown.warm).toMatchObject({ lit: "yes" });
+    twin.give({ input: "dial", instance_id: "dht", share: 1 });
+    expect(at(1).warm).toMatchObject({ lit: "no" });
+  }
 });
