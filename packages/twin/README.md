@@ -76,6 +76,10 @@ A part with no `twin_model` of openform's can carry its own code in `behaviour`,
 | `dc-motor` | `a`, `b` | None. It reads the part's `actuator` | The voltage across it, less what it makes itself while it turns, divided by the resistance of its winding |
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | What its motor takes. Its own, and what it takes from its supplies, only at worst |
 | `motor-driver-2` | `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4`, `motor_power`, `power`, `ground` | `voltage_drop` | As `motor-driver`, for two motors |
+| `seven-segment` | `a` to `g`, `dp`, `common` (minus) | `forward_voltage`, `max_current` | As `light`, for each bar |
+| `motion-sensor` | `vcc`, `out`, `ground` | None. A press is movement | Next to nothing |
+| `relay` | `signal`, `vcc`, `ground`, `no`, `com`, `nc`. On at a high signal | None | 70 Ω across its supply while on |
+| `shift-register` | `data`, `clock`, `latch`, `clear`, `enable`, `power`, `ground`, `q0` to `q7`, `next` | None | What the circuit takes from its outputs |
 | `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
 | `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |
 | `analog-sensor` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row, between ground (`end_1`) and supply (`end_2`). A run sets the level |

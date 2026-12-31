@@ -1,7 +1,8 @@
 import type { Part } from "@openform/contracts";
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
 import { colourScreen } from "./colour-screen.ts";
-import { analogSensor, joystick, rgbLight, sensorResistor, slideSwitch, tiltSwitch } from "./kit.ts";
+import { analogSensor, joystick, rgbLight, sensorResistor, sevenSegment, slideSwitch, tiltSwitch } from "./kit.ts";
+import { motionSensor, relay, shiftRegister } from "./logic.ts";
 import { madeModel } from "./made.ts";
 import type { PartModel } from "./model.ts";
 import { driver, dualDriver, motor, servo } from "./motors.ts";
@@ -36,6 +37,10 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
     slideSwitch,
     rgbLight,
     joystick,
+    sevenSegment,
+    motionSensor,
+    relay,
+    shiftRegister,
   ].map((m) => [m.name, m]),
 );
 

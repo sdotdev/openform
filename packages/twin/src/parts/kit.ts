@@ -1,4 +1,4 @@
-// What a starter kit adds: sensors that follow a dial, other switches, a light of three colours and a joystick.
+// What a starter kit adds: sensors that follow a dial, other switches, lights of several in one case and a joystick.
 import { settingNumber } from "../values.ts";
 import type { PartModel, Surroundings } from "./model.ts";
 import { dial, light, pressed } from "./simple.ts";
@@ -89,6 +89,24 @@ export const slideSwitch: PartModel = {
   },
 };
 
+/** Lights in one case that share their minus side, each run by the model of a single light. */
+function lights(around: Surroundings, names: readonly string[], forward: (name: string) => string) {
+  return names.map((name) => {
+    const pin = (id: string) => (id === "plus" ? name : "common");
+    const volts = around.part.settings[forward(name)];
+    // The single light's model, shown its own two pins and its own forward voltage.
+    const one: Partial<Surroundings> = {
+      part: { ...around.part, settings: { ...around.part.settings, ...(volts && { forward_voltage: volts }) } },
+      name: `The ${name} light of ${around.name}`,
+      pinName: (id) => around.pinName(pin(id)),
+      net: (id) => around.net(pin(id)),
+      volts: (id) => around.volts(pin(id)),
+      problem: (kind, text, pins) => around.problem(kind, text, pins?.map(pin)),
+    };
+    return light.start(new Proxy(around, { get: (of, key) => one[key as keyof Surroundings] ?? Reflect.get(of, key) }));
+  });
+}
+
 const COLOURS = ["red", "green", "blue"] as const;
 
 /** Three lights in one case that share their minus side, each run by the model of a single light. */
@@ -105,25 +123,7 @@ export const rgbLight: PartModel = {
   currents: light.currents,
   leavesOut: [...light.leavesOut, "How the three colours mix: the glow shows which are lit, not how bright each is."],
   start(around) {
-    const each = COLOURS.map((colour) => {
-      const pin = (id: string) => (id === "plus" ? colour : "common");
-      const forward = around.part.settings[`${colour}_forward_voltage`];
-      // The single light's model, shown its own two pins and its own forward voltage.
-      const one: Partial<Surroundings> = {
-        part: {
-          ...around.part,
-          settings: { ...around.part.settings, ...(forward && { forward_voltage: forward }) },
-        },
-        name: `The ${colour} light of ${around.name}`,
-        pinName: (id) => around.pinName(pin(id)),
-        net: (id) => around.net(pin(id)),
-        volts: (id) => around.volts(pin(id)),
-        problem: (kind, text, pins) => around.problem(kind, text, pins?.map(pin)),
-      };
-      return light.start(
-        new Proxy(around, { get: (of, key) => one[key as keyof Surroundings] ?? Reflect.get(of, key) }),
-      );
-    });
+    const each = lights(around, COLOURS, (colour) => `${colour}_forward_voltage`);
     return {
       changed: () => {
         for (const one of each) one.changed?.();
@@ -148,6 +148,46 @@ export const rgbLight: PartModel = {
           share: Math.max(...all.map((r) => r.share ?? 0)),
           lit: lit.includes(true) ? "yes" : all.some((r) => r.lit === "unknown") ? "unknown" : "no",
         };
+      },
+    };
+  },
+};
+
+const SEGMENTS = ["a", "b", "c", "d", "e", "f", "g", "dp"] as const;
+/** The bars a to g that are lit for 0 to 9 and A to F, as one bit each, a the lowest. */
+const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
+
+export const sevenSegment: PartModel = {
+  name: "seven-segment",
+  pins: [...SEGMENTS, "common"],
+  settings: {
+    forward_voltage: "The voltage across each bar when it is lit, in V",
+    max_current: "The most each bar can take all the time, in A",
+  },
+  units: { forward_voltage: "V", max_current: "A" },
+  currents: light.currents,
+  leavesOut: light.leavesOut,
+  start(around) {
+    const each = lights(around, SEGMENTS, () => "forward_voltage");
+    return {
+      changed: () => {
+        for (const one of each) one.changed?.();
+      },
+      tick: (seconds) => {
+        for (const one of each) one.tick?.(seconds);
+      },
+      read: () => {
+        const lit = each.map((one) => one.read()).map((r) => r.kind === "light" && r.lit === "yes");
+        const bars = lit.slice(0, 7).reduce((all, on, n) => all | (on ? 1 << n : 0), 0);
+        const sign = DIGITS.indexOf(bars);
+        const on = SEGMENTS.filter((_, n) => lit[n]);
+        const text =
+          sign >= 0
+            ? `Shows ${sign.toString(16).toUpperCase()}${lit[7] ? " and the dot" : ""}`
+            : on.length
+              ? `Lit: ${on.join(", ")}`
+              : "Dark";
+        return { kind: "text", text };
       },
     };
   },

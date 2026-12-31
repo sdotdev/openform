@@ -167,6 +167,22 @@ export const PART: Record<string, Text> = {
     text: "Three LEDs in one case, red, green and blue, which share one minus leg. Each needs its own resistor.",
     checked: "led",
   },
+  "seven-segment": {
+    text: "Seven LEDs shaped as bars, and a dot, which share their minus side. The bars that are lit make a digit.",
+    checked: "led",
+  },
+  "motion-sensor": {
+    text: "Notices the warmth of a body as it moves, and raises its output pin.",
+    checked: "openform",
+  },
+  relay: {
+    text: "A coil that pulls a switch over, so that a small signal works a circuit that is not joined to it.",
+    checked: "switch",
+  },
+  "shift-register": {
+    text: "Takes bits one at a time on one wire and then puts them out on eight pins at once.",
+    checked: "openform",
+  },
   joystick: {
     text: "A thumb stick with two knobs inside, one for each direction, and a button under it.",
     checked: "divider",
