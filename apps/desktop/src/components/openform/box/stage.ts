@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { RenderPixelatedPass } from "three/addons/postprocessing/RenderPixelatedPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { type Colour, DOODLES, drawDoodle } from "./doodles";
 import { play, type Sound } from "./sounds";
@@ -14,7 +14,7 @@ import { play, type Sound } from "./sounds";
 /** The characters, from the least ink to the most: the light on a surface picks one. */
 const RAMP = " .:-=+*#%@";
 /** How large one character's square is, in screen points. */
-const CELL = 10;
+const CELL = 5;
 const [WIDE, TALL, DEEP] = [2.4, 1.4, 1.8];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -66,7 +66,9 @@ function ascii(cell: number) {
         float ink = texture2D(glyphs, vec2((i + fract(px.x / cell)) / ${RAMP.length}.0, fract(px.y / cell))).a * solid;
         // The character's density already says how lit it is, so its colour can stay bright.
         vec3 tint = mix(colour, colour / max(max(colour.r, colour.g), max(colour.b, 0.001)), 0.5);
-        gl_FragColor = vec4(tint * ink, ink);
+        // A dim square of the surface's own colour behind it keeps the shape as solid as a pixel.
+        float under = 0.4 * solid;
+        gl_FragColor = vec4(mix(colour * under, tint, ink), mix(under, 1.0, ink));
       }`,
   });
 }
@@ -820,8 +822,11 @@ export function makeStage(
   host.append(renderer.domElement);
   const { scene, camera, pose, cues, idle } = which === "first" ? firstBox(colour) : secondBox(colour, example);
   const composer = new EffectComposer(renderer);
-  const characters = ascii(Math.round(CELL * window.devicePixelRatio));
-  composer.addPass(new RenderPass(scene, camera));
+  const cell = Math.round(CELL * window.devicePixelRatio);
+  const characters = ascii(cell);
+  // One drawn pixel for each character, with the edges picked out.
+  const pixels = new RenderPixelatedPass(cell, scene, camera, { normalEdgeStrength: 0.25, depthEdgeStrength: 0.35 });
+  composer.addPass(pixels);
   composer.addPass(new OutputPass());
   composer.addPass(characters);
 
@@ -923,6 +928,7 @@ export function makeStage(
           m.dispose();
         }
       });
+      pixels.dispose();
       characters.uniforms.glyphs?.value.dispose();
       characters.dispose();
       composer.dispose();
