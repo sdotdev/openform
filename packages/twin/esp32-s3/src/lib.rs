@@ -187,7 +187,7 @@ fn heard(what: Heard, bytes: &[u8]) {
 /// A chip that starts again has new parts inside, which know nobody.
 fn listen(chip: &mut Machine) {
     chip.bus.periph.gpio.pulled = Some(pulled);
-    chip.bus.periph.usb_otg.tell = Some(heard);
+    chip.bus.periph.pc_usb.tell = Some(heard);
 }
 
 struct Wires;

@@ -39,7 +39,7 @@ A package that imports this one needs `allowImportingTsExtensions` in its `tscon
 
 ## The ESP32-S3
 
-`esp32-s3/build.mjs` makes it: [esp32sim](https://github.com/Xorlev/esp32sim) at a pinned commit, `emulator.patch`, our model of its USB controller and a thin layer, as WebAssembly. The first build needs Rust from rustup and the network. The tests and the app's build start it, and it does nothing when nothing changed. To change the emulator, edit it in `.cache/esp32sim` and write the patch again with `git diff`.
+`esp32-s3/build.mjs` makes it: [esp32sim](https://github.com/mikroverk/esp32sim) at a pinned commit, `emulator.patch`, our model of its USB controller and a thin layer, as WebAssembly. The first build needs Rust from rustup and the network. The tests and the app's build start it, and it does nothing when nothing changed. To change the emulator, edit it in `.cache/esp32sim` and write the patch again with `git diff`.
 
 - **A board** has `twin_model: "esp32-s3"`, pins with the ids `io0` to `io21` and `io33` to `io48`, and as `firmware` the bytes of the merged `.bin` of its whole flash.
 - **`frame.usb`** is there once the board is a USB device such as a keyboard. Never show it without its warning: openform wrote both ends of that cable. [Decision 0037](../../docs/decisions/0037-esp32-s3-twin.md) says what is missing.

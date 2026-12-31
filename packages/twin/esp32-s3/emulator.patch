@@ -1,3 +1,16 @@
+diff --git a/device-api/src/lib.rs b/device-api/src/lib.rs
+index 1d6a8f7..3745871 100644
+--- a/device-api/src/lib.rs
++++ b/device-api/src/lib.rs
+@@ -14,6 +14,8 @@ pub trait I2cDevice {
+     }
+     /// Optional physical (SDA, SCL) attachment. None keeps controller-only addressing.
+     fn pins(&self) -> Option<(u8, u8)> { None }
++    /// openform: hears which pins the controller is on, before each address. True to be asked whatever they are.
++    fn routed(&mut self, _pins: Option<(u8, u8)>) -> bool { false }
+     /// Address phase: the master addressed this device for a read (`read`) or a write. Return ACK.
+     fn start(&mut self, _read: bool) -> bool { true }
+     /// One data byte from the master. Return ACK.
 diff --git a/esp-periph/src/analog.rs b/esp-periph/src/analog.rs
 index 6b331f9..cd598b5 100644
 --- a/esp-periph/src/analog.rs
@@ -21,44 +34,29 @@ index 6b331f9..cd598b5 100644
          let raw = self.raw.get(&pin).copied().unwrap_or_else(|| match self.pins.get(&pin) {
              Some(AnalogSource::RawStream(stream)) => stream.sample(now, self.cpu_hz),
              source => code(self.source_volts(source, now)) as u16,
-diff --git a/esp-periph/src/efuse.rs b/esp-periph/src/efuse.rs
-index d523adf..b86ed40 100644
---- a/esp-periph/src/efuse.rs
-+++ b/esp-periph/src/efuse.rs
-@@ -7,7 +7,9 @@ impl Efuse {
-     pub fn new(mac: [u8; 6]) -> Self {
-         let mut e = Efuse { ram: RegRam::new() };
-         e.ram.write(0x44, u32::from_be_bytes([mac[2], mac[3], mac[4], mac[5]]));
--        e.ram.write(0x48, ((mac[0] as u32) << 8 | mac[1] as u32) | (2 << 18));   // wafer_version_minor_lo = 2 (rev v0.2)
-+        e.ram.write(0x48, ((mac[0] as u32) << 8 | mac[1] as u32));
-+        // openform: the revision (v0.2) is in word 3. In word 1 those bits are the pin of the flash's clock.
-+        e.ram.write(0x50, 2 << 18);
-         e.ram.write(0x6c, 1);                                                    // blk_version_major = 1
-         e.ram.write(0x1cc, 0x8c);
-         e.ram.write(0x1d0, 0);
 diff --git a/esp-periph/src/gpio.rs b/esp-periph/src/gpio.rs
-index 47f5904..7e3b592 100644
+index b1dc871..6b6675b 100644
 --- a/esp-periph/src/gpio.rs
 +++ b/esp-periph/src/gpio.rs
-@@ -12,6 +12,8 @@ pub struct Gpio {
-     pub changes: Vec<(u8, bool)>,
-     pub strap: u32,
-     pull_up: u64, pull_down: u64,
+@@ -32,6 +32,8 @@ pub struct Gpio {
+     /// Pins whose PIN register selects the open-drain pad driver (PAD_DRIVER, bit 2:
+     /// components/soc/esp32s3/register/soc/gpio_reg.h, IDF v5.4.2).
+     open_drain: u64,
 +    /// openform: hears of each pull that changes, at that moment.
 +    pub pulled: Option<fn(u64, u64)>,
      external_mask: u64, external_levels: u64,
      pub int_ena_pins: u64,
      matrix_input_pins: u64,
-@@ -19,7 +21,7 @@ pub struct Gpio {
-     pub input_select: u32,
- }
- impl Gpio {
--    pub fn new() -> Self { Gpio { out: 0, enable: 0, input: (1u64 << 49) - 1, status: 0, pin: [0; 49], func_in_sel: [0x3c; 256], func_out_sel: [0x100; 49], ram: RegRam::new(), changes: Vec::new(), strap: 0x0f, input_changes: Vec::new(), pull_up: 0, pull_down: 0, external_mask: 0, external_levels: 0, int_ena_pins: 0, matrix_input_pins: 0, input_select: 0x80 } }
-+    pub fn new() -> Self { Gpio { out: 0, enable: 0, input: (1u64 << 49) - 1, status: 0, pin: [0; 49], func_in_sel: [0x3c; 256], func_out_sel: [0x100; 49], ram: RegRam::new(), changes: Vec::new(), strap: 0x0f, input_changes: Vec::new(), pull_up: 0, pull_down: 0, pulled: None, external_mask: 0, external_levels: 0, int_ena_pins: 0, matrix_input_pins: 0, input_select: 0x80 } }
-     /// Report every pin whose driven level changed: `out & enable` before against after. Both
-     /// words matter — a driver that toggles the output *enable* to produce a level (IDF 5.5's
-     /// esp_lcd releases the D/C line after each colour transfer and re-enables it before the
-@@ -57,6 +59,7 @@ impl Gpio {
+@@ -43,7 +45,7 @@ impl Gpio {
+     /// A GPIO with `pins` pins, at most `GPIO_MAX_PINS` (the P4's 57).
+     pub fn with_pins(pins: u8) -> Self {
+         assert!(pins as usize <= GPIO_MAX_PINS, "{pins} GPIO pins, at most {GPIO_MAX_PINS}");
+-        Gpio { out: 0, enable: 0, input: (1u64 << pins) - 1, status: 0, pin: [0; GPIO_MAX_PINS], func_in_sel: [0x3c; 256], func_out_sel: [0x100; GPIO_MAX_PINS], ram: RegRam::new(), pins, changes: Vec::new(), strap: 0x0f, input_changes: Vec::new(), pull_up: 0, pull_down: 0, open_drain: 0, external_mask: 0, external_levels: 0, int_ena_pins: 0, matrix_input_pins: 0, input_select: 0x80 } }
++        Gpio { out: 0, enable: 0, input: (1u64 << pins) - 1, status: 0, pin: [0; GPIO_MAX_PINS], func_in_sel: [0x3c; 256], func_out_sel: [0x100; GPIO_MAX_PINS], ram: RegRam::new(), pins, changes: Vec::new(), strap: 0x0f, input_changes: Vec::new(), pull_up: 0, pull_down: 0, pulled: None, open_drain: 0, external_mask: 0, external_levels: 0, int_ena_pins: 0, matrix_input_pins: 0, input_select: 0x80 } }
+     /// The bits of this GPIO's pins.
+     fn mask(&self) -> u64 { (1u64 << self.pins) - 1 }
+     /// A PIN register by pin number (INT_TYPE 9:7, INT_ENA 17:13), for pins past the S3 map.
+@@ -105,6 +107,7 @@ impl Gpio {
          let mask = 1u64 << pin;
          self.pull_up = (self.pull_up & !mask) | if up { mask } else { 0 };
          self.pull_down = (self.pull_down & !mask) | if down { mask } else { 0 };
@@ -67,27 +65,18 @@ index 47f5904..7e3b592 100644
      }
      /// Preserve host drives across a chip reset, without retaining pad configuration or edges.
 diff --git a/esp-periph/src/i2c.rs b/esp-periph/src/i2c.rs
-index c498c90..e63948a 100644
+index b580d2e..7d0c1a2 100644
 --- a/esp-periph/src/i2c.rs
 +++ b/esp-periph/src/i2c.rs
-@@ -16,6 +16,8 @@ pub trait I2cDevice {
-     }
-     /// Optional physical (SDA, SCL) attachment. None keeps controller-only addressing.
-     fn pins(&self) -> Option<(u8, u8)> { None }
-+    /// openform: hears which pins the controller is on, before each address. True to be asked whatever they are.
-+    fn routed(&mut self, _pins: Option<(u8, u8)>) -> bool { false }
-     /// Address phase: the master addressed this device for a read (`read`) or a write. Return ACK.
-     fn start(&mut self, _read: bool) -> bool { true }
-     /// One data byte from the master. Return ACK.
-@@ -222,7 +224,7 @@ impl I2c<$n> {
-                     let addr = b >> 1; let rd = b & 1 != 0;
-                     self.cur.clear();
-                     for (k, (configured, device)) in self.devices.iter_mut().enumerate() {
--                        if (device.pins().is_none() || device.pins() == self.pins) && device.start_address(*configured, addr, rd) {
-+                        if (device.routed(self.pins) || device.pins().is_none() || device.pins() == self.pins) && device.start_address(*configured, addr, rd) {
-                             self.cur.push(k);
-                         }
-                     }
+@@ -276,7 +276,7 @@ impl I2c<$n> {
+                         let addr = b >> 1; let rd = b & 1 != 0;
+                         self.cur.clear();
+                         for (k, (configured, device)) in self.devices.iter_mut().enumerate() {
+-                            if (device.pins().is_none() || device.pins() == self.pins) && device.start_address(*configured, addr, rd) {
++                            if (device.routed(self.pins) || device.pins().is_none() || device.pins() == self.pins) && device.start_address(*configured, addr, rd) {
+                                 self.cur.push(k);
+                                 if $n == 8 { hold = hold.max(device.stretch_before_ack_ns()); }
+                             }
 diff --git a/esp32s3/src/lib.rs b/esp32s3/src/lib.rs
 index d761ad1..4e8428b 100644
 --- a/esp32s3/src/lib.rs
@@ -101,46 +90,54 @@ index d761ad1..4e8428b 100644
  pub mod rough_memory;
  pub mod memory_cost_model;
 diff --git a/esp32s3/src/periph.rs b/esp32s3/src/periph.rs
-index 8110b41..c3d13e1 100644
+index 838189e..5986a61 100644
 --- a/esp32s3/src/periph.rs
 +++ b/esp32s3/src/periph.rs
-@@ -41,6 +41,7 @@ pub const SRC_SYSTIMER_T2: usize = 59;
+@@ -46,11 +46,11 @@ pub const SRC_SYSTIMER_T2: usize = 59;
  pub const SRC_DMA_IN_CH0: usize = 66;
  pub const SRC_DMA_OUT_CH0: usize = 71;
  pub const SRC_FROM_CPU0: usize = 79;
 +pub const SRC_USB_OTG: usize = 38;
  pub const SRC_USB_SERIAL_JTAG: usize = 96;
+ /// ETS_SDIO_HOST_INTR_SOURCE and ETS_USB_INTR_SOURCE, the USB-OTG core's (IDF v5.5.4
+ /// components/soc/esp32s3/include/soc/interrupts.h:48, :54).
+ pub const SRC_SDIO_HOST: usize = 30;
+-pub const SRC_USB_OTG: usize = 38;
  pub const NUM_SOURCES: usize = 99;
  
-@@ -399,6 +400,7 @@ impl Device for FeIq {
+ pub const CPU_HZ: u64 = 240_000_000;
+@@ -250,6 +250,8 @@ impl Device for FeIq {
  
  // ------------------------------------------------------------------ all together
  pub struct Peripherals {
-+    pub usb_otg: Box<crate::usb_otg::UsbOtg>,
++    /// openform: the computer on the USB cable, mapped in place of `usb_otg`.
++    pub pc_usb: Box<crate::usb_otg::UsbOtg>,
      pub usb: UsbSerialJtag,
      pub uart: [Uart; 3],
      pub systimer: Systimer,
-@@ -482,6 +484,14 @@ device_set! { Peripherals; clock: (clock) CPU_HZ, [(ClockDomain::Systimer, 15),
+@@ -358,8 +360,15 @@ device_set! { Peripherals; clock: (clock) CPU_HZ, [(ClockDomain::Systimer, 15),
      0x35 "WDEV" (wdev) => [];
      0x3a "AES" (aes) => [SRC_AES];
      0x3c "RSA" (rsa) => [SRC_RSA];
-+    0x80 "USB_OTG" (usb_otg) => [SRC_USB_OTG];
-+    0x81 "USB_OTG" alias (usb_otg) delta 0x1000 => [];
-+    0x82 "USB_OTG" alias (usb_otg) delta 0x2000 => [];
-+    0x83 "USB_OTG" alias (usb_otg) delta 0x3000 => [];
-+    0x84 "USB_OTG" alias (usb_otg) delta 0x4000 => [];
-+    0x85 "USB_OTG" alias (usb_otg) delta 0x5000 => [];
-+    0x86 "USB_OTG" alias (usb_otg) delta 0x6000 => [];
-+    0x87 "USB_OTG" alias (usb_otg) delta 0x7000 => [];
++    0x80 "USB_OTG" (pc_usb) => [SRC_USB_OTG];
++    0x81 "USB_OTG" alias (pc_usb) delta 0x1000 => [];
++    0x82 "USB_OTG" alias (pc_usb) delta 0x2000 => [];
++    0x83 "USB_OTG" alias (pc_usb) delta 0x3000 => [];
++    0x84 "USB_OTG" alias (pc_usb) delta 0x4000 => [];
++    0x85 "USB_OTG" alias (pc_usb) delta 0x5000 => [];
++    0x86 "USB_OTG" alias (pc_usb) delta 0x6000 => [];
++    0x87 "USB_OTG" alias (pc_usb) delta 0x7000 => [];
      0x06 "FE" (fe) @ 0x174..=0x177 => [];
+-    0x80 "USB_OTG" optional (usb_otg) => [SRC_USB_OTG];
+     0x28 "SDMMC" optional (sdmmc) => [SRC_SDIO_HOST];
  }
  
-@@ -506,7 +516,7 @@ impl Peripherals {
-     pub(crate) fn clock_cycles(&self) -> u64 { self.clock.cycles() }
-     pub fn new(mac: [u8; 6]) -> Self {
-         Peripherals {
--            usb: UsbSerialJtag::new(CPU_HZ), uart: [Uart::new(UartLayout::S3), Uart::new(UartLayout::S3), Uart::new(UartLayout::S3)], systimer: Systimer::new(),
-+            usb_otg: Default::default(), usb: UsbSerialJtag::new(CPU_HZ), uart: [Uart::new(UartLayout::S3), Uart::new(UartLayout::S3), Uart::new(UartLayout::S3)], systimer: Systimer::new(),
-             timg: [TimerGroup::new(), TimerGroup::new()], intmatrix: IntMatrix::new(), gpio: Gpio::new(), ledc: Ledc::new(LedcLayout::S3), mcpwm: [Mcpwm::new(160, 9), Mcpwm::new(166, 9)], rtc: RtcCntl::new(),
-             efuse: Efuse::new(mac), system: SystemRegs::new(0x30), extmem: Extmem::new(), spi0: SpiMem::new(false), spi1: SpiMem::new(true),
-             i2c: [crate::i2c::I2c::new(), crate::i2c::I2c::new()], lcd_cam: LcdCam::new(), spi2: GpSpi::new(), pcnt: Pcnt::new(), wifi: WifiMac::new(), fe: FeIq { word: 0 },
+@@ -414,7 +423,7 @@ impl Peripherals {
+             io_mux: esp_periph::gpio::io_mux_at_reset(PIN_CTRL_RESET, &IO_MUX_RESET), misc: Misc::new(), fake_reads: std::env::var("ESP_EMU_FAKE_READ").ok().map(|v| v.split(',').filter_map(|e| { let mut p = e.split(':'); let a = u32::from_str_radix(p.next()?.trim_start_matches("0x"), 16).ok()?; let o = u32::from_str_radix(p.next().unwrap_or("0").trim_start_matches("0x"), 16).ok()?; let m = u32::from_str_radix(p.next().unwrap_or("ffffffff").trim_start_matches("0x"), 16).ok()?; Some((a, (o, m))) }).collect()).unwrap_or_default(),
+             clock: Self::new_clock(),
+             spi_exec: false, last_status: [0; 4], intmatrix_dirty: false,
+-            usb_otg: Self::new_usb_otg(), sdmmc: Box::new(Sdmmc::new(SdmmcLayout::Esp32)), sd_cycle_base: 0,
++            usb_otg: Self::new_usb_otg(), pc_usb: Default::default(), sdmmc: Box::new(Sdmmc::new(SdmmcLayout::Esp32)), sd_cycle_base: 0,
+         }
+     }
+ 
