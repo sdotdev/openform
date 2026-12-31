@@ -85,6 +85,9 @@ A part with no `twin_model` of openform's can carry its own code in `behaviour`,
 | `clock` | `data`, `clock`, `power`, `ground` | None | Not worked out |
 | `motion-chip` | `data`, `clock`, `power`, `ground` | None | Not worked out |
 | `dht11` | `vcc`, `data`, `ground` | None | Its pull-up |
+| `keypad` | `r1`, `r2`, `r3`, `r4`, `c1`, `c2`, `c3`, `c4`. A press or let_go names a `key` | None | What the circuit gives it |
+| `ir-receiver` | `vcc`, `signal`, `ground`. A press names a `key` of the remote, and sends its NEC code. Uno and Nano only | None | Its pull-up |
+| `card-reader` | `select`, `clock`, `data`, `reply`, `irq`, `reset`, `power`, `ground`; an MFRC522. A press holds a `card` or a `fob` to it. Uno and Nano only | None | Not worked out |
 | `stepper` | `in1`, `in2`, `in3`, `in4`, `vcc`, `ground` | None | The most its record says it draws |
 | `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
 | `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |

@@ -890,7 +890,9 @@ export class Twin {
         const { data, clock, select } = device.pins;
         const at = (pin_id: string) => net({ instance_id: id, pin_id });
         const from = range(pieces.get(id)?.part.pins.find((p) => p.id === select)?.volts)?.low;
-        return { device, data: at(data), clock: at(clock), ...(select && { select: at(select) }), from };
+        const answers = device.pins.reply;
+        const reply = answers === undefined ? undefined : at(answers);
+        return { device, data: at(data), clock: at(clock), ...(select && { select: at(select) }), reply, from };
       });
     return {
       send: (bytes, wires) => {
@@ -898,13 +900,17 @@ export class Twin {
         const isLow = (to: number, from: number | undefined) =>
           from !== undefined && (this.#volts(to).volts ?? Number.POSITIVE_INFINITY) < from;
         const past: [SpiDevice, "not_chosen" | "other_wires"][] = [];
-        for (const { device, data, clock, select, from } of parts) {
+        let back: number | undefined;
+        for (const { device, data, clock, select, reply, from } of parts) {
           if (!joined(wires.data, data) || !joined(wires.clock, clock)) past.push([device, "other_wires"]);
-          else if (select === undefined || joined(wires.selects, select) || isLow(select, from)) device.write(bytes);
-          else past.push([device, "not_chosen"]);
+          else if (select === undefined || joined(wires.selects, select) || isLow(select, from)) {
+            const answer = device.write(bytes);
+            if (reply !== undefined && joined(wires.replies ?? [], reply)) back = answer ?? back;
+          } else past.push([device, "not_chosen"]);
         }
         // What another part took was meant for that one, so nobody missed it.
         if (past.length === parts.length) for (const [device, why] of past) device.missed(why, bytes.length);
+        return back;
       },
     };
   }

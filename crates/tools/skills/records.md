@@ -160,6 +160,9 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `clock` | `data`, `clock`, `power`, `ground`; a DS1307 |
 | `motion-chip` | `data`, `clock`, `power`, `ground`; an MPU-6050 |
 | `dht11` | `vcc`, `data`, `ground` |
+| `keypad` | `r1` to `r4`, `c1` to `c4`; 4 by 4 keys |
+| `ir-receiver` | `vcc`, `signal`, `ground`; its NEC remote comes with it |
+| `card-reader` | `select`, `clock`, `data`, `reply`, `irq`, `reset`, `power`, `ground`; an MFRC522 |
 | `joystick` | `ground`, `power`, `x`, `y`, `press` |
 
 A part with a `wheel_radius` setting (mm) on a joint that a motor turns is a wheel, and a product with wheels drives over the floor in a simulation.
@@ -310,6 +313,10 @@ Gears, belts, links that move together: one joint follows another with `"follows
   "seconds": 2.0
 }
 ```
+
+A `press` and a `let_go` may name a `key`: one of `1234567890ABCD*#` on a keypad; on an infrared receiver a key of its
+remote (`power`, `vol+`, `func`, `prev`, `play`, `next`, `down`, `vol-`, `up`, `eq`, `st`, `0` to `9`); on a card reader
+`card` or `fob`, which `press` holds to it.
 
 ### Checking a requirement
 
