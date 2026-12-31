@@ -1,0 +1,29 @@
+{
+  "id": "jaw-2-code",
+  "name": "Lower jaw, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "jaw-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Lower jaw/Lower jaw.js",
+        "bytes": 282,
+        "sha256": "fc077a85cf95ebb79e3c28b94c4c77c421225e143d39f1c4eec2c68b26630488"
+      },
+      {
+        "path": "cad/Lower jaw/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

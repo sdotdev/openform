@@ -718,7 +718,7 @@ export type CloseReason = "closed" | "program_ended" | "ended";
 export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
 /**
  * Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
- * `car` or `flower`.
+ * `car`, `flower` or `robot-arm`.
  */
 example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
@@ -2338,7 +2338,7 @@ block: string, first_piece: number, last_piece: number, text: string, };
 export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
 /**
  * Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
- * `car` or `flower`.
+ * `car`, `flower` or `robot-arm`.
  */
 example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**

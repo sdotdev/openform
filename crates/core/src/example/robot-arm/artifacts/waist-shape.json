@@ -1,0 +1,51 @@
+{
+  "id": "waist-shape",
+  "name": "Small servo, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "waist"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "waist-code"
+        },
+        "revision": "590979b33faf1fc92d0d6d7ef7fe13b014ad23355a2ef202041be761c2009a72"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Small servo/view.bin",
+        "bytes": 26952,
+        "sha256": "0bc9a3f232d0afdd9f2a3fde63acff2b1826675bb502b7b3784f1b5701a13dac"
+      },
+      {
+        "path": "cad/Small servo/part.solids.json",
+        "bytes": 31045,
+        "sha256": "26065840a7cc72aa377251bafb596e56849c7ff1f16fbffbc7fce2b819fd3c22"
+      },
+      {
+        "path": "cad/Small servo/shape.json",
+        "bytes": 1294,
+        "sha256": "26db334e838b756e0d2f83bf8bc237dde817c9fbd59590650fe8f5c685cd64d4"
+      },
+      {
+        "path": "cad/Small servo/part.step",
+        "bytes": 64737,
+        "sha256": "3f419667e414428663b895bc60d9f0ce4a7cfd46608a133cb5ef560590637bd5"
+      }
+    ]
+  }
+}

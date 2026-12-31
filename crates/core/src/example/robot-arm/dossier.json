@@ -1,0 +1,10 @@
+{
+  "tagline": "Turns, reaches and picks things up",
+  "summary": "A robot arm with a waist, a shoulder, an elbow and a gripper, each turned by its own servo. Press its button and an Arduino Uno reaches down and closes the jaws.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}

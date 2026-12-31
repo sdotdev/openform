@@ -1,0 +1,63 @@
+{
+  "id": "turntable",
+  "name": "Turntable",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 13756.799999999996,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          -3.0046057222609908,
+          -2.889043963712491,
+          41.35359385903699
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          1602836.1470258124,
+          2073362.210501045,
+          2941604.936887648
+        ],
+        "products": [
+          87253.75017445954,
+          -146586.30029309075,
+          -140948.36566643324
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

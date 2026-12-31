@@ -30,16 +30,21 @@ describe("the first launch", () => {
     await ready();
   });
 
-  it("opens the desk arm with one click, as a copy of the user's own", async () => {
-    // The draw is by chance: the first of them here, which is the desk arm.
+  it("opens an example with one click, as a copy of the user's own", async () => {
+    // The draw is by chance: the first of them here, which is the robot arm.
     await browser.execute(() => {
       Math.random = () => 0;
     });
     await button("Surprise me").click();
     // The drawings come first, and a computer without a graphics card draws them slowly.
     await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist({ timeout: 120_000 });
+    await expect($("h1")).toHaveText("Robot arm");
+    expect(readdirSync(home())).toEqual(["Robot arm"]);
+    // The desk arm with its mistake stands on the start screen from now on.
+    await closeProject();
+    await $("button*=Example desk arm").click();
     await expect($("h1")).toHaveText("Desk arm");
-    expect(readdirSync(home())).toEqual(["Desk arm"]);
+    expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Robot arm"]);
   });
 
   it("finds in a run that the arm hits the lid", async function () {
@@ -78,7 +83,7 @@ describe("the first launch", () => {
     // Once a project has been opened, the example stands among the recent ones.
     await $("button*=Example desk arm").click();
     await expect($("h1")).toHaveText("Desk arm 2");
-    expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Desk arm 2"]);
+    expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Desk arm 2", "Robot arm"]);
     expect(onDisk(join(home(), "Desk arm"), "cad/Lid/source.json")).toBe(changed);
     expect(JSON.parse(onDisk(join(home(), "Desk arm 2"), "cad/Lid/source.json")).sizes).toBeUndefined();
   });

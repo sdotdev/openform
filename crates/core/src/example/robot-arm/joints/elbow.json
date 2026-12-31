@@ -1,0 +1,65 @@
+{
+  "id": "elbow",
+  "name": "Elbow",
+  "parent": "elbow-servo",
+  "child": "forearm",
+  "moves": {
+    "motion": "turns",
+    "about_mm": [
+      0,
+      55,
+      122
+    ],
+    "axis": [
+      0,
+      1,
+      0
+    ],
+    "lowest": {
+      "state": "known",
+      "number": 0,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "highest": {
+      "state": "known",
+      "number": 30,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "friction": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "to_start": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "driven_by": {
+    "motor": "elbow-servo",
+    "ratio": 1,
+    "offset": 0,
+    "efficiency": {
+      "state": "known",
+      "number": 1,
+      "unit": "1",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    }
+  }
+}

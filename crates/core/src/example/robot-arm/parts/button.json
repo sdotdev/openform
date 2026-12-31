@@ -1,0 +1,191 @@
+{
+  "id": "button",
+  "name": "Pick up button",
+  "count": 1,
+  "twin_model": "push-button",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.00025,
+      "unit": "kg",
+      "evidence": {
+        "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "6 × 6 mm models: approx. 0.25 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "a1",
+      "label": "1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "1 to 50 mA, 3 to 24 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.25,
+          2.25,
+          0
+        ],
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "6.5 by 4.5 between the holes",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a2",
+      "label": "2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "1 to 50 mA, 3 to 24 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.25,
+          2.25,
+          0
+        ],
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "6.5 by 4.5 between the holes",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b1",
+      "label": "3",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "1 to 50 mA, 3 to 24 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.25,
+          -2.25,
+          0
+        ],
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "6.5 by 4.5 between the holes",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b2",
+      "label": "4",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "1 to 50 mA, 3 to 24 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.25,
+          -2.25,
+          0
+        ],
+        "evidence": {
+          "source": "Omron B3F datasheet, https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "6.5 by 4.5 between the holes",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [
+    [
+      "a1",
+      "a2"
+    ],
+    [
+      "b1",
+      "b2"
+    ]
+  ],
+  "shared_limits": [],
+  "settings": {}
+}

@@ -1,0 +1,22 @@
+// The cat waves while you hold its button, or while the app on the computer says so.
+#include <Servo.h>
+
+Servo shoulder;
+bool waving = false;
+
+void setup() {
+  pinMode(2, INPUT_PULLUP);
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+  shoulder.attach(9);
+}
+
+void loop() {
+  // The app sends 1 to raise the paw and 0 to put it down.
+  int command = Serial.read();
+  if (command == '1') waving = true;
+  if (command == '0') waving = false;
+  bool up = waving || digitalRead(2) == LOW;
+  digitalWrite(13, up);
+  shoulder.write(up ? 135 : 0);
+}

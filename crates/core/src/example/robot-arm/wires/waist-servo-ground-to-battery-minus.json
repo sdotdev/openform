@@ -1,0 +1,12 @@
+{
+  "id": "waist-servo-ground-to-battery-minus",
+  "from": {
+    "instance_id": "waist-servo",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "colour": "black"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "board-d5-to-gripper-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d5"
+  },
+  "to": {
+    "instance_id": "gripper-servo",
+    "pin_id": "signal"
+  },
+  "colour": "blue"
+}
