@@ -23,9 +23,20 @@ test("the first start asks who helps, once, and a session starts with that one",
   await page.getByRole("button", { name: /^OpenCode/ }).click();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connect-ai.png` });
+  // It connects first, and only then goes on.
+  await expect(page.getByRole("button", { name: /^Continue/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Connect OpenCode" }).click();
+  await expect(page.getByText("OpenCode works. Signed in.")).toBeVisible();
   await page.getByRole("button", { name: "Continue with OpenCode" }).click();
   await expect(page.getByRole("heading", { name: "What do you want to make?" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("openform.provider"))).toBe("opencode");
+});
+
+test("a program that is signed out is signed in from the first start", async ({ page }) => {
+  await open(page, [connection({ state: "signed_out", facts: own })]);
+  await unbox(page);
+  await page.getByRole("button", { name: "Sign in to Codex" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Continue with Codex" })).toBeFocused();
 });
 
 test("who pays is never chosen for the user, and the screen can be passed", async ({ page }) => {

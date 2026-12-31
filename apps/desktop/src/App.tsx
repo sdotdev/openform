@@ -64,6 +64,8 @@ export function App({
   const [shortcuts, setShortcuts] = useState(false);
   /** Counts the times the opening was asked for again. */
   const [replay, setReplay] = useState(0);
+  /** The first start shows openform's question itself. */
+  const [askedAtStart, setAskedAtStart] = useState(false);
   /** The part of the settings on screen, or nothing when they are closed. */
   const [settings, setSettings] = useState<Part>();
   const [slot, setSlot] = useState<HTMLUListElement | null>(null);
@@ -239,7 +241,12 @@ export function App({
       />
       <WasUpdated version={about?.version} />
       <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
-      <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />
+      <Waiting
+        ask={ask}
+        onBatch={onBatch}
+        hidden={settings === "ai" || (askedAtStart && !settings)}
+        open={openSettings}
+      />
       {engines.runs && (
         <Suspense fallback={null}>
           <Downloads />
@@ -277,6 +284,7 @@ export function App({
               onBatch={onBatch}
               onSetUp={openSettings}
               status={status.text}
+              onAsking={setAskedAtStart}
             >
               <Welcome
                 returning={wasOpen.current}

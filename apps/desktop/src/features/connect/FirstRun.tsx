@@ -1,18 +1,20 @@
-// The first start: the box, then who helps. It chooses only which program a session starts
-// with. Who pays, keys and sign-ins stay in the AI connections, as the user's
-// own presses, and nothing is started here.
+// The first start: the box, then who helps. The press connects the chosen program, and
+// signs in where openform can. Who pays and keys stay in the AI connections.
 
-import type { ConnectionSetup } from "@openform/contracts";
+import type { Command, CommandError, ConnectionSetup } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Get, useFollowEngines } from "../../connections/Get";
 import { localModels, partsOf } from "../../connections/local";
-import { useConnections } from "../../connections/store";
-import { whyNot } from "../../connections/words";
+import { type ConnectionsStore, useConnections } from "../../connections/store";
+import { whyNot, works } from "../../connections/words";
 import type { OnBatch } from "../../crew";
 import { AI_PICKED, keep, PROVIDER, read } from "../../own";
+import { Problem } from "../../Problem";
 import { readRecent } from "../../recent";
 import type { Ask } from "../../session";
+import { ApprovalCard } from "../../sessions/ApprovalCard";
+import { visible } from "../../sessions/visible";
 import { Picker } from "./Picker";
 
 // It brings the 3D library with it, so it loads only when the box is shown.
@@ -46,8 +48,11 @@ export function FirstRun({
   status,
   replay,
   onReplayed,
+  onAsking,
   children,
 }: {
+  /** openform's own question is on this screen, so no other line need lead to it. */
+  onAsking: (asking: boolean) => void;
   onReplayed: () => void;
   /** Set when the user asks in Settings to see the opening again. */
   replay: boolean;
@@ -70,7 +75,15 @@ export function FirstRun({
   return done ? (
     children
   ) : (
-    <ConnectAI replay={replay} ask={ask} onBatch={onBatch} onSetUp={onSetUp} onDone={finish} status={status}>
+    <ConnectAI
+      replay={replay}
+      ask={ask}
+      onBatch={onBatch}
+      onSetUp={onSetUp}
+      onDone={finish}
+      status={status}
+      onAsking={onAsking}
+    >
       {children}
     </ConnectAI>
   );
@@ -83,8 +96,10 @@ function ConnectAI({
   onSetUp,
   onDone,
   status,
+  onAsking,
   children,
 }: {
+  onAsking: (asking: boolean) => void;
   replay: boolean;
   ask: Ask;
   onBatch: OnBatch;
@@ -93,12 +108,18 @@ function ConnectAI({
   status: string;
   children: ReactNode;
 }) {
-  const { store, list, problem } = useConnections(ask, onBatch);
+  const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
   useFollowEngines(store);
   const [picked, setPicked] = useState<string>();
   // Decided by the first answer, so that the screen never changes under the user.
   const none = useRef<boolean>(undefined);
   if (none.current === undefined && (list || problem)) none.current = !list || offered(list).length === 0;
+  // Only while the cards are on this screen: else the line that leads to them must stay.
+  const asking = questions.length > 0 && list !== undefined && (replay || !none.current);
+  useEffect(() => {
+    onAsking(asking);
+    return () => onAsking(false);
+  }, [asking, onAsking]);
   // It takes the keyboard when it first appears.
   const title = useCallback((heading: HTMLHeadingElement | null) => heading?.focus(), []);
   // Asked for again, the box is shown whatever there is to connect.
@@ -147,7 +168,17 @@ function ConnectAI({
               : "openform found these on your computer. Your crew works with it."}
         </p>
       </div>
-      <div className="grid w-full max-w-[480px] gap-2">
+      <div className="grid w-full max-w-[480px] grid-cols-[minmax(0,1fr)] gap-2">
+        {questions.map((question, at) => (
+          <ApprovalCard
+            key={question.id}
+            approval={question}
+            at={at}
+            stopping={false}
+            answering={answering.has(question.id)}
+            onAnswer={(decision) => void store?.answer(question.id, decision)}
+          />
+        ))}
         <Picker store={store} programs={programs} chosen={local?.value ?? chosen?.provider} onPick={setPicked}>
           {/* The press is the yes, so all that the question would show stands beside it. */}
           {chosen && atHand(chosen) && chosen.gets.length > 0 && (
@@ -158,16 +189,18 @@ function ConnectAI({
               Set up {chosen.title}
             </Button>
           )}
-          {chosen && !whyNot(chosen) && (
-            <Button
-              size="lg"
-              onClick={() => {
+          {store && chosen && !whyNot(chosen) && (
+            <Connect
+              key={chosen.provider}
+              of={chosen}
+              asking={asking}
+              store={store}
+              name={local?.title ?? chosen.title}
+              onContinue={() => {
                 keep(PROVIDER, local?.value ?? chosen.provider);
                 onDone();
               }}
-            >
-              Continue with {local?.title ?? chosen.title}
-            </Button>
+            />
           )}
         </Picker>
         <Button id="look-around" variant="link" className="text-muted-foreground" onClick={onDone}>
@@ -178,5 +211,69 @@ function ConnectAI({
         </p>
       </div>
     </div>,
+  );
+}
+
+/** Connects first, so that "Continue" is said only of a program that answered. */
+function Connect({
+  of,
+  asking,
+  store,
+  name,
+  onContinue,
+}: {
+  asking: boolean;
+  of: ConnectionSetup;
+  store: ConnectionsStore;
+  name: string;
+  onContinue: () => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<CommandError>();
+  const run = async (command: Command) => {
+    setSending(true);
+    setProblem(await store.act(command));
+    setSending(false);
+  };
+  const { provider, state, check } = of;
+  // A used-up limit comes back by itself, so it does not keep the user here.
+  const connected = !of.busy && (state === "ready" || state === "limited");
+  const signIn = state === "signed_out" && of.facts.can_sign_in && of.choice.pays !== "key";
+  const checking = sending || of.busy === "checking";
+  const said = of.busy
+    ? works[of.busy]
+    : of.says
+      ? visible(of.says)
+      : connected
+        ? `${of.title} works.${check?.account === "signed_in" ? " Signed in." : ""}`
+        : state === "signed_out"
+          ? of.facts.sign_in
+          : "";
+  const [words, press] = connected
+    ? [`Continue with ${name}`, onContinue]
+    : asking
+      ? ["Answer the question above", undefined]
+      : of.busy === "signing_in"
+        ? // An earlier try ends, so a closed browser tab is not the end of it.
+          ["Open the sign-in again", () => void run({ command: "sign_in", args: { provider } })]
+        : checking
+          ? ["Connecting…", undefined]
+          : signIn
+            ? [`Sign in to ${of.title}`, () => void run({ command: "sign_in", args: { provider } })]
+            : [
+                check || of.says ? "Try again" : `Connect ${name}`,
+                () => void run({ command: "check_connection", args: { provider, ask_ai: false } }),
+              ];
+  return (
+    <>
+      {/* One button through all of it, so that it keeps the focus. */}
+      <Button size="lg" aria-disabled={!press} onClick={press}>
+        {words}
+      </Button>
+      <p role="status" className="text-center text-sm break-words text-muted-foreground empty:hidden">
+        {said}
+      </p>
+      <Problem error={problem} />
+    </>
   );
 }
