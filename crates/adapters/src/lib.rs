@@ -19,6 +19,7 @@ mod grok;
 mod hiding;
 pub mod installed;
 mod limits;
+pub mod local;
 mod ordinary;
 pub mod other;
 mod own;

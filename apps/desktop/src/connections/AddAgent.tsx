@@ -88,7 +88,16 @@ export function Described({
   );
 }
 
-function ByPath({ busy, onRead }: { busy: boolean; onRead: (agent: AgentFrom) => void }) {
+export function ByPath({
+  busy,
+  name,
+  onRead,
+}: {
+  busy: boolean;
+  /** What the user already typed to look for it. */
+  name?: string;
+  onRead: (agent: AgentFrom) => void;
+}) {
   return (
     <form
       aria-label="A program on this computer"
@@ -109,7 +118,7 @@ function ByPath({ busy, onRead }: { busy: boolean; onRead: (agent: AgentFrom) =>
     >
       <p className="font-medium">A program on this computer</p>
       <label htmlFor="agent-name">Its name</label>
-      <Input id="agent-name" name="name" required autoComplete="off" />
+      <Input id="agent-name" name="name" required autoComplete="off" defaultValue={name} />
       <label htmlFor="agent-path">The whole path of its program</label>
       <Input id="agent-path" name="path" required autoComplete="off" spellCheck={false} />
       <label htmlFor="agent-args">What follows it, one on each line</label>

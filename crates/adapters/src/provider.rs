@@ -221,7 +221,7 @@ impl Provider {
     /// Codex and Claude Code are told with each session.
     pub(crate) fn with_tools(self, mut program: Program) -> Program {
         if self == Self::OpenCode {
-            let settings = opencode_settings(true).to_string();
+            let settings = opencode_content(true);
             program.environment = program
                 .environment
                 .with("OPENCODE_CONFIG_CONTENT", settings);
@@ -257,10 +257,7 @@ impl Provider {
             Self::OpenCode => {
                 args.push("acp".into());
                 environment
-                    .with(
-                        "OPENCODE_CONFIG_CONTENT",
-                        opencode_settings(false).to_string(),
-                    )
+                    .with("OPENCODE_CONFIG_CONTENT", opencode_content(false))
                     // Settings in the project's folder can come from anyone who
                     // shared the project. See `runs_at_start` for its plugins.
                     .with("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
@@ -451,6 +448,13 @@ fn plugin_in(folder: &Path) -> Option<PathBuf> {
         })
     };
     beside.or_else(named)
+}
+
+/// openform's settings, with the models that are on this computer now.
+fn opencode_content(tools: bool) -> String {
+    let mut settings = opencode_settings(tools);
+    settings["provider"] = crate::local::providers(&crate::local::find());
+    settings.to_string()
 }
 
 /// OpenCode runs everything without asking unless it is told otherwise, and joins

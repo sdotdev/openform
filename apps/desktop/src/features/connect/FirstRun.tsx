@@ -6,6 +6,7 @@ import type { ConnectionSetup } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from "react";
 import { Get, useFollowEngines } from "../../connections/Get";
+import { localModels, partsOf } from "../../connections/local";
 import { useConnections } from "../../connections/store";
 import { whyNot } from "../../connections/words";
 import type { OnBatch } from "../../crew";
@@ -126,8 +127,9 @@ function ConnectAI({
     );
   // Those at hand first.
   const programs = listed(list).sort((a, b) => Number(atHand(b)) - Number(atHand(a)));
+  const local = localModels(programs).find((m) => m.value === picked);
   const chosen =
-    programs.find((c) => c.provider === picked) ??
+    programs.find((c) => c.provider === partsOf(picked ?? "")[0]) ??
     programs.find((c) => !whyNot(c)) ??
     programs.find((c) => !missing(c)) ??
     programs[0];
@@ -146,10 +148,10 @@ function ConnectAI({
         </p>
       </div>
       <div className="grid w-full max-w-[480px] gap-2">
-        <Picker store={store} programs={programs} chosen={chosen} onPick={setPicked} onByPath={onSetUp}>
+        <Picker store={store} programs={programs} chosen={local?.value ?? chosen?.provider} onPick={setPicked}>
           {/* The press is the yes, so all that the question would show stands beside it. */}
           {chosen && atHand(chosen) && chosen.gets.length > 0 && (
-            <Get of={chosen} onGet={() => setPicked(chosen.provider)} />
+            <Get of={chosen} onGet={() => setPicked(local?.value ?? chosen.provider)} />
           )}
           {chosen && (!missing(chosen) || !atHand(chosen)) && whyNot(chosen) && (
             <Button size="lg" onClick={onSetUp}>
@@ -160,11 +162,11 @@ function ConnectAI({
             <Button
               size="lg"
               onClick={() => {
-                keep(PROVIDER, chosen.provider);
+                keep(PROVIDER, local?.value ?? chosen.provider);
                 onDone();
               }}
             >
-              Continue with {chosen.title}
+              Continue with {local?.title ?? chosen.title}
             </Button>
           )}
         </Picker>

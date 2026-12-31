@@ -5,7 +5,8 @@ import type { ConnectionSetup } from "@openform/contracts";
 import { Button, Input } from "@openform/ui";
 import { Check, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Described, from, useAddAgent } from "../../connections/AddAgent";
+import { ByPath, Described, from, useAddAgent } from "../../connections/AddAgent";
+import { localModels, partsOf } from "../../connections/local";
 import type { ConnectionsStore } from "../../connections/store";
 import { accounts, states } from "../../connections/words";
 import { Problem } from "../../Problem";
@@ -19,22 +20,25 @@ export function Picker({
   programs,
   chosen,
   onPick,
-  onByPath,
   children,
 }: {
   store: ConnectionsStore | undefined;
   programs: ConnectionSetup[];
-  chosen: ConnectionSetup | undefined;
-  onPick: (provider: string) => void;
-  /** Settings, where a program can be added by its path. */
-  onByPath: () => void;
+  /** A program, or a model on this computer. See `connections/local`. */
+  chosen: string | undefined;
+  onPick: (choice: string) => void;
   /** What can be done with the chosen one. Not shown while another is being read about. */
   children: ReactNode;
 }) {
   const [search, setSearch] = useState("");
+  /** The form for a program of the user's own is shown. */
+  const [own, setOwn] = useState(false);
   // The programs there were before one was added: the other one is the new one, whatever it is called.
   const [before, setBefore] = useState<string[]>();
-  const agents = useAddAgent(store, () => setBefore(programs.map((c) => c.provider)));
+  const agents = useAddAgent(store, () => {
+    setBefore(programs.map((c) => c.provider));
+    setOwn(false);
+  });
   // Picked once the list has it.
   const fresh = before && programs.find((c) => !before.includes(c.provider));
   if (fresh) {
@@ -46,10 +50,15 @@ export function Picker({
   const more = (agents.list?.agents ?? []).filter(
     (a) => !a.added && from(a) && `${a.name} ${a.publishers}`.toLowerCase().includes(wanted),
   );
+  const local = localModels(programs).filter((m) =>
+    `${m.title} ${m.through} local on this computer`.toLowerCase().includes(wanted),
+  );
+  const askedLocal = /local|ollama|lm ?studio/.test(wanted);
   // Asked for by the user, so that the first start reaches out to nobody by itself.
   const open = () => {
     if (!agents.list && !agents.doing) void agents.fetchList(false);
   };
+  const of = programs.find((c) => c.provider === partsOf(chosen ?? "")[0]);
   if (agents.read)
     return (
       <div className="max-h-72 overflow-y-auto text-sm">
@@ -62,10 +71,26 @@ export function Picker({
         />
         <Problem error={agents.problem} />
         {agents.read.told.cannot_add && (
-          <Button variant="link" onClick={onByPath}>
-            Add it by its path in Settings
+          <Button
+            variant="link"
+            onClick={() => {
+              agents.leave();
+              setOwn(true);
+            }}
+          >
+            Add it by its path instead
           </Button>
         )}
+      </div>
+    );
+  if (own)
+    return (
+      <div className="max-h-72 overflow-y-auto rounded-2xl bg-card p-3 text-sm">
+        <ByPath busy={agents.doing !== ""} name={search.trim()} onRead={(a) => void agents.describe(a)} />
+        <Problem error={agents.problem} />
+        <Button variant="link" onClick={() => setOwn(false)}>
+          Back to the list
+        </Button>
       </div>
     );
   return (
@@ -83,14 +108,29 @@ export function Picker({
         />
         {/* Shorter while there is a download to say yes to, so that both fit. */}
         <fieldset
-          className={`flex ${chosen?.gets.includes(chosen.provider) ? "h-32" : "h-52"} flex-col gap-0.5 overflow-y-auto`}
+          className={`flex ${of?.gets.includes(of.provider) ? "h-32" : "h-52"} flex-col gap-0.5 overflow-y-auto`}
         >
           <legend className="sr-only">AI program</legend>
+          {local.map((m) => (
+            <Button
+              key={m.value}
+              variant="ghost"
+              aria-pressed={m.value === chosen}
+              className={row}
+              onClick={() => onPick(m.value)}
+            >
+              <span className="min-w-0 truncate font-medium">{m.title}</span>
+              <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <span className="truncate">On this computer, through {m.through}</span>
+                <Check aria-hidden className={m.value === chosen ? "text-primary-ink" : "invisible"} />
+              </span>
+            </Button>
+          ))}
           {known.map((c) => (
             <Button
               key={c.provider}
               variant="ghost"
-              aria-pressed={c === chosen}
+              aria-pressed={c.provider === chosen}
               className={row}
               onClick={() => onPick(c.provider)}
             >
@@ -100,7 +140,7 @@ export function Picker({
                   {states[c.state][1]}
                   {c.check && ` · ${accounts[c.check.account]}`}
                 </span>
-                <Check aria-hidden className={c === chosen ? "text-primary-ink" : "invisible"} />
+                <Check aria-hidden className={c.provider === chosen ? "text-primary-ink" : "invisible"} />
               </span>
             </Button>
           ))}
@@ -131,10 +171,24 @@ export function Picker({
               {agents.doing || "Show all AI programs"}
             </Button>
           )}
-          {agents.list && !known.length && !more.length && (
+          {agents.list && !known.length && !more.length && !local.length && (
             <p className="px-3 py-2 text-sm text-muted-foreground">No AI program has these words.</p>
           )}
+          {askedLocal && !local.length && (
+            <div className="px-3 py-2 text-sm text-muted-foreground">
+              <p>
+                openform found no model on this computer. Start Ollama or LM Studio with a model that can use tools.
+              </p>
+              <Button variant="link" className="h-auto p-0" onClick={() => void store?.read()}>
+                Look again
+              </Button>
+            </div>
+          )}
         </fieldset>
+        <Button variant="ghost" className={`${row} border-t`} onClick={() => setOwn(true)}>
+          <span className="min-w-0 truncate font-medium">Add your own program</span>
+          <Plus aria-hidden className="text-muted-foreground" />
+        </Button>
         <Problem error={agents.problem} />
       </div>
       {children}
