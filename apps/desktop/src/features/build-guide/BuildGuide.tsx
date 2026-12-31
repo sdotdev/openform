@@ -288,9 +288,9 @@ function Screen({
         <h2 key={shown.id} className={cn(RISE, "text-center font-medium text-2xl wrap-anywhere")} style={after(3)}>
           {visible(step.title)}
         </h2>
-        {jumpers.length > 0 && (
+        {!breadboard && jumpers.length > 0 && (
           <p className="text-center text-muted-foreground">
-            Jumper wires for this step: {jumpers.join(", ")}.{longJoin && " Over 30 cm, push two wires end to end."}
+            Wire lengths for this step: {jumpers.join(", ")}.{longJoin && " A jumper stops at 30 cm, so join two."}
           </p>
         )}
         {[...cautions, ...(step.caution ? [step.caution] : [])].map((caution) => (
