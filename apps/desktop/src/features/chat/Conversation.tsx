@@ -479,7 +479,13 @@ const Answer = memo(function Answer({
   const draw = (item: Item) => {
     const handoff = handoffOf(item);
     if (handoff && item.kind === "tool")
-      return <AgentSaid key={`t-${item.call}`} from="Lead agent" words={handoff.task} />;
+      return (
+        <div key={`t-${item.call}`} className="grid min-w-0 gap-1">
+          <AgentSaid from="Lead agent" words={handoff.task} />
+          {/* Why it did not work is told by the step itself. */}
+          {item.outcome !== undefined && item.outcome !== "completed" && <ToolStep item={item} live={false} />}
+        </div>
+      );
     if (item.kind === "tool")
       return (
         <div key={`t-${item.call}`} className={`min-w-0 ${watched && !turn.ended ? "arrive" : ""}`}>
