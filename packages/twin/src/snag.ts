@@ -100,7 +100,15 @@ export class Snags {
   /** The solids of each piece that a joint moves. */
   readonly #moving: {
     id: InstanceId;
-    solids: { shape: RAPIER.Shape; low: Vector; high: Vector; at: Vector; turn: [number, number, number, number] }[];
+    solids: {
+      shape: RAPIER.Shape;
+      box: boolean;
+      low: Vector;
+      high: Vector;
+      reach: number;
+      at: Vector;
+      turn: [number, number, number, number];
+    }[];
   }[] = [];
 
   constructor(project: Project, mechanism: Mechanism, shapes: Shapes, problems: Problems, up: Vector) {
@@ -125,7 +133,10 @@ export class Snags {
           [0, 1, 2].map((k) =>
             s.solid === "box" ? side * (s.half_mm[k] as number) : pick(...s.points_mm.map((p) => p[k] as number)),
           ) as Vector;
-        return [{ shape, low: bound(Math.min, -1), high: bound(Math.max, 1), at, turn }];
+        const [low, high] = [bound(Math.min, -1), bound(Math.max, 1)];
+        // No corner of that box is further than this from the solid's own middle.
+        const reach = Math.hypot(...low.map((n, k) => Math.max(Math.abs(n), Math.abs(high[k] as number))));
+        return [{ shape, box: s.solid === "box", low, high, reach, at, turn }];
       });
       this.#moving.push({ id, solids });
     }
@@ -170,12 +181,16 @@ export class Snags {
   /** The moving pieces that hold neither end and that the wire runs through now. */
   #hits({ ends }: Lead, path: Vector[]): InstanceId[] {
     const points = along(path);
+    // The box round the wire. Most solids are nowhere near it, so their points need not be tried.
+    const least = [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k] as number)));
+    const most = [0, 1, 2].map((k) => Math.max(...points.map((p) => p[k] as number)));
     return this.#moving
       .filter(({ id, solids }) => {
         const pose = this.#mechanism.pose(id);
         if (!pose || ends.some((e) => e.id === id)) return false;
-        return solids.some(({ shape, low, high, at, turn }) => {
+        return solids.some(({ shape, box, low, high, reach, at, turn }) => {
           const centre = add(pose.at, turnBy(pose.turn, at));
+          if (centre.some((c, k) => c + reach < (least[k] as number) || c - reach > (most[k] as number))) return false;
           const [x, y, z, w] = turn;
           const [a, b, c, d] = pose.turn;
           const rotation = {
@@ -187,11 +202,11 @@ export class Snags {
           const where = { x: centre[0], y: centre[1], z: centre[2] };
           const back: [number, number, number, number] = [-rotation.x, -rotation.y, -rotation.z, rotation.w];
           // Rapier builds the whole shape again for each point it is asked about, so ask
-          // only about points that are in the box round it.
+          // only about points that are in the box round a hull. A box is that box.
           return points.some((p) => {
             const near = turnBy(back, minus(p, centre));
             if (near.some((n, k) => n < (low[k] as number) || n > (high[k] as number))) return false;
-            return shape.containsPoint(where, rotation, { x: p[0], y: p[1], z: p[2] });
+            return box || shape.containsPoint(where, rotation, { x: p[0], y: p[1], z: p[2] });
           });
         });
       })
