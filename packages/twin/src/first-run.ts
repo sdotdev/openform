@@ -129,8 +129,9 @@ function inputsFor(
   const like = (models: string[]) => all.filter((p) => models.includes(p.part.twin_model ?? ""));
   const endless = like(["rotary-encoder"]);
   const pushed = endless.filter((p) => wired(p, "press_1") && wired(p, "press_2"));
-  const buttons = [...like(["push-button", "key-switch"]), ...pushed];
-  const dials = like(["dial"]);
+  const sticks = like(["joystick"]);
+  const buttons = [...like(["push-button", "key-switch", "tilt-switch", "slide-switch"]), ...sticks, ...pushed];
+  const dials = [...like(["dial", "analog-sensor", "sensor-resistor"]), ...sticks];
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;
