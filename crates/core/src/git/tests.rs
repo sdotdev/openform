@@ -82,6 +82,8 @@ pub fn run(folder: &Path, arguments: &[&str]) -> (bool, String) {
         .env("GIT_CONFIG_GLOBAL", folder.join(".git/no such file"))
         .env("GIT_CEILING_DIRECTORIES", folder.parent().unwrap())
         .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        // Git cleans up in the background by itself, which can repack while a test looks.
+        .args(["-c", "maintenance.auto=false"])
         .args(arguments)
         .output()
         .unwrap();
