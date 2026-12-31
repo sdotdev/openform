@@ -16,7 +16,7 @@ Every line says something true. A dimension is a measured size, a trail is a pat
 | `--muted`, `--accent` | Dim flat fills |
 | `--border` | Hairlines between parts of the interface |
 
-Orange belongs to the main action; other colour belongs to agents and to status. Material colours in the 3D view are mixed towards grey. Sizes are monospace (IBM Plex Mono); all else is Instrument Sans. Space separates things before a box does.
+Orange belongs to the main action; other colour belongs to agents and to status. Material colours in the 3D view are mixed towards grey. Sizes are monospace (IBM Plex Mono); all else is Geist. Space separates things before a box does.
 
 ## Type and spacing
 
@@ -41,7 +41,7 @@ Flat sheets with hairlines and rounded corners (`--radius`). No pattern behind t
 
 ## Layout
 
-The chat takes 36% of the window and can be dragged. The product is one group of tabs: Model, Brief, Parts, Materials, Team (`ORDER` in `apps/desktop/src/dock.ts`). A run stands under the model, requirements under the brief, and tasks with the agents under Team. A new panel is a new tab.
+The chat takes 36% of the window and can be dragged. The product is one group of tabs: Brief, 3D model, Circuit, Code and files, Build, Brand and Tests, with Team at the end (`apps/desktop/src/panels.tsx`). Materials is under the model; the assembly steps, parts and buying are under Build; tasks are with the agents under Team. A new panel is a new tab.
 
 ## Words
 
