@@ -1420,7 +1420,7 @@ photo?: string, };
 /**
  * Work by hand that the screen acts out.
  */
-export type HandAction = { "do": "cut" } | { "do": "strip" } | { "do": "solder", at: InstanceId, } | { "do": "cover" } | { "do": "plug", into: InstanceId, } | { "do": "unplug", from: InstanceId, } | { "do": "test" };
+export type HandAction = { "do": "cut", cm?: number | null, } | { "do": "strip" } | { "do": "solder", at: InstanceId, } | { "do": "cover" } | { "do": "plug", into: InstanceId, } | { "do": "unplug", from: InstanceId, } | { "do": "test" };
 
 export type HandoffSent = { to: AgentId, artifact: ArtifactRef, summary: string, };
 

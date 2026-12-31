@@ -3,15 +3,15 @@ import type { ScreenAction } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { cn } from "@openform/ui/lib/utils";
 import { MousePointer2 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, useState } from "react";
 import { visible } from "../../sessions/visible";
 import { after, RISE } from "./rise";
 
 const forever = { duration: 2.4, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" } as const;
 
-function Keys({ keys }: { keys: readonly string[] }) {
-  const still = useReducedMotion();
+/** `on` is whether it is this one's turn: only that one moves. */
+function Keys({ keys, on }: { keys: readonly string[]; on: boolean }) {
   return (
     <span className="flex items-center justify-center gap-3">
       {keys.map((key, at) => (
@@ -19,8 +19,8 @@ function Keys({ keys }: { keys: readonly string[] }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: the keys of one press never move.
           key={at}
           className="min-w-16 rounded-lg border-b-4 bg-card px-4 py-3 text-center font-mono text-2xl"
-          animate={still ? {} : { y: [0, 0, 4, 4, 0], scale: [1, 1, 0.94, 0.94, 1] }}
-          transition={{ ...forever, times: [0, 0.3 + at * 0.1, 0.45 + at * 0.05, 0.75, 1] }}
+          animate={on ? { y: [0, 0, 4, 4, 0], scale: [1, 1, 0.94, 0.94, 1] } : { y: 0, scale: 1 }}
+          transition={on ? { ...forever, times: [0, 0.3 + at * 0.1, 0.45 + at * 0.05, 0.75, 1] } : { duration: 0 }}
         >
           {visible(key)}
         </motion.kbd>
@@ -29,38 +29,36 @@ function Keys({ keys }: { keys: readonly string[] }) {
   );
 }
 
-/** A thing that a pointer comes to and presses. */
-function Pressed({ children }: { children: string }) {
+/** A thing to press. The one pointer glides to it on its turn, so that the order is seen. */
+function Pressed({ children, on }: { children: string; on: boolean }) {
   const still = useReducedMotion();
   return (
     <span className="relative mx-auto inline-block">
       <motion.span
         className="pixel-pill inline-block rounded-full bg-primary px-8 py-3 text-2xl text-primary-foreground"
-        animate={still ? {} : { scale: [1, 1, 0.92, 1, 1] }}
-        transition={{ ...forever, times: [0, 0.5, 0.58, 0.66, 1] }}
+        animate={on && !still ? { scale: [1, 1, 0.9, 1, 1] } : { scale: 1 }}
+        transition={on ? { ...forever, times: [0, 0.4, 0.5, 0.6, 1] } : { duration: 0 }}
       >
         {visible(children)}
       </motion.span>
-      <motion.span
-        aria-hidden="true"
-        className="absolute top-2/3 left-2/3"
-        animate={still ? {} : { x: [90, 0, 0, 90], y: [70, 0, 0, 70] }}
-        transition={{ ...forever, times: [0, 0.45, 0.8, 1] }}
-      >
-        <MousePointer2 className="size-8 fill-foreground text-background" />
-      </motion.span>
+      {(on || still) && (
+        // Its tip on the button, not beside it.
+        <motion.span aria-hidden="true" layoutId="pointer" className="absolute top-1/2 left-1/2 z-10">
+          <MousePointer2 className="size-8 fill-foreground text-background" />
+        </motion.span>
+      )}
     </span>
   );
 }
 
-function Text({ text, kind }: { text: string; kind: "copy" | "type" }) {
+function Text({ text, kind, on }: { text: string; kind: "copy" | "type"; on: boolean }) {
   const still = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const lines = visible(text);
   return (
     <div className="grid min-h-0 gap-3">
       <div className="relative min-h-0 overflow-auto rounded-2xl bg-card p-4 text-left">
-        {kind === "copy" && !still && (
+        {kind === "copy" && on && !still && (
           // The selection sweeping down the text.
           <motion.span
             aria-hidden="true"
@@ -70,7 +68,7 @@ function Text({ text, kind }: { text: string; kind: "copy" | "type" }) {
           />
         )}
         <pre className="relative max-h-56 overflow-auto whitespace-pre-wrap font-mono text-sm wrap-anywhere">
-          {kind === "type" && !still ? (
+          {kind === "type" && on && !still ? (
             <motion.span
               className="inline-block"
               animate={{ clipPath: ["inset(0 100% 0 0)", "inset(0 0% 0 0)", "inset(0 0% 0 0)"] }}
@@ -85,7 +83,7 @@ function Text({ text, kind }: { text: string; kind: "copy" | "type" }) {
       </div>
       {kind === "copy" && (
         <>
-          <Keys keys={["Ctrl", "C"]} />
+          <Keys keys={["Ctrl", "C"]} on={on && !still} />
           <Button
             variant="secondary"
             className="justify-self-center"
@@ -100,20 +98,21 @@ function Text({ text, kind }: { text: string; kind: "copy" | "type" }) {
   );
 }
 
-function One({ action }: { action: ScreenAction }) {
+function One({ action, on }: { action: ScreenAction; on: boolean }) {
+  const still = useReducedMotion();
   switch (action.do) {
     case "click":
-      return <Pressed>{action.on}</Pressed>;
+      return <Pressed on={on}>{action.on}</Pressed>;
     case "press":
-      return <Keys keys={action.keys} />;
+      return <Keys keys={action.keys} on={on && !still} />;
     case "copy":
-      return <Text text={action.text} kind="copy" />;
+      return <Text text={action.text} kind="copy" on={on} />;
     case "type":
-      return <Text text={action.text} kind="type" />;
+      return <Text text={action.text} kind="type" on={on} />;
     case "paste":
       return (
         <div className="grid gap-3">
-          <Keys keys={["Ctrl", "V"]} />
+          <Keys keys={["Ctrl", "V"]} on={on && !still} />
           <p className="rounded-2xl border-2 border-primary border-dashed p-6 text-lg">{visible(action.into)}</p>
         </div>
       );
@@ -123,29 +122,49 @@ function One({ action }: { action: ScreenAction }) {
 const SAYS = { click: "Press", press: "Keys", copy: "Copy", type: "Type", paste: "Paste into" } as const;
 
 export function ScreenPicture({ actions }: { actions: readonly ScreenAction[] }) {
+  const still = useReducedMotion();
+  const [turn, setTurn] = useState(0);
+  const id = useId();
+  useEffect(() => {
+    if (still || actions.length < 2) return;
+    const next = setInterval(() => setTurn((t) => t + 1), forever.duration * 1000);
+    return () => clearInterval(next);
+  }, [still, actions.length]);
+  const now = turn % actions.length;
   return (
-    <ol
-      aria-label="On the computer"
-      className="flex size-full min-h-64 flex-wrap content-center-safe items-start justify-center-safe gap-8 overflow-auto rounded-2xl bg-muted/50 p-6 text-center"
-    >
-      {actions.map((action, at) => (
-        <li
-          // biome-ignore lint/suspicious/noArrayIndexKey: the order is what tells them apart.
-          key={at}
-          style={after(at + 2)}
-          className={cn(
-            RISE,
-            "grid max-h-full min-w-40 justify-items-stretch gap-2",
-            (action.do === "copy" || action.do === "type") && "flex-1 basis-96",
-          )}
-        >
-          <span className="text-muted-foreground">
-            {actions.length > 1 && `${at + 1} · `}
-            {SAYS[action.do]}
-          </span>
-          <One action={action} />
-        </li>
-      ))}
-    </ol>
+    <LayoutGroup id={id}>
+      <ol
+        aria-label="On the computer"
+        className="flex size-full min-h-64 flex-wrap content-center-safe items-start justify-center-safe gap-10 overflow-auto rounded-2xl bg-muted/50 p-6 text-center"
+      >
+        {actions.map((action, at) => (
+          <li
+            // biome-ignore lint/suspicious/noArrayIndexKey: the order is what tells them apart.
+            key={at}
+            style={after(at + 2)}
+            className={cn(
+              RISE,
+              "grid max-h-full min-w-40 justify-items-stretch gap-3",
+              (action.do === "copy" || action.do === "type") && "flex-1 basis-96",
+            )}
+          >
+            <span className="flex items-center justify-center gap-2 text-muted-foreground">
+              {actions.length > 1 && (
+                <span
+                  className={cn(
+                    "grid size-8 place-items-center rounded-full font-bold",
+                    at === now && !still ? "bg-primary text-primary-foreground" : "bg-card text-foreground",
+                  )}
+                >
+                  {at + 1}
+                </span>
+              )}
+              {SAYS[action.do]}
+            </span>
+            <One action={action} on={at === now} />
+          </li>
+        ))}
+      </ol>
+    </LayoutGroup>
   );
 }

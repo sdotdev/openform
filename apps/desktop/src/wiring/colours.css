@@ -33,6 +33,7 @@
 /* The assembly guide shows real things, so these are the colour of the thing in either theme. */
 :root {
   --real-black: #2e323a;
+  --real-wire-black: #474d59;
   --real-grey: #8b909c;
   --real-white: #f4f5f8;
   --real-red: #d62f2f;

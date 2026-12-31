@@ -190,8 +190,10 @@ function Screen({
   const computer = step.computer ?? [];
   const pieces = step.pieces ?? [];
   const { action, breadboard = false } = step;
+  // Taking the tried circuit apart again: the cable first, then what is on the breadboard.
+  const apart = breadboard && action?.do === "unplug";
   // The breadboard shows both the parts and the jumpers. Otherwise, with nothing else to show, the product so far.
-  const onBoard = breadboard && (pieces.length > 0 || wires.length > 0);
+  const onBoard = !apart && breadboard && (pieces.length > 0 || wires.length > 0);
   const model = !onBoard && !action && wires.length === 0 && (pieces.length > 0 || computer.length === 0);
   const twoParts = steps.some((s) => s.step.breadboard) && steps.some((s) => !s.step.breadboard);
   return (
@@ -246,6 +248,9 @@ function Screen({
         >
           {onBoard && <BreadboardPicture key={shown.id} project={opened.project} steps={steps} at={at} />}
           {action && <HandPicture key={shown.id} project={opened.project} action={action} wires={wires} />}
+          {apart && (
+            <BreadboardPicture key={`apart-${shown.id}`} project={opened.project} steps={steps} at={at} apart />
+          )}
           {model && <StepPicture steps={steps} at={at} />}
           {wires.length > 0 && !onBoard && !action && (
             <ul

@@ -38,8 +38,11 @@ pub enum ScreenAction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum HandAction {
-    /// Cut the step's wires to length.
-    Cut,
+    /// Cut the step's wires to length: `cm` is how long to cut each, where you can tell from the design.
+    Cut {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cm: Option<u16>,
+    },
     /// Take the insulation off the ends of the step's wires.
     Strip,
     /// Solder the step's wire to its pin on this piece.
