@@ -21,19 +21,30 @@ export const shaped = (part: Part | undefined) => DRAWN.includes((part && lookOf
  * The Uno as it is, placed by where its pins are drawn: its outline, the USB socket and the power
  * socket at the left, and every pin's printed name. Figures in mm are from its KiCad footprint.
  */
-function Uno({ part, at }: { part: Part; at: readonly Point[] }) {
+function unoMm(at: readonly Point[]) {
   const d0 = at.find((p) => p.pin.id === "d0");
   const a5 = at.find((p) => p.pin.id === "a5");
-  if (!d0 || !a5) return null;
+  if (!d0 || !a5) return undefined;
   const s = (a5.y - d0.y) / (50.8 - 2.54);
-  const x = (mm: number) => d0.x + (mm - 63.5) * s;
-  const y = (mm: number) => d0.y + (50.8 - mm) * s;
+  return { s, x: (mm: number) => d0.x + (mm - 63.5) * s, y: (mm: number) => d0.y + (50.8 - mm) * s };
+}
+
+/** Where a cable meets the board: the mouth of the Uno's USB socket, or the left edge of another board's outline. */
+export function socketAt(part: Part | undefined, at: readonly Point[]): { x: number; y: number; tall: number } {
+  const mm = part && isUno(part) ? unoMm(at) : undefined;
+  return mm ? { x: mm.x(-6.35), y: mm.y(38), tall: 11 * mm.s } : { x: -120, y: 0, tall: 24 };
+}
+
+function Uno({ part, at }: { part: Part; at: readonly Point[] }) {
+  const mm = unoMm(at);
+  if (!mm) return null;
+  const { s, x, y } = mm;
   return (
     <g>
       <rect x={x(-0.1)} y={y(53.34)} width={68.7 * s} height={53.34 * s} rx={2 * s} fill={real("teal")} />
       <rect x={x(-6.35)} y={y(44)} width={16 * s} height={12 * s} fill={real("solder")} stroke={real("black")} />
       <rect x={x(-2)} y={y(12)} width={13 * s} height={9 * s} fill={real("black")} stroke={real("grey")} />
-      <text x={x(31)} y={y(27)} textAnchor="middle" fontSize={5 * s} fontWeight={700} fill={real("white")}>
+      <text data-name x={x(31)} y={y(27)} textAnchor="middle" fontSize={5 * s} fontWeight={700} fill={real("white")}>
         UNO
       </text>
       {at.map((p) => {
@@ -160,6 +171,19 @@ export function PartShape({ part, at, size = 1 }: { part: Part; at: readonly Poi
         stroke={real("grey")}
         opacity={0.9}
       />
+      {/* A button's legs stick out of its sides. */}
+      {drawn === "button" &&
+        at.map((p) => (
+          <line
+            key={p.pin.id}
+            x1={p.x}
+            y1={p.y}
+            x2={p.x + (p.x < middle ? -18 : 18) * size}
+            y2={p.y}
+            stroke={real("solder")}
+            strokeWidth={3 * size}
+          />
+        ))}
       {drawn === "button" && <circle cx={middle} cy={(top + bottom) / 2} r={9 * size} fill={real("grey")} />}
       {/* The legs that are joined inside, so that it is seen which two the button connects. */}
       {part.joined_pins.map((pins) => (
@@ -193,8 +217,16 @@ export function PartClose({ project, part, at }: { project: Project; part: Part;
           fill={colour === undefined ? real("grey") : `#${colour.toString(16).padStart(6, "0")}`}
         />
       )}
+      {/* The Uno's pins stand close: smaller dots, so that each is seen. */}
       {at.map((p) => (
-        <circle key={p.pin.id} cx={p.x} cy={p.y} r={5} fill={real("solder")} stroke={real("black")} />
+        <circle
+          key={p.pin.id}
+          cx={p.x}
+          cy={p.y}
+          r={isUno(part) ? 2.5 : 5}
+          fill={real("solder")}
+          stroke={real("black")}
+        />
       ))}
     </g>
   );

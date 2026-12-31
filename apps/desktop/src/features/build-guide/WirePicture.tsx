@@ -3,7 +3,7 @@
 import type { Part, Pin, Project, Wire } from "@openform/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
-import { fitted, PartClose } from "./PartShape";
+import { fitted, isUno, PartClose } from "./PartShape";
 import { real, wireColour } from "./paint";
 
 const WIDTH = 640;
@@ -38,6 +38,9 @@ export function laid(pins: readonly Pin[]): { pin: Pin; x: number; y: number }[]
   }));
 }
 
+/** How much larger a board with close pins is drawn. */
+const ZOOM = 2.4;
+
 interface End {
   name: string;
   part: Part | undefined;
@@ -57,13 +60,24 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
   const ends = [end(project, wire.from), end(project, wire.to)] as const;
   const sides = ([0, 1] as const).map((side) => {
     const middle = { x: side === 0 ? 8 + BOARD.width / 2 : WIDTH - 8 - BOARD.width / 2, y: HEIGHT / 2 };
-    const pins = fitted(ends[side].part, laid(ends[side].part?.pins ?? [])).map((p) => ({
-      ...p,
-      x: middle.x + p.x,
-      y: middle.y + p.y,
-    }));
+    const part = ends[side].part;
+    const drawn = fitted(part, laid(part?.pins ?? []));
+    // The Uno's pins stand too close to tell apart: it is shown large round the one that is meant.
+    const wanted = part && isUno(part) ? drawn.find((p) => p.pin.id === ends[side].pin) : undefined;
+    const size = wanted ? ZOOM : 1;
+    const [dx, dy] = wanted ? [-wanted.x * size, -wanted.y * size] : [0, 0];
+    const pins = drawn.map((p) => ({ ...p, x: middle.x + dx + p.x * size, y: middle.y + dy + p.y * size }));
     const on = pins.find((p) => p.pin.id === ends[side].pin);
-    return { middle, pins, on: on ?? { ...middle, pin: undefined }, label: on?.pin.label ?? ends[side].pin };
+    return {
+      middle,
+      drawn,
+      size,
+      dx,
+      dy,
+      pins,
+      on: on ?? { ...middle, pin: undefined },
+      label: on?.pin.label ?? ends[side].pin,
+    };
   });
   const [one, two] = sides as [(typeof sides)[number], (typeof sides)[number]];
   // It arches over the middle, so that it is not lost among the pins.
@@ -90,13 +104,20 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
             stroke="var(--border)"
           />
           {ends[at as 0 | 1].part && (
-            <g transform={`translate(${side.middle.x} ${side.middle.y})`}>
-              <PartClose
-                project={project}
-                part={ends[at as 0 | 1].part as Part}
-                at={side.pins.map((p) => ({ pin: p.pin, x: p.x - side.middle.x, y: p.y - side.middle.y }))}
-              />
-            </g>
+            <svg
+              aria-hidden="true"
+              x={side.middle.x - BOARD.width / 2}
+              y={(HEIGHT - BOARD.height) / 2}
+              width={BOARD.width}
+              height={BOARD.height}
+              viewBox={`${-BOARD.width / 2} ${-BOARD.height / 2} ${BOARD.width} ${BOARD.height}`}
+              // Cut to the card, the board's own name would be half a word.
+              className={side.size > 1 ? "[&_[data-name]]:hidden" : undefined}
+            >
+              <g transform={`translate(${side.dx} ${side.dy}) scale(${side.size})`}>
+                <PartClose project={project} part={ends[at as 0 | 1].part as Part} at={side.drawn} />
+              </g>
+            </svg>
           )}
           <text x={side.middle.x} y={20} textAnchor="middle" fontSize={15} fontWeight={500} fill="var(--foreground)">
             {visible(ends[at as 0 | 1].name).slice(0, 28)}
@@ -137,6 +158,8 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: as above.
           <g key={at}>
+            {/* A light edge, so that a black wire's ring is seen. */}
+            <circle cx={side.on.x} cy={side.on.y} r={13} fill="none" stroke={real("white")} strokeWidth={2} />
             <circle cx={side.on.x} cy={side.on.y} r={10} fill="none" stroke={colour} strokeWidth={4} />
             <g transform={`translate(${side.on.x} ${side.on.y + (under ? 30 : -30)})`}>
               <rect x={-wide / 2} y={-16} width={wide} height={32} rx={8} fill="var(--foreground)" />
