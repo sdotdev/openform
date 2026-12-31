@@ -20,6 +20,17 @@ const tell = () => {
   for (const listener of listeners) listener();
 };
 
+/** CAD files from the first screen, which become parts once their project is on screen. */
+const parts = new Map<ProjectId, File[]>();
+export const setParts = (id: ProjectId, files: File[]) => {
+  if (files.length) parts.set(id, files);
+};
+export const takeParts = (id: ProjectId) => {
+  const files = parts.get(id);
+  parts.delete(id);
+  return files;
+};
+
 export const dueFor = (id: ProjectId) => due.get(id);
 
 export function setDue(id: ProjectId, next: Due | undefined) {

@@ -583,6 +583,11 @@ export class Session {
   }
 
   /** Something the core told by itself. */
+  /** Says why something that went on beside an open project did not work. */
+  fail(error: CommandError | undefined) {
+    this.#set({ error });
+  }
+
   tell(notice: Notice) {
     this.#set({ notices: withNew(this.#state.notices, [notice]) });
   }

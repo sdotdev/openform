@@ -1595,7 +1595,11 @@ up: [number, number, number],
 /**
  * A product of software alone, which shows no CAD or hardware.
  */
-software?: boolean, };
+software?: boolean, 
+/**
+ * The folder held the user's own files before openform. openform then never deletes it.
+ */
+theirs?: boolean, };
 
 export type MarkShape = "circle" | "square" | "hexagon";
 

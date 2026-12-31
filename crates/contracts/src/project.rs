@@ -57,6 +57,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub software: bool,
+    /// The folder held the user's own files before openform. openform then never deletes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub theirs: bool,
 }
 
 /// The lists are in order of id, because each item is a file of its own. Ids

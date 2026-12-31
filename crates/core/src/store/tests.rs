@@ -2593,3 +2593,23 @@ fn what_others_changed_is_known_also_when_openform_changed_it_after() {
     assert_eq!(done.outside.len(), 1);
     assert_eq!(store.covered(), []);
 }
+
+#[test]
+fn a_folder_with_work_in_it_is_continued_and_never_written_over() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("main.ino"), "void setup() {}").unwrap();
+    let (store, _) = ProjectStore::create(dir.path(), "Mine", jiff::Timestamp::now()).unwrap();
+    assert!(store.project().manifest.theirs);
+    let main = fs::read_to_string(dir.path().join("main.ino")).unwrap();
+    assert_eq!(main, "void setup() {}");
+
+    let empty = TempDir::new().unwrap();
+    let (store, _) = ProjectStore::create(empty.path(), "New", jiff::Timestamp::now()).unwrap();
+    assert!(!store.project().manifest.theirs);
+
+    let taken = TempDir::new().unwrap();
+    fs::write(taken.path().join("brief.md"), "my notes").unwrap();
+    assert!(ProjectStore::create(taken.path(), "No", jiff::Timestamp::now()).is_err());
+    let notes = fs::read_to_string(taken.path().join("brief.md")).unwrap();
+    assert_eq!(notes, "my notes");
+}

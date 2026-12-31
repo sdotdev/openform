@@ -123,7 +123,16 @@ impl ProjectStore {
         name: &str,
         now: jiff::Timestamp,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
-        Self::create_like(folder, &folder::new_project(name, now), [])
+        let mut project = folder::new_project(name, now);
+        project.manifest.theirs = holds_files(folder);
+        // The AI works in the whole folder, so it is never everything the user has.
+        if project.manifest.theirs && is_wide(folder) {
+            return Err(ProjectError::Invalid(
+                "a drive or your home folder is too much for one project. Choose the project's own folder"
+                    .into(),
+            ));
+        }
+        Self::create_like(folder, &project, [])
     }
 
     /// Puts a copy of the example in a folder of its own in `parent`. It never touches
@@ -1160,6 +1169,27 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
         RecordRef::Artifact(id) => project.artifacts.retain(|x| x.id != *id),
     }
     Ok(())
+}
+
+/// Whether anything of the user's is in this folder. Hidden files alone, such as `.DS_Store`, are not.
+fn holds_files(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|mut entries| {
+        entries.any(|entry| {
+            entry.is_ok_and(|entry| {
+                let name = entry.file_name();
+                name == ".git" || !name.to_string_lossy().starts_with('.')
+            })
+        })
+    })
+}
+
+/// A drive, the home folder, or a folder above it.
+pub(crate) fn is_wide(folder: &Path) -> bool {
+    let Ok(real) = std::fs::canonicalize(folder) else {
+        return false;
+    };
+    let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+    real.parent().is_none() || home.is_some_and(|home| home.starts_with(&real))
 }
 
 #[cfg(test)]
