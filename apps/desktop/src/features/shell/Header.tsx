@@ -6,7 +6,6 @@ import { Usage } from "@/usage/Usage";
 import type { OnBatch } from "../../crew";
 import type { Ask } from "../../session";
 import { AppMenu, type MenuActions } from "./AppMenu";
-import { useUpdates } from "./desktop";
 import type { Views } from "./views";
 import { WindowControls } from "./WindowControls";
 import { frame } from "./window-link";
@@ -35,7 +34,6 @@ export function Header({
   slot,
   onHome,
   onUsage,
-  onUpdate,
   ask,
   onBatch,
   ...menu
@@ -46,12 +44,10 @@ export function Header({
   slot: (element: HTMLUListElement | null) => void;
   onHome: () => void;
   onUsage: () => void;
-  onUpdate: () => void;
   ask: Ask;
   onBatch: OnBatch;
 }) {
   const glow = useGlow<HTMLElement>();
-  const updates = useUpdates();
   return (
     // "deep": the empty space in it moves the window, and its buttons do not. It lies
     // over a dialog's backdrop, so that the window can be moved and closed meanwhile.
@@ -90,11 +86,6 @@ export function Header({
               {MAC ? "⌘ K" : "Ctrl K"}
             </kbd>
           </Button>
-          {typeof updates === "object" && (
-            <Button size="sm" onClick={onUpdate}>
-              Update to {updates.available}
-            </Button>
-          )}
           <Usage ask={ask} onBatch={onBatch} onMore={onUsage} />
           <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={menu.onSettings}>
             <SettingsIcon aria-hidden />

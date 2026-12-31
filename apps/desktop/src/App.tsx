@@ -17,8 +17,8 @@ import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { FirstRun } from "./features/connect/FirstRun";
 import { type Part, SettingsPage } from "./features/settings/SettingsPage";
-import { Shortcuts, StopWork, WasUpdated } from "./features/shell/DesktopNotices";
-import { app, installUpdate, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
+import { Shortcuts, WasUpdated } from "./features/shell/DesktopNotices";
+import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
 import { Header } from "./features/shell/Header";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { REOPEN, read } from "./own";
@@ -62,8 +62,6 @@ export function App({
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
-  /** Updating waits for an answer, because an AI is at work. */
-  const [stopWork, setStopWork] = useState(false);
   /** Counts the times the opening was asked for again. */
   const [replay, setReplay] = useState(0);
   /** The part of the settings on screen, or nothing when they are closed. */
@@ -116,21 +114,6 @@ export function App({
     if (folder && name && id) noteRecent(folder, name, id);
     document.title = name ? `${name} · openform` : "openform";
   }, [folder, name, id]);
-
-  const update = useCallback(
-    async (anyway: boolean) => {
-      // Text is saved first, and a project that cannot be is shown instead.
-      if (!(await projects.mayClose())) return;
-      try {
-        await installUpdate(anyway);
-      } catch (error) {
-        for (const one of projects.getState().open) one.goOn();
-        if (error === "busy") setStopWork(true);
-        else setStatus({ text: `openform could not be updated. ${String(error)}`, failed: true });
-      }
-    },
-    [projects],
-  );
 
   /** The shortcuts of the shell. Says whether the press was one of them. */
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
@@ -246,7 +229,6 @@ export function App({
         onCommands={() => setPalette(true)}
         onShortcuts={() => setShortcuts(true)}
         onShowFolder={folder === undefined ? undefined : () => void showFolder(folder)}
-        onUpdate={() => void update(false)}
         project={opened?.project}
         onSoftware={
           opened && opened.access.mode !== "read_only"
@@ -257,13 +239,6 @@ export function App({
       />
       <WasUpdated version={about?.version} />
       <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
-      <StopWork
-        open={stopWork}
-        onAnswer={(yes) => {
-          setStopWork(false);
-          if (yes) void update(true);
-        }}
-      />
       <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />
       {engines.runs && (
         <Suspense fallback={null}>

@@ -15,7 +15,7 @@ import {
 } from "@openform/ui/components/menubar";
 import { CHAT_WIDTH, forget } from "../../own";
 import { PANELS } from "../../panels";
-import { app, checkForUpdates, openWeb } from "./desktop";
+import { app, openWeb } from "./desktop";
 import { shows, type Views } from "./views";
 
 const MOD = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
@@ -130,14 +130,6 @@ export function AppMenu({
           {app && (
             <>
               <MenubarItem onClick={() => void openWeb("problem")}>Report a problem</MenubarItem>
-              <MenubarItem
-                onClick={() => {
-                  void checkForUpdates();
-                  actions.onAbout();
-                }}
-              >
-                Check for updates
-              </MenubarItem>
             </>
           )}
           <MenubarItem onClick={actions.onAbout}>About openform</MenubarItem>

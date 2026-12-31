@@ -25,7 +25,8 @@ tauri-plugin-dialog = "2.9"
 # the page has none of its commands.
 tauri-plugin-opener = "2.7"
 tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
-tauri-plugin-updater = "2.14"
+# Only in the builds the update test makes. openform has no updates of its own yet.
+tauri-plugin-updater = { version = "2.14", optional = true }
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
@@ -59,8 +60,8 @@ openform-adapters = { path = "../../../crates/adapters" }
 smoke = []
 # A WebDriver server inside the app, for the whole-app tests. Test builds only.
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
-# Installs an update at once, from a local test server. Test builds only.
-update-test = []
+# Installs an update from a local test server. Test builds only.
+update-test = ["dep:tauri-plugin-updater"]
 
 [lints]
 workspace = true

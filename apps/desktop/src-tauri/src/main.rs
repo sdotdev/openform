@@ -154,13 +154,15 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             view_window::view_request,
             close::page_listens,
             close::close_answer,
-            desktop::check_update,
-            desktop::install_update,
             desktop::set_zoom,
             desktop::toggle_full_screen,
             desktop::show_folder,
             desktop::open_web
         ]);
+    #[cfg(feature = "update-test")]
+    {
+        shell = shell.plugin(tauri_plugin_updater::Builder::new().build());
+    }
     // Lets a test drive the window over WebDriver. It listens on this computer
     // only, and only when TAURI_WEBDRIVER_PORT is set.
     #[cfg(feature = "e2e")]

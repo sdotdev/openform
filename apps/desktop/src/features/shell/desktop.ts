@@ -1,5 +1,5 @@
 // What a desktop app is expected to do that only the shell can (src-tauri/src/desktop.rs):
-// updates, the size of what it shows, full screen, and openform's own places outside it.
+// the size of what it shows, full screen, and openform's own places outside it.
 // In a plain browser there is no shell, and each of these does nothing.
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
@@ -33,43 +33,6 @@ export const useZoom = () =>
     return () => void sizes.delete(heard);
   }, zoom);
 
-/** What the last look for a newer version found. */
-export type Updates = "unknown" | "checking" | "unsupported" | "newest" | "failed" | { available: string };
-
-let updates: Updates = "unknown";
-const watching = new Set<() => void>();
-const set = (next: Updates) => {
-  updates = next;
-  for (const heard of watching) heard();
-};
-
-export const useUpdates = () =>
-  useSyncExternalStore(
-    (heard) => {
-      watching.add(heard);
-      return () => void watching.delete(heard);
-    },
-    () => updates,
-  );
-
-export async function checkForUpdates() {
-  if (!app || updates === "checking") return;
-  const before = updates;
-  set("checking");
-  try {
-    set(await invoke<Exclude<Updates, "checking" | "unknown" | "failed">>("check_update"));
-  } catch (error) {
-    console.error("check_update", error);
-    // One that was found before is still there.
-    set(typeof before === "object" ? before : "failed");
-  }
-}
-
-/** Ends openform and starts the newer one. Fails with "busy" while an AI works. */
-export const installUpdate = (anyway: boolean) => invoke<void>("install_update", { anyway });
-
-const SIX_HOURS = 6 * 60 * 60 * 1000;
-
 /** Once, as the window opens. */
 export function startDesktop() {
   if (!app) return;
@@ -81,6 +44,4 @@ export function startDesktop() {
     if (at?.closest("input, textarea, [contenteditable='true']") || getSelection()?.toString()) return;
     e.preventDefault();
   });
-  void checkForUpdates();
-  setInterval(() => void checkForUpdates(), SIX_HOURS);
 }

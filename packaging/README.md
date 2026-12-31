@@ -7,7 +7,6 @@ How openform's installers are built and checked. Everything here makes
 | --- | --- |
 | `measure.py` | Installs each installer, measures it, reinstalls and uninstalls it |
 | `build.py` | `tauri build` with `openform-supervisor` beside the app, tried again only when macOS holds the disk image open |
-| `release.mjs` | Gathers a release's files and writes its `latest.json` |
 | `update_test.py` | Builds two versions and updates the older one, with keys made for the run |
 | `check-limits.mjs`, `limits.json` | Fails a build that breaks a limit in the build plan |
 | `contents.py` | Fails a build that has a test-only server or switch in it |
@@ -85,23 +84,7 @@ figures matter, such as when a change moves them.
 
 ## Updating
 
-A released copy looks for a newer release when it opens and every six hours, and
-offers **Update** in the top bar. A development build has no signing key and says
-that it does not update itself. A `.deb` is updated by installing the newer
-package. `update_test.py` covers the AppImage, the Windows installer and the
-macOS app.
-
-## Releases
-
-`release.yml` publishes the version in `Cargo.toml` when that file changes on
-`main` and there is no release of that version yet. It needs a signing key, made
-once:
-
-    pnpm --filter @openform/desktop exec tauri signer generate -w ~/openform-update.key
-
-In the repository's Settings, under Secrets and variables, Actions, add the
-contents of `openform-update.key` as the secret `TAURI_SIGNING_PRIVATE_KEY`, its
-password as the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the contents of
-`openform-update.key.pub` as the variable `UPDATER_PUBLIC_KEY`. Keep the key:
-installed copies accept no update signed with another. Then run the Release
-workflow once. Installers are not signed for Windows or macOS yet.
+openform has no updates of its own yet, and the updater is compiled only with
+the `update-test` feature, into builds the test throws away. The test covers
+the AppImage, the Windows installer and the macOS app. A `.deb` is updated by
+installing the newer package, which the test also does.

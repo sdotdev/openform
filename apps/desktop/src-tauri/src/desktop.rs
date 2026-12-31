@@ -1,5 +1,5 @@
 //! What a desktop app is expected to do: one copy at a time, its window where it
-//! was left, updates, the size of what it shows, and a word when it is wanted.
+//! was left, the size of what it shows, and a word when it is wanted.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -8,7 +8,6 @@ use openform_contracts::kinds::Body;
 use openform_core::Core;
 use tauri::{AppHandle, Builder, Manager, WebviewWindow, Wry};
 use tauri_plugin_notification::NotificationExt;
-use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Tests run many copies side by side, each from nothing.
 const TEST_BUILD: bool = cfg!(any(
@@ -40,70 +39,7 @@ pub fn plugins(mut shell: Builder<Wry>) -> Builder<Wry> {
                     .build(),
             );
     }
-    shell
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_notification::init())
-}
-
-/// Only a released copy has the key that an update must be signed with.
-fn can_update(app: &AppHandle) -> bool {
-    let updater = app.config().plugins.0.get("updater");
-    let key = updater.and_then(|u| u.get("pubkey")?.as_str());
-    let released = key.is_some_and(|key| !key.is_empty());
-    // A .deb is updated by installing the newer package: releases hold no update for it.
-    let package = cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none();
-    released && !package
-}
-
-async fn newer(app: &AppHandle) -> Result<Option<Update>, String> {
-    let on_exit = app.clone();
-    let updater = app
-        .updater_builder()
-        // Windows ends the app to install, so agents are ended first.
-        .on_before_exit(move || on_exit.state::<Arc<Core>>().close())
-        .build();
-    updater
-        .map_err(|e| e.to_string())?
-        .check()
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// What the page is told: no key in this copy, the newest, or the version there is.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Updates {
-    Unsupported,
-    Newest,
-    Available(String),
-}
-
-#[tauri::command]
-pub async fn check_update(app: AppHandle) -> Result<Updates, String> {
-    if !can_update(&app) {
-        return Ok(Updates::Unsupported);
-    }
-    Ok(match newer(&app).await? {
-        Some(update) => Updates::Available(update.version),
-        None => Updates::Newest,
-    })
-}
-
-/// Downloads the newest version, installs it and starts it. Not while an AI works,
-/// unless the user has said to go on.
-#[tauri::command]
-pub async fn install_update(app: AppHandle, anyway: bool) -> Result<(), String> {
-    if !anyway && busy(&app) {
-        return Err("busy".into());
-    }
-    let Some(update) = newer(&app).await? else {
-        return Ok(());
-    };
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
-    app.restart()
+    shell.plugin(tauri_plugin_notification::init())
 }
 
 #[tauri::command]
@@ -146,7 +82,7 @@ pub fn open_web(app: AppHandle, page: WebPage) -> Result<(), String> {
             "{HOME}/issues/new?body=What%20happened%3F%0A%0A%0Aopenform%20{version}%20on%20{}",
             std::env::consts::OS
         ),
-        WebPage::WhatsNew => format!("{HOME}/releases/tag/v{version}"),
+        WebPage::WhatsNew => format!("{HOME}/commits/main"),
     };
     tauri_plugin_opener::open_url(address, None::<&str>).map_err(|e| e.to_string())
 }

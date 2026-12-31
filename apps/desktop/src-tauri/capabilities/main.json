@@ -18,8 +18,6 @@
     "allow-open-view",
     "allow-page-listens",
     "allow-close-answer",
-    "allow-check-update",
-    "allow-install-update",
     "allow-set-zoom",
     "allow-toggle-full-screen",
     "allow-show-folder",

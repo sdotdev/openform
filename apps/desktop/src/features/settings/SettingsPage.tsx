@@ -25,7 +25,7 @@ import { CHAT_WIDTH, forget, IDEA, keep, REOPEN, read } from "../../own";
 import { preloadable } from "../../preloadable";
 import type { Ask } from "../../session";
 import type { PickFolder } from "../../Welcome";
-import { app, checkForUpdates, resize, useUpdates, useZoom } from "../shell/desktop";
+import { app, resize, useZoom } from "../shell/desktop";
 import type { Views } from "../shell/views";
 
 const Connections = preloadable(async () => (await import("../../connections/Connections")).default);
@@ -84,7 +84,6 @@ export function SettingsPage({
   const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
   const { theme, setTheme } = useTheme();
   const zoom = useZoom();
-  const updates = useUpdates();
   const [reopen, setReopen] = useState(() => read(REOPEN) === "yes");
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
@@ -269,28 +268,6 @@ export function SettingsPage({
                 title={about ? `openform ${about.version}` : "The version is not known yet."}
                 note={about && `Project format ${about.project_schema}, history format ${about.event_schema}.`}
               />
-              {app && (
-                <Row
-                  title="Updates"
-                  note={
-                    updates === "checking"
-                      ? "Looking for a newer version…"
-                      : updates === "newest"
-                        ? "This is the newest version."
-                        : updates === "failed"
-                          ? "openform could not look for a newer version. Check your connection and try again."
-                          : updates === "unsupported"
-                            ? "This copy does not update itself. Install a newer one over it."
-                            : typeof updates === "object"
-                              ? `Version ${updates.available} is ready. Use Update in the top bar.`
-                              : undefined
-                  }
-                >
-                  <Button variant="secondary" disabled={updates === "checking"} onClick={() => void checkForUpdates()}>
-                    Check for updates
-                  </Button>
-                </Row>
-              )}
               <Row title="The opening" note="The box from the first start.">
                 <Button variant="secondary" onClick={onReplay}>
                   Watch it again

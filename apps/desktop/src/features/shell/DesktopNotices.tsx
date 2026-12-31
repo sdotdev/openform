@@ -1,7 +1,6 @@
-// What openform itself has to say: the keyboard's shortcuts, that it was updated,
-// and that updating would stop an AI at work.
+// What openform itself has to say: the keyboard's shortcuts, and that it was updated.
 import { Button } from "@openform/ui";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@openform/ui/components/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@openform/ui/components/dialog";
 import { useEffect, useState } from "react";
 import { keep, RAN, read } from "../../own";
 import { openWeb } from "./desktop";
@@ -38,23 +37,6 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
             </div>
           ))}
         </dl>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function StopWork({ open, onAnswer }: { open: boolean; onAnswer: (update: boolean) => void }) {
-  return (
-    <Dialog open={open} onOpenChange={(next) => next || onAnswer(false)}>
-      <DialogContent showCloseButton={false}>
-        <DialogTitle>Update now?</DialogTitle>
-        <DialogDescription>An AI is still working. Updating stops it.</DialogDescription>
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => onAnswer(false)}>
-            Keep working
-          </Button>
-          <Button onClick={() => onAnswer(true)}>Update</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
