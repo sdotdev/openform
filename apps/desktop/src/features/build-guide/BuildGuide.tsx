@@ -14,7 +14,8 @@ import { send } from "../../transport";
 import { smallJpeg } from "./photo";
 import { StepPicture } from "./StepPicture";
 
-const ASK = 'Write the assembly instructions for this product, for somebody who has never built anything. Read the skill "guide" first.';
+const ASK =
+  'Write the assembly instructions for this product, for somebody who has never built anything. Read the skill "guide" first.';
 /** An agent may be writing steps while this is on screen. */
 const AGAIN_MS = 5000;
 
