@@ -109,7 +109,11 @@ test("a big pack does not win by its price for one piece when one is needed", ()
     { ...offer("similar", 1, 1), differs: "M4" },
     { ...offer("abroad", 1, 1), country: "US" },
   ];
-  const list = { currency: "GBP", country: "GB", items: [{ id: "a", supply: { by: "bought" }, offers }] } as unknown as BuyingList;
+  const list = {
+    currency: "GBP",
+    country: "GB",
+    items: [{ id: "a", supply: { by: "bought" }, offers }],
+  } as unknown as BuyingList;
   const lines = [{ item: "a", needed: 1, cost: { from: "unknown", reason: "" } }] as TallyLine[];
   expect([...waiting(list, lines)]).toEqual([["a", "one"]]);
 });
