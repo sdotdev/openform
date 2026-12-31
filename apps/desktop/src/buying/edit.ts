@@ -113,7 +113,9 @@ export function waiting(list: BuyingList, lines: TallyLine[]): Map<string, strin
     if (line.cost.from !== "unknown" || !item || item.supply.by !== "bought" || item.chosen) continue;
     const cost = (o: Offer) => orderCost(o, line.needed) + (o.delivery ?? 0);
     const [best] = item.offers
-      .filter((o) => o.brought_by.who !== "user" && o.price.currency === list.currency)
+      // As the core's `open`: a substitute or another country's offer is for the user to choose by itself.
+      .filter((o) => o.brought_by.who !== "user" && !o.differs && o.price.currency === list.currency)
+      .filter((o) => !list.country || !o.country || o.country === list.country)
       .sort((a, b) => cost(a) - cost(b));
     if (best) found.set(item.id, best.id);
   }
