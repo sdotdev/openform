@@ -282,9 +282,24 @@ fn the_example_works_like_the_one_that_the_tests_use() {
         list.map(|x| (x["id"].as_str().unwrap().to_owned(), x.clone()))
             .collect()
     };
-    for list in ["instances", "joints", "wires", "simulations"] {
-        let all = all(list);
+    // Where the button, the light and the resistor stand on the plate is for the eye only,
+    // and no run reads it. The tests' project keeps them off the plate.
+    const MOUNTED: [&str; 3] = ["button", "light", "resistor"];
+    for list in ["joints", "wires", "simulations"] {
+        let mut all = all(list);
+        all.retain(|(id, _)| !MOUNTED.iter().any(|m| *id == format!("{m}-on-base")));
         same(list, all.iter().map(|(id, x)| (&**id, x.clone())).collect());
+    }
+    for (id, mut piece) in all("instances") {
+        let mut tested = json(format!("instances/{id}.json"));
+        if MOUNTED.contains(&&*id) {
+            for x in [&mut piece, &mut tested] {
+                x.as_object_mut().unwrap().remove("place");
+            }
+        }
+        without_origin(&mut piece);
+        without_origin(&mut tested);
+        assert_eq!(piece, tested, "instances/{id}");
     }
     // What a run reads of each part: its pins, its motor and its settings.
     for (id, mut part) in all("parts") {
@@ -293,13 +308,18 @@ fn the_example_works_like_the_one_that_the_tests_use() {
             let x = x.as_object_mut().unwrap();
             x.remove("mass");
             x.remove("count");
+            // Nor where a pin is, which only the drawing of the wires reads.
+            for pin in x["pins"].as_array_mut().unwrap() {
+                pin.as_object_mut().unwrap().remove("place");
+            }
         }
         without_origin(&mut part);
         without_origin(&mut tested);
         assert_eq!(part, tested, "{id}");
     }
     let files = shipped.artifacts.iter().flat_map(|a| &a.latest.files);
-    for file in files {
+    // The shipped plate is wider, to hold the button, the light and the resistor.
+    for file in files.filter(|f| !f.path.as_str().starts_with("cad/Base/")) {
         let there = tested(file.path.as_str()).unwrap();
         assert_eq!(results::sha256(&there), file.sha256, "{}", file.path);
     }

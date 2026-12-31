@@ -175,6 +175,10 @@ pub struct Wire {
     /// Such as "red". For the drawing only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<String>,
+    /// Points the wire goes through on its way, in mm and in the same coordinates as where the
+    /// pieces are. For the drawing only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<Vec<[f64; 3]>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

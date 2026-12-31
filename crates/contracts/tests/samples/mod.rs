@@ -1057,6 +1057,7 @@ pub fn project() -> Project {
                 pin_id: id("gnd"),
             },
             colour: Some("black".into()),
+            via: None,
         }],
         friction: vec![FrictionPair {
             id: id("f1"),

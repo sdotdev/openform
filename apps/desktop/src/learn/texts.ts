@@ -240,6 +240,15 @@ export const PROBLEM: Record<ProblemKind, Text> = {
     text: "The load is more than the motor can turn, or something is in its way. It then takes the most current and gets hot.",
     checked: "stall",
   },
+  wire_pulled: {
+    text: "A loose wire is too short for this movement, so it would pull out or break.",
+    checked: "openform",
+  },
+  wire_twisted: {
+    text: "A wire that crosses a joint turning round and round winds up until it breaks.",
+    checked: "openform",
+  },
+  wire_caught: { text: "A moving piece can hook a loose wire and drag it off.", checked: "openform" },
   unknown_value: { text: "openform needs this figure and does not guess it.", checked: "openform" },
   no_model: { text: "openform cannot simulate this part yet, so it does nothing in a run.", checked: "openform" },
   not_simulated: { text: "openform leaves this out of a run, so a run says nothing about it.", checked: "openform" },
