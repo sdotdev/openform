@@ -21,6 +21,7 @@ import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { expertCommand, setRole } from "../roles";
 import { hearSaid } from "../said";
+import { CallGlow, callState } from "../voice/Call";
 import { useVoice, VoiceBar, VoiceButtons } from "../voice/Voice";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
@@ -216,6 +217,9 @@ function Sessions({ store }: { store: SessionStore }) {
     asks: approvals.some((a) => a.sessionId === session?.id),
   });
   const listening = voice.mode === "dictating" || voice.mode === "finishing";
+  const inCall = voice.mode === "call";
+  /** On a call the words being said stand in the empty box. */
+  const hearing = inCall && !draft ? voice.words : "";
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
   // Words already sent stand in the box until an AI can take them, and then go.
@@ -533,100 +537,106 @@ function Sessions({ store }: { store: SessionStore }) {
             }}
           />
         )}
-        {hasBox && !readOnly && <VoiceBar voice={voice} running={running} />}
-        {hasBox && (
-          <AIComposer
-            // Grey while the words may still change.
-            className={listening ? "max-w-none py-0 [&_.text-foreground]:text-muted-foreground" : "max-w-none py-0"}
-            label={`Request for ${opened.project.manifest.name}`}
-            inputId="prompt"
-            inputRef={input}
-            placeholder={
-              running
-                ? "Add something for the agent"
-                : !turn && !made
-                  ? "Say what you want to make"
-                  : askedBack || card === "questions"
-                    ? "Your answer"
-                    : "Ask for a change, or say what is next"
-            }
-            value={draft}
-            onValueChange={(text) => {
-              // Changed words were not sent, so they wait for a press.
-              if (due && text !== due.words) setDue(projectId, undefined);
-              store.type(text);
-            }}
-            readOnly={readOnly || listening}
-            tools={<VoiceButtons voice={voice} disabled={readOnly} calls />}
-            sources={parts}
-            canAttach={false}
-            // The store empties the box when the request is on its way.
-            keepOnSubmit
-            sendWhileBusy
-            disabled={
-              readOnly ||
-              listening ||
-              !draft.trim() ||
-              // What is typed while the agent works waits in line, whatever else goes on.
-              (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
-            }
-            status={running ? "streaming" : "ready"}
-            stopping={halting}
-            onStop={() => session && void store.stop(session.id)}
-            onSubmit={() => void send()}
-            models={[
-              // With a session, Auto's line says who gets the text while that is its choice.
-              // Only what can be picked. The rest is set up under AI connections.
-              ...(best ? [{ value: AUTO, name: autoName(best, providerName(best.provider)) }] : []),
-              ...listed
-                .filter(({ provider, why }) => !why || provider === session?.provider)
-                .map(({ provider }) => {
-                  const model = provider === sessionChoice && session?.model ? `, ${visible(session.model)}` : "";
-                  return { value: provider, name: `${providerName(provider)}${model}` };
-                }),
-              ...local.map((m) => ({ value: m.value, name: `${m.title}, on this computer` })),
-            ]}
-            // With a session, this is who gets the text.
-            model={
-              auto && best && (!session || sessionChoice === best.provider)
-                ? AUTO
-                : (sessionChoice ?? (named ? (picked ?? "") : (chosen?.provider ?? "")))
-            }
-            onModelChange={(provider) => {
-              setPicked(provider);
-              keepProvider(provider);
-              if (session)
-                setOther(
-                  provider === AUTO || provider === sessionChoice ? undefined : { session: session.id, provider },
-                );
-            }}
-            modelLabel="AI"
-            modelEmpty={connections.list ? "None is set up" : "Looking…"}
-            modelExtra={
-              <div className="mt-1 border-t pt-1">
-                {session && (
-                  <Menu.Item className={ITEM} disabled={cannotStart} onClick={() => void start()}>
-                    <Plus aria-hidden className="size-4 shrink-0" />
-                    <span className="min-w-0">
-                      <span className="block text-xs">
-                        Start a new session{freshChoice && ` with ${nameOf(freshChoice)}`}
+        {hasBox && !readOnly && <VoiceBar voice={voice} />}
+        <div className="relative isolate">
+          <CallGlow voice={voice} />
+          {hasBox && (
+            <AIComposer
+              // Grey while the words may still change.
+              className={`max-w-none py-0 ${listening || hearing ? "[&_.text-foreground]:text-muted-foreground" : ""} ${inCall ? "[&_textarea]:placeholder:italic [&_.text-foreground]:italic" : ""}`}
+              label={`Request for ${opened.project.manifest.name}`}
+              inputId="prompt"
+              inputRef={input}
+              placeholder={
+                inCall
+                  ? callState(voice, running)
+                  : running
+                    ? "Add something for the agent"
+                    : !turn && !made
+                      ? "Say what you want to make"
+                      : askedBack || card === "questions"
+                        ? "Your answer"
+                        : "Ask for a change, or say what is next"
+              }
+              value={hearing || draft}
+              onValueChange={(text) => {
+                // Changed words were not sent, so they wait for a press.
+                if (due && text !== due.words) setDue(projectId, undefined);
+                store.type(text);
+              }}
+              readOnly={readOnly || listening || hearing !== ""}
+              tools={<VoiceButtons voice={voice} disabled={readOnly} calls />}
+              sources={parts}
+              canAttach={false}
+              // The store empties the box when the request is on its way.
+              keepOnSubmit
+              sendWhileBusy
+              disabled={
+                readOnly ||
+                listening ||
+                hearing !== "" ||
+                !draft.trim() ||
+                // What is typed while the agent works waits in line, whatever else goes on.
+                (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
+              }
+              status={running ? "streaming" : "ready"}
+              stopping={halting}
+              onStop={() => session && void store.stop(session.id)}
+              onSubmit={() => void send()}
+              models={[
+                // With a session, Auto's line says who gets the text while that is its choice.
+                // Only what can be picked. The rest is set up under AI connections.
+                ...(best ? [{ value: AUTO, name: autoName(best, providerName(best.provider)) }] : []),
+                ...listed
+                  .filter(({ provider, why }) => !why || provider === session?.provider)
+                  .map(({ provider }) => {
+                    const model = provider === sessionChoice && session?.model ? `, ${visible(session.model)}` : "";
+                    return { value: provider, name: `${providerName(provider)}${model}` };
+                  }),
+                ...local.map((m) => ({ value: m.value, name: `${m.title}, on this computer` })),
+              ]}
+              // With a session, this is who gets the text.
+              model={
+                auto && best && (!session || sessionChoice === best.provider)
+                  ? AUTO
+                  : (sessionChoice ?? (named ? (picked ?? "") : (chosen?.provider ?? "")))
+              }
+              onModelChange={(provider) => {
+                setPicked(provider);
+                keepProvider(provider);
+                if (session)
+                  setOther(
+                    provider === AUTO || provider === sessionChoice ? undefined : { session: session.id, provider },
+                  );
+              }}
+              modelLabel="AI"
+              modelEmpty={connections.list ? "None is set up" : "Looking…"}
+              modelExtra={
+                <div className="mt-1 border-t pt-1">
+                  {session && (
+                    <Menu.Item className={ITEM} disabled={cannotStart} onClick={() => void start()}>
+                      <Plus aria-hidden className="size-4 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs">
+                          Start a new session{freshChoice && ` with ${nameOf(freshChoice)}`}
+                        </span>
+                        {/* The core's words for what an agent can do, so that they follow the core. */}
+                        {/* Said again only for a program whose words were not under the box. */}
+                        {fresh && freshChoice !== sessionChoice && (
+                          <span className="block text-[11px] text-muted-foreground">{fresh.facts.at_start}</span>
+                        )}
                       </span>
-                      {/* The core's words for what an agent can do, so that they follow the core. */}
-                      {/* Said again only for a program whose words were not under the box. */}
-                      {fresh && freshChoice !== sessionChoice && (
-                        <span className="block text-[11px] text-muted-foreground">{fresh.facts.at_start}</span>
-                      )}
-                    </span>
+                    </Menu.Item>
+                  )}
+                  <Menu.Item className={ITEM} onClick={connect}>
+                    <Cable aria-hidden className="size-4 shrink-0" />
+                    <span className="text-xs">Set up AI</span>
                   </Menu.Item>
-                )}
-                <Menu.Item className={ITEM} onClick={connect}>
-                  <Cable aria-hidden className="size-4 shrink-0" />
-                  <span className="text-xs">Set up AI</span>
-                </Menu.Item>
-              </div>
-            }
-          />
-        )}
+                </div>
+              }
+            />
+          )}
+        </div>
         {/* One line until it is asked for: the whole text is long. */}
         {!session && hasBox && chosen && (
           <details className="px-1 text-xs text-muted-foreground">

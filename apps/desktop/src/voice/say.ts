@@ -39,3 +39,17 @@ export function isEcho(heard: string, spoken: string): boolean {
   const got = words(heard);
   return got.length > 0 && got.filter((w) => said.has(w)).length / got.length > 0.7;
 }
+
+/** "No more updates" and the like ask the call to stop reporting on its own; asking for updates again undoes it. */
+export function wantsUpdates(heard: string): boolean | undefined {
+  if (
+    /\b(no more|stop|don'?t (want|give)\b.*?)\s*(\w+ ){0,3}?updates?\b|\b(be|stay) quiet\b|\bstop talking\b/i.test(
+      heard,
+    )
+  )
+    return false;
+  if (/\b(give me|i want|send me)\b.*\bupdates?\b|\bupdates? (again|back on)\b/i.test(heard)) return true;
+}
+
+/** A reply is said this many sentences deep. The rest is read in the chat. */
+export const SPOKEN = 4;

@@ -3,15 +3,17 @@
 import { Button } from "@openform/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import { isTauri } from "@tauri-apps/api/core";
-import { AudioLines, Mic as MicIcon, MicOff, PhoneOff, Square } from "lucide-react";
+import { AudioLines, Mic as MicIcon, Square } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Details } from "../engines/Details";
 import { type Engine, link as engines } from "../engines/manager";
 import { useCommand, useEngines } from "../engines/use";
 import { size } from "../engines/words";
 import type { Turn } from "../sessions/store";
+import { CallControls } from "./Call";
 import { type Heard, type Mic, micProblem, openMic } from "./mic";
-import { isEcho, sentences, speakable } from "./say";
+import { prefs, SPEEDS, voices } from "./prefs";
+import { isEcho, SPOKEN, sentences, speakable, wantsUpdates } from "./say";
 import { BARS, Waveform } from "./Waveform";
 
 /** A press longer than this is a hold, and letting go ends it. */
@@ -24,6 +26,8 @@ const NOISY_MS = 3000;
 const LOUD = 0.15;
 /** WebKitGTK, which Linux has, comes without voices. */
 const canSpeak = () => "speechSynthesis" in window;
+/** The turns that were answered aloud, so that the chat can mark them. */
+export const spokenTurns = new Set<string>();
 /** While the agent works without a word, the call says what it is doing this often. */
 const REPORT_MS = 12_000;
 
@@ -51,6 +55,12 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
   const [heard, setHeard] = useState<Heard>();
   const [muted, setMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  /** The person asked for no more reports. */
+  const quiet = useRef(false);
+  /** How many sentences of each turn's replies have been said. */
+  const counted = useRef(new Map<string, number>());
   const mic = useRef<Promise<Mic> | null>(null);
   const before = useRef("");
   const pressed = useRef(0);
@@ -80,7 +90,8 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
     setMode(next);
     const opening = openMic(onHeard, level, failed);
     mic.current = opening;
-    await opening.catch(failed);
+    setConnected(false);
+    await opening.then(() => setConnected(true), failed);
   };
 
   // Dictation: the words go into the box as they are said, grey until they are final.
@@ -115,8 +126,11 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
   const say = (words: string) => {
     if (!words || !canSpeak()) return;
     const line = new SpeechSynthesisUtterance(words);
-    line.lang = "en-US";
-    line.rate = 1.1;
+    const { voice, speed } = prefs();
+    const chosen = voices().find((v) => v.name === voice) ?? voices()[0];
+    if (chosen) line.voice = chosen;
+    line.lang = chosen?.lang ?? "en-US";
+    line.rate = SPEEDS[speed];
     const done = () => {
       saidAt.current = Date.now();
       setSpeaking(speechSynthesis.speaking || speechSynthesis.pending);
@@ -143,7 +157,12 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
       .then((m) => m.take())
       .then((final) => {
         setHeard(undefined);
-        if (final && !own) send?.(final);
+        if (!final || own) return;
+        quiet.current = !(wantsUpdates(final) ?? !quiet.current);
+        // Answered at once, as a person would, before the agent has read a word of it.
+        say(running ? "Got it." : "Sure, on it.");
+        setThinking(true);
+        send?.(final);
       }, failed)
       .finally(() => {
         taking.current = false;
@@ -155,6 +174,8 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
       (turn?.items ?? []).flatMap((i) => (i.kind === "reply" ? [[`${turn?.id}/${i.block}`, i.text.length]] : [])),
     );
     spoken.current = [];
+    quiet.current = false;
+    setThinking(false);
     void open("call", onCall);
   };
   const hangUp = () => {
@@ -172,18 +193,26 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
   const inCall = mode === "call";
   const readAloud = useEffectEvent((turn: Turn | undefined) => {
     if (!inCall || !turn) return;
+    // Marked as soon as it starts, so that the mark is there when its words are drawn.
+    if (turn.ended === undefined) spokenTurns.add(turn.id);
     for (const item of turn.items) {
       if (item.kind !== "reply") continue;
       const key = `${turn.id}/${item.block}`;
       const next = sentences(speakable(item.text), read.current.get(key) ?? 0, turn.ended !== undefined);
       read.current.set(key, next.upTo);
-      next.say.forEach(say);
+      for (const sentence of next.say) {
+        const said = counted.current.get(turn.id) ?? 0;
+        counted.current.set(turn.id, said + 1);
+        if (said < SPOKEN) say(sentence);
+        else if (said === SPOKEN) say("The rest is in the chat.");
+      }
+      if (next.say.length) setThinking(false);
     }
   });
   useEffect(() => readAloud(turn), [turn]);
   const report = useEffectEvent(() => {
     const now = turn?.items.findLast((i) => i.kind === "tool");
-    if (!speaking && Date.now() - saidAt.current >= REPORT_MS && now?.kind === "tool")
+    if (!quiet.current && !speaking && Date.now() - saidAt.current >= REPORT_MS && now?.kind === "tool")
       say(`Still working. ${speakable(now.label)}.`);
   });
   useEffect(() => {
@@ -249,6 +278,9 @@ export function useVoice({ box, draft, type, focus, send, turn, running, asks }:
     heard,
     muted,
     speaking,
+    connected,
+    thinking: thinking && (running ?? false),
+    words: [heard?.done, heard?.live].filter(Boolean).join(" "),
     press,
     release,
     call,
@@ -281,15 +313,16 @@ function Offer({ engine, children }: { engine: Engine; children: React.ReactElem
   );
 }
 
-/** The microphone and the call, in the box's own row of tools. */
+/** The microphone and the call, in the box's own row of tools. During a call, the call's own controls. */
 export function VoiceButtons({ voice, disabled, calls }: { voice: Voice; disabled: boolean; calls: boolean }) {
   const { engine, mode } = voice;
   if (!engine) return null;
+  if (mode === "call") return <CallControls voice={voice} />;
   const mic = (
     <Button
       variant="ghost"
       size="icon-sm"
-      disabled={disabled || mode === "call" || mode === "finishing"}
+      disabled={disabled || mode === "finishing"}
       aria-label={mode === "dictating" ? "Stop dictating" : "Dictate (hold, or Ctrl+M)"}
       title={mode === "dictating" ? "Stop dictating" : "Dictate (hold, or Ctrl+M)"}
       aria-pressed={mode === "dictating"}
@@ -314,8 +347,8 @@ export function VoiceButtons({ voice, disabled, calls }: { voice: Voice; disable
       variant="ghost"
       size="icon-sm"
       disabled={disabled || mode !== "off"}
-      aria-label="Start a voice call"
-      title="Start a voice call"
+      aria-label="Talk to openform"
+      title="Talk to openform"
       {...(engine.state === "installed" && { onClick: voice.call })}
     >
       <AudioLines aria-hidden />
@@ -336,51 +369,23 @@ export function VoiceButtons({ voice, disabled, calls }: { voice: Voice; disable
   );
 }
 
-/** Above the box while the microphone is open. */
-export function VoiceBar({ voice, running = false }: { voice: Voice; running?: boolean }) {
-  const { mode, heard, muted, speaking, problem } = voice;
-  if (mode === "off")
-    return problem ? (
-      <p role="alert" className="px-1 text-xs text-destructive">
-        {problem}
-      </p>
-    ) : null;
-  const words = [heard?.done, heard?.live].filter(Boolean).join(" ");
-  const state =
-    mode === "finishing"
-      ? "Finishing the words…"
-      : mode === "dictating"
-        ? "Listening. Let go or press again to stop."
-        : muted
-          ? "Muted"
-          : words
-            ? words
-            : speaking
-              ? "Speaking. Talk to interrupt."
-              : running
-                ? "Listening. The agent is working."
-                : canSpeak()
-                  ? "Listening"
-                  : "Listening. This computer has no voice, so replies are in the chat only.";
-  return (
-    <div className="grid gap-1 rounded-2xl bg-card px-3 py-2">
-      <div className="flex items-center gap-3">
-        <Waveform levels={muted ? [] : voice.levels} />
-        {mode === "call" && (
-          <>
-            <Button variant="secondary" size="icon-sm" aria-pressed={muted} aria-label="Mute" onClick={voice.mute}>
-              {muted ? <MicOff aria-hidden /> : <MicIcon aria-hidden />}
-            </Button>
-            <Button variant="destructive" size="sm" onClick={voice.hangUp}>
-              <PhoneOff aria-hidden />
-              End call
-            </Button>
-          </>
-        )}
+/** Above the box while dictating, and when the microphone could not be used. */
+export function VoiceBar({ voice }: { voice: Voice }) {
+  const { mode, problem } = voice;
+  if (mode === "dictating" || mode === "finishing")
+    return (
+      <div className="grid gap-1 rounded-2xl bg-card px-3 py-2">
+        <div className="flex">
+          <Waveform levels={voice.levels} />
+        </div>
+        <p role="status" className="truncate text-xs text-muted-foreground">
+          {mode === "finishing" ? "Finishing the words…" : "Listening. Let go or press again to stop."}
+        </p>
       </div>
-      <p role="status" className="truncate text-xs text-muted-foreground" dir="auto">
-        {state}
-      </p>
-    </div>
-  );
+    );
+  return mode === "off" && problem ? (
+    <p role="alert" className="px-1 text-xs text-destructive">
+      {problem}
+    </p>
+  ) : null;
 }

@@ -1,6 +1,7 @@
 // The microphone, open: its samples go to the speech models, and what they make of
 // them comes back. The browser takes the computer's own sound back out of it.
 import { type Heard, speech } from "../transport";
+import { prefs } from "./prefs";
 
 export type { Heard };
 
@@ -17,8 +18,16 @@ export async function openMic(
   onLevel: (level: number) => void,
   onProblem: (problem: Error) => void,
 ): Promise<Mic> {
+  const { microphone } = prefs();
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      // One that was unplugged since is passed over.
+      ...(microphone && { deviceId: { ideal: microphone } }),
+    },
   });
   const audio = new AudioContext({ sampleRate: 16_000 });
   let node: AudioWorkletNode | undefined;

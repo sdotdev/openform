@@ -11,6 +11,12 @@ Date: 31 December 2026. Asked for by the owner.
   the replies are read aloud, talking stops the voice and not the work, and a yes is still
   given on screen.
 
+A call looks and behaves like Claude's voice mode, as watched in a recording of it: it lives in
+the message box, the words heard stand there in grey, a glow shows who is talking, a sent
+request gets a short "on it", a turn is spoken in at most four sentences, "no more updates" is
+obeyed, spoken replies carry a mark, and the microphone, voice and speed are chosen beside
+"End call".
+
 ## How
 
 - Speech to text runs on the computer (`crates/speech`, on sherpa-onnx). Audio never leaves
@@ -24,7 +30,8 @@ Date: 31 December 2026. Asked for by the owner.
 
 ## Looked at
 
-Claude Code's dictation and voice call documentation, sherpa-onnx and its Rust examples,
+Claude Code's dictation and voice call documentation, a video of Claude's voice mode
+(youtube.com/watch?v=oicTQAlT77M), sherpa-onnx and its Rust examples,
 Moonshine, Nemotron streaming and Parakeet, Kroko (its licence is unclear), affectUI (its
 voice component is paid) and ElevenLabs UI (its registry refused the download, so the bars
 are openform's own).

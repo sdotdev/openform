@@ -10,7 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
 import { Button, readable, stepName, Answer as ToolAnswer } from "@openform/ui";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, AudioLines } from "lucide-react";
 import {
   createContext,
   lazy,
@@ -40,6 +40,7 @@ import { Arriving, DRAW } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
+import { spokenTurns } from "../../voice/Voice";
 import { Handed } from "../../wiring/FromScript";
 import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
 import { ViewsContext } from "../shell/views";
@@ -118,7 +119,10 @@ function Words({
   const parts = readParts(text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
   // A reply only grows, so a part keeps its place. The first keeps the turn's own name.
   const newest = parts.findLastIndex((part) => part.block?.kind === "brief");
-  return parts.map((part, n) => (
+  const marked = spokenTurns.has(turn.split(".")[0] as string) && (
+    <AudioLines key="spoken" role="img" aria-label="Said on a voice call" className="size-3.5 text-muted-foreground" />
+  );
+  const shown = parts.map((part, n) => (
     <Part
       // biome-ignore lint/suspicious/noArrayIndexKey: parts are only added at the end
       key={n}
@@ -131,6 +135,12 @@ function Words({
       onAnswer={onAnswer}
     />
   ));
+  return (
+    <>
+      {marked}
+      {shown}
+    </>
+  );
 }
 
 /** What has come of the block that is being written, as a short list to watch. */
