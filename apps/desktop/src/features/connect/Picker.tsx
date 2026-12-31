@@ -35,7 +35,10 @@ export function Picker({
   const [own, setOwn] = useState(false);
   // The programs there were before one was added: the other one is the new one, whatever it is called.
   const [before, setBefore] = useState<string[]>();
-  const agents = useAddAgent(store, () => setBefore(programs.map((c) => c.provider)));
+  const agents = useAddAgent(store, () => {
+    setBefore(programs.map((c) => c.provider));
+    setOwn(false);
+  });
   // Picked once the list has it.
   const fresh = before && programs.find((c) => !before.includes(c.provider));
   if (fresh) {

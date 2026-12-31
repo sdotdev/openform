@@ -105,3 +105,27 @@ test("asked for again, the box is shown also with no AI to connect", async ({ pa
   await unbox(page);
   await expect(page.getByRole("heading", { name: "Connect your first AI" })).toBeVisible();
 });
+
+test("a program of one's own can be added from the first start, and continued with", async ({ page }) => {
+  const told = {
+    fingerprint: "mark",
+    provider: "other/mine",
+    name: "Mine",
+    publishers: [],
+    command: ["/opt/mine"],
+    settings: [],
+    warnings: [],
+    changes: [],
+  };
+  const others = { list: { source: "", agents: [], left_out: [] }, about: { Mine: told } };
+  await page.addInitScript((given) => Object.assign(window, { openformAgents: given }), others);
+  await open(page, [connection()]);
+  await unbox(page);
+  await page.getByRole("button", { name: "Add your own program" }).click();
+  await page.getByRole("textbox", { name: "Its name" }).fill("Mine");
+  await page.getByRole("textbox", { name: "The whole path of its program" }).fill("/opt/mine");
+  await page.getByRole("button", { name: "Read about it" }).click();
+  await page.getByRole("button", { name: "Add Mine" }).click();
+  // Back at the list, with the new one chosen.
+  await expect(page.getByRole("button", { name: /^Mine/ })).toHaveAttribute("aria-pressed", "true");
+});

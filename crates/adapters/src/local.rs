@@ -71,7 +71,7 @@ pub fn find() -> Vec<Local> {
 
 #[allow(
     clippy::disallowed_methods,
-    reason = "only the list of models, from two fixed addresses on this computer"
+    reason = "only what models there are, from two fixed addresses on this computer"
 )]
 fn ask(server: Server) -> Option<Json> {
     let config = ureq::Agent::config_builder()
@@ -81,9 +81,26 @@ fn ask(server: Server) -> Option<Json> {
         .max_redirects(0)
         .build();
     let url = format!("{}{}", server.address, server.list);
-    let mut reply = ureq::Agent::new_with_config(config).get(url).call().ok()?;
+    let agent = ureq::Agent::new_with_config(config);
+    let mut reply = agent.get(url).call().ok()?;
     let text = reply.body_mut().read_to_vec().ok()?;
-    serde_json::from_slice(&text).ok()
+    let mut list: Json = serde_json::from_slice(&text).ok()?;
+    // Ollama's list says what a model can do only in newer versions. Else each is asked about.
+    if server.id == OLLAMA.id {
+        let show = format!("{}/api/show", server.address);
+        for one in list["models"].as_array_mut().into_iter().flatten() {
+            if one["capabilities"].is_null() {
+                let asked = json!({ "model": one["name"] }).to_string();
+                let told = agent.post(&show).send(asked).ok().and_then(|mut reply| {
+                    serde_json::from_slice::<Json>(&reply.body_mut().read_to_vec().ok()?).ok()
+                });
+                if let Some(told) = told {
+                    one["capabilities"] = told["capabilities"].clone();
+                }
+            }
+        }
+    }
+    Some(list)
 }
 
 /// Both lists, Ollama's under "models" and LM Studio's under "data". Left out are
