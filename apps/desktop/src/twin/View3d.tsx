@@ -316,7 +316,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         touched = "";
         return;
       }
-      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again);
+      view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again, frame?.driven);
       const lights = new Map(
         Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) =>
           reading.kind === "light" && reading.lit === "yes"

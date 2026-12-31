@@ -87,6 +87,8 @@ interface Lead {
   across: { id: JointId; from: number; name: string }[];
   /** The pieces that a point of the wire was inside of as built. */
   inside: Set<InstanceId>;
+  /** The problems with this wire that are happening now. */
+  open: string[];
 }
 
 export class Snags {
@@ -130,7 +132,7 @@ export class Snags {
     for (const wire of project.wires) {
       const ends = [wire.from, wire.to].map((pin) => this.#end(pin));
       if (ends.some((e) => !e)) continue;
-      const lead: Lead = { wire, ends: ends as Lead["ends"], cut: 0, across: [], inside: new Set() };
+      const lead: Lead = { wire, ends: ends as Lead["ends"], cut: 0, across: [], inside: new Set(), open: [] };
       const path = this.#path(lead);
       if (!path) continue;
       lead.cut = length(path) * SPARE + SPARE_MM;
@@ -205,32 +207,31 @@ export class Snags {
       const [one, two] = [from, to].map((p) => pieceName(this.#project, p.instance_id));
       const name = `The ${lead.wire.colour ? `${lead.wire.colour} ` : ""}wire from ${one} to ${two}`;
       const short = length(path) - lead.cut;
+      const open: string[] = [];
+      const found = (kind: "wire_pulled" | "wire_twisted" | "wire_caught", text: string) =>
+        open.push(this.#problems.begin(seconds, kind, text, [from, to]));
       if (short > 0) {
-        this.#problems.begin(
-          seconds,
+        found(
           "wire_pulled",
           `${name} is pulled tight: it needs ${Math.ceil(short)} mm more. Leave a longer loop at the joint, or move an end nearer to it.`,
-          [from, to],
         );
       }
       for (const joint of lead.across) {
         if (Math.abs(this.#mechanism.position(joint.id) - joint.from) <= 360) continue;
-        this.#problems.begin(
-          seconds,
+        found(
           "wire_twisted",
           `${name} winds round ${joint.name} and will tangle or break. Put both ends on one side of the joint, or pass it through a slip ring.`,
-          [from, to],
         );
       }
       for (const id of this.#hits(lead, path)) {
         if (lead.inside.has(id)) continue;
-        this.#problems.begin(
-          seconds,
+        found(
           "wire_caught",
           `${pieceName(this.#project, id)} moves into ${name.replace("The", "the")} and can snag it. Route the wire away, or tie it down.`,
-          [from, to],
         );
       }
+      for (const key of lead.open) if (!open.includes(key)) this.#problems.end(seconds, key);
+      lead.open = open;
     }
   }
 }
