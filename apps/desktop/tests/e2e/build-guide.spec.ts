@@ -60,7 +60,7 @@ async function accessible(page: Page) {
 test("with no steps, the request for them goes to the chat's box and is not sent", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Write the steps" }).click();
-  await expect(page.getByRole("region", { name: "Chat" }).getByRole("textbox")).toHaveValue(/build guide/);
+  await expect(page.getByRole("region", { name: "Chat" }).getByRole("textbox")).toHaveValue(/assembly instructions/);
   expect(await sent(page, "send_prompt")).toHaveLength(0);
 });
 
