@@ -65,7 +65,9 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `push-button` | `a1`, `a2`, `b1`, `b2` | None | Whatever the circuit gives |
 | `key-switch` | `a`, `b` | None | Whatever the circuit gives |
 | `resistor` | `a`, `b` | `resistance` | Voltage divided by resistance |
-| `light` | `plus`, `minus` | `forward_voltage`, `max_current`, `colour` | Set by the rest of the circuit, once it is above its forward voltage |
+| `light` | `plus`, `minus` | `forward_voltage`, `max_current`, `colour`, `resistance` (built into a module) | Set by the rest of the circuit, once it is above its forward voltage |
+| `mosfet` | `gate`, `drain`, `source` | `on_voltage` | Drain and source are joined while the gate is high enough. N-channel, as a switch |
+| `npn` | `base`, `collector`, `emitter` | None | The base takes off 0.7 V; collector and emitter are joined while current flows into it |
 | `dial` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row |
 | `rotary-encoder` | `a`, `common`, `b`, `press_1`, `press_2` | `pulses_per_turn`, `clicks_per_turn` | Whatever the circuit gives |
 | `servo` | `signal`, `power`, `ground` | None. It reads the part's `actuator` | Its free current while it moves and its idle current at rest, and more in proportion to the share of its strength in use |
