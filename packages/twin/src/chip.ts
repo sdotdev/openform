@@ -16,7 +16,10 @@ export interface I2cBus {
 /** Hears what a chip sends over SPI. Nothing answers it yet, so the chip reads ones. */
 export interface SpiBus {
   /** `selects` are the pins with which the chip itself chooses a part, and that are low now. */
-  send(bytes: Uint8Array, wires: { data: string[]; clock: string[]; selects: string[] }): void;
+  send(
+    bytes: Uint8Array,
+    wires: { data: string[]; clock: string[]; selects: string[]; replies?: string[] },
+  ): number | undefined;
 }
 
 /**

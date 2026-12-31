@@ -467,9 +467,11 @@ fn simulation() -> Simulation {
     let inputs = [
         Input::Press {
             instance_id: id("wrist"),
+            key: None,
         },
         Input::LetGo {
             instance_id: id("wrist"),
+            key: None,
         },
         Input::Dial {
             instance_id: id("wrist"),

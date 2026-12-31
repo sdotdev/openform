@@ -911,7 +911,118 @@ const dht: Known = {
   ...boxed([15, 28, 8], row(3)),
 };
 
+const KEYS = maker(
+  "Parallax 4x4 Matrix Membrane Keypad #27899",
+  "https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+);
+const keypadPin = (id: string, x: number): Pin =>
+  pin(
+    id,
+    id.toUpperCase(),
+    "passive",
+    IN_CIRCUIT,
+    is(0.03, "A", KEYS, "Maximum rating 35 mA at 12 V"),
+    at([x, -38, 0], LEGS),
+  );
+const keys: Known = {
+  id: "keypad-4x4",
+  name: "Keypad",
+  kind: "input",
+  about: "16 keys in four rows and four columns, for a code or a choice.",
+  words: ["keypad", "keys", "4x4", "membrane", "number", "pin", "code", "matrix"],
+  product: "4 by 4 membrane keypad",
+  notes: ["Eight pins of a board: R1 to R4 are the rows from the top, C1 to C4 the columns from the left."],
+  choices: [],
+  figures: figures(
+    ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"].map((id, n) => keypadPin(id, row(8)[n] as number)),
+    { twin_model: "keypad" },
+  ),
+  ...boxed([70, 77, 1], row(8), -38, KEYS),
+};
+
+const VS = maker(
+  "VS1838B infrared receiver datasheet",
+  "https://www.alldatasheet.com/datasheet-pdf/pdf/1132465/ETC2/VS1838B.html",
+);
+const receiver: Known = {
+  ...chipPart(
+    {
+      id: "ir-receiver-vs1838b",
+      name: "Remote control receiver",
+      about: "It hears an infrared remote, and tells a board which key was pressed. The remote comes with it.",
+      words: ["ir", "infrared", "remote", "receiver", "vs1838b", "ky-022", "nec", "control"],
+      product: "KY-022 module with a VS1838B receiver, and a 21-key remote that sends NEC codes",
+      notes: ["The remote is held in the hand, so it is no part of the product."],
+    },
+    [
+      pin(
+        "signal",
+        "S",
+        "output",
+        is(5, "V", VS, "2.7 to 5.5 V", { range: [2.7, 5.5] }),
+        NOT_GIVEN,
+        at([-2.54, 0, 0], LEGS),
+      ),
+      pin(
+        "vcc",
+        "+",
+        "supply",
+        is(5, "V", VS, "2.7 to 5.5 V", { range: [2.7, 5.5] }),
+        is(0.0015, "A", VS, "Supply current 1.5 mA at most"),
+        at([0, 0, 0], LEGS),
+      ),
+      ground("ground", "−", at([2.54, 0, 0], LEGS)),
+    ],
+    "ir-receiver",
+  ),
+  ...boxed([15, 19, 8], row(3)),
+};
+
+const RC = maker("NXP MFRC522 datasheet", "https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf");
+const rcVolts = is(3.3, "V", RC, "Supply 2.5 to 3.6 V", { range: [2.5, 3.6] });
+const rcSignal = is(
+  3.3,
+  "V",
+  estimate("Kits join these to a 5 V board, which the chip's sheet does not allow."),
+  undefined,
+  {
+    range: [2.3, 5.5],
+  },
+);
+const rcPin = (id: string, label: string, role: Pin["role"], volts: Pin["volts"], amps: Pin["max_amps"], n: number) =>
+  pin(id, label, role, volts, amps, at([row(8)[n] as number, -18, 0], LEGS));
+const reader: Known = {
+  id: "card-reader-rc522",
+  name: "Card reader",
+  kind: "input",
+  about: "It reads the number of a card or key fob that is held to it, as a door lock does.",
+  words: ["rfid", "nfc", "card", "tag", "fob", "rc522", "mfrc522", "reader", "access"],
+  product: "RC522 module with an NXP MFRC522, with a card and a key fob",
+  notes: [
+    "Give 3.3V only 3.3 V: 5 V breaks it. It talks over SPI: SDA is its select pin.",
+    "The maker allows 3.6 V on its signal pins. Kits wire them to an Uno's 5 V pins, and last, but nobody promises it.",
+  ],
+  choices: [],
+  figures: figures(
+    [
+      rcPin("select", "SDA", "input", rcSignal, NOT_GIVEN, 0),
+      rcPin("clock", "SCK", "input", rcSignal, NOT_GIVEN, 1),
+      rcPin("data", "MOSI", "input", rcSignal, NOT_GIVEN, 2),
+      rcPin("reply", "MISO", "output", rcVolts, is(0.004, "A", RC, "IOH 4 mA"), 3),
+      rcPin("irq", "IRQ", "passive", IN_CIRCUIT, NOT_GIVEN, 4),
+      ground("ground", "GND", at([row(8)[5] as number, -18, 0], LEGS)),
+      rcPin("reset", "RST", "input", rcSignal, NOT_GIVEN, 6),
+      rcPin("power", "3.3V", "supply", rcVolts, is(0.03, "A", estimate("Module sellers give 13 to 26 mA.")), 7),
+    ],
+    { twin_model: "card-reader" },
+  ),
+  ...boxed([40, 60, 4], row(8), -18),
+};
+
 export const kit: Known[] = [
+  keys,
+  receiver,
+  reader,
   rtc,
   mpu,
   dht,

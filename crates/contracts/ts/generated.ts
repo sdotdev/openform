@@ -1488,7 +1488,11 @@ about_mm: [number, number, number],
  */
 axes: [[number, number, number], [number, number, number], [number, number, number]], evidence: Evidence, } | { "state": "unknown", reason: string, };
 
-export type Input = { "input": "press", instance_id: InstanceId, } | { "input": "let_go", instance_id: InstanceId, } | { "input": "dial", instance_id: InstanceId, 
+export type Input = { "input": "press", instance_id: InstanceId, 
+/**
+ * Which key of a part that has many, such as `5` on a keypad.
+ */
+key?: string, } | { "input": "let_go", instance_id: InstanceId, key?: string, } | { "input": "dial", instance_id: InstanceId, 
 /**
  * From 0 to 1 of its whole turn.
  */
