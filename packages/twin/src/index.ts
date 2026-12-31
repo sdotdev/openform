@@ -17,6 +17,7 @@ export {
 } from "./fixes.ts";
 export type { Weight, Weights } from "./load.ts";
 export { Mechanism } from "./motion.ts";
+export { wirePath } from "./snag.ts";
 export { BOARDS, MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";
 export { type Box, boxAt, comeApart, type Mates, posesAt, putAt, redrawn, refit, shift } from "./place.ts";

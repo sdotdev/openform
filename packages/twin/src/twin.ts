@@ -2,6 +2,7 @@
 
 import type { Input, InstanceId, JointId, PartId, PinAt, Project, Simulation } from "@openform/contracts";
 import type { Chip } from "./chip.ts";
+import { Snags } from "./snag.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
 import { ARENA_MM, Vehicle } from "./drive.ts";
@@ -96,6 +97,7 @@ const ALWAYS_LEFT_OUT = [
   "Loose pieces do not fall, a joint without a motor stays where a hand puts it, and nothing bends or breaks.",
   "Two pieces that never move against each other are not compared, so one that stands inside the other is not noticed.",
   "The board gets its power over USB.",
+  "A wire is taken to be cut 15% longer than its way as built, and not to sag or be pushed aside.",
   "Power taken from a board's signal pins is not added to power taken from its 5 V pin, so the two together are not checked.",
 ];
 
@@ -121,6 +123,9 @@ export class Twin {
   readonly #vehicle: Vehicle;
   readonly #contacts: Contacts;
   readonly #loads: Loads;
+  readonly #snags: Snags;
+  /** When the wires were last looked at. */
+  #snagged = 0;
   readonly #estimates: string[];
   /** Motors that want to move and cannot. */
   readonly #stuck = new Map<InstanceId, { why: Stuck; since: number; seen: number; problem?: string }>();
@@ -255,6 +260,7 @@ export class Twin {
       );
     }
     this.#loads = new Loads(project, this.#mechanism, weights, up, this.#limits);
+    this.#snags = new Snags(project, this.#mechanism, shapes, this.#problems, up);
     const listed = [...wiring.pieces.values()].map(({ instance, part }) => ({
       id: instance.id,
       name: instance.name,
@@ -832,6 +838,11 @@ export class Twin {
     if (this.#vehicle.drives && this.#vehicle.step()) this.#lastMove = this.#now;
     this.#settle();
     if (this.#ticks % 10 === 0) this.#checkInputs();
+    // A wire is looked at 50 times a second, and only when something has moved.
+    if (this.#ticks % 20 === 0 && this.#lastMove >= this.#snagged) {
+      this.#snagged = this.#now;
+      this.#snags.check(this.#now);
+    }
   }
 
   #moveMotor(id: InstanceId, motor: Motor, drives: Running["drives"], length: number) {

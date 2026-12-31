@@ -1,7 +1,7 @@
 // The plate that everything stands on, with the wall that holds the servo.
 // All sizes are in mm, and y points up.
 const sizes = {
-  width: { label: "Width", value: 80, min: 60, max: 200 },
+  width: { label: "Width", value: 90, min: 60, max: 200 },
   depth: { label: "Depth", value: 195, min: 170, max: 250 },
   height: { label: "Height", value: 10, min: 3, max: 40 },
 };
@@ -27,5 +27,5 @@ function main(cad, { width, depth, height }) {
   for (const x of [left + 7, right - 7]) {
     for (const z of [back + 13, front - 7]) plate = plate.fuse(cad.makeCylinder(3, 1.2, [x, 10, z], [0, 1, 0]));
   }
-  return [{ shape: plate, name: "Base", colour: "#2b2f3a" }];
+  return [{ shape: plate, name: "Base", colour: "#5b6170" }];
 }
