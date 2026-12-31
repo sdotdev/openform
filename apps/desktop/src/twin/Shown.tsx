@@ -1,6 +1,7 @@
 // What a simulated board shows and types: what a small screen shows, and what a computer got over USB.
 import { type Reading, USB_WARNING, type UsbNow } from "@openform/twin";
 import { useEffect, useRef } from "react";
+import { Device } from "../components/openform/Device";
 import { visible } from "../sessions/visible";
 
 type Screen = Extract<Reading, { kind: "pixels" | "colours" }>;
@@ -59,6 +60,7 @@ export function UsbSent({ usb }: { usb: UsbNow }) {
         {trouble && ` ${trouble}`}
         {connected && sent.length === 0 && " Nothing was typed yet."}
       </p>
+      <Device kind="computer">
       {sent.length > 0 && (
         <ol className="flex max-h-32 flex-wrap gap-1 overflow-auto">
           {dropped > 0 && <li className="text-muted-foreground">{dropped} before these</li>}
@@ -70,6 +72,7 @@ export function UsbSent({ usb }: { usb: UsbNow }) {
           ))}
         </ol>
       )}
+      </Device>
     </section>
   );
 }
