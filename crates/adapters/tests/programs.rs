@@ -2293,4 +2293,9 @@ fn claude_can_send_a_helper() {
         format!("{:?}", place.desk.bodies()).contains("agent: Some(\"model\")"),
         "{seen:#?}"
     );
+    // The lead's own step says whom it spoke to.
+    assert!(
+        format!("{:?}", place.desk.bodies()).contains("model: "),
+        "{seen:#?}"
+    );
 }

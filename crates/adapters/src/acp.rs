@@ -750,6 +750,11 @@ fn content<'a>(call: &'a Json, kind: &'static str) -> impl Iterator<Item = &'a J
     all.filter(move |c| c["type"] == kind)
 }
 
+/// The helper that a call sends, where it is one that sends a helper.
+fn sent_to(input: &Json) -> Option<&str> {
+    input["subagent_type"].as_str()
+}
+
 fn said_in(call: &Json) -> String {
     content(call, "content")
         .map(|c| text(&c["content"], "text"))
@@ -1457,6 +1462,9 @@ impl Acp {
         }
         let title = if known.title.is_empty() {
             "A tool without a name".into()
+        } else if let Some(helper) = sent_to(&known.input) {
+            // The chat shows it as the lead speaking to this helper.
+            format!("{helper}: {}", known.title)
         } else {
             known.title.clone()
         };
@@ -1536,6 +1544,19 @@ impl Acp {
             .is_some_and(|k| command_in(&k.input).is_some());
         if runs && matches!(status, "in_progress" | "completed") {
             self.output(call, &said);
+        }
+        // What a helper tells the lead when it is done, without the program's own footnotes.
+        let sent = self
+            .tools
+            .get(call)
+            .and_then(|k| sent_to(&k.input))
+            .is_some();
+        if sent && status == "completed" {
+            let end = ["agentId:", "<usage>"]
+                .iter()
+                .filter_map(|m| said.find(m))
+                .min();
+            self.output(call, said[..end.unwrap_or(said.len())].trim_end());
         }
         if matches!(status, "completed" | "failed")
             && !self.match_noted(call)

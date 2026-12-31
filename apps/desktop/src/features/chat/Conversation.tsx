@@ -43,7 +43,7 @@ import { visible } from "../../sessions/visible";
 import { shortly, toolState, turnEndText } from "../../sessions/words";
 import { spokenTurns } from "../../voice/Voice";
 import { Handed } from "../../wiring/FromScript";
-import { AGENTS, type Role, rolesOf, wordsOf } from "../shell/activity";
+import { AGENTS, handoffOf, type Role, rolesOf, wordsOf } from "../shell/activity";
 import { ViewsContext } from "../shell/views";
 import { Branch } from "./Branch";
 import { Diff } from "./Diff";
@@ -215,6 +215,16 @@ const within = "grid min-w-0 grid-cols-[minmax(0,1fr)] wrap-anywhere";
 const cheap = "[contain-intrinsic-size:auto_6rem] [content-visibility:auto]";
 
 /** The user's own words. */
+/** What one agent said to another. */
+function AgentSaid({ from, words }: { from: string; words: string }) {
+  return (
+    <p className="min-w-0 rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">
+      <span className="block text-muted-foreground text-xs">{from}</span>
+      {visible(words)}
+    </p>
+  );
+}
+
 function Said({ label, words }: { label: string; words: string }) {
   const read = readAnswers(words);
   if (read)
@@ -484,6 +494,15 @@ const Answer = memo(function Answer({
   // What was said before the first step stands above the agents' rows.
   const opening = turn.items.filter((i, at) => at < firstStep && !work.has(i));
   const draw = (item: Item) => {
+    const handoff = handoffOf(item);
+    if (handoff && item.kind === "tool")
+      return (
+        <div key={`t-${item.call}`} className="grid min-w-0 gap-1">
+          <AgentSaid from="Lead agent" words={handoff.task} />
+          {/* Why it did not work is told by the step itself. */}
+          {item.outcome !== undefined && item.outcome !== "completed" && <ToolStep item={item} live={false} />}
+        </div>
+      );
     if (item.kind === "tool")
       return (
         <div key={`t-${item.call}`} className={`min-w-0 ${watched && !turn.ended ? "arrive" : ""}`}>
@@ -543,6 +562,14 @@ const Answer = memo(function Answer({
                 failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
               >
                 {own.map(draw)}
+                {own.map(
+                  (i) =>
+                    i.kind === "tool" &&
+                    handoffOf(i) &&
+                    i.output && (
+                      <AgentSaid key={`back-${i.call}`} from={`${AGENTS[role]} to the lead`} words={i.output} />
+                    ),
+                )}
               </AgentRow>
             );
           })}
