@@ -127,11 +127,7 @@ export function AppMenu({
           <MenubarItem onClick={actions.onShortcuts}>
             Keyboard shortcuts<MenubarShortcut>{MOD}/</MenubarShortcut>
           </MenubarItem>
-          {app && (
-            <>
-              <MenubarItem onClick={() => void openWeb("problem")}>Report a problem</MenubarItem>
-            </>
-          )}
+          {app && <MenubarItem onClick={() => void openWeb("problem")}>Report a problem</MenubarItem>}
           <MenubarItem onClick={actions.onAbout}>About openform</MenubarItem>
         </MenubarContent>
       </MenubarMenu>

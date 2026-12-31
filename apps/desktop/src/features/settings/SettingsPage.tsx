@@ -4,6 +4,7 @@ import type { About } from "@openform/contracts";
 import { Button, Input, useTheme } from "@openform/ui";
 import { Switch } from "@openform/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   ArrowLeftIcon,
   CpuIcon,
@@ -24,6 +25,7 @@ import { Licences } from "../../Licences";
 import { CHAT_WIDTH, forget, IDEA, keep, REOPEN, read } from "../../own";
 import { preloadable } from "../../preloadable";
 import type { Ask } from "../../session";
+import { updateCheck, updateInstall } from "../../transport";
 import type { PickFolder } from "../../Welcome";
 import { app, resize, useZoom } from "../shell/desktop";
 import type { Views } from "../shell/views";
@@ -268,6 +270,7 @@ export function SettingsPage({
                 title={about ? `openform ${about.version}` : "The version is not known yet."}
                 note={about && `Project format ${about.project_schema}, history format ${about.event_schema}.`}
               />
+              <Updates />
               <Row title="The opening" note="The box from the first start.">
                 <Button variant="secondary" onClick={onReplay}>
                   Watch it again
@@ -281,6 +284,50 @@ export function SettingsPage({
         </div>
       </Tabs>
     </section>
+  );
+}
+
+/** Only in a build of the testing channel; any other shows nothing. */
+function Updates() {
+  type Found = Awaited<ReturnType<typeof updateCheck>>;
+  const [found, setFound] = useState<Found>(null);
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState<"checking" | "installing">();
+  const run = (what: "checking" | "installing", work: () => Promise<unknown>) => {
+    setBusy(what);
+    setProblem(undefined);
+    work()
+      .catch((failed) => setProblem(String(failed)))
+      .finally(() => setBusy(undefined));
+  };
+  const check = () => run("checking", async () => setFound(await updateCheck()));
+  // Once, as the part opens. Outside the app's own shell there is nothing to ask.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `check` is new on every render.
+  useEffect(() => {
+    if (isTauri()) check();
+  }, []);
+  if (!found && !problem) return null;
+  const note =
+    problem ??
+    (busy === "checking"
+      ? "Looking for a newer build…"
+      : busy === "installing"
+        ? "Installing. openform will restart."
+        : found?.next
+          ? `${found.next} is ready. openform restarts, and anything an agent is doing stops.`
+          : "This is the newest build.");
+  return (
+    <Row title={found ? `Testing build ${found.current}` : "Updates"} note={<span role="status">{note}</span>}>
+      {found?.next ? (
+        <Button disabled={busy !== undefined} onClick={() => run("installing", updateInstall)}>
+          Update
+        </Button>
+      ) : (
+        <Button variant="secondary" disabled={busy !== undefined} onClick={check}>
+          Check again
+        </Button>
+      )}
+    </Row>
   );
 }
 

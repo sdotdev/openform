@@ -95,6 +95,11 @@ export class Projects {
   }
 
   /** Whether the window may close. If not, it shows the first project that has a reason. */
+  /** Takes text again in all of them, because the window stays open after all. */
+  goOn() {
+    for (const one of this.#state.open) one.goOn();
+  }
+
   async mayClose() {
     // All at once: from here on none of them takes text that would come too late.
     const all = [...this.#state.open];

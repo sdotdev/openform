@@ -18,6 +18,7 @@ mod test_data;
 mod transport;
 #[cfg(feature = "update-test")]
 mod update_test;
+mod updates;
 mod view_window;
 
 use std::sync::Arc;
@@ -95,6 +96,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
     let mut shell = desktop::plugins(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
         .manage(close::Closing::default())
+        .manage(updates::Waiting::default())
         .manage(preview_window::Opened::default())
         .manage(view_window::Looking::default())
         .on_window_event(close::on_window_event)
@@ -157,9 +159,11 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             desktop::set_zoom,
             desktop::toggle_full_screen,
             desktop::show_folder,
-            desktop::open_web
+            desktop::open_web,
+            updates::update_check,
+            updates::update_install
         ]);
-    #[cfg(feature = "update-test")]
+    #[cfg(any(feature = "update-test", feature = "test-updates"))]
     {
         shell = shell.plugin(tauri_plugin_updater::Builder::new().build());
     }

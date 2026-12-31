@@ -97,7 +97,9 @@ pub struct Work {
 pub type Working = Arc<Mutex<Work>>;
 
 fn hold(working: &Working) -> std::sync::MutexGuard<'_, Work> {
-    working.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    working
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Whether an agent is in the middle of a turn.
@@ -113,7 +115,11 @@ pub fn follow(app: &AppHandle, core: &Core) {
     let app = app.clone();
     core.listen_as("desktop", move |batch| {
         for event in &batch.events {
-            let turn = event.context.turn_id.as_ref().map(|id| id.as_str().to_owned());
+            let turn = event
+                .context
+                .turn_id
+                .as_ref()
+                .map(|id| id.as_str().to_owned());
             match (event.known(), turn) {
                 (Some(Body::TurnStarted(_)), Some(turn)) => {
                     let mut work = hold(&working);

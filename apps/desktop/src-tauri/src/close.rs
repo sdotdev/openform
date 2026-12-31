@@ -8,9 +8,9 @@ use std::time::Duration;
 use openform_core::Core;
 
 use crate::{desktop, preview_window, view_window};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Manager, RunEvent, State, Window, WindowEvent, Wry};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 /// A page that has not answered by now has stopped working, and the window
 /// closes anyway. Longer than two saves may take.

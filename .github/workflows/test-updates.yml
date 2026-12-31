@@ -1,0 +1,83 @@
+name: Test updates
+
+# The testing channel: a Windows installer of the newest main, on the release
+# `testing`. A build made here has an Update button (Settings, About) that takes
+# the next one. It is not a release of openform. See packaging/README.md.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "trials/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-updates
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      HAS_KEY: ${{ secrets.TEST_UPDATE_KEY != '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: env.HAS_KEY != 'true'
+        run: echo "::warning::The secret TEST_UPDATE_KEY is not set, so nothing is built."
+      - if: env.HAS_KEY == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.HAS_KEY == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - if: env.HAS_KEY == 'true'
+        run: rustup toolchain install
+      - if: env.HAS_KEY == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: env.HAS_KEY == 'true'
+        run: |
+          npm install -g "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+      - name: Build
+        if: env.HAS_KEY == 'true'
+        run: |
+          echo "{\"version\":\"0.1.$GITHUB_RUN_NUMBER\"}" > "$RUNNER_TEMP/version.json"
+          python packaging/build.py --features test-updates --bundles nsis \
+            --config packaging/tauri.dev.json --config packaging/tauri.test-updates.json \
+            --config "$(cygpath -m "$RUNNER_TEMP/version.json")"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TEST_UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      # The installer goes up first and latest.json last, so it never names a
+      # file that is not there. Older installers are then removed.
+      - name: Publish
+        if: env.HAS_KEY == 'true'
+        run: |
+          installer=$(ls target/release/bundle/nsis/*-setup.exe)
+          name="openform-testing-0.1.$GITHUB_RUN_NUMBER-setup.exe"
+          cp "$installer" "$name"
+          node -e '
+            const [name, sig] = process.argv.slice(1);
+            const url = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/testing/${name}`;
+            const signature = require("fs").readFileSync(sig, "utf8");
+            const platforms = { "windows-x86_64": { url, signature } };
+            require("fs").writeFileSync("latest.json", JSON.stringify({ version: `0.1.${process.env.GITHUB_RUN_NUMBER}`, platforms }));
+          ' "$name" "$installer.sig"
+          gh release view testing >/dev/null 2>&1 || gh release create testing --prerelease --target "$GITHUB_SHA" \
+            --title "Testing builds (not a release)" --notes "Unsigned development builds of openform for testing. Do not install."
+          gh release upload testing "$name" --clobber
+          gh release upload testing latest.json --clobber
+          gh release view testing --json assets --jq '.assets[].name' | { grep -- '-setup.exe$' | grep -vx "$name" || true; } \
+            | while read -r old; do gh release delete-asset testing "$old" --yes; done
+        env:
+          GH_TOKEN: ${{ github.token }}

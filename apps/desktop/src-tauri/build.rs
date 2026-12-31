@@ -22,6 +22,8 @@ const COMMANDS: &[&str] = &[
     "toggle_full_screen",
     "show_folder",
     "open_web",
+    "update_check",
+    "update_install",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
