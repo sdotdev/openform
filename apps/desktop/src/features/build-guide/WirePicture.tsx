@@ -3,7 +3,7 @@
 import type { Part, Pin, Project, Wire } from "@openform/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
-import { PartClose } from "./PartShape";
+import { fitted, PartClose } from "./PartShape";
 import { real, wireColour } from "./paint";
 
 const WIDTH = 640;
@@ -57,7 +57,11 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
   const ends = [end(project, wire.from), end(project, wire.to)] as const;
   const sides = ([0, 1] as const).map((side) => {
     const middle = { x: side === 0 ? 8 + BOARD.width / 2 : WIDTH - 8 - BOARD.width / 2, y: HEIGHT / 2 };
-    const pins = laid(ends[side].part?.pins ?? []).map((p) => ({ ...p, x: middle.x + p.x, y: middle.y + p.y }));
+    const pins = fitted(ends[side].part, laid(ends[side].part?.pins ?? [])).map((p) => ({
+      ...p,
+      x: middle.x + p.x,
+      y: middle.y + p.y,
+    }));
     const on = pins.find((p) => p.pin.id === ends[side].pin);
     return { middle, pins, on: on ?? { ...middle, pin: undefined }, label: on?.pin.label ?? ends[side].pin };
   });

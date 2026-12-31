@@ -106,11 +106,19 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
             ref={canvas}
             role="img"
             aria-label={`The product after this step: ${drawn.length} ${drawn.length === 1 ? "piece" : "pieces"}, ${now.size - lost} of them new.`}
-            className="absolute inset-0 size-full"
+            className="absolute inset-0 size-full cursor-grab touch-none active:cursor-grabbing"
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={(e) => {
+              if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
+            }}
+            onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
           />
           <div ref={labels} hidden />
           <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute" />
         </div>
+        <p aria-hidden="true" className="text-muted-foreground text-sm">
+          Drag to spin
+        </p>
         {lost > 0 && (
           <figcaption className="text-muted-foreground text-sm">
             {lost === 1 ? "One new piece has" : `${lost} new pieces have`} no shape or place, so it is not drawn.

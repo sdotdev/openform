@@ -89,7 +89,7 @@ export function layout(project: Project, steps: readonly GuideStep[]): { placed:
     next = Math.max(...pins.map((p) => p.column)) + 3;
     placed.push({ instance, part, pins });
   }
-  return { placed, columns: Math.max(20, next) };
+  return { placed, columns: Math.max(16, next) };
 }
 
 /** A free hole in the strip of a pin, outermost first. */

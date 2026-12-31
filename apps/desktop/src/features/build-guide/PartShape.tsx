@@ -199,3 +199,16 @@ export function PartClose({ project, part, at }: { project: Project; part: Part;
     </g>
   );
 }
+
+/**
+ * Moves and sizes the pins' places so that what is drawn over them, which reaches further on some
+ * sides than the pins do, sits in the middle of a card of 260 by 240 round (0, 0).
+ */
+export function fitted<T extends Point>(part: Part | undefined, at: readonly T[]): T[] {
+  const move = (size: number, x: number, y: number) => at.map((p) => ({ ...p, x: p.x * size + x, y: p.y * size + y }));
+  // The Uno reaches past its pins towards the USB socket.
+  if (part && isUno(part)) return move(0.62, 28, 0);
+  // A light stands up from its legs.
+  if (part && lookOf(part)?.drawn === "led") return move(1, 0, 45);
+  return [...at];
+}

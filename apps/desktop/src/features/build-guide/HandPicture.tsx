@@ -2,7 +2,7 @@
 import type { HandAction, Project, Wire } from "@openform/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
-import { PartClose } from "./PartShape";
+import { fitted, PartClose } from "./PartShape";
 import { real, wireColour } from "./paint";
 import { laid } from "./WirePicture";
 
@@ -27,12 +27,12 @@ function partAt(project: Project, id: string) {
 /** The piece's pins where they sit, one of them ringed. */
 function Board({ project, id, pin }: { project: Project; id: string; pin?: string | undefined }) {
   const { instance, part } = partAt(project, id);
-  const pins = laid(part?.pins ?? []);
+  const pins = fitted(part, laid(part?.pins ?? []));
   const on = pins.find((p) => p.pin.id === pin);
   return (
     <g>
       {part && <PartClose project={project} part={part} at={pins} />}
-      <text y={-122} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--foreground)">
+      <text y={-135} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--foreground)">
         {visible(instance?.name ?? "")}
       </text>
       {on && (
@@ -140,7 +140,9 @@ export function HandPicture({
         <g transform="translate(320 180)">
           <Board project={project} id={action.at} pin={end?.pin_id} />
           {(() => {
-            const pin = laid(partAt(project, action.at).part?.pins ?? []).find((p) => p.pin.id === end?.pin_id);
+            const pin = fitted(partAt(project, action.at).part, laid(partAt(project, action.at).part?.pins ?? [])).find(
+              (p) => p.pin.id === end?.pin_id,
+            );
             const [px, py] = [pin?.x ?? 0, pin?.y ?? 0];
             return (
               <>

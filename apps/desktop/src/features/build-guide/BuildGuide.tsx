@@ -25,6 +25,7 @@ import { send } from "../../transport";
 import { BreadboardPicture } from "./BreadboardPicture";
 import { HandPicture } from "./HandPicture";
 import { smallJpeg } from "./photo";
+import { after, RISE } from "./rise";
 import { ScreenPicture } from "./ScreenPicture";
 import { StepPicture } from "./StepPicture";
 import { WirePicture } from "./WirePicture";
@@ -33,6 +34,11 @@ const ASK =
   'Write the assembly instructions for this product, for somebody who has never built anything. Read the skill "guide" first.';
 /** An agent may be writing steps while this is on screen. */
 const AGAIN_MS = 5000;
+
+const TUTORIALS = [
+  { tried: true, name: "Try it on a breadboard" },
+  { tried: false, name: "Build it for good" },
+];
 
 function useGuide() {
   const { opened } = useProject();
@@ -136,7 +142,6 @@ function Screen({
   const found = steps.findIndex((s) => s.id === chosen);
   const at = found >= 0 ? found : Math.max(0, open);
   const shown = steps[at];
-  const done = steps.filter((s) => s.done && !s.changed).length;
   const gapList = gaps.length > 0 && (
     <details>
       <summary className="cursor-pointer">
@@ -167,7 +172,13 @@ function Screen({
   }
   const { step, cautions } = shown;
   const ticked = shown.done && !shown.changed;
+  // The two tutorials are gone through one after the other, each as its own.
+  const list = steps.filter((s) => Boolean(s.step.breadboard) === Boolean(step.breadboard));
+  const here = list.indexOf(shown);
+  const done = list.filter((s) => s.done && !s.changed).length;
   const go = (to: number) => steps[to] && choose(steps[to].id);
+  // The last of the first tutorial leads on to the second by name.
+  const onward = here === list.length - 1 && at < steps.length - 1;
   const wires = step.wires ?? [];
   const computer = step.computer ?? [];
   const pieces = step.pieces ?? [];
@@ -188,39 +199,44 @@ function Screen({
     >
       {failed}
       <div className="flex items-center gap-3">
-        <p className="font-semibold text-4xl tabular-nums">
-          {at + 1}
-          <span className="text-muted-foreground text-xl">/{steps.length}</span>
-        </p>
-        <span className="sr-only">
-          Step {at + 1} of {steps.length} · {done} done
-        </span>
-        <span aria-hidden="true" className="flex h-2 min-w-0 flex-1 gap-1">
-          {steps.map((s, i) => (
-            <span
-              key={s.id}
-              className={cn(
-                "flex-1 rounded-full bg-foreground/15",
-                s.done && !s.changed && "bg-status-ok",
-                i === at && "bg-primary",
-                // A break between trying it and building it.
-                twoParts && i > 0 && s.step.breadboard !== steps[i - 1]?.step.breadboard && "ml-4",
-              )}
-            />
-          ))}
-        </span>
         {twoParts && (
-          <span className="rounded-full bg-muted px-3 py-1 font-medium">
-            {breadboard ? "Part 1 · Try it on a breadboard" : "Part 2 · Build it for good"}
-          </span>
+          <nav aria-label="Tutorials" className="flex gap-1 rounded-full bg-muted p-1">
+            {TUTORIALS.map(({ tried, name }) => (
+              <Button
+                key={name}
+                size="sm"
+                variant={breadboard === tried ? "default" : "ghost"}
+                aria-current={breadboard === tried ? "step" : undefined}
+                onClick={() => {
+                  const its = steps.filter((s) => Boolean(s.step.breadboard) === tried);
+                  choose((its.find((s) => !s.done || s.changed) ?? its[0])?.id);
+                }}
+              >
+                {name}
+              </Button>
+            ))}
+          </nav>
         )}
+        {/* How far through this tutorial, with no count, which only puts people off. */}
+        <span aria-hidden="true" className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/15">
+          <span
+            className="block h-full rounded-full bg-primary transition-[width] duration-500 motion-reduce:transition-none"
+            style={{ width: `${((here + 1) / list.length) * 100}%` }}
+          />
+        </span>
+        <span className="sr-only">
+          Step {here + 1} of {list.length} · {done} done
+        </span>
         <Button variant="ghost" size="icon" onClick={toggle} aria-label={full ? "Leave full screen" : "Full screen"}>
           {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <Needs key={shown.id} shown={shown} />
-        <div className="grid min-h-0 flex-1 auto-cols-fr grid-flow-col gap-3 max-md:grid-flow-row">
+      <div key={shown.id} className="flex min-h-0 flex-1 flex-col gap-3">
+        <Needs shown={shown} />
+        <div
+          className={cn(RISE, "grid min-h-0 flex-1 auto-cols-fr grid-flow-col gap-3 max-md:grid-flow-row")}
+          style={after(2)}
+        >
           {onBoard && <BreadboardPicture key={shown.id} project={opened.project} steps={steps} at={at} />}
           {action && <HandPicture key={shown.id} project={opened.project} action={action} wires={wires} />}
           {model && <StepPicture steps={steps} at={at} />}
@@ -240,9 +256,15 @@ function Screen({
         </div>
       </div>
       <article aria-label={step.title} className="grid gap-2">
-        <h2 className="text-center font-medium text-2xl wrap-anywhere">{visible(step.title)}</h2>
+        <h2 key={shown.id} className={cn(RISE, "text-center font-medium text-2xl wrap-anywhere")} style={after(3)}>
+          {visible(step.title)}
+        </h2>
         {[...cautions, ...(step.caution ? [step.caution] : [])].map((caution) => (
-          <p key={caution} className="flex justify-center gap-2 rounded-lg bg-muted px-3 py-2">
+          <p
+            key={`${shown.id}${caution}`}
+            className={cn(RISE, "flex justify-center gap-2 rounded-lg bg-muted px-3 py-2")}
+            style={after(4)}
+          >
             <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-status-warn" />
             <span className="wrap-anywhere">{visible(caution)}</span>
           </p>
@@ -274,7 +296,7 @@ function Screen({
             ticked && <p className="text-muted-foreground">Done</p>
           )}
           <Button variant="secondary" size="lg" disabled={at === steps.length - 1} onClick={() => go(at + 1)}>
-            Next
+            {onward ? "Now build it for good" : "Next"}
             <ChevronRight aria-hidden />
           </Button>
         </div>
@@ -319,19 +341,27 @@ function Needs({ shown }: { shown: GuideStep }) {
   const tools = shown.step.tools ?? [];
   if (!counts.size && !tools.length) return null;
   return (
-    <ul aria-label="What you need" className="flex max-h-32 flex-wrap gap-2 overflow-auto">
-      {[...counts].map(([part, count]) => {
+    <ul aria-label="What you need" className="flex max-h-32 flex-wrap justify-center gap-2 overflow-auto">
+      {[...counts].map(([part, count], at) => {
         const found = project.parts.find((p) => p.id === part);
         return (
-          <li key={part} className="flex items-center gap-2 rounded-2xl bg-muted px-3 py-2">
+          <li
+            key={part}
+            className={cn(RISE, "flex items-center gap-2 rounded-2xl bg-muted px-3 py-2")}
+            style={after(at)}
+          >
             <PartPicture part={found} />
             <span className="font-semibold text-xl tabular-nums">{count}×</span>
             <span className="text-sm wrap-anywhere">{visible(found?.name ?? part)}</span>
           </li>
         );
       })}
-      {tools.map((tool) => (
-        <li key={tool} className="flex items-center gap-2 rounded-2xl border px-3 py-2 wrap-anywhere">
+      {tools.map((tool, at) => (
+        <li
+          key={tool}
+          className={cn(RISE, "flex items-center gap-2 rounded-2xl border px-3 py-2 wrap-anywhere")}
+          style={after(counts.size + at)}
+        >
           <Wrench aria-hidden className="size-5 shrink-0 text-muted-foreground" />
           {visible(tool)}
         </li>

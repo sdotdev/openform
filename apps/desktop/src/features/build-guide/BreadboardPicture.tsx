@@ -1,33 +1,14 @@
-// The breadboard as far as one step: what is in, and what goes in now, moving.
-import type { GuideStep, Part, Project } from "@openform/contracts";
-import { motion, useReducedMotion } from "motion/react";
+// The breadboard as far as one step, in 3D that the user can spin: what is in, and what goes in now, moving.
+import type { GuideStep, Project } from "@openform/contracts";
+import { Button } from "@openform/ui";
+import { RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Group, type Vector3 } from "three";
 import { visible } from "../../sessions/visible";
-import { type Hole, holeName, jumperHole, layout, stands } from "./breadboard";
-import { isUno, PartShape, type Point } from "./PartShape";
-import { real, wireColour } from "./paint";
-import { laid } from "./WirePicture";
-
-const P = 22;
-const LEFT = 30;
-const forever = { duration: 2.4, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" as const };
-
-const x = (column: number) => LEFT + column * P;
-
-/** A board too wide for the breadboard: as it is where it has a drawing, else its outline. */
-function BoardHere({ part, name, x, at }: { part: Part; name: string; x: number; at: readonly Point[] }) {
-  if (isUno(part)) return <PartShape part={part} at={at} />;
-  return (
-    <g>
-      <rect x={x - 140} y={10} width={280} height={210} rx={14} fill={real("teal")} />
-      <text x={x} y={121} textAnchor="middle" fontSize={20} fontWeight={600} fill={real("white")}>
-        {visible(name)}
-      </text>
-      {at.map((p) => (
-        <circle key={p.pin.id} cx={p.x} cy={p.y} r={4.5} fill={real("black")} />
-      ))}
-    </g>
-  );
-}
+import { KNOWN } from "../../wiring/colours";
+import { holeName, jumperHole, layout, stands } from "./breadboard";
+import { board, breadboard, holeAt, jumper, partModel } from "./models";
+import { colour, type Stage, stage, tag } from "./stage3d";
 
 export function BreadboardPicture({
   project,
@@ -38,7 +19,9 @@ export function BreadboardPicture({
   steps: readonly GuideStep[];
   at: number;
 }) {
-  const still = useReducedMotion();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = useRef<Stage>(undefined);
+  const [failed, setFailed] = useState(false);
   const { placed, columns } = layout(project, steps);
   const tried = steps.slice(0, at + 1).filter((s) => s.step.breadboard);
   const now = steps[at]?.step;
@@ -49,28 +32,25 @@ export function BreadboardPicture({
     (id) => project.wires.find((w) => w.id === id) ?? [],
   );
 
-  // Boards too wide for the breadboard stand above it.
+  // Boards too wide for the breadboard stand behind it.
   const boards = [...new Set(wires.flatMap((w) => [w.from.instance_id, w.to.instance_id]))].flatMap((id) => {
     const instance = project.instances.find((i) => i.id === id);
     const part = project.parts.find((p) => p.id === instance?.part_id);
     return instance && part && stands(part) ? [{ instance, part }] : [];
   });
-  const above = boards.length > 0 ? 250 : 40;
-  const y = ({ row }: Hole) => above + 30 + row * P + (row > 4 ? P : 0);
-  const width = Math.max(x(columns - 1) + LEFT, boards.length * 340);
-  const height = y({ column: 0, row: 9 }) + 40;
 
+  // Which hole or pin each end of each wire goes into.
   const taken = new Set(placed.flatMap((p) => p.pins.map((h) => `${h.column}:${h.row}`)));
-  const end = (instance: string, pin: string): { x: number; y: number; name: string } | undefined => {
-    const board = boards.findIndex((b) => b.instance.id === instance);
-    if (board >= 0) {
-      const found = laid(boards[board]?.part.pins ?? []).find((p) => p.pin.id === pin);
-      return found && { x: 170 + board * 340 + found.x, y: 115 + found.y, name: found.pin.label };
+  const end = (instance: string, pin: string) => {
+    const standing = boards.find((b) => b.instance.id === instance);
+    if (standing) {
+      const found = standing.part.pins.find((p) => p.id === pin);
+      return found && { board: instance, pin, name: found.label };
     }
     const hole = placed.find((p) => p.instance.id === instance)?.pins.find((p) => p.pin.id === pin);
     if (!hole) return undefined;
     const into = jumperHole(hole, taken);
-    return { x: x(into.column), y: y(into), name: holeName(into) };
+    return { hole: into, pin, name: holeName(into) };
   };
   const jumpers = wires.flatMap((wire) => {
     const from = end(wire.from.instance_id, wire.from.pin_id);
@@ -88,114 +68,91 @@ export function BreadboardPicture({
       .map((j) => `${j.wire.colour ?? ""} jumper from ${visible(j.from.name)} to ${visible(j.to.name)}`),
   ];
 
+  const label = `On the breadboard: ${said.join(". ") || "as built so far"}.`;
+  // Everything the picture shows, so that it is made again only when that changes.
+  const key = JSON.stringify([
+    columns,
+    placed.filter((p) => inPieces.has(p.instance.id)).map((p) => [p.instance.id, p.pins.map(holeName)]),
+    jumpers.map((j) => [j.wire.id, j.wire.colour, j.from.name, j.to.name]),
+    [...newPieces],
+    [...newWires],
+  ]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for what is drawn.
+  useEffect(() => {
+    if (!canvas.current) return;
+    const things = new Group();
+    things.add(breadboard(columns));
+    const moving: ((share: number) => void)[] = [];
+    const behind = boards.map((b, i) => {
+      // To the left of the breadboard, side by side, as the stage is wider than it is high.
+      const made = board(b.part, visible(b.instance.name), -18 - i * 31, 13);
+      things.add(made.group);
+      return { id: b.instance.id, ...made };
+    });
+    for (const p of placed) {
+      if (!inPieces.has(p.instance.id)) continue;
+      const made = partModel(
+        p.part,
+        p.pins.map((h) => ({ id: h.pin.id, at: holeAt(h) })),
+      );
+      things.add(made);
+      // From above, into its holes.
+      if (newPieces.has(p.instance.id)) moving.push((share) => made.position.setY(5 * (1 - share) ** 2));
+    }
+    const where = (e: (typeof jumpers)[number]["from"]): Vector3 | undefined =>
+      e.hole ? holeAt(e.hole) : behind.find((b) => b.id === e.board)?.pin.get(e.pin);
+    for (const { wire, from, to } of jumpers) {
+      const [a, b] = [where(from), where(to)];
+      if (!a || !b) continue;
+      const word = wire.colour?.trim().toLowerCase() ?? "";
+      const made = jumper(a, b, colour((Object.hasOwn(KNOWN, word) && KNOWN[word]) || "blue"));
+      things.add(made.group);
+      if (!newWires.has(wire.id)) continue;
+      moving.push(made.grow);
+      // Where the new ones go, named.
+      for (const [e, point] of [
+        [from, a],
+        [to, b],
+      ] as const) {
+        const name = tag(visible(e.name), 2.2);
+        name.position.set(point.x, point.y + 2.4, point.z);
+        things.add(name);
+      }
+    }
+    try {
+      shown.current = stage(canvas.current, things, (seconds) => {
+        // In over half of each turn, and then held.
+        const share = Math.min(1, (seconds % 2.8) / 1.5);
+        for (const move of moving) move(share);
+      });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    return () => shown.current?.dispose();
+  }, [key]);
+
+  if (failed) return <p className="rounded-2xl bg-muted/50 p-6 text-center text-lg">{label}</p>;
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      className="size-full min-h-64 rounded-2xl bg-muted/50"
-      role="img"
-      aria-label={`On the breadboard: ${said.join(". ") || "as built so far"}.`}
-    >
-      {boards.map((b, i) => (
-        <g key={b.instance.id}>
-          <BoardHere
-            part={b.part}
-            name={b.instance.name}
-            x={170 + i * 340}
-            at={laid(b.part.pins).map((p) => ({ pin: p.pin, x: 170 + i * 340 + p.x, y: 115 + p.y }))}
-          />
-        </g>
-      ))}
-      <rect
-        x={6}
-        y={above}
-        width={x(columns - 1) + LEFT - 12}
-        height={height - above - 8}
-        rx={14}
-        fill={real("board")}
+    <div className="relative min-h-72 flex-1 overflow-hidden rounded-2xl bg-muted/50">
+      <canvas
+        ref={canvas}
+        role="img"
+        aria-label={label}
+        className="absolute inset-0 size-full cursor-grab touch-none active:cursor-grabbing"
       />
-      {Array.from({ length: columns }, (_, column) =>
-        Array.from({ length: 10 }, (_, row) => (
-          <rect
-            // biome-ignore lint/suspicious/noArrayIndexKey: the holes never move.
-            key={`${column}:${row}`}
-            x={x(column) - 3}
-            y={y({ column, row }) - 3}
-            width={6}
-            height={6}
-            rx={1.5}
-            fill={real("hole")}
-          />
-        )),
-      )}
-      {["a", "e", "f", "j"].map((name, i) => (
-        <text
-          key={name}
-          x={14}
-          y={y({ column: 0, row: [0, 4, 5, 9][i] as number }) + 4}
-          textAnchor="middle"
-          fontSize={11}
-          fill={real("hole")}
-        >
-          {name}
-        </text>
-      ))}
-      {Array.from({ length: columns }, (_, column) => column)
-        .filter((c) => c === 0 || (c + 1) % 5 === 0)
-        .map((c) => (
-          <text key={c} x={x(c)} y={above + 16} textAnchor="middle" fontSize={11} fill={real("hole")}>
-            {c + 1}
-          </text>
-        ))}
-      {placed
-        .filter((p) => inPieces.has(p.instance.id))
-        .map((p) => {
-          const fresh = newPieces.has(p.instance.id) && !still;
-          return (
-            <motion.g
-              // A new element for each step, so that its movement starts again.
-              key={`${p.instance.id}:${fresh}`}
-              animate={fresh ? { y: [-60, 0, 0] } : {}}
-              transition={{ ...forever, times: [0, 0.45, 1] }}
-            >
-              <PartShape part={p.part} at={p.pins.map((h) => ({ pin: h.pin, x: x(h.column), y: y(h) }))} />
-            </motion.g>
-          );
-        })}
-      {jumpers.map(({ wire, from, to }) => {
-        const fresh = newWires.has(wire.id);
-        const lift = Math.min(from.y, to.y) - 40;
-        const d = `M ${from.x} ${from.y} C ${from.x} ${lift}, ${to.x} ${lift}, ${to.x} ${to.y}`;
-        const move = fresh && !still;
-        return (
-          <g key={`${wire.id}:${fresh}`} opacity={fresh || newWires.size === 0 ? 1 : 0.65}>
-            {/* An edge round it, so that black and white are seen on any ground. */}
-            {["white", ""].map((edge) => (
-              <motion.path
-                key={edge}
-                d={d}
-                fill="none"
-                stroke={edge ? real("grey") : wireColour(wire.colour)}
-                strokeWidth={edge ? 8 : 5}
-                strokeLinecap="round"
-                animate={move ? { pathLength: [0, 1, 1] } : {}}
-                transition={{ ...forever, times: [0, 0.55, 1] }}
-              />
-            ))}
-          </g>
-        );
-      })}
-      {/* Where the new ones go, named. */}
-      {jumpers
-        .filter((j) => newWires.has(j.wire.id))
-        .flatMap((j) => [j.from, j.to].map((e, side) => ({ ...e, key: `${j.wire.id}:${side}` })))
-        .map((e) => (
-          <g key={e.key} transform={`translate(${e.x} ${e.y + 20})`}>
-            <rect x={-20} y={-11} width={40} height={22} rx={6} fill={real("black")} />
-            <text y={5} textAnchor="middle" fontSize={14} fontWeight={700} fill={real("white")}>
-              {visible(e.name)}
-            </text>
-          </g>
-        ))}
-    </svg>
+      <p aria-hidden="true" className="pointer-events-none absolute bottom-2 left-3 text-muted-foreground text-sm">
+        Drag to spin
+      </p>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Reset the view"
+        className="absolute right-2 bottom-1"
+        onClick={() => shown.current?.reset()}
+      >
+        <RotateCcw aria-hidden />
+      </Button>
+    </div>
   );
 }

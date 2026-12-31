@@ -51,6 +51,15 @@ async function open(page: Page, steps?: object) {
 }
 
 async function accessible(page: Page) {
+  // What fades in is judged once it is in. What loops for ever is not waited for.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -133,5 +142,23 @@ test("what is done on a computer is acted out", async ({ page }, info) => {
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("button", { name: "Copy" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("computer.png") });
+  await accessible(page);
+});
+
+const TWO = {
+  steps: [
+    step("a", "Try the light", "Put it in.", { breadboard: true, action: { do: "test" } }),
+    step("b", "Cut the wires", "Cut them.", { action: { do: "cut" } }),
+  ],
+  gaps: [],
+};
+
+test("trying it and building it are two tutorials, one after the other", async ({ page }) => {
+  await open(page, TWO);
+  const panel = page.locator("#panel-guide");
+  await expect(panel.getByText("Step 1 of 1 · 0 done")).toBeAttached();
+  await panel.getByRole("button", { name: "Now build it for good" }).click();
+  await expect(panel.getByRole("heading", { name: "Cut the wires" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Build it for good" })).toHaveAttribute("aria-current", "step");
   await accessible(page);
 });

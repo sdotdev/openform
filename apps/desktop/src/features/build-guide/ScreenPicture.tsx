@@ -6,6 +6,7 @@ import { MousePointer2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { visible } from "../../sessions/visible";
+import { after, RISE } from "./rise";
 
 const forever = { duration: 2.4, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" } as const;
 
@@ -125,13 +126,15 @@ export function ScreenPicture({ actions }: { actions: readonly ScreenAction[] })
   return (
     <ol
       aria-label="On the computer"
-      className="flex size-full min-h-64 flex-wrap items-center justify-center-safe gap-8 overflow-auto rounded-2xl bg-muted/50 p-6 text-center"
+      className="flex size-full min-h-64 flex-wrap content-center-safe items-start justify-center-safe gap-8 overflow-auto rounded-2xl bg-muted/50 p-6 text-center"
     >
       {actions.map((action, at) => (
         <li
           // biome-ignore lint/suspicious/noArrayIndexKey: the order is what tells them apart.
           key={at}
+          style={after(at + 2)}
           className={cn(
+            RISE,
             "grid max-h-full min-w-40 justify-items-stretch gap-2",
             (action.do === "copy" || action.do === "type") && "flex-1 basis-96",
           )}
