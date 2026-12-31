@@ -4,6 +4,7 @@ import type { Input, InstanceId, JointId, PartId, PinAt, Project, Simulation } f
 import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
+import { ARENA_MM, Vehicle } from "./drive.ts";
 import { Esp32S3 } from "./esp32-s3.ts";
 import { checkFigures } from "./figures.ts";
 import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
@@ -11,7 +12,7 @@ import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
-import type { Turn, Vector } from "./space.ts";
+import { add, after as placedAfter, type Turn, turnBy, type Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
 import type { UsbNow } from "./usb.ts";
 import { inAmps, inStrength, inVolts, known, pinKey, range } from "./values.ts";
@@ -70,6 +71,8 @@ export interface Frame {
   /** Every placed piece, in the product's space. */
   places: Record<InstanceId, { at_mm: Vector; turn: Turn }>;
   joints: Record<JointId, JointNow>;
+  /** Set for a product with wheels: the walled square floor that it drives on, centred where it started. */
+  arena_mm?: number;
   readings: Record<InstanceId, Reading>;
   /** What the board printed. Only the end is kept, and `dropped` counts the letters before it. */
   serial: { text: string; dropped: number };
@@ -115,6 +118,7 @@ export class Twin {
   readonly #problems = new Problems();
   readonly #limits = new Set(ALWAYS_LEFT_OUT);
   readonly #mechanism: Mechanism;
+  readonly #vehicle: Vehicle;
   readonly #contacts: Contacts;
   readonly #loads: Loads;
   readonly #estimates: string[];
@@ -243,7 +247,14 @@ export class Twin {
     }
 
     this.#mechanism = new Mechanism(project, simulation.start, this.#limits);
-    this.#loads = new Loads(project, this.#mechanism, weights, simulation.up ?? project.manifest.up, this.#limits);
+    const up = simulation.up ?? project.manifest.up;
+    this.#vehicle = new Vehicle(project, this.#mechanism, up);
+    if (this.#vehicle.drives) {
+      this.#limits.add(
+        "Its wheels never slip, and it drives through the walls of its floor. The weight of the whole product is not counted as load on the motors of its wheels.",
+      );
+    }
+    this.#loads = new Loads(project, this.#mechanism, weights, up, this.#limits);
     const listed = [...wiring.pieces.values()].map(({ instance, part }) => ({
       id: instance.id,
       name: instance.name,
@@ -337,7 +348,9 @@ export class Twin {
     const places: Frame["places"] = {};
     for (const id of this.#mechanism.placed()) {
       const pose = this.#mechanism.pose(id);
-      if (pose) places[id] = { at_mm: pose.at, turn: pose.turn };
+      if (!pose) continue;
+      const now = this.#vehicle.drives ? placedAfter(this.#vehicle.pose, pose) : pose;
+      places[id] = { at_mm: now.at, turn: now.turn };
     }
     const joints: Frame["joints"] = {};
     for (const joint of this.#mechanism.joints) {
@@ -351,6 +364,7 @@ export class Twin {
       moving: this.#now - this.#lastMove < LASTING_SECONDS,
       places,
       joints,
+      ...(this.#vehicle.drives && { arena_mm: ARENA_MM }),
       readings: Object.fromEntries(this.#parts.map(({ id, run }) => [id, run.read()])),
       serial: { ...this.#serial },
       ...(usb && { usb }),
@@ -420,6 +434,18 @@ export class Twin {
           if (element.kind !== "light" && piece.part.pins.some((p) => net(p.id) === element.b)) this.#touch(element.b);
         }
         this.#settle();
+      },
+      after:
+        this.#chip?.after &&
+        ((seconds, what) => {
+          this.#chip?.after?.(seconds, () => {
+            what();
+            this.#settle();
+          });
+        }),
+      wallAhead: (look) => {
+        const pose = this.#vehicle.drives ? this.#mechanism.pose(id) : undefined;
+        return pose && this.#vehicle.toWall(add(pose.at, turnBy(pose.turn, look)), turnBy(pose.turn, look));
       },
       amps: (element) => islandOf(element)?.solution.amps(element),
       closed: (element) => islandOf(element)?.solution.closed(element) ?? false,
@@ -803,6 +829,7 @@ export class Twin {
       part.run.tick?.(length);
       if (part.run.motor) this.#moveMotor(part.id, part.run.motor, part.drives, length);
     }
+    if (this.#vehicle.drives && this.#vehicle.step()) this.#lastMove = this.#now;
     this.#settle();
     if (this.#ticks % 10 === 0) this.#checkInputs();
   }

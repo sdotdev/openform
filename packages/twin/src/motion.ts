@@ -1,5 +1,6 @@
 // Where every piece is, from the position of each joint.
 import type { Joint, JointAt, JointId, Project } from "@openform/contracts";
+import { wheelRadius } from "./drive.ts";
 import { about, after, type Pose, STILL, turnBy, type Vector } from "./space.ts";
 import { known } from "./values.ts";
 
@@ -28,7 +29,8 @@ export class Mechanism {
       if (moves.motion === "fixed") continue;
       const lowest = known(moves.lowest);
       const highest = known(moves.highest);
-      if (lowest === undefined || highest === undefined) {
+      // A wheel goes round and round, so that it has no stops says nothing.
+      if ((lowest === undefined || highest === undefined) && !wheelRadius(project, joint.child)) {
         limits.add(`Where ${joint.name} stops is not known, so nothing stops it there.`);
       }
       const moving = { joint, position: 0, lowest, highest };

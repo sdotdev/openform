@@ -2,7 +2,7 @@
 import type { Actuator, Rating } from "@openform/contracts";
 import { type Load, NO_LOAD, nextSpeed, PER_DEGREE, towards } from "../load.ts";
 import { inVolts, known, range } from "../values.ts";
-import type { Effort, PartModel, Surroundings } from "./model.ts";
+import type { DriverOutput, Effort, PartModel, Surroundings } from "./model.ts";
 
 /** A maker often gives figures for 4.8 V only, and an Uno gives 5 V. This is how far a figure is stretched. */
 const NEAR = 0.1;
@@ -569,11 +569,11 @@ export const motor: PartModel = {
   },
 };
 
-/** One channel of an L298, as its datasheet's table of inputs and outputs has it. */
-export const driver: PartModel = {
-  name: "motor-driver",
-  pins: ["in_1", "in_2", "enable", "out_1", "out_2", "motor_power", "power", "ground"],
-  outputs: ["out_1", "out_2"],
+/** An L298 with so many of its two channels wired out, as its datasheet's table of inputs and outputs has it. */
+const l298 = (name: string, channels: { pins: [string, string, string]; out: [string, string] }[]): PartModel => ({
+  name,
+  pins: [...channels.flatMap((c) => [...c.pins, ...c.out]), "motor_power", "power", "ground"],
+  outputs: channels.flatMap((c) => c.out),
   settings: { voltage_drop: "What the motor gets less than the supply, in V, for both sides together" },
   units: { voltage_drop: "V" },
   currents:
@@ -590,36 +590,55 @@ export const driver: PartModel = {
       around.problem(
         "unknown_value",
         `The voltage that ${around.name} takes off is not known, so the speed of its motor is not either.`,
-        ["out_1", "out_2"],
+        channels.flatMap((c) => c.out),
       );
     }
-    const first = reader(around, "in_1");
-    const second = reader(around, "in_2");
-    const enabled = reader(around, "enable");
-    let output: "forward" | "backward" | "stopped" | "off" | "unknown" = "off";
+    const each = channels.map(({ pins: [in1, in2, enable], out }) => {
+      const first = reader(around, in1);
+      const second = reader(around, in2);
+      const enabled = reader(around, enable);
+      let output: DriverOutput = "off";
+      return {
+        changed() {
+          const one = first();
+          const two = second();
+          let next: DriverOutput = "off";
+          // On an unknown supply it may work or not, so nobody knows what the motor gets.
+          if (around.powered === "unknown") next = "unknown";
+          else if (around.powered && enabled() === true) {
+            if (one === undefined || two === undefined) next = "off";
+            else if (one === two) next = "stopped";
+            else next = one ? "forward" : "backward";
+          }
+          if (next === output) return;
+          output = next;
+          if (output === "unknown") {
+            for (const pin of out) around.hold(pin, Number.NaN);
+            return;
+          }
+          const top = Math.max(0, (around.volts("motor_power").volts ?? Number.NaN) - (drop ?? Number.NaN));
+          around.hold(out[0], output === "off" ? undefined : output === "forward" ? top : 0);
+          around.hold(out[1], output === "off" ? undefined : output === "backward" ? top : 0);
+        },
+        get output() {
+          return output;
+        },
+      };
+    });
     return {
       changed() {
-        const one = first();
-        const two = second();
-        let next: typeof output = "off";
-        // On an unknown supply it may work or not, so nobody knows what the motor gets.
-        if (around.powered === "unknown") next = "unknown";
-        else if (around.powered && enabled() === true) {
-          if (one === undefined || two === undefined) next = "off";
-          else if (one === two) next = "stopped";
-          else next = one ? "forward" : "backward";
-        }
-        if (next === output) return;
-        output = next;
-        if (output === "unknown") {
-          for (const pin of ["out_1", "out_2"]) around.hold(pin, Number.NaN);
-          return;
-        }
-        const top = Math.max(0, (around.volts("motor_power").volts ?? Number.NaN) - (drop ?? Number.NaN));
-        around.hold("out_1", output === "off" ? undefined : output === "forward" ? top : 0);
-        around.hold("out_2", output === "off" ? undefined : output === "backward" ? top : 0);
+        for (const channel of each) channel.changed();
       },
-      read: () => ({ kind: "driver", output }),
+      read() {
+        const [a, b] = each.map((c) => c.output);
+        return { kind: "driver", output: a ?? "off", ...(b && { second: b }) };
+      },
     };
   },
-};
+});
+
+export const driver = l298("motor-driver", [{ pins: ["in_1", "in_2", "enable"], out: ["out_1", "out_2"] }]);
+export const dualDriver = l298("motor-driver-2", [
+  { pins: ["in_1", "in_2", "enable_a"], out: ["out_1", "out_2"] },
+  { pins: ["in_3", "in_4", "enable_b"], out: ["out_3", "out_4"] },
+]);

@@ -22,6 +22,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { ThinkingLoader } from "@/components/affectui/thinking-loader";
 import { ToolCallCard, type ToolCallStatus, took } from "@/components/affectui/tool-call-card";
@@ -34,7 +35,7 @@ import { asked } from "../../guide/briefing";
 import { Asking, Broken, Plan, UNREAD } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
-import { CHECK } from "../../guide/take";
+import { CHECK, listenTaking, readLeft, STILL, takingVersion } from "../../guide/take";
 import { Writing } from "../../guide/Writing";
 import { Arriving, DRAW } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
@@ -260,9 +261,11 @@ function Asked() {
   const [rise] = useState(!turn.ended);
   return (
     <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
-      {request.words.startsWith(CHECK) ? (
+      {[CHECK, STILL].some((start) => request.words.startsWith(start)) ? (
         // openform's own request, not the user's words.
-        <p className="justify-self-start text-sm text-muted-foreground">Checking the design…</p>
+        <p className="justify-self-start text-sm text-muted-foreground">
+          {request.words.startsWith(STILL) ? "Fixing what still fails…" : "Checking the design…"}
+        </p>
       ) : (
         <Said
           label="Asked"
@@ -277,7 +280,21 @@ function Asked() {
 function Answered() {
   const turn = useTurn();
   const { store, by, onAnswer } = useShown();
-  return <Answer turn={turn} store={store} by={by} onAnswer={onAnswer?.turn === turn.id ? onAnswer.send : undefined} />;
+  const project = useProject().opened.project.manifest.id;
+  useSyncExternalStore(listenTaking, takingVersion);
+  const checked = readLeft(project);
+  const stuck = checked?.turn === turn.id && !checked.again ? checked.left.length : 0;
+  return (
+    <>
+      <Answer turn={turn} store={store} by={by} onAnswer={onAnswer?.turn === turn.id ? onAnswer.send : undefined} />
+      {stuck > 0 && (
+        <p role="alert" className="mt-2 text-sm text-status-warn">
+          openform checked this itself: {stuck} {stuck === 1 ? "thing" : "things"} still fail. The Tests tab lists{" "}
+          {stuck === 1 ? "it" : "them"}.
+        </p>
+      )}
+    </>
+  );
 }
 
 /** A tool's step, folded to one line. */

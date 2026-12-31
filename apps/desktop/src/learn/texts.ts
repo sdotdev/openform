@@ -141,6 +141,15 @@ export const PART: Record<string, Text> = {
     text: "Lets the weak signals of a board control the strong current of a motor, and sets which way it turns.",
     checked: "driver",
   },
+  "motor-driver-2": {
+    text: "Switches two motors, each one forward or backward, for a board that cannot feed them itself.",
+    checked: "driver",
+  },
+  ultrasonic: {
+    text: "Says how far away something is, by timing the echo of a sound too high to hear.",
+    checked: "openform",
+  },
+  buzzer: { text: "Makes a beep at the note that the board plays on it.", checked: "openform" },
   "character-screen": { text: "A screen that shows letters in rows.", checked: "character_screen" },
   st7789: {
     text: "A small colour screen. It has a light of its own behind the picture.",
