@@ -748,60 +748,65 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
               <div
                 ref={tools}
-                className="ml-auto grid justify-items-end gap-1.5"
+                className="ml-auto grid min-w-0 flex-1 basis-72 content-start justify-items-end gap-1.5"
                 onKeyDown={(e) => e.key === "Escape" && setListed(false)}
               >
-                <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5">
-                  {project.instances.length > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className={TOOL}
-                      aria-expanded={listed}
-                      onClick={() => setListed(!listed)}
-                    >
-                      <BoxesIcon aria-hidden />
-                      <span className="@max-2xl:sr-only">Pieces</span>
-                      <span className="text-muted-foreground">{instances.length}</span>
-                    </Button>
-                  )}
-                  {/* These work with the shapes themselves, so they need no picture. */}
-                  {(
-                    [
-                      ["Check fit", RulerIcon],
-                      ["Export", DownloadIcon],
-                    ] as const
-                  )
-                    .filter(([name]) => drawn > 0 || (name === "Export" && filed))
-                    .map(([name, Icon]) => (
+                {/* Two groups, so that when they take two rows neither leaves an empty stretch behind. */}
+                <div className="flex flex-wrap justify-end gap-1">
+                  <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5 empty:hidden">
+                    {project.instances.length > 0 && (
                       <Button
-                        key={name}
                         variant="ghost"
                         size="sm"
                         className={TOOL}
-                        aria-expanded={under?.name === name}
-                        title={name}
-                        onClick={() => open(name)}
+                        aria-expanded={listed}
+                        onClick={() => setListed(!listed)}
                       >
-                        <Icon aria-hidden />
-                        {/* A narrow view keeps one row of controls. The name is still read out. */}
-                        <span className="@max-2xl:sr-only">{name}</span>
+                        <BoxesIcon aria-hidden />
+                        <span className="@max-2xl:sr-only">Pieces</span>
+                        <span className="text-muted-foreground">{instances.length}</span>
                       </Button>
-                    ))}
-                  {project.instances.length > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className={TOOL}
-                      aria-pressed={explain}
-                      title="Explain"
-                      onClick={() => setExplain(!explain)}
-                    >
-                      {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
-                      <span className="@max-2xl:sr-only">Explain</span>
-                    </Button>
-                  )}
-                  <OpenIn />
+                    )}
+                    {/* These work with the shapes themselves, so they need no picture. */}
+                    {(
+                      [
+                        ["Check fit", RulerIcon],
+                        ["Export", DownloadIcon],
+                      ] as const
+                    )
+                      .filter(([name]) => drawn > 0 || (name === "Export" && filed))
+                      .map(([name, Icon]) => (
+                        <Button
+                          key={name}
+                          variant="ghost"
+                          size="sm"
+                          className={TOOL}
+                          aria-expanded={under?.name === name}
+                          title={name}
+                          onClick={() => open(name)}
+                        >
+                          <Icon aria-hidden />
+                          {/* A narrow view keeps one row of controls. The name is still read out. */}
+                          <span className="@max-2xl:sr-only">{name}</span>
+                        </Button>
+                      ))}
+                    {project.instances.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={TOOL}
+                        aria-pressed={explain}
+                        title="Explain"
+                        onClick={() => setExplain(!explain)}
+                      >
+                        {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
+                        <span className="@max-2xl:sr-only">Explain</span>
+                      </Button>
+                    )}
+                  </div>
+                  <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5 empty:hidden">
+                    <OpenIn />
+                  </div>
                 </div>
                 {cadTools && tool && picked && (
                   <CadDialog

@@ -11,13 +11,15 @@ import { ToBrief } from "./NextStep";
 import { preloadable } from "./preloadable";
 import { taskStateText, taskTone } from "./words";
 
-export function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+type PanelProps = { id: string; title: string; children: ReactNode; pad?: string };
+
+export function Panel({ id, title, children, pad = "p-3" }: PanelProps) {
   return (
     <section
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className="relative h-full overflow-auto p-3 focus-visible:-outline-offset-2"
+      className={`relative h-full overflow-auto ${pad} focus-visible:-outline-offset-2`}
     >
       {children}
     </section>
@@ -155,7 +157,7 @@ const Run = preloadable(async () => (await import("./twin/RunPanel")).Run);
 
 function ModelPanel() {
   return (
-    <Panel id="view3d" title="Model">
+    <Panel id="view3d" title="Model" pad="p-1">
       <View3d
         fallback={<Empty>Loading the 3D view…</Empty>}
         run={(side) => <Run {...side} fallback={<Empty>Loading the simulator…</Empty>} />}

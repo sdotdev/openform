@@ -185,7 +185,7 @@ export function ProductViews({ views }: { views: Views }) {
             <View id={g.views[0]} />
           ) : (
             <Tabs value={view} onValueChange={(v) => views.go(v as ViewId)} className="h-full min-h-0 gap-0">
-              <TabsList variant="line" aria-label={`Parts of ${g.title}`} className="mx-3 mt-1">
+              <TabsList variant="line" aria-label={`Parts of ${g.title}`} className="mx-3">
                 {g.views.map((id) => (
                   <TabsTrigger key={id} value={id} className="flex-none px-3">
                     {PANELS.find((p) => p.id === id)?.title}
@@ -193,7 +193,7 @@ export function ProductViews({ views }: { views: Views }) {
                 ))}
               </TabsList>
               {g.views.map((id) => (
-                <TabsContent key={id} value={id} className="mt-1 min-h-0">
+                <TabsContent key={id} value={id} className="min-h-0">
                   <View id={id} />
                 </TabsContent>
               ))}

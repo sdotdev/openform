@@ -130,7 +130,7 @@ for (const theme of ["light", "dark"] as const) {
         document
           .getAnimations()
           .filter((a) => a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
-          .map((a) => a.finished),
+          .map((a) => a.finished.catch(() => undefined)),
       ),
     );
     const { violations } = await new AxeBuilder({ page })
