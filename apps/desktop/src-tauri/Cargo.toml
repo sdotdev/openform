@@ -29,7 +29,13 @@ tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 # Only in the builds the update test and the testing channel make. A release has
 # no updates of its own yet.
 tauri-plugin-updater = { version = "2.14", optional = true }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+# Keeps the computer from sleeping while an agent works.
+keepawake = "0.6"
 # For an answer to an agent's question, and for the update test's configuration.
+serde = { workspace = true }
 serde_json = "1"
 
 # The system's own web view, for what Tauri has no hook for in the preview's

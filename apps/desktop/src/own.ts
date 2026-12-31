@@ -12,6 +12,11 @@ export const PROVIDER = "openform.provider";
 /** Set once the first screen, which asks who helps, is done with. */
 export const AI_PICKED = "openform.ai-picked";
 
+/** "yes" when the last project is to open with openform. */
+export const REOPEN = "openform.reopen";
+/** The version that ran last, to say when it has changed. */
+export const RAN = "openform.ran";
+
 const listeners = new Set<(key: string) => void>();
 
 export function read(key: string) {
