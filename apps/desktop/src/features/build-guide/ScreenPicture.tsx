@@ -6,6 +6,7 @@ import { MousePointer2 } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useState } from "react";
 import { visible } from "../../sessions/visible";
+import { IdeMenu, IdePaste, IdeTool, inIde, TOOLS } from "./IdePicture";
 import { after, RISE } from "./rise";
 
 const forever = { duration: 2.4, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" } as const;
@@ -98,11 +99,11 @@ function Text({ text, kind, on }: { text: string; kind: "copy" | "type"; on: boo
   );
 }
 
-function One({ action, on }: { action: ScreenAction; on: boolean }) {
+function One({ action, on, code }: { action: ScreenAction; on: boolean; code: string | undefined }) {
   const still = useReducedMotion();
   switch (action.do) {
     case "click":
-      return <Pressed on={on}>{action.on}</Pressed>;
+      return TOOLS.includes(action.on) ? <IdeTool tool={action.on} on={on} /> : <Pressed on={on}>{action.on}</Pressed>;
     case "press":
       return <Keys keys={action.keys} on={on && !still} />;
     case "copy":
@@ -110,6 +111,15 @@ function One({ action, on }: { action: ScreenAction; on: boolean }) {
     case "type":
       return <Text text={action.text} kind="type" on={on} />;
     case "paste":
+      if (code !== undefined && /sketch|arduino/i.test(action.into)) {
+        return (
+          <div className="grid gap-3">
+            <Keys keys={["Ctrl", "A"]} on={on && !still} />
+            <Keys keys={["Ctrl", "V"]} on={on && !still} />
+            <IdePaste code={code} on={on} />
+          </div>
+        );
+      }
       return (
         <div className="grid gap-3">
           <Keys keys={["Ctrl", "V"]} on={on && !still} />
@@ -131,6 +141,14 @@ export function ScreenPicture({ actions }: { actions: readonly ScreenAction[] })
     return () => clearInterval(next);
   }, [still, actions.length]);
   const now = turn % actions.length;
+  // A walk through the Arduino app's menus is drawn as that app.
+  if (inIde(actions)) {
+    return (
+      <LayoutGroup id={id}>
+        <IdeMenu path={actions.map((a) => (a.do === "click" ? a.on : ""))} now={now} />
+      </LayoutGroup>
+    );
+  }
   return (
     <LayoutGroup id={id}>
       <ol
@@ -145,7 +163,7 @@ export function ScreenPicture({ actions }: { actions: readonly ScreenAction[] })
             className={cn(
               RISE,
               "grid max-h-full min-w-40 justify-items-stretch gap-3",
-              (action.do === "copy" || action.do === "type") && "flex-1 basis-96",
+              (action.do === "copy" || action.do === "type" || action.do === "paste") && "flex-1 basis-96",
             )}
           >
             <span className="flex items-center justify-center gap-2 text-muted-foreground">
@@ -161,7 +179,7 @@ export function ScreenPicture({ actions }: { actions: readonly ScreenAction[] })
               )}
               {SAYS[action.do]}
             </span>
-            <One action={action} on={at === now} />
+            <One action={action} on={at === now} code={actions.slice(0, at).findLast((a) => a.do === "copy")?.text} />
           </li>
         ))}
       </ol>

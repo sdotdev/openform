@@ -155,13 +155,20 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
         const under = side.on.y > HEIGHT / 2;
         const name = visible(side.label);
         const wide = name.length * 13 + 20;
+        const level = under ? HEIGHT - 26 : 50;
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: as above.
           <g key={at}>
             {/* A light edge, so that a black wire's ring is seen. */}
             <circle cx={side.on.x} cy={side.on.y} r={13} fill="none" stroke={real("white")} strokeWidth={2} />
             <circle cx={side.on.x} cy={side.on.y} r={10} fill="none" stroke={colour} strokeWidth={4} />
-            <g transform={`translate(${side.on.x} ${side.on.y + (under ? 30 : -30)})`}>
+            {/* The name at the card's edge, clear of the part and of the pins beside it. */}
+            <path
+              d={`M ${side.on.x} ${side.on.y + (under ? 13 : -13)} V ${level}`}
+              stroke={real("white")}
+              strokeWidth={2}
+            />
+            <g transform={`translate(${side.on.x} ${level})`}>
               <rect x={-wide / 2} y={-16} width={wide} height={32} rx={8} fill="var(--foreground)" />
               <text y={7} textAnchor="middle" fontSize={20} fontWeight={700} fill="var(--background)">
                 {name}
