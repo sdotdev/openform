@@ -61,3 +61,9 @@ it("a light that the program dims is lit for a part of the time", () => {
   const frame = lit(fet, "gate", "drain", "source", dimmed);
   expect(frame.readings.led).toMatchObject({ lit: "yes", share: expect.closeTo(0.25, 1) });
 });
+
+it("says of a gate that nothing sets that a real one could switch by itself", () => {
+  const twin = b.twin({ pieces: { uno: b.uno, q: fet }, wires: ["q.source uno.gnd-1"] });
+  twin.runTo(0.2);
+  expect(twin.frame().limits.join(" ")).toContain("Nothing sets the gate");
+});

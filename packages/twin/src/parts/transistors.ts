@@ -30,7 +30,14 @@ export const mosfet: PartModel = {
   start(around: Surroundings) {
     const given = settingNumber(around.part, "on_voltage");
     const path = around.add({ kind: "switch", a: around.net("drain"), b: around.net("source"), closed: false });
+    let asked = false;
     return {
+      // A gate that nothing ever sets gives no change after the start, so it is looked at once more.
+      tick() {
+        if (asked || around.seconds <= STARTING_SECONDS) return;
+        asked = true;
+        this.changed?.();
+      },
       changed() {
         const gate = around.volts("gate");
         const source = around.volts("source").volts;
@@ -73,16 +80,19 @@ export const npn: PartModel = {
     const emitter = around.net("emitter");
     const base = around.add({ kind: "light", a: around.net("base"), b: emitter, forward: 0.7 });
     const path = around.add({ kind: "switch", a: around.net("collector"), b: emitter, closed: false });
+    let tooMuch: string | undefined;
     return {
       changed() {
         const amps = around.amps(base);
         const closed = amps !== undefined && amps > LEAST_BASE_AMPS;
         if (amps === Number.POSITIVE_INFINITY) {
-          around.problem(
+          tooMuch = around.problem(
             "too_much_current",
             `Nothing limits the current into the base of ${around.name}. Put a resistor in line with it, or it will burn out.`,
             ["base"],
           );
+        } else {
+          around.solved(tooMuch);
         }
         if (closed !== path.closed) around.change(() => (path.closed = closed));
       },
