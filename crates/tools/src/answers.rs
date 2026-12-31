@@ -1,6 +1,7 @@
 //! What each tool says. Text from the project's files is passed on as data, in
 //! JSON, and openform's own words are apart from it.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -703,6 +704,9 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
             if let Err(why) = look::costs(root, project) {
                 problems.push(json!({ "why": why.to_string() }));
             }
+            if let Some(why) = screw_clash(root, project) {
+                problems.push(json!({ "file": "decisions.md", "why": why }));
+            }
             let guide_gaps =
                 look::guide_gaps(root, project).unwrap_or_else(|why| vec![why.to_string()]);
             return Ok(data(&json!({
@@ -730,4 +734,64 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
         answer["left_out"] = json!(left_out);
     }
     Ok(data(&answer))
+}
+
+fn screw_clash(root: &Path, project: &Records) -> Option<String> {
+    let path = root.join("decisions.md");
+    let plain = std::fs::symlink_metadata(&path).ok()?;
+    if !plain.is_file() || plain.len() > 1_000_000 {
+        return None;
+    }
+    let decisions = std::fs::read_to_string(path).ok()?;
+    let listed = look::costs(root, project).ok().and_then(|(list, _)| list);
+    let names: Vec<&str> = project
+        .parts
+        .iter()
+        .map(|p| p.name.as_str())
+        .chain(
+            listed
+                .iter()
+                .flat_map(|l| &l.items)
+                .map(|i| i.name.as_str()),
+        )
+        .collect();
+    screws_apart(&decisions, &names.join("\n"))
+}
+
+/// The screw sizes a text names, such as "M3" in "M3x8".
+fn screw_sizes(text: &str) -> BTreeSet<&str> {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '.')
+        .filter_map(|word| {
+            let word = word.trim_end_matches('.');
+            let word = word.split('x').next()?;
+            ["M2", "M2.5", "M3", "M4", "M5", "M6", "M8"]
+                .contains(&word)
+                .then_some(word)
+        })
+        .collect()
+}
+
+/// A size that decisions.md names while no part or thing to buy has it, although others
+/// name their sizes. Two records then say two things, and somebody buys the wrong screws.
+fn screws_apart(decisions: &str, listed: &str) -> Option<String> {
+    let (said, have) = (screw_sizes(decisions), screw_sizes(listed));
+    let missing: Vec<&str> = said.difference(&have).copied().collect();
+    (!have.is_empty() && !missing.is_empty()).then(|| {
+        format!(
+            "It names {} screws, but the parts and the shopping list only have {}. Make them agree.",
+            missing.join(" and "),
+            have.into_iter().collect::<Vec<_>>().join(" and "),
+        )
+    })
+}
+
+#[cfg(test)]
+mod screw_tests {
+    #[test]
+    fn a_size_that_nothing_has_is_named() {
+        let why = super::screws_apart("Joined with M4x10 screws.", "M3 × 8 screw\nBase").unwrap();
+        assert!(why.contains("M4") && why.contains("M3"), "{why}");
+        assert!(super::screws_apart("M3 screws.", "M3 nut").is_none());
+        assert!(super::screws_apart("M4 screws.", "Base").is_none());
+    }
 }
