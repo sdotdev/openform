@@ -53,9 +53,19 @@ const HELPERS: Record<string, Role> = {
   build: "tester",
 };
 
-/** Who took each step. Only a helper that was really sent is named, all else is the lead's. */
+/** The lead's step that sends a helper, such as "model: Make the grooves". */
+export function handoffOf(item: Item): { to: Role; task: string } | undefined {
+  if (item.kind !== "tool" || item.agent || item.tool !== "other") return undefined;
+  const [, name, task] = /^(research|model|circuit|code|build): (.+)$/s.exec(item.label) ?? [];
+  return name && task ? { to: HELPERS[name] as Role, task } : undefined;
+}
+
+/**
+ * Who each step belongs to. Only a helper that was really sent is named, all else is
+ * the lead's. The step that sends a helper stands with that helper.
+ */
 export const rolesOf = (items: Item[]): Role[] =>
-  items.map((item) => (item.kind === "tool" && HELPERS[item.agent ?? ""]) || "lead");
+  items.map((item) => (item.kind === "tool" && (HELPERS[item.agent ?? ""] || handoffOf(item)?.to)) || "lead");
 
 /** Where each agent of a turn last worked, and what it did there. */
 export function whereAgents(items: Item[], folder: string) {
@@ -72,7 +82,11 @@ export function whereAgents(items: Item[], folder: string) {
 /** A step in plain words, never the command itself. */
 export function wordsOf(item: Tool, folder: string): string {
   const done = item.outcome !== undefined;
-  const words = ofTool({ ...item, outcome: item.outcome && "completed" }, folder)?.words;
+  const words = handoffOf(item)
+    ? done
+      ? "Reported back"
+      : "Working"
+    : ofTool({ ...item, outcome: item.outcome && "completed" }, folder)?.words;
   return words ?? (done ? "Worked" : "Working");
 }
 
