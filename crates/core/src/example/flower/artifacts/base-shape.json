@@ -1,0 +1,51 @@
+{
+  "id": "base-shape",
+  "name": "Base, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "base"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "base-code"
+        },
+        "revision": "ec99e6763e6730d3769a47a552da258a5b3201b661c685a49f16aa8f3f36ecc7"
+      }
+    ],
+    "files": [
+      {
+        "path": "cad/Base/made/view.bin",
+        "bytes": 27792,
+        "sha256": "61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967"
+      },
+      {
+        "path": "cad/Base/made/part.solids.json",
+        "bytes": 16886,
+        "sha256": "d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0"
+      },
+      {
+        "path": "cad/Base/made/shape.json",
+        "bytes": 1464,
+        "sha256": "d32debd974250646c8e2edba49abd1e20c0bd6e2d193fa5ea3e6048c7487dab7"
+      },
+      {
+        "path": "cad/Base/made/part.step",
+        "bytes": 88225,
+        "sha256": "cd9f35291326c50825e9ba37b8852db15c0ab8d1794c10feb0aefb0270a3e420"
+      }
+    ]
+  }
+}

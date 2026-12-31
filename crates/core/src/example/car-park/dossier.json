@@ -1,0 +1,10 @@
+{
+  "tagline": "A car park gate that opens while you hold a button",
+  "summary": "A little car waiting at a gate. An Arduino Uno raises the gate's arm with one servo and lights a red lamp.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}

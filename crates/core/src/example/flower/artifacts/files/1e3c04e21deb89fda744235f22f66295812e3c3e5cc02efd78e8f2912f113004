@@ -1,0 +1,36 @@
+// The flower on its stem, with a round boss where the servo turns it, at x = -40, y = 0.
+// All sizes are in mm.
+const sizes = {
+  length: { label: "Length", value: 78, min: 50, max: 100 },
+  petal: { label: "Petal size", value: 7, min: 5, max: 9 },
+};
+
+function main(cad, { length, petal }) {
+  const tip = length - 40;
+  let arm = cad
+    .draw([-40, -6])
+    .lineTo([-36.5, -6])
+    .lineTo([-32, 0])
+    .lineTo([tip, 2])
+    .lineTo([tip, 9])
+    .lineTo([-30, 9])
+    .lineTo([-34, 12])
+    .lineTo([-40, 12])
+    .lineTo([-46, 6])
+    .lineTo([-46, -2.5])
+    .lineTo([-43.5, -6])
+    .close()
+    .sketchOnPlane("XY", -6)
+    .extrude(12);
+  const disc = (x, y, r, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [0, 0, 1]);
+  arm = arm.fuse(disc(tip, 7, 10, -5, 10));
+  for (let n = 0; n < 6; n++) {
+    const turn = (n * Math.PI) / 3;
+    arm = arm.fuse(disc(tip + 12 * Math.cos(turn), 7 + 12 * Math.sin(turn), petal, -4, 8));
+  }
+  // The middle of the flower stands out.
+  arm = arm.fuse(disc(tip, 7, 6, 4, 3.5));
+  // The screw that holds it on the servo.
+  arm = arm.fuse(disc(-40, 0, 3, 5, 2.6));
+  return [{ shape: arm, name: "Flower", colour: "#f2b52b" }];
+}

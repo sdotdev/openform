@@ -551,6 +551,9 @@ export const EXAMPLES = [
   { key: "desk-arm", drawing: "arm", said: "A robot arm!", is: "The example desk arm." },
   { key: "waving-cat", drawing: "cat", said: "A waving cat!", is: "The example cat that waves." },
   { key: "desk-lamp", drawing: "lamp", said: "A desk lamp!", is: "The example lamp that looks up." },
+  { key: "rocket", drawing: "rocket", said: "A rocket!", is: "The example rocket that lifts off." },
+  { key: "car-park", drawing: "car", said: "A little car!", is: "The example car at a gate that opens." },
+  { key: "flower", drawing: "plant", said: "A plant!", is: "The example flower that looks up to the sun." },
 ] as const;
 export type Example = (typeof EXAMPLES)[number];
 
@@ -660,6 +663,27 @@ function makeModel(colour: Colour, which: Example["key"]) {
     part(new THREE.BoxGeometry(0.85, 0.12, 0.12), "--metal", 0.45, 0.85, 0.42);
     part(new THREE.ConeGeometry(0.42, 0.5, 24, 1, true), "--arm", 0.88, 0.86, 0.3);
     part(new THREE.SphereGeometry(0.14, 12, 10), "--crate", 0.95, 0.63);
+  } else if (which === "rocket") {
+    part(new THREE.BoxGeometry(0.16, 0.5, 0.16), "--metal", -0.3, -0.3);
+    part(new THREE.CylinderGeometry(0.26, 0.26, 0.85, 24), "--metal", 0.1, 0.38);
+    part(new THREE.ConeGeometry(0.26, 0.45, 24), "--arm", 0.1, 1.03);
+    part(pin(0.12, 0.06), "--crate", 0.1, 0.5).position.z = 0.27;
+    for (const side of [-1, 1]) part(new THREE.ConeGeometry(0.14, 0.42, 4), "--arm", 0.1 + side * 0.32, 0.08);
+  } else if (which === "car-park") {
+    part(new THREE.BoxGeometry(0.22, 0.8, 0.3), "--metal", -0.6, -0.15);
+    part(new THREE.BoxGeometry(1.4, 0.13, 0.13), "--arm", 0.02, 0.2);
+    part(new THREE.BoxGeometry(0.75, 0.24, 0.45), "--sleeve", 0.3, -0.38).position.z = -0.3;
+    part(new THREE.BoxGeometry(0.42, 0.22, 0.4), "--sleeve", 0.26, -0.15).position.z = -0.3;
+    for (const side of [-1, 1]) part(pin(0.12, 0.52), "--metal", 0.3 + side * 0.22, -0.46).position.z = -0.3;
+  } else if (which === "flower") {
+    part(new THREE.CylinderGeometry(0.3, 0.22, 0.4, 20), "--crate", -0.45, -0.35);
+    part(new THREE.ConeGeometry(0.16, 0.75, 4), "--floor", -0.5, 0.2, 0.2);
+    part(new THREE.BoxGeometry(0.09, 1.1, 0.09), "--floor", 0.2, 0);
+    for (let n = 0; n < 6; n++) {
+      const turn = (n * Math.PI) / 3;
+      part(pin(0.15, 0.08), "--arm", 0.2 + 0.26 * Math.cos(turn), 0.75 + 0.26 * Math.sin(turn));
+    }
+    part(pin(0.17, 0.18), "--sleeve", 0.2, 0.75);
   } else {
     part(new THREE.BoxGeometry(1.74, 0.12, 1.14), "--metal", 0, -0.49);
     part(new THREE.BoxGeometry(0.42, 0.34, 0.42), "--sleeve", -0.35, -0.26);
@@ -840,6 +864,7 @@ export function makeStage(
   let then: (() => void) | undefined;
   let last: number | undefined;
   let frame = 0;
+  let warm = false;
   /** How far the picture has been moved up, 0 to 1, and whether it should be. */
   let high = 0;
   let want = 0;
@@ -898,6 +923,18 @@ export function makeStage(
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     renderer.getDrawingBufferSize(characters.uniforms.size?.value);
+    // Everything is drawn once before the story begins: a shader made when its thing
+    // first shows halts the picture for as long as that takes.
+    if (!warm) {
+      warm = true;
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible) hidden.push(o);
+        o.visible = true;
+      });
+      composer.render();
+      for (const o of hidden) o.visible = false;
+    }
     draw();
   });
   size.observe(host);

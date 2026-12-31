@@ -1,0 +1,32 @@
+// The arm of the gate, with a round boss where the servo turns it, at x = -40, y = 0.
+// All sizes are in mm.
+const sizes = {
+  length: { label: "Length", value: 96, min: 60, max: 110 },
+  high: { label: "Height", value: 9, min: 6, max: 12 },
+};
+
+function main(cad, { length, high }) {
+  const tip = length - 40;
+  let arm = cad
+    .draw([-40, -6])
+    .lineTo([-36.5, -6])
+    .lineTo([-32, 0])
+    .lineTo([-30, 2])
+    .lineTo([tip, 2])
+    .lineTo([tip, 2 + high])
+    .lineTo([-30, 2 + high])
+    .lineTo([-34, 12])
+    .lineTo([-40, 12])
+    .lineTo([-46, 6])
+    .lineTo([-46, -2.5])
+    .lineTo([-43.5, -6])
+    .close()
+    .sketchOnPlane("XY", -6)
+    .extrude(12);
+  const disc = (x, y, r, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [0, 0, 1]);
+  // The stripes stand out of its face.
+  for (let x = -18; x + 9 <= tip; x += 18) arm = arm.fuse(cad.makeBox([x, 2, 5], [x + 9, 2 + high, 7.2]));
+  // The screw that holds it on the servo.
+  arm = arm.fuse(disc(-40, 0, 3, 5, 2.6));
+  return [{ shape: arm, name: "Gate arm", colour: "#d63b2f" }];
+}
