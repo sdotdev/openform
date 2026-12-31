@@ -3,7 +3,7 @@
 
 import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
 import { useReducedMotion } from "motion/react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../../components/openform/box/box.css";
 import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CHOSEN, EXAMPLES, type Example, makeStage, type Stage, SURPRISED } from "../../components/openform/box/stage";
@@ -19,13 +19,7 @@ function choose(): Example {
     // Nothing can be kept here: then any of them.
   }
   const rest = EXAMPLES.filter((e) => e.key !== last);
-  const chosen = rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
-  try {
-    localStorage.setItem(LAST, chosen.key);
-  } catch {
-    // As above.
-  }
-  return chosen;
+  return rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
 }
 
 export default function Surprise({
@@ -36,6 +30,14 @@ export default function Surprise({
   onClose: () => void;
 }) {
   const [chosen] = useState(choose);
+  // Kept only once it is on screen: React may start a first drawing again, which would then pick another.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST, chosen.key);
+    } catch {
+      // As above.
+    }
+  }, [chosen]);
   const still = useReducedMotion() ?? false;
   const [picked, setPicked] = useState(false);
   const stage = useRef<Stage>(undefined);
