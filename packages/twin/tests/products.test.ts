@@ -22,7 +22,7 @@ function setup(key: string): Setup {
     requirements: [],
     frictions: [],
     simulations: all("simulations"),
-  };
+  } as unknown as Setup["project"] & { simulations: Setup["simulation"][] };
   const shapes: NonNullable<Setup["shapes"]> = {};
   const closeness: NonNullable<Setup["closeness"]> = {};
   for (const { id } of project.parts) {
@@ -34,7 +34,7 @@ function setup(key: string): Setup {
   const hex = bytes(read("artifacts/firmware.json").latest.files[0].sha256);
   return {
     ...b.exampleSetup({ project, shapes, closeness }),
-    simulation: project.simulations[0],
+    simulation: project.simulations[0]!,
     firmware: { board: hex },
   };
 }

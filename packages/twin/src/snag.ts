@@ -1,7 +1,8 @@
 // Whether a loose wire gets in the way while the product moves: pulled tight, caught by a
 // moving piece, or wound up by a joint that turns round and round.
-import type { InstanceId, JointId, PinAt, Project, Wire } from "@openform/contracts";
+
 import RAPIER from "@dimforge/rapier3d-compat";
+import type { InstanceId, JointId, PinAt, Project, Wire } from "@openform/contracts";
 import { carriedBy, pieceName } from "./clash.ts";
 import type { Shapes } from "./contact.ts";
 import type { Mechanism } from "./motion.ts";
@@ -24,7 +25,10 @@ export function wirePath(a: Vector, b: Vector, via: readonly Vector[] | undefine
     const t = n / 24;
     const s = 1 - t;
     return [0, 1, 2].map(
-      (k) => (a[k] as number) * (s ** 3 + 3 * s * s * t) + (b[k] as number) * (t ** 3 + 3 * s * t * t) + (up[k] as number) * lift * 3 * s * t,
+      (k) =>
+        (a[k] as number) * (s ** 3 + 3 * s * s * t) +
+        (b[k] as number) * (t ** 3 + 3 * s * t * t) +
+        (up[k] as number) * lift * 3 * s * t,
     ) as Vector;
   });
 }
@@ -53,6 +57,27 @@ function along(points: readonly Vector[]): Vector[] {
   return out;
 }
 
+/** Jumper wires are sold in these lengths, in cm. */
+const SOLD_CM = [10, 15, 20, 30];
+
+/**
+ * The jumper wire to use for a wire, in cm: its way in the model with some to spare, up to a
+ * length that is sold. Past the longest sold one it is rounded up to 10 cm, to be joined.
+ * Nothing when an end has no place yet.
+ */
+export function jumperCm(project: Project, wire: Wire): number | undefined {
+  const [a, b] = [wire.from, wire.to].map(({ instance_id, pin_id }) => {
+    const piece = project.instances.find((i) => i.id === instance_id);
+    if (piece?.place.state !== "known") return undefined;
+    const pin = project.parts.find((p) => p.id === piece.part_id)?.pins.find((p) => p.id === pin_id);
+    const at: Vector = pin?.place?.state === "known" ? pin.place.at_mm : [0, 0, 0];
+    return add(piece.place.at_mm, turnBy(piece.place.turn, at));
+  });
+  if (!a || !b) return undefined;
+  const cm = (length(wirePath(a, b, wire.via, [0, 1, 0])) * SPARE + SPARE_MM) / 10;
+  return SOLD_CM.find((sold) => sold >= cm) ?? Math.ceil(cm / 10) * 10;
+}
+
 interface Lead {
   wire: Wire;
   ends: { id: InstanceId; at: Vector }[];
@@ -71,15 +96,19 @@ export class Snags {
   readonly #up: Vector;
   readonly #leads: Lead[] = [];
   /** The solids of each piece that a joint moves. */
-  readonly #moving: { id: InstanceId; solids: { shape: RAPIER.Shape; at: Vector; turn: [number, number, number, number] }[] }[] =
-    [];
+  readonly #moving: {
+    id: InstanceId;
+    solids: { shape: RAPIER.Shape; at: Vector; turn: [number, number, number, number] }[];
+  }[] = [];
 
   constructor(project: Project, mechanism: Mechanism, shapes: Shapes, problems: Problems, up: Vector) {
     this.#project = project;
     this.#mechanism = mechanism;
     this.#problems = problems;
     this.#up = up;
-    const moved = new Set(project.joints.filter((j) => j.moves.motion !== "fixed").flatMap((j) => [...carriedBy(project, j.child)]));
+    const moved = new Set(
+      project.joints.filter((j) => j.moves.motion !== "fixed").flatMap((j) => [...carriedBy(project, j.child)]),
+    );
     for (const { id, part_id } of project.instances) {
       if (!moved.has(id)) continue;
       const solids = (shapes[part_id] ?? []).flatMap((s) => {
@@ -165,15 +194,30 @@ export class Snags {
       const name = `The ${lead.wire.colour ? `${lead.wire.colour} ` : ""}wire from ${one} to ${two}`;
       const short = length(path) - lead.cut;
       if (short > 0) {
-        this.#problems.begin(seconds, "wire_pulled", `${name} is pulled tight: it needs ${Math.ceil(short)} mm more. Leave a longer loop at the joint, or move an end nearer to it.`, [from, to]);
+        this.#problems.begin(
+          seconds,
+          "wire_pulled",
+          `${name} is pulled tight: it needs ${Math.ceil(short)} mm more. Leave a longer loop at the joint, or move an end nearer to it.`,
+          [from, to],
+        );
       }
       for (const joint of lead.across) {
         if (Math.abs(this.#mechanism.position(joint.id) - joint.from) <= 360) continue;
-        this.#problems.begin(seconds, "wire_twisted", `${name} winds round ${joint.name} and will tangle or break. Put both ends on one side of the joint, or pass it through a slip ring.`, [from, to]);
+        this.#problems.begin(
+          seconds,
+          "wire_twisted",
+          `${name} winds round ${joint.name} and will tangle or break. Put both ends on one side of the joint, or pass it through a slip ring.`,
+          [from, to],
+        );
       }
       for (const id of this.#hits(lead, path)) {
         if (lead.inside.has(id)) continue;
-        this.#problems.begin(seconds, "wire_caught", `${pieceName(this.#project, id)} moves into ${name.replace("The", "the")} and can snag it. Route the wire away, or tie it down.`, [from, to]);
+        this.#problems.begin(
+          seconds,
+          "wire_caught",
+          `${pieceName(this.#project, id)} moves into ${name.replace("The", "the")} and can snag it. Route the wire away, or tie it down.`,
+          [from, to],
+        );
       }
     }
   }

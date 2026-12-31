@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { loadContact } from "../src/index.ts";
-import { Mechanism } from "../src/motion.ts";
+import { jumperCm, loadContact } from "../src/index.ts";
+import type { Mechanism } from "../src/motion.ts";
 import { Problems } from "../src/problems.ts";
 import { Snags } from "../src/snag.ts";
 
@@ -15,10 +15,21 @@ test("a wire to a turning arm is pulled, winds up, and is caught by what sweeps 
     to: { instance_id: to, pin_id: "a" },
     ...(via && { via }),
   });
-  const turns = (id: string, child: string) => ({ id, name: id, parent: "board", child, moves: { motion: "turns", about_mm: [0, 0, 0], axis: [0, 1, 0] } });
+  const turns = (id: string, child: string) => ({
+    id,
+    name: id,
+    parent: "board",
+    child,
+    moves: { motion: "turns", about_mm: [0, 0, 0], axis: [0, 1, 0] },
+  });
   const project = {
     parts: ["board", "light", "bar", "lamp"].map((id) => ({ id, name: id, pins: [] })),
-    instances: [piece("board", [-40, 0, 0]), piece("light", [-20, 0, 0]), piece("bar", [0, 0, 0]), piece("lamp", [-40, 0, -60])],
+    instances: [
+      piece("board", [-40, 0, 0]),
+      piece("light", [-20, 0, 0]),
+      piece("bar", [0, 0, 0]),
+      piece("lamp", [-40, 0, -60]),
+    ],
     joints: [turns("shoulder", "light"), turns("sweep", "bar")],
     wires: [wire("light"), wire("lamp")],
   };
@@ -36,10 +47,22 @@ test("a wire to a turning arm is pulled, winds up, and is caught by what sweeps 
       return { at: turned(angle, place), turn: [0, 0, 0, 1] };
     },
   } as unknown as Mechanism;
-  const shapes = { bar: [{ solid: "box" as const, half_mm: [8, 30, 8] as [number, number, number], at_mm: [0, 0, 0] as [number, number, number] }] };
+  const shapes = {
+    bar: [
+      {
+        solid: "box" as const,
+        half_mm: [8, 30, 8] as [number, number, number],
+        at_mm: [0, 0, 0] as [number, number, number],
+      },
+    ],
+  };
   const problems = new Problems();
   const snags = new Snags(project as never, mechanism, shapes, problems, [0, 1, 0]);
-  const kinds = () => problems.list().map((p) => p.kind).sort();
+  const kinds = () =>
+    problems
+      .list()
+      .map((p) => p.kind)
+      .sort();
 
   snags.check(0);
   expect(kinds()).toEqual([]);
@@ -51,4 +74,20 @@ test("a wire to a turning arm is pulled, winds up, and is caught by what sweeps 
   expect(kinds()).toContain("wire_twisted");
   expect(kinds()).toContain("wire_pulled");
   expect(kinds()).toContain("wire_caught");
+});
+
+test("a wire's jumper is the next length sold above its way with some to spare", () => {
+  const piece = (id: string, x: number) => ({
+    id,
+    part_id: id,
+    place: { state: "known", at_mm: [x, 0, 0], turn: [0, 0, 0, 1] },
+  });
+  const wire = {
+    id: "w",
+    from: { instance_id: "a", pin_id: "p" },
+    to: { instance_id: "b", pin_id: "p" },
+    via: [[0, -5, 0]],
+  };
+  const cm = (x: number) => jumperCm({ parts: [], instances: [piece("a", 0), piece("b", x)] } as never, wire as never);
+  expect([cm(50), cm(150), cm(400)]).toEqual([10, 20, 50]);
 });

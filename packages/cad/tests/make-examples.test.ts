@@ -124,7 +124,9 @@ async function write(made: Definition, client: CadClient) {
   put("brief.md", `${made.brief}\n`);
   if (made.app) {
     const page = readFileSync(join(ROOT, "packages/cad/examples/app.html"), "utf8");
-    const buttons = made.app.map(([label, send]) => `<button type="button" data-send="${send}" disabled>${label}</button>`);
+    const buttons = made.app.map(
+      ([label, send]) => `<button type="button" data-send="${send}" disabled>${label}</button>`,
+    );
     put("app/index.html", page.replaceAll("{{name}}", made.name).replace("{{buttons}}", buttons.join("\n    ")));
   }
   put("brand.json", { format: 1, name: made.name, ...made.brand, gap_mm: 4, card_um: 500 });
