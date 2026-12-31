@@ -132,7 +132,7 @@ async function write(made: Definition, client: CadClient) {
 
   // Pieces made from the same entry share one part.
   const parts = new Map<string, string>();
-  for (const [id, entry, name, at, turn = [0, 0, 0, 1]] of made.pieces) {
+  for (const [id, entry, name, at, turn = [0, 0, 0, 1] as Turn] of made.pieces) {
     let part = parts.get(entry);
     if (!part) {
       const found = known(entry);

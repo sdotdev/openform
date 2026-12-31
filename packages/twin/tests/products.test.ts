@@ -20,7 +20,10 @@ function setup(key: string): Setup {
     wires: all("wires"),
     materials: all("materials"),
     requirements: [],
-    frictions: [],
+    brief: "",
+    tasks: [],
+    friction: [],
+    artifacts: [],
     simulations: all("simulations"),
   };
   const shapes: NonNullable<Setup["shapes"]> = {};
