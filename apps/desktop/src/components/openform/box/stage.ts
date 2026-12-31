@@ -32,7 +32,7 @@ function ascii(cell: number) {
     at.font = `bold ${cell * 1.15}px ui-monospace, Menlo, monospace`;
     at.textAlign = "center";
     at.textBaseline = "middle";
-    [...RAMP].forEach((c, i) => at.fillText(c, (i + 0.5) * cell, cell / 2));
+    for (const [i, c] of [...RAMP].entries()) at.fillText(c, (i + 0.5) * cell, cell / 2);
   });
   atlas.generateMipmaps = false;
   atlas.minFilter = THREE.LinearFilter;
