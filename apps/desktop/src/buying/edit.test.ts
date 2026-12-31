@@ -92,10 +92,19 @@ test("one press takes the cheapest offer of each thing that has none", () => {
   const found = waiting(
     list as BuyingList,
     [
-      { item: "a", cost: { from: "unknown", reason: "" } },
+      { item: "a", needed: 3, cost: { from: "unknown", reason: "" } },
       { item: "b", cost: { from: "unknown", reason: "" } },
     ] as TallyLine[],
   );
   expect([...found]).toEqual([["a", "y"]]);
   expect(takeAll(list as BuyingList, found).items[0]?.chosen).toBe("y");
+});
+
+test("a big pack does not win by its price for one piece when one is needed", () => {
+  const offer = (id: string, millionths: number, pack: number) =>
+    ({ id, price: { millionths, currency: "GBP" }, pack, min_packs: 1, brought_by: { who: "outside" } }) as Offer;
+  const offers = [offer("hundred", 50_000_000, 100), offer("one", 1_000_000, 1)];
+  const list = { currency: "GBP", items: [{ id: "a", supply: { by: "bought" }, offers }] } as unknown as BuyingList;
+  const lines = [{ item: "a", needed: 1, cost: { from: "unknown", reason: "" } }] as TallyLine[];
+  expect([...waiting(list, lines)]).toEqual([["a", "one"]]);
 });

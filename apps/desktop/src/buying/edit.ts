@@ -89,9 +89,21 @@ export function take(item: BuyingItem, id: string | undefined): BuyingItem {
   return id === undefined ? rest : { ...rest, chosen: id };
 }
 
+/** What ordering `needed` pieces comes to, as the core's `order` works it out. */
+function orderCost(o: Offer, needed: number) {
+  const steps = o.price_steps ?? [];
+  const least = Math.max(Math.ceil(needed / Math.max(o.pack, 1)), o.min_packs ?? 1);
+  const price = (packs: number) =>
+    steps.filter((s) => s.from_packs <= packs).sort((a, b) => b.from_packs - a.from_packs)[0]?.millionths ??
+    o.price.millionths;
+  // Buying up to the next step can cost less than buying just enough.
+  const more = steps.map((s) => s.from_packs).filter((from) => from > least);
+  return Math.min(...[least, ...more].map((packs) => packs * price(packs)));
+}
+
 /**
- * For each thing without a price, the offer to take from those that wait: the
- * cheapest by the piece in the list's currency. An offer brought by an agent
+ * For each thing without a price, the offer to take from those that wait: the one
+ * that costs least to order for what is needed, in the list's currency. An offer brought by an agent
  * counts only once the user takes it, and this is what one press takes.
  */
 export function waiting(list: BuyingList, lines: TallyLine[]): Map<string, string> {
@@ -99,10 +111,10 @@ export function waiting(list: BuyingList, lines: TallyLine[]): Map<string, strin
   for (const line of lines) {
     const item = list.items.find((i) => i.id === line.item);
     if (line.cost.from !== "unknown" || !item || item.supply.by !== "bought" || item.chosen) continue;
-    const each = (o: Offer) => o.price.millionths / o.pack;
+    const cost = (o: Offer) => orderCost(o, line.needed) + (o.delivery ?? 0);
     const [best] = item.offers
       .filter((o) => o.brought_by.who !== "user" && o.price.currency === list.currency)
-      .sort((a, b) => each(a) - each(b));
+      .sort((a, b) => cost(a) - cost(b));
     if (best) found.set(item.id, best.id);
   }
   return found;
