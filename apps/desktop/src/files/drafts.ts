@@ -97,3 +97,13 @@ export function unsavedFiles(project: string): Set<string> {
   }
   return found;
 }
+
+/** Whether every unsaved file would still be there, as it is now, after a restart. */
+export function draftsLast(): boolean {
+  try {
+    // An older draft may be left behind where a newer one did not fit, so compare.
+    return [...held].every(([at, draft]) => localStorage.getItem(at) === JSON.stringify(draft));
+  } catch {
+    return held.size === 0;
+  }
+}

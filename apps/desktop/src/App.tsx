@@ -17,7 +17,7 @@ import type { OnBatch } from "./crew";
 import { link as engines } from "./engines/manager";
 import { FirstRun } from "./features/connect/FirstRun";
 import { type Part, SettingsPage } from "./features/settings/SettingsPage";
-import { Shortcuts, WasUpdated } from "./features/shell/DesktopNotices";
+import { Shortcuts, UpdateReady, WasUpdated } from "./features/shell/DesktopNotices";
 import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
 import { Header } from "./features/shell/Header";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
@@ -240,6 +240,7 @@ export function App({
         onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
       <WasUpdated version={about?.version} />
+      <UpdateReady />
       <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
       <Waiting
         ask={ask}

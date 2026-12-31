@@ -1,9 +1,11 @@
 // The only file on the screen's side that knows about the desktop shell. Its
 // other half is src-tauri/src/transport.rs. Every command and every batch of
 // events passes through here, so that the shell can be replaced.
+
 import { type Batch, type Send, sendWith } from "@openform/contracts";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Asked, Desk, Stopped } from "./checks/serve";
+import { draftsLast } from "./files/drafts";
 import { viewWindow } from "./view-window";
 
 // A view's window has a command of its own, which only reads.
@@ -90,11 +92,29 @@ export const openPreview = (projectId: string) => invoke<null>("open_preview", {
 
 let saveFirst: { mayClose: () => Promise<boolean>; stays: () => void } | undefined;
 
-/** Null in a build with no updates, else this version and a downloaded newer one, if there is one. */
-export const updateCheck = () => invoke<{ current: string; next: string | null } | null>("update_check");
+/** Null in a build with no updates, else this version and a downloaded newer one, if there is one.
+    Unasked, a newer one shows only once its staged rollout has reached this installation. */
+export const updateCheck = (asked: boolean) =>
+  invoke<{ current: string; next: string | null; notes?: string | null } | null>("update_check", { asked });
+
+/** Fired with true while an update is being installed, for the screen that covers the app. */
+export const UPDATING = "openform:updating";
 
 /** Saves what is typed, then installs the downloaded update. openform restarts. */
 export async function updateInstall() {
+  if (!draftsLast()) throw "A file too large to keep has changes. Save it first.";
+  dispatchEvent(new CustomEvent(UPDATING, { detail: true }));
+  // Long enough to be read: where installing takes no time, the screen would only flash.
+  await new Promise((read) => setTimeout(read, 1500));
+  try {
+    await install();
+  } catch (failed) {
+    dispatchEvent(new CustomEvent(UPDATING, { detail: false }));
+    throw failed;
+  }
+}
+
+async function install() {
   if (saveFirst && !(await saveFirst.mayClose())) throw "Not all of what you typed is saved yet.";
   try {
     await invoke("update_install");

@@ -84,12 +84,42 @@ figures matter, such as when a change moves them.
 
 ## Updating
 
-A release of openform has no updates yet. The updater is compiled only with the
-`update-test` feature, into builds the test throws away, and with `test-updates`,
-into the testing channel: `test-updates.yml` puts a signed Windows installer of
-the newest main on the prerelease `testing`, and that build's Settings, About has
-an Update button. It needs the secret `TEST_UPDATE_KEY`, the private half of the
-public key in `tauri.test-updates.json`. A new pair: `pnpm exec tauri signer
-generate`; installed testing builds then have to be installed once more. The test covers
-the AppImage, the Windows installer and the macOS app. A `.deb` is updated by
-installing the newer package, which the test also does.
+Releases and the testing channel take updates; other builds have none. An installed
+copy looks at launch and every hour, downloads a newer version and shows a notice
+with "Restart to update". Settings, About can ask at any time. The press saves what is
+typed, covers the app with openform's own screen and installs; on Windows no installer
+window shows. Each build carries a line on what is new: the release's own, or on the
+testing channel the newest commit's. A `.deb` is updated
+by installing the newer package.
+
+### Releasing
+
+Once: `pnpm exec tauri signer generate`, then in the repository's Actions settings
+keep the private key as the secret `UPDATE_KEY` (its password as
+`UPDATE_KEY_PASSWORD`) and the public key as the variable `UPDATE_PUBKEY`. Keep a
+copy of both somewhere safe: installed copies accept updates signed with this key only.
+
+Then, for each release: run the `Release` workflow with a version and the stages,
+and publish the draft it makes. It must be marked as the latest release, which is
+GitHub's default.
+
+### Staged rollout
+
+Stages are "share time" pairs: `10 now, 50 2027-01-02T09:00Z, 100 2027-01-05T09:00Z`
+offers the release to a tenth of installed copies at once, to half from 2 January
+and to all from 5 January. Each copy decides for itself from `latest.json`, so no
+server is involved, and a stage is noticed within the hour. To change the stages
+later, run the `Rollout` workflow with the version and the new stages; `0 now` halts
+it. A halt does not undo an update already installed. "Check again" in Settings
+takes a release whatever its stage.
+
+While a release is part way out, copies not yet in it are offered nothing, not
+even the one before it. A `0 now` draft, published, reaches only those who ask.
+
+### The testing channel
+
+`test-updates.yml` puts a signed Windows installer of the newest main on the
+prerelease `testing`. It needs the secret `TEST_UPDATE_KEY`, the private half of the
+public key in `tauri.test-updates.json`. A new pair needs the installed testing
+builds to be installed once more. `update_test.py` covers updating from the
+AppImage, the Windows installer and the macOS app, and a `.deb`'s newer package.
