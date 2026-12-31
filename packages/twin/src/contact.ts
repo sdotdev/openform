@@ -542,6 +542,8 @@ export class Contacts {
         if (stop) {
           // Both the last free place and the touch are known. The joint stays at the first.
           const before = stop.pair.distance;
+          // What stops a joint is reported, also between faces that lay on each other.
+          stop.pair.rests = false;
           if (!stop.pair.touch?.now) this.#settle(stop.pair, stop, seconds, { joint_id: joint, position: next });
           stop.pair.slack = 0;
           stop.pair.distance = Math.min(before, 0);
