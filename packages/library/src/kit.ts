@@ -652,7 +652,6 @@ export const kit: Known[] = [
   led("green", "WP7113SGD", 2.2, 0.025, []),
   led("yellow", "WP7113SYD", 2, 0.03, []),
   led("blue", "WP7113QBC-D", 3.3, 0.03, []),
-  led("white", "WP7113QWC-D", 3.3, 0.03, []),
   rgb,
   photoresistor,
   thermistor,

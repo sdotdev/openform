@@ -1,0 +1,20 @@
+{
+  "id": "waist-servo",
+  "part_id": "waist",
+  "name": "Waist servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

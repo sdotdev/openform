@@ -1,0 +1,29 @@
+{
+  "id": "forearm-code",
+  "name": "Forearm, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "forearm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Forearm/Forearm.js",
+        "bytes": 214,
+        "sha256": "773f528fbe8018c9df4e961fd5fbeafd6b94da9837a3d6ad278e16d67b7b5e0d"
+      },
+      {
+        "path": "cad/Forearm/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

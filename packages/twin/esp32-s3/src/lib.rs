@@ -5,6 +5,8 @@
 //! answers go into queues of their own, and the chip takes them before it looks at a pin again.
 use esp32s3::Machine;
 use esp32s3::usb_otg::Heard;
+use esp_soc::nat::{Connect, FlowId, HostFwdSpec, Nat, NatTransport};
+use esp_soc::wifi::sta::StaConfig;
 use esp_periph::i2c::I2cDevice;
 use esp_soc::{board::{BoardEdge, SpiPins}, pins::ChipPins, BoardModel, SocBus, Stop};
 use std::cell::{Cell, RefCell};
@@ -187,7 +189,69 @@ fn heard(what: Heard, bytes: &[u8]) {
 /// A chip that starts again has new parts inside, which know nobody.
 fn listen(chip: &mut Machine) {
     chip.bus.periph.gpio.pulled = Some(pulled);
-    chip.bus.periph.usb_otg.tell = Some(heard);
+    chip.bus.periph.pc_usb.tell = Some(heard);
+}
+
+/// The phone on the sketch's own Wi-Fi asks one thing of the board's web server at a time. The
+/// emulator's NAT carries it there as a TCP connection, so the sketch's own network stack answers.
+#[derive(Default)]
+struct Phone {
+    /// Counts the questions. The one that waits to be connected, and what of it the board has not taken yet.
+    asked: u32,
+    waits: bool,
+    question: Vec<u8>,
+    answer: Vec<u8>,
+    closed: bool,
+}
+
+/// What a page may weigh.
+const LONGEST_ANSWER: usize = 256 * 1024;
+
+thread_local! {
+    static PHONE: RefCell<Phone> = RefCell::default();
+}
+
+struct ToBoard;
+
+impl NatTransport for ToBoard {
+    fn tcp_accept(&mut self) -> Option<(FlowId, [u8; 4], u16)> {
+        PHONE.with_borrow_mut(|phone| std::mem::take(&mut phone.waits).then_some((phone.asked, HostFwdSpec::TO_ACCESS_POINT, 80)))
+    }
+    fn tcp_state(&mut self, _: FlowId) -> Connect { Connect::Open }
+    fn tcp_read(&mut self, id: FlowId, buf: &mut [u8]) -> std::io::Result<usize> {
+        PHONE.with_borrow_mut(|phone| {
+            if id != phone.asked { return Ok(0); }
+            let len = buf.len().min(phone.question.len());
+            if len == 0 { return Err(std::io::ErrorKind::WouldBlock.into()); }
+            buf[..len].copy_from_slice(&phone.question[..len]);
+            phone.question.drain(..len);
+            Ok(len)
+        })
+    }
+    fn tcp_write(&mut self, id: FlowId, data: &[u8]) -> std::io::Result<usize> {
+        PHONE.with_borrow_mut(|phone| {
+            if id == phone.asked && phone.answer.len() + data.len() <= LONGEST_ANSWER { phone.answer.extend_from_slice(data); }
+        });
+        Ok(data.len())
+    }
+    fn tcp_shutdown(&mut self, id: FlowId) { self.tcp_close(id, false) }
+    fn tcp_close(&mut self, id: FlowId, _: bool) {
+        PHONE.with_borrow_mut(|phone| if id == phone.asked { phone.closed = true });
+    }
+    // The phone only opens web pages, and the board gets nowhere through it.
+    fn tcp_connect(&mut self, _: std::net::SocketAddrV4) -> Option<FlowId> { None }
+    fn udp_open(&mut self, _: std::net::SocketAddrV4) -> std::io::Result<FlowId> { Err(std::io::ErrorKind::Unsupported.into()) }
+    fn udp_send(&mut self, _: FlowId, data: &[u8]) -> std::io::Result<usize> { Ok(data.len()) }
+    fn udp_recv(&mut self, _: FlowId, _: &mut [u8]) -> std::io::Result<usize> { Err(std::io::ErrorKind::WouldBlock.into()) }
+    fn udp_close(&mut self, _: FlowId) {}
+    fn resolver(&self) -> [u8; 4] { [0; 4] }
+}
+
+/// Puts the phone on the air. It listens for the board's own network, whatever its name.
+fn put_phone(chip: &mut Machine, password: Option<String>) -> Result<(), String> {
+    let mac = [0x02, 0x53, 0x54, 0x41, 0x00, 0x01];
+    chip.bus.attach_wifi_station(StaConfig { ssid: String::new(), psk: password, mac })?;
+    chip.bus.attach_nat(Some(Nat::with_transport(false, Box::new(ToBoard))), false)
 }
 
 struct Wires;
@@ -262,6 +326,8 @@ pub unsafe extern "C" fn start(rom: *mut u8, rom_len: usize, flash: *mut u8, fla
     chip.bus.board = Box::new(Wires);
     chip.bus.attach_board_devices();
     chip.bus.set_flash_size(size.max(flash_len.next_multiple_of(MIB)));
+    PHONE.take();
+    if let Err(why) = put_phone(&mut chip, None) { return fail(&why); }
     chip.console.capture = true;
     chip.script.log = false;
     chip.bus.periph.rtc.analog.ask = Some(volts);
@@ -368,3 +434,62 @@ pub extern "C" fn printed_at(port: usize) -> *const u8 { PRINTED.with_borrow(|ou
 /// How often the program made the chip start again.
 #[no_mangle]
 pub extern "C" fn starts() -> u32 { STARTS.get() }
+
+/// The password that a person types into the phone.
+///
+/// # Safety
+/// The pointer comes from `room` with the same length, and is given back here.
+#[no_mangle]
+pub unsafe extern "C" fn join(text: *mut u8, len: usize) {
+    // SAFETY: the caller gives back what `room` made.
+    let text = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(text, len)) };
+    CHIP.with_borrow_mut(|chip| {
+        let Some(chip) = chip else { return };
+        let password = String::from_utf8_lossy(&text).into_owned();
+        if let Err(why) = put_phone(chip, (!password.is_empty()).then_some(password)) { fail(&why); }
+    });
+}
+
+/// What the phone asks the board's web server, as it goes over the network. It replaces the last question.
+///
+/// # Safety
+/// The pointer comes from `room` with the same length, and is given back here.
+#[no_mangle]
+pub unsafe extern "C" fn ask(text: *mut u8, len: usize) {
+    // SAFETY: the caller gives back what `room` made.
+    let text = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(text, len)) };
+    PHONE.with_borrow_mut(|phone| {
+        *phone = Phone { asked: phone.asked.wrapping_add(1), waits: true, question: text.into_vec(), ..Phone::default() };
+    });
+}
+
+/// What the board has answered so far, and whether it has hung up.
+#[no_mangle]
+pub extern "C" fn answered() -> usize { PHONE.with_borrow(|phone| phone.answer.len()) }
+#[no_mangle]
+pub extern "C" fn answered_at() -> *const u8 { PHONE.with_borrow(|phone| phone.answer.as_ptr()) }
+#[no_mangle]
+pub extern "C" fn hung_up() -> u32 { u32::from(PHONE.with_borrow(|phone| phone.closed)) }
+
+/// The phone and the board's network: 0 the board has none, 1 it wants a password, 2 the phone
+/// is joining, 3 it has joined, 4 the password does not open it.
+#[no_mangle]
+pub extern "C" fn wifi() -> u32 {
+    CHIP.with_borrow(|chip| {
+        let Some(station) = chip.as_ref().and_then(|chip| chip.bus.periph.wifi.link.station()) else { return 0 };
+        if station.cfg.ssid.is_empty() { 0 }
+        else if station.peer().is_some() { 3 }
+        else if station.cfg.psk.is_none() && station.problem.is_some() { 1 }
+        else if station.cfg.psk.is_some() && station.attempts > 2 && station.stats.0 == 0 { 4 }
+        else { 2 }
+    })
+}
+
+/// The name of the board's network, once the phone has heard it.
+#[no_mangle]
+pub extern "C" fn network() -> usize { named_network(|name| name.len()) }
+#[no_mangle]
+pub extern "C" fn network_at() -> *const u8 { named_network(|name| name.as_ptr()) }
+fn named_network<T>(take: impl Fn(&str) -> T) -> T {
+    CHIP.with_borrow(|chip| take(chip.as_ref().and_then(|chip| chip.bus.periph.wifi.link.station()).map_or("", |station| &station.cfg.ssid)))
+}

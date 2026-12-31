@@ -718,7 +718,7 @@ export type CloseReason = "closed" | "program_ended" | "ended";
 export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
 /**
  * Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
- * `car` or `flower`.
+ * `car`, `flower` or `robot-arm`.
  */
 example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
@@ -1479,7 +1479,15 @@ export type Input = { "input": "press", instance_id: InstanceId, } | { "input": 
 /**
  * From 0 to 1 of its whole turn.
  */
-share: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, };
+share: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, } | { "input": "join_wifi", instance_id: InstanceId, password: string, } | { "input": "web_request", instance_id: InstanceId, method: WebMethod, 
+/**
+ * The address after the board's own, such as `/led?on=1`.
+ */
+path: string, 
+/**
+ * The fields of a form that is posted. Empty with `get`.
+ */
+body: string, };
 
 /**
  * One real piece of a part. A product with three servos has one servo part and
@@ -2338,7 +2346,7 @@ block: string, first_piece: number, last_piece: number, text: string, };
 export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
 /**
  * Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
- * `car` or `flower`.
+ * `car`, `flower` or `robot-arm`.
  */
 example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
@@ -3190,6 +3198,8 @@ moments: [number, number, number],
  * The positive integrals of xy, xz and yz.
  */
 products: [number, number, number], evidence: Evidence, } | { "state": "unknown", reason: string, };
+
+export type WebMethod = "GET" | "POST";
 
 /**
  * Pins joined by wires are one net, however many wires it takes.

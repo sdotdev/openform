@@ -1,0 +1,51 @@
+{
+  "id": "jaw-1-shape",
+  "name": "Upper jaw, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "jaw-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "jaw-1-code"
+        },
+        "revision": "531fe623ec6ee991ce9e743d190e165af6e0b717a998d9002f06c26699372e24"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Upper jaw/view.bin",
+        "bytes": 1104,
+        "sha256": "66f8af3afeab9104373fcebd22f1d9bd346dbb64c02cbbe314420cd5941eb386"
+      },
+      {
+        "path": "cad/Upper jaw/part.solids.json",
+        "bytes": 331,
+        "sha256": "b968ca88aea5527032d68d35e57979d11acddddaf232194a212f529910e8531f"
+      },
+      {
+        "path": "cad/Upper jaw/shape.json",
+        "bytes": 1202,
+        "sha256": "17447e631e62f38a53e2d1005061be22082695e59244b64c3f85177f6936ac22"
+      },
+      {
+        "path": "cad/Upper jaw/part.step",
+        "bytes": 22750,
+        "sha256": "328f718a22dc07500fad5ebf6bdf1700f3c8b71aaf5328f90b1687360252e18f"
+      }
+    ]
+  }
+}

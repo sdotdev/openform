@@ -1,0 +1,51 @@
+{
+  "id": "upper-arm-shape",
+  "name": "Upper arm, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "upper-arm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "upper-arm-code"
+        },
+        "revision": "68b47f2ff354e31f4ca3b62eaa70716e81b50c05e8c43570418b94592d45426a"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Upper arm/view.bin",
+        "bytes": 720,
+        "sha256": "7a635360e3a2458ac2739de2c6c14c9d229d7af46df5144e1137d3b92091db16"
+      },
+      {
+        "path": "cad/Upper arm/part.solids.json",
+        "bytes": 180,
+        "sha256": "a60f9dc960d2651ac38e8515012cc54068d6057324ced1daca992d15883732e8"
+      },
+      {
+        "path": "cad/Upper arm/shape.json",
+        "bytes": 1160,
+        "sha256": "4e4ae3030d45dcec161bbd720b5b084cc3bcb1e19ed12be8eac3fd12679abfdc"
+      },
+      {
+        "path": "cad/Upper arm/part.step",
+        "bytes": 15865,
+        "sha256": "c2babd97ebe5f5b63ee30a1292df1bff5b66deb0609eb22806b52e8aa4cab72b"
+      }
+    ]
+  }
+}

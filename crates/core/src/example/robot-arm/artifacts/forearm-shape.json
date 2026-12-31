@@ -1,0 +1,51 @@
+{
+  "id": "forearm-shape",
+  "name": "Forearm, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "forearm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "forearm-code"
+        },
+        "revision": "0d6c4dd1895d7146f4755aa0392815ae2455f5b102f37f846bcf0565765b0040"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Forearm/view.bin",
+        "bytes": 720,
+        "sha256": "401dab763579f73943795784c4914b78fcb24faf0b6d434d8e62e92696bee7d6"
+      },
+      {
+        "path": "cad/Forearm/part.solids.json",
+        "bytes": 187,
+        "sha256": "223122c520e7aa6ee994b40221edbec89e9df035406d5d90ba7b75cafacad769"
+      },
+      {
+        "path": "cad/Forearm/shape.json",
+        "bytes": 1144,
+        "sha256": "9df5dadec6da0ace4c24390371444db481cbb7684a1e8574fbfd7618002a7f04"
+      },
+      {
+        "path": "cad/Forearm/part.step",
+        "bytes": 15887,
+        "sha256": "205ab0b27871609becbd14de44ef96c630eb1b04e91ba4ca5d9b79dd4c6b018e"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "elbow-servo",
+  "part_id": "waist",
+  "name": "Elbow servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      22,
+      122
+    ],
+    "turn": [
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476
+    ]
+  },
+  "held": false
+}

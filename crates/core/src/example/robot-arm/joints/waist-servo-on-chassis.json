@@ -1,0 +1,9 @@
+{
+  "id": "waist-servo-on-chassis",
+  "name": "Waist servo on chassis",
+  "parent": "chassis",
+  "child": "waist-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}
