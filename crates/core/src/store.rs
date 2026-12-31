@@ -1171,14 +1171,13 @@ fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
     Ok(())
 }
 
-/// Whether anything of the user's is in this folder. Hidden files alone, such as `.DS_Store`, are not.
+/// Whether anything of the user's is in this folder, also hidden, such as `.github` or `.env`.
+/// What a system leaves by itself, and openform's own corner, do not count.
 fn holds_files(folder: &Path) -> bool {
+    const NOT_THEIRS: [&str; 4] = [".DS_Store", "Thumbs.db", "desktop.ini", PRIVATE];
     std::fs::read_dir(folder).is_ok_and(|mut entries| {
         entries.any(|entry| {
-            entry.is_ok_and(|entry| {
-                let name = entry.file_name();
-                name == ".git" || !name.to_string_lossy().starts_with('.')
-            })
+            entry.is_ok_and(|entry| !NOT_THEIRS.iter().any(|name| entry.file_name() == *name))
         })
     })
 }

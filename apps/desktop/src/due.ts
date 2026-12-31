@@ -23,8 +23,11 @@ const tell = () => {
 /** CAD files from the first screen, which become parts once their project is on screen. */
 const parts = new Map<ProjectId, File[]>();
 export const setParts = (id: ProjectId, files: File[]) => {
-  if (files.length) parts.set(id, files);
+  if (!files.length) return;
+  parts.set(id, files);
+  tell();
 };
+export const hasParts = (id: ProjectId) => parts.has(id);
 export const takeParts = (id: ProjectId) => {
   const files = parts.get(id);
   parts.delete(id);

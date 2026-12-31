@@ -2607,6 +2607,13 @@ fn a_folder_with_work_in_it_is_continued_and_never_written_over() {
     let (store, _) = ProjectStore::create(empty.path(), "New", jiff::Timestamp::now()).unwrap();
     assert!(!store.project().manifest.theirs);
 
+    for (name, theirs) in [(".env", true), (".DS_Store", false)] {
+        let hidden = TempDir::new().unwrap();
+        fs::write(hidden.path().join(name), "x").unwrap();
+        let (store, _) = ProjectStore::create(hidden.path(), "H", jiff::Timestamp::now()).unwrap();
+        assert_eq!(store.project().manifest.theirs, theirs, "{name}");
+    }
+
     let taken = TempDir::new().unwrap();
     fs::write(taken.path().join("brief.md"), "my notes").unwrap();
     assert!(ProjectStore::create(taken.path(), "No", jiff::Timestamp::now()).is_err());
