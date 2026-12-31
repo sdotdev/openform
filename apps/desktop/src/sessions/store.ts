@@ -334,6 +334,43 @@ export class SessionStore {
     else await this.#deliver(id);
   }
 
+  /**
+   * Sends words spoken on a call, and leaves what is typed in the box. They wait here,
+   * not in the box, while the session opens. Gives their place in line when the agent is at work.
+   */
+  async say(words: string): Promise<number | undefined> {
+    const id = this.current()?.id;
+    if (!id) return;
+    const { open, starting } = this.#state;
+    if (!open.has(id) && !starting.has(id) && !this.#running(id)) await this.resume();
+    await this.#until(() => this.#running(id) || (!this.#state.busy && !this.#state.starting.has(id)));
+    if (this.#running(id)) {
+      this.#line(id, [...this.#lined(id), { id: ++this.#queuedSoFar, text: words, sending: false }]);
+      return this.#queuedSoFar;
+    }
+    const kept = this.#state.drafts[id] ?? "";
+    // One that could not be opened, or is no longer on screen, has them in its box instead.
+    const both = () => [this.#state.drafts[id], words].filter((t) => t?.trim()).join("\n\n");
+    if (!this.#state.open.has(id) || this.current()?.id !== id)
+      return void this.#set({ drafts: { ...this.#state.drafts, [id]: both() } });
+    this.type(words);
+    const sending = this.prompt();
+    this.type(kept);
+    await sending;
+    if (this.#state.problem) this.#set({ drafts: { ...this.#state.drafts, [id]: both() } });
+  }
+
+  #until(ready: () => boolean) {
+    return new Promise<void>((done) => {
+      if (ready()) return done();
+      const stop = this.subscribe(() => {
+        if (!ready()) return;
+        stop();
+        done();
+      });
+    });
+  }
+
   #running(id: SessionId) {
     const turn = this.#state.sessions.find((s) => s.id === id)?.turns.at(-1);
     return turn !== undefined && turn.ended === undefined;
