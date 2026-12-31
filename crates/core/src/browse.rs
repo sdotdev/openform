@@ -194,6 +194,81 @@ impl ProjectStore {
         write(self.root(), path, new, based_on)?;
         read(self.root(), path)
     }
+
+    pub fn attach(&mut self, name: &str, bytes: &[u8]) -> Result<ProjectPath, ProjectError> {
+        self.keep_the_lock()?;
+        self.may_write()?;
+        attach(self.root(), name, bytes)
+    }
+}
+
+/// Where the files that the user attaches to requests are kept.
+const ATTACHMENTS: &str = "attachments";
+/// The most one of them may be. It comes in one message from the window.
+const MOST_ATTACHED: usize = 100 << 20;
+
+/// Writes an attached file under a name of its own. It changes no file that is there.
+fn attach(root: &Path, name: &str, bytes: &[u8]) -> Result<ProjectPath, ProjectError> {
+    if bytes.len() > MOST_ATTACHED {
+        return Err(ProjectError::Invalid(
+            "the file is larger than 100 MB".into(),
+        ));
+    }
+    let folder = root.join(ATTACHMENTS);
+    match std::fs::create_dir(&folder) {
+        Err(why) if why.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(why).at(ATTACHMENTS);
+        }
+        _ => {}
+    }
+    // A link there could lead anywhere.
+    if !folder.symlink_metadata().at(ATTACHMENTS)?.is_dir() {
+        return Err(ProjectError::Invalid(format!(
+            "{ATTACHMENTS} is not a folder"
+        )));
+    }
+    let kept: String = name
+        .chars()
+        .map(|c| match c.is_alphanumeric() || "._-".contains(c) {
+            true => c,
+            false => '-',
+        })
+        .collect();
+    let (stem, end) = match kept.trim_matches(['.', '-']).rsplit_once('.') {
+        Some((stem, end)) => (
+            stem.to_owned(),
+            format!(".{}", end.chars().take(12).collect::<String>()),
+        ),
+        None => (kept.trim_matches(['.', '-']).to_owned(), String::new()),
+    };
+    let stem: String = stem.chars().take(60).collect();
+    let stem = if stem.is_empty() { "file".into() } else { stem };
+    for n in 1..1000 {
+        let file = match n {
+            1 => format!("{stem}{end}"),
+            _ => format!("{stem}-{n}{end}"),
+        };
+        // A name that Windows keeps for a device, such as "con", gets a start.
+        let path = format!("{ATTACHMENTS}/{file}")
+            .parse::<ProjectPath>()
+            .or_else(|_| format!("{ATTACHMENTS}/file-{file}").parse())
+            .map_err(|_| ProjectError::Invalid("the file has a name that cannot be kept".into()))?;
+        let at = path.as_str();
+        match std::fs::File::create_new(root.join(at)) {
+            Ok(mut new) => {
+                if let Err(why) = new.write_all(bytes) {
+                    let _ = std::fs::remove_file(root.join(at));
+                    return Err(why).at(at);
+                }
+                return Ok(path);
+            }
+            Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(why) => return Err(why).at(at),
+        }
+    }
+    Err(ProjectError::Invalid(
+        "too many files have this name".into(),
+    ))
 }
 
 fn write(

@@ -303,6 +303,11 @@ export class SessionStore {
     return sessions.find((s) => s.id === chosen) ?? sessions.at(-1);
   }
 
+  /** Shows why something that was done for a request did not work. */
+  tell(problem: CommandError) {
+    this.#set({ problem });
+  }
+
   type(draft: string) {
     const id = this.current()?.id;
     if (!id) return this.#set({ unsent: draft });

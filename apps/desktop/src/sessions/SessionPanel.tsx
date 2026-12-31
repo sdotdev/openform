@@ -24,6 +24,7 @@ import { hearSaid } from "../said";
 import { CallGlow, callState } from "../voice/Call";
 import { useVoice, VoiceBar, VoiceButtons } from "../voice/Voice";
 import { ApprovalCard } from "./ApprovalCard";
+import { attach, MOST_ATTACHED } from "./attach";
 import { AUTO, resolve } from "./auto";
 import { SessionsContext, useSessions } from "./context";
 import { Expert } from "./Expert";
@@ -58,7 +59,7 @@ const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
 
 function Sessions({ store }: { store: SessionStore }) {
-  const { opened, state } = useProject();
+  const { opened, state, session: core } = useProject();
   const idea = state.brief.text.trim();
   const {
     loaded,
@@ -148,11 +149,11 @@ function Sessions({ store }: { store: SessionStore }) {
     .join(" ");
   /** What a try depends on: the program, how it stands, and what is downloaded. */
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
-  const send = async () => {
+  const send = async (typed = draft) => {
     if (readOnly || halting) return;
     // "/cad" and the like turn on expert mode for a field. What is written after it is sent.
-    const command = expertCommand(draft);
-    const words = command ? command.rest : draft;
+    const command = expertCommand(typed);
+    const words = command ? command.rest : typed;
     if (command) {
       setRole(command.role, command.on);
       store.type(words);
@@ -170,6 +171,21 @@ function Sessions({ store }: { store: SessionStore }) {
       setDue(projectId, undefined);
       void store.prompt();
     }
+  };
+  const [copying, setCopying] = useState(false);
+  /** Sends the words with the files. False keeps the files in the box, to press Send again. */
+  const sendWith = async (files: File[]) => {
+    if (!files.length) return send();
+    setCopying(true);
+    const copied = await attach(core, projectId, files);
+    setCopying(false);
+    if (copied.error) {
+      store.tell(copied.error);
+      return false;
+    }
+    const words = [draft.trim(), copied.lines].filter(Boolean).join("\n\n");
+    store.type(words);
+    await send(words);
   };
   const answer = (answers: string) => {
     store.type(draft.trim() ? `${answers}\n\n${draft}` : answers);
@@ -534,7 +550,7 @@ function Sessions({ store }: { store: SessionStore }) {
           />
         )}
         {hasBox && !readOnly && <VoiceBar voice={voice} />}
-        <div className="relative isolate">
+        <div className="relative isolate min-w-0">
           <CallGlow voice={voice} />
           {hasBox && (
             <AIComposer
@@ -563,7 +579,8 @@ function Sessions({ store }: { store: SessionStore }) {
               readOnly={readOnly || listening || hearing !== ""}
               tools={<VoiceButtons voice={voice} disabled={readOnly} calls />}
               sources={parts}
-              canAttach={false}
+              maxFiles={10}
+              maxFileSize={MOST_ATTACHED}
               // The store empties the box when the request is on its way.
               keepOnSubmit
               sendWhileBusy
@@ -571,14 +588,14 @@ function Sessions({ store }: { store: SessionStore }) {
                 readOnly ||
                 listening ||
                 hearing !== "" ||
-                !draft.trim() ||
+                copying ||
                 // What is typed while the agent works waits in line, whatever else goes on.
                 (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
               }
               status={running ? "streaming" : "ready"}
               stopping={halting}
               onStop={() => session && void store.stop(session.id)}
-              onSubmit={() => void send()}
+              onSubmit={(message) => sendWith(message.files)}
               models={[
                 // Only what can be picked. The rest is set up under AI connections.
                 { value: AUTO, name: "Auto", disabled: !best },

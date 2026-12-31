@@ -10,7 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
 import { Button, readable, stepName, Answer as ToolAnswer } from "@openform/ui";
-import { ArrowDown, AudioLines } from "@openform/ui/icons";
+import { ArrowDown, AudioLines, Paperclip } from "@openform/ui/icons";
 import {
   createContext,
   lazy,
@@ -36,6 +36,7 @@ import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
 import { CHECK } from "../../guide/take";
 import { Writing } from "../../guide/Writing";
+import { attached } from "../../sessions/attach";
 import { Arriving, DRAW } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
@@ -257,6 +258,7 @@ function Folded({ label, words }: { label: string; words: string }) {
 function Asked() {
   const turn = useTurn();
   const request = asked(turn.prompt);
+  const sent = attached(request.words);
   const [rise] = useState(!turn.ended);
   return (
     <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
@@ -264,10 +266,25 @@ function Asked() {
         // openform's own request, not the user's words.
         <p className="justify-self-start text-sm text-muted-foreground">Checking the design…</p>
       ) : (
-        <Said
-          label="Asked"
-          words={request.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : request.words}
-        />
+        sent.words && (
+          <Said
+            label="Asked"
+            words={sent.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : sent.words}
+          />
+        )
+      )}
+      {sent.files.length > 0 && (
+        <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 justify-self-start">
+          {sent.files.map((name) => (
+            <li
+              key={name}
+              className="flex items-center gap-1 rounded-md border px-2 py-0.5 text-muted-foreground text-sm"
+            >
+              <Paperclip aria-hidden className="size-3.5" />
+              {visible(name)}
+            </li>
+          ))}
+        </ul>
       )}
       {request.told && <Told />}
     </MessagePrimitive.Root>
