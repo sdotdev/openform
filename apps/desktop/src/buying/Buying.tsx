@@ -8,7 +8,20 @@ import { PartPicture } from "../cad/PartPicture";
 import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
 import { openOffer, send } from "../transport";
-import { change, millionths, moneyText, newId, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
+import {
+  change,
+  millionths,
+  moneyText,
+  newId,
+  offer,
+  plain,
+  seenAgain,
+  type Typed,
+  take,
+  takeAll,
+  waiting,
+  withoutOffer,
+} from "./edit";
 import { Look } from "./Look";
 import { Selling } from "./Selling";
 
@@ -582,11 +595,33 @@ function AddItem({ list, save, locked }: { list: BuyingList; save: Save; locked:
   );
 }
 
-function Total({ found, list }: { found: Found; list: BuyingList }): ReactNode {
+function Total({
+  found,
+  list,
+  save,
+  locked,
+}: {
+  found: Found;
+  list: BuyingList;
+  save: Save;
+  locked: boolean;
+}): ReactNode {
   const { totals, unpriced, gone } = found.tally;
+  const offered = waiting(list, found.tally.lines);
   return (
     <section aria-label="Total" className="rounded-2xl bg-muted/50 p-4">
-      {totals.length === 0 && <p>Nothing is priced yet.</p>}
+      {totals.length === 0 && offered.size === 0 && <p>Nothing is priced yet.</p>}
+      {offered.size > 0 && (
+        <div className="grid justify-items-start gap-2 pb-2">
+          <p>
+            Prices were found for {offered.size} {offered.size === 1 ? "thing" : "things"}. They count once you take
+            them.
+          </p>
+          <Button size="sm" disabled={locked} onClick={() => void save(takeAll(list, offered))}>
+            Take the cheapest of each
+          </Button>
+        </div>
+      )}
       {totals.map((total) => (
         <p key={total.money.currency} className="text-2xl font-medium tabular-nums">
           {total.at_least ? "At least " : ""}
@@ -641,7 +676,7 @@ export function Buying() {
       )}
       {found && (
         <>
-          {list && <Total found={found} list={list} />}
+          {list && <Total save={save} locked={locked} found={found} list={list} />}
           <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
           {list && <Look projectId={opened.project.manifest.id} locked={locked} read={read} />}
           {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}

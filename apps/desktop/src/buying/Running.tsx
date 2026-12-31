@@ -7,7 +7,7 @@ import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
 import { useKept } from "../kept";
 import { send } from "../transport";
-import { moneyText } from "./edit";
+import { moneyText, waiting } from "./edit";
 
 export function Running() {
   const { opened } = useProject();
@@ -26,11 +26,12 @@ export function Running() {
   }, [id, opened.project.parts, setFound]);
   if (!found) return null;
   const { totals, unpriced } = found.tally;
+  const offered = found.list ? waiting(found.list, found.tally.lines).size : 0;
   return (
     <section aria-label="Cost so far" className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-3">
       <p className="min-w-0 flex-1">
         {totals.length === 0 ? (
-          <span className="text-muted-foreground">No prices yet</span>
+          <span className="text-muted-foreground">{offered > 0 ? "Prices found, not taken yet" : "No prices yet"}</span>
         ) : (
           <>
             <span className="font-medium tabular-nums">

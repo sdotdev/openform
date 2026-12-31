@@ -74,7 +74,7 @@ const dialog = (page: Page) => page.getByRole("dialog", { name: "Changes that we
 
 test("the user uses one change, throws another away, and is told no more", async ({ page }) => {
   const problems = await start(page);
-  await expect(notices(page)).toContainText("2 changes in this project's files were made while an agent was working");
+  await expect(notices(page)).toContainText("2 changes made while an agent was working wait for you");
   await page.getByRole("button", { name: "Look at them" }).press("Enter");
   await expect(dialog(page).getByRole("heading", { name: "Changes that were not taken over" })).toBeFocused();
   const [brief, gone] = [dialog(page).getByRole("listitem").nth(0), dialog(page).getByRole("listitem").nth(1)];
