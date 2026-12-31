@@ -3,6 +3,10 @@ name: Test updates
 # The testing channel: a Windows installer of the newest main, on the release
 # `testing`. A build made here has an Update button (Settings, About) that takes
 # the next one. It is not a release of openform. See packaging/README.md.
+env:
+  # Windows would otherwise print and read in its own code page.
+  PYTHONUTF8: "1"
+
 on:
   push:
     branches: [main]

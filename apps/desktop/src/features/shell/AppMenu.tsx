@@ -15,6 +15,7 @@ import {
 } from "@openform/ui/components/menubar";
 import { CHAT_WIDTH, forget } from "../../own";
 import { PANELS } from "../../panels";
+import { app, openWeb } from "./desktop";
 import { shows, type Views } from "./views";
 
 const MOD = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
@@ -28,6 +29,9 @@ export interface MenuActions {
   onSettings: () => void;
   onAbout: () => void;
   onCommands: () => void;
+  onShortcuts: () => void;
+  /** Absent with no project on screen. */
+  onShowFolder?: (() => void) | undefined;
   /** The project on screen, whose views are listed. */
   project?: Project | undefined;
   /** Absent when the project cannot be changed. */
@@ -58,6 +62,9 @@ export function AppMenu({
               <MenubarItem onClick={actions.onSave}>
                 Save<MenubarShortcut>{MOD}S</MenubarShortcut>
               </MenubarItem>
+              {app && actions.onShowFolder && (
+                <MenubarItem onClick={actions.onShowFolder}>Show project folder</MenubarItem>
+              )}
               <MenubarItem onClick={actions.onReload}>Reload from the folder</MenubarItem>
               <MenubarItem onClick={actions.onClose}>Close project</MenubarItem>
             </>
@@ -117,6 +124,10 @@ export function AppMenu({
           <MenubarItem onClick={actions.onCommands}>
             Commands<MenubarShortcut>{MOD}K</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onClick={actions.onShortcuts}>
+            Keyboard shortcuts<MenubarShortcut>{MOD}/</MenubarShortcut>
+          </MenubarItem>
+          {app && <MenubarItem onClick={() => void openWeb("problem")}>Report a problem</MenubarItem>}
           <MenubarItem onClick={actions.onAbout}>About openform</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
