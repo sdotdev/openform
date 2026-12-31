@@ -779,6 +779,21 @@ fn a_secret_that_is_taken_out_hides_nothing() {
     assert_eq!(edit(&format!("password={KEY}")), None);
 }
 
+/// Claude Code sends a command in its title too, so a long one was refused.
+#[test]
+fn a_long_command_is_shown_whole_and_not_refused() {
+    let command = format!("cat > a <<'E'\n{}E", "x\n".repeat(12_000));
+    let asked = about(&json!({
+        "kind": "execute",
+        "title": format!("`{command}`"),
+        "rawInput": { "command": command },
+    }))
+    .1
+    .unwrap();
+    assert_eq!(asked.details.command.as_deref(), Some(command.as_str()));
+    assert!(asked.details.raw_left_out_bytes.unwrap() > 40_000);
+}
+
 /// Agents send the whole file before and after.
 #[test]
 fn a_change_is_shown_whole_or_refused() {
