@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@openform/ui/components/dropdown-menu";
-import { ChevronDown, Mic as MicIcon, MicOff } from "lucide-react";
+import { ChevronDown, Mic as MicIcon, MicOff } from "@openform/ui/icons";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { type Prefs, prefs, SPEEDS, setPrefs, voices } from "./prefs";

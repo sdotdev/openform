@@ -6,7 +6,7 @@ import {
   History,
   List,
   Moon,
-  MousePointer2,
+  MousePointer as MousePointer2,
   Network,
   Pause,
   Pencil,
@@ -16,9 +16,9 @@ import {
   SkipForward,
   Smile,
   Sun,
-  Trash2,
+  Trash as Trash2,
   Users,
-} from "lucide-react";
+} from "@openform/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { CrewMap } from "../src/CrewMap";
 import {

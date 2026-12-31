@@ -20,7 +20,7 @@ import {
   useState,
 } from "react";
 import type { TextMessagePartProps } from "@assistant-ui/react";
-import { CheckIcon, CopyIcon, ImageIcon } from "lucide-react";
+import { Check as CheckIcon, Copy as CopyIcon, Image as ImageIcon } from "@openform/ui/icons";
 
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";

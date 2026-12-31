@@ -643,7 +643,7 @@ export class Twin {
         `${source.key} with eaters`,
         !alone && eaters.amps <= most && amps + eaters.amps > most,
         () =>
-          `${name(at)} feeds its circuit ${how}, and ${list(eaters.names)} can take ${inAmps(eaters.amps)} more at worst. It can give ${gives}. Use a separate supply, and join the grounds.`,
+          `${name(at)} feeds its circuit ${how}, and ${list(eaters.names)} can take ${inAmps(eaters.amps)} more at worst. It can give ${gives}. Give it a power supply of its own, and connect that supply's ground (GND) to the board's ground.`,
         [at, ...eaters.pins],
       );
     }

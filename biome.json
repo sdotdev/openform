@@ -22,6 +22,16 @@
       "!apps/desktop/src/hooks"
     ]
   },
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": { "paths": { "lucide-react": "Icons come from @openform/ui/icons: run node scripts/icons.mjs." } }
+        }
+      }
+    }
+  },
   "css": { "parser": { "tailwindDirectives": true } },
   "overrides": [
     {

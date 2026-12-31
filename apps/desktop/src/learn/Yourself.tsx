@@ -3,7 +3,7 @@
 import type { InstanceId, Project } from "@openform/contracts";
 import type { Clash } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { CheckIcon, CircleHelpIcon, XIcon } from "lucide-react";
+import { Check as CheckIcon, CircleHelp as CircleHelpIcon, X as XIcon } from "@openform/ui/icons";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { filesOf, isCode } from "../cad/files";
 import { useFixes } from "../clash/use-fixes";

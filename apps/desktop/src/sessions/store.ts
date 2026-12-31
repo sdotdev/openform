@@ -28,6 +28,7 @@ import {
 import { partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
 import { asked, briefed, expanded } from "../guide/briefing";
+import { keep, read } from "../own";
 import { type Role, setRole } from "../roles";
 import type { Ask } from "../session";
 
@@ -173,8 +174,18 @@ const empty: SessionsState = {
   problem: undefined,
 };
 
+const TYPED = "openform.typed.";
+
+function kept(project: ProjectId): Partial<SessionsState> {
+  try {
+    return JSON.parse(read(TYPED + project) || "{}");
+  } catch {
+    return {};
+  }
+}
+
 export class SessionStore {
-  #state = empty;
+  #state: SessionsState = empty;
   #listeners = new Set<() => void>();
   #reader: StreamReader;
   /** Text streamed and not saved yet, by turn and block, then by piece. */
@@ -206,6 +217,8 @@ export class SessionStore {
     readonly ask: Ask,
     readonly batches: (take: (batch: Batch) => void) => () => void,
   ) {
+    // What was typed and not sent is still there after a restart, such as an update's.
+    this.#state = { ...empty, ...kept(projectId) };
     this.#reader = new StreamReader({ stream: "project", project_id: projectId });
     this.#stop = batches((batch) => this.take(batch));
     void this.#read(0).then(() => {
@@ -878,6 +891,11 @@ export class SessionStore {
 
   #set(change: Partial<SessionsState>) {
     this.#state = { ...this.#state, ...change };
+    if ("drafts" in change || "unsent" in change) {
+      const { drafts, unsent } = this.#state;
+      const typed = unsent || Object.values(drafts).some(Boolean);
+      keep(TYPED + this.projectId, typed ? JSON.stringify({ drafts, unsent }) : "");
+    }
     if (this.#holding) this.#changed = true;
     else this.#tell();
   }

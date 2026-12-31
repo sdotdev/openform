@@ -1,7 +1,7 @@
 // A key that writes a request about what is on screen into the chat's box. The
 // user reads it there, can change it, and sends it.
 import { Button } from "@openform/ui";
-import { MessageSquareIcon } from "lucide-react";
+import { MessageSquare as MessageSquareIcon } from "@openform/ui/icons";
 import { type ComponentProps, useContext, useState } from "react";
 import { focusWhenDrawn, ViewsContext } from "../features/shell/views";
 import { SessionsContext, useSessions } from "./context";

@@ -24,7 +24,7 @@ Use these. Do not draw new ones.
 | Send | The dots slide in once there is something to send, run across twice and stop |
 | Cards that group content | A small quiet patch in the bottom corner (`pixel-card`): settings and connection lists, branding, the Brief's list, costs, parts in the circuit |
 | Dialogs and popovers | A short fade of dots at the top |
-| Icons for views, Settings parts, files and the command menu | Pixel pictures. Everything else stays lucide |
+| Icons | Kubai, see UI-RULES.md. Pixel pictures are pictures, not icons |
 | Faces of agents and AI programs | Pixels, put together a few dots at a time |
 | Empty screens | Picture, title, line and button centred on the page, with no box |
 | Settings pages | A low banner of dots with the part's picture |

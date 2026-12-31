@@ -1,5 +1,5 @@
 import { Button } from "@openform/ui";
-import { Volume2, VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "@openform/ui/icons";
 import { useState } from "react";
 import { setSounds, soundsOn } from "./sounds";
 

@@ -1,7 +1,7 @@
 // What was sent while the agent worked and has not reached it yet.
 
 import { Button } from "@openform/ui";
-import { X } from "lucide-react";
+import { X } from "@openform/ui/icons";
 import type { Queued } from "./store";
 import { visible } from "./visible";
 

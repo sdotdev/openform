@@ -1,8 +1,11 @@
-// What openform itself has to say: the keyboard's shortcuts, and that it was updated.
-import { Button } from "@openform/ui";
+// What openform itself has to say: the keyboard's shortcuts, that a newer version is
+// ready, and that it was updated.
+import { Button, PixelLoader } from "@openform/ui";
 import { Dialog, DialogContent, DialogTitle } from "@openform/ui/components/dialog";
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { keep, RAN, read } from "../../own";
+import { UPDATING, updateCheck, updateInstall } from "../../transport";
 import { openWeb } from "./desktop";
 
 const MAC = navigator.platform.startsWith("Mac");
@@ -69,5 +72,66 @@ export function WasUpdated({ version }: { version: string | undefined }) {
         Dismiss
       </Button>
     </p>
+  );
+}
+
+/** Often enough that a rollout's stage is seen within the hour it begins. */
+const LOOK_EVERY_MS = 60 * 60 * 1000;
+
+/** The toast: a newer version is downloaded and waits for a press. While it goes in,
+    from here or from Settings, openform's own screen covers the app. */
+export function UpdateReady() {
+  const [found, setFound] = useState<{ next: string; notes?: string | null | undefined }>();
+  const [later, setLater] = useState<string>();
+  const [updating, setUpdating] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  useEffect(() => {
+    const now = (event: Event) => setUpdating((event as CustomEvent<boolean>).detail);
+    addEventListener(UPDATING, now);
+    return () => removeEventListener(UPDATING, now);
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    // A look that fails (offline, say) is tried again at the next one, without a word.
+    const look = () =>
+      updateCheck(false)
+        .then((told) => setFound(told?.next ? { next: told.next, notes: told.notes } : undefined))
+        .catch(() => {});
+    look();
+    const timer = setInterval(look, LOOK_EVERY_MS);
+    return () => clearInterval(timer);
+  }, []);
+  if (updating)
+    return (
+      <div
+        role="status"
+        className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-background"
+      >
+        <PixelLoader />
+        <p className="font-semibold text-base">Updating openform</p>
+        <p className="text-muted-foreground">Saving your work and installing. It opens again by itself.</p>
+      </div>
+    );
+  if (!found || found.next === later) return null;
+  const install = () => {
+    setProblem(undefined);
+    updateInstall().catch((failed) => setProblem(String(failed)));
+  };
+  return (
+    <div role="status" className="fixed top-14 right-4 z-50 w-80 rounded-2xl border bg-card p-4 shadow-lg">
+      <p className="font-medium">openform {found.next} is ready</p>
+      {found.notes && <p className="mt-1">{found.notes}</p>}
+      <p className="mt-1 text-muted-foreground">
+        {problem ?? "It restarts to update, and anything an agent is doing stops."}
+      </p>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setLater(found.next)}>
+          Later
+        </Button>
+        <Button size="sm" onClick={install}>
+          Restart to update
+        </Button>
+      </div>
+    </div>
   );
 }

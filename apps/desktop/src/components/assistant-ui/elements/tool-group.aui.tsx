@@ -10,7 +10,7 @@ import {
   type PropsWithChildren,
   type ReactNode,
 } from "react";
-import { ChevronDownIcon, LoaderIcon } from "lucide-react";
+import { ChevronDown as ChevronDownIcon, Loader as LoaderIcon } from "@openform/ui/icons";
 import { cva, type VariantProps } from "class-variance-authority";
 import { useScrollLock } from "@assistant-ui/react";
 import { cn } from "@openform/ui/lib/utils";

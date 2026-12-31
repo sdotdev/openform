@@ -2,24 +2,24 @@ import type { JointAt, JointId, Project, Show } from "@openform/contracts";
 import { Mechanism, posesAt, putAt } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import {
-  ArrowDownIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ArrowUpIcon,
-  BoxesIcon,
-  BoxIcon,
-  CheckIcon,
-  CircleHelpIcon,
-  DownloadIcon,
-  EyeIcon,
+  ArrowDown as ArrowDownIcon,
+  ArrowLeft as ArrowLeftIcon,
+  ArrowRight as ArrowRightIcon,
+  ArrowUp as ArrowUpIcon,
+  Boxes as BoxesIcon,
+  Box as BoxIcon,
+  Check as CheckIcon,
+  CircleHelp as CircleHelpIcon,
+  Download as DownloadIcon,
+  Eye as EyeIcon,
   Layers,
-  MaximizeIcon,
-  MinusIcon,
-  Move3dIcon,
-  PlusIcon,
-  PrinterIcon,
-  RulerIcon,
-} from "lucide-react";
+  Maximize as MaximizeIcon,
+  Minus as MinusIcon,
+  Move3d as Move3dIcon,
+  Plus as PlusIcon,
+  Printer as PrinterIcon,
+  Ruler as RulerIcon,
+} from "@openform/ui/icons";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Tool } from "../cad/CadTools";
 import { exportsOf } from "../cad/exports";

@@ -2,7 +2,7 @@
 // Where none has, nothing is shown: openform must not make a number up.
 import type { ConnectionSetup } from "@openform/contracts";
 import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@openform/ui";
-import { ArrowRightIcon, GaugeIcon } from "lucide-react";
+import { ArrowRight as ArrowRightIcon, Gauge as GaugeIcon } from "@openform/ui/icons";
 import { useState } from "react";
 import { useConnections } from "../connections/store";
 import { when } from "../connections/words";

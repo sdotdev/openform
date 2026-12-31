@@ -52,7 +52,8 @@ describe("the first chat", () => {
     await browser.keys("Escape");
     // What was set up is offered first, before an OpenCode that is there too.
     await expect($("#provider")).toHaveAttribute("value", "auto");
-    await expect($("#provider")).toHaveText(expect.stringContaining("Auto (Codex"));
+    await expect($("#provider")).toHaveText("Auto");
+    await expect($("summary*=What Codex")).toExist();
     await send("Make a macropad. fake:reply");
     await untilReady(panel, "Your turn.");
     await expect(prompt()).toHaveValue("");

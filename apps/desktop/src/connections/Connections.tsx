@@ -3,7 +3,7 @@
 
 import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@openform/contracts";
 import { Button, Input, PixelLoader, Status } from "@openform/ui";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDown as ChevronDownIcon } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";

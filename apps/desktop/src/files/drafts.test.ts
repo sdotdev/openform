@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type Draft, draftLasts, keepDraft, MOST_KEPT, readDraft, unsavedFiles } from "./drafts";
+import { type Draft, draftLasts, draftsLast, keepDraft, MOST_KEPT, readDraft, unsavedFiles } from "./drafts";
 
 const store = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -31,4 +31,17 @@ describe("drafts", () => {
     keepDraft("p", "one", undefined);
     expect(keepDraft("p", "two", draft(half))).toBe(true);
   });
+});
+
+it("an older kept draft does not stand for a newer one that could not be kept", () => {
+  const draft: Draft = { text: "old", base: "", revision: "1", crlf: false, bom: false };
+  keepDraft("late", "file", draft);
+  expect(draftsLast()).toBe(true);
+  vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  keepDraft("late", "file", { ...draft, text: "new" });
+  expect(draftsLast()).toBe(false);
+  vi.restoreAllMocks();
+  keepDraft("late", "file", undefined);
 });

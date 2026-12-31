@@ -19,8 +19,8 @@ import {
   DropdownMenuTrigger,
 } from "@openform/ui/components/dropdown-menu";
 import { cn } from "cn";
-import { CheckIcon } from "lucide-react";
 import type * as React from "react";
+import { Check as CheckIcon } from "../icons";
 
 function Menubar({ className, ...props }: MenubarPrimitive.Props) {
   return (

@@ -149,9 +149,9 @@ test("with no session it says what is needed, and offers only what can be starte
   expect(await sent(page, "start_session")).toEqual([]);
   // The programs are in the message box, behind the name of the one picked.
   await page.getByRole("button", { name: /^AI:/ }).press("Enter");
-  const all = page.getByRole("menuitemradio");
+  const all = page.getByRole("menuitemcheckbox");
   // Nobody has said who pays, so only the one that does not ask is offered.
-  await expect(all).toHaveText(["Auto (OpenCode)", "OpenCode"]);
+  await expect(all).toHaveText(["Auto", "OpenCode"]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await accessible(page);
@@ -173,8 +173,34 @@ test("Auto is the default, and takes the program that the user has set up", asyn
     await open(page);
     const picker = page.getByRole("button", { name: /^AI:/ });
     await expect(picker).toHaveAttribute("value", "auto");
-    await expect(picker).toContainText(first === "codex" ? "Auto (Codex, your plan)" : "Auto (OpenCode)");
+    await expect(picker).toHaveText("Auto");
+    const name = first === "codex" ? "Codex" : "OpenCode";
+    await expect(page.getByText(`What ${name} can do here`)).toBeVisible();
   }
+});
+
+test("several can be ticked, and Auto then picks among those only", async ({ page }) => {
+  const list = usual.map((c) =>
+    c.provider === "codex" ? { ...c, state: "ready", choice: { ...c.choice, on: true, pays: "plan" } } : c,
+  );
+  await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
+  await open(page);
+  const picker = page.getByRole("button", { name: /^AI:/ });
+  await picker.press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "OpenCode" }).press("Enter");
+  await expect(picker).toHaveText("OpenCode");
+  await page.getByRole("menuitemcheckbox", { name: "Codex" }).press("Enter");
+  await expect(picker).toHaveText("Selected 2 providers");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Auto" })).not.toBeChecked();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/several.png` });
+  await accessible(page);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await open(page);
+  await expect(picker).toHaveText("Selected 2 providers");
+  await start(page);
+  // The plan among the ticked ones, as with Auto.
+  expect((await sent(page, "start_session"))[0]?.args).toMatchObject({ provider: "codex" });
 });
 
 test("with no program set up, nothing is started and the chat opens the connections", async ({ page }) => {
@@ -234,7 +260,7 @@ for (const saved of ["constructor", "codex"])
   test(`${saved}, chosen before, is not one that openform can start`, async ({ page }) => {
     await page.addInitScript((name) => localStorage.setItem("openform.provider", name), saved);
     await open(page);
-    await expect(page.getByRole("button", { name: /^AI:/ })).toContainText("Auto (OpenCode)");
+    await expect(page.getByRole("button", { name: /^AI:/ })).toHaveText("Auto");
   });
 
 test("storage that is refused changes nothing", async ({ page }) => {
@@ -246,7 +272,7 @@ test("storage that is refused changes nothing", async ({ page }) => {
     Storage.prototype.setItem = refuse;
   });
   await open(page);
-  await expect(page.getByRole("button", { name: /^AI:/ })).toContainText("Auto (OpenCode)");
+  await expect(page.getByRole("button", { name: /^AI:/ })).toHaveText("Auto");
 });
 
 test("Enter sends, Shift and Enter breaks the line, and what the brief says waits in the first box", async ({
@@ -749,7 +775,10 @@ test("the box names the program that gets the text, and another one needs a new 
   const picker = page.getByRole("button", { name: /^AI:/ });
   await expect(picker).toContainText("Codex, fake-model");
   await picker.press("Enter");
-  await page.getByRole("menuitemradio", { name: "OpenCode" }).press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "OpenCode" }).press("Enter");
+  // Both ticked keeps the session's program, so its own is unticked.
+  await page.getByRole("menuitemcheckbox", { name: "Codex" }).press("Enter");
+  await page.keyboard.press("Escape");
   // Still the one that gets what is sent.
   await expect(picker).toContainText("Codex, fake-model");
   await expect(page.locator("#panel-session")).toContainText(
@@ -774,7 +803,7 @@ test("with Auto, a program at its limit is offered to another, which starts only
   await open(page);
   await start(page);
   await page.getByRole("button", { name: /^AI:/ }).press("Enter");
-  await page.getByRole("menuitemradio", { name: /^Auto/ }).press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: /^Auto/ }).press("Enter");
   await expect(page.locator("#panel-session")).toContainText("Codex is at its limit. Claude Code can go on");
   expect(await sent(page, "start_session")).toHaveLength(1);
 });

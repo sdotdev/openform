@@ -366,3 +366,18 @@ h1[tabindex="-1"]:focus-visible {
     }
   }
 }
+
+/* The two tiers of icons: line in slate, layered in blue. A class on the icon still wins. On a
+   filled key, or in words that have a colour of their own, an icon takes the colour of the words. */
+@layer base {
+  .kubai-icon {
+    color: var(--icon-layered);
+  }
+  .kubai-line {
+    color: var(--icon-line);
+  }
+  .bg-primary .kubai-icon,
+  :is(.text-destructive, .text-status-clash, .text-status-warn, .text-status-ok, .text-primary-ink) .kubai-icon {
+    color: inherit;
+  }
+}

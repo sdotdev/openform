@@ -13,7 +13,7 @@ import {
 } from "react";
 import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
 import { cva, type VariantProps } from "class-variance-authority";
-import { BrainIcon, ChevronDownIcon } from "lucide-react";
+import { Brain as BrainIcon, ChevronDown as ChevronDownIcon } from "@openform/ui/icons";
 import { cn } from "@openform/ui/lib/utils";
 import {
   CollapsibleRoot as Collapsible,

@@ -1,5 +1,5 @@
 // CAD mode: a new part from a plain shape, to build up by hand. It is a part made by code like any other.
-import { BoxIcon, CircleIcon, CylinderIcon } from "lucide-react";
+import { Box as BoxIcon, Circle as CircleIcon, Cylinder as CylinderIcon } from "@openform/ui/icons";
 import { useCad } from "./context";
 import { ToolButton } from "./ToolButton";
 

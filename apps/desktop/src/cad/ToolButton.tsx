@@ -1,6 +1,6 @@
 // One tool in the CAD bar: its picture with its name under it.
 import { Button } from "@openform/ui";
-import type { LucideIcon } from "lucide-react";
+import type { Icon as LucideIcon } from "@openform/ui/icons";
 
 export function ToolButton({
   name,

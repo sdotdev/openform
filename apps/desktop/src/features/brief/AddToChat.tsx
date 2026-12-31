@@ -1,7 +1,7 @@
 // Words marked on the page go to the chat's box as a quote. The user writes what
 // they want done with them, and sends it.
 import { Button } from "@openform/ui";
-import { MessageSquarePlusIcon } from "lucide-react";
+import { MessageSquarePlus as MessageSquarePlusIcon } from "@openform/ui/icons";
 import { type RefObject, useContext, useEffect, useState } from "react";
 import { SessionsContext } from "../../sessions/context";
 import { focusWhenDrawn, ViewsContext } from "../shell/views";
