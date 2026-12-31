@@ -2,7 +2,6 @@
 
 import type { Input, InstanceId, JointId, PartId, PinAt, Project, Simulation } from "@openform/contracts";
 import type { Chip } from "./chip.ts";
-import { Snags } from "./snag.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
 import { Esp32S3 } from "./esp32-s3.ts";
@@ -12,6 +11,7 @@ import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
 import { type Problem, Problems } from "./problems.ts";
+import { Snags } from "./snag.ts";
 import type { Turn, Vector } from "./space.ts";
 import { Uno } from "./uno.ts";
 import type { UsbNow } from "./usb.ts";

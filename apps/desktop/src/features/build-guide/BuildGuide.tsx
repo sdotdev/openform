@@ -1,6 +1,7 @@
 // The steps to put the product together, one at a time. An agent or the user
 // writes them in `steps/`. What is ticked, noted and photographed is the user's.
 import type { Guide, GuideStep } from "@openform/contracts";
+import { jumperCm } from "@openform/twin";
 import {
   Button,
   Dialog,
@@ -196,6 +197,14 @@ function Screen({
   const onward = here === list.length - 1 && at < steps.length - 1;
   const wires = step.wires ?? [];
   const computer = step.computer ?? [];
+  let longJoin = false;
+  const jumpers = wires.flatMap((id) => {
+    const wire = opened.project.wires.find((w) => w.id === id);
+    const cm = wire && jumperCm(opened.project, wire);
+    if (!wire || !cm) return [];
+    longJoin ||= cm > 30;
+    return [`${wire.colour ? `${wire.colour} ` : ""}${cm} cm`];
+  });
   const pieces = step.pieces ?? [];
   const { action, breadboard = false } = step;
   // Taking the tried circuit apart again: the cable first, then what is on the breadboard.
@@ -279,6 +288,11 @@ function Screen({
         <h2 key={shown.id} className={cn(RISE, "text-center font-medium text-2xl wrap-anywhere")} style={after(3)}>
           {visible(step.title)}
         </h2>
+        {jumpers.length > 0 && (
+          <p className="text-center text-muted-foreground">
+            Jumper wires for this step: {jumpers.join(", ")}.{longJoin && " Over 30 cm, push two wires end to end."}
+          </p>
+        )}
         {[...cautions, ...(step.caution ? [step.caution] : [])].map((caution) => (
           <p
             key={`${shown.id}${caution}`}
