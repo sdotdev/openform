@@ -34,9 +34,9 @@ function main(cad) {
     {
       id: "turntable",
       name: "Turntable",
-      code: `// The disc on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
+      code: `// The plate on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
 function main(cad) {
-  const disc = cad.makeCylinder(24, 3, [0, 0, 35]);
+  const disc = cad.makeBox([-22, -22, 35], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
   const seat = cad.makeBox([-21.2, -14, 38], [10.8, 4, 51.8]);
   return [{ shape: disc.fuse(seat), name: "Turntable", colour: "#2f55b8" }];
 }

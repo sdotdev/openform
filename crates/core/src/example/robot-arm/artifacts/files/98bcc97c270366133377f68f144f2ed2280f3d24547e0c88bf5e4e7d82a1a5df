@@ -1,6 +1,0 @@
-// The disc on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
-function main(cad) {
-  const disc = cad.makeCylinder(24, 3, [0, 0, 35]);
-  const seat = cad.makeBox([-21.2, -14, 38], [10.8, 4, 51.8]);
-  return [{ shape: disc.fuse(seat), name: "Turntable", colour: "#2f55b8" }];
-}
