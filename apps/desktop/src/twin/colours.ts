@@ -41,6 +41,7 @@ const KNOWN_PARTS: Record<string, number> = {
   "arduino-nano": 0x00878f,
   "arduino-mega-2560": 0x00878f,
   "esp32-s3-devkitc-1": 0x2b2d33,
+  "raspberry-pi-pico": 0x1f7a3a,
   "push-button": 0x33363d,
   resistor: 0xd8bd8a,
   "servo-sg90": 0x2563c9,

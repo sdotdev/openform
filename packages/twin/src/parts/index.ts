@@ -108,6 +108,9 @@ export const BOARDS: ReadonlyMap<
   ],
 ]);
 
+/** Boards that openform builds programs for and cannot run yet. */
+export const NOT_RUN: ReadonlySet<string> = new Set(["mega2560", "pico"]);
+
 export const boardOf = ({ twin_model }: Part) => BOARDS.get(twin_model ?? "");
 
 /** The model of a part, when its record has the pins that the model needs. */

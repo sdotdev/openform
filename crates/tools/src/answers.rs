@@ -141,7 +141,7 @@ pub const TOOLS: [(&str, &str); 16] = [
     ),
     (
         "build",
-        "Compiles the sketch in the project's firmware folder for its board (Arduino Uno, Nano, Mega 2560 or ESP32-S3) and returns the compiler's mistakes, or the size. Run it after you change firmware.",
+        "Compiles the sketch in the project's firmware folder for its board (Arduino Uno, Nano, Mega 2560, ESP32-S3 or Raspberry Pi Pico) and returns the compiler's mistakes, or the size. Run it after you change firmware.",
     ),
     (
         "show",

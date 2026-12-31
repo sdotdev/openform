@@ -12,6 +12,7 @@ mod catalog;
 mod download;
 mod error;
 mod esp32;
+mod pico;
 mod store;
 mod uno;
 mod unpack;
@@ -26,6 +27,7 @@ pub use esp32::{
     ESP32_BOOT_APP, ESP32_COMPILER, ESP32_CORE, ESP32_ESPTOOL, ESP32_GCC_LIBRARIES,
     ESP32_LIBRARIES, ESP32_SDK, ESP32_TOOLCHAIN_LIBRARIES, ESP32_VARIANT, esp32, esp32_left_out,
 };
+pub use pico::{PICO_COMPILER, PICO_CORE, PICO_GCC_LIBRARIES, PICO_TOOLCHAIN_LIBRARIES, pico};
 pub use store::{Engines, Installed, download_bytes, hosts, programs};
 pub use uno::{
     UNO_COMPILER, UNO_CORE, UNO_LIBRARIES, UNO_MEGA_VARIANT, UNO_NANO_VARIANT, UNO_VARIANT, uno,

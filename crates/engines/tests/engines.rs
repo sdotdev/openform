@@ -721,6 +721,23 @@ fn the_real_esp32_compiler_installs_and_starts() {
     engines.remove(&engine).unwrap();
 }
 
+#[test]
+#[ignore = "downloads about 250 MB from github.com"]
+fn the_real_pico_compiler_installs_and_starts() {
+    let platform = openform_engines::Platform::current().unwrap();
+    let engine = openform_engines::pico(platform);
+    let root = tempfile::tempdir().unwrap();
+    let engines = Engines::new(root.path());
+    let installed = install(&engines, &engine).unwrap();
+    let compilers = installed.folder.join(openform_engines::PICO_COMPILER);
+    let exe = std::env::consts::EXE_SUFFIX;
+    starts(&compilers.join(format!("arm-none-eabi-g++{exe}")), "16.1.0");
+    let _ = std::io::stdout().write_all(
+        format!("installed size: {} bytes\n", engines.usage("pico").unwrap()).as_bytes(),
+    );
+    engines.remove(&engine).unwrap();
+}
+
 /// `crates/adapters/tests/programs.rs` tries the adapter with Claude Code, in the
 /// versions of this list.
 #[test]

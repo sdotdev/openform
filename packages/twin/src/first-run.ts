@@ -1,7 +1,7 @@
 // From a design to its first run: the record that a run needs, or all that is still missing for it.
 import type { Artifact, ArtifactVersion, Project, Simulation, TimedInput } from "@openform/contracts";
 import { checkFigures } from "./figures.ts";
-import { BOARDS, boardOf, modelOf } from "./parts/index.ts";
+import { BOARDS, boardOf, modelOf, NOT_RUN } from "./parts/index.ts";
 import { type Piece, pieces } from "./values.ts";
 import { list } from "./wiring.ts";
 
@@ -220,7 +220,14 @@ export function firstRun(project: Project): FirstRun {
   const boards = all.filter((p) => boardOf(p.part));
   const candidates = boards.map((board) => ({ board, ...firmwareFor(project, board, boards.length === 1) }));
   const chosen = candidates.find((c) => c.newest) ?? candidates[0];
-  if (!chosen) {
+  const unrun = all.find((p) => NOT_RUN.has(p.part.twin_model ?? ""));
+  if (!chosen && unrun) {
+    missing.push({
+      what: "board",
+      text: `openform can build the program for ${unrun.instance.name}, but cannot simulate that board yet.`,
+      todo: `To see the product run, make a version of the design with ${ANY_BOARD}.`,
+    });
+  } else if (!chosen) {
     const other = otherBoard(project, all);
     missing.push({
       what: "board",

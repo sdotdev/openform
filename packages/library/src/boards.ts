@@ -1,6 +1,6 @@
-// The boards that openform builds for. The simulation runs all but the Mega.
+// The boards that openform builds for. The simulation runs all but the Mega and the Pico.
 import type { PinAbility } from "@openform/contracts";
-import { at, ground, is, type Known, maker, NOT_GIVEN, pin, type Source, weighs } from "./known.ts";
+import { at, estimate, ground, is, type Known, maker, NOT_GIVEN, pin, type Source, weighs } from "./known.ts";
 
 const UNO_PAGE = maker("Arduino Uno Rev3, tech specs", "https://store.arduino.cc/products/arduino-uno-rev3");
 const UNO_SHEET = maker(
@@ -558,4 +558,122 @@ function main(cad) {
 `,
 };
 
-export const boards: Known[] = [uno, nano, mega, devkit];
+const PICO_SHEET = maker(
+  "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification",
+  "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+);
+const RP2040 = maker(
+  "RP2040 datasheet, electrical specifications and GPIO drive strength",
+  "https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+);
+const PICO_BOARD = 1;
+
+/** Pins 1 to 20 run along the near side from the end with the cable, and 21 to 40 back along the far side. */
+const picoPlace = (number: number) => {
+  const along = number <= 20 ? number - 1 : 40 - number;
+  const x = Number((1.37 + 2.54 * along).toFixed(2));
+  return at([x, number <= 20 ? 1.61 : 19.39, PICO_BOARD], PICO_SHEET, `pin ${number}`);
+};
+
+const picoThree = is(3.3, "V", PICO_SHEET, "3.3 V for the RP2040 and its GPIO");
+const picoTwelve = is(0.012, "A", RP2040, "drive strength 2 mA, 4 mA, 8 mA or 12 mA", {
+  conditions: "The strongest drive that can be set. A pin starts at 4 mA.",
+});
+/** The number on the board of each GPIO that has a pin, in the order of the GPIOs. */
+const PICO_PINS = [1, 2, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 24, 25, 26, 27, 29];
+const PICO_ANALOG = [31, 32, 34];
+
+/** The RP2040 gives each pin its uses in the same order over and over. */
+const picoCan = (gpio: number): PinAbility[] => {
+  const serial = [0, 1, 4, 5, 8, 9, 12, 13, 16, 17].includes(gpio)
+    ? [gpio % 2 === 0 ? ("serial_send" as const) : ("serial_receive" as const)]
+    : [];
+  const spi = (["spi_data", "spi_select", "spi_clock", "spi_data"] as const)[gpio % 4] ?? "spi_data";
+  const i2c = gpio % 2 === 0 ? ("i2c_data" as const) : ("i2c_clock" as const);
+  return [...serial, spi, i2c, "pwm", "interrupt", ...(gpio >= 26 ? (["analog_in"] as const) : [])];
+};
+const picoSignals = [...PICO_PINS.map((place, n) => [n, place]), ...PICO_ANALOG.map((place, n) => [26 + n, place])].map(
+  ([gpio = 0, place = 0]) =>
+    pin(`gp${gpio}`, `GP${gpio}`, "input_or_output", picoThree, picoTwelve, picoPlace(place), picoCan(gpio)),
+);
+
+const pico: Known = {
+  id: "raspberry-pi-pico",
+  name: "Raspberry Pi Pico",
+  kind: "board",
+  about:
+    "A small, cheap board with the RP2040 chip. It gives and reads 3.3 V, not 5 V. openform builds its programs, but cannot run it in a simulation or write to it yet.",
+  words: ["raspberry", "pi", "pico", "rp2040", "board", "microcontroller"],
+  product: "Raspberry Pi Pico, without wireless",
+  notes: [
+    "The light on the board is on GPIO 25, which has no pin.",
+    "Not in the record: RUN, 3V3_EN, ADC_VREF and AGND. This is not the Pico W or the Pico 2.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "pico",
+    mass: weighs(
+      is(0.003, "kg", estimate("The Pico's datasheet gives no mass. It is about that of other boards of its size.")),
+    ),
+    pins: [
+      ...picoSignals,
+      pin(
+        "vbus",
+        "VBUS",
+        "source",
+        is(5, "V", PICO_SHEET, "VBUS is the micro-USB input voltage, 5 V"),
+        NOT_GIVEN,
+        picoPlace(40),
+      ),
+      pin(
+        "3v3",
+        "3V3",
+        "source",
+        picoThree,
+        is(0.3, "A", PICO_SHEET, "keep the load on this pin less than 300 mA"),
+        picoPlace(36),
+      ),
+      pin(
+        "vsys",
+        "VSYS",
+        "supply",
+        is(5, "V", PICO_SHEET, "the allowed range 1.8 V to 5.5 V", {
+          range: [1.8, 5.5],
+          conditions: "5 is what USB gives.",
+        }),
+        NOT_GIVEN,
+        picoPlace(39),
+      ),
+      ...[3, 8, 13, 18, 23, 28, 38].map((place, n) => ground(`gnd-${n + 1}`, "GND", picoPlace(place))),
+    ],
+    joined_pins: [Array.from({ length: 7 }, (_, n) => `gnd-${n + 1}`)],
+    shared_limits: [
+      {
+        name: "All pins of the chip",
+        pins: picoSignals.map((p) => p.id),
+        max_amps: is(0.05, "A", RP2040, "IIOVDD_MAX 50 mA, IIOVSS_MAX 50 mA"),
+      },
+    ],
+    settings: {},
+  },
+  sizes: {
+    from: [PICO_SHEET],
+    estimates: "The size of the USB socket.",
+  },
+  box_mm: { min: [-1.3, 0, 0], max: [51, 21, 3.8] },
+  shape: `// A Raspberry Pi Pico, drawn simply. All sizes are in mm. It lies on z = 0, and x goes along
+// it from the end with the cable. The outline and the holes are those of its datasheet.
+const THICK = 1;
+
+function main(cad) {
+  let board = cad.makeBox([0, 0, 0], [51, 21, THICK]);
+  for (let n = 0; n < 20; n++) {
+    for (const y of [1.61, 19.39]) board = board.cut(cad.makeCylinder(0.5, THICK, [1.37 + 2.54 * n, y, 0]));
+  }
+  // The micro-USB socket, which hangs a little over the end.
+  return board.fuse(cad.makeBox([-1.3, 6.75, THICK], [4.3, 14.25, THICK + 2.8]));
+}
+`,
+};
+
+export const boards: Known[] = [uno, nano, mega, devkit, pico];
