@@ -183,6 +183,9 @@ pub fn close_answer(
     closing.turn.fetch_add(1, SeqCst);
     if close {
         window.destroy()?;
+    } else {
+        // The window stays, so the next close asks again while an AI works.
+        closing.anyway.store(false, SeqCst);
     }
     Ok(())
 }
