@@ -6,7 +6,7 @@ import { useId } from "react";
 import type { CutAt, Section } from "./scene";
 
 export interface Looking {
-  way: "whole" | "section" | "apart";
+  way: "whole" | "section" | "apart" | "through";
   section: Section;
   apart: number;
 }
@@ -89,7 +89,7 @@ export function LookSettings({
 }) {
   const id = useId();
   const { way, section, apart } = looking;
-  if (way === "whole") return null;
+  if (way === "whole" || way === "through") return null;
   if (way === "apart") {
     return running ? (
       <p className="text-muted-foreground">

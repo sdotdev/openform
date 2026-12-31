@@ -103,6 +103,9 @@ export type Reading =
   | { kind: "resistor"; amps?: number }
   | { kind: "transistor"; on: boolean }
   | { kind: "dial"; share: number; volts?: number }
+  /** How much of what it senses a run gives it, from 0 to 1. */
+  | { kind: "sensor"; share: number; volts?: number }
+  | { kind: "joystick"; share: number; pressed: boolean }
   /** `turns` is how far it is from where it started, clockwise, from 0 to 1. */
   | { kind: "endless_knob"; turns: number; pressed: boolean }
   | {

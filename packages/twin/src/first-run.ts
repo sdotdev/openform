@@ -126,7 +126,8 @@ function inputsFor(
   const like = (models: string[]) => all.filter((p) => models.includes(p.part.twin_model ?? ""));
   const endless = like(["rotary-encoder"]);
   const pushed = endless.filter((p) => wired(p, "press_1") && wired(p, "press_2"));
-  const buttons = [...like(["push-button", "key-switch"]), ...pushed];
+  const sticks = like(["joystick"]);
+  const buttons = [...like(["push-button", "key-switch", "tilt-switch", "slide-switch"]), ...sticks, ...pushed];
   // A part with its own code is turned when its tests turn it.
   const turned = ({ part }: Piece) => {
     const tests = part.behaviour?.tests as { steps?: { input?: unknown }[] }[] | undefined;
@@ -135,7 +136,7 @@ function inputsFor(
       Array.isArray(tests) && tests.some((t) => Array.isArray(t?.steps) && t.steps.some((s) => s?.input !== undefined))
     );
   };
-  const dials = [...like(["dial"]), ...all.filter(turned)];
+  const dials = [...like(["dial", "analog-sensor", "sensor-resistor"]), ...sticks, ...all.filter(turned)];
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;

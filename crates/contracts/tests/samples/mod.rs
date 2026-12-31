@@ -1059,6 +1059,7 @@ pub fn project() -> Project {
                 pin_id: id("gnd"),
             },
             colour: Some("black".into()),
+            via: None,
         }],
         friction: vec![FrictionPair {
             id: id("f1"),
@@ -1331,6 +1332,11 @@ pub fn requests() -> Vec<Request> {
             session_id: session_id(),
             text: "Go".into(),
         },
+        Command::Attach {
+            project_id: project_id(),
+            name: "board.png".into(),
+            data: "aGk=".into(),
+        },
         Command::AddToTurn {
             project_id: project_id(),
             session_id: session_id(),
@@ -1536,6 +1542,7 @@ pub fn replies() -> Vec<Reply> {
         Answer::Events(batch()),
         Answer::Session(id("s1")),
         Answer::Turn(id("turn-1")),
+        Answer::Attached("attachments/board.png".parse().unwrap()),
         Answer::Connections(vec![checked(), unknown()]),
         Answer::AgentList(AgentList {
             source: "https://example.com/agents.json".into(),

@@ -12,12 +12,15 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
+  CubicBezierCurve3,
+  CurvePath,
   DirectionalLight,
   EdgesGeometry,
   GridHelper,
   Group,
   Line,
   LineBasicMaterial,
+  LineCurve3,
   LineSegments,
   Mesh,
   MeshLambertMaterial,
@@ -29,6 +32,7 @@ import {
   Sprite,
   SpriteMaterial,
   type Texture,
+  TubeGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -52,6 +56,18 @@ export interface Piece {
   /** A bought part is nearly solid. Others are seen through more, so that what is in them shows. */
   bought?: boolean | undefined;
 }
+
+/** A wire of the picture: each end is a piece, and a point of it where the pin's place is known. */
+export interface Lead {
+  from: { id: string; at?: readonly number[] | undefined };
+  to: { id: string; at?: readonly number[] | undefined };
+  /** Points it goes through, in the product's coordinates. */
+  via?: readonly (readonly number[])[] | undefined;
+  colour: number;
+}
+
+/** Thickness of a drawn wire, in mm. */
+const WIRE_MM = 0.6;
 
 /** How many tones tell pieces apart: `--part-1` and on in the theme. */
 const TONES = 6;
@@ -188,6 +204,11 @@ export class View {
   /** For the pieces around those that are looked for. */
   readonly #faint = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.08, depthWrite: false });
   readonly #edge = new LineBasicMaterial({ transparent: true, opacity: 0.6 });
+  readonly #wires = new Group();
+  readonly #cores = new Map<number, MeshLambertMaterial>();
+  #leads: readonly Lead[] = [];
+  #wired = "";
+  #through = false;
   readonly #ring = new LineBasicMaterial({ color: 0x4d8dff });
   /** Colours as the things are, not greyed for the lines to carry. */
   vivid = false;
@@ -231,6 +252,8 @@ export class View {
   /** The room that the product takes as designed, along its own axes. Sections keep to it while a run moves the pieces. */
   #home = new Box3();
   #places: Places = {};
+  /** How a product that drives has moved, which the points a wire goes through move with. */
+  #driven: Frame["driven"];
   readonly #awake: Awake;
   /** Turns the y axis, which the camera circles, onto the product's up. */
   readonly #upright: Quaternion;
@@ -294,7 +317,7 @@ export class View {
     this.#camera.up.copy(axis);
     const sun = new DirectionalLight(0xffffff, 2);
     sun.position.set(1, 2, 1.5).applyQuaternion(this.#upright);
-    this.#scene.add(new AmbientLight(0xffffff, 1.2), sun, this.#cut.caps);
+    this.#scene.add(new AmbientLight(0xffffff, 1.2), sun, this.#cut.caps, this.#wires);
   }
 
   /** Takes the line colours from the theme. */
@@ -313,6 +336,7 @@ export class View {
     if (!made) {
       made = new MeshLambertMaterial({ transparent: true, opacity: bought ? 0.85 : 0.45, depthWrite: false });
       made.clippingPlanes = this.#cut.planes;
+      this.#thin(made);
       this.#tones.set(key, made);
       this.#ink();
     }
@@ -379,7 +403,84 @@ export class View {
       new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), this.vivid ? 0.08 : 0.45) });
     this.#colours.set(colour, made);
     made.clippingPlanes = this.#cut.planes;
+    this.#thin(made);
     return made;
+  }
+
+  /** Gives the wires to draw between the pieces. */
+  wire(leads: readonly Lead[]) {
+    this.#leads = leads;
+    this.#wireUp();
+    this.draw();
+  }
+
+  /** Lays each wire between its two ends where they are now. None are drawn on pieces moved apart. */
+  #wireUp() {
+    const ends = this.#leads.map(({ from, to }) =>
+      [from, to].map(({ id, at }) => {
+        const group = this.#pieces.get(id);
+        if (!group?.visible || this.#apart > 0) return undefined;
+        group.updateMatrixWorld();
+        // Without a place for the pin, the wire goes to the middle of the piece.
+        return at
+          ? group.localToWorld(new Vector3(...(at as [number, number, number])))
+          : new Box3().setFromObject(group).getCenter(new Vector3());
+      }),
+    );
+    const key = JSON.stringify([ends, this.#leads]);
+    if (key === this.#wired) return;
+    this.#wired = key;
+    for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
+    this.#wires.clear();
+    const up = this.#camera.up.clone().normalize();
+    const turn = this.#driven && new Quaternion(...this.#driven.turn);
+    const carried = (p: readonly number[]) => {
+      const point = new Vector3(...(p as [number, number, number]));
+      return turn && this.#driven ? point.applyQuaternion(turn).add(new Vector3(...this.#driven.at)) : point;
+    };
+    for (const [n, { via, colour }] of this.#leads.entries()) {
+      const [a, b] = ends[n] as (Vector3 | undefined)[];
+      if (!a || !b) continue;
+      // A wire with no way given arcs from pin to pin. One with a way runs straight through its points.
+      const lift = up.clone().multiplyScalar(4 + a.distanceTo(b) * 0.15);
+      const path = new CurvePath<Vector3>();
+      if (via?.length) {
+        const points = [a, ...via.map(carried), b];
+        for (let at = 1; at < points.length; at++) {
+          path.add(new LineCurve3(points[at - 1] as Vector3, points[at] as Vector3));
+        }
+      } else path.add(new CubicBezierCurve3(a, a.clone().add(lift), b.clone().add(lift), b));
+      let material = this.#cores.get(colour);
+      if (!material) {
+        material = new MeshLambertMaterial({ color: colour });
+        this.#cores.set(colour, material);
+      }
+      material.clippingPlanes = this.#cut.planes;
+      this.#wires.add(new Mesh(new TubeGeometry(path, 24 * path.curves.length, WIRE_MM, 8), material));
+    }
+    // For tests: how many wires are in the picture.
+    this.#renderer.domElement.dataset.wires = String(this.#wires.children.length);
+  }
+
+  /** Makes every piece faint, so that wires and whatever else is inside can be seen. */
+  seeThrough(on: boolean) {
+    if (on === this.#through) return;
+    this.#through = on;
+    for (const material of [...this.#tones.values(), ...this.#colours.values(), this.#picked]) this.#thin(material);
+    this.draw();
+  }
+
+  #thin(material: MeshLambertMaterial) {
+    material.userData.solid ??= {
+      opacity: material.opacity,
+      transparent: material.transparent,
+      depth: material.depthWrite,
+    };
+    const { opacity, transparent, depth } = material.userData.solid;
+    material.opacity = this.#through ? 0.15 : opacity;
+    material.transparent = this.#through || transparent;
+    material.depthWrite = !this.#through && depth;
+    material.needsUpdate = true;
   }
 
   /** Tints the pieces that touch another, and gives the rest their own colour. */
@@ -599,7 +700,8 @@ export class View {
   }
 
   /** Puts each piece where it is. A piece with no place is not drawn. */
-  place(places: Places, moving: boolean, atStart = false) {
+  place(places: Places, moving: boolean, atStart = false, driven?: Frame["driven"]) {
+    this.#driven = driven;
     cancelAnimationFrame(this.#arriving);
     if (atStart) this.#removeTrails();
     this.#places = places;
@@ -615,6 +717,7 @@ export class View {
       else this.#follow(id, group);
     }
     this.#cut.follow(this.#pieces);
+    this.#wireUp();
     this.#moving = moving;
     // Measured only while still: a size that flickers cannot be read. Moved apart, the product has none.
     if (moving || away) {
@@ -770,7 +873,7 @@ export class View {
     const on = this.#section !== undefined;
     this.#cut.show(on, this.#pieces);
     const planes = this.#cut.planes;
-    const own = [...this.#tones.values(), ...this.#colours.values()];
+    const own = [...this.#tones.values(), ...this.#colours.values(), ...this.#cores.values()];
     for (const material of [this.#faint, this.#edge, this.#clash, this.#picked, ...own]) {
       material.clippingPlanes = planes;
     }
@@ -988,6 +1091,9 @@ export class View {
     this.glow(new Map());
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
+    this.#wired = "";
+    for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
+    this.#wires.clear();
     this.#removeFloor();
     this.#removeTrails();
     this.#removeDimensions();
@@ -1010,6 +1116,7 @@ export class View {
     this.#faint.dispose();
     for (const material of this.#tones.values()) material.dispose();
     this.#edge.dispose();
+    for (const material of this.#cores.values()) material.dispose();
     this.#measure.dispose();
     this.#path.dispose();
     this.#clash.dispose();

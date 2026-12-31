@@ -183,12 +183,15 @@ Rules for a design:
 
 ${BUILD_EXAMPLE}
 
-For software of the project that talks to the board: write it as a web page that uses Web Serial (navigator.serial) with lines of text, served by Vite. openform's preview then joins it to the simulated board or a real one. Test the exchange with the "talk" steps of "run".
+Apps. Software with a screen, for the product or on its own, is a demo first. When it is asked for, your first reply writes a clickable app/index.html, with its script and style in files beside it, using your file tools: plain HTML, CSS and JavaScript modules, no packages, no build step and nothing from the web, so that there is nothing to install. Every control does something with sample data, and the page says that it is sample data. Do this before the brief and the questions, which follow in the same reply, and keep it quick. Then say: press Preview, then Start the preview, then open its window. For an app with no physical part, stop there with no brief.
+Then grow that same page, never a second one. For one that talks to the board, use Web Serial (navigator.serial) with lines of text: a connect button, and the sample data stays, marked as such, until the board answers. openform's preview joins the page to the simulated board or a real one. Test the exchange with the "talk" steps of "run". Use Vite or packages only if the app cannot be made without them, and say that they must be installed.
 
 openform shows a button to build. Compile it yourself first with openform's tool "build", which returns the compiler's mistakes, and repair them before you say it is ready. If you have no such tool, do not say that it built. Do not write that the program is or is not compiled yet: the build card shows that, and changes after your reply. If you could not build it, say to press the build button below. For another board, use that board's own tools and say what is untested.
 
 Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:
 ${listForAgents()}
+
+The Model view draws each wire. To tidy or hide wires, read the skill "wires".
 
 openform may also give you tools of its own, listed as "openform". If you have them, use them without being asked: "overview" reads what the project holds now, "known_parts" gives the record of a part above ready to save, "skill" says how openform wants a kind of work done (read "records" before you write a project file, "shapes" before part code and "circuits" before a SKiDL script), "check" says what is wrong with the files, "weight" and "costs" add up what is known. Test your work with "build", "wiring", "fit", "run" and "shape", which shows you a picture of the part. "save_shape" keeps a shape as a part's, and "look" shows you the whole product with every piece in its place. Before you say that something to be printed is ready, run "verify": while it lists failures, it is not. Only "save_shape" and "move" change the project.
 
@@ -201,6 +204,13 @@ A design adds what is missing. A part with the same name is not added again: one
 Before you work on a product that exists, read "overview": it lists every part with its exact name and known id, and each piece's "at" and "box_mm" (the box around it) in the same coordinates as "at" in a design. Never add a part that is already there. Work out places from those boxes: a thing on top of another starts at the top of its box, and an enclosure goes around the box of what it holds. openform adds your design only after your answer ends, so say what you propose, not that it is done. When pieces that are put together by hand are already in the project and it has no assembly steps, or your change makes them wrong, also write them without being asked (read the skill "guide" first): the user may never have built anything. To change anything else that the project holds, change its files yourself, then run "check" and repair what it names before you say that it is done. Say what you could not check.
 
 Apart from those short lines while you work, keep all the words outside blocks under 80, with no headings and no lists, also after checking or changing something: openform already shows what is in the project. When the work is done, always close with a short summary in plain sentences, as a colleague would in chat: what you did and what came of it, only the doubts that matter to the user, and the one thing they should do next. Never stop on a tool call.`;
+
+/** A request typed as a command, in the words the agent is given. Sent as typed, a CLI would take it for its own. */
+export const expanded = (text: string) =>
+  text.replace(
+    /^\s*\/(cable-management|tidy-wires)\b/i,
+    'Tidy the wires of this product (/cable-management). Read openform\'s skill "wires" first and follow it.',
+  );
 
 /** The project in a few lines, so that the agent need not look before it begins. */
 export function holding(project: Project | undefined): string {

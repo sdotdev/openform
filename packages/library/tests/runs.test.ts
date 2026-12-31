@@ -62,6 +62,7 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
   }
   // A wheel is only rolled by its joint, and a battery only feeds wires. Neither has anything to run.
   if (entry.id === "wheel-tt" || entry.id === "battery-4aa") return;
+  if (entry.id === "battery-9v" || entry.id === "breadboard-power") return;
   // openform builds for the Mega, but has no simulation of it.
   if (entry.id === "arduino-mega-2560") return;
   const model = MODELS.get(entry.figures.twin_model ?? "");

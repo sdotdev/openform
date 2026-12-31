@@ -1,0 +1,9 @@
+{
+  "id": "resistor-on-base",
+  "name": "Resistor on base",
+  "parent": "base",
+  "child": "resistor",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -141,6 +141,7 @@ export const TIME_LIMITS_MS = {
   decide_work: 60000,
   decide_task: 15000,
   prompt: 15000,
+  attach: 60000,
   add_to_turn: 15000,
   answer: 15000,
   stop: 20000,
@@ -222,7 +223,7 @@ left_out: Array<string>, };
 
 export type AgentWay = "archive" | "npx" | "uvx";
 
-export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "asking", "value": boolean } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "board_ports", "value": Array<BoardPort> } | { "answer": "written", "value": BoardWritten } | { "answer": "said", "value": BoardSaid } | { "answer": "building", "value": BuildStep | null } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "app_serial", "value": AppSerial } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
+export type Answer = { "answer": "done" } | { "answer": "about", "value": About } | { "answer": "project", "value": OpenedProject } | { "answer": "changed", "value": Changed } | { "answer": "records", "value": Read } | { "answer": "sources", "value": Array<SourceAt> } | { "answer": "saved", "value": SavedResult } | { "answer": "comparison", "value": Comparison } | { "answer": "links", "value": Links } | { "answer": "versions", "value": Array<ArtifactVersion> } | { "answer": "git", "value": GitNow } | { "answer": "out_of_date", "value": Array<OutOfDate> } | { "answer": "weight", "value": MassReport } | { "answer": "number", "value": number } | { "answer": "file", "value": Content } | { "answer": "folder", "value": FolderList } | { "answer": "project_file", "value": ProjectFile } | { "answer": "shapes", "value": Array<PartShape> } | { "answer": "events", "value": Batch } | { "answer": "connections", "value": Array<ConnectionSetup> } | { "answer": "asking", "value": boolean } | { "answer": "agent_list", "value": AgentList } | { "answer": "agent", "value": DescribedAgent } | { "answer": "buying", "value": Buying } | { "answer": "brand", "value": Brand } | { "answer": "guide", "value": Guide } | { "answer": "step_photo", "value": string | null } | { "answer": "offers", "value": OffersTaken } | { "answer": "engines", "value": Engines } | { "answer": "built", "value": FirmwareBuild } | { "answer": "board_ports", "value": Array<BoardPort> } | { "answer": "written", "value": BoardWritten } | { "answer": "said", "value": BoardSaid } | { "answer": "building", "value": BuildStep | null } | { "answer": "removed", "value": string | null } | { "answer": "set_aside", "value": Array<SetAside> } | { "answer": "session", "value": SessionId } | { "answer": "turn", "value": TurnId } | { "answer": "attached", "value": ProjectPath } | { "answer": "run", "value": RunNow | null } | { "answer": "preview", "value": PreviewNow } | { "answer": "app_serial", "value": AppSerial } | { "answer": "work", "value": Work } | { "answer": "skills", "value": Skills } | { "answer": "skill", "value": SkillReview };
 
 /**
  * The serial port that the preview's page has, which openform joins to a board.
@@ -727,7 +728,7 @@ name: string,
 /**
  * The id it had when it was last open here, where that was kept.
  */
-id?: ProjectId, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "write_file", "args": { project_id: ProjectId, path: ProjectPath, text: string, based_on?: Revision, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
+id?: ProjectId, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "write_file", "args": { project_id: ProjectId, path: ProjectPath, text: string, based_on?: Revision, } } | { "command": "attach", "args": { project_id: ProjectId, name: string, data: string, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
 /**
  * Who the commits say made them. Everybody who gets the repository can read it.
  * Without it, it stays as it was, which is "openform" at first.
@@ -2343,7 +2344,7 @@ name: string,
 /**
  * The id it had when it was last open here, where that was kept.
  */
-id?: ProjectId, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "write_file", "args": { project_id: ProjectId, path: ProjectPath, text: string, based_on?: Revision, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
+id?: ProjectId, } } | { "command": "change_project", "args": { project_id: ProjectId, edits: Array<Edit>, } } | { "command": "read_records", "args": { project_id: ProjectId, targets: Array<RecordRef>, } } | { "command": "make_independent", "args": { project_id: ProjectId, } } | { "command": "close_project", "args": { project_id: ProjectId, } } | { "command": "read_result", "args": { project_id: ProjectId, result: ArtifactRef, path: ProjectPath, } } | { "command": "list_files", "args": { project_id: ProjectId, folder?: ProjectPath, } } | { "command": "read_file", "args": { project_id: ProjectId, path: ProjectPath, } } | { "command": "write_file", "args": { project_id: ProjectId, path: ProjectPath, text: string, based_on?: Revision, } } | { "command": "attach", "args": { project_id: ProjectId, name: string, data: string, } } | { "command": "read_versions", "args": { project_id: ProjectId, artifact_id: ArtifactId, before?: number, most: number, } } | { "command": "read_git", "args": { project_id: ProjectId, } } | { "command": "keep_in_git", "args": { project_id: ProjectId, on: boolean, 
 /**
  * Who the commits say made them. Everybody who gets the repository can read it.
  * Without it, it stays as it was, which is "openform" at first.
@@ -3193,7 +3194,12 @@ export type Wire = { id: WireId, from: PinAt, to: PinAt,
 /**
  * Such as "red". For the drawing only.
  */
-colour?: string, };
+colour?: string, 
+/**
+ * Points the wire goes through on its way, in mm and in the same coordinates as where the
+ * pieces are. For the drawing only.
+ */
+via?: Array<[number, number, number]>, };
 
 export type WireId = string;
 

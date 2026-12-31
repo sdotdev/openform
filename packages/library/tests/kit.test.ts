@@ -1,0 +1,116 @@
+// The starter kit's parts, from their records to a run on an Uno.
+import type { Part, Project } from "@openform/contracts";
+import { checkWires, firstRun, loadContact, Twin } from "@openform/twin";
+import { beforeAll, expect, it } from "vitest";
+import * as b from "../../twin/tests/build.ts";
+import { known, recordOf } from "../src/index.ts";
+
+beforeAll(loadContact);
+
+const take = (id: string, chosen?: Record<string, number>): Part => {
+  const entry = known(id);
+  if (!entry) throw new Error(`There is no ${id}.`);
+  return recordOf(entry, id, id, 9, chosen);
+};
+
+function run(pieces: Record<string, Part>, wires: string[]) {
+  const project: Project = {
+    ...b.plan({ pieces, wires }).project,
+    simulations: [],
+    requirements: [],
+    tasks: [],
+    artifacts: [
+      {
+        id: "firmware",
+        name: "The program",
+        kind: "firmware",
+        latest: {
+          version: 1,
+          made_at: "2026-12-28T10:00:00Z",
+          made_by: { who: "openform" },
+          sources: [],
+          files: [{ path: "dial.hex", bytes: 1, sha256: "0".repeat(64) }],
+        },
+      },
+    ],
+  };
+  expect(checkWires(project).problems.map((p) => p.text)).toEqual([]);
+  const answer = firstRun(project);
+  if (!answer.ready) throw new Error(JSON.stringify(answer.missing));
+  const twin = new Twin({ project, simulation: answer.simulation, firmware: { uno: b.firmware("dial") } });
+  const at = (seconds: number) => {
+    twin.runTo(seconds);
+    expect(twin.frame().problems).toEqual([]);
+    return twin.frame().readings;
+  };
+  return { twin, at };
+}
+
+it("each colour of the RGB light lights by itself, and the slide switch moves the current over", {
+  timeout: 60_000,
+}, () => {
+  const { twin, at } = run(
+    {
+      uno: take("arduino-uno-r3"),
+      sw: take("slide-switch"),
+      r1: take("resistor"),
+      r2: take("resistor"),
+      lamp: take("led-rgb-5mm"),
+    },
+    [
+      "uno.5v sw.common",
+      "sw.a r1.a",
+      "sw.b r2.a",
+      "r1.b lamp.red",
+      "r2.b lamp.blue",
+      "lamp.common uno.gnd-1",
+      "uno.a0 uno.gnd-2",
+    ],
+  );
+  expect(at(0.3).lamp).toMatchObject({ lit: "yes", colour: "#ff0000" });
+  twin.give({ input: "press", instance_id: "sw" });
+  expect(at(0.6).lamp).toMatchObject({ lit: "yes", colour: "#0000ff" });
+});
+
+it.each([
+  ["photoresistor", "a"],
+  ["thermistor", "a"],
+])("a %s in a divider moves the voltage that the Uno reads", { timeout: 60_000 }, (id) => {
+  const { twin, at } = run({ uno: take("arduino-uno-r3"), s: take(id), r: take("resistor", { resistance: 10_000 }) }, [
+    "uno.5v s.a",
+    "s.b uno.a0",
+    "uno.a0 r.a",
+    "r.b uno.gnd-1",
+  ]);
+  const volts = () => {
+    const now = at(twin.frame().seconds + 0.2).r;
+    return now?.kind === "resistor" ? (now.amps ?? 0) * 10_000 : 0;
+  };
+  const rest = volts();
+  twin.give({ input: "dial", instance_id: "s", share: 1 });
+  expect(volts()).toBeGreaterThan(rest + 1);
+});
+
+it.each(["water-level-sensor", "sound-sensor"])("a %s gives more the more it senses", { timeout: 60_000 }, (id) => {
+  const { twin, at } = run({ uno: take("arduino-uno-r3"), s: take(id) }, [
+    "uno.5v s.end_2",
+    "uno.gnd-1 s.end_1",
+    "uno.a0 s.wiper",
+  ]);
+  twin.give({ input: "dial", instance_id: "s", share: 0.8 });
+  const now = at(0.3).s;
+  expect(now?.kind === "sensor" && now.volts).toBeCloseTo(4, 1);
+});
+
+it("the joystick moves and is pressed", { timeout: 60_000 }, () => {
+  const { twin, at } = run({ uno: take("arduino-uno-r3"), j: take("joystick") }, [
+    "uno.5v j.power",
+    "uno.gnd-1 j.ground",
+    "uno.a0 j.x",
+    "uno.a1 j.y",
+    "uno.d2 j.press",
+  ]);
+  twin.give({ input: "dial", instance_id: "j", share: 1 });
+  twin.give({ input: "press", instance_id: "j" });
+  expect(at(0.3).j).toEqual({ kind: "joystick", share: 1, pressed: true });
+});

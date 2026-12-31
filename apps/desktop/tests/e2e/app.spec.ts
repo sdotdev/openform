@@ -344,7 +344,10 @@ test("the example opens with one click, as a copy in the folder for projects", a
   await start(page, { example: true });
   await accessible(page);
   await page.getByRole("button", { name: "Surprise me" }).click();
-  await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true");
+  // As long as the journey waits: the project's drawings are slow without a graphics card.
+  await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true", {
+    timeout: 30_000,
+  });
   expect(await sent(page, "create_example")).toEqual([
     { command: "create_example", args: { parent: "/home/me/openform", example: "desk-arm" } },
   ]);
@@ -361,7 +364,8 @@ test("the example goes where the user says when no folder for projects is known"
   await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page, { example: true, noPlace: true });
   await page.getByRole("button", { name: "Surprise me" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
+  // As long as the journey waits: the project's drawings are slow without a graphics card.
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible({ timeout: 30_000 });
   expect((await sent(page, "create_example")).map((c) => c.args)).toMatchObject([{ parent: "/work/chosen" }]);
 });
 

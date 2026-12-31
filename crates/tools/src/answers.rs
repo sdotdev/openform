@@ -46,6 +46,11 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
         include_str!("../skills/circuits.md"),
     ),
     (
+        "wires",
+        "How to tidy a product's wires and hide them, such as for /cable-management.",
+        include_str!("../skills/wires.md"),
+    ),
+    (
         "review",
         "How to check a design, and what cannot be checked.",
         include_str!("../skills/review.md"),

@@ -1,5 +1,6 @@
 // openform's own script, run with the user's Node to serve a project's pages with
-// the Vite that the project has installed.
+// the Vite that the project has installed. A project without Vite can have plain
+// pages in its folder "app", which are served as they are and run nothing here.
 //
 // The project's config is loaded here, once, and Vite is told of no config file,
 // so that a change to it never runs by itself. The change ends the server instead.
@@ -7,8 +8,9 @@
 //
 // This is no sandbox: the config and every plugin run with all of the user's rights.
 
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // openform keeps the input open for as long as it wants the server, and sends one
@@ -74,7 +76,10 @@ const local = (server) =>
 
 const root = resolve(process.argv[2] ?? ".");
 const entry = join(root, "node_modules", "vite", "dist", "node", "index.js");
-if (!existsSync(entry)) await end({ problem: "no_vite" });
+const pages = join(root, "app");
+// openform says which it asked the user about. Plain pages never run Vite.
+const plain = process.argv[3] === "plain";
+if (plain ? !existsSync(join(pages, "index.html")) : !existsSync(entry)) await end({ problem: "no_vite" });
 
 const CONFIGS = ["js", "mjs", "ts", "cjs", "mts", "cts"].map((type) => join(root, `vite.config.${type}`));
 
@@ -328,8 +333,138 @@ const picker = (root) => ({
   },
 });
 
+// What the scripts use in place of Vite's own link to the server. What the page
+// says is sent one after the other, so that it arrives in order.
+const hotScript = `
+{
+const events = new EventSource("/@openform/events");
+events.addEventListener("openform:reload", () => location.reload());
+let last = Promise.resolve();
+window.openformHot = {
+  on: (name, hear) => events.addEventListener(name, (event) => hear(JSON.parse(event.data))),
+  send: (event, data) => {
+    last = last.then(() => fetch("/@openform/say", { method: "POST", body: JSON.stringify({ event, data }) })).catch(() => {});
+  },
+};
+}
+`;
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
+
+/** The file that an address names, only from inside the pages' folder and never a hidden one. */
+const page = (path) => {
+  try {
+    const parts = decodeURIComponent(path).split(/[/\\]/).filter(Boolean);
+    if (parts.some((part) => part.startsWith("."))) return null;
+    const folder = realpathSync(pages);
+    let file = realpathSync(join(folder, ...parts));
+    if (statSync(file).isDirectory()) file = realpathSync(join(file, "index.html"));
+    return file.startsWith(folder + sep) ? file : null;
+  } catch {
+    return null;
+  }
+};
+
+const servePlain = async () => {
+  const clients = new Set();
+  const heard = new Map();
+  const tell = (to, name, data) => to.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  const ws = {
+    on: (name, hear) => heard.set(name, hear),
+    send: (name, data) => {
+      for (const client of clients) tell(client, name, data);
+    },
+  };
+  // Ordinary scripts and no modules, so that the port is there before any script
+  // of the page's runs, of either kind.
+  const classic = (code) =>
+    `{\nconst hot = window.openformHot;\n${code.replace("const hot = import.meta.hot;", "").replaceAll("import.meta.hot", "hot")}\n}`;
+  const scripts = {
+    "/@openform/hot.js": hotScript,
+    "/@openform/serial.js": classic(serialModule),
+    "/@openform/pick.js": classic(pickModule),
+  };
+  let here = "";
+  const server = createServer((request, response) => {
+    const send = (status, type, body) =>
+      response.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" }).end(body);
+    const no = (status) => send(status, "text/plain", "Not here.");
+    // Another site's name that points at this computer is not served.
+    if (request.headers.host !== here) return no(403);
+    const path = (request.url ?? "/").split("?")[0];
+    if (request.method === "POST" && path === "/@openform/say") {
+      // Only the page itself speaks, not another site that is open in a browser.
+      if (request.headers.origin !== `http://${here}`) return no(403);
+      let body = "";
+      request.setEncoding("utf8");
+      request.on("data", (data) => {
+        body += data;
+        if (body.length > 1 << 20) request.destroy();
+      });
+      request.on("end", () => {
+        try {
+          const { event, data } = JSON.parse(body);
+          // "ready" is answered to every page: this one listens by now, and may not have
+          // when its stream was opened.
+          heard.get(event)?.(data, ws);
+        } catch {}
+        response.writeHead(204).end();
+      });
+      return;
+    }
+    if (request.method !== "GET") return no(405);
+    if (path === "/@openform/events") {
+      response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      response.write("\n");
+      clients.add(response);
+      response.on("close", () => clients.delete(response));
+      // A page that loads while picking is on is told so.
+      heard.get("openform:ready")?.({}, { send: (name, data) => tell(response, name, data) });
+      return;
+    }
+    if (Object.hasOwn(scripts, path)) return send(200, TYPES[".js"], scripts[path]);
+    const file = page(path);
+    if (!file) return no(404);
+    let body;
+    try {
+      body = readFileSync(file);
+    } catch {
+      return no(404);
+    }
+    if (extname(file) === ".html") {
+      // First, so that the port is there when the page's own modules run.
+      const added = ["hot", "serial", "pick"].map((name) => `<script src="/@openform/${name}.js"></script>`).join("");
+      const text = body.toString("utf8");
+      const head = /<head[^>]*>|<!doctype[^>]*>/i.exec(text);
+      const at = head ? head.index + head[0].length : 0;
+      body = text.slice(0, at) + added + text.slice(at);
+    }
+    send(200, TYPES[extname(file)] ?? "application/octet-stream", body);
+  });
+  picker(root).configureServer({ ws });
+  await new Promise((done, failed) => server.once("error", failed).listen(0, "127.0.0.1", done));
+  here = `127.0.0.1:${server.address().port}`;
+  // A change to the pages shows at once.
+  let soon;
+  watch(pages, { recursive: true }, () => {
+    clearTimeout(soon);
+    soon = setTimeout(() => ws.send("openform:reload", {}), 200);
+  }).on("error", () => {});
+  say({ port: server.address().port });
+};
+
 let open = false;
-try {
+const serveVite = async () => {
   process.chdir(root);
   const vite = await import(pathToFileURL(entry).href);
   const env = { command: "serve", mode: "development", isSsrBuild: false, isPreview: false };
@@ -389,6 +524,11 @@ try {
     }
   }, 250);
   say({ port: server.httpServer.address().port });
+};
+
+try {
+  if (plain) await servePlain();
+  else await serveVite();
 } catch (why) {
   await end(open ? { problem: "network" } : { problem: "failed", why: String(why?.message ?? why).slice(0, 500) });
 }

@@ -535,6 +535,9 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 )
               ).flat(),
             });
+          case "attach":
+            // biome-ignore lint/suspicious/noExplicitAny: the fake reads it as sent.
+            return done({ answer: "attached", value: `attachments/${(request as any).args.name}` });
           case "start_session":
           case "resume_session":
           case "prompt":

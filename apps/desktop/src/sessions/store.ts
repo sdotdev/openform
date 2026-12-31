@@ -27,7 +27,7 @@ import {
 } from "@openform/contracts";
 import { partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
-import { asked, briefed } from "../guide/briefing";
+import { asked, briefed, expanded } from "../guide/briefing";
 import { keep, read } from "../own";
 import { type Role, setRole } from "../roles";
 import type { Ask } from "../session";
@@ -303,6 +303,11 @@ export class SessionStore {
     return sessions.find((s) => s.id === chosen) ?? sessions.at(-1);
   }
 
+  /** Shows why something that was done for a request did not work. */
+  tell(problem: CommandError) {
+    this.#set({ problem });
+  }
+
   type(draft: string) {
     const id = this.current()?.id;
     if (!id) return this.#set({ unsent: draft });
@@ -461,7 +466,7 @@ export class SessionStore {
       items.map((q) => ({ ...q, sending: true })),
     );
     this.#set({ busy: true, problem: undefined });
-    const text = items.map((q) => q.text).join("\n\n");
+    const text = items.map((q) => expanded(q.text)).join("\n\n");
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
     const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text, this.holds()) };
     const sent = await this.#send({ command: "prompt", args });
@@ -482,8 +487,9 @@ export class SessionStore {
 
   async #deliver(id: SessionId, again = false): Promise<void> {
     this.#waits(id, false);
-    const text = this.#state.drafts[id];
-    if (!text?.trim()) return;
+    const draft = this.#state.drafts[id];
+    if (!draft?.trim()) return;
+    const text = expanded(draft);
     const args = { project_id: this.projectId, session_id: id };
     this.#set({ busy: true, problem: undefined });
     // openform's words go with the first request after every opening, however the session was opened.
@@ -495,7 +501,7 @@ export class SessionStore {
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;
-      this.#set({ busy: false, ...(drafts[id] === text && { drafts: { ...drafts, [id]: "" } }) });
+      this.#set({ busy: false, ...(drafts[id] === draft && { drafts: { ...drafts, [id]: "" } }) });
       return this.#next();
     }
     // The core says this of a session that has ended, and only then.

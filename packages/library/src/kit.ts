@@ -1,0 +1,476 @@
+// What else is in a starter kit, such as the Elegoo UNO R3 kits: lights, sensors, switches, transistors and power.
+import type { Pin } from "@openform/contracts";
+import {
+  at,
+  estimate,
+  ground,
+  is,
+  type Known,
+  maker,
+  measured,
+  NOT_GIVEN,
+  pin,
+  type Source,
+  unknown,
+  weighs,
+} from "./known.ts";
+import { parts } from "./parts.ts";
+
+const IN_CIRCUIT = unknown("It takes whatever the circuit gives it.");
+const DRAWN = estimate("Drawn after the usual shape of the part. No maker's drawing was read.");
+const page = (title: string, address: string) => maker(title, `https://docs.${address}.html`);
+const WATER = page(
+  "SunFounder, water level sensor module",
+  "sunfounder.com/projects/umsk/en/latest/01_components_basic/25-component_water_level",
+);
+const SOUND = page("Keyestudio KS0035, analog sound sensor", "keyestudio.com/projects/KS0035/en/latest/docs/KS0035");
+const STICK = page(
+  "SunFounder, joystick module",
+  "sunfounder.com/projects/umsk/en/latest/01_components_basic/09-component_joystick",
+);
+const SLIDE = page(
+  "SunFounder, slide switch",
+  "sunfounder.com/projects/kepler-kit/en/latest/component/component_slide_switch",
+);
+const TILT = page(
+  "SunFounder, tilt switch",
+  "sunfounder.com/projects/kepler-kit/en/latest/component/component_tilt_switch",
+);
+const LEGS = estimate("Legs 2.54 mm apart, as they fit a breadboard.");
+
+/** A plain box of a part or module, with one leg or header pin under each of its pins. */
+function boxed(
+  [width, depth, high]: [number, number, number],
+  at_x: number[],
+  row = 0,
+  seen?: Source,
+): Pick<Known, "shape" | "box_mm" | "sizes"> {
+  return {
+    sizes: { from: [seen ?? DRAWN], estimates: "All of it: no drawing gives the sizes." },
+    box_mm: { min: [-width / 2, -depth / 2, -6], max: [width / 2, depth / 2, high] },
+    shape: `// Drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
+function main(cad) {
+  return ${JSON.stringify(at_x)}.reduce(
+    (all, x) => all.fuse(cad.makeBox([x - 0.3, ${row - 0.3}, -6], [x + 0.3, ${row + 0.3}, 0.5])),
+    cad.makeBox([${-width / 2}, ${-depth / 2}, 0], [${width / 2}, ${depth / 2}, ${high}]),
+  );
+}
+`,
+  };
+}
+
+/** Pins in a row, 2.54 apart and centred, with the places that `boxed` draws them at. */
+const row = (count: number) =>
+  Array.from({ length: count }, (_, n) => Number(((n - (count - 1) / 2) * 2.54).toFixed(2)));
+const leg = (id: string, label: string, x: number, y = 0): Pin =>
+  pin(id, label, "passive", IN_CIRCUIT, NOT_GIVEN, at([x, y, 0], LEGS));
+const legs = (names: [id: string, label: string][], y = 0): Pin[] => {
+  const xs = row(names.length);
+  return names.map(([id, label], n) => leg(id, label, xs[n] as number, y));
+};
+
+const figures = (pins: Pin[], rest: Partial<Known["figures"]> = {}): Known["figures"] => ({
+  mass: weighs(NOT_GIVEN),
+  pins,
+  joined_pins: [],
+  shared_limits: [],
+  settings: {},
+  ...rest,
+});
+const word = (value: string) => ({ kind: "word" as const, value });
+
+const sheet = (name: string) =>
+  maker(`Kingbright ${name} datasheet`, `https://www.kingbrightusa.com/images/catalog/SPEC/${name}.pdf`);
+
+// The same case as the red light, so the same shape.
+const RED = parts.find((p) => p.id === "led-red-5mm") as Known;
+
+function led(colour: string, name: string, forward: number, amps: number, words: string[]): Known {
+  const from = sheet(name);
+  const most = is(amps, "A", from, `DC Forward Current ${amps * 1000} mA`);
+  const end = (id: string, label: string, x: number) =>
+    pin(id, label, "passive", IN_CIRCUIT, most, at([x, 0, 0], from, "2.54 between the legs"));
+  const Name = colour[0]?.toUpperCase() + colour.slice(1);
+  return {
+    id: `led-${colour}-5mm`,
+    name: `${Name} LED`,
+    kind: "output",
+    about: `A small ${colour} light. It needs a resistor in line with it, such as 220 Ω, or it burns out.`,
+    words: ["led", "light", "lamp", colour, "diode", "5mm", ...words],
+    product: `Kingbright ${name.replace("-", "/")}, 5 mm`,
+    notes: ["The long leg is plus. The other way round it stays dark."],
+    choices: [],
+    figures: figures([end("plus", "+", 1.27), end("minus", "−", -1.27)], {
+      twin_model: "light",
+      settings: {
+        library: word(`led-${colour}-5mm`),
+        forward_voltage: measured(is(forward, "V", from, `VF typ. ${forward}`, { conditions: "At 20 mA and 25 °C." })),
+        max_current: measured(most),
+        colour: word(colour),
+      },
+    }),
+    sizes: RED.sizes,
+    box_mm: RED.box_mm,
+    shape: RED.shape,
+  };
+}
+
+const RGB = maker("RS PRO 588-0791, 5 mm RGB LED datasheet", "https://docs.rs-online.com/37ae/A700000013964624.pdf");
+const rgbAmps = is(0.025, "A", RGB, "Forward Current (Per Chip) 25 mA");
+const rgbPins = [
+  ["red", "R"],
+  ["common", "−"],
+  ["green", "G"],
+  ["blue", "B"],
+] as [string, string][];
+const rgb: Known = {
+  id: "led-rgb-5mm",
+  name: "RGB LED",
+  kind: "output",
+  about: "A red, a green and a blue light in one case, which mix to any colour. Each needs its own resistor.",
+  words: ["led", "rgb", "light", "colour", "color", "diode", "5mm"],
+  product: "5 mm, common cathode",
+  notes: ["The longest leg is the common minus. Put a resistor on each of R, G and B."],
+  choices: [],
+  figures: figures(
+    legs(rgbPins).map((p) => ({ ...p, max_amps: rgbAmps })),
+    {
+      twin_model: "rgb-light",
+      settings: {
+        red_forward_voltage: measured(is(2, "V", RGB, "Red VF typ. 2.00", { conditions: "At 20 mA." })),
+        green_forward_voltage: measured(is(3.2, "V", RGB, "Green VF typ. 3.20", { conditions: "At 20 mA." })),
+        blue_forward_voltage: measured(is(3.2, "V", RGB, "Blue VF typ. 3.20", { conditions: "At 20 mA." })),
+        max_current: measured(rgbAmps),
+      },
+    },
+  ),
+  ...boxed([11, 5.9, 8.6], row(4)),
+};
+
+const LDR = maker(
+  "GL55 series photoresistor manual, GL5528",
+  "https://cdn.shopify.com/s/files/1/0699/1344/4452/files/GL55_Series_Photoresistor.pdf",
+);
+const NTC = maker(
+  "Resistance table of a 10 kΩ, B 3950 thermistor",
+  "https://cdn-shop.adafruit.com/datasheets/103_3950_lookuptable.pdf",
+);
+
+function sensing(
+  id: string,
+  name: string,
+  about: string,
+  words: string[],
+  product: string,
+  note: string,
+  from: Source,
+  rest: [number, string],
+  full: [number, string],
+): Known {
+  return {
+    id,
+    name,
+    kind: "input",
+    about,
+    words,
+    product,
+    notes: [note],
+    choices: [],
+    figures: figures(
+      legs([
+        ["a", "1"],
+        ["b", "2"],
+      ]),
+      {
+        twin_model: "sensor-resistor",
+        settings: {
+          library: word(id),
+          at_rest: measured(is(rest[0], "ohm", from, rest[1])),
+          at_full: measured(is(full[0], "ohm", from, full[1])),
+        },
+      },
+    ),
+    ...boxed([5.1, 4.3, 3], row(2)),
+  };
+}
+
+const photoresistor = sensing(
+  "photoresistor",
+  "Light sensor",
+  "A resistor that falls as more light reaches it. Put it in line with a 10 kΩ resistor and read the middle.",
+  ["photoresistor", "ldr", "photocell", "light", "sensor"],
+  "GL5528",
+  "It has no right way round. A run's level goes from dark to bright.",
+  LDR,
+  [1_000_000, "Dark resistance 1 MΩ"],
+  [8_000, "Light resistance 8 to 20 kΩ at 10 lux"],
+);
+const thermistor = sensing(
+  "thermistor",
+  "Temperature sensor",
+  "A resistor that falls as it gets warmer. Put it in line with a 10 kΩ resistor and read the middle.",
+  ["thermistor", "ntc", "temperature", "heat", "sensor"],
+  "10 kΩ NTC, B 3950",
+  "It has no right way round. A run's level goes from 0 °C to 50 °C, evenly in resistance factors.",
+  NTC,
+  [31_770, "0 °C: 31.77 kΩ"],
+  [3_592, "50 °C: 3.592 kΩ"],
+);
+
+const SENSOR_OHMS = estimate("What the module takes is not given. 10 kΩ across its supply stands for its output.");
+
+/** A sensor on a small board with a signal that rises with what it senses. */
+function module(
+  id: string,
+  name: string,
+  about: string,
+  words: string[],
+  product: string,
+  size: [number, number, number],
+  note: string,
+  seen: Source,
+): Known {
+  return {
+    id,
+    name,
+    kind: "input",
+    about,
+    words,
+    product,
+    notes: [note],
+    choices: [],
+    figures: figures(
+      legs([
+        ["end_2", "+"],
+        ["end_1", "−"],
+        ["wiper", "S"],
+      ]),
+      {
+        twin_model: "analog-sensor",
+        settings: { library: word(id), resistance: measured(is(10_000, "ohm", SENSOR_OHMS)) },
+      },
+    ),
+    ...boxed(size, row(3), 0, seen),
+  };
+}
+
+const water = module(
+  "water-level-sensor",
+  "Water level sensor",
+  "A board with bare strips. Its signal rises the deeper it stands in water.",
+  ["water", "level", "liquid", "rain", "sensor"],
+  "Water level module, as in Elegoo kits",
+  [65, 20, 2],
+  "Wire + to 5 V, − to ground and S to an analogue pin. Keep its electronics dry.",
+  WATER,
+);
+const sound = module(
+  "sound-sensor",
+  "Sound sensor",
+  "A microphone on a board. Its signal rises with how loud it is.",
+  ["sound", "microphone", "mic", "noise", "clap", "sensor"],
+  "Microphone module, as in Elegoo kits",
+  [35, 16, 12],
+  "Wire + to 5 V, − to ground and S (A0 on the board) to an analogue pin. Its on-off output D0 is left out.",
+  SOUND,
+);
+
+const JOY = estimate("Its knobs are usually 10 kΩ. No maker's sheet was found.");
+const stick: Known = {
+  id: "joystick",
+  name: "Joystick",
+  kind: "input",
+  about: "A thumb stick. A board reads how far it is pushed left or right and up or down, and whether it is pressed.",
+  words: ["joystick", "thumb", "stick", "gamepad", "analog", "xy"],
+  product: "KY-023 joystick module",
+  notes: ["Wire VRx and VRy to analogue pins, and SW to a pin whose pull-up the program turns on."],
+  choices: [],
+  figures: figures(
+    legs(
+      [
+        ["ground", "GND"],
+        ["power", "+5V"],
+        ["x", "VRx"],
+        ["y", "VRy"],
+        ["press", "SW"],
+      ],
+      -11,
+    ),
+    {
+      twin_model: "joystick",
+      settings: { resistance: measured(is(10_000, "ohm", JOY)) },
+    },
+  ),
+  ...boxed([34, 26, 18], row(5), -11, STICK),
+};
+
+const slide: Known = {
+  id: "slide-switch",
+  name: "Slide switch",
+  kind: "input",
+  about: "A switch that is pushed to one side or the other, and stays there.",
+  words: ["slide", "switch", "toggle", "on", "off", "spdt"],
+  product: "Small slide switch, one pole, two ways",
+  notes: ["The middle pin is joined to 1 at rest, and to 3 when it is pushed over."],
+  choices: [],
+  figures: figures(
+    legs([
+      ["a", "1"],
+      ["common", "2"],
+      ["b", "3"],
+    ]),
+    { twin_model: "slide-switch" },
+  ),
+  ...boxed([8.6, 4.3, 7], row(3), 0, SLIDE),
+};
+
+const tilt: Known = {
+  id: "tilt-switch",
+  name: "Tilt switch",
+  kind: "input",
+  about: "A small can with a ball inside. It joins its two legs while it stands upright, and parts them when tipped.",
+  words: ["tilt", "ball", "switch", "shake", "sw-520d", "sensor"],
+  product: "SW-520D",
+  notes: ["A run joins it as a press would."],
+  choices: [],
+  figures: figures(
+    legs([
+      ["a", "1"],
+      ["b", "2"],
+    ]),
+    { twin_model: "tilt-switch" },
+  ),
+  ...boxed([5, 5, 11], row(2), 0, TILT),
+};
+
+const PN = maker("onsemi PN2222 datasheet", "https://www.onsemi.com/download/data-sheet/pdf/pn2222-d.pdf");
+const pnAmps = is(0.6, "A", PN, "IC Collector Current 600 mA");
+const npn: Known = {
+  id: "transistor-npn",
+  name: "NPN transistor",
+  kind: "basic",
+  about: "A small switch that a pin works through a resistor, for loads the pin cannot feed itself.",
+  words: ["transistor", "npn", "pn2222", "2n2222", "bjt", "switch"],
+  product: "onsemi PN2222",
+  notes: ["Put a resistor of about 1 kΩ between the pin and the base. Join the emitter to ground."],
+  choices: [],
+  figures: figures(
+    legs([
+      ["emitter", "E"],
+      ["base", "B"],
+      ["collector", "C"],
+    ]).map((p) => ({ ...p, max_amps: pnAmps })),
+    {
+      twin_model: "npn",
+    },
+  ),
+  ...boxed([5.8, 4.2, 5.3], row(3)),
+};
+
+const IRLZ = maker("Infineon IRLZ44N datasheet", "https://www.infineon.com/dgdl/irlz44npbf.pdf");
+const mosfet: Known = {
+  id: "mosfet-n",
+  name: "MOSFET",
+  kind: "basic",
+  about: "A switch for large loads, such as a motor or a light strip, that a pin works directly.",
+  words: ["mosfet", "transistor", "irlz44n", "switch", "fet", "n-channel"],
+  product: "Infineon IRLZ44N",
+  notes: ["Join the source to ground, and put 10 kΩ from the gate to ground so that it stays off at the start."],
+  choices: [],
+  figures: figures(
+    legs([
+      ["gate", "G"],
+      ["drain", "D"],
+      ["source", "S"],
+    ]),
+    {
+      twin_model: "mosfet",
+      settings: { on_voltage: measured(is(4, "V", IRLZ, "RDS(on) 35 mΩ max at VGS = 4.0 V")) },
+    },
+  ),
+  ...boxed([10.5, 4.7, 15.5], row(3)),
+};
+
+const MB102 = maker(
+  "Handson MB102 breadboard power supply datasheet",
+  "https://alessandra-flammini.unibs.it/EG_FED/EG_AA2324/FE/Laboratorio/Datasheet%20componenti/alimentatore%20per%20breadboard%20mb102-ps.pdf",
+);
+const railAmps = is(0.7, "A", MB102, "Maximum output current: <700 mA");
+const rail = (id: string, label: string, volts: number, x: number) =>
+  pin(id, label, "source", is(volts, "V", MB102, `${volts} V output`), railAmps, at([x, 0, 0], LEGS));
+const power: Known = {
+  id: "breadboard-power",
+  name: "Breadboard power module",
+  kind: "basic",
+  about: "Plugs onto a breadboard and gives 5 V and 3.3 V from a plug-in supply of 6.5 to 12 V.",
+  words: ["power", "supply", "mb102", "breadboard", "5v", "3v3", "module"],
+  product: "MB102",
+  notes: [
+    "It needs its own supply in its socket, which is not simulated. Join its ground to the board's ground, and not its 5 V to the board's 5 V.",
+  ],
+  choices: [],
+  figures: figures([
+    rail("5v", "5V", 5, -2.54),
+    ground("gnd", "GND", at([0, 0, 0], LEGS)),
+    rail("3v3", "3V3", 3.3, 2.54),
+  ]),
+  ...boxed([53, 32, 17.5], row(3)),
+};
+
+const E522 = maker("Energizer 522 datasheet", "https://data.energizer.com/pdfs/522.pdf");
+const E522_AMPS = estimate("A 9 V block gives about 0.5 A for a short while, and much less for long.");
+const nine: Known = {
+  id: "battery-9v",
+  name: "9 V battery",
+  kind: "basic",
+  about: "A small square battery, to feed a board through its VIN pin or socket.",
+  words: ["battery", "9v", "block", "pp3", "power", "supply"],
+  product: "Energizer 522",
+  notes: ["Plus to VIN and minus to GND feeds an Uno. It is too weak for motors."],
+  choices: [],
+  figures: figures(
+    [
+      pin(
+        "plus",
+        "+",
+        "source",
+        is(9, "V", E522, "Nominal Voltage: 9.0 volts"),
+        is(0.5, "A", E522_AMPS),
+        at([-6.35, 0, 48.5], estimate("Its snaps are on top.")),
+      ),
+      ground("minus", "-", at([6.35, 0, 48.5], estimate("Its snaps are on top."))),
+    ],
+    {
+      mass: weighs(is(0.045, "kg", E522, "Typical Weight: 45 grams")),
+      settings: { library: word("battery-9v") },
+    },
+  ),
+  sizes: { from: [E522], estimates: "The snaps." },
+  box_mm: { min: [-13.25, -8.75, 0], max: [13.25, 8.75, 48.5] },
+  shape: `// A 9 V block, Energizer 522, drawn simply. All sizes are in mm and the maker's.
+function main(cad) {
+  let battery = cad.makeBox([-13.25, -8.75, 0], [13.25, 8.75, 46.4]);
+  for (const x of [-6.35, 6.35]) battery = battery.fuse(cad.makeCylinder(2.9, 2.1, [x, 0, 46.4]));
+  return battery;
+}
+`,
+};
+
+export const kit: Known[] = [
+  led("green", "WP7113SGD", 2.2, 0.025, []),
+  led("yellow", "WP7113SYD", 2, 0.03, []),
+  led("blue", "WP7113QBC-D", 3.3, 0.03, []),
+  led("white", "WP7113QWC-D", 3.3, 0.03, []),
+  rgb,
+  photoresistor,
+  thermistor,
+  water,
+  sound,
+  stick,
+  slide,
+  tilt,
+  npn,
+  mosfet,
+  power,
+  nine,
+];

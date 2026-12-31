@@ -78,6 +78,12 @@ A part with no `twin_model` of openform's can carry its own code in `behaviour`,
 | `motor-driver-2` | `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4`, `motor_power`, `power`, `ground` | `voltage_drop` | As `motor-driver`, for two motors |
 | `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
 | `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |
+| `analog-sensor` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row, between ground (`end_1`) and supply (`end_2`). A run sets the level |
+| `sensor-resistor` | `a`, `b` | `at_rest`, `at_full` | A resistor whose value a run sets, from `at_rest` to `at_full` |
+| `tilt-switch` | `a`, `b` | None | Whatever the circuit gives |
+| `slide-switch` | `a`, `common`, `b` | None | Whatever the circuit gives. A press moves the middle from `a` to `b` |
+| `rgb-light` | `red`, `common`, `green`, `blue` | `red_forward_voltage`, `green_forward_voltage`, `blue_forward_voltage`, `max_current` | Three lights with a common minus side, each as a `light` |
+| `joystick` | `ground`, `power`, `x`, `y`, `press` | `resistance` | Two dials and a button to ground. A run moves both axes at once |
 | `character-screen` | `data`, `clock`, `power`, `ground` | `address`, `columns`, `rows` | Only what its record says |
 | `ssd1306` | `data`, `clock`, `power`, `ground` | `address`, `width`, `height` | Only what its record says |
 | `st7789` | `data`, `clock`, `command`, `reset`, `power`, `ground`, and `select` and `backlight` when it has them | `width`, `height`, `inverted_glass` | Only what its record says |

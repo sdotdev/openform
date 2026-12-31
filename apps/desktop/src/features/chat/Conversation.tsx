@@ -10,7 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
 import { Button, readable, stepName, Answer as ToolAnswer } from "@openform/ui";
-import { ArrowDown, AudioLines } from "@openform/ui/icons";
+import { ArrowDown, AudioLines, Paperclip } from "@openform/ui/icons";
 import {
   createContext,
   lazy,
@@ -37,6 +37,7 @@ import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
 import { CHECK, listenTaking, readLeft, STILL, takingVersion } from "../../guide/take";
 import { Writing } from "../../guide/Writing";
+import { attached } from "../../sessions/attach";
 import { Arriving, DRAW } from "../../sessions/Reply";
 import type { SessionStore, Turn } from "../../sessions/store";
 import { visible } from "../../sessions/visible";
@@ -268,6 +269,7 @@ function Folded({ label, words }: { label: string; words: string }) {
 function Asked() {
   const turn = useTurn();
   const request = asked(turn.prompt);
+  const sent = attached(request.words);
   const [rise] = useState(!turn.ended);
   return (
     <MessagePrimitive.Root className={`${within} gap-2 ${cheap} ${rise ? "arrive" : ""}`}>
@@ -277,10 +279,25 @@ function Asked() {
           {request.words.startsWith(STILL) ? "Fixing what still fails…" : "Checking the design…"}
         </p>
       ) : (
-        <Said
-          label="Asked"
-          words={request.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : request.words}
-        />
+        sent.words && (
+          <Said
+            label="Asked"
+            words={sent.words.startsWith(UNREAD) ? "Asked it to write the proposal again." : sent.words}
+          />
+        )
+      )}
+      {sent.files.length > 0 && (
+        <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 justify-self-start">
+          {sent.files.map((name) => (
+            <li
+              key={name}
+              className="flex items-center gap-1 rounded-md border px-2 py-0.5 text-muted-foreground text-sm"
+            >
+              <Paperclip aria-hidden className="size-3.5" />
+              {visible(name)}
+            </li>
+          ))}
+        </ul>
       )}
       {request.told && <Told />}
     </MessagePrimitive.Root>
@@ -371,19 +388,6 @@ function ToolStep({ item, live }: { item: Extract<Turn["items"][number], { kind:
 }
 
 type Item = Turn["items"][number];
-
-/** What an agent says between its steps is a note on the way, and not the answer. What it
- * said before the first step stays where it was read, and so does a reply with a card. */
-function onTheWay(items: Item[]) {
-  const first = items.findIndex((i) => i.kind === "tool");
-  const last = items.findLastIndex((i) => i.kind === "tool");
-  return new Set(
-    items.filter(
-      (i, at) =>
-        i.kind === "tool" || (i.kind === "reply" && at > first && at < last && !i.text.includes("```openform")),
-    ),
-  );
-}
 
 /** A brief that was written again takes the place of the one before it. */
 function lastBrief(items: Item[]) {
@@ -480,7 +484,8 @@ const Answer = memo(function Answer({
 }) {
   const end = turn.ended && turnEndText(turn.ended);
   const [watched] = useState(!turn.ended);
-  const work = onTheWay(turn.items);
+  // Only steps fold into the agents' rows. What is said stays where it was typed, and never jumps.
+  const work = new Set<Item>(turn.items.filter((i) => i.kind === "tool"));
   const { folder } = useProject().opened;
   const roles = rolesOf(turn.items);
   const agents = [...new Set(roles.filter((_, at) => work.has(turn.items[at] as Item)))];
@@ -522,12 +527,8 @@ const Answer = memo(function Answer({
         onAnswer={onAnswer}
       />
     );
-    // The same element either way, so that a note is not made anew when a step follows it.
     return (
-      <div
-        key={`r-${item.block}`}
-        className={`${within} gap-2 ${work.has(item) ? "border-l-2 pl-3 text-muted-foreground text-sm" : ""}`}
-      >
+      <div key={`r-${item.block}`} className={`${within} gap-2`}>
         {words}
       </div>
     );

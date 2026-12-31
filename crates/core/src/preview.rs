@@ -291,21 +291,32 @@ impl Previews {
 
     /// What to run and what it will read, or why this project has no preview.
     fn prepare(&self, root: &Path, node: Option<&Path>) -> Result<(Program, Files), String> {
-        let vite = held(&root.join("node_modules/vite/package.json"))?.ok_or(
-            "openform cannot preview this project yet. It needs Vite installed in its folder.",
-        )?;
-        if version(&vite).is_none_or(|found| found < OLDEST_VITE) {
-            let (major, minor, patch) = OLDEST_VITE;
-            return Err(format!(
-                "openform needs Vite {major}.{minor}.{patch} or newer to preview a project. Update it, then try again."
-            ));
+        // Without Vite, the script serves the plain pages in "app" as they are.
+        let vite = held(&root.join("node_modules/vite/package.json"))?;
+        let plain = vite.is_none();
+        match vite {
+            Some(vite) if version(&vite).is_none_or(|found| found < OLDEST_VITE) => {
+                let (major, minor, patch) = OLDEST_VITE;
+                return Err(format!(
+                    "openform needs Vite {major}.{minor}.{patch} or newer to preview a project. Update it, then try again."
+                ));
+            }
+            None if !root.join("app/index.html").is_file() => {
+                return Err("openform cannot preview this project yet. It needs an app/index.html, or Vite installed in its folder.".into());
+            }
+            _ => {}
         }
         let node = node.ok_or(
             "openform did not find Node.js on this computer. Install it from its maker, then try again.",
         )?;
+        let mut args = vec![self.script().into(), root.into()];
+        // Said to the script, so that it runs no more than the question said.
+        if plain {
+            args.push("plain".into());
+        }
         let program = Program {
             path: node.to_owned(),
-            args: vec![self.script().into(), root.into()],
+            args,
             folder: root.to_owned(),
             environment: Environment::clean(),
         };
@@ -470,7 +481,11 @@ impl Job {
         files: &Files,
         on: &On,
     ) -> PreviewState {
-        let wanted = Wanted::preview("Preview this project", program)
+        let ask = match program.args.len() {
+            3 => Wanted::preview_pages,
+            _ => Wanted::preview,
+        };
+        let wanted = ask("Preview this project", program)
             .because("You chose to start the preview.")
             .while_wanted(&self.asking);
         let context = Context {
@@ -622,7 +637,7 @@ fn trouble(problem: &str, said: Option<&str>) -> PreviewState {
             "The project's settings would put the preview on your network, so openform did not start it."
         }
         "no_vite" => {
-            "openform cannot preview this project yet. It needs Vite installed in its folder."
+            "openform cannot preview this project yet. It needs an app/index.html, or Vite installed in its folder."
         }
         _ => "The preview did not start.",
     };

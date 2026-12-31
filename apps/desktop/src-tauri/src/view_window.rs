@@ -141,6 +141,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::TakeOffers { .. }
         | Command::Prompt { .. }
         | Command::AddToTurn { .. }
+        | Command::Attach { .. }
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
         | Command::PickInPreview { .. }

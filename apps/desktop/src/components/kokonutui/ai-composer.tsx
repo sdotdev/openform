@@ -1613,7 +1613,13 @@ export default function AIComposer({
     setNotice(null);
     if (status) {
       // Your chat takes it from here; `status` tells the run what happens.
-      onSubmit?.(message, { signal: controller.signal });
+      const sent = onSubmit?.(message, { signal: controller.signal });
+      // Kept words are cleared by the chat. Files are cleared here, unless it says it did not take them.
+      if (keepOnSubmit && message.files.length > 0) {
+        void Promise.resolve(sent).then((took) => {
+          if (took !== false) setUploads((now) => now.filter((u) => !message.files.includes(u.file)));
+        });
+      }
       return;
     }
     runOnPromise(message, controller);

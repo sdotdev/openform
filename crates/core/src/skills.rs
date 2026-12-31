@@ -38,12 +38,13 @@ const MOST_NOTES: usize = 40;
 type Noted = (Vec<SkillNote>, Vec<SkillMoreNotes>);
 
 /// openform's own skills have these names, which a test in `openform-tools` holds to its list.
-pub const TAKEN: [&str; 11] = [
+pub const TAKEN: [&str; 12] = [
     "start",
     "design",
     "records",
     "shapes",
     "circuits",
+    "wires",
     "review",
     "guide",
     "behaviour",
