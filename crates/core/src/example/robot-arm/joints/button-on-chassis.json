@@ -1,0 +1,9 @@
+{
+  "id": "button-on-chassis",
+  "name": "Pick up button on chassis",
+  "parent": "chassis",
+  "child": "button",
+  "moves": {
+    "motion": "fixed"
+  }
+}

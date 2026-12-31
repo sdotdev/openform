@@ -1,0 +1,11 @@
+{
+  "title": "Fit the upper jaw",
+  "instruction": "Print the upper jaw and fit it on the gripper servo.",
+  "pieces": [
+    "jaw-1"
+  ],
+  "wires": [],
+  "after": [
+    "10-gripper-servo"
+  ]
+}

@@ -50,6 +50,7 @@ pub const ALL: &[Example] = &[
         name: "Waving cat",
         over: files![
             "waving-cat",
+            "app/index.html",
             "artifacts/arm-code.json",
             "artifacts/arm-shape.json",
             "artifacts/base-code.json",
@@ -63,15 +64,19 @@ pub const ALL: &[Example] = &[
             "artifacts/files/938b3650461e91d130b9ea62363fc4d29a63769cb2b2a2310d1c01cafc6737a0",
             "artifacts/files/98c321f488feef587f8f9f353a805b6307a6818bc582c6bd02f4a8d4942bad07",
             "artifacts/files/9eb019837d909f4963492c0bb98a9bf3f688b5373421c020dd316c27da367b50",
+            "artifacts/files/ae6baa8c3998b9aeb59e0157c4bb16c45ba03dcf277e38a594759031e2d0fe1f",
             "artifacts/files/b357e3435e2a90f0ab87050746329c4d2ca9003b7508eff546539a067df6d818",
             "artifacts/files/b9a958d1d466c100a683ae1dd142f24bad636c3854ae35907e32454293613866",
             "artifacts/files/c54ba962ca842bd8612ace5e9722c1a8f9b8818fccd691765906b9eac33af5ce",
+            "artifacts/files/ce5c9609e76a5a8440f0c2c6b844be1d6265929220b22627814c1ef31179d09c",
             "artifacts/files/f3af315a995cbcb5c0d910784cf82d339725ea454a69844432b3f649d849c389",
             "artifacts/files/f654035d410082b8c79f564da888966beaff1d1e9dd3155808ff0fe04163bcf1",
             "artifacts/files/f860b7f3efe48dcd45e2c8e2e26b98a8af0aadffdad281861d5ddf069e736ec7",
             "artifacts/files/fabb6d712f7cfc0abd3c772e28d4a39814836edffbbfea15f4b1695e41a3790c",
+            "artifacts/firmware.json",
             "artifacts/lid-code.json",
             "artifacts/lid-shape.json",
+            "artifacts/sketch.json",
             "brand.json",
             "brief.md",
             "dossier.json",
@@ -81,6 +86,14 @@ pub const ALL: &[Example] = &[
             "parts/base.json",
             "parts/lid.json",
             "requirements/clear-lid.json",
+            "steps/01-base.json",
+            "steps/02-servo.json",
+            "steps/03-cat.json",
+            "steps/04-lid.json",
+            "steps/05-button.json",
+            "steps/06-light.json",
+            "steps/07-sketch.json",
+            "steps/08-use.json",
         ],
     },
     Example {
@@ -102,6 +115,11 @@ pub const ALL: &[Example] = &[
         key: "flower",
         name: "Flower",
         over: include!("example_flower.rs"),
+    },
+    Example {
+        key: "robot-arm",
+        name: "Robot arm",
+        over: include!("example_robot-arm.rs"),
     },
 ];
 
@@ -239,6 +257,15 @@ impl Example {
         project.manifest.name = fresh.name;
         project.manifest.created_at = fresh.created_at;
         Ok(project)
+    }
+
+    /// Its web page and the steps of its build guide, for the examples that have them.
+    pub fn beside(&self) -> Files {
+        let files = self.files().into_iter();
+        files
+            .filter(|(path, _)| path.starts_with("app/") || path.starts_with("steps/"))
+            .map(|(path, bytes)| (path.into(), bytes.to_vec()))
+            .collect()
     }
 
     /// What its results hold, by path. What only the desk arm's results hold is left out.

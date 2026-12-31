@@ -1,0 +1,9 @@
+{
+  "id": "gripper-servo-on-forearm",
+  "name": "Gripper servo on forearm",
+  "parent": "forearm",
+  "child": "gripper-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

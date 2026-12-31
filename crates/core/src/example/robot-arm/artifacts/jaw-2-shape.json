@@ -1,0 +1,51 @@
+{
+  "id": "jaw-2-shape",
+  "name": "Lower jaw, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "jaw-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "jaw-2-code"
+        },
+        "revision": "60b767bc1d19ac469b0e04e77a8010ef6137cb274b632b68c61317c08b235858"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Lower jaw/view.bin",
+        "bytes": 1104,
+        "sha256": "f33c789b0441b9abeeddee6ff131f42f9f3078b7419e83dfa2d65de24902da37"
+      },
+      {
+        "path": "cad/Lower jaw/part.solids.json",
+        "bytes": 335,
+        "sha256": "7450896fcfbe5b4306f2e146be2d7b8e2dee838518e8057ffe545a4a54ffd843"
+      },
+      {
+        "path": "cad/Lower jaw/shape.json",
+        "bytes": 1201,
+        "sha256": "e4dd68a6898ad8d15e512242cec34fc897c3947374792b12b272e1419c8882b4"
+      },
+      {
+        "path": "cad/Lower jaw/part.step",
+        "bytes": 22754,
+        "sha256": "3a195e717c626a3a002ce2dfdd6b596f5ef28d816f8aa729065c22e8d5409e60"
+      }
+    ]
+  }
+}

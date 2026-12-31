@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const cache = fileURLToPath(new URL("../../../.cache/", import.meta.url));
-const EMULATOR = "https://github.com/Xorlev/esp32sim";
-const COMMIT = "142805d5399e0c3cf25995fe21ba524e75a2b3cb";
+const EMULATOR = "https://github.com/mikroverk/esp32sim";
+const COMMIT = "a12062b031fdf43a52cfc05e55754c056f69a3b6";
 const ROMS =
   "https://dl.espressif.com/github_assets/espressif/esp-rom-elfs/releases/download/20260528/esp-rom-elfs-20260528.tar.gz";
 const ROMS_SHA256 = "caa463d3cbef2430a5a35847c1d9f2f152403b17a802050927ff60c8da54fe46";

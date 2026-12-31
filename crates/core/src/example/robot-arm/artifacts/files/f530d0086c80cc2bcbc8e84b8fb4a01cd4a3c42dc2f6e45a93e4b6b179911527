@@ -1,0 +1,5 @@
+// A flat hand-held plate for the two joysticks, on a cable to the Uno. All sizes are in mm.
+function main(cad) {
+  const plate = cad.makeBox([-55, -150, 0], [55, -105, 4]);
+  return [{ shape: plate, name: "Hand remote", colour: "#2f55b8" }];
+}

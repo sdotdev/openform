@@ -79,6 +79,33 @@ describe("the clash of trial 0.3", () => {
   });
 });
 
+describe("faces that lie on each other from the start, as at a bearing", () => {
+  // The lid lies on the arm, and both turn about the same line, so neither goes into the other.
+  const resting = (gap: number, contact: "blocks" | "is_reported" = "is_reported") =>
+    desk({
+      run: { contact },
+      at: { base: [0, 0, 0], arm: [0, 60, 0], lid: [100, 60 + HALF + gap, 0] },
+      joints: [b.turns("shoulder", "base", "arm", [0, 60, 0]), b.turns("hinge", "base", "lid", [140, 130, 0], down())],
+    });
+  it("are no hit, and one that then goes in is", () => {
+    const twin = resting(0);
+    expect(twin.frame().touches).toEqual([]);
+    twin.give(turn("shoulder", 10));
+    expect(twin.frame().touches).toMatchObject([
+      { pieces: ["arm", "lid"], first: { joint: { joint_id: "shoulder" } } },
+    ]);
+  });
+  it("are named when they stop the joint", () => {
+    const twin = resting(0, "blocks");
+    twin.give(turn("shoulder", 10));
+    expect(twin.frame().joints.shoulder?.held_by).toEqual({ by: "contact", with: ["arm", "lid"] });
+    expect(twin.frame().touches).toMatchObject([{ pieces: ["arm", "lid"] }]);
+  });
+  it("still say so when they overlap", () => {
+    expect(resting(-1).frame().touches[0]?.first).not.toHaveProperty("joint");
+  });
+});
+
 describe("pieces that block", () => {
   const blocking = () => desk({ run: { contact: "blocks" } });
   it("stop the arm where they meet, and let it go back", () => {

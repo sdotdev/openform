@@ -1,0 +1,10 @@
+{
+  "tagline": "Turns, reaches and picks things up",
+  "summary": "A robot arm with a waist, a shoulder, an elbow and a gripper, each turned by its own servo. Steer it with the two joysticks of its hand remote, or press its button to pick up.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}

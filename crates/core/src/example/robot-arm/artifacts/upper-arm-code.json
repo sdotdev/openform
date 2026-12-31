@@ -1,0 +1,29 @@
+{
+  "id": "upper-arm-code",
+  "name": "Upper arm, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "upper-arm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Upper arm/Upper arm.js",
+        "bytes": 210,
+        "sha256": "1b187c97f83c09a1825a7ae31dbfc921c36d9377fe4f1bfce74aad7b6ef431f9"
+      },
+      {
+        "path": "cad/Upper arm/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

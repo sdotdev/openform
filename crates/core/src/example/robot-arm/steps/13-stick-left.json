@@ -1,0 +1,17 @@
+{
+  "title": "Fit the left stick",
+  "instruction": "Take the left stick and fit it on the hand remote. Connect the 5 wires shown.",
+  "pieces": [
+    "stick-left"
+  ],
+  "wires": [
+    "board-5v-to-stick-left-power",
+    "stick-left-ground-to-board-gnd-3",
+    "stick-left-x-to-board-a0",
+    "stick-left-y-to-board-a1",
+    "stick-left-press-to-board-d4"
+  ],
+  "after": [
+    "12-button"
+  ]
+}

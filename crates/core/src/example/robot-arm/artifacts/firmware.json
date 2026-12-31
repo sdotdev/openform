@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Robot arm firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "0b230a07806c9ce95efca234e765c053d6acdd5fb3393af958942ba1c3a2203c"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/robot-arm.hex",
+        "bytes": 11010,
+        "sha256": "69a03eec7b4d1a8ce3bfe2243284ff4b890ed7cf7020a6b9184fe8c82ed55550"
+      }
+    ]
+  }
+}

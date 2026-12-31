@@ -48,23 +48,37 @@ fn store_of(data: &std::path::Path) -> [u8; 16] {
 /// and only this one file gets it. The frame has the same one in itself.
 const SCRIPT_FRAME: &str = "sandbox allow-scripts; default-src 'none'; script-src 'sha256-BIfbpsWVJniTiy3FBL+YX9iQd7mt/3Gihje4NppR264=' 'wasm-unsafe-eval'; worker-src blob:";
 
+/// The policy of the frame that shows a page of the simulated board (`src/twin/phone-frame.html`). The page
+/// is what a sketch chose to send, so only the frame's own script runs.
+const PHONE_FRAME: &str = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'sha256-tiO3KCFs7KxWcFPDccjgvd1P19JSqugJe9JLr9VNr+c='; style-src 'unsafe-inline'; img-src data:; form-action 'none'";
+
+fn is_phone_frame(path: &str) -> bool {
+    path.strip_prefix("/assets/phone-frame-")
+        .is_some_and(|rest| rest.ends_with(".html") && !rest.contains('/'))
+}
+
 /// Whether this is `packages/script/src/frame.html`, by the name that the build gives it.
 fn is_script_frame(path: &str) -> bool {
     path.strip_prefix("/assets/frame-")
         .is_some_and(|rest| rest.ends_with(".html") && !rest.contains('/'))
 }
 
-/// Gives the sealed frame its own policy, in each window that shows the app's page.
+/// Gives each sealed frame its own policy, in each window that shows the app's page.
 fn frame_policy(
     request: tauri::http::Request<Vec<u8>>,
     response: &mut tauri::http::Response<std::borrow::Cow<'static, [u8]>>,
 ) {
-    if is_script_frame(request.uri().path()) {
-        response.headers_mut().insert(
-            CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(SCRIPT_FRAME),
-        );
-    }
+    let path = request.uri().path();
+    let policy = if is_script_frame(path) {
+        SCRIPT_FRAME
+    } else if is_phone_frame(path) {
+        PHONE_FRAME
+    } else {
+        return;
+    };
+    response
+        .headers_mut()
+        .insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
 }
 
 /// Whether an address is openform's own page, as each system names it.
@@ -246,5 +260,15 @@ mod tests {
         ] {
             assert!(!is_script_frame(other), "{other}");
         }
+        let phone = include_str!("../../src/twin/phone-frame.html");
+        let own = PHONE_FRAME
+            .strip_prefix("sandbox allow-scripts allow-forms; ")
+            .unwrap();
+        assert!(phone.contains(&format!("content=\"{own}\"")));
+        assert!(is_phone_frame("/assets/phone-frame-Ab_1-x.html"));
+        assert!(
+            !is_phone_frame("/assets/frame-a.html")
+                && !is_script_frame("/assets/phone-frame-a.html")
+        );
     }
 }

@@ -13,14 +13,13 @@ test.beforeEach(({ page }) =>
 );
 
 /** The request as it goes out first: openform's words, what the project holds, then the user's. */
-const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const told = (words: string) =>
-  expect.stringMatching(
-    // Only the start of it: with the whole list of parts, the pattern is too large for the engine.
-    new RegExp(
-      `^${literal(`<openform-guide>\n${BRIEFING.slice(0, 2000)}`)}[\\s\\S]*</openform-guide>\n\n${literal(words)}$`,
-    ),
-  );
+// Not one pattern of all of it: the briefing is longer than a pattern may be.
+const told = (words: string) => ({
+  asymmetricMatch: (text: unknown) =>
+    typeof text === "string" &&
+    text.startsWith(`<openform-guide>\n${BRIEFING}`) &&
+    text.endsWith(`</openform-guide>\n\n${words}`),
+});
 
 async function open(page: Page, core: Core = {}, agent = true) {
   const problems: string[] = [];

@@ -652,6 +652,19 @@ fn places_in(call: &Json) -> Vec<String> {
     all.filter(|p| !p.is_empty()).map(str::to_owned).collect()
 }
 
+/// Replaces each text that is the command and nothing else. One that says more stays.
+fn without_copies(raw: &mut Json, command: &str) {
+    match raw {
+        // Claude Code puts its title between backticks.
+        Json::String(text) if text.trim_matches('`') == command.trim_matches('`') => {
+            *text = "[shown as the command]".into();
+        }
+        Json::Array(all) => all.iter_mut().for_each(|x| without_copies(x, command)),
+        Json::Object(all) => all.values_mut().for_each(|x| without_copies(x, command)),
+        _ => {}
+    }
+}
+
 /// Takes the parts out of a long request that only repeat the changes, which are
 /// shown beside it. When one of them says anything else, all of it stays, and then
 /// the request is too long to be allowed.
@@ -1900,6 +1913,13 @@ fn question(known: &Known, asked: &Json, session: &str) -> Option<(String, Appro
     if limits::is_long(&raw) || limits::has_secrets(&raw) {
         let before = raw.to_string().len();
         without_changes(&mut raw, &known.edits);
+        // A long command is sent again in the title and the input. It is shown
+        // whole as the command, so its copies need not be kept as well.
+        // A command that is itself over the limit is still refused.
+        let fits = |command: &&str| limits::is_long(&raw) && !limits::is_long(&json!(command));
+        if let Some(command) = command.as_deref().filter(fits) {
+            without_copies(&mut raw, command);
+        }
         left_out = Some(before.saturating_sub(raw.to_string().len()) as u64);
     }
     let details = ApprovalDetails {

@@ -1,0 +1,51 @@
+{
+  "id": "remote-shape",
+  "name": "Hand remote, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "remote"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "remote-code"
+        },
+        "revision": "6baf6752cb710a4cf662cc1af8b6100da007572cbcf38047b2a9231b233fd088"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Hand remote/view.bin",
+        "bytes": 720,
+        "sha256": "371c618c3f7f1b4deae5f791bdf79ff14ee4c522621c963d9ee8f5bea53eabe2"
+      },
+      {
+        "path": "cad/Hand remote/part.solids.json",
+        "bytes": 192,
+        "sha256": "495b7db384091d841676542c3597508ede249bc7129328081177016863898903"
+      },
+      {
+        "path": "cad/Hand remote/shape.json",
+        "bytes": 1155,
+        "sha256": "ef8de7684aa01acf5097c87a05c08b4570c5200611b2d24856b3149b3afbd172"
+      },
+      {
+        "path": "cad/Hand remote/part.step",
+        "bytes": 15916,
+        "sha256": "5d0d518b014c4ec568b9e0306163d92ebe040913bc2201f53a96b0add0fb5eaa"
+      }
+    ]
+  }
+}

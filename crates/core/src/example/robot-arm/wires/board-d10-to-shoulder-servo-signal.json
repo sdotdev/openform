@@ -1,0 +1,12 @@
+{
+  "id": "board-d10-to-shoulder-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d10"
+  },
+  "to": {
+    "instance_id": "shoulder-servo",
+    "pin_id": "signal"
+  },
+  "colour": "yellow"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "Arm sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-27T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/waving-cat.ino",
+        "bytes": 540,
+        "sha256": "ce5c9609e76a5a8440f0c2c6b844be1d6265929220b22627814c1ef31179d09c"
+      }
+    ]
+  }
+}

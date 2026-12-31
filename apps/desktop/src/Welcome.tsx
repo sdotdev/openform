@@ -46,13 +46,20 @@ const inside = (folder: string, name: string) =>
   `${folder.replace(/[\\/]+$/, "")}${folder.includes("\\") ? "\\" : "/"}${name}`;
 
 /** A project name from what the user wrote: its first few words. */
-const nameFrom = (idea: string) => {
+export const nameFrom = (idea: string) => {
   // The thing itself: "Design a small desk lamp with a …" is a "Small desk lamp".
   const words = idea
     .replace(/[^\p{L}\p{N}\s-]/gu, " ")
     .trim()
     .replace(/^(?:(?:please|can you|could you|i want|design|make|build|create|me|a|an|the)\s+)+/i, "")
-    .replace(/\s+(?:with|that|which|run|for|and|to)\s.*$/is, "")
+    // "Web app" names nothing, so "A web app to keep track of lent books" is about its "Lent books".
+    .replace(
+      /^(?:(?:small|simple|little|web|phone|mobile)\s+)*(?:app|website|site|page|tool|program)\s+(?:to|for|that|which)\s+(?:(?:keeps?\s+track\s+of|tracks?|manages?|logs?|lists?)\s+)?(?:(?:a|an|the|my|our|me)\s+)*/i,
+      "",
+    )
+    .replace(/\s+(?:with|that|which|run|for|to)\s.*$/is, "")
+    // Only after two words, so that a "pan and tilt mount" is not a "Pan".
+    .replace(/^(\S+\s+\S+.*?)\s+and\s.*$/is, "$1")
     .split(/\s+/)
     .slice(0, 4)
     .join(" ")
@@ -494,11 +501,17 @@ export function Welcome({
                   </li>
                 ))}
                 <li className="grid">
-                  <Button type="button" variant="ghost" className={CARD} disabled={busy} onClick={() => void example()}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className={CARD}
+                    disabled={busy}
+                    onClick={() => void example("robot-arm")}
+                  >
                     <Picture />
-                    <span className="px-1 font-medium">Example desk arm</span>
+                    <span className="px-1 font-medium">Example robot arm</span>
                     <span className="flex items-center gap-0.5 px-1 text-xs text-primary-ink">
-                      It hits its own lid
+                      It reaches and grips
                       <ChevronRight aria-hidden className="size-3" />
                     </span>
                   </Button>

@@ -1,10 +1,10 @@
-// The first thing a newcomer can do: one click opens the example, and the run, the
-// clash and the fix work. No account is connected, and on Linux and
+// The first thing a newcomer can do: one click opens an example. In the desk arm, the run,
+// the clash and the fix work. No account is connected, and on Linux and
 // GitHub's Windows machines the network is off (run.mjs).
 import { readdirSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { button, closeProject, key, more, onDisk, ready, results, tab } from "../page.mjs";
+import { button, closeProject, key, more, onDisk, openProject, ready, results, tab } from "../page.mjs";
 import { projectsFolder as home } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -21,6 +21,20 @@ const reachable = () =>
     socket.once("connect", over(true)).once("error", over(false)).once("timeout", over(false));
   });
 
+/** The desk arm has no button of its own. It is made as the command does, and opened. */
+async function deskArm(name) {
+  const why = await browser.execute((parent) => {
+    const request = { command_id: crypto.randomUUID(), command: "create_example", args: { parent } };
+    return window.__TAURI_INTERNALS__.invoke("request", { request }).then(
+      (reply) => reply.result,
+      (error) => String(error),
+    );
+  }, home());
+  expect(why).toBe("done");
+  await openProject(join(home(), name));
+  await expect($("h1")).toHaveText(name);
+}
+
 describe("the first launch", () => {
   /** Of the lid, as the fix has it. */
   let height;
@@ -30,20 +44,28 @@ describe("the first launch", () => {
     await ready();
   });
 
-  it("opens the desk arm with one click, as a copy of the user's own", async () => {
-    // The draw is by chance: the first of them here, which is the desk arm.
+  it("opens an example with one click, as a copy of the user's own", async () => {
+    // The draw is by chance: the first of them here, which is the robot arm.
     await browser.execute(() => {
       Math.random = () => 0;
     });
     await button("Surprise me").click();
     // The drawings come first, and a computer without a graphics card draws them slowly.
     await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist({ timeout: 120_000 });
-    await expect($("h1")).toHaveText("Desk arm");
-    expect(readdirSync(home())).toEqual(["Desk arm"]);
+    await expect($("h1")).toHaveText("Robot arm");
+    expect(readdirSync(home())).toEqual(["Robot arm"]);
+    // The robot arm stands on the start screen from now on, and gives a second copy.
+    await closeProject();
+    await $("button*=Example robot arm").click();
+    await expect($("h1")).toHaveText("Robot arm 2");
+    expect(readdirSync(home()).sort()).toEqual(["Robot arm", "Robot arm 2"]);
   });
 
   it("finds in a run that the arm hits the lid", async function () {
     this.timeout(150_000);
+    // The example with a mistake on purpose.
+    await closeProject();
+    await deskArm("Desk arm");
     await tab("Model");
     await expect($("#panel-view3d canvas")).toBeDisplayed();
     await key("Start").click();
@@ -75,10 +97,8 @@ describe("the first launch", () => {
     const changed = onDisk(join(home(), "Desk arm"), "cad/Lid/source.json");
     expect(JSON.parse(changed).sizes).toEqual({ height });
     await closeProject();
-    // Once a project has been opened, the example stands among the recent ones.
-    await $("button*=Example desk arm").click();
-    await expect($("h1")).toHaveText("Desk arm 2");
-    expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Desk arm 2"]);
+    await deskArm("Desk arm 2");
+    expect(readdirSync(home()).sort()).toEqual(["Desk arm", "Desk arm 2", "Robot arm", "Robot arm 2"]);
     expect(onDisk(join(home(), "Desk arm"), "cad/Lid/source.json")).toBe(changed);
     expect(JSON.parse(onDisk(join(home(), "Desk arm 2"), "cad/Lid/source.json")).sizes).toBeUndefined();
   });

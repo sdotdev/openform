@@ -1,0 +1,20 @@
+{
+  "id": "gripper-servo",
+  "part_id": "waist",
+  "name": "Gripper servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      70,
+      58,
+      122
+    ],
+    "turn": [
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476
+    ]
+  },
+  "held": false
+}

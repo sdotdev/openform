@@ -116,7 +116,7 @@ describe("a program for the ESP32-S3", () => {
   it("says what it leaves out, and that nobody compared it with a real board", () => {
     const { limits } = new Twin(setup()).frame();
     expect(limits.join(" ")).toMatch(/not been compared with a real board/);
-    expect(limits.join(" ")).toMatch(/no Wi-Fi and no Bluetooth/);
+    expect(limits.join(" ")).toMatch(/only Wi-Fi is the board.s own network.*no Bluetooth/);
     expect(limits.join(" ")).not.toMatch(/Uno/);
   });
 });

@@ -205,6 +205,12 @@ fn each_other_example_is_whole_and_takes_only_its_own_results() {
         assert_eq!(notices, []);
         assert!(store.root().ends_with(example.name));
         is_whole(&mut store);
+        for (path, bytes) in example.beside() {
+            assert_eq!(std::fs::read(store.root().join(path)).unwrap(), bytes);
+        }
+        assert!(!example.beside().is_empty(), "{}", example.key);
+        let gaps = crate::look::guide_gaps(store.root(), store.project()).unwrap();
+        assert!(gaps.is_empty(), "{}: {gaps:?}", example.key);
         for shape in store.read_shapes().unwrap() {
             let ShapeRead::Done { out_of_date, .. } = shape.shape else {
                 panic!("{shape:?}");

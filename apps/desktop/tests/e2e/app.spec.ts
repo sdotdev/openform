@@ -349,13 +349,13 @@ test("the example opens with one click, as a copy in the folder for projects", a
     timeout: 30_000,
   });
   expect(await sent(page, "create_example")).toEqual([
-    { command: "create_example", args: { parent: "/home/me/openform", example: "desk-arm" } },
+    { command: "create_example", args: { parent: "/home/me/openform", example: "robot-arm" } },
   ]);
   expect(await sent(page, "create_project")).toEqual([]);
   // Whoever has work of their own sees that first.
   await page.getByRole("button", { name: "Close project" }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Recent projects"]);
-  await expect(page.getByRole("button", { name: /Example desk arm/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Example robot arm/ })).toBeVisible();
   await accessible(page);
 });
 

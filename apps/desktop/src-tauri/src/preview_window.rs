@@ -41,7 +41,9 @@ pub async fn open_preview(
         .preview_url(&project_id)
         .ok_or("The preview is not running.")?;
     let shows = format!("{project_id:?} {url}");
-    let Some(label) = show(&app, &shows, &url)? else {
+    // The page inside the outline of a phone or a computer (crates/core/src/preview/serve.mjs).
+    let framed = format!("{}/@openform/device", url.trim_end_matches('/'));
+    let Some(label) = show(&app, &shows, &framed)? else {
         return Ok(());
     };
     let core = Arc::clone(&core);

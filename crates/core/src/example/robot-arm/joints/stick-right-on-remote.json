@@ -1,0 +1,9 @@
+{
+  "id": "stick-right-on-remote",
+  "name": "Right stick on remote",
+  "parent": "remote",
+  "child": "stick-right",
+  "moves": {
+    "motion": "fixed"
+  }
+}
