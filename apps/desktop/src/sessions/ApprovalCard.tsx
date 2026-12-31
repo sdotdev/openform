@@ -4,7 +4,7 @@
 // Deny comes first, holds the focus when the question appears, and is always offered.
 
 import { Button } from "@openform/ui";
-import { FilePen, Globe, SquareTerminal, Trash2, Wrench } from "lucide-react";
+import { FilePen, Globe, SquareTerminal, Trash as Trash2, Wrench } from "@openform/ui/icons";
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalShell } from "@/components/kokonutui/ai-tool-approval";
 import { focused } from "../focused";

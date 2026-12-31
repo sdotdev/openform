@@ -1,6 +1,6 @@
 // The picture of a known part beside its name, and a box for one of the user's own, both in pixels.
 import type { Part } from "@openform/contracts";
-import { Sprite } from "@openform/ui";
+import { BoxLayered } from "@openform/ui/icons";
 import { useEffect, useRef } from "react";
 import { lookOf } from "../wiring/looks";
 import { pictureOf } from "../wiring/pictures";
@@ -35,9 +35,5 @@ function Pixelated({ src }: { src: string }) {
 
 export function PartPicture({ part }: { part: Part | undefined }) {
   const look = part && lookOf(part);
-  return look ? (
-    <Pixelated src={pictureOf(look.drawn, part)} />
-  ) : (
-    <Sprite name="cube" className="h-8 w-10 shrink-0 p-1 text-primary-ink" />
-  );
+  return look ? <Pixelated src={pictureOf(look.drawn, part)} /> : <BoxLayered className="h-8 w-10 shrink-0 p-1" />;
 }

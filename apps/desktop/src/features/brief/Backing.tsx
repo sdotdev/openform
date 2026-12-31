@@ -2,7 +2,7 @@
 // each one, and the pages it came from with the day they were looked at.
 import type { CommandError, Requirement, RequirementSource, Task } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
-import { ExternalLinkIcon, LinkIcon, XIcon } from "lucide-react";
+import { ExternalLink as ExternalLinkIcon, Link as LinkIcon, X as XIcon } from "@openform/ui/icons";
 import { useContext, useState } from "react";
 import { useProject } from "../../context";
 import { Problem } from "../../Problem";

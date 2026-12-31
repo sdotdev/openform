@@ -15,7 +15,7 @@ import {
   Minimize2,
   Package,
   Tag,
-} from "lucide-react";
+} from "@openform/ui/icons";
 import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";
 import { focused } from "../../focused";

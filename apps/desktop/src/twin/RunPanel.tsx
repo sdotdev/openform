@@ -1,15 +1,15 @@
 import { Button, Label } from "@openform/ui";
 import {
-  EllipsisIcon,
-  ListIcon,
-  LocateFixedIcon,
-  PauseIcon,
-  PlayIcon,
-  RotateCcwIcon,
-  StepForwardIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
+  Ellipsis as EllipsisIcon,
+  List as ListIcon,
+  LocateFixed as LocateFixedIcon,
+  Pause as PauseIcon,
+  Play as PlayIcon,
+  RotateCcw as RotateCcwIcon,
+  StepForward as StepForwardIcon,
+  TriangleAlert as TriangleAlertIcon,
+  X as XIcon,
+} from "@openform/ui/icons";
 import { useEffect, useState } from "react";
 import { Applied, Clashes } from "../clash/Clashes";
 import { useProject } from "../context";

@@ -10,7 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { AgentCharacter } from "@openform/crew";
 import { Button, readable, stepName, Answer as ToolAnswer } from "@openform/ui";
-import { ArrowDown, AudioLines } from "lucide-react";
+import { ArrowDown, AudioLines } from "@openform/ui/icons";
 import {
   createContext,
   lazy,

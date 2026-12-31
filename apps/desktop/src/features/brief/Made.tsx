@@ -2,7 +2,7 @@
 // out here.
 import type { CommandError, Project, RecordRef } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { XIcon } from "lucide-react";
+import { X as XIcon } from "@openform/ui/icons";
 import { type ReactNode, useState } from "react";
 import { useProject } from "../../context";
 import { takingBack } from "../../guide/apply";

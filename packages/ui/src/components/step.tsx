@@ -1,6 +1,7 @@
 // One thing that an agent did: a single line, which opens to what came of it.
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
+
 import { type ReactNode, useState } from "react";
+import { Check as CheckIcon, ChevronRight as ChevronRightIcon } from "../icons";
 import { readable, unescaped } from "../readable";
 
 export type StepTone = "done" | "failed" | "warning" | "quiet";

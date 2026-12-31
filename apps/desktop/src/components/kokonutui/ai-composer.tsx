@@ -29,20 +29,7 @@
  */
 
 import { Menu } from "@base-ui/react/menu";
-import {
-  AtSign,
-  Check,
-  ChevronDown,
-  FileCode2,
-  FileText,
-  Globe,
-  ImageIcon,
-  type LucideIcon,
-  MessageSquare,
-  Paperclip,
-  Plus,
-  X,
-} from "lucide-react";
+import { AtSign, Check, ChevronDown, FileCode2, FileText, Globe, Image as ImageIcon, type Icon as LucideIcon, MessageSquare, Paperclip, Plus, X } from "@openform/ui/icons";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   type ComponentProps,

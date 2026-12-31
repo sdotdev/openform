@@ -1,6 +1,6 @@
 // Minimize, maximize and close, where the system draws no title bar.
 import { Button } from "@openform/ui";
-import { CopyIcon, MinusIcon, SquareIcon, XIcon } from "lucide-react";
+import { Copy as CopyIcon, Minus as MinusIcon, Square as SquareIcon, X as XIcon } from "@openform/ui/icons";
 import { useEffect, useState } from "react";
 import { frame } from "./window-link";
 

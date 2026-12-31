@@ -11,7 +11,7 @@ import {
   Label,
   PixelField,
 } from "@openform/ui";
-import { Box, ChevronRight, FolderOpen, FolderPen, Gift, Trash2 } from "lucide-react";
+import { BoxLayered, ChevronRight, FolderOpenLayered, GiftLayered, Pencil, Trash as Trash2 } from "@openform/ui/icons";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import { setDue } from "./due";
@@ -118,7 +118,7 @@ function Picture({ of }: { of?: string }) {
       {picture ? (
         <img src={picture} alt="" className="size-full object-contain" />
       ) : (
-        <Box className="size-6 text-muted-foreground" />
+        <BoxLayered aria-hidden className="size-7" />
       )}
     </span>
   );
@@ -269,7 +269,7 @@ export function Welcome({
   const busy = state.busy !== undefined;
   const openFolder = (
     <Button type="button" variant="ghost" disabled={busy} onClick={() => void open()}>
-      <FolderOpen aria-hidden />
+      <FolderOpenLayered aria-hidden className="size-5" />
       Open a folder
     </Button>
   );
@@ -340,7 +340,7 @@ export function Welcome({
                   onToggle={(e) => setDetails(e.currentTarget.open)}
                 >
                   <summary className="flex cursor-pointer items-center gap-1.5">
-                    <FolderPen aria-hidden className="size-3.5" />
+                    <Pencil aria-hidden className="size-3.5" />
                     Name and folder
                   </summary>
                   <div className="grid gap-3 pt-3 text-sm text-foreground">
@@ -448,7 +448,7 @@ export function Welcome({
                   title="Makes one of the examples that come with openform. No account or internet needed."
                   onClick={() => setSurprise(true)}
                 >
-                  <Gift aria-hidden />
+                  <GiftLayered aria-hidden className="size-5" />
                   Surprise me
                 </Button>
                 {openFolder}

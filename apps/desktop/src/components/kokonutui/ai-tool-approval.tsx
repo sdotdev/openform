@@ -18,16 +18,7 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  */
 
-import {
-  ChevronRight,
-  FilePen,
-  FileText,
-  Globe,
-  Send,
-  SquareTerminal,
-  Trash2,
-  Wrench,
-} from "lucide-react";
+import { ChevronRight, FileText, Send, TerminalLayered, TrashLayered, PencilLayered, GlobeLayered, WrenchLayered } from "@openform/ui/icons";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   type ComponentProps,
@@ -118,24 +109,24 @@ function ToolIcon({ call }: { call: ToolCall }) {
   const name = call.tool.toLowerCase();
   const className = "size-4";
   if (TERMINAL_TOOL.test(name)) {
-    return <SquareTerminal aria-hidden="true" className={className} />;
+    return <TerminalLayered aria-hidden="true" className={className} />;
   }
   if (READ_TOOL.test(name)) {
     return <FileText aria-hidden="true" className={className} />;
   }
   if (DELETE_TOOL.test(name)) {
-    return <Trash2 aria-hidden="true" className={className} />;
+    return <TrashLayered aria-hidden="true" className={className} />;
   }
   if (FILE_TOOL.test(name)) {
-    return <FilePen aria-hidden="true" className={className} />;
+    return <PencilLayered aria-hidden="true" className={className} />;
   }
   if (WEB_TOOL.test(name)) {
-    return <Globe aria-hidden="true" className={className} />;
+    return <GlobeLayered aria-hidden="true" className={className} />;
   }
   if (SEND_TOOL.test(name)) {
     return <Send aria-hidden="true" className={className} />;
   }
-  return <Wrench aria-hidden="true" className={className} />;
+  return <WrenchLayered aria-hidden="true" className={className} />;
 }
 
 const inputSummary = (input: ToolCall["input"]) =>

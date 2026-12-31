@@ -9,13 +9,7 @@ import {
   type KeyboardEventHandler,
   useState,
 } from "react";
-import {
-  XIcon,
-  PlusIcon,
-  FileText,
-  Loader2Icon,
-  AlertCircleIcon,
-} from "lucide-react";
+import { X as XIcon, Plus as PlusIcon, FileText, Loader2 as Loader2Icon, AlertCircle as AlertCircleIcon } from "@openform/ui/icons";
 import {
   AttachmentPrimitive,
   ComposerPrimitive,

@@ -1,7 +1,7 @@
 // One open project, in the header: its name, and closing it. A press on one that is
 // not on screen shows it.
 import { Button, Status } from "@openform/ui";
-import { XIcon } from "lucide-react";
+import { X as XIcon } from "@openform/ui/icons";
 import type { ReactNode, Ref } from "react";
 
 const PILL = "flex shrink-0 items-center gap-1 rounded-pill border py-0.5 pr-0.5";

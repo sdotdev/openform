@@ -1,7 +1,7 @@
 // How the pieces fit, by their exact shapes: the check, its answers, and what it says nothing about.
 import type { FitPair } from "@openform/cad";
 import { Button, Status, type Tone } from "@openform/ui";
-import { LocateFixedIcon } from "lucide-react";
+import { LocateFixed as LocateFixedIcon } from "@openform/ui/icons";
 import { type ReactNode, useEffect } from "react";
 import { useProject } from "../context";
 import { PutInChat } from "../sessions/PutInChat";

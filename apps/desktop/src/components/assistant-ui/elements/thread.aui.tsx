@@ -56,26 +56,7 @@ import {
   type ToolCallMessagePartComponent,
   useAuiState,
 } from "@assistant-ui/react";
-import {
-  ArrowUpIcon,
-  AudioLinesIcon,
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  DownloadIcon,
-  MicIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  PhoneIcon,
-  RefreshCwIcon,
-  TriangleAlertIcon,
-  Loader2Icon,
-  SquareIcon,
-  PlayIcon,
-  ThumbsDownIcon,
-  ThumbsUpIcon,
-} from "lucide-react";
+import { ArrowUp as ArrowUpIcon, AudioLines as AudioLinesIcon, Check as CheckIcon, ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon, Copy as CopyIcon, Download as DownloadIcon, Mic as MicIcon, MoreHorizontal as MoreHorizontalIcon, Pencil as PencilIcon, Phone as PhoneIcon, RefreshCw as RefreshCwIcon, TriangleAlert as TriangleAlertIcon, Loader2 as Loader2Icon, Square as SquareIcon, Play as PlayIcon, ThumbsDown as ThumbsDownIcon, ThumbsUp as ThumbsUpIcon } from "@openform/ui/icons";
 import {
   createContext,
   useContext,

@@ -4,24 +4,24 @@
 import type { Instance } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
 import {
-  BlendIcon,
-  BoxIcon,
-  CheckIcon,
-  CircleDotIcon,
-  FlipHorizontal2Icon,
-  GripIcon,
-  MoveIcon,
-  Rotate3dIcon,
-  RulerIcon,
-  Scale3dIcon,
-  SquareRoundCornerIcon,
-  SquaresExcludeIcon,
-  SquaresIntersectIcon,
-  SquaresUniteIcon,
-  SquircleIcon,
-  Undo2Icon,
-  XIcon,
-} from "lucide-react";
+  Blend as BlendIcon,
+  Box as BoxIcon,
+  Check as CheckIcon,
+  CircleDot as CircleDotIcon,
+  FlipHorizontal2 as FlipHorizontal2Icon,
+  Grip as GripIcon,
+  Move as MoveIcon,
+  Rotate3d as Rotate3dIcon,
+  Ruler as RulerIcon,
+  Scale3d as Scale3dIcon,
+  SquareRoundCorner as SquareRoundCornerIcon,
+  SquaresExclude as SquaresExcludeIcon,
+  SquaresIntersect as SquaresIntersectIcon,
+  SquaresUnite as SquaresUniteIcon,
+  Squircle as SquircleIcon,
+  Undo as Undo2Icon,
+  X as XIcon,
+} from "@openform/ui/icons";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Euler, Quaternion, Vector3 } from "three";
 import { useProject } from "../context";

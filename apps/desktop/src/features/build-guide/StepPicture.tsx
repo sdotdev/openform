@@ -1,7 +1,7 @@
 // The product as far as one step, with what that step puts in lit. It is the 3D
 // tab's own view, so nothing is drawn that the model does not hold.
 import type { GuideStep, Project } from "@openform/contracts";
-import { Wrench } from "lucide-react";
+import { WrenchLayered } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useMeshes } from "../../cad/use-meshes";
 import { realColourOf } from "../../twin/colours";
@@ -96,7 +96,7 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
       {/* A step that puts nothing in, before anything is in: the tool, large, and no empty box. */}
       {all.size === 0 && (
         <div aria-hidden="true" className="grid min-h-64 flex-1 place-items-center rounded-2xl bg-muted/50">
-          <Wrench className="size-32 text-muted-foreground" />
+          <WrenchLayered className="size-32" />
         </div>
       )}
       <figure className="flex min-h-0 flex-col gap-1" hidden={drawn.length === 0}>

@@ -18,7 +18,7 @@
 // - palette classes and hex colours replaced by theme tokens
 // - the drawing of fanned cards replaced by openform's box in pixel art
 
-import { Plus } from "lucide-react";
+import { Plus } from "@openform/ui/icons";
 import { MotionConfig, motion } from "motion/react";
 import { cube, PixelField } from "@openform/ui";
 import { cn } from "@openform/ui/lib/utils";

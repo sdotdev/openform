@@ -1,6 +1,6 @@
 // One line of the log: a sentence, which opens to what came of it.
 import { Answer, type Draw, Step, type StepTone } from "@openform/ui/components/step";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@openform/ui/icons";
 import { type ReactNode, useState } from "react";
 import { type ArtifactName, clock, type LogLine, lineText, oneLine } from "./crew";
 

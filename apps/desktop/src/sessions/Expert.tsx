@@ -1,6 +1,6 @@
 // Expert mode in the chat: "/" offers the fields, and those that are on are shown, each with a way off.
 import { Button } from "@openform/ui";
-import { XIcon } from "lucide-react";
+import { X as XIcon } from "@openform/ui/icons";
 import { COMMANDS, type Role, setRole, useRoles } from "../roles";
 
 const FIELDS = Object.entries(COMMANDS) as [Role, string][];

@@ -16,14 +16,7 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  */
 
-import {
-  ChevronRight,
-  FileCode2,
-  FileJson,
-  FileText,
-  Folder,
-  FolderOpen,
-} from "lucide-react";
+import { ChevronRight, FileCode2, FileJson, FileText, Folder, FolderOpen } from "@openform/ui/icons";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { cn } from "@openform/ui/lib/utils";

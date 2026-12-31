@@ -47,7 +47,6 @@
     "@openform/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",
     "class-variance-authority": "0.7.1",
-    "lucide-react": "1.96.0",
     "marked": "18.4.4",
     "motion": "15.0.3",
     "react": "19.3.1",
