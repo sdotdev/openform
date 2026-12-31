@@ -11,7 +11,7 @@ import {
 import { clashes, type Frame } from "@openform/twin";
 import type { Session } from "../session";
 import type { Ended, TwinStore } from "../twin/store";
-import { added, lookUp, sourceName } from "./sources";
+import { added, lookUp, madeFrom, sourceName } from "./sources";
 
 /** Goes up when the twin itself gives other results for the same project. */
 const TOOL = { name: "openform twin", version: "1" };
@@ -59,16 +59,19 @@ async function saveRun(session: Session, on: Project, { project, simulation, fra
 }
 
 /** All of the records that a run reads, to see that two have the same. */
-const runsOn = (p: Project, { id, boards }: Simulation) =>
+const runsOn = (p: Project, simulation: Simulation) =>
   JSON.stringify([
-    p.simulations.find((s) => s.id === id),
+    p.simulations.find((s) => s.id === simulation.id),
     p.instances,
     p.parts,
     p.joints,
     p.wires,
     p.requirements,
     p.manifest.up,
-    boards.map((b) => p.artifacts.find((a) => a.id === b.firmware.artifact_id)?.latest),
+    // The firmware and the shapes, by the version that each side has.
+    madeFrom(p, simulation).flatMap((s) =>
+      s.from === "artifact" ? [p.artifacts.find((a) => a.id === s.artifact_id)?.latest] : [],
+    ),
   ]);
 
 /**

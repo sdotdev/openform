@@ -213,6 +213,8 @@ export class Twin {
   readonly #unseen: NonNullable<Simulation["checks"]>;
   readonly #seen: Checked[] = [];
   readonly #names: Map<string, string>;
+  /** Words of checks that the board printed and that are no longer kept. */
+  readonly #printed = new Set<string>();
   /** Set once a person or a talk did something that the run does not say, so it is not the saved run any more. */
   #stepped_in = false;
 
@@ -382,7 +384,9 @@ export class Twin {
       const check = this.#unseen.shift() as NonNullable<Simulation["checks"]>[number];
       const part = this.#parts.find((p) => p.id === check.instance_id);
       const name = this.#names.get(check.instance_id ?? "");
-      this.#seen.push(checked(check, check.instance_id ? part?.run.read() : undefined, this.#serial.text, name));
+      const gone = this.#printed.has(check.contains ?? "") ? check.contains : "";
+      const printed = `${gone}\n${this.#serial.text}`;
+      this.#seen.push(checked(check, check.instance_id ? part?.run.read() : undefined, printed, name));
     }
   }
 
@@ -1078,6 +1082,9 @@ export class Twin {
     const serial = this.#serial;
     serial.text += this.#decoder.decode(Uint8Array.of(byte), { stream: true });
     if (serial.text.length <= 2 * MOST_SERIAL) return;
+    // What a check waits to see is noted before it is thrown away.
+    for (const { instance_id, contains } of this.#unseen)
+      if (!instance_id && contains && serial.text.includes(contains)) this.#printed.add(contains);
     serial.dropped += serial.text.length - MOST_SERIAL;
     serial.text = serial.text.slice(-MOST_SERIAL);
   }
