@@ -387,7 +387,8 @@ const servePlain = async () => {
   };
   // Ordinary scripts and no modules, so that the port is there before any script
   // of the page's runs, of either kind.
-  const classic = (code) => `{\nconst hot = window.openformHot;\n${code.replace("const hot = import.meta.hot;", "").replaceAll("import.meta.hot", "hot")}\n}`;
+  const classic = (code) =>
+    `{\nconst hot = window.openformHot;\n${code.replace("const hot = import.meta.hot;", "").replaceAll("import.meta.hot", "hot")}\n}`;
   const scripts = {
     "/@openform/hot.js": hotScript,
     "/@openform/serial.js": classic(serialModule),
