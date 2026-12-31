@@ -12,6 +12,9 @@ export function opened(session: Session, holder: CadHolder): () => void {
   return () => void all.delete(holder);
 }
 
+export const sessionOf = (projectId: string) =>
+  [...all.values()].find((s) => s.getState().opened?.project.manifest.id === projectId);
+
 export async function cadOf(projectId: string) {
   for (const [holder, session] of all) {
     if (session.getState().opened?.project.manifest.id === projectId) return holder.get();

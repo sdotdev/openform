@@ -211,7 +211,16 @@ export async function run(
     worker,
     stop,
     talk,
-  }: { read: Read; versionOf: VersionOf; worker: () => WorkerLike; stop: AbortSignal; talk?: Talk[] },
+    keeping,
+  }: {
+    read: Read;
+    versionOf: VersionOf;
+    worker: () => WorkerLike;
+    stop: AbortSignal;
+    talk?: Talk[];
+    /** Only where the run can be saved as the user's own would be. */
+    keeping?: (simulation: Simulation) => Promise<((frame: Frame) => Promise<string | undefined>) | undefined>;
+  },
 ): Promise<{ answer: object; not_checked: string[] }> {
   const plan = firstRun(project);
   const simulation = chosen(project, id, plan);
@@ -223,6 +232,9 @@ export async function run(
     };
   }
   const own = project.simulations.includes(simulation);
+  const checks = simulation.checks?.length ?? 0;
+  // Before anything is read, so that a change meanwhile shows. A talk is not the saved run.
+  const keep = checks && !talk ? await keeping?.(simulation) : undefined;
   const [firmware, { shapes, closeness, without }] = await Promise.all([
     firmwareOf(simulation, read, versionOf),
     solidsOf(project, read),
@@ -248,6 +260,9 @@ export async function run(
   const name = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const found = clashes(project, frame);
   const early = frame.seconds < simulation.seconds;
+  // A run that was cut short did not get to all of its checks.
+  const unsaved = keep && !early ? await keep(frame) : "";
+  const kept = unsaved === undefined;
   const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : what === "clash" ? "es" : "s"}`;
   return {
     answer: {
@@ -284,12 +299,18 @@ export async function run(
       })),
       parts_at_the_end: Object.entries(frame.readings).map(([id, now]) => reading(name(id), now)),
       ...(frame.usb && { typed_over_usb: typedOver(frame.usb) }),
+      ...(frame.checks && { requirement_checks: frame.checks, requirement_checks_saved: kept }),
       printed: frame.serial.text.slice(-MOST_SERIAL),
       ...(talking && { talk_passed: talking.results.every((r) => r.ok), talk: talking.results }),
     },
     not_checked: [
       "The real product. This is a simulation, and nothing was measured.",
       ...(!own && plan.ready ? plan.without : []),
+      ...(checks && !kept
+        ? [
+            `The requirements' checks. This run was not saved, so they stay as they were.${talk ? ' Run it without "talk".' : ""}${unsaved ? ` ${unsaved}` : ""}`,
+          ]
+        : []),
       ...without,
       ...frame.contact_unsure.map(
         (id) => `What ${name(id)} touches, because its shape or place is not known well enough.`,

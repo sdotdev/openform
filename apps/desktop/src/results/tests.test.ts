@@ -103,3 +103,23 @@ it("measures a requirement from its first accepted task, and a check against lat
     allTests(project, [ran, merge(attempt)]).find((run) => run.name === "Passes")?.changed;
   expect([changed("one"), changed("two")]).toEqual([false, true]);
 });
+
+it("a run's checks pass a requirement only when every one of them was seen and met", () => {
+  const [requirement] = example.requirements;
+  if (!requirement) throw new Error("no requirement");
+  const id = requirement.id;
+  const check = { requirement_id: id, at_seconds: 1, contains: "ok" };
+  const asked = {
+    ...example,
+    tasks: [],
+    simulations: example.simulations.map((s, i) => (i ? s : { ...s, checks: [check, { ...check, at_seconds: 2 }] })),
+  };
+  const seen = { ...check, met: true, found: "", run: "Lift", late: false };
+  const result = (checks: (typeof seen)[]) => requirementResults(asked, [], checks)[0]?.result;
+  expect(result([])).toBe("not_tested");
+  expect(result([seen])).toBe("not_tested");
+  expect(result([seen, seen])).toBe("passed");
+  expect(result([seen, { ...seen, met: false }])).toBe("failed");
+  expect(result([seen, { ...seen, late: true }])).toBe("changed");
+  expect(result([seen, { ...seen, met: false, late: true }])).toBe("changed");
+});

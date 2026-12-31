@@ -25,7 +25,7 @@ export type { Problem, ProblemKind } from "./problems.ts";
 export { type Change, proposed, type Wish } from "./proposed.ts";
 export { jumperCm, wirePath } from "./snag.ts";
 export { about, after, type Pose, type Turn, turnBy, type Vector } from "./space.ts";
-export { type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
+export { type Checked, type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
 export { type Sent, USB_WARNING, type UsbNow } from "./usb.ts";
 export { known } from "./values.ts";
 export type { Pace } from "./wire.ts";

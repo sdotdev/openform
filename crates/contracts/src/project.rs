@@ -608,6 +608,18 @@ impl Project {
         for instance in simulation.instances() {
             self.part_of(instance, &simulation.name)?;
         }
+        for check in &simulation.checks {
+            if !self
+                .requirements
+                .iter()
+                .any(|r| r.id == check.requirement_id)
+            {
+                return Err(BadProject::NoRequirement {
+                    task: name(),
+                    missing: check.requirement_id.clone(),
+                });
+            }
+        }
         for used in simulation.joints() {
             if !self.joints.iter().any(|j| j.id == used.joint_id) {
                 return Err(BadProject::NoJoint {
@@ -973,7 +985,7 @@ pub enum BadProject {
     Artifact { name: String, why: BadArtifact },
     #[error("the task \"{task}\" waits for a task that does not exist ({missing})")]
     NoTask { task: String, missing: TaskId },
-    #[error("the task \"{task}\" names a requirement that does not exist ({missing})")]
+    #[error("\"{task}\" names a requirement that does not exist ({missing})")]
     NoRequirement {
         task: String,
         missing: RequirementId,

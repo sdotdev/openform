@@ -1,7 +1,11 @@
 // What the test lab lists: each with the command, the version, the time and where its log is.
 import type { Artifact, Event, Project, ProjectId, ReceivedEvent, RecordChange } from "@openform/contracts";
+import type { Checked } from "@openform/twin";
+import { refOf } from "../cad/files";
 import { readLeft } from "../guide/take";
 import type { Ask } from "../session";
+import { resultOf } from "./saved-runs";
+import { added } from "./sources";
 
 export interface TestRun {
   id: string;
@@ -88,12 +92,42 @@ export async function lateResults(ask: Ask, project_id: ProjectId) {
   return new Set(late.map((r) => r.artifact_id));
 }
 
+/** What a saved run saw for one requirement. */
+export interface RunCheck extends Checked {
+  run: string;
+  /** What it was made from has changed since. */
+  late: boolean;
+}
+
+/** The checks of each run that openform saved, as its report has them. */
+export async function runChecks(ask: Ask, project: Project, late: ReadonlySet<string>): Promise<RunCheck[]> {
+  const all = project.simulations.map(async (simulation) => {
+    const artifact = simulation.checks?.length ? resultOf(project, simulation) : undefined;
+    const file = artifact?.latest.files[0];
+    if (!artifact || !file) return [];
+    const reply = await ask({
+      command: "read_result",
+      args: { project_id: project.manifest.id, result: refOf(artifact), path: file.path },
+    });
+    if (reply.result === "failed" || reply.answer.answer !== "file") return [];
+    const stale = late.has(artifact.id) || added(project, simulation, artifact.latest.sources).length > 0;
+    try {
+      const { checks = [] } = JSON.parse(reply.answer.value.content) as { checks?: Checked[] };
+      return checks.map((c) => ({ ...c, run: simulation.name, late: stale }));
+    } catch {
+      return [];
+    }
+  });
+  return (await Promise.all(all)).flat();
+}
+
 /** What no longer says anything, in words, for an agent that asks. */
 export async function outOfDate(ask: Ask, project: Project) {
   const { id } = project.manifest;
   const [events, late] = await Promise.all([history(ask, id), lateResults(ask, id)]);
+  const checks = await runChecks(ask, project, late);
   return [
-    ...requirementResults(project, events)
+    ...requirementResults(project, events, checks)
       .filter((r) => r.result === "changed")
       .map((r) => `The requirement "${r.text}" was passed, and the design has changed since.`),
     ...allTests(project, events, late)
@@ -192,19 +226,25 @@ function stands(project: Project, events: ReceivedEvent[], requirement: string, 
 }
 
 /**
- * Where each requirement stands. Only a task that is for it says anything about it:
- * a simulated run finds problems, and does not say that a requirement is met.
+ * Where each requirement stands. A task that is for it says something about it, and so do
+ * the checks that a saved run states for it: a run without problems says nothing.
  */
-export const requirementResults = (project: Project, events: ReceivedEvent[]) =>
+export const requirementResults = (project: Project, events: ReceivedEvent[], checks: RunCheck[] = []) =>
   project.requirements.map(({ id, text }) => {
     const tasks = project.tasks.filter((t) => t.requirements.includes(id));
     const states = tasks.map((t) => t.state);
+    const accepted = states.every((s) => s === "accepted");
+    const stated = project.simulations.flatMap((s) => s.checks ?? []).filter((c) => c.requirement_id === id).length;
+    const seen = checks.filter((c) => c.requirement_id === id);
     let result: "failed" | "passed" | "changed" | "not_tested" = "not_tested";
-    if (states.includes("failed")) result = "failed";
-    else if (states.length && states.every((s) => s === "accepted")) {
+    if (states.includes("failed") || seen.some((c) => !c.met && !c.late)) result = "failed";
+    else if (stated) {
+      // Every check of it has to be seen, also those of a run that was never made.
+      if (accepted && seen.length >= stated) result = seen.some((c) => c.late) ? "changed" : "passed";
+    } else if (states.length && accepted) {
       const still = stands(project, events, id, new Set(tasks.map((t) => t.id)));
       // Without the history nobody knows what was checked, so it is not said to pass.
       if (still !== undefined) result = still ? "passed" : "changed";
     }
-    return { id, text, result };
+    return { id, text, result, seen };
   });

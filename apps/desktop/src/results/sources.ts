@@ -46,6 +46,8 @@ export function madeFrom(project: Project, simulation: Simulation): SourceRef[] 
       ),
     ...project.joints.map(({ id }) => record({ record: "joint", id }, "parent", "child", "moves", "driven_by")),
     ...project.wires.map(({ id }) => record({ record: "wire", id }, "from", "to")),
+    // New words ask for something else than what was checked.
+    ...[...new Set(simulation.checks?.map((c) => c.requirement_id))].map((id) => record({ record: "requirement", id })),
     ...project.artifacts
       .filter((a) => firmware.has(a.id) || shape(a))
       .map((a): SourceRef => ({ from: "artifact", artifact_id: a.id })),
@@ -144,6 +146,8 @@ export function sourceName(project: Project, source: SourceRef): string {
       return named(project.joints, target.id);
     case "wire":
       return "a wire";
+    case "requirement":
+      return "the words of a requirement";
     default:
       return target.record;
   }

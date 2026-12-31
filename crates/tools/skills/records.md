@@ -305,6 +305,19 @@ Gears, belts, links that move together: one joint follows another with `"follows
 }
 ```
 
+### Checking a requirement
+
+A requirement that a run can show gets `checks` in a saved run. Each says what must be so at one moment: a piece's reading (`instance_id`, its `field`, and `equals`, `min`, `max` or `contains`), or only `contains`, for what the board has printed by then. The fields are those that the tool `run` answers in `parts_at_the_end`, such as `lit` ("yes" or "no") of a light, `hz` of a buzzer, `rows` of a character display or `position` of a servo.
+
+```json
+"checks": [
+  { "requirement_id": "r1", "at_seconds": 0.8, "instance_id": "led-1", "field": "lit", "equals": "yes" },
+  { "requirement_id": "r1", "at_seconds": 1.8, "instance_id": "led-1", "field": "lit", "equals": "no" }
+]
+```
+
+The requirement is shown as passed only when every one of its checks is met in a saved run of the design as it is, so call `run` on it, without `talk`, after you write it. Check what would differ if it did not work, such as off before and on after. Add checks only for what the run really shows, and never change what a check wants to make it pass. A requirement that a run cannot show, such as how it feels, gets none.
+
 ## Firmware
 
 A sketch is an ordinary file, such as `firmware/pad/pad.ino`. Write it for the board in the project and the pins that are wired. Writing it does not build it or try it, so say that it is untried.

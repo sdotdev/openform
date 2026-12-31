@@ -8,10 +8,10 @@ import {
   type Simulation,
   type SourceRef,
 } from "@openform/contracts";
-import { clashes } from "@openform/twin";
+import { clashes, type Frame } from "@openform/twin";
 import type { Session } from "../session";
 import type { Ended, TwinStore } from "../twin/store";
-import { added, sourceName } from "./sources";
+import { added, lookUp, sourceName } from "./sources";
 
 /** Goes up when the twin itself gives other results for the same project. */
 const TOOL = { name: "openform twin", version: "1" };
@@ -35,6 +35,56 @@ export const resultOf = (project: Project, simulation: Simulation): Artifact | u
       a.about.id === simulation.id &&
       a.latest.tool?.name === TOOL.name,
   );
+
+/** Saves one run as the result of its simulation. Says why, if it could not. */
+async function saveRun(session: Session, on: Project, { project, simulation, frame, tested }: Ended) {
+  if ("unknown" in tested) return tested.unknown;
+  const old = resultOf(on, simulation);
+  const said = clashes(project, frame).map(({ text, more }) => `${text} ${more}`);
+  const failed = await session.saveResult({
+    id: old?.id ?? newCommandId(),
+    name: old?.name ?? `Run: ${simulation.name}`,
+    kind: "motion",
+    about: { record: "simulation", id: simulation.id },
+    tool: TOOL,
+    sources: tested.sources,
+    files: [
+      {
+        path: old?.latest.files[0]?.path ?? `runs/${simulation.id}.json`,
+        content: { as: "text", content: `${JSON.stringify({ ...frame, clashes: said }, null, 2)}\n` },
+      },
+    ],
+  });
+  return failed && `${failed.message} ${failed.next_step}`;
+}
+
+/** All of the records that a run reads, to see that two have the same. */
+const runsOn = (p: Project, { id, boards }: Simulation) =>
+  JSON.stringify([
+    p.simulations.find((s) => s.id === id),
+    p.instances,
+    p.parts,
+    p.joints,
+    p.wires,
+    p.requirements,
+    p.manifest.up,
+    boards.map((b) => p.artifacts.find((a) => a.id === b.firmware.artifact_id)?.latest),
+  ]);
+
+/**
+ * For a run that an agent asked for, so that what its checks saw counts as it does
+ * after the user's own run. Asked before the run reads anything. Gives how to save
+ * it, or nothing when the agent's records are not the ones on screen.
+ */
+export async function keepingRun(session: Session, theirs: Project, simulation: Simulation) {
+  await session.reload();
+  const { opened } = session.getState();
+  if (!opened || opened.access.mode !== "read_write") return undefined;
+  if (runsOn(opened.project, simulation) !== runsOn(theirs, simulation)) return undefined;
+  const tested = await lookUp(session.ask.bind(session), opened, simulation);
+  if ("unknown" in tested) return undefined;
+  return (frame: Frame) => saveRun(session, opened.project, { project: theirs, simulation, frame, tested });
+}
 
 export class SavedRuns {
   #state = start;
@@ -66,30 +116,15 @@ export class SavedRuns {
     for (const listener of this.#listeners) listener();
   }
 
-  async #save({ project, simulation, frame, tested }: Ended) {
+  async #save(ended: Ended) {
     const { opened } = this.session.getState();
-    if (opened?.project.manifest.id !== project.manifest.id) return;
+    if (opened?.project.manifest.id !== ended.project.manifest.id) return;
     // Nothing is wrong then, and the screen says it by itself.
     if (opened.access.mode !== "read_write") return;
-    if ("unknown" in tested) return this.#set({ problem: tested.unknown });
+    if ("unknown" in ended.tested) return this.#set({ problem: ended.tested.unknown });
     this.#set({ saving: true, problem: undefined });
-    const old = resultOf(opened.project, simulation);
-    const said = clashes(project, frame).map(({ text, more }) => `${text} ${more}`);
-    const failed = await this.session.saveResult({
-      id: old?.id ?? newCommandId(),
-      name: old?.name ?? `Run: ${simulation.name}`,
-      kind: "motion",
-      about: { record: "simulation", id: simulation.id },
-      tool: TOOL,
-      sources: tested.sources,
-      files: [
-        {
-          path: old?.latest.files[0]?.path ?? `runs/${simulation.id}.json`,
-          content: { as: "text", content: `${JSON.stringify({ ...frame, clashes: said }, null, 2)}\n` },
-        },
-      ],
-    });
-    this.#set({ saving: false, problem: failed && `${failed.message} ${failed.next_step}` });
+    const problem = await saveRun(this.session, opened.project, ended);
+    this.#set({ saving: false, problem });
   }
 
   /** Asks again what is behind, once the project was read again. */

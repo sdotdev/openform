@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::artifact::ArtifactRef;
-use crate::id::{InstanceId, JointId, SimulationId};
+use crate::id::{InstanceId, JointId, RequirementId, SimulationId};
 use crate::kinds::Point;
 use crate::value::BadValue;
 
@@ -28,6 +28,56 @@ pub struct Simulation {
     /// In order of time.
     pub inputs: Vec<TimedInput>,
     pub seconds: f64,
+    /// What a requirement needs to be seen in this run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Check>>", optional)]
+    pub checks: Vec<Check>,
+}
+
+/// One thing that must be so at a moment of the run, for a requirement to be met.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Check {
+    pub requirement_id: RequirementId,
+    pub at_seconds: f64,
+    /// The piece that is read. Without it, `contains` is looked for in what the board has printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<InstanceId>,
+    /// Which part of the piece's reading, such as `lit`, `hz` or `rows`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equals: Option<Seen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contains: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum Seen {
+    Flag(bool),
+    Number(f64),
+    Words(String),
+}
+
+impl Check {
+    /// A check that cannot fail would pass a requirement unseen, so it is refused.
+    fn says_something(&self) -> bool {
+        let words = self.contains.as_ref().is_none_or(|w| !w.is_empty());
+        let numbers = self.min.into_iter().chain(self.max).all(f64::is_finite);
+        let expects = self.equals.is_some() || self.min.is_some() || self.max.is_some();
+        words
+            && numbers
+            && match (&self.instance_id, &self.field) {
+                (Some(_), Some(_)) => expects || self.contains.is_some(),
+                (None, None) => !expects && self.contains.is_some(),
+                _ => false,
+            }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -136,6 +186,18 @@ impl Simulation {
                 });
             }
         }
+        for check in &self.checks {
+            if !(0.0..=self.seconds).contains(&check.at_seconds) {
+                return Err(BadValue::Impossible {
+                    number: check.at_seconds,
+                    low: 0.0,
+                    high: self.seconds,
+                });
+            }
+            if !check.says_something() {
+                return Err(BadValue::EmptyCheck);
+            }
+        }
         for JointAt { position, .. } in self.joints() {
             if !position.is_finite() {
                 return Err(BadValue::NotANumber(*position));
@@ -164,6 +226,11 @@ impl Simulation {
             | Input::WebRequest { instance_id, .. } => Some(instance_id),
             Input::MoveJoint { .. } => None,
         });
-        self.boards.iter().map(|b| &b.instance_id).chain(used)
+        let read = self.checks.iter().filter_map(|c| c.instance_id.as_ref());
+        self.boards
+            .iter()
+            .map(|b| &b.instance_id)
+            .chain(used)
+            .chain(read)
     }
 }
