@@ -576,7 +576,7 @@ function Sessions({ store }: { store: SessionStore }) {
                 if (due && text !== due.words) setDue(projectId, undefined);
                 store.type(text);
               }}
-              readOnly={readOnly || listening || hearing !== ""}
+              readOnly={readOnly || listening || copying || hearing !== ""}
               tools={<VoiceButtons voice={voice} disabled={readOnly} calls />}
               sources={parts}
               maxFiles={10}
