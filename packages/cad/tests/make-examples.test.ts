@@ -42,6 +42,9 @@ async function write(made: Definition, client: CadClient) {
   const folder = join(ROOT, "crates/core/src/example", made.key);
   rmSync(folder, { recursive: true, force: true });
   const files: string[] = [];
+  // Git must not change what results hold, which are known by their hashes.
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, ".gitattributes"), "artifacts/files/* -text\n");
   const put = (path: string, data: unknown) => {
     const to = join(folder, path);
     mkdirSync(dirname(to), { recursive: true });
