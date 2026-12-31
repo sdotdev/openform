@@ -55,7 +55,7 @@ const Steps = preloadable(async () => (await import("./features/build-guide/Buil
 
 function GuidePanel() {
   return (
-    <Panel id="guide" title="Guide">
+    <Panel id="guide" title="Assembly">
       <Steps fallback={<Empty>Loading the steps…</Empty>} />
     </Panel>
   );
@@ -174,7 +174,7 @@ export const PANELS = [
   { id: "files", title: "Code and files", view: FilesPanel },
   { id: "parts", title: "Parts", view: PartsPanel },
   { id: "buy", title: "Buy", view: BuyPanel },
-  { id: "guide", title: "Guide", view: GuidePanel },
+  { id: "guide", title: "Assembly", view: GuidePanel },
   { id: "brand", title: "Brand", view: BrandPanel },
   { id: "tests", title: "Tests", view: TestsPanel },
   { id: "agents", title: "Team", view: TeamPanel },

@@ -230,6 +230,11 @@ impl Core {
         Self::on(app_data, Source::Live, Computer::this())
     }
 
+    /// Where the speech models are, once they are downloaded (the engine `speech`).
+    pub fn speech_models(&self) -> Option<PathBuf> {
+        Some(self.engines.compiler("speech")?.0)
+    }
+
     /// For tests that use the fake agent. What it does is marked as a test's. It keeps
     /// keys only in memory, so that no test takes away the key of whoever runs it.
     pub fn for_tests(app_data: PathBuf) -> Self {

@@ -17,7 +17,7 @@ export type Net = number;
 export type Element =
   | { kind: "resistor"; a: Net; b: Net; ohms: number | undefined }
   | { kind: "switch"; a: Net; b: Net; closed: boolean }
-  | { kind: "light"; a: Net; b: Net; forward: number | undefined }
+  | { kind: "light"; a: Net; b: Net; forward: number | undefined; ohms?: number }
   /** A motor: a resistance, and the voltage that it makes itself while it turns, against a to b. */
   | { kind: "winding"; a: Net; b: Net; ohms: number; back: number };
 
@@ -240,7 +240,7 @@ export function solve(elements: readonly Element[], sources: readonly Source[]):
     }
     if (!worst) break;
     worst.lit = !worst.lit;
-    worst.siemens = worst.lit ? 1 / LIGHT_OHMS : LEAK;
+    worst.siemens = worst.lit ? 1 / ((worst.element.kind === "light" && worst.element.ohms) || LIGHT_OHMS) : LEAK;
     worst.drop = worst.lit && worst.element.kind === "light" ? (worst.element.forward ?? 0) : 0;
   }
 

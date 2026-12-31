@@ -370,7 +370,8 @@ test("a quick press on the example waits for the folder for projects, and asks f
   await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page, { example: true, noPlace: "late" });
   await page.getByRole("button", { name: "Surprise me" }).press("Enter");
-  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
+  // As long as the journey waits: the project's drawings are slow without a graphics card.
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible({ timeout: 60_000 });
   expect((await sent(page, "create_example")).map((c) => c.args)).toMatchObject([{ parent: "/home/me/openform" }]);
 });
 

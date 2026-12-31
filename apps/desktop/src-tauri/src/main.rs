@@ -13,6 +13,7 @@ mod preview_guards;
 mod preview_window;
 #[cfg(feature = "smoke")]
 mod smoke;
+mod speech;
 #[cfg(any(feature = "smoke", feature = "e2e"))]
 mod test_data;
 mod transport;
@@ -99,6 +100,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
         .manage(updates::Waiting::default())
         .manage(preview_window::Opened::default())
         .manage(view_window::Looking::default())
+        .manage(speech::Speech::default())
         .on_window_event(close::on_window_event)
         .setup(|app| {
             #[cfg(not(any(feature = "smoke", feature = "e2e")))]
@@ -131,7 +133,11 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 #[cfg(not(target_os = "macos"))]
                 let built = built.decorations(false);
-                built.on_web_resource_request(frame_policy).build()?;
+                let window = built.on_web_resource_request(frame_policy).build()?;
+                #[cfg(target_os = "linux")]
+                speech::allow_microphone(&window);
+                #[cfg(not(target_os = "linux"))]
+                drop(window);
             }
             #[cfg(feature = "smoke")]
             smoke::watch(app.handle().clone());
@@ -161,7 +167,10 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             desktop::show_folder,
             desktop::open_web,
             updates::update_check,
-            updates::update_install
+            updates::update_install,
+            speech::speech_start,
+            speech::speech_feed,
+            speech::speech_stop
         ]);
     #[cfg(any(feature = "update-test", feature = "test-updates"))]
     {

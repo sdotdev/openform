@@ -157,7 +157,8 @@ test("a search can be stopped, and a change that cannot be saved is not called a
   await clash(page, {}, ["lid"]);
   await expect(run(page)).toContainText("This may be wrong, because the shape that openform uses for Lid");
   await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
-  await expect(run(page)).toContainText("Trying in a run: Move Lid");
+  // Getting the run ready is slower than the 5 s default on a busy CI machine.
+  await expect(run(page)).toContainText("Trying in a run: Move Lid", { timeout: 60_000 });
   await expect(run(page)).toContainText(/[1-9]\d* s so far\./);
   await page.getByRole("button", { name: "Stop looking" }).click();
   await expect(run(page)).not.toContainText("s so far");

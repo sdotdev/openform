@@ -6,6 +6,7 @@ import {
   boxProblem,
   boxSvg,
   brandProblem,
+  insertSvg,
   insideFor,
   type Brand as Look,
   labelSvg,
@@ -23,7 +24,10 @@ import { useMeshes } from "../cad/use-meshes";
 import { useProject } from "../context";
 import { useKept } from "../kept";
 import { Later } from "../preloadable";
+import { say } from "../said";
 import { send } from "../transport";
+import { BeforeSelling } from "./BeforeSelling";
+import { makingNotes } from "./making";
 import { drawnSize } from "./size";
 
 function useBrand() {
@@ -82,7 +86,7 @@ export function firstLook(name: string): BrandFile {
     letters,
     ink: "#14285a",
     paper: "#f4f1ea",
-    gap_mm: 4,
+    gap_mm: 10,
     card_um: 500,
   };
 }
@@ -142,12 +146,15 @@ export function Brand() {
 
   const look: Look = file;
   // Only the person's own words go on the box: nothing is claimed about the product.
-  const facts = file.tagline ? [file.tagline] : [];
+  const facts = [file.tagline, file.rating, file.model, file.maker, file.address, file.contact].filter(
+    (fact): fact is string => Boolean(fact),
+  );
   const { size, missing } = drawnSize(project, meshes);
   const card = file.card_um / 1000;
   const inside = size && insideFor(size, file.gap_mm);
   const unfit = inside && boxProblem(inside, card);
   const box = inside && !unfit ? tuckBox(inside, card) : undefined;
+  const insert = box && size && insertSvg(box.inside, size);
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
@@ -182,6 +189,7 @@ export function Brand() {
                 className="max-h-56 w-full"
               />
             </div>
+            {insert && <Drawing svg={insert} alt="The insert that holds the product" className="max-h-40 w-full" />}
             <p className="text-xs text-muted-foreground">
               Not tested by folding.
               {missing.length > 0 && ` May be too small: ${missing.join(", ")} not drawn.`}
@@ -196,12 +204,16 @@ export function Brand() {
         <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
       </Card>
 
+      <BeforeSelling file={file} {...(!readOnly && { ask: () => say(TRIED) })} />
+
       {!readOnly && (
         <Export
           files={{
             "logo.svg": markSvg(look),
             ...(box && { "box.svg": boxSvg(box, look, facts) }),
             "label.svg": labelSvg(look, facts),
+            ...(insert && { "insert.svg": insert }),
+            "making.md": makingNotes(project),
           }}
           icon={(pixels) => markSvg(look, pixels)}
           {...(box && { box: boxSvg(box, look, facts), unshown: notInPdf([look.name, look.letters, ...facts]) })}
@@ -213,6 +225,9 @@ export function Brand() {
 }
 
 const TOOL = "openform brand";
+
+/** Left in the chat for the user to finish, after they have made one. */
+const TRIED = "I made one. Here is what happened (what did not fit, broke, got hot or did not work): ";
 
 const ICONS = [16, 32, 180, 512, 1024];
 
@@ -323,6 +338,15 @@ function Change({ file, save }: { file: BrandFile; save: (file: BrandFile) => Pr
       <form aria-label="Branding" onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Name" value={typed.name} onChange={(name) => set({ name })} />
         <Field label="Line under the name" value={typed.tagline} onChange={(tagline) => set({ tagline })} />
+        <Field label="Maker (name)" value={typed.maker ?? ""} onChange={(maker) => set({ maker })} />
+        <Field label="Maker's postal address" value={typed.address ?? ""} onChange={(address) => set({ address })} />
+        <Field label="Maker's email or website" value={typed.contact ?? ""} onChange={(contact) => set({ contact })} />
+        <Field label="Model or batch number" value={typed.model ?? ""} onChange={(model) => set({ model })} />
+        <Field
+          label="Electrical rating, such as 5 V DC 1 A"
+          value={typed.rating ?? ""}
+          onChange={(rating) => set({ rating })}
+        />
         <Field label="Letters in the logo" value={typed.letters} onChange={(letters) => set({ letters })} />
         <Field label="Space round the product (mm)" value={gap} onChange={setGap} />
         <Field label="Logo colour" type="color" value={typed.ink} onChange={(ink) => set({ ink })} />

@@ -544,7 +544,28 @@ gap_mm: number,
 /**
  * The thickness of the card, in thousandths of a millimetre, 100 to 2000.
  */
-card_um: number, };
+card_um: number, 
+/**
+ * What a label of a thing for sale says about who made it and what it is.
+ * Only the person's own words: openform claims nothing. Each at most 100.
+ */
+maker?: string, 
+/**
+ * The maker's postal address.
+ */
+address?: string, 
+/**
+ * The maker's email address or website.
+ */
+contact?: string, 
+/**
+ * The model, batch or serial number.
+ */
+model?: string, 
+/**
+ * The electrical rating, such as "5 V DC, 1 A".
+ */
+rating?: string, };
 
 /**
  * Any but the user's own is a proposal: it counts only once the user takes it.
@@ -1395,6 +1416,11 @@ changed: boolean, note: string,
  * Which photo the step has. Absent when it has none. Ask `read_step_photo` for it.
  */
 photo?: string, };
+
+/**
+ * Work by hand that the screen acts out.
+ */
+export type HandAction = { "do": "cut" } | { "do": "strip" } | { "do": "solder", at: InstanceId, } | { "do": "cover" } | { "do": "plug", into: InstanceId, } | { "do": "unplug", from: InstanceId, } | { "do": "test" };
 
 export type HandoffSent = { to: AgentId, artifact: ArtifactRef, summary: string, };
 
@@ -2404,6 +2430,11 @@ export type RunState = "going" | "paused" | "stopping" | "ended";
 export type SavedResult = { result: ArtifactRef, changed: Changed, };
 
 /**
+ * One thing to do on a computer. The screen shows it being done.
+ */
+export type ScreenAction = { "do": "click", on: string, } | { "do": "copy", text: string, } | { "do": "paste", into: string, } | { "do": "press", keys: Array<string>, } | { "do": "type", text: string, };
+
+/**
  * What the user says about making many to sell. openform estimates none of it.
  */
 export type Selling = { 
@@ -2817,7 +2848,15 @@ pieces: Array<InstanceId>,
 /**
  * The wires that this step connects.
  */
-wires: Array<WireId>, parts: Array<StepPart>, tools: Array<string>, caution?: string, 
+wires: Array<WireId>, parts: Array<StepPart>, 
+/**
+ * Done on a breadboard, to try it before soldering. openform lays the breadboard out.
+ */
+breadboard?: boolean, action?: HandAction, 
+/**
+ * What this step does on a computer, in order.
+ */
+computer: Array<ScreenAction>, tools: Array<string>, caution?: string, 
 /**
  * What you should see before going on.
  */

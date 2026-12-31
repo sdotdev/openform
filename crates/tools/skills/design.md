@@ -11,3 +11,11 @@ Do not stop between steps to ask; end with the one thing the user can do next.
 7. **Firmware**, when the pins are settled. It stays untried until it is built and run.
 
 How the records get there: when your instructions describe an openform design block, hand over the first design that way. Otherwise write the files, as the skill "records" shows.
+
+## Make it safe to build
+
+- Name each bought part by its exact maker's part number, transistors and regulators too, and give each power pin `max_amps` from its datasheet.
+- A light or regulator of 1 W or more needs a heatsink and a current limit: list both as parts, or say which one is built in and where the datasheet says so.
+- Put a fuse or resettable fuse on a supply that can give more than 0.5 A. Do not power a load of more than 0.5 A through a board that runs on USB.
+- The model keeps the shapes of the concept sketch that the user saw: a cone stays a cone. Say so when a part has to differ, and why.
+- Leave room in the case for wires and air, and say the print orientation and any tight fit.

@@ -1,4 +1,5 @@
 import type { MaterialFamily, Part, Project } from "@openform/contracts";
+import { entryOf } from "@openform/library";
 
 /** Near what each kind of material looks like. Told apart in words too, in the list. */
 const COLOURS: Record<MaterialFamily, number | undefined> = {
@@ -19,4 +20,33 @@ export function colourOf(project: Project, part: Part): number | undefined {
   if (mass.from !== "calculated") return undefined;
   const material = project.materials.find((m) => m.id === mass.material_id);
   return material && COLOURS[material.family];
+}
+
+/** The colour words a part's settings can use, as the thing looks. */
+const WORDS: Record<string, number> = {
+  red: 0xd62f2f,
+  green: 0x1f9d55,
+  blue: 0x2563c9,
+  yellow: 0xf2c716,
+  white: 0xf4f5f8,
+  orange: 0xee7a14,
+};
+/** Known parts, as they look on the desk. */
+const KNOWN_PARTS: Record<string, number> = {
+  "arduino-uno-r3": 0x00878f,
+  "arduino-nano": 0x00878f,
+  "arduino-mega-2560": 0x00878f,
+  "esp32-s3-devkitc-1": 0x2b2d33,
+  "push-button": 0x33363d,
+  resistor: 0xd8bd8a,
+  "servo-sg90": 0x2563c9,
+};
+
+/** The colour the real thing is, where the records say or it is a known part. For the assembly guide. */
+export function realColourOf(project: Project, part: Part): number | undefined {
+  const setting = part.settings.colour;
+  const word = setting?.kind === "word" ? setting.value.toLowerCase() : "";
+  if (Object.hasOwn(WORDS, word)) return WORDS[word];
+  const id = entryOf(part)?.id ?? "";
+  return Object.hasOwn(KNOWN_PARTS, id) ? KNOWN_PARTS[id] : colourOf(project, part);
 }

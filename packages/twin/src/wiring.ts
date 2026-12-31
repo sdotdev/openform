@@ -539,7 +539,66 @@ export function checkWiring(
       pins,
     );
   }
-  return checkMotors(wiring, begin, limits);
+  checkSafety(wiring, board?.id, begin, limits);
+  return checkMotors(wiring, board?.id, begin, limits);
+}
+
+/** A USB 2.0 port gives this much to a device that agrees nothing else with it. */
+const USB_AMPS = 0.5;
+/** From this much on, a light needs somewhere for its heat to go. */
+const HOT_WATTS = 1;
+
+/**
+ * What can hurt a finished product and no voltage shows: two supplies that feed
+ * each other, a light that runs hot and a supply that nothing protects. Heat is
+ * not worked out, so those are named as not checked.
+ */
+function checkSafety(
+  { pieces: all, net, pin, name, rails }: Wiring,
+  board: string | undefined,
+  begin: (kind: "two_supplies", text: string, pins: PinAt[]) => void,
+  limits: Set<string>,
+) {
+  for (const { from, volts } of rails.values()) {
+    const usb = from.find((at) => at.instance_id === board);
+    const other = from.find((at) => at.instance_id !== board);
+    // At different voltages it is a short circuit, which is said already.
+    if (usb && other && Math.abs(volts - (known(pin(other)?.volts) ?? Number.NaN)) <= 0.01)
+      begin(
+        "two_supplies",
+        `${name(usb)} and ${name(other)} are joined. With the board's USB cable in as well, the two supplies feed each other. Power the board from one of them only, or put a diode between them.`,
+        [usb, other],
+      );
+  }
+  const named = (pattern: RegExp) =>
+    [...all.values()].some(({ instance, part }) => pattern.test(`${instance.name} ${part.name}`));
+  let most = 0;
+  for (const { instance, part } of all.values()) {
+    if (instance.id === board) continue;
+    let amps = 0;
+    let volts = 0;
+    for (const p of part.pins) {
+      amps = Math.max(amps, known(p.max_amps) ?? 0);
+      const here = rails.get(net({ instance_id: instance.id, pin_id: p.id }))?.volts ?? 0;
+      volts = Math.max(volts, Number.isNaN(here) ? 0 : here);
+    }
+    if (part.pins.some((p) => p.role === "supply")) most += amps;
+    // A light record says what it takes in its settings, and its legs are on no rail.
+    const set = (name: string) => {
+      const setting = part.settings[name];
+      return (setting?.kind === "measured" && known(setting.value)) || 0;
+    };
+    const watts = Math.max(amps * volts, set("forward_voltage") * set("max_current"));
+    const light = part.twin_model === "light" || /\bLED\b|\blamp\b/i.test(part.name);
+    if (light && watts >= HOT_WATTS && !named(/heat ?sink/i))
+      limits.add(
+        `${instance.name} takes about ${Math.round(watts * 10) / 10} W and gets hot. No part is a heatsink, and openform does not work out heat. Check the maker's datasheet.`,
+      );
+  }
+  if (most > USB_AMPS && !named(/\bfuse\b|polyfuse|\bPTC\b/i))
+    limits.add(
+      `The product can take ${inAmps(most)} and no part is a fuse. openform does not check what happens when a wire is shorted.`,
+    );
 }
 
 /** Several parts may listen on these at once, because each message says who it is for. */
@@ -652,6 +711,7 @@ export interface Eaters {
 /** Compares what motors take when they are stuck with what feeds them. */
 function checkMotors(
   wiring: Wiring,
+  board: string | undefined,
   begin: (kind: "too_much_current", text: string, pins: PinAt[]) => void,
   limits: Set<string>,
 ): Map<Net, Eaters> {
@@ -725,7 +785,13 @@ function checkMotors(
     const [from] = rails.get(place)?.from ?? [];
     if (!from) continue;
     const most = wiring.strength(rails.get(place) as Rail);
-    if (most === undefined) limits.add(unknownGive(name(from)));
+    if (most === undefined && from.instance_id === board && rails.get(place)?.volts === 5 && amps > USB_AMPS)
+      begin(
+        "too_much_current",
+        `${list(names)} can take ${inAmps(amps)} from ${name(from)}, which comes from the board's USB cable. A plain USB port gives ${inAmps(USB_AMPS)}. Feed it from a supply of its own.`,
+        [from, ...pins],
+      );
+    else if (most === undefined) limits.add(unknownGive(name(from)));
     else if (amps > most) {
       begin(
         "too_much_current",

@@ -465,6 +465,24 @@
           "markdownDescription": "Enables the show_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the speech_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-speech-feed",
+          "markdownDescription": "Enables the speech_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the speech_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-speech-start",
+          "markdownDescription": "Enables the speech_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the speech_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-speech-stop",
+          "markdownDescription": "Enables the speech_stop command without any pre-configured scope."
+        },
+        {
           "description": "Enables the toggle_full_screen command without any pre-configured scope.",
           "type": "string",
           "const": "allow-toggle-full-screen",
@@ -607,6 +625,24 @@
           "type": "string",
           "const": "deny-show-folder",
           "markdownDescription": "Denies the show_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the speech_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-speech-feed",
+          "markdownDescription": "Denies the speech_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the speech_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-speech-start",
+          "markdownDescription": "Denies the speech_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the speech_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-speech-stop",
+          "markdownDescription": "Denies the speech_stop command without any pre-configured scope."
         },
         {
           "description": "Denies the toggle_full_screen command without any pre-configured scope.",

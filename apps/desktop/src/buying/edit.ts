@@ -1,7 +1,7 @@
 // Changes to a buying list, made by hand. openform does every sum in the core,
 // so nothing here adds money up.
 
-import type { BuyingItem, BuyingList, Money, Offer, Tax } from "@openform/contracts";
+import type { BuyingItem, BuyingList, Money, Offer, TallyLine, Tax } from "@openform/contracts";
 
 /** "3.50" as whole millionths, without going through a fraction. Nothing when it is not a price. */
 export function millionths(text: string): number | undefined {
@@ -88,6 +88,44 @@ export function take(item: BuyingItem, id: string | undefined): BuyingItem {
   const { chosen: _, ...rest } = item;
   return id === undefined ? rest : { ...rest, chosen: id };
 }
+
+/** What ordering `needed` pieces comes to, as the core's `order` works it out. */
+function orderCost(o: Offer, needed: number) {
+  const steps = o.price_steps ?? [];
+  const least = Math.max(Math.ceil(needed / Math.max(o.pack, 1)), o.min_packs ?? 1);
+  const price = (packs: number) =>
+    steps.filter((s) => s.from_packs <= packs).sort((a, b) => b.from_packs - a.from_packs)[0]?.millionths ??
+    o.price.millionths;
+  // Buying up to the next step can cost less than buying just enough.
+  const more = steps.map((s) => s.from_packs).filter((from) => from > least);
+  return Math.min(...[least, ...more].map((packs) => packs * price(packs)));
+}
+
+/**
+ * For each thing without a price, the offer to take from those that wait: the one
+ * that costs least to order for what is needed, in the list's currency. An offer brought by an agent
+ * counts only once the user takes it, and this is what one press takes.
+ */
+export function waiting(list: BuyingList, lines: TallyLine[]): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const line of lines) {
+    const item = list.items.find((i) => i.id === line.item);
+    if (line.cost.from !== "unknown" || !item || item.supply.by !== "bought" || item.chosen) continue;
+    const cost = (o: Offer) => orderCost(o, line.needed) + (o.delivery ?? 0);
+    const [best] = item.offers
+      // As the core's `open`: a substitute or another country's offer is for the user to choose by itself.
+      .filter((o) => o.brought_by.who !== "user" && !o.differs && o.price.currency === list.currency)
+      .filter((o) => !list.country || !o.country || o.country === list.country)
+      .sort((a, b) => cost(a) - cost(b));
+    if (best) found.set(item.id, best.id);
+  }
+  return found;
+}
+
+export const takeAll = (list: BuyingList, found: Map<string, string>): BuyingList => ({
+  ...list,
+  items: list.items.map((i) => (found.has(i.id) ? take(i, found.get(i.id)) : i)),
+});
 
 export interface Typed {
   shop: string;

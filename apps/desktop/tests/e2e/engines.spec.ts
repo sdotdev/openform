@@ -116,7 +116,9 @@ test("a download shows how far it is, can be stopped, and says why it failed", a
   expect(await done(page)).toEqual(["install node", "cancel node", "cancel node"]);
   await change(page, { state: "failed", problem: "The file did not match, so it was not used." });
   await expect(heard).toHaveText("Node was not downloaded. The file did not match, so it was not used.");
-  for (const words of shown) await expect(page.locator("dl")).toContainText(words);
+  // The cost and where it is from are said at once, and the rest is under Details.
+  await page.getByText("Details", { exact: true }).click();
+  for (const words of shown) await expect(page.locator("dl").filter({ hasText: words })).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).press("Enter");
   expect(await done(page)).toContain("install node");
   await change(page, { state: "installed" });

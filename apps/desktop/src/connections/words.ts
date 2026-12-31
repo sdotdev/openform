@@ -12,6 +12,15 @@ export const states: Record<ConnectionState, [Tone, string]> = {
   broken: ["clash", "Not working"],
 };
 
+/**
+ * The word for a program's state. One that has listed its own models has been run
+ * on this computer, and "Not checked" would read as if it had never worked.
+ */
+export function stateWords(c: Pick<ConnectionSetup, "state" | "models">): [Tone, string] {
+  const ran = c.state === "not_checked" && (c.models ?? []).some((m) => !m.id.startsWith("local-"));
+  return ran ? ["idle", "Used before"] : states[c.state];
+}
+
 export const works: Record<ConnectionWork, string> = {
   checking: "Checking…",
   signing_in: "Signing in…",

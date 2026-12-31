@@ -1,16 +1,19 @@
 // The product as far as one step, with what that step puts in lit. It is the 3D
 // tab's own view, so nothing is drawn that the model does not hold.
 import type { GuideStep, Project } from "@openform/contracts";
+import { Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useMeshes } from "../../cad/use-meshes";
-import { colourOf } from "../../twin/colours";
+import { realColourOf } from "../../twin/colours";
 import { type Places, View } from "../../twin/scene";
 import { useTwin } from "../../twin/use-twin";
 
 /** The pieces that are in once step `at` is done. */
 export function piecesBy(steps: readonly GuideStep[], at: number) {
   const now = new Set<string>(steps[at]?.step.pieces ?? []);
-  const all = new Set<string>(steps.slice(0, at + 1).flatMap((s) => s.step.pieces ?? []));
+  // What was tried on the breadboard is not yet part of the product.
+  const built = steps.slice(0, at + 1).filter((s) => !s.step.breadboard);
+  const all = new Set<string>(built.flatMap((s) => s.step.pieces ?? []));
   return { all, now };
 }
 
@@ -44,6 +47,7 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
       if (entry) made.resize(entry.contentRect.width, entry.contentRect.height);
     });
     size.observe(canvas.current);
+    made.vivid = true;
     setView(made);
     return () => {
       size.disconnect();
@@ -61,7 +65,7 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     if (!view) return;
     const colour = (partId: string) => {
       const part = project.parts.find((p) => p.id === partId);
-      return part && colourOf(project, part);
+      return part && realColourOf(project, part);
     };
     view.show(
       drawn.map((i) => ({
@@ -77,32 +81,51 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     view.stand(places);
     // As while it moves: no measure lines, which have no words here.
     view.place(places, true, true);
-    view.light(now);
-    view.fit();
+    view.outline(now);
+    // Close on what goes in, with some of what is around it.
+    view.fit(now.size > 0 ? now : undefined);
+    if (now.size > 0) view.zoom(1.5);
+    view.arrive(now);
   }, [view, key, project, state.shapes, meshes]);
 
   const lost = [...now].filter((id) => !drawn.some((i) => i.id === id)).length;
   if (failed) return null;
   // Kept while there is nothing to draw, as the shapes come a moment later.
   return (
-    <figure className="grid gap-1" hidden={drawn.length === 0}>
-      <div className="relative h-56 overflow-hidden rounded-2xl bg-muted/50">
-        <canvas
-          key={up}
-          ref={canvas}
-          role="img"
-          aria-label={`The product after this step: ${drawn.length} ${drawn.length === 1 ? "piece" : "pieces"}, ${now.size - lost} of them new.`}
-          className="absolute inset-0 size-full"
-        />
-        <div ref={labels} hidden />
-        <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute" />
-      </div>
-      {lost > 0 && (
-        <figcaption className="text-muted-foreground text-sm">
-          {lost === 1 ? "One new piece has" : `${lost} new pieces have`} no shape or place, so it is not drawn.
-        </figcaption>
+    <>
+      {/* A step that puts nothing in, before anything is in: the tool, large, and no empty box. */}
+      {all.size === 0 && (
+        <div aria-hidden="true" className="grid min-h-64 flex-1 place-items-center rounded-2xl bg-muted/50">
+          <Wrench className="size-32 text-muted-foreground" />
+        </div>
       )}
-    </figure>
+      <figure className="flex min-h-0 flex-col gap-1" hidden={drawn.length === 0}>
+        <div className="relative min-h-64 flex-1 overflow-hidden rounded-2xl bg-muted/50">
+          <canvas
+            key={up}
+            ref={canvas}
+            role="img"
+            aria-label={`The product after this step: ${drawn.length} ${drawn.length === 1 ? "piece" : "pieces"}, ${now.size - lost} of them new.`}
+            className="absolute inset-0 size-full cursor-grab touch-none active:cursor-grabbing"
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={(e) => {
+              if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
+            }}
+            onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
+          />
+          <div ref={labels} hidden />
+          <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute" />
+        </div>
+        <p aria-hidden="true" className="text-muted-foreground text-sm">
+          Drag to spin
+        </p>
+        {lost > 0 && (
+          <figcaption className="text-muted-foreground text-sm">
+            {lost === 1 ? "One new piece has" : `${lost} new pieces have`} no shape or place, so it is not drawn.
+          </figcaption>
+        )}
+      </figure>
+    </>
   );
 }
 

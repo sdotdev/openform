@@ -4,11 +4,13 @@ import type { PartsSurface } from "@openform/crew/parts";
 import { sceneSurface } from "@openform/crew/three";
 import { Awake, type Frame, type Solid } from "@openform/twin";
 import {
+  AdditiveBlending,
   AmbientLight,
   Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   EdgesGeometry,
@@ -24,6 +26,9 @@ import {
   Raycaster,
   Scene,
   Sphere,
+  Sprite,
+  SpriteMaterial,
+  type Texture,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -128,6 +133,10 @@ const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one)
 const same = (a: Piece, b: Piece | undefined) =>
   a.id === b?.id && a.colour === b.colour && a.tone === b.tone && a.bought === b.bought && looks(a) === looks(b);
 
+/** One showing of pieces going in: how long they travel, and how long they then stay, in ms. */
+const ARRIVING = 1400;
+const ARRIVED = 1400;
+
 /** As low as the eye may be left over a flat product, in radians. Level with it, only a thin line is seen. */
 const LOWEST = 0.22;
 
@@ -139,6 +148,29 @@ const narrow = ({ fov, aspect }: PerspectiveCamera) => {
 
 /** How long it takes to move the pieces apart, or together, in ms. */
 const PARTING = 500;
+
+export interface Glow {
+  /** As CSS writes it. */
+  colour: string;
+  /** From 0 to 1. */
+  strength: number;
+}
+
+/** A round spot that fades towards its edge. */
+function spot() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const to = canvas.getContext("2d");
+  if (to) {
+    const fade = to.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, "rgba(255,255,255,1)");
+    fade.addColorStop(0.2, "rgba(255,255,255,0.7)");
+    fade.addColorStop(1, "rgba(255,255,255,0)");
+    to.fillStyle = fade;
+    to.fillRect(0, 0, 64, 64);
+  }
+  return new CanvasTexture(canvas);
+}
 
 export class View {
   readonly #renderer: WebGLRenderer;
@@ -153,6 +185,9 @@ export class View {
   /** For the pieces around those that are looked for. */
   readonly #faint = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.08, depthWrite: false });
   readonly #edge = new LineBasicMaterial({ transparent: true, opacity: 0.6 });
+  readonly #ring = new LineBasicMaterial({ color: 0x4d8dff });
+  /** Colours as the things are, not greyed for the lines to carry. */
+  vivid = false;
   /** Dimension lines, the ground and the paths pieces have taken. */
   readonly #measure = new LineBasicMaterial();
   readonly #path = new LineBasicMaterial({ transparent: true, opacity: 0.7 });
@@ -169,6 +204,9 @@ export class View {
   /** For the pieces that were picked, here, in the list or in the Run panel. */
   readonly #picked = new MeshLambertMaterial({ color: 0x3b82f6, emissive: 0x10306b });
   #touched: ReadonlySet<string> = new Set();
+  /** The halo of each light that is on. It is not part of its piece, so that it takes no room in the view. */
+  readonly #halos = new Map<string, Sprite>();
+  #halo: Texture | undefined;
   #lit: ReadonlySet<string> = new Set();
   /** Whether the pieces that are not lit step back. */
   #alone = false;
@@ -186,6 +224,7 @@ export class View {
   /** Where they are on the way to, and the frame that takes them there. */
   #wanted = 0;
   #parting = 0;
+  #arriving = 0;
   /** The room that the product takes as designed, along its own axes. Sections keep to it while a run moves the pieces. */
   #home = new Box3();
   #places: Places = {};
@@ -332,7 +371,8 @@ export class View {
 
   #colour(colour: number) {
     const made =
-      this.#colours.get(colour) ?? new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), 0.45) });
+      this.#colours.get(colour) ??
+      new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), this.vivid ? 0.08 : 0.45) });
     this.#colours.set(colour, made);
     made.clippingPlanes = this.#cut.planes;
     return made;
@@ -342,6 +382,62 @@ export class View {
   touching(ids: ReadonlySet<string>) {
     this.#touched = ids;
     this.#paint();
+  }
+
+  /** Rings these pieces' edges, and leaves their own colour. */
+  outline(ids: ReadonlySet<string>) {
+    for (const [id, group] of this.#pieces) {
+      for (const child of group.children) {
+        if (child instanceof LineSegments) child.material = ids.has(id) ? this.#ring : this.#edge;
+      }
+    }
+    this.draw();
+  }
+
+  /** Puts a halo round each light that is on, stronger the brighter it is. */
+  glow(lights: ReadonlyMap<string, Glow>) {
+    for (const [id, halo] of this.#halos) {
+      if (lights.has(id)) continue;
+      this.#scene.remove(halo);
+      halo.material.dispose();
+      this.#halos.delete(id);
+    }
+    for (const [id, { colour, strength }] of lights) {
+      const group = this.#pieces.get(id);
+      if (!group) continue;
+      let halo = this.#halos.get(id);
+      if (!halo) {
+        this.#halo ??= spot();
+        const material = new SpriteMaterial({
+          map: this.#halo,
+          transparent: true,
+          depthTest: false,
+          blending: AdditiveBlending,
+        });
+        halo = new Sprite(material);
+        const size = new Box3().setFromObject(group).getSize(new Vector3()).length();
+        halo.scale.setScalar(Math.max(size * 3, 40));
+        this.#halos.set(id, halo);
+        this.#scene.add(halo);
+      }
+      halo.material.color.set(colour);
+      // An eye sees a light at a quarter of its time on as far more than a quarter as bright.
+      halo.material.opacity = 0.2 + 0.8 * Math.sqrt(strength);
+    }
+    // For tests: which pieces glow, and how strongly.
+    this.#renderer.domElement.dataset.glow = [...lights]
+      .map(([id, { strength }]) => `${id}:${strength.toFixed(2)}`)
+      .join(" ");
+    this.draw();
+  }
+
+  /** Keeps each halo on the middle of its piece, wherever that is now. */
+  #shine() {
+    for (const [id, halo] of this.#halos) {
+      const group = this.#pieces.get(id);
+      halo.visible = Boolean(group?.visible);
+      if (group) new Box3().setFromObject(group).getCenter(halo.position);
+    }
   }
 
   /** Lights the pieces that were picked, over any other tint. `alone` fades the others, so that these are found. */
@@ -500,6 +596,7 @@ export class View {
 
   /** Puts each piece where it is. A piece with no place is not drawn. */
   place(places: Places, moving: boolean, atStart = false) {
+    cancelAnimationFrame(this.#arriving);
     if (atStart) this.#removeTrails();
     this.#places = places;
     const away = this.#apart > 0 ? this.#away() : undefined;
@@ -592,6 +689,51 @@ export class View {
     this.#parting = requestAnimationFrame(step);
   }
 
+  /**
+   * Shows pieces going to their places, over and over: from above, or from below for those under
+   * all the others. The pieces must have been placed. Only the picture changes.
+   */
+  arrive(ids: ReadonlySet<string>) {
+    cancelAnimationFrame(this.#arriving);
+    const moving = [...ids].flatMap((id) => {
+      const group = this.#pieces.get(id);
+      const at = this.#places[id];
+      return group && at ? [{ group, at }] : [];
+    });
+    const { dataset } = this.#renderer.domElement;
+    // For tests: how many pieces are shown going in.
+    dataset.arriving = String(moving.length);
+    if (moving.length === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const whole = new Box3();
+    const rest = new Box3();
+    for (const [id, group] of this.#pieces) {
+      if (!group.visible) continue;
+      whole.expandByObject(group);
+      if (!ids.has(id)) rest.expandByObject(group);
+    }
+    const far = whole.getSize(new Vector3()).length() * 0.45;
+    const up = this.#camera.up.clone().normalize();
+    const low = rest.isEmpty() ? -Infinity : rest.getCenter(new Vector3()).dot(up);
+    const from = moving.map(({ group }) => {
+      const centre = new Box3().setFromObject(group).getCenter(new Vector3());
+      return up.clone().multiplyScalar(centre.dot(up) < low ? -far : far);
+    });
+    // Room for where they come from.
+    this.zoom(1.25);
+    let start: number | undefined;
+    const step = (time: number) => {
+      start ??= time;
+      const t = Math.min(1, ((time - start) % (ARRIVING + ARRIVED)) / ARRIVING);
+      const left = (1 - t) ** 3;
+      for (const [at, { group, at: place }] of moving.entries()) {
+        group.position.set(...place.at_mm).addScaledVector(from[at] as Vector3, left);
+      }
+      this.draw();
+      this.#arriving = requestAnimationFrame(step);
+    };
+    this.#arriving = requestAnimationFrame(step);
+  }
+
   /** Cuts the picture open, or closes it again. Gives how far along the cut is, in mm. */
   section(section: Section | undefined): CutAt | undefined {
     const before = this.#section !== undefined;
@@ -646,9 +788,9 @@ export class View {
   }
 
   /** Looks at everything that is drawn. */
-  fit() {
+  fit(ids?: ReadonlySet<string>) {
     const box = new Box3();
-    for (const group of this.#pieces.values()) if (group.visible) box.expandByObject(group);
+    for (const [id, group] of this.#pieces) if (group.visible && (ids?.has(id) ?? true)) box.expandByObject(group);
     if (!box.isEmpty()) {
       for (const { points } of this.#trails.values()) for (const point of points) box.expandByPoint(point);
       const { center, radius } = box.getBoundingSphere(new Sphere());
@@ -719,6 +861,7 @@ export class View {
         line.visible = !this.#arrows;
         label.toggleAttribute("hidden", !line.visible);
       }
+      this.#shine();
       this.#renderer.render(this.#scene, this.#camera);
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
@@ -837,6 +980,7 @@ export class View {
 
   #clear() {
     this.#handles?.detach();
+    this.glow(new Map());
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#removeFloor();
@@ -848,6 +992,7 @@ export class View {
   }
 
   dispose() {
+    cancelAnimationFrame(this.#arriving);
     this.#arrows = undefined;
     this.#handles?.dispose();
     this.#unlisten();

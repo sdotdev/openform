@@ -221,7 +221,7 @@ export async function takeAnswer(
 
 const UNREAD = "openform could not read your block.";
 export const CHECK = "openform has added your design.";
-const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps, "wiring" for the wires and "build" for firmware. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
+const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps, "wiring" for the wires, "build" for firmware, "verify" for whether it stands and holds its joints, and "check" for records that disagree. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
 
 const changes = (i: { tool: string; label: string }) =>
   i.tool === "edit" || /openform_app\W+(save_shape|move)\b/.test(i.label);
