@@ -8,5 +8,17 @@
     "instance_id": "lift-servo",
     "pin_id": "signal"
   },
-  "colour": "orange"
+  "colour": "orange",
+  "via": [
+    [
+      20,
+      -55,
+      30
+    ],
+    [
+      -50,
+      -55,
+      40
+    ]
+  ]
 }

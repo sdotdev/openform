@@ -18,6 +18,7 @@ import { useExplain } from "../learn/explain";
 import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
+import { byPiece } from "./by-piece";
 import { useChosen } from "./chosen";
 import { boardOf, Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
@@ -116,7 +117,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
     </Button>
   );
   const side =
-    "min-h-0 rounded-2xl bg-card p-4 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:w-72 @2xl:overflow-auto";
+    "min-h-0 rounded-2xl bg-card p-4 wrap-anywhere @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:w-72 @2xl:overflow-auto";
 
   if (!simulation) {
     return (
@@ -293,7 +294,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
         </Button>
       </div>
       <div hidden={!open} className={side}>
-        <div className="grid content-start gap-4">
+        <div className="grid grid-cols-1 content-start gap-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 id="problems" className="font-medium">
@@ -415,11 +416,18 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               <summary className="cursor-pointer text-muted-foreground">
                 What this simulation leaves out ({frame.limits.length})
               </summary>
-              <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-                {frame.limits.map((limit) => (
-                  <li key={limit}>{limit}</li>
-                ))}
-              </ul>
+              {byPiece(frame.limits, project).map(([name, limits]) => (
+                <details key={name} className="mt-1 pl-3">
+                  <summary className="cursor-pointer text-muted-foreground">
+                    {name} ({limits.length})
+                  </summary>
+                  <ul className="mt-1 list-disc pl-4 text-xs text-muted-foreground">
+                    {limits.map((limit) => (
+                      <li key={limit}>{limit}</li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
             </details>
           ) : (
             <p className="text-xs text-muted-foreground">

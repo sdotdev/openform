@@ -1,7 +1,7 @@
 // From a design to its first run: the record that a run needs, or all that is still missing for it.
 import type { Artifact, ArtifactVersion, Project, Simulation, TimedInput } from "@openform/contracts";
 import { checkFigures } from "./figures.ts";
-import { BOARDS, boardOf, MODELS, modelOf } from "./parts/index.ts";
+import { BOARDS, boardOf, modelOf } from "./parts/index.ts";
 import { type Piece, pieces } from "./values.ts";
 import { list } from "./wiring.ts";
 
@@ -114,10 +114,7 @@ function otherBoard(project: Project, all: Piece[]): Piece | undefined {
   const programmed = project.artifacts.filter((a) => (a.kind === "firmware" || a.kind === "sketch") && a.about);
   return (
     all.find((piece) => programmed.some((a) => isFor(piece, a))) ??
-    all.find(
-      ({ part }) =>
-        !MODELS.has(part.twin_model ?? "") && part.pins.filter((p) => p.role === "input_or_output").length > 2,
-    )
+    all.find(({ part }) => !modelOf(part) && part.pins.filter((p) => p.role === "input_or_output").length > 2)
   );
 }
 
@@ -131,7 +128,15 @@ function inputsFor(
   const pushed = endless.filter((p) => wired(p, "press_1") && wired(p, "press_2"));
   const sticks = like(["joystick"]);
   const buttons = [...like(["push-button", "key-switch", "tilt-switch", "slide-switch"]), ...sticks, ...pushed];
-  const dials = [...like(["dial", "analog-sensor", "sensor-resistor"]), ...sticks];
+  // A part with its own code is turned when its tests turn it.
+  const turned = ({ part }: Piece) => {
+    const tests = part.behaviour?.tests as { steps?: { input?: unknown }[] }[] | undefined;
+    // Anything at all can stand in a record.
+    return (
+      Array.isArray(tests) && tests.some((t) => Array.isArray(t?.steps) && t.steps.some((s) => s?.input !== undefined))
+    );
+  };
+  const dials = [...like(["dial", "analog-sensor", "sensor-resistor"]), ...sticks, ...all.filter(turned)];
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;
@@ -176,7 +181,7 @@ function without(project: Project, all: Piece[], board: Piece): string[] {
   const others = all.filter((p) => p !== board);
   const name = (list_: Piece[]) => list(list_.map((p) => p.instance.name));
   const is = (n: number) => (n === 1 ? "is" : "are");
-  const loose = others.filter(({ instance, part }) => MODELS.has(part.twin_model ?? "") && !wired.has(instance.id));
+  const loose = others.filter(({ instance, part }) => modelOf(part) && !wired.has(instance.id));
   if (loose.length > 0) out.push(`${name(loose)} ${is(loose.length)} not wired to anything.`);
   const second = others.filter(({ part }) => boardOf(part));
   if (second.length > 0)

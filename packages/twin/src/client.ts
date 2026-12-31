@@ -37,6 +37,14 @@ interface Waits {
   trying?: ((text: string) => void) | undefined;
 }
 
+/** How often the page asks a worker that runs a part's own code whether it is still there. */
+export const PING_MS = 5_000;
+/** How many of those may go by in silence: while it runs, and while it looks for a fix, which takes long. */
+const MOST_SILENT = 6;
+const MOST_SILENT_SEARCH = 24;
+const STOPPED =
+  "The simulation stopped answering, so it was stopped. A part whose behaviour was written by AI can do this. Run it again, or remove that part's code.";
+
 /** A twin in a web worker, seen from the page. */
 export class TwinClient {
   readonly #worker: WorkerLike;
@@ -45,6 +53,13 @@ export class TwinClient {
   /** What the screens showed last. The worker sends a picture only when it changed. */
   #shown: Frame["readings"] = {};
   #count = 0;
+  /**
+   * Watches a design with code of its own, which the sandbox cannot always
+   * interrupt. Ticks are counted, not time, because a hidden page ticks slowly.
+   */
+  #watch: ReturnType<typeof setInterval> | undefined;
+  #silent = 0;
+  readonly #listener: Listener;
   /** What runs, or goes on as soon as the page can be seen again. */
   #running: { speed: number; until: "its_end" | "stopped" } | undefined;
 
@@ -52,8 +67,10 @@ export class TwinClient {
   constructor(worker: WorkerLike, listener: Listener, page: PageLike | undefined = globalThis.document) {
     this.#worker = worker;
     this.#page = page;
+    this.#listener = listener;
     page?.addEventListener("visibilitychange", this.#seen);
     worker.onmessage = ({ data }) => {
+      this.#silent = 0;
       if (data.say === "frame") listener.frame(this.#whole(data.frame, data.same), data.pace);
       else if (data.say === "trying") this.#answers.get(data.answer)?.trying?.(data.text);
       else if (data.say === "saved") this.#answered(data.answer, data.simulation);
@@ -73,6 +90,18 @@ export class TwinClient {
       this.#answers.clear();
       listener.failed(text);
     };
+  }
+
+  #tick() {
+    if (++this.#silent <= (this.#answers.size > 0 ? MOST_SILENT_SEARCH : MOST_SILENT)) {
+      this.#worker.postMessage({ say: "ping" });
+      return;
+    }
+    for (const waits of this.#answers.values()) waits.failed(new Error(STOPPED));
+    this.#answers.clear();
+    this.#running = undefined;
+    this.close();
+    this.#listener.failed(STOPPED);
   }
 
   /** The reading itself is used again, so that the page can see that there is nothing to draw. */
@@ -99,6 +128,11 @@ export class TwinClient {
 
   open(setup: Setup) {
     this.#running = undefined;
+    clearInterval(this.#watch);
+    this.#silent = 0;
+    this.#watch = setup.project.parts.some((part) => part.behaviour)
+      ? setInterval(() => this.#tick(), PING_MS)
+      : undefined;
     this.#worker.postMessage({ say: "open", setup });
   }
 
@@ -176,6 +210,7 @@ export class TwinClient {
   }
 
   close() {
+    clearInterval(this.#watch);
     this.#page?.removeEventListener("visibilitychange", this.#seen);
     for (const waits of this.#answers.values()) waits.failed(new Error("The simulation was closed."));
     this.#answers.clear();

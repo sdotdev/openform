@@ -33,6 +33,8 @@ export function readingText(reading: Reading): string {
         .join(", ");
     case "distance":
       return `Something ${Math.round(reading.cm)} cm away`;
+    case "text":
+      return reading.text || "Nothing to show";
     case "sound":
       return reading.hz ? `Sounding at ${reading.hz} Hz` : "Quiet";
     case "characters":

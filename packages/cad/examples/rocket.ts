@@ -27,7 +27,7 @@ This is an example that came with openform.`,
     code: `// The pad, the rail that guides the rocket and the stand of the wheel's servo. All sizes
 // are in mm, z is up.
 function main(cad) {
-  const plate = cad.makeBox([-72, -75, 0], [92, 70, 4]);
+  const plate = cad.makeBox([-80, -75, 0], [92, 74, 4]);
   const rail = cad.makeBox([19, -4, 4], [23, 4, 165]);
   const stand = cad.makeBox([-62.2, -24, 4], [-30.2, -8, 63.8]);
   return [{ shape: plate.fuse(rail).fuse(stand), name: "Launch pad", colour: "#5b6270" }];
@@ -40,14 +40,13 @@ function main(cad) {
       name: "Rocket",
       code: `// The rocket, with a flat strip up its back that the wheel drives. All sizes are in mm.
 function main(cad) {
-  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(cad.makeBox([-18, -4, 12], [-12, 4, 98]));
+  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(cad.makeBox([-18, -4, 12], [-12, 4, 100]));
   const nose = cad.draw([0, 100]).lineTo([14, 100]).lineTo([0, 132]).close().sketchOnPlane("XZ").revolve([0, 0, 1]);
-  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.2 : -22, 6], [2, side > 0 ? 22 : -14.2, 34]);
+  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.2 : -28, 6], [2, side > 0 ? 28 : -14.2, 34]);
   return [
     { shape: body, name: "Body", colour: "#e9ecf2" },
     { shape: nose, name: "Nose", colour: "#d8343c" },
-    { shape: fin(1), name: "Front fin", colour: "#d8343c" },
-    { shape: fin(-1), name: "Back fin", colour: "#d8343c" },
+    { shape: fin(1).fuse(fin(-1)), name: "Fins", colour: "#d8343c" },
   ];
 }
 `,
@@ -69,9 +68,9 @@ function main(cad) {
     },
   ],
   pieces: [
-    ["board", "arduino-uno-r3", "Uno", [22, -74, 4]],
+    ["board", "arduino-uno-r3", "Uno", [22, -68, 4]],
     ["lift-servo", "servo-sg90", "Lift servo", [-41, -33.5, 70], SHAFT_ALONG_Y],
-    ["battery", "battery-4aa-nimh", "Batteries for the servo", [-36, 46, 4]],
+    ["battery", "battery-4aa-nimh", "Batteries for the servo", [-44, 38, 4]],
     ["button", "push-button", "Launch button", [45, 20, 7.5]],
     ["buzzer", "buzzer-passive", "Buzzer", [72, 20, 8]],
     ["count-light", "led-red-5mm", "Countdown light", [45, 46, 9]],
@@ -108,7 +107,16 @@ function main(cad) {
     ["lift-servo.power", "battery.plus", "red"],
     ["lift-servo.ground", "battery.minus", "black"],
     ["battery.minus", "board.gnd-1", "black"],
-    ["board.d9", "lift-servo.signal", "orange"],
+    // Round the front of the pad, clear of the rocket.
+    [
+      "board.d9",
+      "lift-servo.signal",
+      "orange",
+      [
+        [20, -55, 30],
+        [-50, -55, 40],
+      ],
+    ],
     ["board.d8", "buzzer.plus", "yellow"],
     ["buzzer.minus", "board.gnd-2", "black"],
     ["board.d6", "resistor-count.a", "yellow"],
