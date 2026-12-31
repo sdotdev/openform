@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "Robot arm sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/robot-arm.ino",
+        "bytes": 1464,
+        "sha256": "d45855db1a6b49ff0a0676500690f4bdfbacaa1e2d933b2d08eb6093a3a8fbf3"
+      }
+    ]
+  }
+}

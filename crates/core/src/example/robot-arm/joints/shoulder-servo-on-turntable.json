@@ -1,0 +1,9 @@
+{
+  "id": "shoulder-servo-on-turntable",
+  "name": "Shoulder servo on turntable",
+  "parent": "turntable",
+  "child": "shoulder-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

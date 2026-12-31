@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Robot arm",
+  "tagline": "A hand on your desk",
+  "shape": "square",
+  "letters": "AR",
+  "ink": "#1e3a8a",
+  "paper": "#eef2fc",
+  "gap_mm": 4,
+  "card_um": 500
+}

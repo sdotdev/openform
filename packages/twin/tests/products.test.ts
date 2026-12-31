@@ -97,3 +97,24 @@ it("the flower opens all four petals and its app closes them", () => {
   twin.runTo(8);
   expect(twin.frame().joints.bloom?.position).toBeCloseTo(0, 0);
 });
+
+it("the robot arm reaches and grips, touches nothing and its app turns a joint back", () => {
+  const made = setup("robot-arm");
+  const twin = new Twin(made);
+  for (let at = 0.5; at <= 4; at += 0.5) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    expect(clashes(made.project, frame)).toEqual([]);
+    expect(frame.problems).toEqual([]);
+  }
+  for (const [id, deg] of [
+    ["waist", 45],
+    ["shoulder", 35],
+    ["elbow", 30],
+    ["grip", 0],
+  ] as const)
+    expect(twin.frame().joints[id]?.position).toBeCloseTo(deg, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "l" });
+  twin.runTo(5);
+  expect(twin.frame().joints.waist?.position).toBeCloseTo(35, 0);
+});

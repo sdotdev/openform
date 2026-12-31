@@ -1,0 +1,55 @@
+// Press the button to reach down and pick up, or to stand up and let go. Four servos
+// turn the waist, the shoulder, the elbow and the gripper, a degree at a time.
+#include <Servo.h>
+
+const int BUTTON = 2;
+const int PINS[4] = {9, 10, 11, 5};
+const int MOST[4] = {90, 35, 30, 30};
+
+Servo joints[4];
+int angle[4] = {0, 0, 0, 30};
+int want[4] = {0, 0, 0, 30};
+bool holding = false;
+bool wasDown = false;
+
+void aim(int waist, int shoulder, int elbow, int grip) {
+  want[0] = waist;
+  want[1] = shoulder;
+  want[2] = elbow;
+  want[3] = grip;
+}
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  Serial.begin(9600);
+  for (int i = 0; i < 4; i++) {
+    joints[i].write(angle[i]);
+    joints[i].attach(PINS[i], 500, 2400);
+  }
+}
+
+void loop() {
+  bool down = digitalRead(BUTTON) == LOW;
+  if (down && !wasDown) {
+    holding = !holding;
+    if (holding) aim(45, 35, 30, 0);
+    else aim(0, 0, 0, 30);
+    Serial.println(holding ? F("Picking up") : F("Letting go"));
+  }
+  wasDown = down;
+  // The app on the computer sends one letter for each step of a joint.
+  int command = Serial.read();
+  const char letters[] = "lrbfudoc";
+  for (int i = 0; i < 8; i++) {
+    if (command == letters[i]) {
+      int joint = i / 2;
+      want[joint] = constrain(want[joint] + (i % 2 ? 10 : -10), 0, MOST[joint]);
+    }
+  }
+  for (int i = 0; i < 4; i++) {
+    if (angle[i] < want[i]) angle[i]++;
+    if (angle[i] > want[i]) angle[i]--;
+    joints[i].write(angle[i]);
+  }
+  delay(20);
+}

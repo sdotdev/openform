@@ -68,7 +68,7 @@ pub enum Command {
     CreateExample {
         parent: String,
         /// Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
-        /// `car` or `flower`.
+        /// `car`, `flower` or `robot-arm`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         example: Option<String>,

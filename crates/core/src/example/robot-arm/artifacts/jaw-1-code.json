@@ -1,0 +1,29 @@
+{
+  "id": "jaw-1-code",
+  "name": "Upper jaw, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "jaw-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Upper jaw/Upper jaw.js",
+        "bytes": 278,
+        "sha256": "bea0d9965d9882733bc699119085ea5cdf99bbc6feec9d31b42a2478d80e6a71"
+      },
+      {
+        "path": "cad/Upper jaw/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -548,7 +548,7 @@ const REACH = 0.2;
 const PICKED = 0;
 /** The examples that openform comes with, and which drawing each one is. */
 export const EXAMPLES = [
-  { key: "desk-arm", drawing: "arm", said: "A robot arm!", is: "The example desk arm." },
+  { key: "robot-arm", drawing: "arm", said: "A robot arm!", is: "The example robot arm." },
   { key: "waving-cat", drawing: "cat", said: "A waving cat!", is: "The example cat that waves." },
   { key: "desk-lamp", drawing: "lamp", said: "A desk lamp!", is: "The example lamp that looks up." },
   { key: "rocket", drawing: "rocket", said: "A rocket!", is: "The example rocket that lifts off." },
@@ -836,7 +836,7 @@ export function makeStage(
   host: HTMLElement,
   which: "first" | "surprise",
   still: boolean,
-  example: Example["key"] = "desk-arm",
+  example: Example["key"] = "robot-arm",
 ): Stage | undefined {
   const colour: Colour = (name) => getComputedStyle(host).getPropertyValue(name).trim();
   let renderer: THREE.WebGLRenderer;

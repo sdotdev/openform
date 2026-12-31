@@ -1,0 +1,51 @@
+{
+  "id": "chassis-shape",
+  "name": "Base, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "chassis"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "chassis-code"
+        },
+        "revision": "2a9f1e48649fdf070bbc8888d58b7ba3df10b6a6105070625fccc765c21517f9"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Base/view.bin",
+        "bytes": 720,
+        "sha256": "6bcdeaddf35e5600aa1e73e73a0efc93c9e72dc9c49b4d2068a7a365e55b90dd"
+      },
+      {
+        "path": "cad/Base/part.solids.json",
+        "bytes": 184,
+        "sha256": "6753f3cc4daafb3bbe7774f3f896a09bb81438ee0f8ca7cd8ca573d1082773a2"
+      },
+      {
+        "path": "cad/Base/shape.json",
+        "bytes": 1146,
+        "sha256": "05e7c5e861d7817896a528a7ac9b721dbb671c01e21fcb39331a2d6b466115aa"
+      },
+      {
+        "path": "cad/Base/part.step",
+        "bytes": 15880,
+        "sha256": "39a5f1ba829a8333b53e55e713fe01b410198f9a24f94821ea9b8bfeab22d544"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "board-d11-to-elbow-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d11"
+  },
+  "to": {
+    "instance_id": "elbow-servo",
+    "pin_id": "signal"
+  },
+  "colour": "white"
+}

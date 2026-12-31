@@ -42,3 +42,12 @@ it.each(["waving-cat"])("the %s moves all the way up and touches nothing", (vari
     expect(clashes(made.project, twin.frame())).toEqual([]);
   }
 });
+
+it("the cat's app raises its paw", () => {
+  const own = (path: string) => readFileSync(new URL(`waving-cat/${path}`, ROOT), "utf8");
+  const hex = own(`artifacts/files/${JSON.parse(own("artifacts/firmware.json")).latest.files[0].sha256}`);
+  const twin = new Twin({ ...setup("waving-cat"), firmware: { board: hex } });
+  twin.give({ input: "serial", instance_id: "board", text: "1" });
+  twin.runTo(0.45);
+  expect(twin.frame().joints["shoulder-turn"]?.position).toBeGreaterThan(30);
+});
