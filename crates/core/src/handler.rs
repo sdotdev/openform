@@ -47,7 +47,7 @@ use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
 use crate::skills;
-use crate::store::{Apart, ProjectStore};
+use crate::store::{self, Apart, ProjectStore};
 use crate::units;
 use openform_contracts::artifact::ArtifactRef;
 use openform_contracts::board::{BoardPort, BoardWritten};
@@ -1634,8 +1634,7 @@ impl Core {
             Ok(_) => {}
         }
         let real = std::fs::canonicalize(folder).map_err(broke)?;
-        let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
-        if real.parent().is_none() || home.is_some_and(|home| home.starts_with(&real)) {
+        if store::is_wide(&real) {
             return Err(refuse(
                 "openform does not delete a drive or your home folder.",
                 "Delete the project's own files in your file manager.",
@@ -1670,6 +1669,12 @@ impl Core {
             return Err(refuse(
                 "Another project is in this folder now.",
                 "Open it to see what it is.",
+            ));
+        }
+        if there.theirs {
+            return Err(refuse(
+                "This folder held your own files before openform, so openform does not delete it.",
+                "Delete it in your file manager if you mean to.",
             ));
         }
         // Its lock is held until the folder has moved, so that no other openform takes it

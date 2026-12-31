@@ -5,7 +5,7 @@ const KEY = "openform.recent";
 const KEPT = 5;
 
 /** One from before the id was kept has none. */
-type Recent = { folder: string; name: string; id?: string };
+type Recent = { folder: string; name: string; id?: string; theirs?: boolean };
 
 export function readRecent(): Recent[] {
   try {
@@ -28,10 +28,10 @@ export function forgetRecent(folder: string) {
   }
 }
 
-export function noteRecent(folder: string, name: string, id: string) {
+export function noteRecent(folder: string, name: string, id: string, theirs?: boolean) {
   const rest = readRecent().filter((x) => x.folder !== folder);
   try {
-    const kept = [{ folder, name, id }, ...rest].slice(0, KEPT);
+    const kept = [{ folder, name, id, ...(theirs && { theirs }) }, ...rest].slice(0, KEPT);
     localStorage.setItem(KEY, JSON.stringify(kept));
     keepPicturesOf(kept.map((x) => x.folder));
   } catch {

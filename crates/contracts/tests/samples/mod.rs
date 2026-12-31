@@ -773,6 +773,7 @@ pub fn project() -> Project {
             created_at: "2026-12-27T04:00:00Z".parse().unwrap(),
             up: [0.0, 1.0, 0.0],
             software: false,
+            theirs: false,
         },
         brief: "# Desk arm\n\nHolds a lamp – and *moves*.\n".into(),
         dossier: Some(Dossier {

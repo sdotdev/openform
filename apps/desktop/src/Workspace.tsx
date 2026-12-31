@@ -8,6 +8,7 @@ import { WithCad } from "./cad/WithCad";
 import { recheck } from "./checks/serve";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
+import { hasParts, onDue, takeParts } from "./due";
 import { ProductViews } from "./features/shell/ProductViews";
 import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
@@ -127,6 +128,13 @@ export function Workspace({
     () => twinStoreOf(twin, () => session.getState().opened),
     !preview.now || preview.now.state.state === "off" || preview.now.state.state === "stopping",
   );
+  const openedId = opened?.project.manifest.id;
+  // They can be put there after this screen is, so it listens for them.
+  const partsWait = useSyncExternalStore(onDue, () => openedId !== undefined && hasParts(openedId));
+  useEffect(() => {
+    const files = shown && partsWait && openedId ? takeParts(openedId) : undefined;
+    if (files) void cad.get().then((made) => made?.open(files));
+  }, [shown, partsWait, openedId, cad]);
   // Closing the project takes this screen away, which ends its twin and the worker.
   useEffect(() => () => twin.dispose?.(), [twin]);
   // A refused close must show why, though the Brief may be behind another tab.
