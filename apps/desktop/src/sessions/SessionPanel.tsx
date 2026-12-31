@@ -198,14 +198,9 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!store.current()) await start();
     const at = store.current();
     if (!at) return;
-    const kept = store.getState().drafts[at.id] ?? "";
-    store.type(words);
-    const sending = store.prompt();
+    const line = await store.say(words);
     // While the agent works, it gets them now if it takes words, as a voice call does.
-    const line = store.getState().queued[at.id]?.at(-1);
-    if (line?.text === words && TAKES_WORDS.includes(at.provider)) void store.add(at.id, line.id);
-    await sending;
-    if (kept) store.type(kept);
+    if (line !== undefined && TAKES_WORDS.includes(at.provider)) void store.add(at.id, line);
   };
   const voice = useVoice({
     box: "prompt",

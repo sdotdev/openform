@@ -465,3 +465,31 @@ test("what waits in line is neither lost nor held back by another session", asyn
   expect(store.getState().queued.a?.map((q) => q.text)).toEqual(["Third"]);
   expect(prompts).toEqual(["a", "a", "b"]);
 });
+
+test("words spoken while a session opens are sent once it has, and what is typed stays", async () => {
+  let live: (b: Batch) => void = () => {};
+  const sent: string[] = [];
+  const ask = async (command: Command) => {
+    if (command.command === "prompt") sent.push(command.args.text);
+    const answer =
+      command.command === "read_events" ? { answer: "events", value: batch([], 0) } : { answer: "session", value: "s" };
+    return { command_id: "c", result: "done", answer } as unknown as Reply;
+  };
+  const store = new SessionStore(project, ask, (take) => {
+    live = take;
+    return () => {};
+  });
+  await settle();
+  await store.start("opencode");
+  store.type("half typed");
+  const said = store.say("make the lid blue");
+  await settle();
+  expect(sent).toEqual([]);
+  const ready = { ...event(1), turn_id: undefined, kind: "session.ready", payload: { provider: "opencode" } };
+  live({ stream, events: [ready], previews: [], head: 1 } as unknown as Batch);
+  await said;
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain("make the lid blue");
+  expect(sent[0]).not.toContain("half typed");
+  expect(store.getState().drafts.s).toBe("half typed");
+});
