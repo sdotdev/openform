@@ -8,6 +8,8 @@ Each `.hex` file is the `.ino` beside it, built for an Arduino Uno. Those builds
 | avr-libc | with avr-gcc 7.3.0-atmel3.6.1-arduino7 | Modified BSD | https://github.com/avrdudes/avr-libc |
 | Adafruit GFX, BusIO, ST7735 and ST7789 (colour) | 2.0.1, 1.17.4, 1.12.0 | BSD, MIT, MIT | https://github.com/adafruit |
 
+`kit.hex` is `kit.c`, built with `avr-gcc -Os -mmcu=atmega328p` against avr-libc alone, without the Arduino core.
+
 `colour-by-hand.hex` is `colour.ino` with `-DBY_HAND`.
 
 `controls.bin.gz`, `macropad.bin.gz` and `colour.bin.gz` are the sketches of those names, built for an ESP32-S3: the merged file of the

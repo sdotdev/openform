@@ -41,7 +41,7 @@ const LEGS = estimate("Legs 2.54 mm apart, as they fit a breadboard.");
 /** A plain box of a part or module, with one leg or header pin under each of its pins. */
 function boxed(
   [width, depth, high]: [number, number, number],
-  at_x: number[],
+  at_x: (number | [x: number, y: number])[],
   row = 0,
   seen?: Source,
 ): Pick<Known, "shape" | "box_mm" | "sizes"> {
@@ -50,8 +50,8 @@ function boxed(
     box_mm: { min: [-width / 2, -depth / 2, -6], max: [width / 2, depth / 2, high] },
     shape: `// Drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
 function main(cad) {
-  return ${JSON.stringify(at_x)}.reduce(
-    (all, x) => all.fuse(cad.makeBox([x - 0.3, ${row - 0.3}, -6], [x + 0.3, ${row + 0.3}, 0.5])),
+  return ${JSON.stringify(at_x.map((x) => (typeof x === "number" ? [x, row] : x)))}.reduce(
+    (all, [x, y]) => all.fuse(cad.makeBox([x - 0.3, y - 0.3, -6], [x + 0.3, y + 0.3, 0.5])),
     cad.makeBox([${-width / 2}, ${-depth / 2}, 0], [${width / 2}, ${depth / 2}, ${high}]),
   );
 }
@@ -456,7 +456,199 @@ function main(cad) {
 `,
 };
 
+const SIGNAL = estimate("A small signal output.");
+const PIR = maker(
+  "HC-SR501 PIR motion detector sheet",
+  "https://cdn.shopify.com/s/files/1/0015/7571/4865/files/datasheet.pdf",
+);
+const pir: Known = {
+  id: "motion-hc-sr501",
+  name: "Motion sensor",
+  kind: "input",
+  about: "It notices a warm body that moves in front of it, and raises its output.",
+  words: ["motion", "movement", "pir", "hc-sr501", "infrared", "presence", "sensor"],
+  product: "HC-SR501",
+  notes: ["Its output is 3.3 V when it sees movement. A real one needs about a minute after power on."],
+  choices: [],
+  figures: figures(
+    [
+      pin(
+        "vcc",
+        "VCC",
+        "supply",
+        is(5, "V", PIR, "DC 4.5 to 20 V", { range: [4.5, 20] }),
+        is(0.001, "A", estimate("The sheet gives 50 µA at rest.")),
+        at([-2.54, 0, 0], LEGS),
+      ),
+      pin("out", "OUT", "output", is(3.3, "V", PIR, "High 3.3 V"), is(0.005, "A", SIGNAL), at([0, 0, 0], LEGS)),
+      ground("ground", "GND", at([2.54, 0, 0], LEGS)),
+    ],
+    { twin_model: "motion-sensor" },
+  ),
+  ...boxed([32, 24, 18], row(3)),
+};
+
+const SRD = maker("Songle SRD-05VDC-SL-C relay, datasheet figures", "https://www.lcsc.com/product-detail/C35449.html");
+const contact = (id: string, label: string, x: number) =>
+  pin(id, label, "passive", IN_CIRCUIT, is(10, "A", SRD, "10 A 28 V DC"), at([x, 6, 0], LEGS));
+const relayPlaces: [number, number][] = [
+  [-2.54, -6],
+  [0, -6],
+  [2.54, -6],
+  [-5.08, 6],
+  [0, 6],
+  [5.08, 6],
+];
+const relay: Known = {
+  id: "relay-5v",
+  name: "Relay",
+  kind: "output",
+  about: "A switch that a pin works, for something on a circuit of its own. It clicks.",
+  words: ["relay", "switch", "srd-05vdc", "ky-019", "module"],
+  product: "Module with a Songle SRD-05VDC-SL-C, on at a high signal",
+  notes: ["COM is joined to NC at rest, and to NO while S is high. Never wire mains to it from this drawing."],
+  choices: [],
+  figures: figures(
+    [
+      pin(
+        "signal",
+        "S",
+        "input",
+        is(5, "V", estimate("It drives a transistor on the module."), undefined, { range: [2.5, 5.5] }),
+        NOT_GIVEN,
+        at([-2.54, -6, 0], LEGS),
+      ),
+      pin(
+        "vcc",
+        "+",
+        "supply",
+        is(5, "V", SRD, "Coil 5 V", { range: [4.5, 5.5] }),
+        is(0.0714, "A", SRD, "Coil current 71.4 mA"),
+        at([0, -6, 0], LEGS),
+      ),
+      ground("ground", "−", at([2.54, -6, 0], LEGS)),
+      contact("no", "NO", -5.08),
+      contact("com", "COM", 0),
+      contact("nc", "NC", 5.08),
+    ],
+    { twin_model: "relay" },
+  ),
+  ...boxed([34, 26, 18], relayPlaces),
+};
+
+/** Two rows of legs, the first from left to right at the front and the second at the back. */
+function twoRows(names: [id: string, label: string][][], apart: number) {
+  const places = names.flatMap((side, n) =>
+    row(side.length).map((x): [number, number] => [x, ((n ? 1 : -1) * apart) / 2]),
+  );
+  const pins = names.flat().map(([id, label], n) => leg(id, label, ...(places[n] as [number, number])));
+  return { places, pins };
+}
+
+const HC595 = maker("TI SN74HC595 datasheet", "https://www.ti.com/lit/ds/symlink/sn74hc595.pdf");
+const chip = twoRows(
+  [
+    [
+      ["q1", "QB"],
+      ["q2", "QC"],
+      ["q3", "QD"],
+      ["q4", "QE"],
+      ["q5", "QF"],
+      ["q6", "QG"],
+      ["q7", "QH"],
+      ["ground", "GND"],
+    ],
+    [
+      ["power", "VCC"],
+      ["q0", "QA"],
+      ["data", "SER"],
+      ["enable", "OE"],
+      ["latch", "RCLK"],
+      ["clock", "SRCLK"],
+      ["clear", "SRCLR"],
+      ["next", "QH'"],
+    ],
+  ],
+  7.62,
+);
+const vcc595 = is(5, "V", HC595, "VCC 2 to 6 V", { range: [2, 6] });
+const out595 = is(0.035, "A", HC595, "Continuous output current ±35 mA");
+const shift: Known = {
+  id: "shift-register-74hc595",
+  name: "Shift register",
+  kind: "basic",
+  about: "Three pins of a board set eight outputs, one bit after the other.",
+  words: ["shift", "register", "74hc595", "595", "outputs", "expander", "chip"],
+  product: "TI SN74HC595N",
+  notes: ["Join SRCLR to 5 V and OE to ground. Put a resistor in line with each light it drives."],
+  choices: [],
+  figures: figures(
+    chip.pins.map((p): Pin => {
+      if (p.id === "ground") return ground(p.id, p.label, p.place);
+      if (p.id === "power") {
+        const most = is(0.07, "A", HC595, "±70 mA through VCC or GND");
+        return { ...p, role: "supply", volts: vcc595, max_amps: most };
+      }
+      if (p.id === "next" || /^q\d$/.test(p.id)) return { ...p, role: "output", volts: vcc595, max_amps: out595 };
+      return { ...p, role: "input", volts: is(5, "V", HC595, "VIH 3.15 V at 4.5 V", { range: [3.15, 6] }) };
+    }),
+    { twin_model: "shift-register" },
+  ),
+  ...boxed([20.3, 7.2, 4], chip.places),
+  // Its legs stand a little outside its body.
+  box_mm: { min: [-10.15, -4.11, -6], max: [10.15, 4.11, 4] },
+};
+
+const SEG = sheet("SC56-11EWA");
+const segAmps = is(0.03, "A", SEG, "DC Forward Current 30 mA");
+const digit = twoRows(
+  [
+    [
+      ["e", "E"],
+      ["d", "D"],
+      ["common", "−"],
+      ["c", "C"],
+      ["dp", "DP"],
+    ],
+    [
+      ["g", "G"],
+      ["f", "F"],
+      ["common_2", "−"],
+      ["a", "A"],
+      ["b", "B"],
+    ],
+  ],
+  15.24,
+);
+const sevenSegment: Known = {
+  id: "seven-segment",
+  name: "Number display",
+  kind: "output",
+  about: "Seven bars of light and a dot, which show one digit.",
+  words: ["seven", "segment", "7-segment", "digit", "number", "display", "led"],
+  product: "Kingbright SC56-11EWA, 14.2 mm, common cathode",
+  notes: ["Both − pins go to ground. Each bar needs its own resistor, such as 220 Ω."],
+  choices: [],
+  figures: figures(
+    digit.pins.map((p) => ({ ...p, max_amps: segAmps })),
+    {
+      twin_model: "seven-segment",
+      joined_pins: [["common", "common_2"]],
+      settings: {
+        library: word("seven-segment"),
+        forward_voltage: measured(is(1.9, "V", SEG, "VF typ. 1.9", { conditions: "At 10 mA." })),
+        max_current: measured(segAmps),
+      },
+    },
+  ),
+  ...boxed([12.5, 19, 8], digit.places),
+};
+
 export const kit: Known[] = [
+  pir,
+  relay,
+  shift,
+  sevenSegment,
   led("green", "WP7113SGD", 2.2, 0.025, []),
   led("yellow", "WP7113SYD", 2, 0.03, []),
   led("blue", "WP7113QBC-D", 3.3, 0.03, []),
