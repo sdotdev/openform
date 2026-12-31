@@ -126,7 +126,8 @@ function Screen({
       {visible(problem)}
     </p>
   );
-  if (!guide) return failed || <p className="text-muted-foreground">Loading the steps…</p>;
+  // Nothing for the moment it takes, so that opening Build flashes no words.
+  if (!guide) return failed || null;
   const { steps, gaps } = guide;
   // Where the user left off: the first step that is not done.
   const open = steps.findIndex((s) => !s.done || s.changed);
