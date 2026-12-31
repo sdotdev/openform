@@ -47,7 +47,8 @@ export type Definition = {
   // Which part a piece or a custom part is fixed to, if not the chassis.
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
-  wires: [from: string, to: string, colour: string][];
+  // via: the points a wire is led through, to keep it clear of what moves.
+  wires: [from: string, to: string, colour: string, via?: Point[]][];
   sketch: string;
   run: { name: string; press: string; seconds: number };
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
@@ -240,10 +241,10 @@ async function write(made: Definition, client: CadClient) {
     joint(`${w.id}-axle`, name, w.motor, w.wheel, w.about, [0, 1, 0]);
   }
   for (const t of made.turns ?? []) joint(t.id, t.name, t.motor, t.child, t.about, t.axis, t.range, t);
-  for (const [a, b, colour] of made.wires) {
+  for (const [a, b, colour, via] of made.wires) {
     const end = (text: string) => ({ instance_id: text.split(".")[0], pin_id: text.split(".")[1] });
     const id = `${a}-to-${b}`.replace(/\./g, "-");
-    put(`wires/${id}.json`, { id, from: end(a), to: end(b), colour });
+    put(`wires/${id}.json`, { id, from: end(a), to: end(b), colour, ...(via && { via }) });
   }
 
   const ino = join(ROOT, "trials/0.3-uno/build", `${made.key}.ino`);

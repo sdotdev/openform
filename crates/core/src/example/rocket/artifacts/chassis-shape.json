@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "chassis-code"
         },
-        "revision": "2c2d7302d44ba9d7b973504c49a1e0eb5eeccf2768427042f2d419b611be8a05"
+        "revision": "d3e0c83291404b325b1efbccba1284729e545c9d38e444b77beb909aed317a85"
       }
     ],
     "tool": {
@@ -29,22 +29,22 @@
       {
         "path": "cad/Launch pad/view.bin",
         "bytes": 2256,
-        "sha256": "2176855bde7ad7717bbc6899679337e58e4ad4b4a6d42fd6b009144ec7115390"
+        "sha256": "c2e3f7da40a2ad0c1efc01ced1d02da2d98d269afd0fb44c59681cc697a98016"
       },
       {
         "path": "cad/Launch pad/part.solids.json",
         "bytes": 605,
-        "sha256": "54ee0ccb2d1a357416bab6304e429aa2371b5b4cfe64934f2364507f6278c8e0"
+        "sha256": "d9283f7db537120106207fea105bc68a9985b1331f480f5d9f1d8ae4cc2c05f8"
       },
       {
         "path": "cad/Launch pad/shape.json",
         "bytes": 1224,
-        "sha256": "150ef613c7f6bd7452051a9c49d978bf8bd82ef5e549804b8e4483b4e3dfc725"
+        "sha256": "fe16eec050fa6895c22a455d11ac7bae8734843d3cd759821c13eba51809f92f"
       },
       {
         "path": "cad/Launch pad/part.step",
-        "bytes": 43322,
-        "sha256": "73823c3c6076c7e37089ad94c6a96968b89d74c36898ecf03468fd94c1fafe8f"
+        "bytes": 43326,
+        "sha256": "27ef553d3b19b72006cf5700e0884134274d20a686e24e82cdf6378f72b2ca57"
       }
     ]
   }

@@ -1,7 +1,7 @@
 // The pad, the rail that guides the rocket and the stand of the wheel's servo. All sizes
 // are in mm, z is up.
 function main(cad) {
-  const plate = cad.makeBox([-72, -75, 0], [92, 70, 4]);
+  const plate = cad.makeBox([-80, -75, 0], [92, 74, 4]);
   const rail = cad.makeBox([19, -4, 4], [23, 4, 165]);
   const stand = cad.makeBox([-62.2, -24, 4], [-30.2, -8, 63.8]);
   return [{ shape: plate.fuse(rail).fuse(stand), name: "Launch pad", colour: "#5b6270" }];
