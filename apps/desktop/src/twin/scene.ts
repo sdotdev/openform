@@ -41,6 +41,7 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { Arrows, type Missing, type Target } from "../learn/arrows";
 import { Cut } from "./cut";
+import { DRAWN } from "./drawn";
 import { extent } from "./extent";
 
 export interface Piece {
@@ -193,6 +194,8 @@ export class View {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
   readonly #pieces = new Map<string, Group>();
+  /** Whether every piece has its own triangles, with their colours, and not only rough solids. */
+  #whole = false;
   #shown: readonly Piece[] = [];
   /** Finding the edges of a detailed part takes long, so its copies share them, and they are kept as long as it is shown. */
   #drawn = new Map<Mesh3d | Solid[], Drawn[]>();
@@ -347,6 +350,7 @@ export class View {
     this.#drawn = new Map();
     this.#clear();
     this.#shown = pieces;
+    this.#whole = pieces.length > 0 && pieces.every((p) => p.mesh);
     for (const piece of pieces) {
       const { id, solids, mesh, colour, tone = 0, bought = false } = piece;
       const look = looks(piece);
@@ -958,6 +962,7 @@ export class View {
       }
       this.#shine();
       this.#renderer.render(this.#scene, this.#camera);
+      if (this.#whole) window.dispatchEvent(new Event(DRAWN));
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
         const on = at.clone().project(this.#camera);

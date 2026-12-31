@@ -1,0 +1,29 @@
+{
+  "id": "arm-code",
+  "name": "Arm, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Arm/Arm.js",
+        "bytes": 1179,
+        "sha256": "1e3c04e21deb89fda744235f22f66295812e3c3e5cc02efd78e8f2912f113004"
+      },
+      {
+        "path": "cad/Arm/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

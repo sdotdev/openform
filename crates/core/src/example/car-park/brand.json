@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Car park gate",
+  "tagline": "Lets the car through",
+  "shape": "hexagon",
+  "letters": "CG",
+  "ink": "#14406e",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}
