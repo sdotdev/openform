@@ -244,8 +244,8 @@ export function BriefPanel() {
             </div>
           </div>
         ) : (
-          <div className="flex w-full max-w-[680px] flex-col gap-4">
-            {words}
+          <div className="flex w-full max-w-[880px] flex-col gap-4">
+            <div className="max-w-[65ch]">{words}</div>
             {picture}
             {drawing}
             {musts}

@@ -84,7 +84,7 @@ export function Materials() {
   const [browsing, setBrowsing] = useKept("library.open", false);
 
   return (
-    <div className="grid max-w-2xl content-start gap-4">
+    <div className="grid max-w-6xl content-start gap-4">
       <Problem error={problem} />
       {project.parts.length > 0 && <Total project={project} />}
       <Parts project={project} readOnly={readOnly} busy={state.busy !== undefined} write={write} />

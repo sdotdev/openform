@@ -30,7 +30,10 @@ export function Parts({
         What the parts are made of
       </h2>
       {project.parts.length === 0 && <p className="text-muted-foreground">No parts yet.</p>}
-      <ul aria-label="Parts and their materials" className="grid gap-2">
+      <ul
+        aria-label="Parts and their materials"
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-2"
+      >
         {project.parts.map((part) => (
           <Row key={part.id} project={project} part={part} readOnly={readOnly} busy={busy} write={write} />
         ))}
@@ -70,7 +73,7 @@ function Row({
           </span>
         )}
       </p>
-      <div className="grid w-full gap-1 sm:w-64">
+      <div className="grid w-full gap-1 sm:w-48">
         <Choice project={project} part={part} material={material} readOnly={readOnly} busy={busy} write={write} />
       </div>
     </li>
