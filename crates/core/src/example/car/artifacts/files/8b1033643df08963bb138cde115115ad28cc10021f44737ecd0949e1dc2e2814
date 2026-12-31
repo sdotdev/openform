@@ -1,0 +1,6 @@
+// A wheel of 63 mm, drawn simply. All sizes are in mm. Its axle is the y axis.
+function main(cad) {
+  const disc = (r, y, deep) => cad.makeCylinder(r, deep, [0, y, 0], [0, 1, 0]);
+  const dish = (y) => disc(23, y, 9).cut(disc(7, y, 9));
+  return disc(31.5, -14.5, 29).cut(dish(-14.5)).cut(dish(5.5)).cut(disc(2.7, -14.5, 29));
+}

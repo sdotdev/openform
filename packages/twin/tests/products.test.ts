@@ -1,0 +1,56 @@
+// The examples of "Surprise me" that are products of their own: each does what it is for.
+import { readdirSync, readFileSync } from "node:fs";
+import { beforeAll, expect, it } from "vitest";
+import { clashes } from "../src/clash.ts";
+import { loadContact, type Setup, Twin } from "../src/index.ts";
+import * as b from "./build.ts";
+
+beforeAll(loadContact);
+
+function setup(key: string): Setup {
+  const root = new URL(`../../../crates/core/src/example/${key}/`, import.meta.url);
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, root), "utf8"));
+  const all = (folder: string) => readdirSync(new URL(folder, root)).map((file) => read(`${folder}/${file}`));
+  const bytes = (sha: string) => readFileSync(new URL(`artifacts/files/${sha}`, root), "utf8");
+  const project = {
+    manifest: read("openform.json"),
+    parts: all("parts"),
+    instances: all("instances"),
+    joints: all("joints"),
+    wires: all("wires"),
+    materials: all("materials"),
+    requirements: [],
+    frictions: [],
+    simulations: all("simulations"),
+  };
+  const shapes: NonNullable<Setup["shapes"]> = {};
+  const closeness: NonNullable<Setup["closeness"]> = {};
+  for (const { id } of project.parts) {
+    const files: { path: string; sha256: string }[] = read(`artifacts/${id}-shape.json`).latest.files;
+    const made = JSON.parse(bytes(files.find((f) => f.path.endsWith("part.solids.json"))!.sha256));
+    shapes[id] = made.solids;
+    closeness[id] = { past_mm: made.past_mm, mesh_mm: made.mesh_mm };
+  }
+  const hex = bytes(read("artifacts/firmware.json").latest.files[0].sha256);
+  return {
+    ...b.exampleSetup({ project, shapes, closeness }),
+    simulation: project.simulations[0],
+    firmware: { board: hex },
+  };
+}
+
+it("the car drives, keeps off the walls and touches nothing", () => {
+  const made = setup("car");
+  const twin = new Twin(made);
+  const places: number[][] = [];
+  for (let at = 1; at <= 20; at++) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    places.push(frame.places.chassis!.at_mm.map(Math.round));
+    if (at === 1) expect(clashes(made.project, frame)).toEqual([]);
+  }
+  expect(places[1]![0]!).toBeGreaterThan(places[0]![0]!);
+  expect(twin.frame().problems).toEqual([]);
+  // It stays inside the floor.
+  for (const [x, y] of places) expect(Math.max(Math.abs(x!), Math.abs(y!))).toBeLessThan(750);
+});

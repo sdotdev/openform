@@ -12,6 +12,8 @@ const SR04 = maker("HC-SR04 user manual", "https://cdn.sparkfun.com/datasheets/S
 const BUZZ = maker("Adafruit 160, piezo buzzer PS1240", "https://www.adafruit.com/product/160");
 const AA = maker("Adafruit 830, holder for 4 × AA", "https://www.adafruit.com/product/830");
 const AA_AMPS = estimate("A fresh alkaline AA cell gives about 1 A for a while.");
+const NIMH = maker("Panasonic eneloop BK-3MCC", "https://www.panasonic-eneloop.eu/en/products/eneloop/");
+const NIMH_AMPS = estimate("The cells give several amps. The holder's thin leads are good for about 3 A.");
 const WHEEL = maker("Adafruit 3766, wheel for TT motors", "https://www.adafruit.com/product/3766");
 
 const logic = is(5, "V", L298, "Input high voltage 2.3 V to Vss", { range: [2.3, 7] });
@@ -363,4 +365,23 @@ function main(cad) {
 `,
 };
 
-export const robot: Known[] = [gearMotor, metalServo, wheel, driverBoard, sonar, buzzer, battery];
+const nimh: Known = {
+  ...battery,
+  id: "battery-4aa-nimh",
+  name: "Rechargeable battery holder",
+  about: "Four rechargeable AA batteries, about 4.8 V. They give far more current than alkalines, as motors ask for.",
+  words: ["battery", "batteries", "aa", "nimh", "rechargeable", "power", "supply", "car"],
+  product: "Holder for 4 × NiMH AA",
+  figures: {
+    ...battery.figures,
+    // Its pins are those of the alkaline holder, so it says which it is.
+    settings: { library: { kind: "word", value: "battery-4aa-nimh" } },
+    mass: weighs(is(0.145, "kg", estimate("The holder weighs 34.9 g, and four NiMH cells about 110 g."))),
+    pins: [
+      pin("plus", "+", "source", is(4.8, "V", NIMH, "1.2 V a cell"), is(3, "A", NIMH_AMPS), ON_A_LEAD),
+      ground("minus", "-", ON_A_LEAD),
+    ],
+  },
+};
+
+export const robot: Known[] = [gearMotor, metalServo, wheel, driverBoard, sonar, buzzer, battery, nimh];

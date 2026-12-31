@@ -5,7 +5,9 @@
 //! `example/desk-arm` is an ordinary project folder without the readable copies of its
 //! results, which openform makes when it opens a copy. The other folders in `example`
 //! hold only the files that are different from the desk arm's: the same board, wires and
-//! firmware in another shape.
+//! firmware in another shape. A folder with its own `openform.json` is a product of its
+//! own and takes nothing from the desk arm. Those are written by
+//! `packages/cad/tests/make-examples.test.ts`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -158,42 +160,9 @@ pub const ALL: &[Example] = &[
         ],
     },
     Example {
-        key: "car-park",
-        name: "Car park gate",
-        over: files![
-            "car-park",
-            "artifacts/arm-code.json",
-            "artifacts/arm-shape.json",
-            "artifacts/base-code.json",
-            "artifacts/base-shape.json",
-            "artifacts/files/09b738cd6202b20c307f9a9e829c5e2a3b928a2b7a61be150e8ba67d61acf77e",
-            "artifacts/files/10da00ead93b12e9125e053d9222f44ee9cbe3372ca1d8393b65d873d73e1c14",
-            "artifacts/files/1e5eed3259d0f919800244e013ec2d939d2d56429c22194428c507e59e73c1b1",
-            "artifacts/files/2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1",
-            "artifacts/files/511b59913b09628fd3de9384dd577ba3b08d91378af8c61d5d1ee1057b71816a",
-            "artifacts/files/535d99e31ce9f5ba3c53015622171d3e569eaa20d19e015680bcb818f77b6471",
-            "artifacts/files/61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967",
-            "artifacts/files/61fd9a1640704444ab724b0c24b398a39f31ada05410c0c1fb661d26de9bc72d",
-            "artifacts/files/6547e69c5642cce9a511eb4a87f79aab1419d97ac0bbcdca2f95d6da5dc8e8a0",
-            "artifacts/files/8ef02f05bd171d2ff6f05686e66be7f05f948d9e4ae15e74f4e4ce9a3371dd80",
-            "artifacts/files/94a461290e22255c1f85cd97868d3a1e3a4dd39b46b68e3809906ce52ba17f66",
-            "artifacts/files/95a442b0c5df867366f5e40d0a4e53f4a5995fa36b4c5eed78d9711c6978fe4c",
-            "artifacts/files/bfb7c4a7036faa22dc92e11d38090133714e2d26a437cc1693f6b1bb0170b83f",
-            "artifacts/files/d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0",
-            "artifacts/files/e16bde0960f28e56ebe4d466298f3d8057a7ebcacab9360eed9cca71e439ae31",
-            "artifacts/files/f25188396c55d497caeb407ddaa63939236b8964eb7a5f4c9fec858061a1b5d3",
-            "artifacts/lid-code.json",
-            "artifacts/lid-shape.json",
-            "brand.json",
-            "brief.md",
-            "dossier.json",
-            "instances/arm.json",
-            "instances/lid.json",
-            "parts/arm.json",
-            "parts/base.json",
-            "parts/lid.json",
-            "requirements/clear-lid.json",
-        ],
+        key: "car",
+        name: "Car",
+        over: include!("example_car.rs"),
     },
     Example {
         key: "flower",
@@ -351,7 +320,9 @@ impl Example {
     }
 
     fn files(&self) -> BTreeMap<&'static str, &'static [u8]> {
-        FILES.iter().chain(self.over).copied().collect()
+        let alone = self.over.iter().any(|(path, _)| *path == "openform.json");
+        let under = if alone { &[] } else { FILES };
+        under.iter().chain(self.over).copied().collect()
     }
 
     /// A new project like this example, with an id of its own.

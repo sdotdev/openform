@@ -1,0 +1,20 @@
+{
+  "id": "board",
+  "part_id": "board",
+  "name": "Uno",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      42,
+      -26.5,
+      46
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

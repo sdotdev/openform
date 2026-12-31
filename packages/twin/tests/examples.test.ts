@@ -33,7 +33,7 @@ function setup(variant: string): Setup {
   return b.exampleSetup({ project, shapes, closeness });
 }
 
-it.each(["waving-cat", "desk-lamp", "rocket", "car-park", "flower"])(
+it.each(["waving-cat", "desk-lamp", "rocket", "flower"])(
   "the %s moves all the way up and touches nothing",
   (variant) => {
     const made = setup(variant);

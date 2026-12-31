@@ -1,0 +1,90 @@
+{
+  "id": "buzzer",
+  "name": "Buzzer",
+  "count": 1,
+  "twin_model": "buzzer",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.0007,
+      "unit": "kg",
+      "evidence": {
+        "source": "Adafruit 160, piezo buzzer PS1240, https://www.adafruit.com/product/160",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "0.70 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "plus",
+      "label": "+",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.5,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "5 mm between the leads, as is usual.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "minus",
+      "label": "-",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.5,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "5 mm between the leads, as is usual.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

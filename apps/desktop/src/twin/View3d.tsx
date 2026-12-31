@@ -325,6 +325,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         ),
       );
       view.glow(lights);
+      view.arena(frame?.arena_mm);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
       touched = ids.join(" ");

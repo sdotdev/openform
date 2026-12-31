@@ -1,0 +1,12 @@
+{
+  "id": "battery-plus-to-driver-motor_power",
+  "from": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "to": {
+    "instance_id": "driver",
+    "pin_id": "motor_power"
+  },
+  "colour": "red"
+}

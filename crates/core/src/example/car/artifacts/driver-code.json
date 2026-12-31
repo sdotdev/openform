@@ -1,0 +1,29 @@
+{
+  "id": "driver-code",
+  "name": "Motor driver, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "driver"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Motor driver/Motor driver.js",
+        "bytes": 199,
+        "sha256": "471eb397ed607a7999c2b4199e08c77ff5833902867e4d040f8985578ef381e5"
+      },
+      {
+        "path": "cad/Motor driver/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
