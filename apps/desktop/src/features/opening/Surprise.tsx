@@ -50,13 +50,16 @@ export default function Surprise({
         setPicked(true);
         later.current = setTimeout(() => make.current(chosen.key), 1200);
       };
-      // The words change as the claw takes it.
-      const said = still ? undefined : setTimeout(() => setPicked(true), CHOSEN * 1000);
-      stage.current = makeStage(node, "surprise", still, chosen.key);
-      if (stage.current) stage.current.play(SURPRISED, finish);
+      const made = makeStage(node, "surprise", still, chosen.key);
+      stage.current = made;
+      // The words wait for the picture's own clock: on a slow computer it runs behind a timer's.
+      if (made)
+        made.play(CHOSEN, () => {
+          setPicked(true);
+          made.play(SURPRISED, finish);
+        });
       else finish();
       return () => {
-        clearTimeout(said);
         clearTimeout(later.current);
         stage.current?.stop();
       };

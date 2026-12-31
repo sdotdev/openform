@@ -626,8 +626,8 @@ const x0 = (keys: Key[]) => (keys.at(-1) as Key)[1];
 const z0 = (keys: Key[]) => (keys.at(-1) as Key)[3];
 
 const PLAN = errands();
-/** When the drawing is in the claw, and when the story is over. */
-export const CHOSEN = PLAN.grab;
+/** When the drawing turns into the thing, and when the story is over. */
+export const CHOSEN = PLAN.change;
 export const SURPRISED = PLAN.end;
 
 /** The example in the flesh, roughly: what the picked drawing turns into. */
