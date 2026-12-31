@@ -1,6 +1,6 @@
 import type { Pin, PinAbility, PinAt, Project } from "@openform/contracts";
 import { Groups, type Net } from "./circuit.ts";
-import { boardOf, MODELS } from "./parts/index.ts";
+import { boardOf, MODELS, modelOf } from "./parts/index.ts";
 import { windingOhms } from "./parts/motors.ts";
 import type { Problems } from "./problems.ts";
 import { inAmps, inVolts, known, type Piece, type PinKey, pieces, pinKey, range } from "./values.ts";
@@ -361,7 +361,14 @@ export function checkWiring(
     const isWired = (p: Pin) => pinsOn(net(at(p))).some((other) => wired.has(pinKey(other)));
     const used = part.pins.filter(isWired);
 
-    if (part.twin_model !== undefined && instance.id !== board?.id) {
+    if (part.behaviour && !MODELS.has(part.twin_model ?? "") && !boardOf(part)) {
+      if (!modelOf(part)) {
+        begin(
+          "no_model",
+          `The code of ${instance.name} does not cite a datasheet by its web address, so it is not run and ${instance.name} does nothing here.`,
+        );
+      }
+    } else if (part.twin_model !== undefined && instance.id !== board?.id) {
       const model = MODELS.get(part.twin_model);
       if (!model) {
         const text = boardOf(part)

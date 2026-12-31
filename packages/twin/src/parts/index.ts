@@ -1,6 +1,7 @@
 import type { Part } from "@openform/contracts";
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
 import { colourScreen } from "./colour-screen.ts";
+import { madeModel } from "./made.ts";
 import type { PartModel } from "./model.ts";
 import { driver, dualDriver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
@@ -89,9 +90,12 @@ export const BOARDS: ReadonlyMap<
 export const boardOf = ({ twin_model }: Part) => BOARDS.get(twin_model ?? "");
 
 /** The model of a part, when its record has the pins that the model needs. */
-export function modelOf({ twin_model, pins }: Part): PartModel | undefined {
+export function modelOf(part: Part): PartModel | undefined {
+  const { twin_model, pins } = part;
   const model = MODELS.get(twin_model ?? "");
-  if (!model?.pins.every((id) => pins.some((p) => p.id === id))) return undefined;
+  // A board is run by its chip, and a model of openform's own wins over one from the project.
+  if (!model) return BOARDS.has(twin_model ?? "") ? undefined : madeModel(part);
+  if (!model.pins.every((id) => pins.some((p) => p.id === id))) return undefined;
   if (model.outputs?.some((id) => pins.some((p) => p.id === id && p.role !== "output"))) return undefined;
   return model;
 }

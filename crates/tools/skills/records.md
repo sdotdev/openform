@@ -124,7 +124,7 @@ An Arduino Uno with two of its pins, `parts/uno.json`. Write every other pin tha
 
 ## What the simulation runs
 
-A part runs in openform only when `twin_model` names a simulation and its pins have the ids that the simulation expects. A part without one is only shown. Some also need figures, such as the ohms of a resistor; the Wiring tab says which.
+A part runs in openform only when `twin_model` names a simulation and its pins have the ids that the simulation expects, or when it has a `behaviour` of its own (read the `behaviour` skill, or `add-sensor`, `add-display` or `add-motor`). A part without either is only shown. Some also need figures, such as the ohms of a resistor; the Wiring tab says which.
 
 | `twin_model` | Pin ids |
 | --- | --- |

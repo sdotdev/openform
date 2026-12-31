@@ -60,6 +60,8 @@ It changes nothing. `records` holds the whole records to write, and `withRecords
 
 A part model sees the voltage on its own pins, the time, and what a person does to it. It never sees the firmware. The name goes in a part's `twin_model`, and the part's pins must have these ids. A setting that is missing is unknown, and the twin says what it cannot tell without it.
 
+A part with no `twin_model` of openform's can carry its own code in `behaviour`, written by an AI from a datasheet. `src/parts/made.ts` runs it in QuickJS compiled to WebAssembly, tests it against the datasheet figures in the record, and says "AI-made, not checked" on the run until they pass. The `behaviour` skill in `crates/tools/skills` says what the code may use.
+
 | `twin_model` | Pins | Settings | Current |
 | --- | --- | --- | --- |
 | `push-button` | `a1`, `a2`, `b1`, `b2` | None | Whatever the circuit gives |

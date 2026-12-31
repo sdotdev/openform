@@ -5,6 +5,7 @@ import type { Change } from "./proposed.ts";
 import type { Frame, Setup } from "./twin.ts";
 
 export type ToTwin =
+  | { say: "ping" }
   | { say: "open"; setup: Setup }
   | { say: "run"; speed: number; until: "its_end" | "stopped" }
   | { say: "pause" }
@@ -34,6 +35,7 @@ export interface Pace {
 
 export type FromTwin =
   | { say: "ready" }
+  | { say: "pong" }
   /** `same` names the colour screens that show what they showed in the last frame. Their pictures are left out here. */
   | { say: "frame"; frame: Frame; pace: Pace; same?: InstanceId[] }
   | { say: "saved"; simulation: Simulation; answer: number }

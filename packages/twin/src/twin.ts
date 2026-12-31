@@ -293,6 +293,11 @@ export class Twin {
     this.#settle();
   }
 
+  /** Lets go of the sandboxes of parts with their own code. The twin is not used after it. */
+  close() {
+    for (const { run } of this.#parts) run.close?.();
+  }
+
   get seconds() {
     return this.#now;
   }

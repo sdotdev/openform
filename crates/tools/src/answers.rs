@@ -55,6 +55,26 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
         "How to write the steps to put the product together. Read it before you write one.",
         include_str!("../skills/guide.md"),
     ),
+    (
+        "behaviour",
+        "How to write how a new part behaves in a run, from its datasheet, with tests. Read it before you give a part a behaviour.",
+        include_str!("../skills/behaviour.md"),
+    ),
+    (
+        "add-sensor",
+        "How to add a sensor that openform does not know.",
+        include_str!("../skills/add-sensor.md"),
+    ),
+    (
+        "add-display",
+        "How to add a display that openform does not know.",
+        include_str!("../skills/add-display.md"),
+    ),
+    (
+        "add-motor",
+        "How to add a motor, and what of it can be simulated.",
+        include_str!("../skills/add-motor.md"),
+    ),
 ];
 
 pub const TOOLS: [(&str, &str); 16] = [

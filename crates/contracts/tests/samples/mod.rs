@@ -842,6 +842,7 @@ pub fn project() -> Project {
                 surface: None,
                 actuator: None,
                 twin_model: None,
+                behaviour: None,
             },
             Part {
                 id: id("servo"),
@@ -891,6 +892,7 @@ pub fn project() -> Project {
                 surface: Some(id("own-6061")),
                 actuator: Some(actuator()),
                 twin_model: Some("servo".into()),
+                behaviour: None,
             },
         ],
         materials: vec![
