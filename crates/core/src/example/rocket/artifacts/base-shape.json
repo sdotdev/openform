@@ -22,29 +22,29 @@
           "from": "artifact",
           "artifact_id": "base-code"
         },
-        "revision": "392cbea884aa3f6193fd1da4a86b7b69ad0b4235b5bc387440df72e612263558"
+        "revision": "12d758a355de08a00c6e8603d3762bde27352d0044439e19a5c20dd521be6318"
       }
     ],
     "files": [
       {
         "path": "cad/Base/made/view.bin",
         "bytes": 27792,
-        "sha256": "61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967"
+        "sha256": "f860b7f3efe48dcd45e2c8e2e26b98a8af0aadffdad281861d5ddf069e736ec7"
       },
       {
         "path": "cad/Base/made/part.solids.json",
-        "bytes": 16886,
-        "sha256": "d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0"
+        "bytes": 16854,
+        "sha256": "b357e3435e2a90f0ab87050746329c4d2ca9003b7508eff546539a067df6d818"
       },
       {
         "path": "cad/Base/made/shape.json",
-        "bytes": 1464,
-        "sha256": "1eeac1651c082179c99aa65acd23770a686da12c4a1ef651abe80df79aa35d5a"
+        "bytes": 1451,
+        "sha256": "572be5812fa69f8a1c9aa756635fd696603731fb34d6b3d003d1a3f6a492bc28"
       },
       {
         "path": "cad/Base/made/part.step",
-        "bytes": 88225,
-        "sha256": "3507d6ac16a0c069fdd0d33c258295363de74bb9586f6eddbaa586351e58c929"
+        "bytes": 88223,
+        "sha256": "528c9d5e87c820ecca74f86fe81b91d5fedfd58bf4b12de836f25c37e9ffa203"
       }
     ]
   }
