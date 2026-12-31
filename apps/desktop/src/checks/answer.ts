@@ -1,19 +1,24 @@
 // Answers an agent's question with openform's own checks, those that the tabs use. It writes nothing to the
 // project, and says with every answer what it did not look at.
 
-import { CadClient, CadProblem, type CadWorker, type Made } from "@openform/cad";
-import type { ArtifactRef, PinAt, Project, Wire } from "@openform/contracts";
+import { CadClient, CadProblem, type CadWorker, type Fit, type Made } from "@openform/cad";
+import type { ArtifactRef, JointId, PinAt, Project, ProjectRecord, Wire } from "@openform/contracts";
 import { ScriptProblem } from "@openform/script";
-import { checkWires, type WorkerLike } from "@openform/twin";
+import { boxAt, checkWires, comeApart, posesAt, putAt, redrawn, type Vector, type WorkerLike } from "@openform/twin";
 import { build, newScripts, type Scripts } from "../cad/build";
-import { filesOf, type Point, readSource, refOf } from "../cad/files";
+import { type FromCode, filesOf, type Mesh, type Point, readShape, readSource, refOf } from "../cad/files";
 import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad/fit";
 import { today } from "../cad/store";
+import { ends, hitText, swing } from "../cad/swing";
 import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
+import { apart, assembled, meshReader } from "./assembled";
+import { balance } from "./balance";
+import type { Cut } from "./picture";
 import type { picture } from "./picture-client";
+import { LIMITS, printable } from "./printable";
 import { BadQuestion, type PartCode, type Question, readQuestion } from "./question";
 import { run, type VersionOf } from "./run";
 
@@ -25,6 +30,38 @@ export interface Context {
   /** In the app this is `versionOf` in `results/versions.ts`. The project itself holds only the newest version. */
   versionOf: VersionOf;
   stop: AbortSignal;
+  /** Saves a shape in the open project. Missing where nothing can be saved, with `why_not` as the reason. */
+  keep?: (shape: Keeping) => Promise<Kept>;
+  /** Writes records of the open project, as `keep` does for shapes. */
+  write?: (records: ProjectRecord[]) => Promise<void>;
+  why_not?: string;
+  /** Compiles the sketch of the open project. Missing where it cannot be. */
+  build?: () => Promise<Reply>;
+}
+
+/** A shape that was built, to be saved as a part's. */
+export interface Keeping {
+  part_id?: string;
+  name?: string;
+  code: PartCode;
+  made: Made;
+  built: FromCode;
+  /** Where the pieces stand, with z up, one for each. */
+  at?: Point[];
+  /** The agent's turn. Once it is stopped, nothing is written any more. */
+  stop: AbortSignal;
+}
+
+export interface Kept {
+  part_id: string;
+  part: string;
+  pieces: string[];
+  /** Set when sizes that the user had changed are not in the new shape. */
+  sizes_dropped?: string;
+  /** Pieces that no longer reach what holds them. */
+  joints_come_apart?: { piece: string; joined_to: string; gap_mm: number }[];
+  /** The project as it is with the shape saved. It is for the check of the joints, and is not told. */
+  after?: Project;
 }
 
 /** Text from the project is in both as data. `not_checked` belongs to the answer, and is passed on with it. */
@@ -41,14 +78,22 @@ const FIT_S = 180;
 /** An answer is read by a model, so it stays short: this many letters, and never cut in the middle. */
 const MOST = 50_000;
 
-const NOT_CHECKED: Record<Exclude<Question["check"], "run">, readonly string[]> = {
+const NOT_CHECKED: Record<"wiring" | "shape" | "fit" | "look" | "verify", readonly string[]> = {
   wiring: NEVER_CHECKED,
   shape: [
     "Whether it can be printed or cut, and whether it is strong enough.",
     "Whether it fits the other pieces. The check of the fit says that.",
-    "Nothing was saved. To put it in the model, hand over an openform design block with the part's exact name and this code as its shape.",
+    'Nothing was saved. To put it in the model, use the tool "save_shape".',
+  ],
+  look: [
+    'Whether two pieces overlap or really touch. The tool "fit" says that. Here only the boxes around the pieces are compared.',
+    "Whether it looks as the user imagines it. Compare the picture with what they asked for.",
   ],
   fit: ["Whether the pieces can be put together, and in which order."],
+  verify: [
+    "Whether it is strong enough. Tipping and joint loads are at rest, at a few poses, with no load on it and nothing that moves fast.",
+    `Walls were measured at points on the surface, so a small thin spot can be missed. A part was taken as it is drawn, with z up, on a bed of ${LIMITS.bed_mm} mm each way.`,
+  ],
 };
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -118,11 +163,27 @@ export class Checks {
           return await this.#boxed(this.#circuits, (box) => this.#circuit(code, box, context));
         }
         case "shape":
-          return await this.#boxed(this.#scripts, (box) => this.#shape(question, box, context.stop));
+          return await this.#boxed(this.#scripts, (box) => this.#shape(question, question.cut, box, context.stop));
+        case "save_shape":
+          return await this.#boxed(this.#scripts, (box) => this.#save(question, box, context));
+        case "move":
+          return await move(question, context);
+        case "look":
+          return await this.#look(question.cut, question.joints, context);
         case "fit":
           return await this.#boxed(this.#scripts, (box) => this.#fit(question.shapes ?? [], box, context));
+        case "build":
+          return context.build
+            ? await context.build()
+            : { problem: context.why_not ?? "openform cannot build here.", not_checked: ["Nothing was built."] };
+        case "verify":
+          return await this.#boxed(this.#scripts, (box) => this.#verify(box, context));
         case "run":
-          return await run(context.project, question.simulation_id, { ...context, worker: this.#twin });
+          return await run(context.project, question.simulation_id, {
+            ...context,
+            worker: this.#twin,
+            ...(question.talk && { talk: question.talk }),
+          });
       }
     } catch (error) {
       const known = error instanceof CadProblem || error instanceof ScriptProblem || error instanceof BadQuestion;
@@ -197,23 +258,36 @@ export class Checks {
     return { left, build: (code: PartCode) => build(builders, code, today(), left(), stop, SLOW) };
   }
 
-  async #shape(code: PartCode, box: Scripts, stop: AbortSignal): Promise<Reply> {
+  /** A picture for the agent, or why there is none. Without one the rest of an answer still holds. */
+  async #picture(view: Parameters<typeof picture>[0], stop: AbortSignal) {
+    if (!this.#draw) return {};
+    try {
+      return { pictures: [await this.#draw(view, stop)] };
+    } catch (error) {
+      stop.throwIfAborted();
+      return { why: `What it looks like, as no picture was made: ${said(error)}` };
+    }
+  }
+
+  async #make(code: PartCode, box: Scripts, stop: AbortSignal) {
     const run = this.#timed(box, stop);
     const built = await run.build(code);
     const made = await this.#client.run({ job: "make", bytes: built.step, date: today() }, run.left(), stop, SLOW);
+    return { built, made };
+  }
+
+  async #shape(
+    code: PartCode,
+    cut: Cut | undefined,
+    box: Scripts,
+    stop: AbortSignal,
+    before = this.#make(code, box, stop),
+  ): Promise<Reply> {
+    const { built, made } = await before;
     const { min, max } = boxOf(made);
     const { volume, centre } = made.geometry;
     const contact = contactDoubt(made.contact);
-    // Without a picture the rest of the answer still holds.
-    let drawn: { pictures?: string[]; why?: string } = {};
-    if (this.#draw) {
-      try {
-        drawn = { pictures: [await this.#draw(made.view, stop)] };
-      } catch (error) {
-        stop.throwIfAborted();
-        drawn = { why: `What it looks like, as no picture was made: ${said(error)}` };
-      }
-    }
+    const drawn = await this.#picture({ ...made.view, cut }, stop);
     return {
       ...(drawn.pictures && { pictures: drawn.pictures }),
       answer: {
@@ -228,6 +302,10 @@ export class Checks {
           size_mm: size_mm?.map(round) ?? null,
           ...(faults.length && { faults }),
         })),
+        ...(built.opened.bodies.length > 1 && {
+          // Most parts are one piece of material. Two is a neck that does not reach its shade.
+          warning: `The code makes ${built.opened.bodies.length} separate bodies. A part that is one piece of material has to be one body: join them so that they overlap.`,
+        }),
         sizes: built.sizes,
         notes: [...made.notes, ...(contact ? [contact] : [])],
       },
@@ -235,10 +313,288 @@ export class Checks {
     };
   }
 
+  async #save(
+    { part_id, name, at, cut, code, language, sizes }: Extract<Question, { check: "save_shape" }>,
+    box: Scripts,
+    context: Context,
+  ): Promise<Reply> {
+    const { keep, why_not, stop } = context;
+    if (!keep) return { problem: why_not ?? "openform cannot save here.", not_checked: ["Nothing was saved."] };
+    const asked: PartCode = { code, language, ...(sizes && { sizes }) };
+    const before = this.#make(asked, box, stop);
+    const { built, made } = await before;
+    const reply = await this.#shape(asked, cut, box, stop, before);
+    // A stopped turn saves nothing any more.
+    stop.throwIfAborted();
+    const { after, ...kept } = await keep({
+      ...(part_id !== undefined && { part_id }),
+      ...(name !== undefined && { name }),
+      ...(at && { at }),
+      code: asked,
+      made,
+      built,
+      stop,
+    });
+    if ("problem" in reply) return reply;
+    // Every joint is moved through its way with the new shape, so that a clash is heard of at once.
+    let joints: object | undefined;
+    if (after && ends(after).length) {
+      const swept = await this.#fit([{ part_id: kept.part_id, ...asked }], box, { ...context, project: after });
+      if ("answer" in swept) joints = (swept.answer as { joints?: object }).joints;
+    }
+    const blocked = Array.isArray(joints) && joints.some((j: { in_the_way?: unknown }) => j.in_the_way);
+    return {
+      ...reply,
+      answer: {
+        saved: kept,
+        ...(blocked && {
+          not_ready: 'A joint runs into something. Repair the shapes until "joints" has nothing in the way.',
+        }),
+        ...(joints && { joints }),
+        ...(!built.sizes.length && {
+          no_sizes:
+            'The code names no sizes, so the user cannot change a dimension. Add them as the skill "shapes" says.',
+        }),
+        ...reply.answer,
+      },
+      not_checked: [
+        ...reply.not_checked.filter((text) => !text.startsWith("Nothing was saved")),
+        'It is saved. Look at the whole product with "look", and check that it stands clear with "fit". The user can take it out with "Undo these changes" under your answer.',
+      ],
+    };
+  }
+
+  async #look(
+    cut: Cut | undefined,
+    joints: Record<string, number> | undefined,
+    { project: drawnAs, read, stop }: Context,
+  ): Promise<Reply> {
+    const project = joints ? posed(drawnAs, joints) : drawnAs;
+    const all = await assembled(project, read, stop);
+    if (!all.pieces.length) {
+      return {
+        answer: {
+          summary: "No piece has both a shape and a place, so there is nothing to see.",
+          not_drawn: all.not_drawn,
+        },
+        not_checked: NOT_CHECKED.look.slice(),
+      };
+    }
+    const { positions, triangles, marks, legend } = all;
+    const drawn = await this.#picture({ positions, triangles, marks, legend, cut }, stop);
+    const pieces = within(
+      all.pieces.map(({ name, box_mm }) => ({ name, box_mm })),
+      MOST / 2,
+    );
+    const size = [0, 1, 2].map((n) =>
+      round(
+        Math.max(...all.pieces.map((p) => p.box_mm.max[n] as number)) -
+          Math.min(...all.pieces.map((p) => p.box_mm.min[n] as number)),
+      ),
+    );
+    const floating = apart(all.pieces);
+    // Its boxes have z up, and comeApart only measures between them.
+    const broken = comeApart(project, (piece) => all.pieces.find((p) => p.id === piece.id)?.box_mm);
+    return {
+      ...(drawn.pictures && { pictures: drawn.pictures }),
+      answer: {
+        size_mm: size,
+        pieces: pieces.kept,
+        ...(pieces.left && { pieces_left_out: pieces.left }),
+        ...(floating.length && { apart_from_all_others: within(floating, MOST / 10).kept }),
+        ...(broken.length && { joints_come_apart: within(broken, MOST / 10).kept }),
+        ...(all.not_drawn.length && { not_drawn: within(all.not_drawn, MOST / 10).kept }),
+      },
+      not_checked: [...(drawn.why ? [drawn.why] : []), ...NOT_CHECKED.look],
+    };
+  }
+
+  /** How far each joint gets before pieces go into each other, with what was tried in the check. */
+  async #moving(
+    project: Project,
+    read: Context["read"],
+    tried: ReadonlyMap<string, unknown>,
+    built: { bytes: Uint8Array }[],
+    ids: string[],
+    stop: AbortSignal,
+  ) {
+    if (!ends(project).length) return {};
+    const meshOf = meshReader(project, read);
+    const meshes: Record<string, Mesh> = {};
+    for (const part of project.parts) {
+      const at = ids.indexOf(part.id);
+      // The shape of code that is only tried has no saved triangles yet.
+      const mesh =
+        tried.has(part.id) && at >= 0
+          ? await this.#client
+              .run({ job: "make", bytes: (built[at] as { bytes: Uint8Array }).bytes, date: today() }, FIT_S, stop, SLOW)
+              .then((made): Mesh => made.view)
+          : await meshOf(part.id);
+      if (mesh) meshes[part.id] = mesh;
+    }
+    const { ranges, open } = await swing(this.#client, project, meshes, [], { corners: true, stop });
+    return {
+      ...(open.length && {
+        not_checked_in_motion: open.map(
+          (id) =>
+            `${project.instances.find((i) => i.id === id)?.name}: its shape does not close, so "free" says nothing about it.`,
+        ),
+      }),
+      joints: ranges.map((range) => ({
+        name: range.joint.name,
+        meant_to_go: [range.lowest, range.highest],
+        free: range.free.map((n) => Math.round(n)),
+        unit: range.turns ? "degrees" : "mm",
+        ...(range.hits.length && {
+          in_the_way: [
+            ...new Set(
+              range.hits.map((hit) => `${hitText(project, range, hit)}, with the other joints ${hit.others}.`),
+            ),
+          ],
+        }),
+      })),
+    };
+  }
+
+  /** Everything that stands between the design and a print that goes together, each with its figure. */
+  async #verify(box: Scripts, context: Context): Promise<Reply> {
+    const { project, read, stop } = context;
+    let found: Pick<Fit, "pairs" | "not_checked"> = { pairs: [], not_checked: [] };
+    const fitted = await this.#fit([], box, context, (report) => {
+      found = report;
+    });
+    if (!("answer" in fitted)) return fitted;
+    const { pairs } = found;
+    const { joints = [], not_checked_in_motion = [] } = fitted.answer as {
+      joints?: { in_the_way?: string[] }[];
+      not_checked_in_motion?: string[];
+    };
+    const named = (ids: string[]) => ids.map((id) => project.instances.find((i) => i.id === id)?.name ?? id);
+    // What could not be checked keeps it from being ready too.
+    const failures: string[] = [
+      ...pairs
+        .filter((p) => p.fit === "overlap" || p.fit === "not_checked")
+        .map((p) => `${named(p.pieces).join(" and ")}: ${pairText(p)}`),
+      ...found.not_checked.map((n) => `${named([n.piece])} could not be checked. ${n.why}`),
+      ...not_checked_in_motion,
+      ...joints.flatMap((j) => j.in_the_way ?? []),
+    ];
+    const warnings: string[] = [];
+    const unknown: string[] = [];
+    const nameOf = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
+    const printed = project.parts.filter((p) => isPrinted(p) && filesOf(project, p.id).made);
+    const meshOf = meshReader(project, read);
+    for (const part of printed) {
+      stop.throwIfAborted();
+      const mesh = await meshOf(part.id);
+      if (!mesh) continue;
+      const { size, wall_mm, overhang_mm2 } = printable(mesh);
+      const made = filesOf(project, part.id).made as NonNullable<ReturnType<typeof filesOf>["made"]>;
+      const { sizes } = readShape(new TextDecoder().decode(await read(refOf(made.artifact), made.shape.path)));
+      if (Math.max(...size) > LIMITS.bed_mm)
+        failures.push(
+          `${part.name} is ${size.map(Math.round).join(" × ")} mm, more than a bed of ${LIMITS.bed_mm} mm.`,
+        );
+      if (wall_mm < LIMITS.wall_mm - 0.01)
+        failures.push(`${part.name} has a wall of ${round(wall_mm)} mm, thinner than ${LIMITS.wall_mm} mm.`);
+      if (overhang_mm2 > 100)
+        warnings.push(
+          `${part.name} has ${Math.round(overhang_mm2)} mm² that hang over, which needs supports as drawn.`,
+        );
+      if (sizes && !sizes.length)
+        failures.push(`${part.name} has no sizes in its code, so nothing of it can be changed.`);
+    }
+
+    const reached = new Set(project.instances.filter((i) => i.held).map((i) => i.id));
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const { parent, child } of project.joints)
+        if (reached.has(parent) && !reached.has(child)) grew = !!reached.add(child);
+    }
+    failures.push(
+      ...project.instances
+        .filter((i) => !reached.has(i.id))
+        .map((i) => `Nothing holds ${i.name}: no chain of joints ties it to a piece that stays put.`),
+    );
+    const partAt = (id: string) =>
+      project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id);
+    const isHardware = (id: string) => partAt(id)?.settings.hardware !== undefined;
+    /** The box around a piece where it is drawn. */
+    const around = async (id: string) => {
+      const place = project.instances.find((i) => i.id === id)?.place;
+      const mesh = partAt(id) && (await meshOf(partAt(id)?.id as string));
+      if (place?.state !== "known" || !mesh) return undefined;
+      const along = [0, 1, 2].map((a) => mesh.positions.filter((_, n) => n % 3 === a));
+      const least = along.map((all) => all.reduce((m, n) => Math.min(m, n), Number.POSITIVE_INFINITY));
+      const most = along.map((all) => all.reduce((m, n) => Math.max(m, n), Number.NEGATIVE_INFINITY));
+      return boxAt({ min: least as Vector, max: most as Vector }, { at: place.at_mm, turn: place.turn });
+    };
+    // shortcut: by their boxes, so a screw beside both pieces passes; compare the solids if that misleads.
+    const fastened = async (one: string, other: string) => {
+      const boxes = await Promise.all([one, other].map(around));
+      for (const { id } of project.instances.filter((i) => isHardware(i.id))) {
+        const own = await around(id);
+        const reaches = (box: (typeof boxes)[number]) =>
+          own &&
+          box &&
+          [0, 1, 2].every(
+            (a) =>
+              (own.min[a] as number) <= (box.max[a] as number) + 0.1 &&
+              (own.max[a] as number) >= (box.min[a] as number) - 0.1,
+          );
+        if (boxes.every(reaches)) return true;
+      }
+      return false;
+    };
+    const madeHere = new Set(project.instances.filter((i) => printed.some((p) => p.id === i.part_id)).map((i) => i.id));
+    for (const joint of project.joints) {
+      const pair = pairs.find((p) => p.pieces.includes(joint.parent) && p.pieces.includes(joint.child));
+      // A pair that is not listed was too far apart to be compared.
+      const gap = !pair ? "They are far apart." : pair.fit === "apart" ? pairText(pair) : undefined;
+      const names = `${nameOf(joint.child)} and ${nameOf(joint.parent)}`;
+      if (joint.moves.motion === "fixed") {
+        if (gap) failures.push(`${names} are fixed to each other, but do not touch. ${gap}`);
+        else if (![joint.parent, joint.child].some(isHardware) && !(await fastened(joint.parent, joint.child)))
+          unknown.push(`What fastens ${names}: no screw, nut or insert reaches both, so a snap or glue has to.`);
+      } else if (!joint.driven_by && madeHere.has(joint.parent) && madeHere.has(joint.child) && pair) {
+        const mm = pair.fit === "touch" ? 0 : pair.fit === "apart" ? pair.gap_mm : undefined;
+        if (mm !== undefined && mm < LIMITS.clearance_mm - 0.01)
+          failures.push(
+            `${joint.name}: ${names} have ${round(mm)} mm between them, and a printed joint needs ${LIMITS.clearance_mm} mm.`,
+          );
+      }
+    }
+    const meshes: Record<string, Mesh> = {};
+    for (const part of project.parts) {
+      const mesh = await meshOf(part.id);
+      if (mesh) meshes[part.id] = mesh;
+    }
+    const stands = balance(project, meshes);
+    failures.push(...stands.failures);
+    warnings.push(...stands.warnings);
+    unknown.push(...stands.unknown);
+    const list = (all: string[]) => within(all, MOST / 4).kept;
+    return {
+      answer: {
+        ready: !failures.length,
+        failures: list(failures),
+        ...(warnings.length && { warnings: list(warnings) }),
+        ...(joints.length && { joints }),
+      },
+      not_checked: [
+        ...fitted.not_checked.filter((t) => !t.startsWith("Code of a part")),
+        ...openPoints(unknown),
+        ...NOT_CHECKED.verify,
+      ],
+    };
+  }
+
   async #fit(
     shapes: ({ part_id: string } & PartCode)[],
     box: Scripts,
     { project, read, stop }: Context,
+    /** Gets every pair and all that was left out, as the answer itself may be shortened. */
+    all?: (report: Pick<Fit, "pairs" | "not_checked">) => void,
   ): Promise<Reply> {
     const partOf = (id: string) => project.parts.find((p) => p.id === id);
     for (const { part_id } of shapes) {
@@ -270,7 +626,9 @@ export class Checks {
     stop.throwIfAborted();
     const placed = pieces.map(({ part_id, ...piece }) => ({ ...piece, part: ids.indexOf(part_id) }));
     const found = await this.#client.run({ job: "fit", parts, pieces: placed }, FIT_S, stop);
+    const moving = await this.#moving(project, read, tried, parts, ids, stop);
     const report = { format: 1 as const, ...found, not_checked: [...not_checked, ...found.not_checked] };
+    all?.(report);
     const nameOf = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
     const { kept, left } = within(
       inOrder(found.pairs).map((pair) => ({
@@ -282,19 +640,71 @@ export class Checks {
       MOST,
     );
     return {
-      answer: { summary: summary(report), pairs: kept, ...(left && { pairs_left_out: left }) },
+      answer: {
+        summary: summary(report),
+        ...moving,
+        pairs: kept,
+        ...(left && { pairs_left_out: left }),
+      },
       not_checked: [
-        ...openPoints(leftOpen(project, report)),
+        ...openPoints(leftOpen(project, report)).filter(
+          // That is for the Fit tab. Here every joint was moved.
+          (text) => !("joints" in moving && text.startsWith("Joints were looked at")),
+        ),
         ...NOT_CHECKED.fit,
         ...(tried.size
-          ? [
-              "The code that you gave was only tried. To put it in the model, hand over a design block with the part's exact name and this code as its shape.",
-            ]
+          ? ['The code that you gave was only tried. To put it in the model, use the tool "save_shape".']
           : []),
         'Code of a part that was changed in its file, and that openform has not made into a shape yet. Give it in "shapes" to try it.',
       ],
     };
   }
+}
+
+async function move(
+  question: Extract<Question, { check: "move" }>,
+  { project, write, why_not, stop }: Context,
+): Promise<Reply> {
+  const unchanged = ["Nothing was moved."];
+  if (!write) return { problem: why_not ?? "openform cannot move here.", not_checked: unchanged };
+  const named = "piece" in question ? question.piece : question.joint;
+  const found = ("piece" in question ? project.instances : project.joints).find(
+    (x) => x.id === named || x.name === named,
+  );
+  if (!found)
+    return { problem: `There is no ${"piece" in question ? "piece" : "joint"} "${named}".`, not_checked: unchanged };
+  let records: ProjectRecord[];
+  if ("piece" in question) {
+    const piece = found as Project["instances"][number];
+    const turn = piece.place.state === "known" ? piece.place.turn : ([0, 0, 0, 1] as [number, number, number, number]);
+    records = putAt(project, piece.id, { at: question.to, turn });
+  } else records = redrawn(project, found.id as JointId, question.to);
+  stop.throwIfAborted();
+  if (records.length) await write(records);
+  return {
+    answer: { moved: records.flatMap((r) => (r.record === "instance" || r.record === "joint" ? [r.value.name] : [])) },
+    not_checked: ['Whether anything is now in the way. Look with "look" and check with "fit".'],
+  };
+}
+
+/** The product with joints, named by name or id, moved to these positions. */
+function posed(project: Project, joints: Record<string, number>): Project {
+  const at = Object.entries(joints).map(([name, position]) => {
+    const joint = project.joints.find((j) => j.id === name || j.name === name);
+    if (!joint)
+      throw new BadQuestion(
+        `There is no joint "${name}". There are: ${project.joints.map((j) => j.name).join(", ") || "none"}.`,
+      );
+    return { joint_id: joint.id, position };
+  });
+  const places = posesAt(project, at);
+  return {
+    ...project,
+    instances: project.instances.map((i) => {
+      const to = places[i.id];
+      return to ? { ...i, place: { state: "known" as const, at_mm: to.at_mm, turn: to.turn } } : i;
+    }),
+  };
 }
 
 function wiring(project: Project): Reply {
@@ -337,6 +747,12 @@ function looseEnds({ wires, instances, parts }: Project) {
     }),
   );
 }
+
+/** Printed at home, and not bought: openform's known parts and what has a weight or another process are not. */
+const isPrinted = ({ twin_model, mass, settings }: Project["parts"][number]) =>
+  !twin_model &&
+  !settings.bought &&
+  (mass.from === "calculated" ? mass.process.process === "printed" : mass.mass.state !== "known");
 
 /** The exact shape of a part, as the project has it. */
 async function saved(project: Project, partId: string, read: Context["read"]) {

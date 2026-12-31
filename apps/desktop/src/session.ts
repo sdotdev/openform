@@ -179,8 +179,9 @@ export class Session {
   }
 
   /** A copy of the example that comes with openform, in a new folder in `parent`. */
-  createExample(parent: string) {
-    return this.#show("Copying the example…", { command: "create_example", args: { parent } });
+  createExample(parent: string, example?: string) {
+    const args = { parent, ...(example && { example }) };
+    return this.#show("Copying the example…", { command: "create_example", args });
   }
 
   async open(folder: string) {
@@ -432,6 +433,8 @@ export class Session {
 
   /** Saves what can be saved, then closes. Refuses while text would be lost. */
   async close() {
+    // A reading that the screen shows ends by itself. Closing waits for it, so that the press is not lost.
+    while (this.#state.busy === READING) await this.#loud;
     const project_id = this.#projectId;
     if (!project_id || this.#state.busy) return false;
     // From here the editor takes no more text, so none can arrive after the last save.

@@ -1,0 +1,31 @@
+// The paw, with a round boss where the servo turns it, at x = -40, y = 0.
+// All sizes are in mm.
+const sizes = {
+  length: { label: "Length", value: 68, min: 30, max: 100 },
+  paw: { label: "Paw size", value: 12, min: 8, max: 16 },
+};
+
+function main(cad, { length, paw }) {
+  const tip = length - 40;
+  let arm = cad
+    .draw([-40, -6])
+    .lineTo([-36.5, -6])
+    .lineTo([-32, 0])
+    .lineTo([tip, 0])
+    .lineTo([tip, 12])
+    .lineTo([-40, 12])
+    .lineTo([-46, 6])
+    .lineTo([-46, -2.5])
+    .lineTo([-43.5, -6])
+    .close()
+    .sketchOnPlane("XY", -6)
+    .extrude(12);
+  const disc = (x, y, r, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [0, 0, 1]);
+  arm = arm.fuse(disc(tip, 7, paw, -6, 12)).fuse(disc(tip - 2, 5, paw * 0.4, 5, 2.2));
+  for (const [dx, dy] of [[-6, 11], [2, 14], [8, 9]]) {
+    arm = arm.fuse(disc(tip + (dx * paw) / 12, 7 + ((dy - 7) * paw) / 9, paw * 0.18, 5, 2.2));
+  }
+  // The screw that holds it on the servo.
+  arm = arm.fuse(disc(-40, 0, 3, 5, 2.6));
+  return [{ shape: arm, name: "Paw", colour: "#f4f1ea" }];
+}

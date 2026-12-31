@@ -35,7 +35,15 @@ export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: str
       <Button variant={built?.saved && !busy ? "outline" : undefined} onClick={() => void press()} disabled={locked}>
         {built?.saved && !busy && !needs ? "Build again" : label}
       </Button>
-      {needs && <Details engine={needs} />}
+      {/* The whole list is long for a chat, so it is one press away. */}
+      {needs && (
+        <details className="text-sm">
+          <summary className="cursor-pointer py-1 text-muted-foreground">
+            What is downloaded, from {needs.hosts.join(", ")}
+          </summary>
+          <Details engine={needs} />
+        </details>
+      )}
       {busy && (
         <Button variant="outline" onClick={stop}>
           Stop the build
@@ -68,7 +76,7 @@ export function BuildCard({ turn, onSend }: { turn: string; onSend: ((words: str
       )}
       {built && !built.saved && onSend && (
         <Button variant="outline" onClick={() => onSend(mistakesFor(built))}>
-          Send the mistakes to the agent
+          Fix it
         </Button>
       )}
     </div>

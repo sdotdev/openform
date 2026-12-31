@@ -117,7 +117,7 @@ test("a refused close shows a half typed requirement that was behind another tab
 /** What a crash, a forced quit or a shutdown leaves: the page gone, without a word. */
 async function endAndOpenAgain(page: Page) {
   await page.reload();
-  await page.getByRole("button", { name: /Desk arm/ }).press("Enter");
+  await page.getByRole("button", { name: /^Desk arm/ }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
 }
 

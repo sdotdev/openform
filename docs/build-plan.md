@@ -13,6 +13,8 @@ The plan settles these:
 - **Desktop:** Tauri with a Rust core, as your documents chose. Phase 0 [measured it and chose it](decisions/0001-desktop-shell.md).
 - **First proof of the idea:** a desk arm whose firmware moves its 3D parts, hits its own lid, and gets fixed by agents.
 - **One install:** common tools ship inside openform, and large engines arrive automatically when a project first needs them. Users never install KiCad or a compiler themselves.
+- **Ready-made boards only in version 1** (the owner, 29 December): Arduino and Elegoo boards with wired modules. openform builds for the Uno and the ESP32-S3 today.
+- **Custom circuit boards: wanted, after version 1** (the owner, 29 December). So version 1 has no board layout and ships or hosts no KiCad, and the rows below about circuit boards and KiCad wait. When it is built, use the KiCad the person already has before hosting one.
 
 These need you:
 
@@ -284,6 +286,8 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 
 **Every phase ends with an audit,** by a thread that built none of it. It uses the app as a newcomer would, reads the code, and compares both with what the owner asked for. What it finds goes into this plan, and the phase counts as done only when the audit finds it fully there (package A of each phase after the trials). Smaller pieces get a quick look after they are merged, which holds up nothing.
 
+**Kinds of project (3.6), from the owner on 29 December:** a project can be software, hardware, or both, and in some the two talk to each other, such as an app and the board it controls. Only a project of software alone hides anything. A mixed one keeps every tab and is never marked as software only, even before it has its first part. Today openform shows what a board or the twin writes to serial. Nothing connects the app in the preview to either, or tests that the two understand each other.
+
 **The order from here:** D.7 first among the screens, 2.9 to 2.20 beside it, and 4.6 as the owner asked for it on 28 December. Then what a real board needs (flashing in 4.3, the build guide in 4.7, readings beside the twin in 5.3), then 3.3 and 3.6 to 3.8, and then the other studios.
 
 | ID | Package | Agent | Done when |
@@ -334,7 +338,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 3.7 | The project's own Git history | Foundation | With one press a project is kept in Git, and its versions are commits that another program can read |
 | 3.8 | More to explore | Onboarding and demos | A second finished product opens beside the desk arm, and how it was built can be played back step by step |
 | 4.1 | Software studio | Software studio | Click a button in the preview, ask for a change, and the source changes |
-| 4.2 | Electronics studio | Electronics and firmware | Wiring, parts list and KiCad checks agree |
+| 4.2 | Electronics studio | Electronics and firmware | Wiring and parts list agree. KiCad checks wait for custom boards, after version 1 |
 | 4.3 | Firmware studio | Electronics and firmware | Build, serial monitor and approved flash work on a real Uno |
 | 4.4 | CAD studio | CAD | Select, resize, section, explode, check fit and export |
 | 4.5 | Product and research | Product and brand studio | Requirements link to tasks, tests and dated sources |
@@ -342,6 +346,7 @@ Each row is one brief for one agent. Together they cover every workspace in the 
 | 4.7 | [Buying the parts](briefs/buying.md) and building it | Product and brand studio | A personal project shows where to buy each part, with a link and a dated price, a total that openform adds up itself, alternatives, and a step-by-step build guide |
 | 4.8 | Test lab | Test engineer | Every result shows its command, version, time and log |
 | 4.9 | [Costs of making it to sell](briefs/buying.md) | Product and brand studio | The cost for one is shown at each batch size, with price steps, minimum orders, tooling, assembly and what is still unknown |
+| 4.10 | The app talks to the board | Software studio, Living twin | A web page in the preview reads and writes the simulated or a real board through Web Serial, unchanged, and a scripted talk passes or fails. Text only; programs outside the preview are not connected yet |
 | 5.1 | Context One controller | Electronics, CAD, Software studio | Firmware, case, companion app and wiring share one set of sizes and pins |
 | 5.2 | Habit app | Software studio, Brand | Built, tested and exported without fetching any hardware engine |
 | 5.3 | Real against twin | Living twin | Readings from the real board appear beside the simulated ones |

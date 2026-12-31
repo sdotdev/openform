@@ -13,11 +13,14 @@ How openform's installers are built and checked. Everything here makes
 | `licences.mjs` | Lists every dependency's licence and fails on an unapproved one |
 | `test-only-licences.json` | The test tools whose licences are allowed only because they never ship |
 | `affected.mjs` | Decides which checks a change needs |
+| `unchanged.mjs` | Skips a long workflow when a push left its files as they were |
+| `night.mjs` | Lets one run a night through, of a timer that rings every hour |
 | `tauri.dev.json` | Labels the builds as development builds |
 
 The installers are Windows x64 (`.exe`), macOS Apple silicon and Intel (`.dmg`)
-and Linux x64 (`.deb` and `.AppImage`). The `Installers` workflow runs on a pull
-request that changes packaging, once a night, and by hand, and keeps them for
+and Linux x64 (`.deb` and `.AppImage`). The `Installers` workflow runs once a
+night on main (`night.mjs` picks the hour) and by hand, so start it on a branch
+that changes packaging before it merges. It keeps them for
 five days. Because they are unsigned, Windows and macOS warn before opening one.
 
 An installer is offered twice. `openform-unchecked-*` appears as soon as it is

@@ -3,8 +3,11 @@
 //! a download or an account.
 //!
 //! `example/desk-arm` is an ordinary project folder without the readable copies of its
-//! results, which openform makes when it opens a copy.
+//! results, which openform makes when it opens a copy. The other folders in `example`
+//! hold only the files that are different from the desk arm's: the same board, wires and
+//! firmware in another shape.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use openform_contracts::project::Project;
@@ -13,38 +16,146 @@ use crate::ProjectError;
 use crate::error::At as _;
 use crate::folder::{self, Files, PRIVATE};
 
-/// Its folder and its project have this name, and a second copy has a number as well.
-pub const NAME: &str = "Desk arm";
 /// Far more than anyone wants beside each other.
 const MOST: u32 = 1000;
 
+type Embedded = &'static [(&'static str, &'static [u8])];
+
 macro_rules! files {
-    ($($name:literal,)*) => {
-        &[$(($name, include_bytes!(concat!("example/desk-arm/", $name)))),*]
+    ($folder:literal, $($name:literal,)*) => {
+        &[$(($name, include_bytes!(concat!("example/", $folder, "/", $name)) as &[u8])),*]
     };
 }
 
-pub const FILES: &[(&str, &[u8])] = files![
+pub struct Example {
+    /// What the command calls it, which is also its folder here.
+    pub key: &'static str,
+    /// Its folder and its project have this name, and a second copy has a number as well.
+    pub name: &'static str,
+    /// What is different from the desk arm.
+    over: Embedded,
+}
+
+/// The first is the one that is made when none is asked for.
+pub const ALL: &[Example] = &[
+    Example {
+        key: "desk-arm",
+        name: "Desk arm",
+        over: &[],
+    },
+    Example {
+        key: "waving-cat",
+        name: "Waving cat",
+        over: files![
+            "waving-cat",
+            "artifacts/arm-code.json",
+            "artifacts/arm-shape.json",
+            "artifacts/base-code.json",
+            "artifacts/base-shape.json",
+            "artifacts/files/09bf884807cf954a8df2148614759ab7c92354cb9145929985d240656e74adf8",
+            "artifacts/files/1365a04273ad40137b8d6bbd7858970e1fead09a78e56733c949f4edff523545",
+            "artifacts/files/2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1",
+            "artifacts/files/470db51c0265cba2f2772012100c742ee86ae9e87c74edf1592b08226f42932a",
+            "artifacts/files/4aa46369b4f0078a5c30c5dba3f51f701881ad63b8b839dcfd86a3ec1ae322ee",
+            "artifacts/files/61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967",
+            "artifacts/files/79381aa5c82f4eca8bf8dd5d7b180e1d6a296699156a823bd3abeac32c4f4970",
+            "artifacts/files/9347346650b04cfe8b2667b35a847cfe5cd2b7d04436275b2c78ddf7539c2a10",
+            "artifacts/files/938b3650461e91d130b9ea62363fc4d29a63769cb2b2a2310d1c01cafc6737a0",
+            "artifacts/files/b9a958d1d466c100a683ae1dd142f24bad636c3854ae35907e32454293613866",
+            "artifacts/files/becd67c88d03dcb6e3916bfc490f7057bd5e4ef0c48fe582ec2bd62418c00228",
+            "artifacts/files/c22451d63fe19caeb07a7bed10486d31f6e406e31b31c3012b6cd4b670fb1b32",
+            "artifacts/files/c54ba962ca842bd8612ace5e9722c1a8f9b8818fccd691765906b9eac33af5ce",
+            "artifacts/files/d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0",
+            "artifacts/files/f654035d410082b8c79f564da888966beaff1d1e9dd3155808ff0fe04163bcf1",
+            "artifacts/files/fabb6d712f7cfc0abd3c772e28d4a39814836edffbbfea15f4b1695e41a3790c",
+            "artifacts/lid-code.json",
+            "artifacts/lid-shape.json",
+            "brand.json",
+            "brief.md",
+            "dossier.json",
+            "instances/arm.json",
+            "instances/lid.json",
+            "parts/arm.json",
+            "parts/base.json",
+            "parts/lid.json",
+            "requirements/clear-lid.json",
+        ],
+    },
+    Example {
+        key: "desk-lamp",
+        name: "Desk lamp",
+        over: files![
+            "desk-lamp",
+            "artifacts/arm-code.json",
+            "artifacts/arm-shape.json",
+            "artifacts/base-code.json",
+            "artifacts/base-shape.json",
+            "artifacts/files/059fe66e488d38af6111541dd3f449656fa5fb7847594e5a497574f74838105a",
+            "artifacts/files/2b7176646c8cbcfc617f9eaffeb59c1fcbb53aee6c2af1276133edb6347da88b",
+            "artifacts/files/2d896c6fdb6007b041ef4822d665947a0bf9b7250b813ca290fbd386d57310d1",
+            "artifacts/files/2e963ba4029613dc01c9dbac697165410f024c94bc96d6dbcdcb3ec68517dae6",
+            "artifacts/files/2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1",
+            "artifacts/files/61ca159de36a67545e3653c54680aec9939916d779b7f25e5e57787215cc2967",
+            "artifacts/files/7c938b19d99c39f5a51f9605a8052d77c729037056fe1b309e4f59d95d5eb443",
+            "artifacts/files/8ad43daa7c48fddb655ddd376908209e4f14fdc58215a070f9f28f1913c1ff2e",
+            "artifacts/files/a379b729a057668dab9f89caf6c195c8e51b73d540494eb80db9819244ca942e",
+            "artifacts/files/a4eb9c06e1573a3db5f8190ff967e1a26c156320c8ca41cc8b338cbeac989f51",
+            "artifacts/files/d5702ad3b0748e20f9e21f8656973014a862f6d1949c5666e7821a44099cb175",
+            "artifacts/files/d7ea3a69e25c8773b44bb3832c6273d114b6e525d8be11e2e4377606da3371d0",
+            "artifacts/files/db81d67f21f92a02c1bdeff30acb2d40d6d77eb1395f434f788ba3948107c6ee",
+            "artifacts/files/dbf1e53b8e6eba440b76642e9d05ed2922df56ffb2ab7e0aa3d5aea3e9edbf3c",
+            "artifacts/files/f11fd8cf5c272efe5c2b49e9d3612cbe539869f1970c69aca5d06eb0b3e666a8",
+            "artifacts/files/ff8e883592df274f564b859573e62cbc36381a0371e42d12a4c187bf0130a491",
+            "artifacts/lid-code.json",
+            "artifacts/lid-shape.json",
+            "brand.json",
+            "brief.md",
+            "dossier.json",
+            "instances/arm.json",
+            "instances/lid.json",
+            "parts/arm.json",
+            "parts/base.json",
+            "parts/lid.json",
+            "requirements/clear-lid.json",
+        ],
+    },
+];
+
+pub const FILES: Embedded = files![
+    "desk-arm",
     "artifacts/arm-code.json",
     "artifacts/arm-shape.json",
     "artifacts/base-code.json",
     "artifacts/base-shape.json",
     "artifacts/board-code.json",
     "artifacts/board-shape.json",
+    "artifacts/button-code.json",
+    "artifacts/button-shape.json",
     "artifacts/files/001d45f627af79b4b11cad57dd69dd6af7743514aa1e71ca8d2fe51e7ec32fec",
+    "artifacts/files/0db7960659dd37f053d7eea4620f242117036e266a48d06bb9867fbc5b32b2b2",
     "artifacts/files/1b6bfb59fee53adac19885af01ef4237d0484d041d4b9b3e5445eae7fa306ba6",
+    "artifacts/files/277a14009cce9004d98eb0176af01f072ed9a5709949404f06bc9e7c00abf6e3",
     "artifacts/files/29627e37e5843b31f0ce379452aeb79360782dedb1a186c157043538887e833b",
     "artifacts/files/2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1",
+    "artifacts/files/30c7c6722677b4fc43d38782a2de33c5007f241a35583269e1d0e9c34750984b",
+    "artifacts/files/31c506fa3110978b29353e8de2e4d886a7f50a7cdc567ddb6196bae0eba0bed4",
     "artifacts/files/31e1154bf808b2ab25d7eeb44f9cdca516e1ff1135517bfd0b15c9b01a63fa99",
     "artifacts/files/39db4b5a466d97209f35fdb5af7660ec203a44e271049e3a95bc17dda76f4154",
+    "artifacts/files/3a4b685327840f1954b46130f24c59cff781ac33de932efb75430d91a80990d6",
     "artifacts/files/4517ac714aae05ab88c2a598d83e601090e300c114bed11d04553097226bf71d",
     "artifacts/files/4c7b277164a65bd64b5b7b3dd44d5c7fe687e7b91ba642d1bb8083faff52c648",
+    "artifacts/files/53f98ba85eef43c26fef183d49ce5d49a110f416c78e5db30c926fbf0989f6fb",
     "artifacts/files/582a377b9463f422bcc34053b9fa49190b39f24639743978a267b4a81abe577b",
+    "artifacts/files/69dfeb2ca3f7e807cbd9278e4567ac1046c3de4a7422965daea518f8a708667c",
     "artifacts/files/6d08b4af868b57cf4ead18cc5c3f6d3669aabea04d5dd9ade7a2f01ce8d13628",
+    "artifacts/files/6e8079c40a58ed1cae1733b1c003783498062e42c417bd3c097f436920788926",
     "artifacts/files/6ec6d08f1c0c051934820f15e391648f24e465765ff4c49ae9a2ce5a9412e8a4",
+    "artifacts/files/713f5281f3b5ebf069888852b00107edd25f383a3d12437815b388e220086883",
     "artifacts/files/78602d41f173e5d80459580b2370d52947a70d8906a6ec1b9a9dd47b3faaff4b",
     "artifacts/files/795f3f8eb3fc7d4772fea35a5d483ca7d4521e7016a5d8e43a9a754392c1a1d0",
     "artifacts/files/7b4b67213a2937a14f76220695bbaa256e60cde5800098ffa89abf79bb972ba1",
+    "artifacts/files/8167415f68e62973c3d1fd35ce048e2ce19bf593f163a9a14391fde2a63f7f2d",
+    "artifacts/files/821fb21e4589aef656f1a5da42815e5aa324b436c4fe4958a4493ff6b98b523b",
     "artifacts/files/87d6651a7149d8b6a8469a1e59c6b7ae37c20eb26b438c8df4c95697edc891c0",
     "artifacts/files/892f84925e942a7b97cb93d8c2b62c10a780ffe5fdc4592d7f7c2ed09f4a3a97",
     "artifacts/files/99f0eb2741590619b9b0beb99af4e372813e50b4578cedd5bc5e7e3144c25424",
@@ -54,14 +165,22 @@ pub const FILES: &[(&str, &[u8])] = files![
     "artifacts/files/c319b2d67a75bca7f2a43794dc2f783e9f3c378465683a5071f8e7cd6f3e78bd",
     "artifacts/files/c5e065c600388887b94e7144f2041f0b26bc9b41579efedb963f850d00b03c61",
     "artifacts/files/d5029a46a3d6d93bacfdc1f3d59cc84a4bf3db0e65e33a6e24bdcb09f3fa410a",
+    "artifacts/files/d5584395a1da5b55371aa11e0bd0212d9b88e5599ed0a8390ef24a2e7c86ac9e",
     "artifacts/files/d7af55dab2e081525c24c1067652bbb34e93decc2aefeef4a5edcce756c38a3f",
     "artifacts/files/db21475429a90b7d39b5f1fc6875f33539a0012c0d19c307f822e2b3f6dc178e",
     "artifacts/files/dfabc2376fdc03dc43c341bdf8d7c9d3ec8e01418538af8c1712a8705b4cddb1",
+    "artifacts/files/e5d8b103d7f3616fba40f00a88d81a54af116217c3f0b92f51fe543d0a3f25ba",
+    "artifacts/files/ec21605db652820e149d6912bc933def66aeac9579e0605898e82ff61f6836bb",
+    "artifacts/files/f0f810b1bcf0494e23d1a116b9465cd783b092af36e51fc3d265bc33dba12e08",
     "artifacts/files/f998a3353fdce0be51a233b1931e59ff472e17aeea6149feaf1230faf250c002",
     "artifacts/files/faefa8cbde057be17a87ecc11f6df71311754368db8d8742ba89cd17058df52f",
     "artifacts/firmware.json",
     "artifacts/lid-code.json",
     "artifacts/lid-shape.json",
+    "artifacts/light-code.json",
+    "artifacts/light-shape.json",
+    "artifacts/resistor-code.json",
+    "artifacts/resistor-shape.json",
     "artifacts/servo-code.json",
     "artifacts/servo-shape.json",
     "artifacts/sketch.json",
@@ -107,30 +226,50 @@ pub const FILES: &[(&str, &[u8])] = files![
 /// Where the contents of results are.
 const CONTENTS: &str = "artifacts/files/";
 
-/// A new project like the example, with an id of its own.
-pub fn project(name: &str, now: jiff::Timestamp) -> Result<Project, ProjectError> {
-    let records = FILES.iter().filter(|(path, _)| !path.starts_with(CONTENTS));
-    let records: Files = records
-        .map(|(path, bytes)| ((*path).into(), bytes.to_vec()))
-        .collect();
-    let mut project = folder::decode_each(&records)?;
-    let fresh = folder::new_project(name, now).manifest;
-    project.manifest.id = fresh.id;
-    project.manifest.name = fresh.name;
-    project.manifest.created_at = fresh.created_at;
-    Ok(project)
-}
+impl Example {
+    pub fn find(key: Option<&str>) -> Result<&'static Self, ProjectError> {
+        let Some(key) = key else { return Ok(&ALL[0]) };
+        let found = ALL.iter().find(|example| example.key == key);
+        found.ok_or_else(|| ProjectError::Invalid(format!("there is no example \"{key}\"")))
+    }
 
-/// What its results hold, by path.
-pub fn contents() -> impl Iterator<Item = (&'static str, &'static [u8])> {
-    let all = FILES.iter().copied();
-    all.filter(|(path, _)| path.starts_with(CONTENTS))
+    fn files(&self) -> BTreeMap<&'static str, &'static [u8]> {
+        FILES.iter().chain(self.over).copied().collect()
+    }
+
+    /// A new project like this example, with an id of its own.
+    pub fn project(&self, name: &str, now: jiff::Timestamp) -> Result<Project, ProjectError> {
+        let files = self.files().into_iter();
+        let records = files.filter(|(path, _)| !path.starts_with(CONTENTS));
+        let records: Files = records
+            .map(|(path, bytes)| (path.into(), bytes.to_vec()))
+            .collect();
+        let mut project = folder::decode_each(&records)?;
+        let fresh = folder::new_project(name, now).manifest;
+        project.manifest.id = fresh.id;
+        project.manifest.name = fresh.name;
+        project.manifest.created_at = fresh.created_at;
+        Ok(project)
+    }
+
+    /// What its results hold, by path. What only the desk arm's results hold is left out.
+    pub fn contents(&self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
+        let files = self.files();
+        let records = files.iter().filter(|(path, _)| !path.starts_with(CONTENTS));
+        let records: String = records
+            .map(|(_, bytes)| String::from_utf8_lossy(bytes))
+            .collect();
+        files.into_iter().filter(move |(path, _)| {
+            path.strip_prefix(CONTENTS)
+                .is_some_and(|hash| records.contains(hash))
+        })
+    }
 }
 
 /// Whether a folder holds nothing but what a copy left that was cut short, or nothing
 /// at all. A copy may be put there without the user losing a byte. What cannot be read
 /// was not left by one.
-fn was_cut_short(place: &Path) -> bool {
+fn was_cut_short(example: &Example, place: &Path) -> bool {
     let only = |folder: &str, known: &[&str]| {
         folder::names(place, folder).is_ok_and(|names| {
             let mut names = names.iter();
@@ -142,7 +281,10 @@ fn was_cut_short(place: &Path) -> bool {
         let path = format!("{CONTENTS}{name}");
         let whole = match &*name {
             ".gitattributes" => Some(folder::NO_NEW_LINES),
-            _ => contents().find(|(known, _)| *known == path).map(|c| c.1),
+            _ => example
+                .contents()
+                .find(|(known, _)| *known == path)
+                .map(|c| c.1),
         };
         let found = folder::read_file(place, &path).ok().flatten();
         whole.is_some_and(|whole| found.is_some_and(|found| whole.starts_with(&found)))
@@ -155,17 +297,21 @@ fn was_cut_short(place: &Path) -> bool {
 
 /// The first free place for a copy in `parent`, and its name. A folder that only holds
 /// what a copy left that was cut short is free as well.
-pub fn free_place(parent: &Path, after: u32) -> Result<(u32, PathBuf, String), ProjectError> {
+pub fn free_place(
+    example: &Example,
+    parent: &Path,
+    after: u32,
+) -> Result<(u32, PathBuf, String), ProjectError> {
     for n in after + 1..=MOST {
         let name = match n {
-            1 => NAME.to_owned(),
-            n => format!("{NAME} {n}"),
+            1 => example.name.to_owned(),
+            n => format!("{} {n}", example.name),
         };
         let place = parent.join(&name);
         let is_free = match place.symlink_metadata() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
             Err(e) => return Err(e).at(&place),
-            Ok(found) => found.is_dir() && was_cut_short(&place),
+            Ok(found) => found.is_dir() && was_cut_short(example, &place),
         };
         if is_free {
             return Ok((n, place, name));

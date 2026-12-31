@@ -8,13 +8,16 @@ import { SendToAi } from "../sessions/SendToAi";
 /** How many names are said before the rest is counted. */
 const NAMED = 4;
 
-/** `drawn` says which parts have a shape on screen. */
-export function Undrawn({ drawn }: { drawn: (partId: string) => boolean }) {
+/** The pieces to name as left out, if any. `drawn` says which parts have a shape on screen. */
+export function useUndrawn(drawn: (partId: string) => boolean) {
   const { opened } = useProject();
   // Shapes that are still being made are not missing.
   const working = useCadState(useCad())?.work !== undefined;
   const gaps = projectGaps(opened.project, drawn);
-  if (working || !anyGap(gaps)) return null;
+  return working || !anyGap(gaps) ? undefined : gaps;
+}
+
+export function Undrawn({ gaps }: { gaps: NonNullable<ReturnType<typeof useUndrawn>> }) {
   const names = [...gaps.noShape, ...gaps.noPlace];
   const more = names.length - NAMED;
   return (
@@ -24,7 +27,7 @@ export function Undrawn({ drawn }: { drawn: (partId: string) => boolean }) {
         {more > 0 && ` and ${more} more`}.
       </p>
       <SendToAi
-        label={(agent) => `Ask ${agent} to add ${names.length === 1 ? "it" : "them"}`}
+        label={() => `Have the modelling agent add ${names.length === 1 ? "it" : "them"}`}
         text={() => projectRequest(gaps)}
       />
     </div>

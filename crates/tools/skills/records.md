@@ -129,6 +129,7 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `twin_model` | Pin ids |
 | --- | --- |
 | `uno-r3` (board) | `d0` to `d13`, `a0` to `a5` |
+| `nano-v3` (board) | `d0` to `d13`, `a0` to `a5` |
 | `esp32-s3` (board) | `io0` to `io21`, `io33` to `io48` |
 | `push-button` | `a1`, `a2`, `b1`, `b2`; `a1` and `a2` are one side |
 | `key-switch` | `a`, `b` |
@@ -184,6 +185,8 @@ How two pieces are joined, `joints/j1.json`: `fixed` for screwed or glued. A pie
 }
 ```
 
+Gears, belts, links that move together: one joint follows another with `"follows": { "joint": "j1", "ratio": -0.5 }`. It is then at ratio × that joint, both zero as drawn. Meshing gears of 20 and 40 teeth: on the 40-tooth joint, `-0.5`. A rack on a pinion is a `slides` joint that follows the turning one, ratio in mm for each degree. A motor drives only the joint that is followed. Gear teeth are not checked for meshing, and closed linkages (rings of joints, such as a four-bar) cannot be said.
+
 ## A material
 
 `materials/pla.json`. `family` is `metal`, `wood`, `masonry`, `glass`, `plastic`, `rubber`, `filament`, `resin` or `other`. Every figure needs its source, so leave what you do not have as unknown.
@@ -200,6 +203,54 @@ How two pieces are joined, `joints/j1.json`: `fixed` for screwed or glued. A pie
           "state": "unknown",
           "reason": "No datasheet of the filament yet."
         }
+      }
+    ]
+  }
+}
+```
+
+## What to buy
+
+`buying.json` holds what to buy, where, and what selling costs. Only write what you saw on a page: the shop, the link, the price and the day. `part` is the id of a part of the project. Money is in millionths, so 4.50 is 4500000. An offer of yours is a proposal until the user takes it.
+
+```json file=buying.json
+{
+  "format": 1,
+  "currency": "GBP",
+  "country": "GB",
+  "units": 1,
+  "items": [
+    {
+      "id": "switch",
+      "name": "Key switch",
+      "each": 1,
+      "supply": { "by": "bought" },
+      "offers": [
+        {
+          "id": "switch-shop",
+          "shop": "Example shop",
+          "link": "https://example.com/switch",
+          "price": { "millionths": 4500000, "currency": "GBP" },
+          "pack": 10,
+          "min_packs": 1,
+          "price_steps": [],
+          "tax": "unknown",
+          "seen": "2026-12-30",
+          "brought_by": { "who": "agent", "name": "research" }
+        }
+      ]
+    }
+  ],
+  "selling": {
+    "batches": [100],
+    "costs": [
+      {
+        "id": "packaging",
+        "kind": "packaging",
+        "how": { "how": "each", "amount": { "millionths": 300000, "currency": "GBP" } },
+        "note": "Quoted by the shop",
+        "link": "https://example.com/box",
+        "seen": "2026-12-30"
       }
     ]
   }

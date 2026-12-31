@@ -2,6 +2,7 @@
 // drawn only with a shape and a place, and openform says so where one is missing.
 
 import type { Project } from "@openform/contracts";
+import { filesOf } from "../cad/files";
 import { visible } from "../sessions/visible";
 import type { Design } from "./blocks";
 
@@ -34,11 +35,10 @@ export function designGaps({ parts, joints }: Design): Gaps {
  * The pieces of a project that the model cannot draw. `drawn` says which parts
  * the screen has a shape for besides those that the records name.
  */
-export function projectGaps({ instances, artifacts }: Project, drawn: (partId: string) => boolean = () => false): Gaps {
-  const made = new Set(
-    artifacts.flatMap((a) => (a.kind === "shape" && a.about?.record === "part" ? [a.about.id] : [])),
-  );
-  const shaped = (partId: string) => made.has(partId) || drawn(partId);
+export function projectGaps(project: Project, drawn: (partId: string) => boolean = () => false): Gaps {
+  const { instances } = project;
+  // A source file alone draws nothing: it is the shape made from it that does.
+  const shaped = (partId: string) => filesOf(project, partId).made !== undefined || drawn(partId);
   return {
     noShape: instances.filter((i) => !shaped(i.part_id)).map((i) => i.name),
     noPlace: instances.filter((i) => shaped(i.part_id) && i.place.state !== "known").map((i) => i.name),

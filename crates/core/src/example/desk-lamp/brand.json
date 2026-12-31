@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Desk lamp",
+  "tagline": "Looks up when you press",
+  "shape": "hexagon",
+  "letters": "DL",
+  "ink": "#14285a",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}

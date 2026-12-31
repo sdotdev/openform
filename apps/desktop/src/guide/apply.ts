@@ -1,8 +1,20 @@
 // From a design that an agent handed over to the records of the project, written
 // in one change.
 
-import type { Part, Pin, Project, ProjectRecord, Quantity, RecordChange, RecordRef } from "@openform/contracts";
-import { entryOf, known, recordOf } from "@openform/library";
+import type {
+  Instance,
+  Joint,
+  Part,
+  Pin,
+  Project,
+  ProjectRecord,
+  Quantity,
+  RecordChange,
+  RecordRef,
+} from "@openform/contracts";
+import { known, recordOf } from "@openform/library";
+import { shift } from "@openform/twin";
+import type { Language } from "../cad/build";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
 import type { Design, DesignJoint } from "./blocks";
 
@@ -10,6 +22,8 @@ export interface Shape {
   partId: string;
   name: string;
   code: string;
+  /** Without it, part code. */
+  language?: Language;
 }
 
 export interface Planned {
@@ -32,12 +46,18 @@ export const hasShape = (project: Project, partId: string) =>
 
 /**
  * The parts of the design that the project has already, by the design's ids: the
- * same name, and made from the same known part or from none.
+ * same name, unless one is another known part than the other. A known board is the
+ * same under another name too, so that nobody gets a second one.
  */
 export function partsThere(design: Design, project: Project): Map<string, Part> {
   return new Map(
     design.parts.flatMap((part) => {
-      const found = project.parts.find((p) => same(p.name) === same(part.name) && entryOf(p)?.id === part.known);
+      const entry = part.known === undefined ? undefined : known(part.known);
+      const fits = (p: Part) => !entry || !p.twin_model || p.twin_model === entry.figures.twin_model;
+      const named = project.parts.find((p) => same(p.name) === same(part.name) && fits(p));
+      const boards =
+        entry?.kind === "board" ? project.parts.filter((p) => p.twin_model === entry.figures.twin_model) : [];
+      const found = named ?? (boards.length === 1 ? boards[0] : undefined);
       return found ? [[part.id, found] as const] : [];
     }),
   );
@@ -59,7 +79,8 @@ const UPRIGHT: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQR
 /**
  * What the design adds. A part that is there already is not added again, unless
  * it is in `again`: it only gets the pieces, pins and wires that it lacks.
- * Nothing that is there is taken away or changed otherwise.
+ * A part that says `move` puts its pieces where `at` says, turned as they are.
+ * Nothing else that is there is taken away or changed.
  */
 export function planned(
   design: Design,
@@ -93,6 +114,10 @@ export function planned(
   const there = partsThere(design, project);
   const before: ProjectRecord[] = [];
   const inOrder = new Intl.Collator(undefined, { numeric: true });
+  /** The design's pin ids that are another id on the part that is there. */
+  const renamed = new Map<string, string>();
+  /** Pieces that were moved, with how far. */
+  const moved = new Map<string, [number, number, number]>();
   for (const part of design.parts) {
     const old = again.has(part.id) ? undefined : there.get(part.id);
     const id = old?.id ?? newId();
@@ -108,12 +133,22 @@ export function planned(
     }));
     const entry = part.known === undefined ? undefined : known(part.known);
     // The library's own code, letter for letter, so that openform still sees which part it is.
-    const code = entry ? entry.shape : part.shape && `// First sketch by ${by}. Not checked.\n${part.shape}\n`;
+    const language: Language = entry ? "part code" : (part.language ?? "part code");
+    const mark = language === "build123d" ? "#" : "//";
+    const code = entry ? entry.shape : part.shape && `${mark} First sketch by ${by}. Not checked.\n${part.shape}\n`;
     // One that has a shape keeps it. One whose shape could not be made last time gets it now.
     const shaped = old && hasShape(project, old.id);
-    if (code && !shaped) shapes.push({ partId: id, name, code });
+    if (code && !shaped) shapes.push({ partId: id, name, code, ...(language !== "part code" && { language }) });
     if (old) {
-      const lacks = entry ? [] : pins.filter((pin) => !old.pins.some((p) => p.id === pin.id));
+      // A pin with another id but the same label is the same pin.
+      for (const pin of pins) {
+        const has = old.pins.find((p) => p.id === pin.id) ?? old.pins.find((p) => same(p.label) === same(pin.label));
+        if (has) renamed.set(`${part.id} ${pin.id}`, has.id);
+      }
+      const wired = (pin: Pin) =>
+        design.wires.some((w) => [w.from, w.to].some((e) => e.part === part.id && e.pin === pin.id));
+      // A known part has all its pins, except one that was drawn by hand before.
+      const lacks = pins.filter((pin) => !renamed.has(`${part.id} ${pin.id}`) && (!entry || wired(pin)));
       const count = Math.max(old.count, part.count);
       // Only with the stand-in shape that it gets now: a shape that is there may be one to print.
       const bought = part.bought && code && !shaped && !old.settings.bought;
@@ -136,7 +171,7 @@ export function planned(
       records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
     }
     // A piece is what a wire, a joint or a shape on screen needs. A part that is only on the list needs none.
-    if (!entry && !part.shape && !pins.length && !joined.has(part.id)) continue;
+    if (!entry && !part.shape && !pins.length && !joined.has(part.id) && !(old && part.move)) continue;
     const all = (project.instances ?? [])
       .filter((i) => i.part_id === id)
       .sort((a, b) => inOrder.compare(a.name, b.name))
@@ -145,9 +180,18 @@ export function planned(
     for (const [n, piece] of all.entries()) {
       const at = part.at[n];
       const there = project.instances.find((i) => i.id === piece);
-      if (!at || !there || there.place.state === "known") continue;
+      if (!at || !there || (there.place.state === "known" && !part.move)) continue;
+      const to = placed(at);
+      const place = there.place.state === "known" ? { ...there.place, at_mm: to.at_mm } : to;
+      if (there.place.state === "known") {
+        const from = there.place.at_mm;
+        const by = to.at_mm.map((v, i) => v - (from[i] as number)) as [number, number, number];
+        // Also when it is nothing: a piece that is told to stay is not taken along by what holds it.
+        moved.set(piece, by);
+        if (by.every((v) => !v)) continue;
+      }
       before.push({ record: "instance", value: there });
-      records.push({ record: "instance", value: { ...there, place: placed(at) } });
+      records.push({ record: "instance", value: { ...there, place } });
     }
     for (let n = all.length; n < part.count; n++) {
       const piece = newId();
@@ -168,7 +212,7 @@ export function planned(
   }
   const pinAt = (end: { part: string; piece: number; pin: string }) => ({
     instance_id: pieces.get(end.part)?.[end.piece - 1] as string,
-    pin_id: end.pin,
+    pin_id: renamed.get(`${end.part} ${end.pin}`) ?? end.pin,
   });
   type At = { instance_id: string; pin_id: string };
   const ends = (a: At, b: At) => [`${a.instance_id}/${a.pin_id}`, `${b.instance_id}/${b.pin_id}`].sort().join(" ");
@@ -178,6 +222,18 @@ export function planned(
     if (wired.has(ends(from, to))) continue;
     wired.add(ends(from, to));
     records.push({ record: "wire", value: { id: newId(), from, to } });
+  }
+  // What hangs on a moved piece comes along, and so do the lines that these turn or slide on.
+  const along = shift({ ...project, joints: project.joints ?? [] }, moved);
+  for (const value of along.instances) {
+    // What the design places itself stays where it says.
+    if (records.some((r) => r.record === "instance" && r.value.id === value.id)) continue;
+    before.push({ record: "instance", value: project.instances.find((i) => i.id === value.id) as Instance });
+    records.push({ record: "instance", value });
+  }
+  for (const value of along.joints) {
+    before.push({ record: "joint", value: project.joints.find((j) => j.id === value.id) as Joint });
+    records.push({ record: "joint", value });
   }
   for (const joint of design.joints) {
     hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);

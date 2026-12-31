@@ -1,0 +1,14 @@
+{
+  "about": "Reads the last skill of openform's tool server, to show which ones an agent is given.",
+  "only": "acp",
+  "steps": [
+    {
+      "do": "read_skill"
+    }
+  ],
+  "expect": {
+    "wait": {
+      "turn": "completed"
+    }
+  }
+}

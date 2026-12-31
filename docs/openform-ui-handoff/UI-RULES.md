@@ -10,7 +10,9 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 | Chat thread and messages | assistant-ui |
 | Composer, plan, approval, file tree, empty state | KokonutUI |
 | Extra agent visuals, only if the design needs one | ElevenLabs UI |
-| Icons | lucide-react |
+| How an agent's work shows: loader, tool call, plan | affectUI, free (MIT) items only, kept in `components/affectui/` (the owner's yes, 30 December 2026). Edited to theme colours and the ASCII characters, with no `<style>`, which the CSP blocks |
+| Code editor | CodeMirror 6 (the owner's yes, 28 December 2026) |
+| Icons | lucide-react, and openform's own pixel pictures where PIXEL-STYLE.md names them |
 | Animation | motion |
 | 3D view | the Three.js view openform already has |
 
@@ -38,8 +40,11 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 - Sentence case everywhere. No all-caps labels.
 - No technical readouts unless a screenshot shows one or I ask.
 
+## The pixel look
+The owner approved it on 28 December 2026. Every UI change follows [PIXEL-STYLE.md](PIXEL-STYLE.md) as well as this file.
+
 ## Behaviour that must not change
-- openform asks before every command. No "don't ask again".
+- openform asks only for what matters (record 0055). The owner changed this on 28 December 2026; it asked before every command. No "don't ask again".
 - A simulation is always labelled as one. Never show a made-up measurement, price or check result.
 - Do not build a backend to make a screen look finished. If the data does not exist, show the empty state and list what is missing.
 

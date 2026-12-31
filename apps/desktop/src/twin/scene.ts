@@ -28,6 +28,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { Arrows, type Missing, type Target } from "../learn/arrows";
 import { Cut } from "./cut";
@@ -38,9 +39,16 @@ export interface Piece {
   solids: Solid[];
   /** Its true surface as triangles, drawn in place of the solids. */
   mesh?: Mesh3d | undefined;
-  /** By what it is made of. Bought parts, and parts of nothing known, are grey. */
+  /** By what it is made of. */
   colour?: number | undefined;
+  /** Which tone tells it apart, when nothing is known of what it is made of. */
+  tone?: number | undefined;
+  /** A bought part is nearly solid. Others are seen through more, so that what is in them shows. */
+  bought?: boolean | undefined;
 }
+
+/** How many tones tell pieces apart: `--part-1` and on in the theme. */
+const TONES = 6;
 
 /** Where the picture is cut open: across the width, the height or the depth, as a share of it from 0 to 1. */
 export interface Section {
@@ -117,7 +125,20 @@ const AXES = { width: "x", height: "y", depth: "z" } as const;
 
 const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one);
 
-const same = (a: Piece, b: Piece | undefined) => a.id === b?.id && a.colour === b.colour && looks(a) === looks(b);
+const same = (a: Piece, b: Piece | undefined) =>
+  a.id === b?.id && a.colour === b.colour && a.tone === b.tone && a.bought === b.bought && looks(a) === looks(b);
+
+/** As low as the eye may be left over a flat product, in radians. Level with it, only a thin line is seen. */
+const LOWEST = 0.22;
+
+/** How much further away the eye must be, so that a picture higher than it is wide holds all of it. */
+const narrow = ({ fov, aspect }: PerspectiveCamera) => {
+  const half = Math.tan((fov * Math.PI) / 360);
+  return Math.max(1, Math.sin(Math.atan(half)) / Math.sin(Math.atan(half * aspect)));
+};
+
+/** How long it takes to move the pieces apart, or together, in ms. */
+const PARTING = 500;
 
 export class View {
   readonly #renderer: WebGLRenderer;
@@ -127,9 +148,11 @@ export class View {
   #shown: readonly Piece[] = [];
   /** Finding the edges of a detailed part takes long, so its copies share them, and they are kept as long as it is shown. */
   #drawn = new Map<Mesh3d | Solid[], Drawn[]>();
-  /** Bought parts and parts of nothing known: seen through, as no material is. */
-  readonly #solid = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.3, depthWrite: false });
-  readonly #edge = new LineBasicMaterial();
+  /** Parts of nothing known, one tone each, solid or seen through. */
+  readonly #tones = new Map<string, MeshLambertMaterial>();
+  /** For the pieces around those that are looked for. */
+  readonly #faint = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.08, depthWrite: false });
+  readonly #edge = new LineBasicMaterial({ transparent: true, opacity: 0.6 });
   /** Dimension lines, the ground and the paths pieces have taken. */
   readonly #measure = new LineBasicMaterial();
   readonly #path = new LineBasicMaterial({ transparent: true, opacity: 0.7 });
@@ -147,6 +170,10 @@ export class View {
   readonly #picked = new MeshLambertMaterial({ color: 0x3b82f6, emissive: 0x10306b });
   #touched: ReadonlySet<string> = new Set();
   #lit: ReadonlySet<string> = new Set();
+  /** Whether the pieces that are not lit step back. */
+  #alone = false;
+  /** Where the eye was before the pieces were moved apart. */
+  #before: { centre: Vector3; far: number; reach: number } | undefined;
   /** How far from the middle the view has made room for. */
   #reach = 0;
   /** One for each colour of material. */
@@ -154,8 +181,11 @@ export class View {
   #floor: GridHelper | undefined;
   readonly #cut = new Cut();
   #section: Section | undefined;
-  /** How far the pieces are moved apart, from 0 to 1. */
+  /** How far the pieces are moved apart, from 0 to 1, as drawn now. */
   #apart = 0;
+  /** Where they are on the way to, and the frame that takes them there. */
+  #wanted = 0;
+  #parting = 0;
   /** The room that the product takes as designed, along its own axes. Sections keep to it while a run moves the pieces. */
   #home = new Box3();
   #places: Places = {};
@@ -171,6 +201,9 @@ export class View {
   #waiting = 0;
   readonly #watching = new Set<() => void>();
   #arrows: Arrows | undefined;
+  /** The handles that move or turn one piece by hand, made when first asked for. */
+  #handles: TransformControls | undefined;
+  #handled: ((id: string, pose: Places[string]) => void) | undefined;
   readonly #unlisten: () => void;
 
   constructor(
@@ -229,17 +262,32 @@ export class View {
     this.#edge.color.set(token("--ink", "#c9ced8"));
     this.#measure.color.set(token("--line", "#6b7280"));
     this.#path.color.set(token("--ink", "#c9ced8"));
+    for (const [key, material] of this.#tones) material.color.set(token(`--part-${key.split(" ")[0]}`, "#8a919c"));
+  }
+
+  #tone(tone: number, bought: boolean) {
+    const key = `${(tone % TONES) + 1} ${bought}`;
+    let made = this.#tones.get(key);
+    if (!made) {
+      made = new MeshLambertMaterial({ transparent: true, opacity: bought ? 0.85 : 0.45, depthWrite: false });
+      made.clippingPlanes = this.#cut.planes;
+      this.#tones.set(key, made);
+      this.#ink();
+    }
+    return made;
   }
 
   /** Gives the pieces to draw. The same ones again change nothing, so the view stays where the user turned it. */
   show(pieces: readonly Piece[]) {
+    // A piece that is drawn anew is another object, so the handles are put on again after this.
+    this.#handles?.detach();
     if (pieces.length === this.#shown.length && pieces.every((p, at) => same(p, this.#shown[at]))) return;
     const before = this.#drawn;
     this.#drawn = new Map();
     this.#clear();
     this.#shown = pieces;
     for (const piece of pieces) {
-      const { id, solids, mesh, colour } = piece;
+      const { id, solids, mesh, colour, tone = 0, bought = false } = piece;
       const look = looks(piece);
       const drawn =
         this.#drawn.get(look) ??
@@ -251,7 +299,7 @@ export class View {
       this.#drawn.set(look, drawn);
       before.delete(look);
       const group = new Group();
-      const material = colour === undefined ? this.#solid : this.#colour(colour);
+      const material = colour === undefined ? this.#tone(tone, bought) : this.#colour(colour);
       // A colour that the file gives counts before that of the material.
       const own = mesh?.colours.map((c) =>
         c.colour ? this.#colour(Number.parseInt(c.colour.slice(1), 16)) : material,
@@ -296,15 +344,22 @@ export class View {
     this.#paint();
   }
 
-  /** Lights the pieces that were picked, over any other tint. */
-  light(ids: ReadonlySet<string>) {
+  /** Lights the pieces that were picked, over any other tint. `alone` fades the others, so that these are found. */
+  light(ids: ReadonlySet<string>, alone = false) {
     this.#lit = ids;
+    this.#alone = alone && [...ids].some((id) => this.#pieces.has(id));
     this.#paint();
   }
 
   #paint() {
     for (const [id, group] of this.#pieces) {
-      const material = this.#lit.has(id) ? this.#picked : this.#touched.has(id) ? this.#clash : group.userData.material;
+      const material = this.#lit.has(id)
+        ? this.#picked
+        : this.#touched.has(id)
+          ? this.#clash
+          : this.#alone
+            ? this.#faint
+            : group.userData.material;
       for (const child of group.children) if (child instanceof Mesh) child.material = material;
       this.#cut.colour(id, first(material));
     }
@@ -465,8 +520,17 @@ export class View {
       this.#removeDimensions();
       this.#sized("");
     } else this.#measureUp();
+    // Moving the pieces apart needs more room. Putting them together gives back the view there was.
+    if (away) this.#before ??= { centre: this.#centre.clone(), far: this.#far, reach: this.#reach };
     if (!this.#fitted && this.#pieces.size > 0) this.fit();
     else this.draw();
+    if (!away && this.#before) {
+      this.#centre.copy(this.#before.centre);
+      this.#far = this.#before.far;
+      this.#reach = this.#before.reach;
+      this.#before = undefined;
+      this.draw();
+    }
   }
 
   /**
@@ -502,14 +566,30 @@ export class View {
     return away;
   }
 
-  /** Moves the pieces apart, from 0 for as designed to 1. Only the picture changes. */
+  /** Moves the pieces apart, from 0 for as designed to 1, gliding there. Only the picture changes. */
   explode(share: number) {
-    if (share === this.#apart) return;
-    this.#apart = share;
-    this.#fitted = false;
-    this.place(this.#places, this.#moving, true);
+    if (share === this.#wanted) return;
+    this.#wanted = share;
     // For tests: how far they are moved.
     this.#renderer.domElement.dataset.apart = String(share);
+    cancelAnimationFrame(this.#parting);
+    const from = this.#apart;
+    let start: number | undefined;
+    const move = (to: number) => {
+      this.#apart = to;
+      this.#fitted = false;
+      this.place(this.#places, this.#moving, true);
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return move(share);
+    const step = (time: number) => {
+      start ??= time;
+      const t = Math.min(1, (time - start) / PARTING);
+      // Slow at both ends.
+      const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      move(t < 1 ? from + (share - from) * eased : share);
+      if (t < 1) this.#parting = requestAnimationFrame(step);
+    };
+    this.#parting = requestAnimationFrame(step);
   }
 
   /** Cuts the picture open, or closes it again. Gives how far along the cut is, in mm. */
@@ -544,12 +624,25 @@ export class View {
     const on = this.#section !== undefined;
     this.#cut.show(on, this.#pieces);
     const planes = this.#cut.planes;
-    for (const material of [this.#solid, this.#edge, this.#clash, this.#picked, ...this.#colours.values()]) {
+    const own = [...this.#tones.values(), ...this.#colours.values()];
+    for (const material of [this.#faint, this.#edge, this.#clash, this.#picked, ...own]) {
       material.clippingPlanes = planes;
     }
     this.#cut.follow(this.#pieces);
     this.#aim();
     this.#paint();
+  }
+
+  /** The colour that most of a piece is drawn in, for the list to say which is which. */
+  swatch(id: string): string | undefined {
+    const group = this.#pieces.get(id);
+    const piece = this.#shown.find((p) => p.id === id);
+    if (!group || !piece) return undefined;
+    const counts = piece.mesh?.colours.map((c) => c.triangles) ?? [];
+    const most = Math.max(0, counts.indexOf(Math.max(...counts)));
+    const own: MeshLambertMaterial | MeshLambertMaterial[] = group.userData.material;
+    const material = Array.isArray(own) ? own[most] : own;
+    return material && `#${material.color.getHexString()}`;
   }
 
   /** Looks at everything that is drawn. */
@@ -568,9 +661,31 @@ export class View {
     this.draw();
   }
 
+  /** Where a point of the product is on the canvas, and how much a direction there points at the eye, from -1 to 1. */
+  sight(point: readonly number[], way: readonly number[]) {
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    const at = new Vector3(...(point as [number, number, number]));
+    const towards = this.#camera.position
+      .clone()
+      .sub(at)
+      .normalize()
+      .dot(new Vector3(...(way as [number, number, number])).normalize());
+    at.project(this.#camera);
+    return { x: ((at.x + 1) / 2) * clientWidth, y: ((1 - at.y) / 2) * clientHeight, towards };
+  }
+
   turn(angle: number, height: number) {
     this.#angle += angle;
-    this.#height = Math.max(-1.5, Math.min(1.5, this.#height + height));
+    this.#height = Math.max(-1.4, Math.min(1.4, this.#height + height));
+    this.draw();
+  }
+
+  /** After the mouse lets go: a flat product that is seen from its edge is only a line, so it is tipped. */
+  settle() {
+    if (this.#home.isEmpty() || Math.abs(this.#height) >= LOWEST) return;
+    const size = this.#home.getSize(new Vector3());
+    if (size.y >= 0.4 * Math.max(size.x, size.z)) return;
+    this.#height = this.#height < 0 ? -LOWEST : LOWEST;
     this.draw();
   }
 
@@ -596,7 +711,7 @@ export class View {
       this.#camera.position
         .set(Math.sin(this.#angle) * flat, Math.sin(this.#height), Math.cos(this.#angle) * flat)
         .applyQuaternion(this.#upright)
-        .multiplyScalar(this.#far)
+        .multiplyScalar(this.#far * narrow(this.#camera))
         .add(this.#centre);
       this.#camera.lookAt(this.#centre);
       // Arrows and measures would cross. The sizes are also given in words.
@@ -620,7 +735,10 @@ export class View {
           camera: this.#camera,
           pieces: this.#pieces,
           cut: this.#cut,
-          clear: (group) => group.children.some((child) => child instanceof Mesh && child.material === this.#solid),
+          clear: (group) =>
+            group.children.some(
+              (child) => child instanceof Mesh && (first(child.material) as MeshLambertMaterial).transparent,
+            ),
         },
         () => this.draw(),
       );
@@ -631,6 +749,41 @@ export class View {
       canvas.dataset.path = String([...this.#trails.values()].reduce((n, t) => n + t.points.length, 0));
       canvas.dataset.drawn = String(Number(canvas.dataset.drawn ?? 0) + 1);
     });
+  }
+
+  /** Puts handles on a piece, or takes them away. `done` is told where it was let go. */
+  handle(id: string | undefined, mode: "translate" | "rotate", done: (id: string, pose: Places[string]) => void) {
+    const group = id === undefined ? undefined : this.#pieces.get(id);
+    this.#handled = done;
+    if (!group) {
+      this.#handles?.detach();
+      this.draw();
+      return;
+    }
+    if (!this.#handles) {
+      const handles = new TransformControls(this.#camera, this.#renderer.domElement);
+      // The steps that a hand can set without typing.
+      handles.setTranslationSnap(1);
+      handles.setRotationSnap(Math.PI / 12);
+      handles.addEventListener("change", () => this.draw());
+      handles.addEventListener("mouseUp", () => {
+        const piece = handles.object;
+        if (!piece) return;
+        const at = piece.position.toArray();
+        const turn = piece.quaternion.toArray() as [number, number, number, number];
+        for (const [name, group] of this.#pieces) if (group === piece) this.#handled?.(name, { at_mm: at, turn });
+      });
+      this.#scene.add(handles.getHelper());
+      this.#handles = handles;
+    }
+    this.#handles.setMode(mode);
+    this.#handles.attach(group);
+    this.draw();
+  }
+
+  /** Whether the pointer is on a handle, so that the press is not for the view. */
+  holding() {
+    return Boolean(this.#handles?.object && this.#handles.axis);
   }
 
   /** The piece at a place in the picture, in pixels from its top left corner. */
@@ -683,24 +836,29 @@ export class View {
   }
 
   #clear() {
+    this.#handles?.detach();
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#removeFloor();
     this.#removeTrails();
     this.#removeDimensions();
     this.#under = undefined;
+    this.#before = undefined;
     this.#sized("");
   }
 
   dispose() {
     this.#arrows = undefined;
+    this.#handles?.dispose();
     this.#unlisten();
     this.#theme.disconnect();
     cancelAnimationFrame(this.#waiting);
+    cancelAnimationFrame(this.#parting);
     this.#clear();
     this.#cut.dispose();
     this.#forget(this.#drawn);
-    this.#solid.dispose();
+    this.#faint.dispose();
+    for (const material of this.#tones.values()) material.dispose();
     this.#edge.dispose();
     this.#measure.dispose();
     this.#path.dispose();

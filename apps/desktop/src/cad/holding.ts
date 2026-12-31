@@ -165,6 +165,28 @@ function end(typed: string, unit: "deg" | "mm", before: Quantity | undefined): Q
   return { state: "known", number, unit, evidence: { supplied_by: "user", obtained: "estimate", date: today() } };
 }
 
+/** The joint with its ends as typed, or what is wrong with them. An empty box is not decided yet. */
+export function limited(joint: Joint, lowest: string, highest: string): Joint | { wrong: string } {
+  const { moves } = joint;
+  if (moves.motion === "fixed") return { wrong: "It does not move." };
+  if ([lowest, highest].some((n) => !Number.isFinite(Number(n)))) return { wrong: "Give numbers for the ends." };
+  // An end that is left out counts as in `ends` of swing.ts. With no way left, the joint would leave the panel.
+  const far = moves.motion === "turns" ? 180 : 0;
+  if (!((highest.trim() ? Number(highest) : far) > (lowest.trim() ? Number(lowest) : -far))) {
+    return {
+      wrong:
+        moves.motion === "turns"
+          ? "The first end must be lower than the second."
+          : "Give two ends, the first lower than the second.",
+    };
+  }
+  const unit = moves.motion === "turns" ? "deg" : "mm";
+  return {
+    ...joint,
+    moves: { ...moves, lowest: end(lowest, unit, moves.lowest), highest: end(highest, unit, moves.highest) },
+  };
+}
+
 export interface Change {
   write: ProjectRecord[];
   gone: RecordRef[];

@@ -46,6 +46,7 @@ use crate::open_in;
 use crate::preview::{self, Previews};
 use crate::recorder::{Histories, Meanwhile, Recorder};
 use crate::registry::Registry;
+use crate::skills;
 use crate::store::{Apart, ProjectStore};
 use crate::units;
 use openform_contracts::artifact::ArtifactRef;
@@ -59,6 +60,8 @@ const REMEMBERED: usize = 64;
 const PATIENCE: Duration = Duration::from_secs(1);
 
 pub struct Core {
+    /// openform's own folder for its data, which no delete may reach.
+    data: PathBuf,
     registry: Registry,
     pub(crate) histories: Arc<Histories>,
     pub(crate) agents: Agents,
@@ -70,6 +73,7 @@ pub struct Core {
     /// How far the build that runs is.
     build_step: Mutex<Option<BuildStep>>,
     previews: Previews,
+    skills: Arc<skills::Store>,
     pub(crate) ports: Arc<dyn board::Ports>,
     /// Held by whatever opens or writes a port, so that only one does at a time.
     board_use: Mutex<()>,
@@ -181,8 +185,8 @@ struct Replies {
 }
 
 /// The board that the project's sketch is built for, and what says so: the board's
-/// parts and where each is used. An ESP32-S3 when the design holds one and no
-/// Uno, and else an Uno.
+/// parts and where each is used. The first that the design holds of an Uno, a
+/// Nano, a Mega 2560 and an ESP32-S3, and else an Uno.
 fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board, Vec<SourceRef>) {
     let mut named = Vec::new();
     let mut holds = |model: &str| {
@@ -209,10 +213,15 @@ fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board,
         found
     };
     let (esp32, uno) = (holds("esp32-s3"), holds("uno-r3"));
-    match esp32 && !uno {
-        true => (firmware::Board::Esp32S3, named),
-        false => (firmware::Board::Uno, named),
-    }
+    let (nano, mega) = (holds("nano-v3"), holds("mega2560"));
+    let board = match () {
+        () if uno => firmware::Board::Uno,
+        () if nano => firmware::Board::Nano,
+        () if mega => firmware::Board::Mega,
+        () if esp32 => firmware::Board::Esp32S3,
+        () => firmware::Board::Uno,
+    };
+    (board, named)
 }
 
 impl Core {
@@ -235,7 +244,9 @@ impl Core {
     pub fn on(app_data: PathBuf, source: Source, computer: Computer) -> Self {
         let histories = Arc::new(Histories::new(History::new(&app_data)));
         let engines = Arc::new(Manager::new(engines::folder(&app_data), engines::catalog()));
+        let skills = Arc::new(skills::Store::new(&app_data, &computer.home));
         let core = Self {
+            data: app_data.clone(),
             registry: Registry::new(&app_data),
             agents: Agents::new(
                 &app_data,
@@ -243,10 +254,12 @@ impl Core {
                 source,
                 computer,
                 engines.clone(),
+                skills.clone(),
             ),
             engines,
             building: Mutex::new(app_data.join("builds")),
             build_stops: AtomicU64::new(0),
+            skills,
             build_step: Mutex::new(None),
             previews: Previews::new(app_data.join("preview")),
             ports: Arc::new(board::System),
@@ -770,6 +783,34 @@ impl Core {
         Ok(link)
     }
 
+    /// The address of one source of a requirement, for the shell to open. It is
+    /// given back only when the requirement holds it and it starts with `https://`,
+    /// so the page cannot have any other address opened.
+    pub fn source_link(
+        &self,
+        project_id: &ProjectId,
+        requirement: &str,
+        shown: &str,
+    ) -> Result<String, CommandError> {
+        let mut found = false;
+        self.with(project_id, |store| {
+            let mut all = store.project().requirements.iter();
+            found = all
+                .any(|r| r.id.as_str() == requirement && r.sources.iter().any(|s| s.url == shown));
+            Ok(Answer::Done)
+        })?;
+        if !found || !shown.starts_with("https://") {
+            return Err(CommandError {
+                code: ErrorCode::NotFound,
+                message: "That is not an https source of the requirement, so it was not opened."
+                    .into(),
+                next_step: "Look at the source again.".into(),
+                conflicts: vec![],
+            });
+        }
+        Ok(shown.to_owned())
+    }
+
     /// A project's folder, and one of its results, for [`Core::open_in`].
     pub(crate) fn files_of(
         &self,
@@ -906,14 +947,22 @@ impl Core {
                 notices.extend(store.untold());
                 Ok((store, notices))
             }),
-            Command::CreateExample { parent } => self.opened(full_path(&parent)?, |parent| {
-                let (mut store, mut notices) =
-                    ProjectStore::create_example(parent, jiff::Timestamp::now())?;
-                store.start_apart(&self.apart);
-                notices.extend(store.untold());
-                Ok((store, notices))
-            }),
+            Command::CreateExample { parent, example } => {
+                self.opened(full_path(&parent)?, |parent| {
+                    let (mut store, mut notices) = ProjectStore::create_example(
+                        parent,
+                        example.as_deref(),
+                        jiff::Timestamp::now(),
+                    )?;
+                    store.start_apart(&self.apart);
+                    notices.extend(store.untold());
+                    Ok((store, notices))
+                })
+            }
             Command::OpenProject { folder } => self.open(full_path(&folder)?),
+            Command::DeleteProject { folder, name, id } => {
+                self.delete(full_path(&folder)?, &name, id.as_ref())
+            }
             Command::ChangeProject { project_id, edits } => {
                 // Agents do not come this way, so this is the user.
                 self.with(&project_id, |store| {
@@ -1131,6 +1180,16 @@ impl Core {
                 baud,
             } => self.listen_board(&project_id, &port, baud),
             Command::ReadBoard { after } => Ok(Answer::Said(hold(&self.board).said(after))),
+            Command::SayBoard { project_id, text } => {
+                self.is_open(&project_id)?;
+                if !hold(&self.board).say(project_id.as_str(), text.into_bytes()) {
+                    return Err(board_broke(
+                        "openform is not listening to a board.".into(),
+                        "Connect to the board again.",
+                    ));
+                }
+                Ok(Answer::Done)
+            }
             Command::LeaveBoard => {
                 hold(&self.board).leave();
                 Ok(Answer::Done)
@@ -1166,6 +1225,10 @@ impl Core {
                 self.previews.pick(&project_id, on);
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
+            }
+            Command::PreviewSerial { project_id, tell } => {
+                self.look_for_preview(&project_id)?;
+                Ok(Answer::AppSerial(self.previews.serial(&project_id, &tell)))
             }
             Command::ReadPreview { project_id } => {
                 self.look_for_preview(&project_id)?;
@@ -1285,6 +1348,17 @@ impl Core {
                     Ok(Answer::Turn(turn))
                 })
             }
+            Command::AddToTurn {
+                project_id,
+                session_id,
+                text,
+            } => {
+                self.history_for_work(&project_id)?;
+                self.once(id, || {
+                    self.agents.add_to_turn(&project_id, &session_id, &text)?;
+                    Ok(Answer::Done)
+                })
+            }
             Command::Answer {
                 approval_id,
                 decision,
@@ -1308,6 +1382,34 @@ impl Core {
             } => {
                 self.agents.stop(&project_id, &session_id)?;
                 Ok(Answer::Done)
+            }
+            Command::ReadSkills { project_id } => self.skills_now(project_id.as_ref()),
+            Command::LookAtSkill { folder } => {
+                Ok(Answer::Skill(Box::new(self.skills.look(&folder)?)))
+            }
+            Command::ReadSkill { name } => Ok(Answer::Skill(Box::new(self.skills.read(&name)?))),
+            Command::KeepSkill {
+                folder,
+                sha256,
+                project_id,
+            } => {
+                self.root_of(project_id.as_ref())?;
+                // Agents do not come this way, so this is the user.
+                self.skills.keep(&folder, &sha256, project_id.as_ref())?;
+                self.skills_now(project_id.as_ref())
+            }
+            Command::ChooseSkill {
+                project_id,
+                name,
+                on,
+            } => {
+                self.is_open(&project_id)?;
+                self.skills.choose(&project_id, &name, on)?;
+                self.skills_now(Some(&project_id))
+            }
+            Command::RemoveSkill { name, project_id } => {
+                self.skills.remove(&name)?;
+                self.skills_now(project_id.as_ref())
             }
             Command::ReadConnections => self.agents.connections().map(Answer::Connections),
             Command::CheckConnection { provider, ask_ai } => {
@@ -1342,6 +1444,12 @@ impl Core {
             Command::ChooseConnection { provider, choice } => {
                 // Agents do not come this way, so this is the user.
                 self.agents.choose(&provider, choice)?;
+                Ok(Answer::Done)
+            }
+            Command::ReadAsking => Ok(Answer::Asking(self.agents.every_change())),
+            Command::SetAsking { every_change } => {
+                // Agents do not come this way, so this is the user.
+                self.agents.set_every_change(every_change)?;
                 Ok(Answer::Done)
             }
             Command::StartRun { project_id, run } => {
@@ -1449,6 +1557,128 @@ impl Core {
             all.insert(old.store.project().manifest.id.clone(), old);
         }
         opened
+    }
+
+    /// Where the project is. Nothing without one, and an error when it is not open.
+    fn root_of(&self, project: Option<&ProjectId>) -> Result<Option<PathBuf>, CommandError> {
+        let all = hold(&self.open);
+        let root = |id| {
+            all.get(id)
+                .map(|p| p.store.root().to_owned())
+                .ok_or_else(not_open)
+        };
+        project.map(root).transpose()
+    }
+
+    fn skills_now(&self, project: Option<&ProjectId>) -> Result<Answer, CommandError> {
+        let root = self.root_of(project)?;
+        let project = project.zip(root.as_deref());
+        Ok(Answer::Skills(self.skills.all(project)?))
+    }
+
+    fn delete(
+        &self,
+        folder: &Path,
+        name: &str,
+        id: Option<&ProjectId>,
+    ) -> Result<Answer, CommandError> {
+        // Without a slash or "." at the end, which would make a link look like its target.
+        let folder: PathBuf = folder.components().collect();
+        let folder = folder.as_path();
+        let refuse = |message: &str, next_step: &str| CommandError {
+            code: ErrorCode::NotAllowed,
+            message: message.into(),
+            next_step: next_step.into(),
+            conflicts: vec![],
+        };
+        let broke = |error: std::io::Error| CommandError {
+            code: ErrorCode::Internal,
+            message: format!("Nothing was deleted: {error}"),
+            next_step: "Delete it in your file manager.".into(),
+            conflicts: vec![],
+        };
+        // Held to the end, so that nothing opens it meanwhile.
+        let all = self.all()?;
+        match std::fs::symlink_metadata(folder) {
+            // Gone, unless the whole drive or share it was on is away.
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && folder.parent().is_some_and(Path::is_dir) =>
+            {
+                return Ok(Answer::Done);
+            }
+            Err(error) => return Err(broke(error)),
+            Ok(found) if !found.is_dir() => {
+                return Err(refuse(
+                    "This is a link, not the project's own folder.",
+                    "Delete it in your file manager.",
+                ));
+            }
+            Ok(_) => {}
+        }
+        let real = std::fs::canonicalize(folder).map_err(broke)?;
+        let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+        if real.parent().is_none() || home.is_some_and(|home| home.starts_with(&real)) {
+            return Err(refuse(
+                "openform does not delete a drive or your home folder.",
+                "Delete the project's own files in your file manager.",
+            ));
+        }
+        let data = std::fs::canonicalize(&self.data).unwrap_or_else(|_| self.data.clone());
+        if data.starts_with(&real) || real.starts_with(&data) {
+            return Err(refuse(
+                "openform keeps its own data in this folder.",
+                "Delete the project's own files in your file manager.",
+            ));
+        }
+        if all.values().any(|one| {
+            std::fs::canonicalize(one.store.root()).is_ok_and(|root| root.starts_with(&real))
+        }) {
+            return Err(refuse(
+                "This project is open.",
+                "Close its tab, then delete it.",
+            ));
+        }
+        // It opens as a project that this window may write, or nothing is touched.
+        let (store, _) = ProjectStore::open(folder)?;
+        if !matches!(store.access(), Access::ReadWrite) {
+            return Err(refuse(
+                "This project can only be read here, so it is not deleted.",
+                "Close what else has it open, then try again.",
+            ));
+        }
+        // The list can be old, and another project can be there now.
+        let there = &store.project().manifest;
+        if there.name != name || id.is_some_and(|id| *id != there.id) {
+            return Err(refuse(
+                "Another project is in this folder now.",
+                "Open it to see what it is.",
+            ));
+        }
+        // Its lock is held until the folder has moved, so that no other openform takes it
+        // meanwhile. Windows moves no folder with an open file in it, so there it lets go
+        // first, and the move fails if another one has taken it.
+        let held = cfg!(not(windows)).then_some(store);
+        // Moved aside first: what has a file in use fails here with everything still in place.
+        let aside = real.with_file_name(format!(
+            ".{}.deleting-{}",
+            real.file_name().unwrap_or_default().to_string_lossy(),
+            std::process::id()
+        ));
+        std::fs::rename(&real, &aside).map_err(|error| CommandError {
+            code: ErrorCode::Internal,
+            message: format!("Nothing was deleted: {error}"),
+            next_step: "Close what uses the folder, then try again.".into(),
+            conflicts: vec![],
+        })?;
+        drop(held);
+        std::fs::remove_dir_all(&aside).map_err(|error| CommandError {
+            code: ErrorCode::Internal,
+            message: format!("The folder was not deleted completely: {error}"),
+            next_step: format!("Delete {} in your file manager.", aside.display()),
+            conflicts: vec![],
+        })?;
+        Ok(Answer::Done)
     }
 
     fn read_events(&self, stream: &StreamId, after: u64) -> Result<Answer, CommandError> {
@@ -1663,8 +1893,12 @@ impl Core {
             Err(firmware::Failed::Other(error)) => return Err(error),
         };
         let (name, path, content) = match board {
-            firmware::Board::Uno => (
-                "openform Uno build",
+            firmware::Board::Uno | firmware::Board::Nano | firmware::Board::Mega => (
+                match board {
+                    firmware::Board::Nano => "openform Nano build",
+                    firmware::Board::Mega => "openform Mega build",
+                    _ => "openform Uno build",
+                },
                 "firmware.hex",
                 Content::Text(String::from_utf8(built.firmware).map_err(build_broke)?),
             ),
@@ -1760,7 +1994,7 @@ impl Core {
         })
     }
 
-    /// Puts one version of the firmware on the Uno at `port`. The project is not
+    /// Puts one version of the firmware on the Uno, Nano or Mega at `port`. The project is not
     /// held meanwhile.
     fn write_board(
         &self,
@@ -1771,44 +2005,53 @@ impl Core {
         // Whatever comes of it, the screen has stopped listening.
         let _one = hold(&self.board_use);
         hold(&self.board).leave();
-        let mut uno = true;
+        let mut board = firmware::Board::Uno;
         let result = ArtifactRef {
             artifact_id: "firmware".parse().map_err(build_broke)?,
             version,
         };
         let path = "firmware.hex".parse().map_err(build_broke)?;
         let answer = self.with(project_id, |store| {
-            uno = matches!(board_of(store.project()).0, firmware::Board::Uno);
-            if !uno {
+            board = board_of(store.project()).0;
+            if board == firmware::Board::Esp32S3 {
                 return Ok(Answer::Done);
             }
             let bytes = store.read_result(&result, &path)?;
             Ok(Answer::File(content(bytes)))
         })?;
         let text = match answer {
-            Answer::File(Content::Text(text)) if uno => text,
-            _ if !uno => {
+            _ if board == firmware::Board::Esp32S3 => {
                 return Err(board_broke(
-                    "openform can put a program only on an Arduino Uno so far.".into(),
+                    "openform can put a program only on an Arduino Uno, Nano or Mega so far."
+                        .into(),
                     "Use the Arduino IDE for this board.",
                 ));
             }
+            Answer::File(Content::Text(text)) => text,
             _ => String::new(),
         };
-        let image = board::image(&text, firmware::Board::Uno.room().0 as usize)
+        let image = board::image(&text, board.room().0 as usize)
             .map_err(|why| board_broke(why, "Build the firmware again."))?;
-        let mut line = self.open_board(
-            project_id,
-            "Put the firmware on the board",
-            port,
-            board::BOOTLOADER,
-        )?;
-        board::write(line.as_mut(), &image).map_err(|fault| {
+        let send = |speed: u32| -> Result<Result<(), board::Fault>, CommandError> {
+            let mut line =
+                self.open_board(project_id, "Put the firmware on the board", port, speed)?;
+            Ok(match board {
+                firmware::Board::Mega => board::write_mega(line.as_mut(), &image),
+                _ => board::write(line.as_mut(), &image),
+            })
+        };
+        let mut sent = send(board::BOOTLOADER)?;
+        // Many Nano copies still have the older bootloader, which is slower.
+        // Nothing is written to a board that did not answer, so trying is safe.
+        if board == firmware::Board::Nano && matches!(sent, Err(board::Fault::Silent)) {
+            sent = send(board::OLD_NANO_BOOTLOADER)?;
+        }
+        sent.map_err(|fault| {
             let next = match fault {
                 board::Fault::Silent => {
-                    "Check that it is an Arduino Uno R3 and that this is its port. Then try again."
+                    "Check the board and that this is its port. A copy with a CH340 USB chip may need that chip's driver. Then try again."
                 }
-                board::Fault::OtherChip => "Choose the port of an Arduino Uno.",
+                board::Fault::OtherChip => "Choose the port of the board that the design holds.",
                 board::Fault::Broke | board::Fault::Differs => {
                     "Its program may be incomplete now. Leave the cable in and try again."
                 }
@@ -2250,6 +2493,31 @@ mod tests {
     }
 
     #[test]
+    fn only_an_https_source_of_that_requirement_is_given_to_be_opened() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::new(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        let good = "https://standards.example/uno";
+        fs::create_dir_all(folder.join("requirements")).unwrap();
+        fs::write(
+            folder.join("requirements/r1.json"),
+            format!(
+                r#"{{"id":"r1","text":"Runs from USB","priority":"must","sources":[{{"url":"{good}","title":"Uno","seen":"2026-12-29"}},{{"url":"file:///etc/passwd","title":"No","seen":"2026-12-29"}}]}}"#
+            ),
+        )
+        .unwrap();
+        opened(&core, open(&folder));
+        assert_eq!(core.source_link(&id, "r1", good).unwrap(), good);
+        assert!(core.source_link(&id, "r2", good).is_err());
+        assert!(
+            core.source_link(&id, "r1", "https://other.example/")
+                .is_err()
+        );
+        assert!(core.source_link(&id, "r1", "file:///etc/passwd").is_err());
+    }
+
+    #[test]
     fn a_retry_runs_once_and_gets_the_same_reply() {
         let dir = TempDir::new().unwrap();
         let core = Core::new(dir.path().join("data"));
@@ -2362,6 +2630,53 @@ mod tests {
             ask(&core, Command::About).unwrap();
         }
         assert_eq!(hold(&core.replies).by_id.len(), REMEMBERED);
+    }
+
+    #[test]
+    fn deleting_takes_a_closed_project_and_nothing_else() {
+        let dir = TempDir::new().unwrap();
+        let core = Core::for_tests(dir.path().join("data"));
+        let folder = dir.path().join("arm");
+        let delete = |folder: &Path| Command::DeleteProject {
+            folder: folder.to_str().unwrap().into(),
+            name: "Arm".into(),
+            id: None,
+        };
+        let id = opened(&core, create(&folder)).project.manifest.id;
+        // Open, or around one that is open: refused.
+        assert!(ask(&core, delete(&folder)).is_err());
+        assert!(ask(&core, delete(dir.path())).is_err());
+        ask(&core, Command::CloseProject { project_id: id }).unwrap();
+        // A folder that holds no project keeps what is in it.
+        let other = dir.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("notes.txt"), "Mine.").unwrap();
+        assert!(ask(&core, delete(&other)).is_err());
+        assert!(other.join("notes.txt").exists());
+        // A link to it, also with a slash behind it, keeps what it points to.
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&folder, &link).unwrap();
+            assert!(ask(&core, delete(&link.join(""))).is_err());
+            assert!(folder.join("brief.md").exists());
+        }
+        // The name the user was asked about is another one.
+        let mut wrong = delete(&folder);
+        if let Command::DeleteProject { name, .. } = &mut wrong {
+            *name = "Lamp".into();
+        }
+        assert!(ask(&core, wrong).is_err());
+        // The same name, but not the project that was last open here.
+        let mut other_one = delete(&folder);
+        if let Command::DeleteProject { id, .. } = &mut other_one {
+            *id = Some(ProjectId::new());
+        }
+        assert!(ask(&core, other_one).is_err());
+        assert_eq!(ask(&core, delete(&folder)), Ok(Answer::Done));
+        assert!(!folder.exists());
+        // Gone already.
+        assert_eq!(ask(&core, delete(&folder)), Ok(Answer::Done));
     }
 
     #[test]
@@ -2517,7 +2832,7 @@ mod tests {
     fn firmware_and_shapes_can_be_asked_for() {
         let dir = TempDir::new().unwrap();
         let arm = dir.path().join("arm");
-        copy(&fixture("v3"), &arm);
+        copy(&fixture("v4"), &arm);
         let core = Core::new(dir.path().join("data"));
         let project = opened(&core, open(&arm)).project;
         let project_id = project.manifest.id;

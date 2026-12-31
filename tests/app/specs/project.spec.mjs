@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { brief, closeProject, createProject, editBrief, onDisk, openProject, saved, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
+// Control+End moves nothing on a Mac.
+const END_KEY = process.platform === "darwin" ? "Meta" : "Control";
+
 describe("a project", () => {
   let folder;
 
@@ -35,7 +38,9 @@ describe("a project", () => {
   });
 
   // openform's own Close button replaces the system's, so it must ask the same.
-  it("stays open at its own Close button while words are not saved", async () => {
+  it("stays open at its own Close button while words are not saved", async function () {
+    // On a Mac the system draws the window's buttons.
+    if (process.platform === "darwin") this.skip();
     const requirement = $("#requirement");
     await requirement.setValue("Lifts 200 g");
     await $('button[aria-label="Close"]').click();
@@ -51,13 +56,23 @@ describe("a project", () => {
     const open = $('section[aria-label="Open file"]');
     await $('nav[aria-label="Project files"]').$("button*=notes.txt").click();
     await open.$("button=Edit").click();
-    const text = open.$("textarea");
+    await open.$("button=Edit it myself").click();
+    // Inside the editor's shadow root.
+    const text = $(">>>.cm-content");
+    // The editor's own styles are let in by the page's rules. Without them this is "normal".
+    await text.waitForExist();
+    expect((await text.getCSSProperty("white-space")).value).toBe("break-spaces");
+    await text.click();
+    await browser.keys([END_KEY, "End"]);
     await text.addValue("two");
     await open.$("button=Save").click();
     await expect(open.$('[role="status"]')).toHaveText("Saved");
     // The line endings stay as they were.
     expect(readFileSync(file, "utf8")).toBe("one\r\ntwo");
 
+    // The press on Save took the keyboard; give it back to the text.
+    await text.click();
+    await browser.keys([END_KEY, "End"]);
     await text.addValue(" mine");
     writeFileSync(file, "theirs");
     await expect(open.$('[role="alert"]')).toHaveText(expect.stringContaining("changed this file"));

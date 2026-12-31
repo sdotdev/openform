@@ -18,10 +18,13 @@ import { readParts } from "../guide/blocks";
 import { Speaker } from "../guide/Guide";
 import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
+import { expertCommand, setRole } from "../roles";
 import { hearSaid } from "../said";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
+import { Expert } from "./Expert";
+import { Lined } from "./Lined";
 import { Silence } from "./Silence";
 import type { AgentSession, SessionStore } from "./store";
 import { visible } from "./visible";
@@ -45,6 +48,8 @@ const keepProvider = (provider: string) => {
     // As above.
   }
 };
+/** The programs that take more words while they work. */
+const TAKES_WORDS = ["codex", "claude"];
 const select = "h-8 rounded-lg border border-input bg-background px-2";
 const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
@@ -52,8 +57,21 @@ const ITEM =
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state } = useProject();
   const idea = state.brief.text.trim();
-  const { approvals, sessions, drafts, unsent, stopping, starting, open, waiting, answering, busy, problem } =
-    useSessions(store);
+  const {
+    loaded,
+    approvals,
+    sessions,
+    drafts,
+    unsent,
+    stopping,
+    starting,
+    open,
+    waiting,
+    queued,
+    answering,
+    busy,
+    problem,
+  } = useSessions(store);
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
@@ -122,14 +140,24 @@ function Sessions({ store }: { store: SessionStore }) {
   /** What a try depends on: the program, how it stands, and what is downloaded. */
   const standing = `${chosen?.provider} ${chosen?.state} ${installed}`;
   const send = async () => {
-    if (running || readOnly) return;
+    if (readOnly || halting) return;
+    // "/cad" and the like turn on expert mode for a field. What is written after it is sent.
+    const command = expertCommand(draft);
+    const words = command ? command.rest : draft;
+    if (command) {
+      setRole(command.role, command.on);
+      store.type(words);
+      if (!words) return;
+    }
+    // While the agent works, it waits in line.
+    if (running) return void store.prompt();
     // With no session yet, sending starts one for the request.
     if (!session) await start();
     const made = store.current();
     // A start that needs something first, such as a download, goes on by itself.
-    if (!session && !made && draft.trim()) setDue(projectId, { words: draft, tried: standing });
+    if (!session && !made && words.trim()) setDue(projectId, { ...due, words, tried: standing });
     // Only what was pressed for goes out: words added while the session started stay in the box.
-    if (made && (session || store.getState().drafts[made.id] === draft)) {
+    if (made && (session || store.getState().drafts[made.id] === words)) {
       setDue(projectId, undefined);
       void store.prompt();
     }
@@ -155,25 +183,39 @@ function Sessions({ store }: { store: SessionStore }) {
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
   // Words already sent stand in the box until an AI can take them, and then go.
+  // Those from "@" also go to a chat that is there, once it has been read.
+  const forHere = due && (due.into ? loaded : !session);
+  const typed = session ? drafts[session.id] : unsent;
   useEffect(() => {
-    if (due && !session && unsent === undefined) store.type(due.words);
-  }, [due, session, unsent, store]);
+    if (!forHere) return;
+    if (!due.into) {
+      if (unsent === undefined) store.type(due.words);
+    } else if (typed?.trim() && typed !== due.words) {
+      // Something else was left in that box. Neither is lost, and both wait for a press.
+      setDue(projectId, undefined);
+      store.type(`${typed}\n\n${due.words}`);
+    } else if (draft !== due.words) store.type(due.words);
+  }, [forHere, due, draft, typed, unsent, store, projectId]);
   useEffect(() => {
     if (due && noAi && !due.waited) setDue(projectId, { ...due, waited: true });
   }, [due, noAi, projectId]);
   // One that was connected while they waited has to work first: a sign-in may be left to do.
+  // A chat that is there has its own program.
   const able =
-    chosen !== undefined &&
-    (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in));
+    session !== undefined ||
+    (chosen !== undefined &&
+      (!due?.waited || chosen.state === "ready" || (chosen.state === "not_checked" && !chosen.facts.can_sign_in)));
   const sendDue = useEffectEvent(() => {
-    if (!due || session || draft !== due.words || due.tried === standing) return;
+    if (!forHere || draft !== due.words || due.tried === standing) return;
+    // While the agent is at work there, they stay in the box for a press.
+    if (running) return setDue(projectId, undefined);
     setDue(projectId, { ...due, tried: standing });
     void send();
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect event reads the rest.
   useEffect(() => {
     if (able && !busy && !readOnly) sendDue();
-  }, [able, busy, readOnly, due, draft, standing]);
+  }, [able, busy, readOnly, forHere, due, draft, standing]);
   /** The program that only has to be told who pays. */
   // Asked only when words wait for it. Otherwise the chat leads to the AI connections.
   const payer =
@@ -200,10 +242,18 @@ function Sessions({ store }: { store: SessionStore }) {
       input.current?.focus({ preventScroll: true });
   }, [hasBox, readOnly]);
   // What @ can point at. The words go to the agent as they are written.
-  const parts = useMemo(
-    () => opened.project.parts.map((p) => ({ id: p.id, label: p.name, kind: "doc" as const, detail: "Part" })),
-    [opened.project.parts],
-  );
+  const parts = useMemo(() => {
+    const { parts, instances, joints } = opened.project;
+    const item = (id: string, label: string, detail: string) => ({ id, label, kind: "doc" as const, detail });
+    return [
+      ...parts.map((p) => item(p.id, p.name, "Part")),
+      // A piece with the name of its part is already there.
+      ...instances
+        .filter((i) => !parts.some((p) => p.name === i.name))
+        .map((i) => item(`piece ${i.id}`, i.name, "Piece")),
+      ...joints.map((j) => item(`joint ${j.id}`, j.name, "Joint")),
+    ];
+  }, [opened.project]);
   // The button that was pressed to allow the start is gone, so nothing has the focus.
   useEffect(() => {
     if (isOpen && !running && document.activeElement === document.body) input.current?.focus();
@@ -240,6 +290,12 @@ function Sessions({ store }: { store: SessionStore }) {
       tabIndex={-1}
       aria-label="Chat"
       className="flex h-full min-h-0 flex-col gap-2 p-3 focus-visible:-outline-offset-2"
+      // As in a terminal. A menu or a list that is open takes Escape for itself first.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || !session || !running || halting) return;
+        e.preventDefault();
+        void store.stop(session.id);
+      }}
       // Whatever moves here, by palette or notice, lands on Deny while a question waits.
       onFocus={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -328,10 +384,42 @@ function Sessions({ store }: { store: SessionStore }) {
                 actions={<Button onClick={connect}>Connect an AI</Button>}
               />
             ) : (
-              <div className="m-auto">
-                <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
+              // Words already sent stand as said, not as a question still to answer.
+              <div className={forHere && due ? "grid content-start gap-2" : "m-auto"}>
+                {forHere && due ? (
+                  <>
+                    <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
+                      {due.words}
+                    </p>
+                    <p className="working justify-self-start">Starting the agent…</p>
+                  </>
+                ) : (
+                  <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
+                )}
               </div>
             )
+          ) : waiting.has(session.id) || (busy && draft.trim()) ? (
+            <>
+              {/* Their words at once, while the agent's program is still starting. */}
+              {draft.trim() && (
+                <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
+                  {draft}
+                </p>
+              )}
+              {waiting.has(session.id) && (
+                <div className="m-auto">
+                  <Speaker>Starting {name}. Your request goes as soon as it is ready.</Speaker>
+                </div>
+              )}
+            </>
+          ) : // What was just sent is shown at once, and not an empty chat.
+          forHere && due && !isOpen ? (
+            <div className="grid content-start gap-2">
+              <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 whitespace-pre-wrap">
+                {due.words}
+              </p>
+              <p className="working justify-self-start">Starting {name}…</p>
+            </div>
           ) : (
             <p className="text-muted-foreground">
               {isOpen
@@ -388,6 +476,27 @@ function Sessions({ store }: { store: SessionStore }) {
             </Button>
           </div>
         )}
+        {session && (
+          <Lined
+            queued={queued[session.id] ?? []}
+            onSend={
+              running && !halting && TAKES_WORDS.includes(session.provider)
+                ? (id) => void store.add(session.id, id)
+                : undefined
+            }
+            onTakeBack={(id) => store.takeBack(session.id, id)}
+          />
+        )}
+        {hasBox && !readOnly && (
+          <Expert
+            draft={draft}
+            pick={(role) => {
+              setRole(role, true);
+              store.type("");
+              input.current?.focus();
+            }}
+          />
+        )}
         {hasBox && (
           <AIComposer
             className="max-w-none py-0"
@@ -395,11 +504,13 @@ function Sessions({ store }: { store: SessionStore }) {
             inputId="prompt"
             inputRef={input}
             placeholder={
-              !turn && !made
-                ? "Say what you want to make"
-                : askedBack || card === "questions"
-                  ? "Your answer"
-                  : "Ask for a change, or say what is next"
+              running
+                ? "Add something for the agent"
+                : !turn && !made
+                  ? "Say what you want to make"
+                  : askedBack || card === "questions"
+                    ? "Your answer"
+                    : "Ask for a change, or say what is next"
             }
             value={draft}
             onValueChange={(text) => {
@@ -412,8 +523,12 @@ function Sessions({ store }: { store: SessionStore }) {
             canAttach={false}
             // The store empties the box when the request is on its way.
             keepOnSubmit
+            sendWhileBusy
             disabled={
-              busy || running || readOnly || !draft.trim() || (session ? waiting.has(session.id) : chosen === undefined)
+              readOnly ||
+              !draft.trim() ||
+              // What is typed while the agent works waits in line, whatever else goes on.
+              (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
             }
             status={running ? "streaming" : "ready"}
             stopping={halting}
@@ -421,24 +536,14 @@ function Sessions({ store }: { store: SessionStore }) {
             onSubmit={() => void send()}
             models={[
               // With a session, Auto's line says who gets the text while that is its choice.
-              ...(connections.list
-                ? [
-                    {
-                      value: AUTO,
-                      name: autoName(best, best ? providerName(best.provider) : ""),
-                      disabled: !best,
-                    },
-                  ]
-                : []),
-              ...listed.map(({ provider, why }) => {
-                const own = provider === session?.provider;
-                const model = own && session?.model ? `, ${visible(session.model)}` : "";
-                return {
-                  value: provider,
-                  name: `${providerName(provider)}${model}${why && !own ? ` (${why})` : ""}`,
-                  disabled: why !== undefined && !own,
-                };
-              }),
+              // Only what can be picked. The rest is set up under AI connections.
+              ...(best ? [{ value: AUTO, name: autoName(best, providerName(best.provider)) }] : []),
+              ...listed
+                .filter(({ provider, why }) => !why || provider === session?.provider)
+                .map(({ provider }) => {
+                  const model = provider === session?.provider && session?.model ? `, ${visible(session.model)}` : "";
+                  return { value: provider, name: `${providerName(provider)}${model}` };
+                }),
             ]}
             // With a session, this is who gets the text.
             model={
@@ -456,7 +561,7 @@ function Sessions({ store }: { store: SessionStore }) {
                   provider === AUTO || provider === session.provider ? undefined : { session: session.id, provider },
                 );
             }}
-            modelLabel="Agent program"
+            modelLabel="AI"
             modelEmpty={connections.list ? "None is set up" : "Looking…"}
             modelExtra={
               <div className="mt-1 border-t pt-1">
@@ -468,19 +573,28 @@ function Sessions({ store }: { store: SessionStore }) {
                         Start a new session{fresh && ` with ${providerName(fresh.provider)}`}
                       </span>
                       {/* The core's words for what an agent can do, so that they follow the core. */}
-                      <span className="block text-[11px] text-muted-foreground">{fresh?.facts.at_start}</span>
+                      {/* Said again only for a program whose words were not under the box. */}
+                      {fresh && fresh.provider !== session.provider && (
+                        <span className="block text-[11px] text-muted-foreground">{fresh.facts.at_start}</span>
+                      )}
                     </span>
                   </Menu.Item>
                 )}
                 <Menu.Item className={ITEM} onClick={connect}>
                   <Cable aria-hidden className="size-4 shrink-0" />
-                  <span className="text-xs">AI connections</span>
+                  <span className="text-xs">Set up AI</span>
                 </Menu.Item>
               </div>
             }
           />
         )}
-        {!session && hasBox && chosen && <p className="px-1 text-xs text-muted-foreground">{chosen.facts.at_start}</p>}
+        {/* One line until it is asked for: the whole text is long. */}
+        {!session && hasBox && chosen && (
+          <details className="px-1 text-xs text-muted-foreground">
+            <summary className="cursor-pointer">What {providerName(chosen.provider)} can do here</summary>
+            <p className="max-h-32 overflow-auto pt-1">{chosen.facts.at_start}</p>
+          </details>
+        )}
       </div>
     </section>
   );

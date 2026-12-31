@@ -36,8 +36,10 @@ fn open() -> Open {
         model: None,
         access: Access::Key,
         resume: None,
+        every_change: true,
         tools: None,
         asks: None,
+        skills: None,
         pick_models: false,
         models_off: None,
         called: None,
@@ -350,8 +352,10 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
     for resume in [None, Some("s1".to_owned())] {
         let open = || Open {
             resume: resume.clone(),
+            every_change: true,
             tools: None,
             asks: None,
+            skills: None,
             pick_models: false,
             models_off: None,
             called: None,
@@ -2517,11 +2521,37 @@ fn claude_gets_openforms_rules_with_every_session() {
         let ask = names(&options["settings"]["permissions"]["ask"]);
         // Whatever the model is given either asks, or only reads or plans.
         for tool in names(&options["tools"]) {
-            let free = ["Read", "Glob", "Grep", "TodoWrite"].contains(&&*tool)
+            // Sending a helper changes nothing: its own tools ask as the lead's do.
+            let free = ["Read", "Glob", "Grep", "TodoWrite", "Agent"].contains(&&*tool)
                 || tool.starts_with("Task") && tool != "Task";
             assert_ne!(ask.contains(&tool), free, "{tool}");
         }
     }
+}
+
+#[test]
+fn a_step_of_a_helper_is_told_with_its_name() {
+    let mut talk = Talk::ready(Provider::Claude);
+    talk.prompt("t1");
+    let call = |id: &str, input: Value, meta: Value| {
+        json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "A step",
+            "rawInput": input, "_meta": { "claudeCode": meta } })
+    };
+    talk.update(&call(
+        "a1",
+        json!({ "subagent_type": "model" }),
+        json!({ "toolName": "Agent" }),
+    ));
+    let outputs = talk.update(&call(
+        "c1",
+        json!({}),
+        json!({ "toolName": "Read", "parentToolUseId": "a1" }),
+    ));
+    let agent = outputs.iter().find_map(|o| match o {
+        Output::Event(Body::ToolStarted(tool), _) => tool.agent.as_deref(),
+        _ => None,
+    });
+    assert_eq!(agent, Some("model"), "{outputs:?}");
 }
 
 /// Whose account it is decides who pays. Its name stays out of the history.
@@ -2687,8 +2717,10 @@ fn a_plan_is_not_used_with_another_service() {
             let open = Open {
                 access,
                 resume,
+                every_change: true,
                 tools: None,
                 asks: None,
+                skills: None,
                 pick_models: false,
                 models_off: None,
                 called: None,
@@ -2705,6 +2737,37 @@ fn a_plan_is_not_used_with_another_service() {
             let outputs = talk.reply(to, &session);
             assert_eq!(talk.is_ready(), good, "{access:?}: {service} {to}");
             assert_eq!(is_unusable(&outputs), !good, "{access:?}: {service} {to}");
+        }
+    }
+}
+
+/// Which of the user's own skills are on is given to the tool server after `--skills`.
+/// Without it the server has only openform's own.
+#[test]
+fn every_program_is_told_which_skills_are_on() {
+    let spelled = openform_adapters::tools_folder;
+    for (provider, method, server) in [
+        (CODEX, "thread/start", "/config/mcp_servers/openform_app"),
+        (OPENCODE, "session/new", "/mcpServers/0"),
+        (Provider::Claude, "session/new", "/mcpServers/0"),
+    ] {
+        for skills in [None, Some("/data/skills/on/${HOME}.json".to_owned())] {
+            let mut args = vec!["--tools".to_owned(), spelled("/w")];
+            if let Some(file) = &skills {
+                args.extend([openform_adapters::SKILLS_FLAG.to_owned(), spelled(file)]);
+            }
+            let talk = Talk::begin(
+                provider,
+                Open {
+                    tools: Some("/openform".into()),
+                    skills,
+                    ..open()
+                },
+            );
+            let start = talk.sent().rfind(|m| m["method"] == method).unwrap();
+            let given = start["params"].pointer(server).unwrap();
+            assert_eq!(given["command"], "/openform", "{provider:?}");
+            assert_eq!(given["args"], json!(args), "{provider:?}");
         }
     }
 }
@@ -3426,4 +3489,48 @@ fn show_moves_the_screen_for_programs_that_name_the_tools_their_own_way() {
     assert!(shown(
         &talk.uses("tool_call_update", &ends("c1", "completed"))
     ));
+}
+
+/// In Auto an ordinary command just goes, and what deletes is the user's
+/// (record 0055).
+#[test]
+fn auto_lets_an_ordinary_command_go() {
+    for (command, goes) in [("npm test", true), ("rm -rf .", false)] {
+        let open = Open {
+            every_change: false,
+            folder: env!("CARGO_MANIFEST_DIR").into(),
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        talk.reply("thread/start", &codex_session());
+        talk.prompt("t1");
+        let asked = talk.asks("t1", "c1", "q1", &json!({ "command": command }));
+        assert!(!asked.iter().any(|o| matches!(o, Output::Judge { .. })));
+        let sent = asked.iter().any(|o| matches!(o, Output::Send(_)));
+        assert_eq!(sent, goes, "{command}");
+    }
+}
+
+#[test]
+fn auto_asks_before_a_password_is_written_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    std::fs::write(&path, "password=hunter2\n").unwrap();
+    let open = Open {
+        every_change: false,
+        folder: folder.path().to_str().unwrap().into(),
+        ..open()
+    };
+    let mut talk = Talk::begin(CODEX, open);
+    talk.reply("thread/start", &codex_session());
+    talk.prompt("t1");
+    let change = json!([{ "path": path, "kind": { "type": "update" },
+        "diff": "@@ -1 +1 @@\n-password=hunter2\n+x\n" }]);
+    let item = json!({ "type": "fileChange", "id": "c1", "changes": change });
+    talk.codex("t1", "item/started", json!({ "item": item }));
+    let params = json!({ "threadId": "s1", "turnId": "t1", "itemId": "c1" });
+    let method = "item/fileChange/requestApproval";
+    let asked = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
+    assert!(question(&asked).unwrap().details.why_asked.is_some());
+    assert!(!asked.iter().any(|o| matches!(o, Output::Send(_))));
 }

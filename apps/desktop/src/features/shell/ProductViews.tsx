@@ -1,50 +1,100 @@
 // The views of the product, beside the chat: one row of tabs, and under it the
 // view that is chosen. Only that one is on the page, so no other does any work.
+
+import { AgentCharacter } from "@openform/crew";
 import { Button } from "@openform/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { AppWindow, Box, CircuitBoard, CodeXml, FileText, Maximize2, Minimize2, Package, Tag } from "lucide-react";
-import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  AppWindow,
+  Box,
+  CircuitBoard,
+  CodeXml,
+  FileText,
+  FlaskConical,
+  Maximize2,
+  Minimize2,
+  Package,
+  Tag,
+} from "lucide-react";
+import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";
+import { focused } from "../../focused";
 import { PANELS } from "../../panels";
 import { openView } from "../../transport";
-import { AgentCursor, useActivity } from "./AgentCursor";
+import { AgentCursor, useActivity, useCrewAt } from "./AgentCursor";
+import { AsciiGlow } from "./AsciiGlow";
+import { AGENTS } from "./activity";
 import { TeamFaces } from "./TeamFaces";
-import { GROUPS, groupOf, type ViewId, type Views } from "./views";
+import { GROUPS, groupOf, shows, type ViewId, type Views } from "./views";
 
 const APART = "Open in a new window";
 
-const ICONS = { brief: FileText, model: Box, circuit: CircuitBoard, code: CodeXml, build: Package, brand: Tag };
+const ICONS = {
+  brief: FileText,
+  model: Box,
+  circuit: CircuitBoard,
+  code: CodeXml,
+  build: Package,
+  brand: Tag,
+  tests: FlaskConical,
+};
 /** The views with the grid behind them. The circuit puts it behind its drawing alone. */
 const DRAWN = new Set<ViewId>(["view3d"]);
 const PILL =
-  "h-8 flex-none rounded-full border-transparent px-3 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
+  "h-8 flex-none rounded-full border-transparent px-2.5 data-active:border-border data-active:bg-card data-active:shadow-none dark:data-active:border-border dark:data-active:bg-card";
 
 export function ProductViews({ views }: { views: Views }) {
-  const view = useSyncExternalStore(views.subscribe, views.current);
+  const chosen = useSyncExternalStore(views.subscribe, views.current);
   const full = useSyncExternalStore(views.subscribe, views.full);
   const size = full ? "Show the chat" : "Fill the window";
-  const projectId = useProject().opened.project.manifest.id;
+  const { project } = useProject().opened;
+  const projectId = project.manifest.id;
+  const view = shows(project, chosen) ? chosen : "brief";
+  const groups = GROUPS.filter((g) => shows(project, g.views[0]));
+  // Whatever asks which view is up, such as a new window, hears the one that is drawn.
+  useEffect(() => {
+    if (view !== chosen) views.go(view, true);
+  }, [views, view, chosen]);
   const [failed, setFailed] = useState("");
   const apart = () => {
     setFailed("");
     openView(projectId, view).catch((why) => setFailed(String(why)));
   };
   const group = groupOf(view);
-  const { held, left } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
+  const { held } = useSyncExternalStore(views.shown.subscribe, views.shown.state);
   // Coming back to a tab shows what was last looked at under it.
   const last = useRef<Partial<Record<string, ViewId>>>({});
   last.current[group.id] = view;
   const side = useRef<HTMLDivElement>(null);
   const working = useActivity() !== undefined;
+  const crew = useCrewAt();
+  /** The faces of the agents that are in one of a tab's views. */
+  const facesAt = (ids: readonly ViewId[]) =>
+    [...(crew?.where ?? [])]
+      .filter(([, at]) => ids.includes(at.view))
+      .map(([role, at]) => (
+        // The tab's own press shows the view; on the face it also follows the agent again.
+        // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the keyboard follows from the chat
+        <span
+          key={role}
+          data-testid={`tab-face-${role}`}
+          title={`${AGENTS[role]}: ${at.words}`}
+          onClick={role === crew?.now ? views.shown.followAgain : undefined}
+          className={role === crew?.now ? "" : "opacity-60"}
+        >
+          <AgentCharacter discipline={role} status={role === crew?.now ? "working" : "ready"} size={20} />
+        </span>
+      ));
   const down = useRef(false);
   useEffect(() => {
     views.shown.atWork = () => {
-      const focused = document.activeElement;
+      // The page holds only the host of a shadow root; what is typed into is inside it.
+      const at = focused();
       return (
         down.current ||
         document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null ||
-        (side.current?.contains(focused) === true &&
-          focused?.matches('input, textarea, select, [contenteditable="true"]') === true)
+        (side.current?.contains(document.activeElement) === true &&
+          at?.matches('input, textarea, select, [contenteditable="true"]') === true)
       );
     };
     const up = () => {
@@ -70,7 +120,7 @@ export function ProductViews({ views }: { views: Views }) {
         const next = GROUPS.find((g) => g.id === id);
         if (next) views.go(last.current[next.id] ?? next.views[0]);
       }}
-      className="h-full min-h-0 gap-0"
+      className="relative h-full min-h-0 gap-0"
       ref={side}
       // While the user is busy here, the agent does not move the screen.
       onPointerDownCapture={(e) => {
@@ -88,18 +138,19 @@ export function ProductViews({ views }: { views: Views }) {
       onWheelCapture={views.shown.touched}
     >
       <AgentCursor views={views} side={side} />
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
-        <TabsList aria-label="Views of the product" className="h-auto! gap-0.5 rounded-full bg-muted p-0.5">
-          {GROUPS.filter((g) => g.id !== "team").map((g) => (
-            <Trigger key={g.id} id={g.id} title={g.title} />
-          ))}
+      {working && <AsciiGlow />}
+      <div className="@container flex shrink-0 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap max-sm:overflow-x-auto px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
+        <TabsList
+          aria-label="Views of the product"
+          className="h-auto! flex-wrap gap-0.5 max-sm:flex-nowrap rounded-3xl bg-muted p-0.5"
+        >
+          {groups
+            .filter((g) => g.id !== "team")
+            .map((g) => (
+              <Trigger key={g.id} id={g.id} title={g.title} faces={facesAt(g.views)} />
+            ))}
         </TabsList>
-        <span role="status" data-show="rest" className="ml-auto flex min-w-6 justify-end gap-2">
-          {left && working && held.length === 0 && (
-            <Button size="sm" variant="ghost" onClick={views.shown.followAgain}>
-              Follow the AI
-            </Button>
-          )}
+        <span role="status" className="ml-auto flex gap-2">
           {held.length > 0 && (
             <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
               Show me
@@ -113,7 +164,7 @@ export function ProductViews({ views }: { views: Views }) {
           {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </Button>
         {/* The agents stand apart, at the far end. */}
-        <TabsList aria-label="The agents" className="h-auto! rounded-full bg-muted p-0.5">
+        <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-full bg-muted p-0.5">
           <Trigger id="team" title="Team" />
         </TabsList>
       </div>
@@ -122,10 +173,11 @@ export function ProductViews({ views }: { views: Views }) {
           {failed}
         </p>
       )}
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <TabsContent
           key={g.id}
           value={g.id}
+          data-show="view"
           // The grid stands behind what is drawn, not behind lists to read.
           className={`flex min-h-0 flex-col ${DRAWN.has(g.views.length === 1 ? g.views[0] : view) ? "paper" : ""}`}
         >
@@ -153,12 +205,16 @@ export function ProductViews({ views }: { views: Views }) {
   );
 }
 
-function Trigger({ id, title }: { id: keyof typeof ICONS | "team"; title: string }) {
+function Trigger({ id, title, faces }: { id: keyof typeof ICONS | "team"; title: string; faces?: ReactNode }) {
   const Icon = id === "team" ? undefined : ICONS[id];
   return (
-    <TabsTrigger value={id} className={PILL} data-show={`tab-${id}`}>
-      {Icon ? <Icon aria-hidden className="max-sm:hidden" /> : <TeamFaces />}
+    <TabsTrigger value={id} className={`relative ${PILL}`} data-show={`tab-${id}`}>
+      {Icon ? <Icon aria-hidden className="@max-4xl:hidden" /> : <TeamFaces />}
       {title}
+      {/* Stuck on the tab's top corner, half outside it. */}
+      <span className="absolute top-0 right-0 z-10 flex -translate-y-1/2 translate-x-1/3 rotate-12 -space-x-1.5 empty:hidden">
+        {faces}
+      </span>
     </TabsTrigger>
   );
 }

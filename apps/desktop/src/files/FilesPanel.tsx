@@ -8,10 +8,10 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, u
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
+import { useRoles } from "../roles";
 import { visible } from "../sessions/visible";
 import { diff } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
-import { Editor } from "./Editor";
 import { languageOf } from "./language";
 import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
 
@@ -19,6 +19,7 @@ const nothing = () => () => {};
 const none = () => undefined;
 
 const Coloured = lazy(() => import("./Coloured"));
+const Editor = lazy(() => import("./Editor"));
 
 const WHY: Record<Withheld, string> = {
   private: "Kept by Git or openform",
@@ -39,6 +40,13 @@ const LOOK_EVERY_MS = 2000;
 /** The file that was open last in each project, so that it is open again. */
 const lastOpen = new Map<string, ProjectPath>();
 
+/** The file that "Code and files" shows when it is next opened. */
+export const openNext = (projectId: string, path: ProjectPath) => {
+  lastOpen.set(projectId, path);
+  // Asked for, so the program does not take its place.
+  picked.add(projectId);
+};
+
 /**
  * The last text typed into each file, also when it is back to what it started from
  * and so is no draft. A save that was on its way meanwhile must not take it away.
@@ -51,6 +59,14 @@ const TOP = "";
 type Read<T> = T | { wrong: string; gone?: boolean };
 const wrong = <T,>(read: Read<T> | undefined): read is { wrong: string } =>
   typeof read === "object" && read !== null && "wrong" in read;
+
+/** A file that the agent wrote a moment ago, and that has not been typed in on screen yet. */
+let written: string | undefined;
+const justWritten = (path: string) => {
+  const fresh = written === path;
+  if (fresh) queueMicrotask(() => (written = undefined));
+  return fresh;
+};
 
 export function FilesPanel() {
   const { session, opened } = useProject();
@@ -137,12 +153,20 @@ export function FilesPanel() {
     if (wanted.current) void show(wanted.current);
   }, [project, list, show]);
 
+  // The file that the chat's agent works on. It is opened further down.
+  const views = useContext(ViewsContext);
+  const followed = useSyncExternalStore(
+    views?.shown.subscribe ?? nothing,
+    views ? () => views.shown.state().file : none,
+  );
+
   // The program is what the user asked for, so it is open before anything else, and in sight.
   // It is looked for once, and this comes before the effect below, which then has nothing to do.
   const looked = useRef(false);
   useEffect(() => {
     const listed = folders.get(TOP);
-    if (looked.current || picked.has(id) || !listed || wrong(listed)) return;
+    // Typed text that is not saved, or the file the agent works on, goes first.
+    if (looked.current || followed || picked.has(id) || unsavedFiles(id).size > 0 || !listed || wrong(listed)) return;
     // A result may name a file that is no longer there.
     const recorded = programOf(project.artifacts);
     let path = listed.entries.some((e) => e.name === recorded?.split("/")[0]) ? recorded : undefined;
@@ -161,7 +185,7 @@ export function FilesPanel() {
     setOpen((before) => new Set([...before, ...above]));
     for (const folder of above) void list(folder);
     void show(path);
-  }, [folders, project, id, list, show]);
+  }, [folders, followed, project, id, list, show]);
 
   // openform's own records are folded away until asked for.
   const [records, setRecords] = useState(false);
@@ -182,13 +206,10 @@ export function FilesPanel() {
   }, [top, show, id]);
 
   // The file that the chat's agent works on is opened, with the folders above it.
-  const views = useContext(ViewsContext);
-  const followed = useSyncExternalStore(
-    views?.shown.subscribe ?? nothing,
-    views ? () => views.shown.state().file : none,
-  );
   useEffect(() => {
     if (!followed) return;
+    // Only the agent's writing moves the view to a file by itself.
+    written = followed.path;
     const steps = followed.path.split("/").slice(0, -1);
     const above = steps.map((_, i) => steps.slice(0, i + 1).join("/") as ProjectPath);
     setOpen((before) => new Set([...before, ...above]));
@@ -471,6 +492,10 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
     setFailed(undefined);
   };
 
+  const programmer = useRoles()("code");
+  // Who did not say they program is asked once per file, so that Edit is not pressed by accident.
+  const [asking, setAsking] = useState(false);
+
   const said = (words: string) => (
     <div className="grid min-h-40 flex-1 place-items-center p-6 text-center text-muted-foreground">
       <p>{words}</p>
@@ -512,13 +537,31 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
               <>
                 {found && <span className="text-xs text-muted-foreground">{size(found.size)}</span>}
                 {editable && (
-                  <Button variant="secondary" size="sm" onClick={start}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-expanded={programmer ? undefined : asking}
+                    onClick={() => (programmer ? start() : setAsking(!asking))}
+                  >
                     Edit
                   </Button>
                 )}
               </>
             )}
           </header>
+          {!open && asking && editable && (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs">
+              <p className="min-w-48 flex-1 text-muted-foreground">
+                The AI can change this for you in the chat. A change by hand can stop things from working.
+              </p>
+              <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
+                Leave it
+              </Button>
+              <Button variant="secondary" size="sm" onClick={start}>
+                Edit it myself
+              </Button>
+            </div>
+          )}
           {open && conflict && (
             <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs text-status-warn">
               <p className="min-w-48 flex-1">
@@ -552,12 +595,15 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             comparing && conflict && current !== undefined ? (
               <Compare from={current} to={draft.text} />
             ) : (
-              <Editor
-                text={draft.text}
-                name={path}
-                change={(text) => keep({ ...draft, text })}
-                save={() => void (!conflict && changed && save())}
-              />
+              <Suspense fallback={said("Reading…")}>
+                <Editor
+                  fresh={justWritten(path)}
+                  text={draft.text}
+                  name={path}
+                  change={(text) => keep({ ...draft, text })}
+                  save={() => void (!conflict && changed && save())}
+                />
+              </Suspense>
             )
           ) : !file ? (
             said("Reading…")
@@ -624,8 +670,14 @@ function Text({ text, path }: { text: string; path: string }) {
   const prose = /\.(md|markdown|txt)$/i.test(path);
   const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
-    <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5" tabIndex={0}>
+    <div
+      className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-xs leading-5"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
+      tabIndex={0}
+      // The agent's cursor finds the file it reads by this, and counts its lines.
+      data-reading={path}
+      data-lines={count}
+    >
       <div className="flex gap-4">
         {!prose && (
           <pre aria-hidden="true" className="text-right text-muted-foreground select-none">

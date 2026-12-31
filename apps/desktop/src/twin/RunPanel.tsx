@@ -25,6 +25,7 @@ import { FixRun } from "./FixRun";
 import { Issue } from "./Issue";
 import { RealBoard } from "./RealBoard";
 import { Shown, UsbSent } from "./Shown";
+import { heldText, jointName } from "./store";
 import { Timeline } from "./Timeline";
 import { useTwin } from "./use-twin";
 import { readingText } from "./words";
@@ -60,17 +61,16 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   useEffect(() => {
     if (state.error && !open) toggle();
   }, [state.error]);
-  // Only an Uno can be written yet, and only from a window that may change the project.
+  // Only an Uno, a Nano or a Mega can be written yet, and only from a window that may change the project.
   const realBoard = useProject().opened.access.mode === "read_write" && boardOf(project).engine === "arduino-uno";
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
-  const joint = (id: string) => project.joints.find((j) => j.id === id)?.name ?? id;
   const problems = frame?.problems ?? [];
   const stops = Object.entries(frame?.joints ?? {}).flatMap(([id, { held_by }]) =>
     held_by
       ? [
           {
-            title: `${joint(id)} is held`,
-            text: `${joint(id)} is held by ${held_by.by === "contact" ? `contact between ${held_by.with.map(piece).join(" and ")}` : "its stop"}.`,
+            title: `${jointName(project, id)} is held`,
+            text: heldText(project, id, held_by),
             pieces: held_by.by === "contact" ? held_by.with : [],
           },
         ]
@@ -277,6 +277,12 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               {found}
               <span className="sr-only @md:not-sr-only">{found === 1 ? "problem" : "problems"}</span>
             </>
+          ) : !frame && state.earlier?.problems.length ? (
+            <>
+              <TriangleAlertIcon aria-hidden className="text-status-warn" />
+              {state.earlier.problems.length}
+              <span className="sr-only @md:not-sr-only">before the change</span>
+            </>
           ) : (
             <>
               <ListIcon aria-hidden />
@@ -304,6 +310,25 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
           <Yourself twin={store} project={project} state={state} />
           <Applied twin={store} project={project} frame={frame} finished={finished} />
+          {!frame && state.earlier && (
+            <section aria-label="From the earlier run" className="grid gap-1">
+              <p className="text-status-warn">
+                The design changed after the last run, of {state.earlier.seconds.toFixed(2)} s. Run it again.
+              </p>
+              {state.earlier.problems.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer text-muted-foreground">
+                    What it found then ({state.earlier.problems.length})
+                  </summary>
+                  <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                    {state.earlier.problems.map((text) => (
+                      <li key={text}>{text}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </section>
+          )}
           {/* A clash has its own key, with what openform tried for it. */}
           {!frame?.touches.length && (
             <FixRun problems={[...problems, ...stops].map((found) => found.text)} seconds={simulation.seconds} />

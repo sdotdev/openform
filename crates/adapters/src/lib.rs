@@ -19,6 +19,7 @@ mod grok;
 mod hiding;
 pub mod installed;
 mod limits;
+mod ordinary;
 pub mod other;
 mod own;
 mod paths;
@@ -35,7 +36,7 @@ use openform_contracts::stream::PreviewOf;
 use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
-pub use connection::{Connection, IN_PROJECT, Limits, Record, Start};
+pub use connection::{Connection, IN_PROJECT, Judge, Limits, Record, Start, ToJudge};
 pub use installed::{Installed, Launch, find};
 pub use limits::clean;
 pub use paths::{Disk, Files, NoFiles, Now};
@@ -54,12 +55,20 @@ pub enum Output {
         block: String,
         text: String,
     },
+    /// The small model is to look at a question that is held back.
+    Judge {
+        approval: openform_contracts::id::ApprovalId,
+        title: String,
+        details: Box<openform_contracts::kinds::ApprovalDetails>,
+    },
     /// The session can take prompts. `session` is the program's own name for it.
     Ready {
         session: String,
         resumed: bool,
         model: Option<String>,
     },
+    /// Whether the program took the words of the last `add`.
+    Added(bool),
     /// The program cannot be used. It is ended.
     Unusable(Problem),
     /// The program did something it had to ask for. It is ended before anything
@@ -83,6 +92,9 @@ pub struct Open {
     pub tools: Option<String>,
     /// Where that server puts the questions that openform's window answers.
     pub asks: Option<AsksAt>,
+    /// The file that says which of the user's own skills are on in this project. The
+    /// tool server reads it each time.
+    pub skills: Option<String>,
     /// openform may pick the model for each request, because the user named none
     /// for this chat (0047).
     pub pick_models: bool,
@@ -92,6 +104,9 @@ pub struct Open {
     /// The file in which that server notes the name of each tool that is called, for
     /// a program whose names for them openform does not know.
     pub called: Option<String>,
+    /// The user's setting is "Manual", so openform answers no question
+    /// of the agent's by itself. Record 0055.
+    pub every_change: bool,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.
@@ -110,6 +125,20 @@ impl std::fmt::Debug for AsksAt {
     }
 }
 
+impl Open {
+    /// openform's program and the arguments that make it the tool server.
+    pub(crate) fn server(&self) -> Option<(&str, Vec<String>)> {
+        let program = self.tools.as_deref()?;
+        let mut args = vec![TOOLS_FLAG.to_owned(), tools_folder(&self.folder)];
+        for (flag, file) in [(SKILLS_FLAG, &self.skills), (CALLED_FLAG, &self.called)] {
+            if let Some(file) = file {
+                args.extend([flag.to_owned(), tools_folder(file)]);
+            }
+        }
+        Some((program, args))
+    }
+}
+
 /// The name of openform's tool server, and the argument that starts it. They are
 /// those of `openform-tools`, which a test holds to these.
 pub const TOOLS_SERVER: &str = "openform_app";
@@ -119,6 +148,8 @@ pub const TOOLS_FLAG: &str = "--tools";
 pub const TOOLS_ASKS: &str = "OPENFORM_ASKS";
 pub const TOOLS_ASKS_KEY: &str = "OPENFORM_ASKS_KEY";
 pub const CALLED_FLAG: &str = "--called";
+/// The argument before the file that lists the user's own skills that are on.
+pub const SKILLS_FLAG: &str = "--skills";
 /// The folder as the server is given it. A program may read the text of an argument:
 /// Claude Code puts the value of a variable in the place of `${NAME}`, and a
 /// folder can have any name. Letters that stand for bytes have none of that.
@@ -126,8 +157,8 @@ pub fn tools_folder(folder: &str) -> String {
     folder.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The tools that it has, all of which only read.
-pub const TOOLS: [&str; 11] = [
+/// The tools that it has. All only read but "save_shape" and "move", which can be undone.
+pub const TOOLS: [&str; 16] = [
     "skill",
     "known_parts",
     "overview",
@@ -136,8 +167,13 @@ pub const TOOLS: [&str; 11] = [
     "costs",
     "wiring",
     "fit",
+    "verify",
     "shape",
+    "save_shape",
+    "move",
+    "look",
     "run",
+    "build",
     "show",
 ];
 
@@ -149,6 +185,14 @@ pub trait Adapter: Send {
     /// Says no when a prompt cannot be sent now, before anything is recorded.
     fn can_prompt(&self) -> Result<(), CommandError>;
     fn prompt(&mut self, text: &str) -> Vec<Output>;
+    /// Whether it takes more words while a turn runs.
+    fn can_add(&self) -> bool {
+        false
+    }
+    /// Hands it those words. What became of them is told by `Output::Added`.
+    fn add(&mut self, _text: &str) -> Vec<Output> {
+        vec![]
+    }
     /// Stops the turn. Every open question is withdrawn first, so that nothing
     /// can be allowed after it.
     fn stop(&mut self) -> Vec<Output>;

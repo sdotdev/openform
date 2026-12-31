@@ -248,9 +248,23 @@ function drawings() {
   return [{ name: "Wokwi Elements (drawings of parts)", version: "1.9.2", licence: "MIT", texts }];
 }
 
+/** The parts for agents' work, copied into openform's own source. */
+function affectui() {
+  const texts = read(join(root, "apps/desktop/src/components/affectui/LICENSE.txt"));
+  return [{ name: "affectUI (parts that show agents at work)", version: "1", licence: "MIT", texts }];
+}
+
 export function collect() {
   const packages = scripts();
-  return notices([...crates(), ...packages, ...example(packages), ...drawings(), ...python(), ...chip()]);
+  return notices([
+    ...crates(),
+    ...packages,
+    ...example(packages),
+    ...drawings(),
+    ...affectui(),
+    ...python(),
+    ...chip(),
+  ]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

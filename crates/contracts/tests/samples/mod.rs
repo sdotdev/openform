@@ -16,6 +16,10 @@ use openform_contracts::project::*;
 use openform_contracts::record::*;
 use openform_contracts::run::*;
 use openform_contracts::simulation::*;
+use openform_contracts::skill::{
+    FoundSkill, KeptSkill, SkillFile, SkillKeptNow, SkillLeftOut, SkillMoreNotes, SkillNote,
+    SkillNoteKind, SkillReview, SkillText, Skills,
+};
 use openform_contracts::stream::*;
 use openform_contracts::value::*;
 use serde_json::json;
@@ -66,6 +70,12 @@ pub fn bodies() -> Vec<Body> {
             status: AccountStatus::NotReported,
         }),
         Body::UsageReported(used()),
+        Body::PlanUpdated(PlanUpdated {
+            steps: vec![PlanStep {
+                text: "Write the brief".into(),
+                state: StepState::Now,
+            }],
+        }),
         Body::ModelsListed(ModelsListed {
             provider: "codex".into(),
             models: vec![OfferedModel {
@@ -97,6 +107,7 @@ pub fn bodies() -> Vec<Body> {
             tool: ToolKind::Edit,
             label: "Change lid height".into(),
             part_id: Some(id("lid")),
+            agent: None,
         }),
         Body::ToolRenamed(ToolRenamed {
             call: "call_1".into(),
@@ -179,6 +190,10 @@ pub fn bodies() -> Vec<Body> {
             outcome: ApprovalOutcome::Withdrawn,
             decision: None,
             interrupted: true,
+            by_rule: false,
+        }),
+        Body::TurnAdded(TurnAdded {
+            text: "And make it blue".into(),
         }),
         Body::ModelPicked(ModelPicked {
             model: "gpt-6-luna".into(),
@@ -274,6 +289,8 @@ pub fn bodies() -> Vec<Body> {
             passed: true,
             evidence: "2.0 mm at 135°".into(),
             tested: sources(),
+            command: Some("npm test".into()),
+            version: Some("9f2c".into()),
         }),
         Body::ProblemReported(ProblemReported {
             problem: problem(),
@@ -755,6 +772,7 @@ pub fn project() -> Project {
             name: "Desk arm".into(),
             created_at: "2026-12-27T04:00:00Z".parse().unwrap(),
             up: [0.0, 1.0, 0.0],
+            software: false,
         },
         brief: "# Desk arm\n\nHolds a lamp – and *moves*.\n".into(),
         dossier: Some(Dossier {
@@ -923,6 +941,7 @@ pub fn project() -> Project {
             },
         ],
         requirements: vec![Requirement {
+            sources: vec![],
             id: id("r1"),
             text: "Lifts 200 g".into(),
             priority: Priority::Must,
@@ -1003,6 +1022,7 @@ pub fn project() -> Project {
                     friction: Quantity::unknown("Not measured yet"),
                     to_start: known(3.0, Unit::NewtonMillimetre),
                 },
+                follows: None,
                 driven_by: Some(Drive {
                     motor: id("shoulder"),
                     ratio: -0.5,
@@ -1023,6 +1043,7 @@ pub fn project() -> Project {
                     to_start: known(0.3, Unit::Newton),
                 },
                 driven_by: None,
+                follows: None,
             },
         ],
         wires: vec![Wire {
@@ -1081,6 +1102,7 @@ pub fn records() -> Vec<ProjectRecord> {
         ProjectRecord::Wire(p.wires[0].clone()),
         ProjectRecord::Friction(p.friction[0].clone()),
         ProjectRecord::Up(p.manifest.up),
+        ProjectRecord::Software(p.manifest.software),
         ProjectRecord::Simulation(p.simulations[0].clone()),
         ProjectRecord::Artifact(p.artifacts[0].clone()),
     ]
@@ -1188,6 +1210,7 @@ pub fn requests() -> Vec<Request> {
         },
         Command::CreateExample {
             parent: "/work".into(),
+            example: Some("waving-cat".into()),
         },
         Command::OpenProject {
             folder: "/work".into(),
@@ -1220,7 +1243,30 @@ pub fn requests() -> Vec<Request> {
             stream: StreamId::App,
             after: 0,
         },
+        Command::ReadSkills { project_id: None },
+        Command::LookAtSkill {
+            folder: "/home/me/skills/solder".into(),
+        },
+        Command::ReadSkill {
+            name: "solder".into(),
+        },
+        Command::KeepSkill {
+            folder: "/home/me/skills/solder".into(),
+            sha256: "0".repeat(64),
+            project_id: Some(project_id()),
+        },
+        Command::ChooseSkill {
+            project_id: project_id(),
+            name: "solder".into(),
+            on: false,
+        },
+        Command::RemoveSkill {
+            name: "solder".into(),
+            project_id: None,
+        },
         Command::ReadConnections,
+        Command::ReadAsking,
+        Command::SetAsking { every_change: true },
         Command::CheckConnection {
             provider: "codex".into(),
             ask_ai: true,
@@ -1279,6 +1325,11 @@ pub fn requests() -> Vec<Request> {
             session_id: session_id(),
         },
         Command::Prompt {
+            project_id: project_id(),
+            session_id: session_id(),
+            text: "Go".into(),
+        },
+        Command::AddToTurn {
             project_id: project_id(),
             session_id: session_id(),
             text: "Go".into(),
@@ -1551,6 +1602,55 @@ pub fn replies() -> Vec<Reply> {
                 message: "Another program is working on this Git repository.".into(),
                 next_step: "Wait until it is done, then try again.".into(),
             }),
+        })),
+        Answer::Skills(Skills {
+            kept: vec![KeptSkill {
+                name: "solder".into(),
+                description: "How we solder".into(),
+                sha256: "0".repeat(64),
+                folder: "/home/me/skills/solder".into(),
+                kept_at: jiff::Timestamp::UNIX_EPOCH,
+                on: true,
+            }],
+            found: vec![FoundSkill {
+                name: "cases".into(),
+                folder: "/work/pad/.agents/skills/cases".into(),
+                in_project: true,
+            }],
+        }),
+        Answer::Skill(Box::new(SkillReview {
+            folder: "/home/me/skills/solder".into(),
+            sha256: "0".repeat(64),
+            skill: SkillText {
+                name: "solder".into(),
+                description: "How we solder".into(),
+                licence: Some("MIT".into()),
+                compatibility: None,
+                allowed_tools: Some("Bash".into()),
+                files: vec![SkillFile {
+                    path: "SKILL.md".into(),
+                    text: "Use 350 degrees.".into(),
+                }],
+                left_out: vec![SkillLeftOut {
+                    path: "iron.png".into(),
+                    why: "is not text".into(),
+                }],
+            },
+            notes: vec![SkillNote {
+                kind: SkillNoteKind::WebAddress,
+                path: "SKILL.md".into(),
+                line: 7,
+                text: "https://example.com".into(),
+            }],
+            more_notes: vec![SkillMoreNotes {
+                kind: SkillNoteKind::WebAddress,
+                count: 3,
+            }],
+            kept: Some(SkillKeptNow {
+                folder: "/home/me/skills/solder".into(),
+                on_in: vec!["pad".into()],
+            }),
+            earlier: None,
         })),
         Answer::Run(None),
         Answer::Removed(None),

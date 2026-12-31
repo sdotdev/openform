@@ -115,7 +115,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("combobox", { name: "Search commands" }).fill(`Use ${theme} theme`);
     await page.keyboard.press("Enter");
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /light/);
+    // The menu gives the focus back as it closes. An Enter before that would go elsewhere.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 480 });
+    // The narrow layout puts the chat after the product. Moving it drops the focus, so wait for that.
+    await expect.poll(() => page.locator(".side").evaluate((e) => e.previousElementSibling !== null)).toBe(true);
     await page.getByRole("button", { name: "Look at them" }).press("Enter");
     await expect(dialog(page).getByRole("listitem")).toHaveCount(2);
     // Colours count once nothing fades: the dialog that came in, and what lies behind it, such as

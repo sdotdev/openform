@@ -13,6 +13,7 @@ import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
 import { ToKnownPart } from "../NextStep";
 import { Problem } from "../Problem";
+import { useRoles } from "../roles";
 import { CLOSING } from "../session";
 import { PutInChat } from "../sessions/PutInChat";
 import { AddWire, Colour, NO_DRAFT, WiresOf } from "./Change";
@@ -45,7 +46,9 @@ export function Wiring() {
   const { session, state, opened } = useProject();
   const { project } = opened;
   const mayChange = opened.access.mode === "read_write" && state.busy !== CLOSING;
-  const [open, setOpen] = useKept("wiring:adding", false);
+  // An electrical engineer finds the lists of pins open already.
+  const engineer = useRoles()("electronics");
+  const [open, setOpen] = useKept("wiring:adding", engineer);
   const [draft, setDraft] = useKept("wiring:draft", NO_DRAFT);
   const [scripting, setScripting] = useKept("wiring:scripting", false);
   const [taken, setTaken] = useState<Wire>();
@@ -59,7 +62,12 @@ export function Wiring() {
   // Where a wire can be made in the drawing, every pin is there to make it to.
   const editable = mayChange && pinned.length > 0;
   const nets = useMemo(() => netsOf(project), [project]);
-  const picture = useMemo(() => drawWiring(project, editable), [project, editable]);
+  // What is drawn stays where it is while wires are made and taken away.
+  const last = useRef<Picture>(undefined);
+  const picture = useMemo(() => {
+    last.current = drawWiring(project, editable, last.current);
+    return last.current;
+  }, [project, editable]);
   const check = useMemo(() => checkWires(project), [project]);
   const looks = useMemo(() => looksOf(nets), [nets]);
   const loose = useMemo(() => notWired(project), [project]);

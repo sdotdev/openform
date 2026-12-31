@@ -26,7 +26,7 @@ use crate::mass;
 
 /// A copy of the example project, beside a file of the user's own.
 pub fn fixture() -> TempDir {
-    copy_of("v3")
+    copy_of("v4")
 }
 
 /// A project as an openform from before wires and joints saved it.
@@ -1279,7 +1279,7 @@ fn an_older_project_is_upgraded_and_kept() {
     let [
         Notice::Upgraded {
             from: 1,
-            to: 3,
+            to: 4,
             backup,
         },
     ] = &notices[..]
@@ -1318,7 +1318,7 @@ fn a_newer_project_can_be_read_but_never_written() {
     };
     change(
         MANIFEST,
-        "\"schema_version\": 3",
+        "\"schema_version\": 4",
         "\"schema_version\": 9, \"theme\": \"dark\"",
     );
     change("parts/servo.json", "\"count\": 3", "\"count\": \"three\"");
@@ -1326,7 +1326,7 @@ fn a_newer_project_can_be_read_but_never_written() {
     let before = folder::read_all(dir.path()).unwrap().0;
 
     let (mut store, notices) = ProjectStore::open(dir.path()).unwrap();
-    let why = ReadOnlyReason::NewerVersion { found: 9, known: 3 };
+    let why = ReadOnlyReason::NewerVersion { found: 9, known: 4 };
     assert_eq!(store.view(vec![]).access, Access::ReadOnly { why });
     let left_out: Vec<&str> = notices
         .iter()
@@ -1391,7 +1391,7 @@ fn what_a_save_would_lose_is_not_opened() {
         ("tasks/t1.json", "\"accepted\"", "\"finished\"", "finished"),
         (
             MANIFEST,
-            "\"schema_version\": 3",
+            "\"schema_version\": 4",
             "\"schema\": 1",
             "schema_version",
         ),

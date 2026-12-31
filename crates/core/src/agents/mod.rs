@@ -27,7 +27,7 @@ use std::{env, fs};
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
 use openform_adapters::setup::{self, Crew};
 use openform_adapters::{
-    Access, AsksAt, Connection, Disk, IN_PROJECT, Limits, Open, Provider, Start,
+    Access, AsksAt, Connection, Disk, IN_PROJECT, Judge, Limits, Open, Provider, Start,
 };
 use openform_contracts::agent_list::{AgentFrom, AgentList, DescribedAgent};
 use openform_contracts::command::{CommandError, ErrorCode};
@@ -121,6 +121,23 @@ struct Live {
     /// Waits for the session to open.
     watch: Mutex<Option<JoinHandle<()>>>,
 }
+
+/// What a program's card says of when the user is asked (record 0055).
+fn starts(provider: Provider) -> String {
+    let mut says = "It starts without a question.".to_owned();
+    if !matches!(provider, Provider::Other(_)) {
+        says += " In Auto, openform checks each step and lets ordinary work in the project \
+                 go without a question, such as writing files and running the project's programs.";
+    }
+    if provider.sandbox() == Sandbox::None {
+        says += " This computer has no sandbox for it, so a program that it runs can reach \
+                 anything your account can, and openform does not see what that program does.";
+    }
+    says
+}
+
+/// In openform's own folder, never in a project, which can come from anyone.
+const EVERY_CHANGE: &str = "ask-every-change";
 
 impl Live {
     /// Saves the program's name for the session, when it has another one now.
@@ -219,6 +236,7 @@ pub struct Agents {
     home: PathBuf,
     sandbox: fn(Provider) -> Sandbox,
     tools: Option<String>,
+    skills: Arc<crate::skills::Store>,
     usual: &'static [&'static str],
     keys: Keys,
     brought: fn(&Path) -> Engines,
@@ -248,6 +266,7 @@ impl Agents {
         source: Source,
         computer: Computer,
         engines: Arc<Manager>,
+        skills: Arc<crate::skills::Store>,
     ) -> Self {
         let folder = app_data.join("agents");
         let models = models::Models::new(folder.join("models.json"));
@@ -264,6 +283,7 @@ impl Agents {
             home: computer.home,
             sandbox: computer.sandbox,
             tools: computer.tools,
+            skills,
             usual: computer.usual,
             keys: Keys {
                 open: computer.keychain,
@@ -274,7 +294,11 @@ impl Agents {
                 supervisor: computer.supervisor,
                 notes: app_data.join("running"),
             },
-            gate: Arc::new(Gate::new(books.clone())),
+            gate: {
+                let gate = Gate::new(books.clone());
+                gate.ask_at_start(app_data.join("agents").join(EVERY_CHANGE).exists());
+                Arc::new(gate)
+            },
             books,
             asks: Asks::new(app_data.join("asks")),
             engines,
@@ -650,6 +674,10 @@ impl Agents {
                     key: given.key,
                 })
             });
+        if kept.folder.is_some() {
+            self.asks.in_copy(session.as_str());
+        }
+        let folder_of_session: String = folder.into();
         let start = Start {
             before: kept.before.clone(),
             provider,
@@ -667,8 +695,10 @@ impl Agents {
                 models_off: Some(self.books.models.off(provider.name())?),
                 access,
                 resume: kept.name.clone(),
+                every_change: self.every_change(),
                 tools: self.tools.clone(),
                 asks,
+                skills: self.skills.on(&place.project).to_str().map(str::to_owned),
                 called,
             },
             sandbox: (self.sandbox)(provider),
@@ -678,6 +708,7 @@ impl Agents {
             record: record.clone(),
             files: Arc::new(Disk),
             limits: Limits::default(),
+            judge: self.judge(provider, access, folder_of_session),
         };
         let connection = Connection::open(start).inspect_err(|_| {
             self.books.close(&session);
@@ -936,7 +967,7 @@ impl Agents {
         let provider = self.known(provider)?;
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
-        let (start, engines) = self.trial(provider, access)?;
+        let (start, engines) = self.trial("check", provider, access)?;
         let models = self.books.models.clone();
         let work = move |work: &setups::Work| looked(start, ask_ai, &models, work);
         self.begin(provider, ConnectionWork::Checking, engines, work)
@@ -964,7 +995,7 @@ impl Agents {
                 provider.facts().sign_in,
             ));
         }
-        let (start, engines) = self.trial(provider, access)?;
+        let (start, engines) = self.trial("check", provider, access)?;
         let found = self.installed(provider)?;
         let plain = Program {
             path: found.path,
@@ -1049,6 +1080,32 @@ impl Agents {
         Ok(())
     }
 
+    /// Whether the user wants to be asked before every change (record 0055). The
+    /// file is there when they do, so what cannot be looked at counts as there.
+    pub fn every_change(&self) -> bool {
+        self.folder.join(EVERY_CHANGE).try_exists().unwrap_or(true)
+    }
+
+    /// Keeps that choice. Sessions that would answer more than it allows end.
+    pub fn set_every_change(&self, every_change: bool) -> Result<(), CommandError> {
+        let _choosing = hold(&self.choosing);
+        let file = self.folder.join(EVERY_CHANGE);
+        self.gate.ask_at_start(every_change);
+        if every_change {
+            save(&file, &true)?;
+            self.end_those(|_| true);
+        } else if let Err(why) = fs::remove_file(&file)
+            && why.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error(
+                ErrorCode::Internal,
+                &format!("openform could not keep your choice: {why}."),
+                "Check that the disk has room, then try again.",
+            ));
+        }
+        Ok(())
+    }
+
     fn known(&self, provider: &str) -> Result<Provider, CommandError> {
         if let Some(known) = Provider::named(provider) {
             return Ok(known);
@@ -1116,13 +1173,31 @@ impl Agents {
         done
     }
 
+    /// The small model that looks at what the rules do not settle (record 0055):
+    /// the same program and way of paying, in a session of its own in an empty
+    /// folder. None where openform cannot start one, and then the user is asked.
+    fn judge(&self, provider: Provider, access: Access, project: String) -> Option<Judge> {
+        if self.every_change() || matches!(provider, Provider::Other(_)) {
+            return None;
+        }
+        let (mut start, _) = self.trial("judge", provider, access).ok()?;
+        start.open.pick_models = true;
+        if provider.name() == "claude" {
+            start.open.model = Some("haiku".into());
+        }
+        Some(Arc::new(move |asked| {
+            setup::judge(start.clone(), asked, &project)
+        }))
+    }
+
     /// A start that is only checked, in an empty folder, and the engines that it needs.
     fn trial(
         &self,
+        name: &str,
         provider: Provider,
         access: Access,
     ) -> Result<(Start, Vec<&'static str>), CommandError> {
-        let folder = self.folder.join("check");
+        let folder = self.folder.join(name);
         files::make_folder(&folder).at(&folder)?;
         let found = self.program(provider, access, &folder)?;
         let start = Start {
@@ -1139,8 +1214,11 @@ impl Agents {
                 model: None,
                 access,
                 resume: None,
+                // A check refuses whatever it is asked.
+                every_change: true,
                 tools: None,
                 asks: None,
+                skills: None,
                 pick_models: false,
                 models_off: Some(self.books.models.off(provider.name())?),
                 called: None,
@@ -1153,6 +1231,7 @@ impl Agents {
             before: Vec::new(),
             files: Arc::new(Disk),
             limits: Limits::default(),
+            judge: None,
         };
         Ok((start, found.engines))
     }
@@ -1221,6 +1300,28 @@ impl Agents {
         // When this fails, the next request saves it.
         let _ = live.save_name(&self.note(session));
         Ok(turn)
+    }
+
+    /// Hands more words to a turn that runs. Nothing was sent when this says
+    /// `NotSupported`.
+    pub fn add_to_turn(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        let live = self.live(project, session).ok_or_else(closed)?;
+        if live.connection.is_closed() || !live.connection.is_ready() {
+            return Err(closed());
+        }
+        if live.by_crew {
+            return Err(error(
+                ErrorCode::NotAllowed,
+                "This agent works on a task of a run, so only the run gives it work. Your words were not sent.",
+                "Change the task, or stop the run.",
+            ));
+        }
+        live.connection.add(text)
     }
 
     /// The project of an open question. None when it is of no project.
@@ -1400,7 +1501,7 @@ fn facts(provider: Provider, own_copy: Option<&Path>) -> ConnectionFacts {
         costs: facts.costs.into(),
         data: facts.data.into(),
         links: facts.links.iter().map(|&link| link.into()).collect(),
-        at_start: format!("{IN_PROJECT}."),
+        at_start: format!("{IN_PROJECT}. {}", starts(provider)),
         terms_read: facts.terms_read.map(Into::into),
         asks_who_pays: choices::asks_who_pays(provider),
         plan_warning: facts.plan_warning.map(Into::into),

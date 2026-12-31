@@ -1,10 +1,10 @@
-// Written from tests/fixtures/projects/v3 by `pnpm contracts`. Do not edit by hand.
+// Written from tests/fixtures/projects/v4 by `pnpm contracts`. Do not edit by hand.
 import type { Project } from "./generated";
 
 /** The project that every package tests against. Not a real product. */
 export const example: Project = {
   "manifest": {
-    "schema_version": 3,
+    "schema_version": 4,
     "id": "desk-arm",
     "name": "Größe – desk arm",
     "created_at": "2026-12-27T04:00:00Z",

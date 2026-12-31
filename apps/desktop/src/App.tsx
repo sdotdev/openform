@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { RoleToast } from "./components/openform/Roles";
 import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
 import type { OnBatch } from "./crew";
@@ -56,6 +57,8 @@ export function App({
   const [about, setAbout] = useState<About>();
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
+  /** Counts the times the opening was asked for again. */
+  const [replay, setReplay] = useState(0);
   /** The part of the settings on screen, or nothing when they are closed. */
   const [settings, setSettings] = useState<Part>();
   const [slot, setSlot] = useState<HTMLUListElement | null>(null);
@@ -101,10 +104,11 @@ export function App({
 
   const folder = opened?.folder;
   const name = opened?.project.manifest.name;
+  const id = opened?.project.manifest.id;
   useEffect(() => {
-    if (folder && name) noteRecent(folder, name);
+    if (folder && name && id) noteRecent(folder, name, id);
     document.title = name ? `${name} · openform` : "openform";
-  }, [folder, name]);
+  }, [folder, name, id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -148,6 +152,9 @@ export function App({
   return (
     <div className="flex h-full flex-col">
       <Header
+        ask={ask}
+        onBatch={onBatch}
+        onUsage={openSettings}
         opened={opened !== undefined}
         views={views}
         slot={setSlot}
@@ -163,6 +170,12 @@ export function App({
         onClose={() => void session.close()}
         onAbout={() => setSettings("about")}
         onCommands={() => setPalette(true)}
+        project={opened?.project}
+        onSoftware={
+          opened && opened.access.mode !== "read_only"
+            ? (value) => void session.write([{ record: "software", value }])
+            : undefined
+        }
         onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
       <Waiting ask={ask} onBatch={onBatch} hidden={settings === "ai"} open={openSettings} />
@@ -175,7 +188,7 @@ export function App({
       <div ref={setAbove} className="shrink-0" />
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* What is under the settings stays as it was, and takes no presses. */}
-        <main className="min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
+        <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
           <OpenConnections value={openSettings}>
             <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
               {/* One that is not on screen shows only its tab, and what works in it goes on. */}
@@ -195,7 +208,15 @@ export function App({
             </Suspense>
           </OpenConnections>
           {!opened && (
-            <FirstRun ask={ask} onBatch={onBatch} onSetUp={openSettings} status={status.text}>
+            <FirstRun
+              key={replay}
+              replay={replay > 0}
+              onReplayed={() => setReplay(0)}
+              ask={ask}
+              onBatch={onBatch}
+              onSetUp={openSettings}
+              status={status.text}
+            >
               <Welcome
                 returning={wasOpen.current}
                 session={session}
@@ -205,6 +226,8 @@ export function App({
                 pickFolder={pickFolder}
                 projectsFolder={projectsFolder}
               />
+              {/* Not over Settings, which has the same switches. */}
+              {!settings && <RoleToast />}
             </FirstRun>
           )}
         </main>
@@ -213,11 +236,16 @@ export function App({
             part={settings}
             onPart={setSettings}
             onClose={closeSettings}
+            onReplay={() => {
+              atHome();
+              setReplay((n) => n + 1);
+            }}
             about={about}
             views={views}
             ask={ask}
             onBatch={onBatch}
             project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
+            pickFolder={pickFolder}
           />
         )}
       </div>
@@ -228,6 +256,7 @@ export function App({
         projects={projects}
         views={views}
         onSettings={openSettings}
+        onSkills={() => setSettings("skills")}
         onChat={closeSettings}
         onNew={newProject}
         onOpenFolder={() => void openFolder()}

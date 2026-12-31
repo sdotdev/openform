@@ -1,8 +1,23 @@
 # The shape of a part
 
-openform makes a 3D shape from code. A file of code that you write does not become a shape by itself: put the code in the `shape` of a part in an openform design block, which openform adds. That also draws a part that is there already and has no shape: use its exact name, and an `at` for each piece that stands nowhere. Without such a block in your instructions, give the user the code and say that it is not in the model yet.
+openform makes a 3D shape from code, and any shape can be made. A file of code that you write does not become a shape by itself. With the tool "save_shape" you give the code to openform, which builds it and keeps it as the part's shape. Without that tool, put the code in the `shape` of a part in an openform design block (with `"language": "build123d"` for a script), or give the user the code and say that it is not in the model yet.
 
-The code is JavaScript with a `sizes` object and `main(cad, sizes)`, which returns one solid. All sizes are in mm and z points up. Each size has a `label`, a `value`, a `min` and a `max`, and the user can change it in the app. There are no imports and nothing but `cad` and plain JavaScript.
+## The order of work
+
+1. Say to yourself what the forms are: for a desk lamp a heavy base, a curved neck, a hollow shade, a bulb. Note the size of each in mm, and where one meets the next.
+2. Write one part's code, and try it with "shape". Look at the picture. Read `size_mm` against your note: a number comes from the answer, not from the picture. Give `cut` to see inside a hollow part.
+3. Repair and try again until it is what you meant. When it fails twice in the same place, make it in smaller steps and try after each.
+4. Keep it with "save_shape", with `at` where its pieces stand.
+5. When all parts are there, call "look" and compare the whole product with what the user asked for. Then "fit": it says what overlaps and what only nearly touches. Repair, save, and look again.
+6. Say what you did not check, in one sentence.
+
+Name every dimension that someone may want to change as a size. For a print that goes together: walls of 1.2 mm or more, 0.3 mm between faces that move against each other, no part larger than the bed, and a part drawn the way it will be printed. "verify" checks these.
+
+All sizes are in mm and z points up. A part is drawn around its own zero point, and `at` puts that point in the product. Draw parts that meet around the same point, such as the foot of the neck, so that their places are easy to get right. Parts that are glued or screwed together must touch or overlap a little, and one part must be one body.
+
+## Part code
+
+JavaScript with a `sizes` object and `main(cad, sizes)`, which returns one solid. Each size has a `label`, a `value`, a `min` and a `max`, and the user can change it in the app. There are no imports and nothing but `cad` and plain JavaScript. It has boxes, cylinders, spheres, drawn outlines, `extrude`, `revolve`, `loftWith`, `cut`, `fuse`, `fillet` and `shell`. It has no sweep: for a curved tube use build123d.
 
 A box with a lid's room cut out, open at the top:
 
@@ -20,7 +35,92 @@ function main(cad, { width, depth, height, wall }) {
 }
 ```
 
-A plate with square holes for key switches. The 14 mm is a guess to check against the switch's own datasheet, so say so:
+A round knob, turned from its outline. The outline is drawn from the side and turned about z:
+
+```js
+const sizes = {
+  radius: { label: "Radius", value: 12, min: 6, max: 30 },
+  height: { label: "Height", value: 14, min: 6, max: 40 },
+};
+function main(cad, { radius, height }) {
+  const outline = cad.draw([0, 0]).hLine(radius).vLine(height * 0.6)
+    .smoothSplineTo([radius * 0.6, height]).hLineTo(0).close();
+  return outline.sketchOnPlane("XZ").revolve([0, 0, 1]);
+}
+```
+
+Where another piece is fixed to this one (a hinge, a screw, a mating face), name the point in `mates(sizes)`, in the part's own directions. When the shape changes, the joint there moves with its name, and what hangs on it comes along. Without a name openform guesses from the box around the shape. build123d scripts cannot name points yet.
+
+Such as `const mates = (sizes) => ({ elbow: [0, 0, sizes.length] });`.
+
+## build123d, for any other shape
+
+For a sweep, a loft, a hollowed shell, a thread or a free surface. Give `language` "build123d". The script is Python and leaves its finished solid in `part`. A size is a plain number with a comment, `[min:max]` and a label, with `(deg)` or `(count)` after the range if it is not in mm. Not there: lettering, files, 3MF, SVG and DXF.
+
+A curved lamp neck: a tube swept along a path. The path starts upright and bends over to the front:
+
+```python
+from build123d import *
+
+height = 220  # [80:400] Height
+reach = 110  # [30:250] Reach to the front
+radius = 7  # [3:20] Tube radius
+wall = 1.6  # [1:4] Wall
+
+path = Spline((0, 0, 0), (0, -reach * 0.15, height), (0, -reach, height * 0.9), tangents=((0, 0, 1), (0, -0.7, -0.7)))
+ring = Plane(origin=path @ 0, z_dir=path % 0) * (Circle(radius) - Circle(radius - wall))
+part = sweep(ring, path=path)
+```
+
+A lamp shade: an outline turned about its own axis, hollow and open below. A wall is made with `offset`, or as here by drawing both sides of it:
+
+```python
+from build123d import *
+
+top = 22  # [10:60] Top radius
+mouth = 65  # [30:120] Mouth radius
+height = 75  # [30:150] Height
+wall = 2  # [1:5] Wall
+
+with BuildPart() as shade:
+    with BuildSketch(Plane.XZ):
+        with BuildLine():
+            outer = Spline((top, height), (mouth * 0.75, height * 0.6), (mouth, 0))
+            Line((mouth, 0), (mouth - wall, 0))
+            Spline((mouth - wall, 0), (mouth * 0.75 - wall, height * 0.6 - wall), (top - wall, height - wall))
+            Line((top - wall, height - wall), (0, height - wall))
+            Line((0, height - wall), (0, height))
+            Line((0, height), (top, height))
+        make_face()
+    revolve(axis=Axis.Z)
+part = shade.part
+```
+
+A form that changes along its way, such as a handle or a duct, from outlines at several heights:
+
+```python
+from build123d import *
+
+length = 100  # [40:250] Length
+
+sections = [
+    Pos(0, 0, 0) * Ellipse(22, 16),
+    Pos(0, 0, length * 0.5) * Ellipse(14, 12),
+    Pos(8, 0, length) * Ellipse(18, 18),
+]
+part = loft(sections)
+```
+
+## When it fails
+
+- A sweep fails when the path bends tighter than the outline is wide. Widen the bend, or sweep the outline as a solid and hollow it afterwards.
+- A fillet fails when its radius is larger than the smallest face beside it. Make it smaller, or fillet earlier.
+- A warning about several bodies means that two forms only nearly meet. Let them overlap by 0.5 mm and fuse them.
+- A boolean fails when two faces lie exactly on each other. Let the tool reach past the face it cuts.
+
+## A plate with holes
+
+Square holes for key switches. The 14 mm is a guess to check against the switch's own datasheet, so say so:
 
 ```js
 const sizes = {
@@ -39,26 +139,30 @@ function main(cad, { keys, pitch, hole }) {
 }
 ```
 
-## A script in build123d
+## Screws, inserts, hinges and wire channels
 
-For what part code cannot make, such as a sweep, a loft, a hollowed shell or a thread. Simple boxes stay part code. The script is Python and leaves its finished solid in `part`. A size is a plain number with a comment, `[min:max]` and a label, with `(deg)` or `(count)` after the range if it is not in mm. Not there: lettering, files, 3MF, SVG and DXF.
+openform knows M2, M2.5 and M3 socket head screws, nuts, washers and heat-set inserts (`known_parts`, or `"known": "screw-m3x12"` in a design block). Use them as pieces where two parts are fastened, so that "verify" sees what holds a fixed joint and they are counted and bought. Do not draw your own.
 
-```python
-from build123d import *
+| Hole in a print | M2 | M2.5 | M3 |
+| --- | --- | --- | --- |
+| Screw goes through | 2.4 | 2.9 | 3.4 |
+| Head sinks in (wide × deep) | 4.4 × 2.2 | 5.1 × 2.7 | 6.1 × 3.2 |
+| Heat-set insert, and wall round it | 3.2, 1.3 | 3.9, 1.6 | 4.0, 1.6 |
+| Nut pocket, across the flats | 4.2 | 5.2 | 5.7 |
 
-width = 60  # [20:200] Width
-depth = 40  # [20:200] Depth
-wall = 2  # [1:5] Wall
+An insert's hole is at least 1 mm deeper than the insert. A screw into an insert or a nut must reach it: the printed thickness above it plus 3 to 6 mm of thread.
 
-with BuildPart() as tray:
-    Box(width, depth, 15)
-    fillet(tray.edges().filter_by(Axis.Z), 4)
-    offset(amount=-wall, openings=tray.faces().sort_by(Axis.Z)[-1])
-part = tray.part
+A hinge that stays where it is put: an M3 screw through both pieces, a washer between them and a nut that is tightened until it holds. Say that how stiff it is has not been measured.
+
+A wire channel is a groove cut along the path the wires take, 3 mm wide and deep for two or three thin wires, open so that they can be laid in, and wider where a plug must pass:
+
+```js
+const sizes = {
+  length: { label: "Length", value: 100, min: 40, max: 250 },
+  channel: { label: "Wire channel", value: 3, min: 2, max: 8 },
+};
+function main(cad, { length, channel }) {
+  const arm = cad.makeBox([0, 0, 0], [length, 14, 8]);
+  return arm.cut(cad.makeBox([-1, 7 - channel / 2, 8 - channel], [length + 1, 7 + channel / 2, 9]));
+}
 ```
-
-A design block takes part code only. Give a script to the user to put into the Parts tab, with "Make a part from a Python script", and say that it is not in the model yet.
-
-## Look at it
-
-If you have the tool "shape", try the code with it first, with `language` "build123d" for a script. Look at the picture it returns: a part that is wrong in a way no rule names, such as a hole on the wrong face, shows there. Repair and try again. Then check with "fit" that it stands clear of the other pieces.

@@ -99,6 +99,11 @@ export interface Agent {
   model: string | undefined;
   status: AgentStatus;
   task: AgentTask | undefined;
+  /**
+   * The end of what it last wrote in this attempt. It grows in place, so that no
+   * piece of an answer redraws the screen: read it when something else does.
+   */
+  words: { block: string; text: string } | undefined;
   /** Every action running right now, oldest first. */
   tools: readonly RunningTool[];
   /** The last action to end that was part of this attempt. */
@@ -236,6 +241,8 @@ export interface Crew {
 
 /** How long a message stays beside its author, in event time. The log keeps it. */
 export const MESSAGE_SECONDS = 8;
+/** How much of an agent's last words the screen keeps. */
+const SAID = 300;
 /** Only the last few answers are kept for each agent. The log and the core hold the rest. */
 const ANSWERS = 12;
 /** The screen keeps recent lines only. The core holds the full history. */
@@ -462,6 +469,7 @@ const opened = (a: Agent, e: Event) => [...(a.turns ?? []).filter((t) => t !== t
 const fresh: Omit<Agent, "id" | "name" | "discipline" | "tier" | "reportsTo" | "provider" | "model"> = {
   status: "ready",
   task: undefined,
+  words: undefined,
   tools: [],
   lastTool: undefined,
   questions: [],
@@ -545,7 +553,15 @@ function change(crew: Crew, e: Event): Crew {
         }
       // The last result and the last trouble belong to the attempt before.
       return put(
-        { ...a, task, lastTool: undefined, trouble: undefined, usage: undefined, pointing: byItself(a) },
+        {
+          ...a,
+          task,
+          words: { block: "", text: "" },
+          lastTool: undefined,
+          trouble: undefined,
+          usage: undefined,
+          pointing: byItself(a),
+        },
         { tasks: crew.tasks.with(id, { title, attemptId, agentId: a.id }) },
         agents,
       );
@@ -650,6 +666,12 @@ function change(crew: Crew, e: Event): Crew {
     }
     case "reply.text":
     case "tool.output":
+      if (e.kind === "reply.text" && a.words) {
+        const { block, text } = e.payload;
+        // Only the end is kept, which is where an agent says what it did.
+        a.words.text = ((a.words.block === block ? a.words.text : "") + text).slice(-SAID);
+        a.words.block = block;
+      }
       return a.trouble || !a.turns?.includes(turnKey(e))
         ? put({ ...a, trouble: undefined, turns: opened(a, e) })
         : crew;
@@ -802,6 +824,7 @@ const recordWords: Record<RecordRef["record"], string> = {
   brief: "the brief",
   dossier: "the write-up in the brief",
   up: "which way is up",
+  software: "whether it is software alone",
   part: "a part",
   material: "a material",
   requirement: "a requirement",

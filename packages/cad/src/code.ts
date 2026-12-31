@@ -246,7 +246,7 @@ export async function build(
   runtime.setInterruptHandler(() => engine.full() || performance.now() - start - bench.busy_ms > LIMITS.seconds * 1000);
   // The same code has to give the same part, so it cannot know the time.
   const box = runtime.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } });
-  let made: [Size[], Shaped[]];
+  let made: [Size[], Shaped[], Built["mates"]];
   engine.keep.most = LIMITS.held;
   try {
     made = run(box, bench, code, sizes);
@@ -260,10 +260,16 @@ export async function build(
   return finish(engine, ...made, date);
 }
 
-async function finish(engine: Engine, sizes: Size[], shapes: Shaped[], date: string): Promise<Built> {
+async function finish(
+  engine: Engine,
+  sizes: Size[],
+  shapes: Shaped[],
+  mates: Built["mates"],
+  date: string,
+): Promise<Built> {
   try {
     const step = await exportStep(engine, shapes, date);
-    return { sizes, step, opened: openStep(engine, step, undefined) };
+    return { sizes, ...(mates && { mates }), step, opened: openStep(engine, step, undefined) };
   } catch (error) {
     if (engine.full()) throw error;
     throw new Refused(FAULT, !(error instanceof Refused));
@@ -301,7 +307,7 @@ export async function take(engine: Engine, { shapes, sizes, changed = {}, date }
     if (!closed) throw unsound(name, "Its surface has gaps, so it has no volume.");
     if (faults.length) throw unsound(name, apart);
   }
-  const built = await finish(engine, read, taken, date);
+  const built = await finish(engine, read, taken, undefined, date);
   for (const { part, faults } of built.opened.bodies) if (faults.length) throw unsound(part ?? "", apart);
   return built;
 }
@@ -318,7 +324,12 @@ interface Shaped {
   colour?: string;
 }
 
-function run(box: QuickJSContext, bench: Bench, code: string, given: Record<string, number>): [Size[], Shaped[]] {
+function run(
+  box: QuickJSContext,
+  bench: Bench,
+  code: string,
+  given: Record<string, number>,
+): [Size[], Shaped[], Built["mates"]] {
   const text = (name: string, source: string, from: QuickJSHandle[] = []) => {
     const made = checked(box, box.evalCode(source, name, { type: "global" }));
     if (!from.length) return made;
@@ -336,6 +347,11 @@ function run(box: QuickJSContext, bench: Bench, code: string, given: Record<stri
     throw new Refused("`sizes` has to be a list by name.");
   const sizes = readSizes(new Map(Object.entries(listed)), given);
   const values = Object.fromEntries(sizes.map((s) => [s.id, s.value]));
+  const named = text(
+    "openform.js",
+    `JSON.stringify(typeof mates === "function" ? mates(${JSON.stringify(values)}) : {})`,
+  );
+  const mates = readMates(JSON.parse(box.getString(named) ?? "null") as unknown);
   const end = text("openform.js", `(start) => start(${JSON.stringify(values)}, main)`, [start]);
   const answer = JSON.parse(box.getString(end)) as unknown;
   if (!Array.isArray(answer) || !answer.length || answer.length > LIMITS.bodies) {
@@ -349,7 +365,16 @@ function run(box: QuickJSContext, bench: Bench, code: string, given: Record<stri
   if (new Set(shapes.map((s) => s.shape)).size < shapes.length) {
     throw new Refused("`main` returned the same shape twice. Move one of them, or return it once.");
   }
-  return [sizes, shapes];
+  return [sizes, shapes, mates];
+}
+
+/** The named points that other pieces are fixed to, checked. */
+function readMates(listed: unknown): Built["mates"] {
+  const all = typeof listed === "object" && listed !== null && !Array.isArray(listed) ? Object.entries(listed) : null;
+  const point = (p: unknown) => Array.isArray(p) && p.length === 3 && p.every((n) => Number.isFinite(n));
+  if (!all || all.length > LIMITS.sizes || !all.every(([, p]) => point(p)))
+    throw new Refused("`mates(sizes)` has to return points by name, such as { hinge: [0, 0, 40] }.");
+  return Object.fromEntries(all) as Built["mates"];
 }
 
 /** The name and the colour that the code gave a shape, checked. */

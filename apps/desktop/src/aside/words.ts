@@ -15,6 +15,7 @@ const kinds: Record<RecordRef["record"], string> = {
   brief: "The brief",
   dossier: "The write-up in the brief",
   up: "The way up",
+  software: "Software only",
   part: "Part",
   material: "Material",
   requirement: "Requirement",

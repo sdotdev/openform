@@ -166,6 +166,29 @@
   .working {
     animation: breathe 1.6s ease-in-out infinite;
   }
+  /* The agent's loader (components/affectui). */
+  .rise-in {
+    animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .shine {
+    background:
+      linear-gradient(90deg, var(--muted-foreground) 38%, var(--foreground) 50%, var(--muted-foreground) 62%) 100% 0 /
+      300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: sweep 1.8s linear infinite;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+@keyframes sweep {
+  to {
+    background-position: 0 0;
+  }
 }
 @keyframes fade-in {
   from {
@@ -181,24 +204,6 @@
 @keyframes breathe {
   50% {
     color: var(--foreground);
-  }
-}
-
-/* The agent's cursor, while it is at work somewhere. */
-@media (prefers-reduced-motion: no-preference) {
-  .agent-busy {
-    animation: agent-busy 2.4s ease-in-out infinite;
-  }
-}
-@keyframes agent-busy {
-  25% {
-    transform: translate(10px, -4px);
-  }
-  50% {
-    transform: translate(3px, 7px);
-  }
-  75% {
-    transform: translate(-8px, 1px);
   }
 }
 
@@ -220,4 +225,41 @@
 }
 .build-progress::-moz-progress-bar {
   background: var(--primary);
+}
+
+/* The box round what the agent reads or changes: a dashed edge with a pixel at each corner. */
+.agent-mark {
+  --pixel: linear-gradient(var(--primary) 0 0);
+  outline: 1px dashed var(--primary);
+  outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+  background-image: var(--pixel), var(--pixel), var(--pixel), var(--pixel);
+  background-position:
+    0 0,
+    100% 0,
+    0 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-mark {
+    animation: agent-mark 240ms ease-out;
+  }
+}
+@keyframes agent-mark {
+  from {
+    opacity: 0;
+    scale: 1.03;
+  }
+}
+
+/* A new 3D view takes a moment to paint. Its measures wait, so that they do not stand alone. */
+.view-labels {
+  animation: view-labels 0s 0.7s backwards;
+}
+@keyframes view-labels {
+  from {
+    opacity: 0;
+  }
 }

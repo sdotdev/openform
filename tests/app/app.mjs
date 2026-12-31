@@ -1,6 +1,6 @@
 // Starts the real app for a test, keeps what it prints, and ends it.
 import { spawn } from "node:child_process";
-import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -32,6 +32,9 @@ export function newProfile() {
   for (const name of ["opencode", "rg"]) {
     copyFileSync(fake, join(profile, "bin", exe(name)));
   }
+  // The specs answer openform's questions, so they run with Approvals on "Manual" (record 0055).
+  mkdirSync(join(profile, "data", "agents"), { recursive: true });
+  writeFileSync(join(profile, "data", "agents", "ask-every-change"), "true");
   return profile;
 }
 

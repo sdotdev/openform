@@ -87,3 +87,11 @@ test("another chat or a new request ends what has not acted yet", () => {
   expect(shows(shown, "view3d")).toEqual([]);
   expect(shown.state().held).toEqual([]);
 });
+
+test("a file that the user asks for is not overwritten by the one the agent last wrote", () => {
+  const { shown } = made();
+  shown.follow("view3d", "firmware/arm.ino");
+  expect(shown.state().file?.path).toBe("firmware/arm.ino");
+  shown.dropFile();
+  expect(shown.state().file).toBeUndefined();
+});

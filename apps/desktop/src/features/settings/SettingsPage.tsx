@@ -12,8 +12,10 @@ import {
   InfoIcon,
   PaletteIcon,
   SearchIcon,
+  SparklesIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { RoleSwitches } from "../../components/openform/Roles";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
 import { Licences } from "../../Licences";
@@ -21,17 +23,22 @@ import { CHAT_WIDTH, forget, IDEA } from "../../own";
 import { preloadable } from "../../preloadable";
 import type { Ask } from "../../session";
 import { updateCheck, updateInstall } from "../../transport";
+import type { PickFolder } from "../../Welcome";
 import type { Views } from "../shell/views";
 
 const Connections = preloadable(async () => (await import("../../connections/Connections")).default);
 const InGit = preloadable(async () => (await import("../../git/InGit")).default);
 const Storage = preloadable(async () => (await import("../../engines/Storage")).default);
+const YourSkills = preloadable(async () => (await import("../../skills/YourSkills")).default);
 
-export type Part = "ai" | "appearance" | "storage" | "history" | "about";
+export type Part = "ai" | "skills" | "appearance" | "storage" | "history" | "about";
 
 // The parts in their groups. The last words of each are what the search finds it by.
 const PARTS = [
-  [["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"]],
+  [
+    ["ai", "AI connections", CpuIcon, "codex claude opencode gemini grok agent key plan sign in"],
+    ["skills", "Your skills", SparklesIcon, "skill.md folder instructions way of working"],
+  ],
   [
     ["appearance", "Appearance", PaletteIcon, "theme dark light system layout"],
     ["storage", "Engines and storage", HardDriveDownloadIcon, "downloads caches remove disk"],
@@ -50,21 +57,26 @@ export function SettingsPage({
   part,
   onPart,
   onClose,
+  onReplay,
   about,
   views,
   ask,
   onBatch,
   project,
+  pickFolder,
 }: {
   part: Part;
   onPart: (part: Part) => void;
   onClose: () => void;
   about: About | undefined;
+  /** Shows the box of the first start once more. */
+  onReplay: () => void;
   views: Views | undefined;
   ask: Ask;
   onBatch: OnBatch;
   /** The open project, and how to put what is typed in it on the disk. */
   project: { id: string; save: () => Promise<boolean> } | undefined;
+  pickFolder: PickFolder;
 }) {
   /** Some parts are there only with an engine manager, or with a project open. */
   const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
@@ -154,9 +166,18 @@ export function SettingsPage({
           <TabsContent value="ai">
             <Connections ask={ask} onBatch={onBatch} fallback={<p>Loading…</p>} />
           </TabsContent>
+          <TabsContent value="skills">
+            <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
+              Your skills
+            </Title>
+            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<p>Loading…</p>} />
+          </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>
             <Rows>
+              <Row title="What applies to you">
+                <RoleSwitches />
+              </Row>
               <Row title="Theme">
                 <fieldset className="flex flex-wrap gap-0.5 rounded-full bg-muted p-0.5">
                   <legend className="sr-only">Theme</legend>
@@ -219,6 +240,11 @@ export function SettingsPage({
                 note={about && `Project format ${about.project_schema}, history format ${about.event_schema}.`}
               />
               <Updates />
+              <Row title="The opening" note="The box from the first start.">
+                <Button variant="secondary" onClick={onReplay}>
+                  Watch it again
+                </Button>
+              </Row>
               <Row title="Licences" note="Every library in openform, and its licence.">
                 <Licences />
               </Row>

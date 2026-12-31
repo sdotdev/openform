@@ -359,7 +359,7 @@ export function Handed({
     <section aria-label="Wiring from the agent" className="grid gap-3 rounded-2xl border border-border bg-card p-3">
       <Speaker>{block.summary}</Speaker>
       <details>
-        <summary className="cursor-pointer">The script for it</summary>
+        <summary className="cursor-pointer text-muted-foreground">Details</summary>
         <pre
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
           tabIndex={0}
@@ -385,7 +385,7 @@ export function Handed({
           <Button
             onClick={() => onSend(`Your wiring script did not work. ${problem}\nPlease write the whole block again.`)}
           >
-            Ask it to repair the script
+            Fix it
           </Button>
         )}
       </div>

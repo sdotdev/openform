@@ -66,8 +66,17 @@ export const openOffer = (projectId: string, offer: string, shown: string) =>
     ? Promise.reject("Open the link from openform's main window.")
     : invoke<null>("open_offer", { projectId, offer, shown });
 
+/** Opens a source of a requirement. The shell checks that the requirement holds it. */
+export const openSource = (projectId: string, requirement: string, shown: string) =>
+  viewWindow
+    ? Promise.reject("Open the link from openform's main window.")
+    : invoke<null>("open_source", { projectId, requirement, shown });
+
 /** Programs on this computer that openform can open a file in, each with its own icon where the system gives one. */
 export const programsHere = () => invoke<["bambu" | "arduino" | "fusion", icon: string | null][]>("programs_here");
+
+/** Opens the download page of a program that is not here. */
+export const getProgram = (program: string) => invoke<null>("get_program", { program });
 
 /** Asks the user, then opens a result of the project in that program. */
 export const openIn = (projectId: string, program: string, artifact: string) =>

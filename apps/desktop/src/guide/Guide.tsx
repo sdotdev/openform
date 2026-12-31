@@ -12,6 +12,7 @@ import { useProject } from "../context";
 import { keep } from "../own";
 import { Problem } from "../Problem";
 import { SessionsContext } from "../sessions/context";
+import { writtenAnswers } from "./answers";
 import type { Design, Questions } from "./blocks";
 import { ShowTab } from "./context";
 import {
@@ -32,7 +33,7 @@ export function Speaker({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span className="shrink-0">
-        <AgentCharacter discipline="lead" tier="lead" size={44} />
+        <AgentCharacter discipline="lead" tier="lead" size={28} />
       </span>
       <p className="min-w-0 font-medium wrap-anywhere">{children}</p>
     </div>
@@ -53,9 +54,9 @@ export function Asking({
   onSend: ((answers: string) => void) | undefined;
 }) {
   const id = useId();
-  const [at, setAt] = useState(0);
-  const [given, setGiven] = useState<Record<string, string>>({});
-  const [own, setOwn] = useState("");
+  /** What the user ticked. An untouched question stands at what is recommended. */
+  const [picked, setPicked] = useState<Record<string, number[]>>({});
+  const [own, setOwn] = useState<Record<string, string>>({});
   const all = block.questions;
   if (!onSend) {
     return (
@@ -69,114 +70,84 @@ export function Asking({
       </div>
     );
   }
-  const question = all[at];
-  const answer = (words: string) => {
-    if (!question) return;
-    setGiven({ ...given, [question.id]: words });
-    setOwn("");
-    setAt(at + 1);
-  };
+  const picks = (q: Questions["questions"][number]) => picked[q.id] ?? q.suggest ?? [];
+  const said = (q: Questions["questions"][number]) =>
+    own[q.id]?.trim() ||
+    picks(q)
+      .map((n) => q.options[n])
+      .join(", ") ||
+    CHOOSE;
+  const untouched = !Object.keys(picked).length && !Object.values(own).some((words) => words.trim());
   return (
     <div className={card}>
       <Speaker>{block.intro ?? "A few questions first."}</Speaker>
-      {question ? (
-        <fieldset key={question.id} className="grid gap-2" aria-labelledby={`${id}-ask`}>
-          <p className="text-muted-foreground" role="status">
-            Question {at + 1} of {all.length}
+      {all.map((q) => (
+        <fieldset key={q.id} className="grid gap-1" aria-labelledby={`${id}-${q.id}`}>
+          <p id={`${id}-${q.id}`} className="font-medium">
+            {q.ask}
           </p>
-          <p id={`${id}-ask`} className="font-medium">
-            {question.ask}
-          </p>
-          {question.why && <p className="text-muted-foreground">{question.why}</p>}
-          {question.options.map((option, n) => (
-            <Button
-              key={option}
-              variant="outline"
-              className={choice}
-              aria-pressed={given[question.id] === option}
-              onClick={() => answer(option)}
-            >
-              {option}
-              {question.suggest === n && <span className="ml-1 text-muted-foreground">(suggested)</span>}
-            </Button>
-          ))}
-          <Button variant="ghost" className={choice} onClick={() => answer(CHOOSE)}>
-            {CHOOSE}
-          </Button>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (own.trim()) answer(own.trim());
-            }}
-          >
-            <Label htmlFor={`${id}-own`} className="sr-only">
-              Your own answer
-            </Label>
-            <Input
-              id={`${id}-own`}
-              value={own}
-              placeholder="Or type your own"
-              onChange={(e) => setOwn(e.target.value)}
-            />
-            <Button type="submit" variant="outline" disabled={!own.trim()}>
-              Use
-            </Button>
-          </form>
+          {(q.why || q.multi) && (
+            <p className="text-muted-foreground">
+              {[q.why, q.multi && "Pick all that apply."].filter(Boolean).join(" ")}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {q.options.map((option, n) => {
+              const on = !own[q.id]?.trim() && picks(q).includes(n);
+              return (
+                <Button
+                  key={option}
+                  variant={on ? "secondary" : "outline"}
+                  className={choice}
+                  aria-pressed={on}
+                  onClick={() => {
+                    setOwn({ ...own, [q.id]: "" });
+                    const rest = picks(q).filter((p) => p !== n);
+                    setPicked({ ...picked, [q.id]: q.multi ? (on ? rest : [...rest, n]) : [n] });
+                  }}
+                >
+                  {on && <span aria-hidden="true">✓ </span>}
+                  {option}
+                  {q.suggest?.includes(n) && <span className="ml-1 text-muted-foreground">(recommended)</span>}
+                </Button>
+              );
+            })}
+          </div>
+          <Label htmlFor={`${id}-${q.id}-own`} className="sr-only">
+            Your own answer to: {q.ask}
+          </Label>
+          <Input
+            id={`${id}-${q.id}-own`}
+            value={own[q.id] ?? ""}
+            placeholder="Or type your own"
+            onChange={(e) => setOwn({ ...own, [q.id]: e.target.value })}
+          />
         </fieldset>
-      ) : (
-        <div className="grid gap-2">
-          <dl className="grid gap-1">
-            {all.map((q) => (
-              <div key={q.id}>
-                <dt className="text-muted-foreground">{q.ask}</dt>
-                <dd>{given[q.id]}</dd>
-              </div>
-            ))}
-          </dl>
-          <Button onClick={() => onSend(`My answers:\n${all.map((q) => `- ${q.ask} ${given[q.id]}`).join("\n")}`)}>
-            Send my answers
-          </Button>
-        </div>
-      )}
-      {at > 0 && (
-        <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setAt(at - 1)}>
-          Back
-        </Button>
-      )}
+      ))}
+      <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: said(q) }))))}>
+        {untouched && all.every((q) => q.suggest) ? "Use the recommended answers" : "Send my answers"}
+      </Button>
     </div>
   );
 }
 
-export function Broken({
-  why,
-  source,
-  onSend,
-}: {
-  why: string;
-  source: string;
-  onSend: ((words: string) => void) | undefined;
-}) {
+/** How the request to write a proposal again begins. The chat shows it in plain words. */
+export const UNREAD = "openform could not read your block.";
+
+export function Broken({ why, onSend }: { why: string; onSend: ((words: string) => void) | undefined }) {
   return (
     <div className={card}>
       <p className="font-medium">openform could not read this proposal.</p>
       <details>
-        <summary className="cursor-pointer text-muted-foreground">What it said</summary>
+        <summary className="cursor-pointer text-muted-foreground">Details</summary>
         <p className="mt-1 wrap-anywhere">{why}</p>
-        <pre
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
-          tabIndex={0}
-          className="mt-1 max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
-        >
-          {source}
-        </pre>
       </details>
       {onSend && (
         <Button
           className="justify-self-start"
-          onClick={() => onSend(`openform could not read your block. ${why}\nPlease write the whole block again.`)}
+          onClick={() => onSend(`${UNREAD} ${why}\nPlease write the whole block again.`)}
         >
-          Ask it to write it again
+          Fix it
         </Button>
       )}
     </div>
@@ -220,14 +191,30 @@ export function Plan({
   const shaped = block.parts.filter((p) => p.shape || p.known).length;
   const gaps = stillMissing(block, opened.project);
   const holds = [
-    count(block.requirements.length, "requirement"),
+    block.requirements.length > 0 && count(block.requirements.length, "requirement"),
     count(block.parts.length, "part"),
     count(block.wires.length, "wire"),
-  ].join(", ");
+  ]
+    .filter(Boolean)
+    .join(", ");
+  // A design that only puts pieces elsewhere adds nothing, so it does not say that it did.
+  const moves = block.parts.every((p) => p.move) && !block.wires.length && !block.requirements.length;
+  const said = moves
+    ? there
+      ? "Moved in your model."
+      : coming
+        ? "Moving the pieces…"
+        : "A move."
+    : there
+      ? "Added to your Brief."
+      : coming
+        ? "Adding the plan…"
+        : "A first plan.";
   return (
-    <div className={card}>
-      <Speaker>{there ? "Added to your Brief." : coming ? "Adding the plan…" : "A first plan."}</Speaker>
-      <p className="text-muted-foreground">{holds}. Nobody has checked them.</p>
+    // Once it is in the project it is a note and not a card, so that a turn does not stack them.
+    <div className={there ? "grid min-w-0 gap-2 text-sm" : card}>
+      {there ? <p className="font-medium">✓ {said}</p> : <Speaker>{said}</Speaker>}
+      <p className="text-muted-foreground">{moves ? count(block.parts.length, "part") : holds}. Not checked yet.</p>
       <Problem error={problem} />
       {there ? (
         <>
@@ -239,7 +226,7 @@ export function Plan({
               </p>
               {onSend && (
                 <Button variant="outline" onClick={() => onSend(designRequest(gaps))}>
-                  Ask {by} to add them
+                  Fix it
                 </Button>
               )}
             </div>
@@ -273,7 +260,7 @@ export function Plan({
                     )
                   }
                 >
-                  Ask it to write it again
+                  Fix it
                 </Button>
               )}
             </div>

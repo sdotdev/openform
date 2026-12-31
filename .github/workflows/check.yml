@@ -2,9 +2,12 @@ name: Check
 
 # No path filters here: the `changes` job decides, so that the result is always
 # reported and the rules live in one tested file (packaging/affected.mjs).
-# The Mac has its own checks, on main (mac.yml).
+# Slow checks that almost never fail are left to later: the screen's tests on Windows run after
+# the merge, and the Mac and the installers have their own checks at night (mac.yml, installers.yml).
 on:
   pull_request:
+    # "closed" only so that the new run cancels the one in progress; its jobs are skipped.
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   workflow_dispatch:
@@ -12,10 +15,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the older run. Runs on main finish, so
+# A newer push to a pull request, or closing it, cancels the older run. Runs on main finish, so
 # that they can save the build caches every pull request starts from.
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -24,12 +27,14 @@ env:
 
 jobs:
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.affected.outputs.code }}
       rust: ${{ steps.affected.outputs.rust }}
-      packages: ${{ steps.affected.outputs.packages }}
+      tests: ${{ steps.affected.outputs.tests }}
+      crew: ${{ steps.affected.outputs.crew }}
       screen: ${{ steps.affected.outputs.screen }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,8 +49,8 @@ jobs:
       - id: affected
         run: node packaging/affected.mjs
 
-  # Format, lint, types and the Rust tests. The TypeScript tests and the window are
-  # in `screen`, beside this one, so that neither waits for the other.
+  # Format, lint, types and the Rust tests. The TypeScript tests are in `screen`, beside
+  # this one, so that neither waits for the other.
   check:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -61,6 +66,8 @@ jobs:
         shell: bash
     env:
       RUST_CHANGED: ${{ needs.changes.outputs.rust }}
+      # The two slowest sets of tests take too long on Windows to follow the others (`rust`).
+      RUST_GROUP: ${{ matrix.os == 'windows-latest' && 'rest' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,6 +91,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: check
           # Only main writes the cache. Pull requests read it, and cannot fill
           # the repository's cache allowance with copies of their own.
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -110,14 +118,54 @@ jobs:
           path: licences.txt
           retention-days: 14
 
-  # The TypeScript tests, and the real window.
-  screen:
+  # On Windows the core's and the crew's tests each take some seven minutes, so each has a
+  # machine of its own. Linux runs all of the Rust tests in `check`.
+  rust:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        group: [core, crew]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUST_GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # The tests write many small files, each flushed to the disk. On Windows the
+      # drive with the temporary folder is far slower than the one for the work.
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: rustup toolchain install
+      # What `check` compiled on main, which is nearly all that these need.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: check
+          save-if: false
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test rust
+
+  # The TypeScript tests of what a change can reach. After a merge all of them run, and on
+  # Windows too, with the real window. On Linux `journey` drives the window.
+  screen:
+    needs: changes
+    if: needs.changes.outputs.tests != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -131,11 +179,6 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      # What Tauri needs, from its own prerequisites page, and a screen to draw on.
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev strace xvfb
       # The tests write many small files, each flushed to the disk. On Windows the
       # drive with the temporary folder is far slower than the one for the work.
       - if: runner.os == 'Windows'
@@ -153,12 +196,30 @@ jobs:
       # The version comes from package.json, and npm checks its signature.
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
-      - if: runner.os == 'Linux'
-        run: pnpm -r run build
       - run: pnpm test screen
-      # The crew package draws in a real browser.
+        env:
+          SCREEN_TESTS: ${{ needs.changes.outputs.tests }}
+      # Opens the real window and reads what the core answered from the page.
+      - if: runner.os == 'Windows'
+        run: pnpm smoke
+
+  # The crew package draws in a real browser. Beside `screen`, which would wait five minutes.
+  crew:
+    needs: changes
+    if: needs.changes.outputs.crew == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
       - name: Crew browser tests
-        if: runner.os == 'Linux' && needs.changes.outputs.packages == 'true'
         run: |
           if ! grep -qs '"test:browser"' packages/crew/package.json; then
             echo "packages/crew has no browser tests yet"
@@ -167,14 +228,16 @@ jobs:
           pnpm --filter @openform/crew exec playwright install --with-deps chromium
           pnpm --filter @openform/crew test:browser
           pnpm --filter @openform/crew fakes
-      # Opens the real window and reads what the core answered from the page.
-      - run: pnpm smoke
 
   # The desktop's screens in a real browser, with a stand-in for the core. A job
   # of its own, so that it answers in minutes and does not wait for Rust.
   browser:
     needs: changes
     if: needs.changes.outputs.screen == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -188,12 +251,12 @@ jobs:
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @openform/desktop exec playwright install --with-deps chromium
-      - run: pnpm --filter @openform/desktop test:browser --reporter=list,html
+      - run: pnpm --filter @openform/desktop test:browser --reporter=list,html --shard=${{ matrix.shard }}/2
       # The report, and what each failed test left.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
-          name: browser-tests
+          name: browser-tests-${{ matrix.shard }}
           path: |
             apps/desktop/playwright-report/
             apps/desktop/test-results/
@@ -201,10 +264,14 @@ jobs:
 
   # The real app, driven through what a user does: a first chat, a design from one
   # sentence, parts, wiring, a run, a clash and its repair. A push to main runs it
-  # here for Linux, and on Windows and the Mac (app-tests.yml, mac.yml).
+  # here for Linux, and every night on Windows and the Mac (app-tests.yml, mac.yml).
   journey:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -223,18 +290,18 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: app-tests
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
       - name: Drive the app
-        run: pnpm --filter @openform/app-tests e2e
+        run: pnpm --filter @openform/app-tests e2e --shard ${{ matrix.shard }}/2
         env:
           OPENFORM_SCREENS: report
       # A screenshot, the page, what the app printed, and the pictures that changed.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && (failure() || hashFiles('tests/app/results/*.now.png') != '') }}
         with:
-          name: journey
+          name: journey-${{ matrix.shard }}
           path: tests/app/results/
           retention-days: 14
 
@@ -242,8 +309,8 @@ jobs:
   # out, so that a rule on main has one name to wait for.
   ready:
     name: ready to merge
-    needs: [changes, check, screen, browser, journey]
-    if: always()
+    needs: [changes, check, rust, screen, crew, browser, journey]
+    if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

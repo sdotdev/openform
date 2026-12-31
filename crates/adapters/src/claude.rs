@@ -19,7 +19,8 @@ use crate::acp::{Habits, OwnTools};
 pub const HABITS: Habits = Habits {
     provider: "claude",
     tool_name: "/_meta/claudeCode/toolName",
-    harmless: &[],
+    // Sending a helper changes nothing: its own tools ask as the lead's do.
+    harmless: &["Agent"],
     own_tools: Some(OwnTools::Before("mcp__openform_app__")),
     must_ask: &[],
     web: &[],
@@ -108,14 +109,15 @@ pub(crate) fn refuses(says: &str, program: &Path) -> Option<(String, &'static st
 }
 
 fn session() -> Json {
-    // Only these exist for the model, so there are no helpers, timers or skills,
-    // nor anything that a later version adds.
-    let tools = [STEPS, READS, ACTS].concat();
+    // Only these exist for the model, so there are no timers or skills, nor anything
+    // that a later version adds. Its helpers run inside the turn, and their tools come
+    // to openform with the id of the call that started them, and ask like its own.
+    let tools = [STEPS, READS, ACTS, &["Agent"]].concat();
     // A rule to ask counts for more than any way of working that does not.
     // No rule to ask for "mcp__*": it would win over the one that allows openform's
     // own tools, which only read. Every other tool server still asks by default, and
     // none is loaded but those that openform names (`strictMcpConfig`).
-    let ask = [ACTS, &["Skill", "Agent", "Monitor"]].concat();
+    let ask = [ACTS, &["Skill", "Monitor"]].concat();
     let settings = json!({
         "disableAutoMode": "disable",
         // The adapter would shorten the conversation by itself when the user is away.
@@ -124,7 +126,11 @@ fn session() -> Json {
             "defaultMode": "default",
             "disableBypassPermissionsMode": "disable",
             "ask": ask,
-            "allow": crate::TOOLS.map(|tool| format!("mcp__{}__{tool}", crate::TOOLS_SERVER)),
+            "allow": crate::TOOLS
+                .map(|tool| format!("mcp__{}__{tool}", crate::TOOLS_SERVER))
+                .into_iter()
+                .chain(["Agent".into()])
+                .collect::<Vec<_>>(),
         },
     });
     json!({ "claudeCode": { "options": {
@@ -133,7 +139,40 @@ fn session() -> Json {
         "allowDangerouslySkipPermissions": false,
         "strictMcpConfig": true,
         "tools": tools,
+        "agents": team(),
     }}})
+}
+
+/// The helpers that the lead can send. openform names each step by who took it.
+fn team() -> Json {
+    let agent = |description: &str, prompt: &str| {
+        let prompt = format!(
+            "You work inside openform, where a person designs a product with its software, in the project's folder. {prompt} Never stop at \"I can't\": use openform's tools, or write code and run it, and say what is untested. Never make up a figure or a result. Be quick: openform's tools are enough to check your work, so do not build checking scripts of your own, and stop once it does what was asked. Report back in a few short lines."
+        );
+        json!({ "description": description, "prompt": prompt })
+    };
+    json!({
+        "research": agent(
+            "Finds how others build a product before it is designed.",
+            "Search the web for how others build this. Report the choices that change the design, with the one you recommend for each and why. Change no files.",
+        ),
+        "model": agent(
+            "Makes the 3D shapes, places and joints.",
+            "Make the shapes and places with \"shape\", \"save_shape\" and \"look\", to the contract you are given. Change parts, pieces and places only with \"save_shape\", never by editing their files. Leave the firmware folder alone.",
+        ),
+        "circuit": agent(
+            "Designs the wiring and checks it.",
+            "Join the parts' pins to the contract you are given, in the project's wires or a SKiDL script, and check them with \"wiring\". Never edit part or piece files. Leave shapes and firmware alone.",
+        ),
+        "code": agent(
+            "Writes the firmware and software.",
+            "Write the code in the project's firmware folder and software, to the contract you are given, and compile it with openform's tool \"build\". Leave shapes and pieces alone.",
+        ),
+        "build": agent(
+            "Compiles and checks what the others made.",
+            "Compile with \"build\" and check with \"check\", \"wiring\", \"fit\", \"look\" and \"run\". Say each fault and whose it is: model or code. Change no files.",
+        ),
+    })
 }
 
 pub fn environment(environment: Environment, own: &Path) -> Environment {

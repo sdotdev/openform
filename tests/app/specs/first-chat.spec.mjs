@@ -47,8 +47,7 @@ describe("the first chat", () => {
     const card = () => $('li[aria-label="Codex"]');
     await $('li[aria-label="Codex"] > details > summary').click();
     await card().$("label*=My plan").click();
-    await $('[aria-label="Check: Codex"]').waitForEnabled();
-    await $('[aria-label="Check: Codex"]').click();
+    // Saying who pays checks by itself.
     await untilReady(card, "Ready");
     await browser.keys("Escape");
     // What was set up is offered first, before an OpenCode that is there too.

@@ -37,6 +37,8 @@ pub enum ProjectRecord {
     Dossier(Dossier),
     /// See `Manifest::up`.
     Up(Point),
+    /// See `Manifest::software`.
+    Software(bool),
     Part(Part),
     Material(Material),
     Requirement(Requirement),
@@ -56,6 +58,7 @@ pub enum RecordRef {
     Brief,
     Dossier,
     Up,
+    Software,
     Part(PartId),
     Material(MaterialId),
     Requirement(RequirementId),
@@ -75,6 +78,7 @@ impl ProjectRecord {
             Self::Brief(_) => RecordRef::Brief,
             Self::Dossier(_) => RecordRef::Dossier,
             Self::Up(_) => RecordRef::Up,
+            Self::Software(_) => RecordRef::Software,
             Self::Part(x) => RecordRef::Part(x.id.clone()),
             Self::Material(x) => RecordRef::Material(x.id.clone()),
             Self::Requirement(x) => RecordRef::Requirement(x.id.clone()),
@@ -214,6 +218,7 @@ impl RecordRef {
             | Self::Friction(_)
             | Self::Simulation(_)
             | Self::Up
+            | Self::Software
             | Self::Artifact(_) => &[],
         }
     }

@@ -12,6 +12,7 @@ use openform_fake_agent::script::{Bad, OnStop, Script, Step, ToolStep};
 use serde_json::Value;
 
 use crate::host::{Host, Session, Signal, lock};
+use crate::skills;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ToolEnd {
@@ -169,6 +170,9 @@ impl Turn {
                 Step::Recall => {
                     let first = state.first_prompt.as_deref().unwrap_or("nothing");
                     self.wire.say(&self.host, first);
+                }
+                Step::ReadSkill => {
+                    self.wire.say(&self.host, &skills::last(&state.tools));
                 }
                 Step::Tool(tool) => self.tool(tool, state.asks)?,
                 Step::ModelRefuses => return Err(Over(TurnEnd::ModelRefused)),

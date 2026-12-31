@@ -36,6 +36,21 @@ test("the menus close a project, and open it again from the command menu", async
   await expect(page.getByRole("heading", { level: 1, name: "Desk arm" })).toBeVisible();
 });
 
+test("a project of software alone shows no hardware", async ({ page }) => {
+  await start(page, { empty: true });
+  await create(page);
+  await page.getByRole("tab", { name: "Circuit" }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Software only" }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  for (const name of ["3D model", "Circuit", "Build"]) await expect(page.getByRole("tab", { name })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Brief" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Parts", exact: true })).toHaveCount(0);
+  await page.getByRole("menuitemcheckbox", { name: "Software only" }).click();
+  await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
+});
+
 test("the bar fits the smallest window", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await start(page);

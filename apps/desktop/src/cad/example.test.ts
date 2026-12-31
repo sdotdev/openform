@@ -13,7 +13,7 @@ import { thread } from "../../../../packages/cad/tests/thread";
 import { madeFiles, readShape, sourceFiles, unpackView } from "./files";
 
 const root = fileURLToPath(new URL("../../../../tests/fixtures/projects/", import.meta.url));
-const [plain, shapes] = [join(root, "v3"), join(root, "v3-shapes")];
+const [plain, shapes] = [join(root, "v4"), join(root, "v3-shapes")];
 const again = process.env.MAKE_EXAMPLE === "1";
 /** The part, its folder, and the day its shape was made. */
 const PARTS = [
@@ -22,6 +22,9 @@ const PARTS = [
   ["lid", "Lid", "2026-12-28"],
   ["board", "Uno", "2026-12-28"],
   ["servo", "Servo", "2026-12-28"],
+  ["button", "Button", "2026-12-29"],
+  ["light", "Light", "2026-12-29"],
+  ["resistor", "Resistor", "2026-12-29"],
 ] as const;
 
 const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");

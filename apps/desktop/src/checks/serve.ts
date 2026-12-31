@@ -1,10 +1,11 @@
 // Takes the questions of agents' tools from the core, one after another, and answers
 // each with openform's checks. Without this window nobody answers, and the tool says so.
 import type { CadWorker } from "@openform/cad";
-import type { ArtifactRef, ArtifactVersion, Project } from "@openform/contracts";
+import type { ArtifactRef, ArtifactVersion, Project, ProjectId } from "@openform/contracts";
 import type { WorkerLike } from "@openform/twin";
 import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
+import { cadOf } from "../cad/open";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
 import { userIsDone } from "./first";
@@ -18,6 +19,8 @@ export interface Asked {
   /** By the id of the result: the versions that a run names and that are no longer the newest. */
   older: [string, ArtifactVersion][];
   question: unknown;
+  /** The agent works in a copy of the project, such as one of a team. */
+  in_copy?: boolean;
 }
 
 /** A question of which nobody waits for the answer any more. */
@@ -97,6 +100,50 @@ async function bytesOf(ask: Ask, asked: Asked, result: ArtifactRef, path: string
   return bytes;
 }
 
+/** The sketch as it lies in the open project, compiled, with the compiler's mistakes. */
+async function compiled(ask: Ask, project_id: ProjectId, stop: AbortSignal): Promise<Reply> {
+  const halt = () => void ask({ command: "stop_build" }).catch(() => {});
+  stop.addEventListener("abort", halt, { once: true });
+  try {
+    const reply = await ask({ command: "build_firmware", args: { project_id } });
+    const not_checked = ['Whether the firmware does what it should. The tool "run" says more.'];
+    if (reply.result === "failed")
+      return {
+        problem: `${reply.error.message} ${reply.error.next_step} If the compiler is not there yet, hand over a build block so the user can download it.`,
+        not_checked: ["Nothing was built."],
+      };
+    if (reply.answer.answer !== "built") return { problem: "openform gave no build result.", not_checked };
+    const { mistakes, flash_bytes, ram_bytes, saved } = reply.answer.value;
+    return {
+      answer: { built: !!saved, mistakes: mistakes.slice(0, 20), flash_bytes, ram_bytes },
+      not_checked,
+    };
+  } finally {
+    stop.removeEventListener("abort", halt);
+  }
+}
+
+/** How a shape is saved for this question, or why it cannot be. */
+function keeper(projectId: string, inCopy = false): Pick<Context, "keep" | "write" | "why_not"> {
+  if (inCopy)
+    return {
+      why_not:
+        'You work in a copy of the project, where openform does not save shapes. Try the code with "shape", and hand it in with your result.',
+    };
+  return {
+    write: async (records) => {
+      const cad = await cadOf(projectId);
+      if (!cad) throw new Error("This project is not open on openform's screen, so nothing was moved.");
+      await cad.write(records);
+    },
+    keep: async (shape) => {
+      const cad = await cadOf(projectId);
+      if (!cad) throw new Error("This project is not open on openform's screen, so nothing was saved.");
+      return cad.keep(shape);
+    },
+  };
+}
+
 async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, asked: Asked, stop: AbortSignal) {
   const { id, project, question } = asked;
   // From now, so that the wait for the user counts too.
@@ -106,6 +153,8 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
   if (check !== "wiring" || code !== undefined) await userIsDone(stop);
   if (stop.aborted) return;
   const context: Context = {
+    ...keeper(asked.project_id, asked.in_copy),
+    ...(!asked.in_copy && { build: () => compiled(ask, asked.project_id, stop) }),
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, asked, result, path),
     versionOf: async (result: ArtifactRef) => theirs(asked, result),

@@ -1,0 +1,29 @@
+{
+  "id": "lid-code",
+  "name": "Lid, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "lid"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-28T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Lid/Lid.js",
+        "bytes": 1189,
+        "sha256": "1365a04273ad40137b8d6bbd7858970e1fead09a78e56733c949f4edff523545"
+      },
+      {
+        "path": "cad/Lid/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

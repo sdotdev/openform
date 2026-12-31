@@ -118,6 +118,86 @@ fn a_board_that_does_not_answer_or_keeps_other_bytes_says_so() {
     assert!(matches!(write(&mut board, &[1; 200]), Err(Fault::Differs)));
 }
 
+/// A Mega 2560's bootloader, which answers each frame it is sent.
+#[derive(Default)]
+struct Mega {
+    /// The last byte of what its chip says it is.
+    chip: u8,
+    flash: Vec<u8>,
+    at: usize,
+    reply: VecDeque<u8>,
+}
+
+impl Write for Mega {
+    fn write(&mut self, sent: &[u8]) -> io::Result<usize> {
+        let (number, body) = (sent[1], &sent[5..sent.len() - 1]);
+        assert_eq!(sent, super::stk500v2::frame(number, body));
+        let mut answer = vec![body[0], 0];
+        match body[0] {
+            0x06 => self.at = 0,
+            0x1B => answer.extend([[0x1E, 0x98, self.chip][usize::from(body[4])], 0]),
+            0x13 => {
+                self.flash.extend_from_slice(&body[10..]);
+                self.at += body.len() - 10;
+            }
+            0x14 => {
+                answer.extend_from_slice(&self.flash[self.at..self.at + 256]);
+                self.at += 256;
+                answer.push(0);
+            }
+            _ => {}
+        }
+        self.reply.extend(super::stk500v2::frame(number, &answer));
+        Ok(sent.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Read for Mega {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.reply.read(buffer)
+    }
+}
+
+impl Line for Mega {
+    fn reset_wires(&mut self, _: bool) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn drop_waiting(&mut self) -> io::Result<()> {
+        self.reply.clear();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_mega_is_written_in_whole_pages_and_read_back() {
+    let image: Vec<u8> = (0..700u32).map(|n| (n % 251) as u8).collect();
+    let mut board = Mega {
+        chip: 0x01,
+        ..Mega::default()
+    };
+    super::write_mega(&mut board, &image).expect("written");
+    assert_eq!(board.flash.len(), 768);
+    assert_eq!(&board.flash[..700], &image[..]);
+    assert!(board.flash[700..].iter().all(|byte| *byte == 0xFF));
+}
+
+#[test]
+fn a_mega_with_another_chip_is_left_as_it_is() {
+    let mut board = Mega {
+        chip: 0x03,
+        ..Mega::default()
+    };
+    assert!(matches!(
+        super::write_mega(&mut board, &[1, 2]),
+        Err(Fault::OtherChip)
+    ));
+    assert!(board.flash.is_empty());
+}
 /// The ports of this system are opened and read with the same code as a board's.
 #[cfg(unix)]
 #[test]
@@ -131,7 +211,9 @@ fn a_real_port_of_the_system_is_listened_to() {
     let (mut board, ours) = TTYPort::pair().unwrap();
     let name = ours.name().unwrap();
     drop(ours);
-    let line = System.open(&name, 9600).unwrap();
+    // A Mac refuses any speed for a pair like this one, and 0 leaves it alone.
+    let speed = if cfg!(target_os = "macos") { 0 } else { 9600 };
+    let line = System.open(&name, speed).unwrap();
     let mut monitor = Monitor::default();
     monitor.listen(&name, "p", line);
     // The last letter arrives in two halves.

@@ -10,13 +10,13 @@ import type { ConnectionsStore } from "./store";
 import { when } from "./words";
 
 /** What openform can start comes before what it can only describe. */
-const from = (agent: ListedAgent): AgentFrom | undefined => {
+export const from = (agent: ListedAgent): AgentFrom | undefined => {
   const way = agent.ways.find((w) => w !== "archive") ?? agent.ways[0];
   return way && { from: "list", id: agent.id, way };
 };
 
 /** All that the yes is for. */
-function Described({
+export function Described({
   agent,
   busy,
   onAdd,
@@ -28,7 +28,8 @@ function Described({
   onLeave: () => void;
 }) {
   const leave = useRef<HTMLButtonElement>(null);
-  useEffect(() => leave.current?.focus(), []);
+  // Without scrolling: what the yes is for starts at the top.
+  useEffect(() => leave.current?.focus({ preventScroll: true }), []);
   const settings = Object.entries(agent.settings).map(([name, value]) => `${name}=${value}`);
   const rows: [string, string | undefined][] = [
     ["Version", agent.version],
@@ -209,7 +210,8 @@ function List({
   );
 }
 
-export function AddAgent({ store }: { store: ConnectionsStore }) {
+/** Fetching the list, reading about one agent and adding it, for wherever that is offered. */
+export function useAddAgent(store: ConnectionsStore | undefined, onAdded?: () => void) {
   const [list, setList] = useState<AgentList>();
   const [read, setRead] = useState<{ agent: AgentFrom; told: DescribedAgent }>();
   const [doing, setDoing] = useState("");
@@ -221,6 +223,7 @@ export function AddAgent({ store }: { store: ConnectionsStore }) {
     setDoing(words);
     setDone("");
     setProblem(undefined);
+    if (!store) return undefined;
     const reply = await store.send(command);
     setDoing("");
     if (reply.result === "done") return reply.answer;
@@ -245,7 +248,7 @@ export function AddAgent({ store }: { store: ConnectionsStore }) {
     requestAnimationFrame(() => begun.current?.focus());
   };
   const add = async () => {
-    if (!read) return;
+    if (!read || !store) return;
     const { fingerprint, name } = read.told;
     const args = { agent: read.agent, fingerprint, keys: [] };
     const answer = await send("Adding…", { command: "add_agent", args });
@@ -253,11 +256,17 @@ export function AddAgent({ store }: { store: ConnectionsStore }) {
     await store.read();
     leave();
     setDone(`${visible(name)} is added, and stands in the list above. Press Check there to see whether it works.`);
+    onAdded?.();
     if (list) {
       const again = await store.send({ command: "read_agent_list", args: { refresh: false } });
       if (again.result === "done" && again.answer.answer === "agent_list") setList(again.answer.value);
     }
   };
+  return { list, read, doing, done, problem, fetchList, describe, leave, add };
+}
+
+export function AddAgent({ store }: { store: ConnectionsStore }) {
+  const { list, read, doing, done, problem, fetchList, describe, leave, add } = useAddAgent(store);
   const busy = doing !== "";
   return (
     <details className="mt-3 rounded-2xl bg-card px-5 py-4">

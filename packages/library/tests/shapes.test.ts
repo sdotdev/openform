@@ -9,6 +9,8 @@ afterAll(() => client.close());
 /** Along x, y and z (up), from the makers' drawings. */
 const SIZES: Record<string, { size: [number, number, number]; floor: number }> = {
   "arduino-uno-r3": { size: [68.58 + 6.35, 53.34, 12.6], floor: 0 },
+  "arduino-nano": { size: [18.04, 43.44 + 2.54, 4.3 + 8.5], floor: -8.5 },
+  "arduino-mega-2560": { size: [101.6 + 6.35, 53.34, 12.6], floor: 0 },
   "esp32-s3-devkitc-1": { size: [25.4, 68.9 + 0.8, 4.7 + 8.5], floor: -8.5 },
   "push-button": { size: [6.8, 6, 4.3 + 3.5], floor: -3.5 },
   "key-switch-mx": { size: [15.6, 15.6, 11.6 + 3.6 + 3.3], floor: -3.3 },
@@ -19,6 +21,20 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "oled-128x64": { size: [41.2, 26.2, 3.1], floor: 0 },
   "lcd-16x2-i2c": { size: [82, 35, 18], floor: 0 },
   "servo-sg90": { size: [32, 12.4, 29.5], floor: 0 },
+  "screw-m2x8": { size: [3.98, 3.98, 8 + 2], floor: -8 },
+  "screw-m2-5x8": { size: [4.68, 4.68, 8 + 2.5], floor: -8 },
+  "screw-m3x8": { size: [5.68, 5.68, 8 + 3], floor: -8 },
+  "screw-m3x12": { size: [5.68, 5.68, 12 + 3], floor: -12 },
+  "screw-m3x16": { size: [5.68, 5.68, 16 + 3], floor: -16 },
+  "nut-m2": { size: [4, 4 * (2 / Math.sqrt(3)), 1.6], floor: 0 },
+  "nut-m2-5": { size: [5, 5 * (2 / Math.sqrt(3)), 2], floor: 0 },
+  "nut-m3": { size: [5.5, 5.5 * (2 / Math.sqrt(3)), 2.4], floor: 0 },
+  "washer-m2": { size: [5, 5, 0.35], floor: 0 },
+  "washer-m2-5": { size: [6, 6, 0.55], floor: 0 },
+  "washer-m3": { size: [7, 7, 0.55], floor: 0 },
+  "insert-m2": { size: [3.2, 3.2, 4], floor: -4 },
+  "insert-m2-5": { size: [3.9, 3.9, 5.7], floor: -5.7 },
+  "insert-m3": { size: [4, 4, 5.7], floor: -5.7 },
   resistor: { size: [10.16 + 0.64, 2.29, 2.29 + 3.5], floor: -3.5 },
 };
 

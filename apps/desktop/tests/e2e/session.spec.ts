@@ -1,11 +1,23 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { briefed } from "../../src/guide/briefing";
+import { BRIEFING } from "../../src/guide/briefing";
 import { start } from "./chat";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
+
+// Somebody with no field of their own, so that the words sent are exactly the ones typed.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => window.top === window && localStorage.removeItem("openform.roles")),
+);
+
+/** The request as it goes out first: openform's words, what the project holds, then the user's. */
+const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const told = (words: string) =>
+  expect.stringMatching(
+    new RegExp(`^${literal(`<openform-guide>\n${BRIEFING}`)}[\\s\\S]*</openform-guide>\n\n${literal(words)}$`),
+  );
 
 async function open(page: Page, core: Core = {}, agent = true) {
   const problems: string[] = [];
@@ -136,19 +148,10 @@ test("with no session it says what is needed, and offers only what can be starte
   await expect(page.getByRole("textbox", { name: "Request for Desk arm" })).toBeFocused();
   expect(await sent(page, "start_session")).toEqual([]);
   // The programs are in the message box, behind the name of the one picked.
-  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  await page.getByRole("button", { name: /^AI:/ }).press("Enter");
   const all = page.getByRole("menuitemradio");
-  // Nobody has said who pays, so only the one that does not ask can be started.
-  await expect(all).toHaveText([
-    "Auto (OpenCode)",
-    "Codex (choose who pays)",
-    "Claude Code (choose who pays)",
-    "OpenCode",
-    "Gemini (Antigravity) (off)",
-    "Grok Build (off)",
-  ]);
-  for (const option of await all.all())
-    await expect(option).toBeEnabled({ enabled: /OpenCode/.test((await option.textContent()) ?? "") });
+  // Nobody has said who pays, so only the one that does not ask is offered.
+  await expect(all).toHaveText(["Auto (OpenCode)", "OpenCode"]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await accessible(page);
@@ -168,7 +171,7 @@ test("Auto is the default, and takes the program that the user has set up", asyn
   ] as const) {
     await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
     await open(page);
-    const picker = page.getByRole("button", { name: /^Agent program/ });
+    const picker = page.getByRole("button", { name: /^AI:/ });
     await expect(picker).toHaveAttribute("value", "auto");
     await expect(picker).toContainText(first === "codex" ? "Auto (Codex, your plan)" : "Auto (OpenCode)");
   }
@@ -211,7 +214,7 @@ test("the way to a first answer is said at each step, and the text waits for the
   await ready(page);
   await expect(box).toHaveValue("");
   expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
-    { session_id: "ses-1", text: briefed("A macropad") },
+    { session_id: "ses-1", text: told("A macropad") },
   ]);
 });
 
@@ -231,7 +234,7 @@ for (const saved of ["constructor", "codex"])
   test(`${saved}, chosen before, is not one that openform can start`, async ({ page }) => {
     await page.addInitScript((name) => localStorage.setItem("openform.provider", name), saved);
     await open(page);
-    await expect(page.getByRole("button", { name: /^Agent program/ })).toContainText("Auto (OpenCode)");
+    await expect(page.getByRole("button", { name: /^AI:/ })).toContainText("Auto (OpenCode)");
   });
 
 test("storage that is refused changes nothing", async ({ page }) => {
@@ -243,7 +246,7 @@ test("storage that is refused changes nothing", async ({ page }) => {
     Storage.prototype.setItem = refuse;
   });
   await open(page);
-  await expect(page.getByRole("button", { name: /^Agent program/ })).toContainText("Auto (OpenCode)");
+  await expect(page.getByRole("button", { name: /^AI:/ })).toContainText("Auto (OpenCode)");
 });
 
 test("Enter sends, Shift and Enter breaks the line, and what the brief says waits in the first box", async ({
@@ -266,11 +269,11 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   await ready(page);
   await expect(box).toHaveValue("");
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
-    text: briefed("A desk arm that lifts a lid\nwith a servo"),
+    text: told("A desk arm that lifts a lid\nwith a servo"),
   });
   await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
-  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  await page.getByRole("button", { name: /^AI:/ }).press("Enter");
   await page.getByRole("menuitem", { name: /^Start a new session/ }).press("Enter");
   await expect(box).toHaveValue("");
 });
@@ -285,7 +288,7 @@ test("with no session, sending starts one and the request goes to it", async ({ 
   await ready(page);
   await expect(box).toHaveValue("");
   expect((await sent(page, "prompt")).map((c) => c.args)).toMatchObject([
-    { session_id: "ses-1", text: briefed("A macropad") },
+    { session_id: "ses-1", text: told("A macropad") },
   ]);
 });
 
@@ -324,6 +327,7 @@ test("under the box is the core's own note on what an agent can do", async ({ pa
     usual.map((c) => ({ ...c, facts: { ...c.facts, at_start: `Words of the core for ${c.title}.` } })),
   );
   await open(page);
+  await page.locator("#panel-session").getByText("What OpenCode can do here").click();
   await expect(page.locator("#panel-session").getByText("Words of the core for OpenCode.")).toBeVisible();
   await accessible(page);
 });
@@ -333,7 +337,7 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
   await begin(page);
   expect((await sent(page, "prompt"))[0]?.args).toMatchObject({
     session_id: "ses-1",
-    text: briefed("Make the arm longer"),
+    text: told("Make the arm longer"),
   });
   const piece = (n: number, text: string) => ({
     session_id: "ses-1",
@@ -356,7 +360,7 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
     ["tool.ended", { call: "c1", outcome: "completed", interrupted: false }],
   ]);
   await expect(list).toContainText("Done");
-  await list.locator("summary", { hasText: "pnpm test" }).press("Enter");
+  await list.getByRole("button").filter({ hasText: "Ran a command" }).press("Enter");
   await expect(list).toContainText("3 passed");
   await accessible(page);
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
@@ -381,6 +385,21 @@ test("Deny takes the focus when a question arrives, and comes first", async ({ p
     ["approval.closed", { approval_id: "ap-1", asked_by: "agent", outcome: "refused", interrupted: false }],
   ]);
   await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0);
+});
+
+test("a question does not take the keyboard from the code editor", async ({ page }) => {
+  await page.addInitScript(() => window.top === window && localStorage.setItem("openform.roles", "code"));
+  const problems = await open(page);
+  await begin(page);
+  await tab(page, "Code and files");
+  // The program is open at once.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const text = page.getByRole("textbox", { name: "Text of firmware/arm.ino" });
+  await expect(text).toBeFocused();
+  await events(page, [approval("ap-1", "Run a command")]);
+  await expect(deny(page)).toBeVisible();
+  await expect(text).toBeFocused();
+  expect(problems).toEqual([]);
 });
 
 test("from another panel, the notice and the palette both land on Deny", async ({ page }) => {
@@ -623,7 +642,7 @@ test("a quiet turn is told, naming a tool that runs, and nothing is stopped", as
     ["tool.started", { call: "c1", tool: "command", label: "cargo build" }],
   ]);
   await page.clock.fastForward("02:30");
-  await expect(page.getByText(/^Running for \d+ minutes: cargo build$/)).toBeVisible();
+  await expect(page.getByText(/^Running a command for \d+ minutes\.$/)).toBeVisible();
   expect(await sent(page, "stop")).toHaveLength(0);
 });
 
@@ -657,8 +676,9 @@ test("hidden characters in a tool's name, result and files are shown too", async
     ["turn.ended", { outcome: "completed", interrupted: false }],
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
+  await list.getByRole("button").filter({ hasText: "Wrote a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Edit a[U+202E]b");
-  await list.locator("summary", { hasText: "Edit a[U+202E]b" }).press("Enter");
   await expect(list).toContainText("Wrote a[U+202E]b");
   await expect(list.getByText("a[U+202E]b", { exact: true })).toBeVisible();
 });
@@ -712,7 +732,7 @@ test("in the smallest window the message box stays inside the chat", async ({ pa
     expect(box?.width).toBeGreaterThan(20);
   };
   await inside("Send message");
-  await inside(/^Agent program/);
+  await inside(/^AI:/);
 });
 
 /** Two programs that a session can be started with. */
@@ -726,7 +746,7 @@ test("the box names the program that gets the text, and another one needs a new 
   await events(page, [
     ["session.ready", { provider: "codex", model: "fake-model", resumed: false }, { turn_id: undefined }],
   ]);
-  const picker = page.getByRole("button", { name: /^Agent program/ });
+  const picker = page.getByRole("button", { name: /^AI:/ });
   await expect(picker).toContainText("Codex, fake-model");
   await picker.press("Enter");
   await page.getByRole("menuitemradio", { name: "OpenCode" }).press("Enter");
@@ -753,7 +773,7 @@ test("with Auto, a program at its limit is offered to another, which starts only
   await page.addInitScript(() => localStorage.setItem("openform.provider", "codex"));
   await open(page);
   await start(page);
-  await page.getByRole("button", { name: /^Agent program/ }).press("Enter");
+  await page.getByRole("button", { name: /^AI:/ }).press("Enter");
   await page.getByRole("menuitemradio", { name: /^Auto/ }).press("Enter");
   await expect(page.locator("#panel-session")).toContainText("Codex is at its limit. Claude Code can go on");
   expect(await sent(page, "start_session")).toHaveLength(1);
@@ -881,6 +901,23 @@ test("the agent takes the model apart and turns it", async ({ page }) => {
   await page.screenshot({ path: "test-results/agent-shows.png" });
 });
 
+test("what the user said they are an expert in is turned on for them", async ({ page }) => {
+  await open(page, { example: true });
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [
+    ["turn.started", { prompt: "I'm an electrical engineer, let me wire it myself" }, now()],
+    ["tool.started", { call: "s1", tool: "other", label: "openform_app: show" }, now()],
+    [
+      "tool.ended",
+      { call: "s1", outcome: "completed", interrupted: false, show: { expert: { electronics: true } } },
+      now(),
+    ],
+  ]);
+  await expect(page.getByRole("button", { name: "Turn off expert mode for electronics" })).toBeVisible();
+});
+
 test("the agent plays the run also where the model cannot be drawn", async ({ page }) => {
   await page.addInitScript(() => {
     const real = HTMLCanvasElement.prototype.getContext;
@@ -888,7 +925,7 @@ test("the agent plays the run also where the model cannot be drawn", async ({ pa
       return kind.startsWith("webgl") ? null : real.call(this, kind as "2d", ...(rest as []));
     } as typeof real;
   });
-  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+  const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
   await page.addInitScript((hex) => Object.assign(window, { openformSupply: { hex, shapes: {} } }), hex);
   await open(page, { example: true });
   await start(page);
@@ -913,12 +950,70 @@ test("a tool's step is one line, and opens to words and lists, never to JSON", a
   ]);
   const list = page.getByRole("list", { name: "Requests and replies" });
   await expect(list).not.toContainText("Lid");
-  await list.locator("summary", { hasText: "Read the project" }).press("Enter");
+  await list.locator("summary", { hasText: "agent" }).press("Enter");
+  await list.getByRole("button").filter({ hasText: "Read the project" }).press("Enter");
   await expect(list.getByRole("heading", { name: "Arm", exact: true })).toBeVisible();
   await expect(list.getByRole("strong")).toHaveText("turns");
   await expect(list).toContainText("Lid");
   for (const raw of ['{"', "\\n", "**"]) await expect(list).not.toContainText(raw);
   await accessible(page);
+});
+
+test("words sent while the agent works wait, can be taken back, and go on after it", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  const waiting = page.getByRole("list", { name: "Waiting for the agent" });
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await box.fill("And add a knob");
+  await page.getByRole("button", { name: "Send message" }).press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(waiting.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Stop" }).first()).toBeVisible();
+  // This program takes nothing while it works.
+  await expect(page.getByRole("button", { name: "Send now" })).toHaveCount(0);
+  await accessible(page);
+  await waiting.getByRole("button", { name: "Take back" }).first().press("Enter");
+  await expect(box).toHaveValue("Make it blue");
+  await box.fill("Half a thought");
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
+  await expect(waiting).toHaveCount(0);
+  await expect.poll(async () => (await sent(page, "prompt")).length).toBe(2);
+  expect((await sent(page, "prompt"))[1]?.args).toMatchObject({ text: told("And add a knob") });
+  await expect(box).toHaveValue("Half a thought");
+});
+
+test("Stop puts what waited back in the box, and sends none of it", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await page.getByRole("button", { name: "Stop" }).first().press("Enter");
+  await expect(box).toHaveValue("Make it blue");
+  await events(page, [["turn.ended", { outcome: "stopped", interrupted: false }]]);
+  await expect(page.getByText("Stopped.", { exact: true })).toBeVisible();
+  expect(await sent(page, "prompt")).toHaveLength(1);
+  expect(await sent(page, "add_to_turn")).toHaveLength(0);
+});
+
+test("an agent that takes words while it works gets them after its step", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  await events(page, [["session.ready", { provider: "codex", model: "fake", resumed: true }, { turn_id: undefined }]]);
+  const box = page.getByRole("textbox", { name: "Request" });
+  await events(page, [["tool.started", { call: "c1", tool: "command", label: "pnpm test" }]]);
+  await box.fill("Make it blue");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Send now" })).toBeVisible();
+  expect(await sent(page, "add_to_turn")).toHaveLength(0);
+  await events(page, [["tool.ended", { call: "c1", outcome: "completed", interrupted: false }]]);
+  await expect.poll(async () => (await sent(page, "add_to_turn")).length).toBe(1);
+  await events(page, [["turn.added", { text: "Make it blue" }]]);
+  await expect(page.getByRole("list", { name: "Waiting for the agent" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Requests and replies" })).toContainText("Added: Make it blue");
 });
 
 /** Makes a project from words on the first screen. */
@@ -940,7 +1035,7 @@ test("Send on the first screen sends the words to the AI, with no second Send", 
   await make(page, "A macropad");
   await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
   await ready(page);
-  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+  await expect.poll(() => asked(page)).toEqual([told("A macropad")]);
   await expect(page.getByRole("textbox", { name: "Request" })).toHaveValue("");
 });
 
@@ -957,7 +1052,7 @@ test("with no AI that knows who pays, the chat asks that and then sends the word
   await chat.getByRole("button", { name: "My plan" }).press("Enter");
   await expect.poll(async () => (await sent(page, "start_session")).length).toBe(1);
   await ready(page);
-  await expect.poll(() => asked(page)).toEqual([briefed("A macropad")]);
+  await expect.poll(() => asked(page)).toEqual([told("A macropad")]);
 });
 
 test("words that were changed while they waited are not sent without a press", async ({ page }) => {
@@ -997,8 +1092,13 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 
   await events(page, [["turn.started", { prompt: "Write the program" }, now()]]);
-  await expect(cursor).toContainText("Thinking");
+  // Nothing to point at, so no cursor: the chat says what it does.
+  await expect(cursor).toBeHidden();
   await selected("Brief");
+
+  await step("x1", "command", "ls");
+  await expect(cursor).toBeHidden();
+  await events(page, [["tool.ended", { call: "x1", outcome: "completed", interrupted: false }, now()]]);
 
   await step("w1", "edit", "Create /work/desk-arm/firmware/arm.ino");
   await expect(cursor).toContainText("Writing arm.ino");
@@ -1010,7 +1110,7 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await expect(cursor).toContainText("Checked the wiring");
   await selected("Circuit");
 
-  // A reply that is writing a design says what it is at, and opens nothing.
+  // A reply that is writing a design says what it is at, and opens where it goes.
   const design = '```openform\n{"kind":"design","parts":[{"id":"head","name":"Lamp head",';
   await events(
     page,
@@ -1018,7 +1118,7 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
     [{ session_id: "ses-1", turn_id: "turn-1", of: "reply", block: "b1", piece: 0, text: design }],
   );
   await expect(cursor).toContainText("Designing: Lamp head");
-  await selected("Circuit");
+  await selected("3D model");
 
   // The user goes elsewhere: the agent's work no longer takes them away. A press
   // right after the agent changed the view is not acted on, so this one waits.
@@ -1027,10 +1127,64 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await step("c2", "other", "openform_app: fit", {});
   await expect(cursor).toContainText("Checked the fit");
   await selected("Brief");
-  await page.getByRole("button", { name: "Follow the AI" }).click();
+  await page.getByTestId("agent-cursor").getByRole("button").click();
   await selected("3D model");
+  await expect(cursor).toContainText("Checked the fit");
 
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, now()]]);
   await expect(cursor).toBeHidden();
-  await expect(page.getByRole("button", { name: "Follow the AI" })).toBeHidden();
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const)
+  test(`what the agent reads is opened, boxed and left alone once the user takes over, ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await open(page);
+    await start(page);
+    await ready(page);
+    const now = () => ({ timestamp: new Date().toISOString() });
+    const read = (call: string, label: string) =>
+      events(page, [["tool.started", { call, tool: "read", label }, now()]]);
+    const box = page.getByTestId("agent-mark");
+    const selected = (name: string) => expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
+    await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+    await expect(box).toBeHidden();
+
+    await read("r1", "Read firmware/arm.ino (5 - 7)");
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+    await selected("Code and files");
+    // Three lines of twenty pixels, and the room round them.
+    await expect.poll(async () => Math.round((await box.boundingBox())?.height ?? 0)).toBe(68);
+    const line5 = await page.locator("[data-reading] pre").first().boundingBox();
+    await expect
+      .poll(async () => Math.round((await box.boundingBox())?.y ?? 0))
+      .toBe(Math.round((line5?.y ?? 0) + 80 - 4));
+
+    // The user goes elsewhere: nothing is boxed there, and the next reading takes nobody back.
+    await page.waitForTimeout(800);
+    await page.getByRole("tab", { name: "Brief" }).click();
+    await expect(box).toBeHidden();
+    await read("r2", "Read firmware/arm.ino");
+    await selected("Brief");
+    // In a view that is not on screen, so the cursor is at that view's tab.
+    await expect(page.getByTestId("agent-cursor")).toContainText("Reading arm.ino");
+    await expect(box).toBeHidden();
+  });
+
+test("a long file is scrolled at a reading pace, not raced through", async ({ page }) => {
+  await open(page);
+  await start(page);
+  await ready(page);
+  const now = () => ({ timestamp: new Date().toISOString() });
+  await events(page, [["turn.started", { prompt: "Read the program" }, now()]]);
+  await events(page, [["tool.started", { call: "r1", tool: "read", label: "Read firmware/long.ino" }, now()]]);
+  const at = () => page.locator("[data-reading]").evaluate((el) => el.scrollTop);
+  // The line being read moves down first, for some seconds in a tall window, and
+  // only then does the file follow it.
+  await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(0);
+  // Ninety pixels a second, of a file that is eight thousand tall.
+  await page.waitForTimeout(3000);
+  expect(await at()).toBeLessThan(500);
 });

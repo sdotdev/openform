@@ -110,7 +110,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, fit, run."],
+    [{ check: "delete" }, "There are: wiring, shape, save_shape, move, look, fit, verify, run, build."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
@@ -462,5 +462,102 @@ describe("run", () => {
     const reply = ask({ check: "run" }, { project: long, stop: stop.signal });
     setTimeout(() => stop.abort(), 200);
     expect(await reply).toHaveProperty("problem", "The run was stopped.");
+  });
+});
+
+describe("the whole product", () => {
+  test("names each piece that is drawn with the box around it, and each that is not", async () => {
+    const reply = await checks.answer({ check: "look" }, context());
+    const answer = (reply as { answer: { pieces: { name: string; box_mm: { min: number[] } }[]; size_mm: number[] } })
+      .answer;
+    expect(answer.pieces.map((p) => p.name)).toContain(arm.instances[0]?.name);
+    expect(answer.size_mm.every((n) => n > 0)).toBe(true);
+    expect(reply.not_checked.join(" ")).toContain("fit");
+  });
+
+  test("says when there is nothing to see", async () => {
+    const reply = await checks.answer({ check: "look" }, context({ project: example }));
+    expect(JSON.stringify(reply)).toContain("nothing to see");
+  });
+});
+
+describe("saving a shape", () => {
+  const code = "function main(cad) { return cad.makeCylinder(5, 20, [0, 0, 0]); }";
+  const ask = { check: "save_shape", name: "Peg", code, at: [[10, 20, 30]] };
+
+  test("builds the code and gives it to openform to keep", async () => {
+    const keep = vi.fn(async () => ({ part_id: "peg", part: "Peg", pieces: ["Peg"] }));
+    const reply = await checks.answer(ask, context({ keep }));
+    expect(keep).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Peg", at: [[10, 20, 30]], stop: expect.any(AbortSignal) }),
+    );
+    expect((reply as { answer: { saved: unknown } }).answer.saved).toEqual({
+      part_id: "peg",
+      part: "Peg",
+      pieces: ["Peg"],
+    });
+    expect(reply.not_checked.join(" ")).not.toContain("Nothing was saved");
+  });
+
+  test("keeps nothing when the code makes no shape, or where nothing can be saved", async () => {
+    const keep = vi.fn(async () => ({ part_id: "peg", part: "Peg", pieces: ["Peg"] }));
+    const broken = await checks.answer({ ...ask, code: "function main() {}" }, context({ keep }));
+    expect(keep).not.toHaveBeenCalled();
+    expect(broken).toHaveProperty("problem");
+    const copy = await checks.answer(ask, context({ why_not: "You work in a copy." }));
+    expect(copy).toMatchObject({ problem: "You work in a copy." });
+  });
+
+  test.each([
+    [{ check: "save_shape", code }, "part_id"],
+    [{ ...ask, at: [[1, 2]] }, '"at"'],
+    [{ ...ask, cut: { across: "up", at: 5 } }, '"cut"'],
+  ])("refuses %j", (question, words) => expect(() => readQuestion(question)).toThrow(words));
+});
+
+describe("joints", () => {
+  test("fit says how far each joint gets before something is in the way", async () => {
+    const { joints } = good(await ask({ check: "fit" }));
+    expect(joints).toMatchObject([{ name: "Shoulder", free: [0, 40], in_the_way: expect.any(Array) }]);
+    expect(joints[0].in_the_way[0]).toContain("Arm hits Lid at 42°");
+  }, 60_000);
+
+  test("look takes joints to turn", async () => {
+    await expect(ask({ check: "look", joints: { Elbow: 10 } })).resolves.toMatchObject({
+      problem: expect.stringContaining('no joint "Elbow"'),
+    });
+  });
+});
+
+describe("verify", () => {
+  test("lists what keeps the desk arm from being ready, each in words", async () => {
+    const reply = await ask({ check: "verify" }, { project: arm });
+    if (!("answer" in reply)) throw new Error(reply.problem);
+    const answer = good(reply);
+    expect(answer.ready).toBe(false);
+    expect(answer.failures).toContain("Arm hits Lid at 42°, with the other joints as they are.");
+    expect(answer.failures).toContainEqual(expect.stringContaining("Button could not be checked."));
+    expect(answer.failures).toContain("Nothing holds Button: no chain of joints ties it to a piece that stays put.");
+  });
+
+  test("asks what fastens a fixed joint, until a piece of hardware reaches both", async () => {
+    const asked = async (project: Project) => {
+      const reply = await ask({ check: "verify" }, { project });
+      if (!("answer" in reply)) throw new Error(reply.problem);
+      return reply.not_checked.join(" ");
+    };
+    const note = "What fastens Lid and Base";
+    expect(await asked(arm)).toContain(note);
+    // The arm's part stands in for a screw: it is moved to where it reaches the base and the lid.
+    const lid = arm.instances.find((i) => i.id === "lid")?.place;
+    const met = lid?.state === "known" ? { ...lid, at_mm: [0, 10, 0] as [number, number, number] } : lid;
+    const screwed: Project = {
+      ...arm,
+      parts: arm.parts.map((p) =>
+        p.id === "arm" ? { ...p, settings: { hardware: { kind: "word", value: "screw-m3x8" } } } : p,
+      ),
+      instances: arm.instances.map((i) => (i.id === "arm" && met ? { ...i, place: met } : i)),
+    };
+    expect(await asked(screwed)).not.toContain(note);
   });
 });

@@ -138,6 +138,36 @@ pub async fn open_offer(
     .map_err(|error| error.to_string())?
 }
 
+/// Opens one source of a requirement in the user's own browser.
+#[tauri::command]
+pub async fn open_source(
+    core: State<'_, Arc<Core>>,
+    project_id: ProjectId,
+    requirement: String,
+    shown: String,
+) -> Result<(), String> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        let link = core
+            .source_link(&project_id, &requirement, &shown)
+            .map_err(|error| format!("{} {}", error.message, error.next_step))?;
+        tauri_plugin_opener::open_url(link, None::<&str>)
+            .map_err(|error| format!("The browser did not open: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Opens the download page of one of those programs in the user's own browser.
+/// The page names the program, and the address is from openform's own list.
+#[tauri::command]
+pub async fn get_program(program: String) -> Result<(), String> {
+    let link =
+        openform_core::open_in::page_of(&program).ok_or("openform does not know that program.")?;
+    tauri_plugin_opener::open_url(link, None::<&str>)
+        .map_err(|error| format!("The browser did not open: {error}"))
+}
+
 /// Which programs for making things are on this computer, of those openform
 /// can open a file in, each with its own icon where the system gives one.
 #[tauri::command]

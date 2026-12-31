@@ -76,6 +76,7 @@ fn closing(event: &Event) -> Option<(u8, Body)> {
                 outcome: ApprovalOutcome::Withdrawn,
                 decision: None,
                 interrupted: true,
+                by_rule: false,
             }),
         ),
         Body::ToolStarted(x) => (
@@ -139,6 +140,7 @@ pub fn is_too_late(db: &Connection, event: &Event) -> Result<bool, HistoryError>
     let inside = match event.known() {
         Some(
             Body::TurnStarted(_)
+            | Body::TurnAdded(_)
             | Body::TurnEnded(_)
             | Body::ReplyText(_)
             | Body::ToolStarted(_)
@@ -196,6 +198,7 @@ pub fn left_in_turn(db: &Connection, end: &Event) -> Result<Vec<db::Ready>, Hist
                     outcome: ApprovalOutcome::Withdrawn,
                     decision: None,
                     interrupted: turn_ended.interrupted,
+                    by_rule: false,
                 }),
             ),
             Some(Body::ToolStarted(x)) => (

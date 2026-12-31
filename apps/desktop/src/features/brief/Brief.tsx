@@ -10,8 +10,10 @@ import { Problem } from "../../Problem";
 import { Panel } from "../../panels";
 import { CLOSING } from "../../session";
 import { AddToChat, useToChat } from "./AddToChat";
+import { Backing } from "./Backing";
 import { Breakdown } from "./Breakdown";
 import { Concepts } from "./Concepts";
+import { Decisions } from "./Decisions";
 import { LineLinks } from "./Links";
 import { Out, Parts, Row, useTakeOut } from "./Made";
 
@@ -106,6 +108,7 @@ export function BriefPanel() {
               {r.text}
               {r.priority !== "must" && <span className="text-muted-foreground"> ({priority[r.priority]})</span>}
               <LineLinks line={r.text} />
+              <Backing requirement={r} />
             </span>
             <AskAbout icon subject={{ record: "requirement", id: r.id }} />
             {!readOnly && (
@@ -219,6 +222,7 @@ export function BriefPanel() {
               {musts}
               {made}
               <Problem error={lineProblem} />
+              <Decisions />
               <Lines title="Limits" lines={dossier.constraints} out={readOnly ? undefined : without("constraints")} />
               <Lines
                 title="Still to decide"
@@ -240,12 +244,13 @@ export function BriefPanel() {
             </div>
           </div>
         ) : (
-          <div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
+          <div className="flex w-full max-w-[680px] flex-col gap-4">
             {words}
             {picture}
             {drawing}
             {musts}
             {made}
+            <Decisions />
             {!readOnly && !editing && (
               <Button
                 variant="secondary"

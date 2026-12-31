@@ -27,7 +27,7 @@ use ts_rs::TS;
 
 use crate::artifact::{Artifact, ArtifactKind, BadArtifact, SourceRef};
 use crate::assembly::{
-    Actuator, Instance, Joint, Pin, PinAt, Setting, SharedLimit, Wire, unit_length,
+    Actuator, Instance, Joint, Motion, Pin, PinAt, Setting, SharedLimit, Wire, unit_length,
 };
 use crate::id::{
     ArtifactId, InstanceId, JointId, MaterialId, PartId, PinId, ProjectId, RequirementId, TaskId,
@@ -41,7 +41,7 @@ use crate::value::{Quantity, Unit};
 
 /// Goes up whenever a saved file changes shape. Each step up needs an upgrade
 /// and a frozen example in `tests/fixtures/projects/`.
-pub const PROJECT_SCHEMA_VERSION: u32 = 3;
+pub const PROJECT_SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Manifest {
@@ -53,6 +53,10 @@ pub struct Manifest {
     /// Which way is up in the product's own space, as a unit vector. Gravity pulls
     /// the other way. A new project has [0, 0, 1], as most CAD programs do.
     pub up: Point,
+    /// A product of software alone, which shows no CAD or hardware.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub software: bool,
 }
 
 /// The lists are in order of id, because each item is a file of its own. Ids
@@ -183,6 +187,21 @@ pub struct Requirement {
     pub id: RequirementId,
     pub text: String,
     pub priority: Priority,
+    /// The pages that back it up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<RequirementSource>>", optional)]
+    pub sources: Vec<RequirementSource>,
+}
+
+/// A page that backs up a requirement, and the day it was looked at. A page can
+/// change, so the day is part of what was seen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RequirementSource {
+    /// Always `https`.
+    pub url: String,
+    pub title: String,
+    #[ts(type = "string")]
+    pub seen: jiff::civil::Date,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -693,6 +712,35 @@ impl Project {
                 return Err(BadProject::TwoParents(joint.child.clone()));
             }
         }
+        for joint in &self.joints {
+            let Some(follows) = &joint.follows else {
+                continue;
+            };
+            let moves = |j: &Joint| !matches!(j.moves, Motion::Fixed);
+            let good = follows.ratio.is_finite()
+                && follows.ratio != 0.0
+                && joint.driven_by.is_none()
+                && moves(joint)
+                && self
+                    .joints
+                    .iter()
+                    .any(|j| j.id == follows.joint && moves(j));
+            if !good {
+                return Err(BadProject::BadCoupling(joint.name.clone()));
+            }
+        }
+        for joint in &self.joints {
+            let mut at = joint;
+            for _ in &self.joints {
+                let Some(follows) = &at.follows else { break };
+                if let Some(next) = self.joints.iter().find(|j| j.id == follows.joint) {
+                    at = next;
+                }
+            }
+            if at.follows.is_some() {
+                return Err(BadProject::BadCoupling(joint.name.clone()));
+            }
+        }
         no_ring(self.instances.iter().map(|i| {
             let parent = parents.get(&i.id).map(|p| (*p).clone());
             (&i.id, i.name.as_str(), parent.into_iter().collect())
@@ -839,6 +887,10 @@ pub enum BadProject {
     NotAMotor { joint: String, instance: InstanceId },
     #[error("{0} hangs from two joints, and can hang from only one")]
     TwoParents(InstanceId),
+    #[error(
+        "the joint \"{0}\" is geared wrongly: \"follows\" needs another moving joint, a ratio that is not zero, no motor of its own and no ring"
+    )]
+    BadCoupling(String),
     #[error("these need each other in a ring: {0}")]
     Ring(String),
     #[error("wire {wire} goes to pin {pin} of {instance}, which has no such pin")]

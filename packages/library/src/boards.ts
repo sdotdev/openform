@@ -1,4 +1,4 @@
-// The boards that the simulation runs.
+// The boards that openform builds for. The simulation runs all but the Mega.
 import type { PinAbility } from "@openform/contracts";
 import { at, ground, is, type Known, maker, NOT_GIVEN, pin, type Source, weighs } from "./known.ts";
 
@@ -156,6 +156,266 @@ function main(cad) {
 `,
 };
 
+const NANO_PAGE = maker("Arduino Nano, tech specs", "https://store.arduino.cc/products/arduino-nano");
+const NANO_KICAD: Source = {
+  source:
+    "KiCad footprint Module:Arduino_Nano, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/master/Module.pretty/Arduino_Nano.kicad_mod",
+  supplied_by: "published_reference",
+  obtained: "reference",
+  licence: "CC-BY-SA-4.0 with the KiCad library exception",
+};
+
+/** From the numbers of the footprint, with x across the board and y from the end with the cable. */
+const nanoPlace = (pad: number) =>
+  at(
+    pad <= 15 ? [1.4, 39.5 - 2.54 * (pad - 1), BOARD] : [16.64, 3.94 + 2.54 * (pad - 16), BOARD],
+    NANO_KICAD,
+    `pad ${pad}`,
+  );
+
+const nanoFive = is(5, "V", NANO_PAGE, "Operating Voltage 5 V");
+const nanoTwenty = is(0.02, "A", NANO_PAGE, "DC Current per I/O Pins 20 mA");
+const nanoSignal = (id: string, label: string, pad: number) =>
+  pin(id, label, "input_or_output", nanoFive, nanoTwenty, nanoPlace(pad), UNO_CAN[id]);
+const nanoSignals = [
+  nanoSignal("d0", "0", 2),
+  nanoSignal("d1", "1", 1),
+  ...Array.from({ length: 12 }, (_, i) => {
+    const n = i + 2;
+    return nanoSignal(`d${n}`, UNO_CAN[`d${n}`]?.includes("pwm") ? `~${n}` : `${n}`, n + 3);
+  }),
+  ...Array.from({ length: 6 }, (_, n) =>
+    pin(
+      `a${n}`,
+      `A${n}`,
+      "input_or_output",
+      nanoFive,
+      nanoTwenty,
+      nanoPlace(19 + n),
+      UNO_CAN[`a${n}`] ?? ["analog_in"],
+    ),
+  ),
+];
+
+const nano: Known = {
+  id: "arduino-nano",
+  name: "Arduino Nano",
+  kind: "board",
+  about:
+    "A small board that runs one program, as an Uno does, and fits a breadboard. It gives and reads 5 V. Copies such as Elegoo's work the same way.",
+  words: ["arduino", "nano", "v3", "elegoo", "ch340", "atmega328p", "board", "microcontroller"],
+  product: "Arduino Nano 3.x, A000005, or a compatible copy such as Elegoo's",
+  notes: [
+    "A6 and A7 can only read a voltage. A run cannot use them yet.",
+    "Copies often talk over USB through a CH340 chip, which some computers need a driver for.",
+    "Many copies have the older bootloader. openform tries both speeds when it writes a program.",
+    "Not in the record: RESET and AREF.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "nano-v3",
+    mass: weighs(is(0.007, "kg", NANO_PAGE, "Weight 7 g")),
+    pins: [
+      ...nanoSignals,
+      pin("a6", "A6", "input", nanoFive, NOT_GIVEN, nanoPlace(25), ["analog_in"]),
+      pin("a7", "A7", "input", nanoFive, NOT_GIVEN, nanoPlace(26), ["analog_in"]),
+      pin("5v", "5V", "source", nanoFive, NOT_GIVEN, nanoPlace(27)),
+      pin("3v3", "3V3", "source", is(3.3, "V", NANO_PAGE, "3.3 V from the board"), NOT_GIVEN, nanoPlace(17)),
+      pin(
+        "vin",
+        "Vin",
+        "supply",
+        is(9, "V", NANO_PAGE, "Input Voltage 7-12V", { range: [7, 12], conditions: "9 is the middle of it, rounded." }),
+        NOT_GIVEN,
+        nanoPlace(30),
+      ),
+      ground("gnd-1", "GND", nanoPlace(4)),
+      ground("gnd-2", "GND", nanoPlace(29)),
+    ],
+    joined_pins: [["gnd-1", "gnd-2"]],
+    shared_limits: [
+      {
+        name: "All pins of the chip",
+        pins: nanoSignals.map((p) => p.id),
+        max_amps: is(0.2, "A", ATMEGA, "DC current VCC and GND pins 200.0 mA"),
+      },
+    ],
+    settings: {},
+  },
+  sizes: {
+    from: [NANO_PAGE, NANO_KICAD],
+    estimates: "The thickness of the board, the heights of what is on it and the length of its pins.",
+  },
+  box_mm: { min: [0, -2.54, -8.5], max: [18.04, 43.44, 4.3] },
+  shape: `// An Arduino Nano, drawn simply. All sizes are in mm. The board lies on z = 0 with its pins
+// below, and y goes along it from the end with the cable. The outline and the places of the
+// pins are figures of KiCad's footprint of the board. The heights are usual ones.
+const THICK = 1.6;
+
+function main(cad) {
+  let board = cad.makeBox([0, 0, 0], [18.04, 43.44, THICK]);
+  // The USB socket.
+  board = board.fuse(cad.makeBox([5.1, -2.54, THICK], [12.9, 7.9, THICK + 2.7]));
+  for (const x of [1.4, 16.64]) {
+    board = board.fuse(cad.makeBox([x - 1.27, 2.67, -2.5], [x + 1.27, 40.77, 0]));
+    for (let n = 0; n < 15; n++) {
+      const y = 3.94 + 2.54 * n;
+      board = board.fuse(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+    }
+  }
+  return board;
+}
+`,
+};
+
+const MEGA_PAGE = maker(
+  "Arduino Mega 2560 Rev3, tech specs",
+  "https://store.arduino.cc/products/arduino-mega-2560-rev3",
+);
+const MEGA_FILES = maker(
+  "Arduino Mega 2560 Rev3e reference design, board file",
+  "https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+);
+const ATMEGA2560 = maker(
+  "ATmega2560 datasheet, DS40002211A, absolute maximum ratings",
+  "https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega640-1280-1281-2560-2561-Datasheet-DS40002211A.pdf",
+);
+
+const megaPlace = (x: number, y: number) =>
+  at([Number(x.toFixed(2)), Number(y.toFixed(2)), SOCKET], MEGA_FILES, "the pad of this signal in the board file");
+
+const MEGA_PWM = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 44, 45, 46];
+const MEGA_CAN: Partial<Record<number, PinAbility[]>> = {
+  0: ["serial_receive"],
+  1: ["serial_send"],
+  2: ["interrupt"],
+  3: ["interrupt"],
+  14: ["serial_send"],
+  15: ["serial_receive"],
+  16: ["serial_send"],
+  17: ["serial_receive"],
+  18: ["serial_send", "interrupt"],
+  19: ["serial_receive", "interrupt"],
+  20: ["i2c_data", "interrupt"],
+  21: ["i2c_clock", "interrupt"],
+  50: ["spi_data"],
+  51: ["spi_data"],
+  52: ["spi_clock"],
+  53: ["spi_select"],
+};
+/** Where each digital pin's socket is: two rows along the top, then a double row at the far end. */
+const megaDigital = (n: number) => {
+  if (n < 8) return megaPlace(63.5 - 2.54 * n, 50.8);
+  if (n < 14) return megaPlace(41.66 - 2.54 * (n - 8), 50.8);
+  if (n < 22) return megaPlace(68.58 + 2.54 * (n - 14), 50.8);
+  return megaPlace(n % 2 === 0 ? 93.98 : 96.52, 48.26 - 2.54 * Math.floor((n - 22) / 2));
+};
+
+const megaFive = is(5, "V", MEGA_PAGE, "Operating Voltage 5V");
+const megaTwenty = is(0.02, "A", MEGA_PAGE, "DC Current per I/O Pin 20 mA");
+
+const megaSignals = [
+  ...Array.from({ length: 54 }, (_, n) => {
+    const pwm = MEGA_PWM.includes(n);
+    const can: PinAbility[] = [...(MEGA_CAN[n] ?? []), ...(pwm ? (["pwm"] as const) : [])];
+    const label = pwm ? `~${n}` : `${n}`;
+    const abilities = can.length > 0 ? can : undefined;
+    return pin(`d${n}`, label, "input_or_output", megaFive, megaTwenty, megaDigital(n), abilities);
+  }),
+  ...Array.from({ length: 16 }, (_, n) => {
+    const place = megaPlace(n < 8 ? 50.8 + 2.54 * n : 73.66 + 2.54 * (n - 8), 2.54);
+    return pin(`a${n}`, `A${n}`, "input_or_output", megaFive, megaTwenty, place, ["analog_in"]);
+  }),
+];
+
+const mega: Known = {
+  id: "arduino-mega-2560",
+  name: "Arduino Mega 2560",
+  kind: "board",
+  about:
+    "A long board with many pins and much room for a program. It gives and reads 5 V. Copies such as Elegoo's work the same way. openform builds and writes its programs, but cannot run it in a simulation.",
+  words: ["arduino", "mega", "2560", "r3", "elegoo", "atmega2560", "board", "microcontroller"],
+  product: "Arduino Mega 2560 Rev3, A000067, or a compatible copy such as Elegoo's",
+  notes: [
+    "The second SDA and SCL holes are left out. Inside the board they are 20 and 21, so wire those.",
+    "Not in the record: IOREF, RESET and AREF.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "mega2560",
+    mass: weighs(is(0.037, "kg", MEGA_PAGE, "Weight 37 g")),
+    pins: [
+      ...megaSignals,
+      pin("5v", "5V", "source", megaFive, NOT_GIVEN, megaPlace(38.1, 2.54)),
+      pin(
+        "3v3",
+        "3.3V",
+        "source",
+        is(3.3, "V", MEGA_PAGE, "DC Current for 3.3V Pin"),
+        is(0.05, "A", MEGA_PAGE, "DC Current for 3.3V Pin 50 mA"),
+        megaPlace(35.56, 2.54),
+      ),
+      pin(
+        "vin",
+        "Vin",
+        "supply",
+        is(9, "V", MEGA_PAGE, "Input Voltage (recommended) 7-12V", {
+          range: [7, 12],
+          conditions: "9 is the middle of it, rounded.",
+        }),
+        NOT_GIVEN,
+        megaPlace(45.72, 2.54),
+      ),
+      ground("gnd-1", "GND", megaPlace(40.64, 2.54)),
+      ground("gnd-2", "GND", megaPlace(43.18, 2.54)),
+      ground("gnd-3", "GND", megaPlace(26.42, 50.8)),
+      ground("gnd-4", "GND", megaPlace(93.98, 7.62)),
+      ground("gnd-5", "GND", megaPlace(96.52, 7.62)),
+    ],
+    joined_pins: [["gnd-1", "gnd-2", "gnd-3", "gnd-4", "gnd-5"]],
+    shared_limits: [
+      {
+        name: "All pins of the chip",
+        pins: megaSignals.map((p) => p.id),
+        max_amps: is(0.2, "A", ATMEGA2560, "DC Current VCC and GND Pins 200.0mA"),
+      },
+    ],
+    settings: {},
+  },
+  sizes: {
+    from: [MEGA_PAGE, MEGA_FILES],
+    estimates: "The thickness of the board and the heights of its sockets.",
+  },
+  box_mm: { min: [-6.35, 0, 0], max: [101.6, 53.34, 12.6] },
+  shape: `// An Arduino Mega 2560 R3, drawn simply. All sizes are in mm. It lies on z = 0, and x goes
+// along it from the end with the cables. The outline and the places of the sockets are
+// those of Arduino's board file. The heights are usual ones.
+const THICK = 1.6;
+
+function main(cad) {
+  const block = ([x1, x2], [y1, y2], low, high) => cad.makeBox([x1, y1, low], [x2, y2, high]);
+  let board = block([0, 101.6], [0, 53.34], 0, THICK);
+  const header = (first, last, y) => block([first - 1.27, last + 1.27], [y - 1.27, y + 1.27], THICK, THICK + 8.5);
+  for (const one of [
+    header(27.94, 45.72, 2.54),
+    header(50.8, 68.58, 2.54),
+    header(73.66, 91.44, 2.54),
+    header(18.8, 41.66, 50.8),
+    header(45.72, 63.5, 50.8),
+    header(68.58, 86.36, 50.8),
+    // The double row at the far end.
+    block([92.71, 97.79], [6.35, 52.07], THICK, THICK + 8.5),
+    // The sockets of the USB cable and of the power supply.
+    block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11),
+    block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11),
+  ]) {
+    board = board.fuse(one);
+  }
+  return board;
+}
+`,
+};
+
 const DEVKIT = maker(
   "ESP32-S3-DevKitC-1 v1.1 user guide, header block",
   "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html",
@@ -298,4 +558,4 @@ function main(cad) {
 `,
 };
 
-export const boards: Known[] = [uno, devkit];
+export const boards: Known[] = [uno, nano, mega, devkit];

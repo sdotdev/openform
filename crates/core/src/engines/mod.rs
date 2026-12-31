@@ -60,7 +60,7 @@ impl Download {
     }
 }
 
-/// The id of the Arduino Uno compiler.
+/// The id of the compiler for the Arduino Uno, Nano and Mega.
 pub(crate) const UNO: &str = "arduino-uno";
 
 /// The id of the ESP32-S3 compiler.

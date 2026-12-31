@@ -53,12 +53,16 @@ const serious = (project: Project) => checkWires(project).problems.map((p) => p.
 test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures that its model reads", (_, entry) => {
   const part = recordOf(entry, "one", entry.name);
   const has = part.pins.map((p) => p.id);
-  const board = BOARDS.get(entry.figures.twin_model);
+  // Screws and nuts do nothing in a run.
+  if (entry.kind === "hardware") return;
+  const board = BOARDS.get(entry.figures.twin_model ?? "");
   if (board) {
     for (const pin of part.pins.filter((p) => p.role === "input_or_output")) expect(board.pins).toContain(pin.id);
     return;
   }
-  const model = MODELS.get(entry.figures.twin_model);
+  // openform builds for the Mega, but has no simulation of it.
+  if (entry.id === "arduino-mega-2560") return;
+  const model = MODELS.get(entry.figures.twin_model ?? "");
   expect(model, "It has a model.").toBeDefined();
   for (const pin of model?.pins ?? []) expect(has).toContain(pin);
   for (const setting of Object.keys(model?.settings ?? {})) expect(Object.keys(part.settings)).toContain(setting);

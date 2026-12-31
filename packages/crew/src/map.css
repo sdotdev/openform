@@ -263,3 +263,15 @@
     forced-color-adjust: none;
   }
 }
+
+/* An agent that is at work has a strip of dots under it. */
+.crew-map .crew-node-button {
+  position: relative;
+}
+.crew-map .crew-node[data-status="working"] .crew-node-button::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 5px 12px;
+  height: 4px;
+  background: repeating-conic-gradient(var(--agent, var(--primary)) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+}

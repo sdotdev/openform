@@ -130,13 +130,15 @@ impl ProjectStore {
     /// a copy that is there already.
     pub fn create_example(
         parent: &Path,
+        which: Option<&str>,
         now: jiff::Timestamp,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
+        let example = example::Example::find(which)?;
         let mut last = 0;
         loop {
-            let (n, place, name) = example::free_place(parent, last)?;
-            let project = example::project(&name, now)?;
-            match Self::create_like(&place, &project, example::contents()) {
+            let (n, place, name) = example::free_place(example, parent, last)?;
+            let project = example.project(&name, now)?;
+            match Self::create_like(&place, &project, example.contents()) {
                 // Another window took the place in this moment.
                 Err(
                     ProjectError::AlreadyExists(_)
@@ -1054,6 +1056,7 @@ fn records(project: &Project) -> Result<Records, ProjectError> {
         ProjectRecord::Name(project.manifest.name.clone()),
         ProjectRecord::Brief(project.brief.clone()),
         ProjectRecord::Up(project.manifest.up),
+        ProjectRecord::Software(project.manifest.software),
     ]
     .into_iter()
     .chain(project.dossier.clone().map(ProjectRecord::Dossier))
@@ -1122,6 +1125,7 @@ fn put(project: &mut Project, record: ProjectRecord) {
         ProjectRecord::Brief(brief) => project.brief = brief,
         ProjectRecord::Dossier(x) => project.dossier = Some(x),
         ProjectRecord::Up(up) => project.manifest.up = up,
+        ProjectRecord::Software(x) => project.manifest.software = x,
         ProjectRecord::Part(x) => into(&mut project.parts, x, |a, b| a.id == b.id),
         ProjectRecord::Material(x) => into(&mut project.materials, x, |a, b| a.id == b.id),
         ProjectRecord::Requirement(x) => into(&mut project.requirements, x, |a, b| a.id == b.id),
@@ -1137,7 +1141,7 @@ fn put(project: &mut Project, record: ProjectRecord) {
 
 fn take(project: &mut Project, target: &RecordRef) -> Result<(), ProjectError> {
     match target {
-        RecordRef::Name | RecordRef::Brief | RecordRef::Up => {
+        RecordRef::Name | RecordRef::Brief | RecordRef::Up | RecordRef::Software => {
             return Err(ProjectError::Invalid(
                 "a project always has a name, a brief and a way up, though the brief may be empty"
                     .into(),

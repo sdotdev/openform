@@ -22,6 +22,8 @@ const SHORT_PIECE = 200;
 const TIME = 40;
 /** Quotes and lists inside each other, before the rest is shown as it was written. */
 const DEEPEST = 12;
+/** Code up to this many lines is shown at once. */
+const SHORT_CODE = 4;
 
 /** The parts of a text, or nothing when it cannot be read in time. */
 export function parts(text: string, now = () => performance.now()): Token[] | undefined {
@@ -73,11 +75,15 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
     case "space":
       return null;
     case "heading": {
-      const size = token.depth === 1 ? "text-lg" : token.depth === 2 ? "text-base" : "";
+      const size = token.depth === 1 ? "text-xl" : token.depth === 2 ? "text-lg" : "text-base";
       return (
         // Below the headings of the app itself.
         // biome-ignore lint/a11y/useSemanticElements: the level is known only now.
-        <div role="heading" aria-level={Math.min(6, token.depth + 2)} className={`mt-1 font-semibold ${size}`}>
+        <div
+          role="heading"
+          aria-level={Math.min(6, token.depth + 2)}
+          className={`mt-2 font-semibold first:mt-0 ${size}`}
+        >
           {inside()}
         </div>
       );
@@ -97,11 +103,12 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
     case "br":
       return <br />;
     case "hr":
-      return <hr className="my-1" />;
+      return <hr className="my-2" />;
     case "codespan":
       return <code className={mono}>{token.text}</code>;
-    case "code":
-      return (
+    case "code": {
+      const lines = token.text.split("\n").length;
+      const block = (
         <pre
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
           tabIndex={0}
@@ -111,6 +118,16 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
           {token.text}
         </pre>
       );
+      // A long one is folded, so that the answer reads as words.
+      return lines <= SHORT_CODE ? (
+        block
+      ) : (
+        <details className="min-w-0">
+          <summary className="cursor-pointer text-muted-foreground">Code, {lines} lines</summary>
+          {block}
+        </details>
+      );
+    }
     case "blockquote":
       return <blockquote className="grid gap-2 border-l-2 pl-3 text-muted-foreground">{inside()}</blockquote>;
     case "list": {
@@ -131,17 +148,19 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
     case "checkbox":
       return token.checked ? "☑ " : "☐ ";
     case "table": {
-      const { header, rows } = token as Tokens.Table;
-      const cell = "border px-2 py-1 text-left align-top";
+      const { header, rows, align } = token as Tokens.Table;
+      // Lines between rows only, so that the columns read as one table.
+      const cell = "border-b px-3 py-1.5 align-top";
+      const side = (column: number) => ({ textAlign: align[column] ?? ("left" as const) });
       return (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be reachable by keyboard.
-        <div tabIndex={0} className="overflow-x-auto">
-          <table className="border-collapse text-sm wrap-break-word">
+        <div tabIndex={0} className="max-w-full justify-self-start overflow-x-auto rounded-lg border">
+          <table className="border-collapse text-sm wrap-break-word [&_tbody_tr:last-child_td]:border-b-0">
             <thead>
               <tr>
                 {header.map((c, at) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: columns have no other name.
-                  <th key={at} className={`${cell} font-semibold`}>
+                  <th key={at} className={`${cell} bg-muted font-semibold`} style={side(at)}>
                     {draw(c.tokens, depth + 1, live)}
                   </th>
                 ))}
@@ -153,7 +172,7 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
                 <tr key={at}>
                   {row.map((c, column) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: columns have no other name.
-                    <td key={column} className={cell}>
+                    <td key={column} className={cell} style={side(column)}>
                       {draw(c.tokens, depth + 1, live)}
                     </td>
                   ))}
@@ -165,6 +184,8 @@ function one(token: Token, depth: number, live: boolean): ReactNode {
       );
     }
     case "link":
+      // A file on this computer is named by the words alone: its whole path is noise.
+      if (!/^(?:[a-z][a-z0-9+.-]+:|\/\/|www\.)/i.test(token.href) && token.text !== token.href) return inside();
       // The words may say another place than the address.
       return token.raw === token.href || token.text === token.href ? (
         <span className="wrap-anywhere underline decoration-dotted">{token.href}</span>

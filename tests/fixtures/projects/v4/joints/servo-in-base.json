@@ -1,0 +1,9 @@
+{
+  "id": "servo-in-base",
+  "name": "Servo in base",
+  "parent": "base",
+  "child": "shoulder",
+  "moves": {
+    "motion": "fixed"
+  }
+}

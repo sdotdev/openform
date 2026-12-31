@@ -3,34 +3,15 @@ name: Installers
 # Builds the installers, installs them, measures them against the limits in the
 # build plan, updates them and removes them again. Everything is unsigned, kept
 # for a few days, and never released. See packaging/README.md.
-# A pull request builds installers only when the packaging itself changes, and for
-# Windows and Linux only, because GitHub has few Macs. All four are built once a
-# night on main. Start it by hand after a change to the packaging on the Mac.
+# All four are built once a night on main. Start it by hand on a branch that changes
+# the packaging, before it merges.
 on:
-  pull_request:
-    paths:
-      - packaging/**
-      # Texts and lists that no installer behaves differently for. Check tests them,
-      # and the night's run on main packs them.
-      - "!packaging/**/*.md"
-      - "!packaging/*.test.mjs"
-      - "!packaging/affected.mjs"
-      - "!packaging/licences.mjs"
-      - "!packaging/notices.mjs"
-      - .github/workflows/installers.yml
-      - apps/desktop/src-tauri/tauri.conf.json
-      - apps/desktop/src-tauri/icons/**
-      - apps/desktop/src-tauri/capabilities/**
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "41 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: installers-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: never
@@ -39,14 +20,46 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  # A push that leaves this workflow's files as they were does not repeat its long jobs
+  # (packaging/unchanged.mjs). The run that has them is left to finish.
+  # GitHub starts scheduled runs hours late, so the timer rings every hour and this lets one
+  # run a night through, in the quiet hours of GitHub's Macs (packaging/night.mjs).
+  night:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.night.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: night
+        run: node packaging/night.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW: installers.yml
+
   installers:
+    needs: night
+    if: needs.night.outputs.run == 'true'
+    concurrency:
+      group: installers-${{ github.ref }}-${{ matrix.name }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"os":"windows-latest","name":"windows-x64"},{"os":"ubuntu-24.04","name":"linux-x64"}]'
-          || '[{"os":"windows-latest","name":"windows-x64"},{"os":"ubuntu-24.04","name":"linux-x64"},{"os":"macos-latest","name":"macos-apple-silicon"},{"os":"macos-15-intel","name":"macos-intel"}]') }}
+        include:
+          - { os: windows-latest, name: windows-x64 }
+          - { os: ubuntu-24.04, name: linux-x64 }
+          - { os: macos-latest, name: macos-apple-silicon }
+          - { os: macos-15-intel, name: macos-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -159,6 +172,11 @@ jobs:
   # Builds two versions and updates the older one (packaging/update_test.py). It
   # needs nothing from the job above, so it does not wait for it.
   update:
+    needs: night
+    if: needs.night.outputs.run == 'true'
+    concurrency:
+      group: installers-${{ github.ref }}-update-${{ matrix.name }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -210,7 +228,7 @@ jobs:
   walk:
     needs: installers
     # The other systems' builds may fail without this one having anything to say.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.installers.result != 'skipped' && needs.installers.result != 'cancelled' }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:

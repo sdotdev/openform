@@ -297,6 +297,7 @@ test("the chat stands beside the views of the product, and its width is remember
     "Code and files",
     "Build",
     "Brand",
+    "Tests",
     "Team",
   ]);
   const chat = page.getByRole("region", { name: "Chat" });
@@ -319,14 +320,14 @@ test("what the user says they want becomes the project's name and brief", async 
   await start(page);
   const idea = page.getByRole("textbox", { name: "What do you want to make?" });
   await idea.fill("A desk arm that lifts the lid of a box");
-  await expect(page.getByText("Saves to /home/me/openform/desk-arm-that-lifts")).toBeVisible();
+  await expect(page.getByText("Saves to /home/me/openform/desk-arm")).toBeVisible();
   await idea.press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   await expect.poll(async () => (await sent(page, "change_project")).length).toBe(1);
   const [create] = await sent(page, "create_project");
   expect(create?.args).toEqual({
-    folder: "/home/me/openform/desk-arm-that-lifts",
-    name: "Desk arm that lifts",
+    folder: "/home/me/openform/desk-arm",
+    name: "Desk arm",
   });
   await expect(page.getByRole("region", { name: "Chat" })).toContainText("A desk arm that lifts the lid of a box");
 });
@@ -334,12 +335,18 @@ test("what the user says they want becomes the project's name and brief", async 
 test("the example opens with one click, as a copy in the folder for projects", async ({ page }) => {
   // The last project was left in its Team view.
   await page.addInitScript(() => localStorage.setItem("openform.tab", "agents"));
+  // Without the drawings' show, which is filmed and not timed here.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // The draw is by chance: the first of them here.
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
   await start(page, { example: true });
   await accessible(page);
-  await page.getByRole("button", { name: "Open an example" }).click();
+  await page.getByRole("button", { name: "Surprise me" }).click();
   await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true");
   expect(await sent(page, "create_example")).toEqual([
-    { command: "create_example", args: { parent: "/home/me/openform" } },
+    { command: "create_example", args: { parent: "/home/me/openform", example: "desk-arm" } },
   ]);
   expect(await sent(page, "create_project")).toEqual([]);
   // Whoever has work of their own sees that first.
@@ -350,17 +357,21 @@ test("the example opens with one click, as a copy in the folder for projects", a
 });
 
 test("the example goes where the user says when no folder for projects is known", async ({ page }) => {
+  // Without the drawings' show, which is filmed and not timed here.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page, { example: true, noPlace: true });
-  await page.getByRole("button", { name: "Open an example" }).press("Enter");
+  await page.getByRole("button", { name: "Surprise me" }).press("Enter");
   await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
-  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/work/chosen" }]);
+  expect((await sent(page, "create_example")).map((c) => c.args)).toMatchObject([{ parent: "/work/chosen" }]);
 });
 
 test("a quick press on the example waits for the folder for projects, and asks for none", async ({ page }) => {
+  // Without the drawings' show, which is filmed and not timed here.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page, { example: true, noPlace: "late" });
-  await page.getByRole("button", { name: "Open an example" }).press("Enter");
+  await page.getByRole("button", { name: "Surprise me" }).press("Enter");
   await expect(page.getByRole("tab", { name: "3D model" })).toBeVisible();
-  expect((await sent(page, "create_example")).map((c) => c.args)).toEqual([{ parent: "/home/me/openform" }]);
+  expect((await sent(page, "create_example")).map((c) => c.args)).toMatchObject([{ parent: "/home/me/openform" }]);
 });
 
 test("a row does not move under the pointer when an agent begins to wait", async ({ page }) => {

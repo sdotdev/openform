@@ -13,10 +13,9 @@ work waited behind them.
 - A pull request merges when its review is done and its Windows and Linux checks pass. It has no
   Mac checks.
 - `mac.yml` checks main on an Apple silicon Mac, all in one job: lint, tests, the window, the
-  whole-app tests and the real agent programs. A run that waits or works is not cut off by a newer
-  merge. Of the merges that come meanwhile only the newest is checked next, so one Mac can cover
-  several.
-- It also runs every night, and so do the installers, the engine downloads and the crew's kill test.
+  whole-app tests and the real agent programs. Since 29 December it runs once a night, not after
+  each merge, and so do the whole-app tests, the installers, the engine downloads and the crew's
+  kill test. GitHub starts timed runs hours late, so `packaging/night.mjs` picks the hour.
 - A failure on the Mac is repaired before other work goes on.
 - **Nothing is released unless the released commit passed `mac.yml` and the installers' check on
   both kinds of Mac.** There is no release workflow yet. The one that comes must check this itself.

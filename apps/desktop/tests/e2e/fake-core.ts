@@ -14,11 +14,14 @@ import type {
   Dossier,
   Event,
   FirmwareBuild,
+  Instance,
   Notice,
   OpenedProject,
   Part,
   Project,
   ReadOnlyReason,
+  SkillReview,
+  Skills,
   SourceRef,
   Wire,
 } from "../../../../crates/contracts/ts/generated";
@@ -33,6 +36,7 @@ if (!sample) throw new Error("the contracts have no sample project");
 
 export interface Extra {
   parts: Part[];
+  instances?: Instance[];
   artifacts: Artifact[];
   /** What is in the files, by SHA-256. */
   contents: Record<string, { as: "text" | "base64"; content: string }>;
@@ -119,6 +123,8 @@ declare global {
       /** The list is never answered. */
       hang?: boolean;
     };
+    /** The user's own skills, and what each folder holds. */
+    openformSkills?: Skills & { folders: Record<string, SkillReview> };
   }
 }
 
@@ -131,10 +137,11 @@ export async function fakeCore(page: Page, core: Core = {}) {
     access: core.readOnly ? { mode: "read_only", why: core.readOnly } : { mode: "read_write" },
   } as OpenedProject;
   if (core.extra) {
-    const { parts, artifacts } = core.extra;
+    const { parts, artifacts, instances = [] } = core.extra;
     opened.project = {
       ...opened.project,
       parts: opened.project.parts.map((part) => parts.find(({ id }) => id === part.id) ?? part),
+      instances: opened.project.instances.map((i) => instances.find(({ id }) => id === i.id) ?? i),
       artifacts: [...opened.project.artifacts, ...artifacts],
       ...(core.extra.dossier && { dossier: core.extra.dossier }),
     };
@@ -188,6 +195,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
       const ai = window.openformConnections ?? { list: usual, app: [] };
       window.openformConnections = ai;
       const others = window.openformAgents ?? { list: { source: "", agents: [], left_out: [] }, about: {} };
+      const skills = window.openformSkills ?? { kept: [], found: [], folders: {} };
+      window.openformSkills = skills;
       const sent: { command: string; args?: unknown }[] = [];
       const fake: Switches = {
         locked: false,
@@ -365,6 +374,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "create_example":
           case "open_project":
             return project();
+          case "delete_project":
+            return done({ answer: "done" });
           case "change_project": {
             // biome-ignore lint/suspicious/noExplicitAny: set by a test that wants some saves to fail.
             const no = window as any;
@@ -387,6 +398,8 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 opened.project.requirements = opened.project.requirements.filter((r) => r.id !== target.id);
               if (kind === "remove" && target.record === "dossier") delete opened.project.dossier;
               if (record?.record === "dossier") opened.project.dossier = record.value;
+              if (record?.record === "software")
+                opened.project.manifest = { ...opened.project.manifest, software: record.value };
             }
             const [edit] = writes;
             for (const { edit: kind, target } of request.args.edits) {
@@ -397,7 +410,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
                   (r) => r.id !== target.id,
                 ) as never;
             }
-            if (!writes.length) return changed();
+            if (!writes.length || edit.record.record === "software") return changed();
             if (edit.record.record === "requirement") {
               const list = opened.project.requirements;
               const now = list.find((r) => r.id === edit.record.value.id);
@@ -525,6 +538,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "start_session":
           case "resume_session":
           case "prompt":
+          case "add_to_turn":
           case "answer":
           case "stop": {
             if (stops && request.command === "stop") return done({ answer: "done" });
@@ -658,16 +672,20 @@ export async function fakeCore(page: Page, core: Core = {}) {
           case "write_file": {
             const args = request.args as { path: string; text?: string; based_on?: string };
             const { path } = args;
-            const plain = path.endsWith(".ino")
-              ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
-              : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
+            const plain = path.endsWith("long.ino")
+              ? "int reading;\n".repeat(400)
+              : path.endsWith(".ino")
+                ? "#include <Servo.h>\n\nServo arm;\n\nvoid setup() {\n  arm.attach(9);\n}\n\nvoid loop() {\n  arm.write(digitalRead(2) ? 135 : 0);\n}\n"
+                : "# Desk arm\n\nHolds a lamp, and moves it. Costs less than 30 EUR.\u202e\n";
             // What was saved, or what a test says another program wrote.
             // biome-ignore lint/suspicious/noExplicitAny: kept on the page, for tests to change.
             const kept_on_page = window as any;
             kept_on_page.openformDisk ??= {};
             const disk = kept_on_page.openformDisk as Record<string, string | null>;
             // `null` is a file that another program removed.
-            const there = disk[path] === null ? undefined : (disk[path] ?? plain);
+            // A project starts with no list of decisions.
+            const none = disk[path] === null || (path === "decisions.md" && disk[path] === undefined);
+            const there = none ? undefined : (disk[path] ?? plain);
             const revisionOf = (text: string) => `${text.length}:${text}`;
             if (request.command === "write_file") {
               if (args.based_on !== (there === undefined ? undefined : revisionOf(there))) {
@@ -768,6 +786,58 @@ export async function fakeCore(page: Page, core: Core = {}) {
             const picked = clicked_in === project_id ? {} : { picked: undefined };
             return done({ answer: "preview", value: { project_id, ...value, ...picked } });
           }
+          case "read_skills":
+          case "keep_skill":
+          case "choose_skill":
+          case "remove_skill": {
+            const { kept, found, folders } = skills;
+            if (request.command === "keep_skill") {
+              const review = folders[request.args.folder];
+              if (review?.sha256 !== request.args.sha256)
+                return failed({
+                  code: "conflict",
+                  message: "The skill's folder changed since you looked at it, so openform did not keep it.",
+                  next_step: "Look at it again.",
+                });
+              if (!review) break;
+              const { name, description } = review.skill;
+              skills.kept = [
+                ...kept.filter((k) => k.name !== name),
+                {
+                  name,
+                  description,
+                  sha256: review.sha256,
+                  folder: review.folder,
+                  kept_at: "2026-12-28T14:00:00Z",
+                  on: request.args.project_id !== undefined,
+                },
+              ];
+              skills.found = found.filter((f) => f.folder !== review.folder);
+            } else if (request.command === "remove_skill") {
+              skills.kept = kept.filter((k) => k.name !== request.args.name);
+            } else if (request.command === "choose_skill") {
+              for (const one of kept) if (one.name === request.args.name) one.on = request.args.on;
+            }
+            return done({ answer: "skills", value: structuredClone({ kept: skills.kept, found: skills.found }) });
+          }
+          case "look_at_skill": {
+            const review = skills.folders[request.args.folder];
+            if (review) return done({ answer: "skill", value: structuredClone(review) });
+            return failed({
+              code: "invalid",
+              message: "openform cannot use this folder as a skill: it has no file with the name SKILL.md.",
+              next_step: "Change it, or choose another folder.",
+            });
+          }
+          case "read_skill":
+            return done({
+              answer: "skill",
+              value: Object.values(skills.folders).find((r) => r.skill.name === request.args.name),
+            });
+          case "read_asking":
+            return done({ answer: "asking", value: false });
+          case "set_asking":
+            return done({ answer: "done" });
           case "read_connections":
             if (ai.hang) return new Promise(() => {});
             return done({ answer: "connections", value: structuredClone(ai.list) });

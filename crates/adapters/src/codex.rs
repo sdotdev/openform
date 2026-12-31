@@ -4,6 +4,7 @@
 //! strict: one new word in a message could make all of it unreadable, and then a
 //! turn would never end.
 
+use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::pick;
 use crate::rpc::{Message, NOT_JSON, Rpc};
@@ -27,6 +29,8 @@ pub const NAME: &str = "codex";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Pending {
+    /// Stop for a helper. Whatever comes back, the lead's own Stop counts.
+    Helper,
     Initialize,
     Account,
     Open,
@@ -35,10 +39,23 @@ enum Pending {
     /// The session was archived, and is brought back to go on with it.
     Unarchive,
     Prompt,
+    Add,
     Interrupt,
 }
 
+/// The names that a helper can go by, as openform's words to the lead give them.
+const HELPERS: [&str; 5] = ["research", "model", "circuit", "code", "build"];
+
+#[derive(Default)]
+struct Helper {
+    name: Option<String>,
+    /// Its turn that runs.
+    turn: Option<String>,
+}
+
 pub struct Codex {
+    /// The helpers that this session started, by their thread.
+    helpers: HashMap<String, Helper>,
     files: Arc<dyn Files>,
     rpc: Rpc<Pending>,
     turn: Turn,
@@ -100,7 +117,6 @@ const SKIPPED: &[&str] = &[
     "thread/unarchived",
     "thread/tokenUsage/updated",
     "turn/diff/updated",
-    "turn/plan/updated",
     "warning",
 ];
 /// Parts of a turn that are not tools. What the agent says arrives as pieces.
@@ -179,6 +195,7 @@ fn protocol(message: String) -> Problem {
 impl Codex {
     pub fn new(open: Open, files: Arc<dyn Files>) -> Self {
         Self {
+            helpers: HashMap::new(),
             files,
             rpc: Rpc::new(false),
             turn: Turn::new(NAME),
@@ -264,8 +281,7 @@ impl Codex {
         }
         // openform's own tools. They only read, and say so, and then Codex runs
         // them without a question.
-        if let Some(program) = &self.open.tools {
-            let args = [crate::TOOLS_FLAG, &crate::tools_folder(&self.open.folder)];
+        if let Some((program, args)) = self.open.server() {
             // A check builds shapes and runs the product, which takes longer than
             // the minute that Codex gives a tool.
             let mut server = json!({ "command": program, "args": args, "tool_timeout_sec": 300 });
@@ -289,14 +305,29 @@ impl Codex {
     fn interrupt(&mut self, turn: &str) {
         let params = json!({ "threadId": self.thread, "turnId": turn });
         self.request("turn/interrupt", params, Pending::Interrupt);
+        // Stop is for the helpers as well.
+        let helpers: Vec<_> = self
+            .helpers
+            .iter()
+            .filter_map(|(thread, h)| {
+                Some(json!({ "threadId": thread, "turnId": h.turn.as_ref()? }))
+            })
+            .collect();
+        for params in helpers {
+            self.request("turn/interrupt", params, Pending::Helper);
+        }
     }
 
     /// Whether a message is about another session or another turn. Codex can run
     /// several sessions in one program, and can start turns and helpers by itself.
     fn not_ours(&self, method: &str, params: &Json) -> Option<Others> {
         let thread = params["threadId"].as_str();
+        // One of its own helpers works for the turn that runs, never outside it.
+        if thread.is_some_and(|thread| self.helpers.contains_key(thread)) {
+            return (!self.turn.is_running()).then_some(Others::New);
+        }
         if thread.is_some_and(|thread| self.thread.as_deref() != Some(thread)) {
-            // openform opened no other, so it is a helper that Codex started.
+            // openform opened no other, and no step of ours started it.
             let works = method == "turn/started" || method.starts_with("item/");
             return Some(if works {
                 Others::New
@@ -406,7 +437,8 @@ impl Codex {
                     }
                 }
             }
-            Pending::Interrupt => {}
+            Pending::Add => self.turn.push(Output::Added(true)),
+            Pending::Interrupt | Pending::Helper => {}
         }
     }
 
@@ -537,7 +569,9 @@ impl Codex {
             ),
             // The turn can end before the interrupt arrives. If it did not, the
             // deadline for Stop sees to it.
-            Pending::Interrupt => {}
+            // No turn runs, or one that takes nothing more, such as a review.
+            Pending::Add => self.turn.push(Output::Added(false)),
+            Pending::Interrupt | Pending::Helper => {}
             // With a model switched off, its own might be that one.
             Pending::Settings | Pending::Models
                 if self
@@ -589,6 +623,31 @@ impl Codex {
         }
         let delta = text(params, "delta");
         let item = &*limits::name(text(params, "itemId"));
+        let thread = params["threadId"].as_str().unwrap_or_default();
+        if let Some(helper) = self.helpers.get_mut(thread) {
+            // Only its steps are shown. What it says and its turns are for the lead.
+            match method {
+                "turn/started" => helper.turn = owned(&params["turn"]["id"]),
+                "turn/completed" => helper.turn = None,
+                "item/started" | "item/completed" => {
+                    let kind = text(&params["item"], "type");
+                    if matches!(
+                        kind,
+                        "commandExecution" | "fileChange" | "mcpToolCall" | "webSearch"
+                    ) {
+                        let name = helper.name.clone();
+                        self.item(&params["item"], method == "item/completed", name);
+                    }
+                }
+                "item/commandExecution/outputDelta" => self.turn.tool_output(item, delta),
+                "serverRequest/resolved" => {
+                    let id = &params["requestId"];
+                    self.turn.withdrawn(|reply| reply["id"] == *id);
+                }
+                _ => {}
+            }
+            return;
+        }
         match method {
             "account/updated" => self.request("account/read", json!({}), Pending::Account),
             "account/rateLimits/updated" => {
@@ -604,10 +663,11 @@ impl Codex {
                     self.known(turn);
                 }
             }
+            "turn/plan/updated" => self.turn.plan(&params["plan"], "step"),
             // This must always end the turn, whatever it says.
             "turn/completed" => self.completed(&params["turn"]),
             "item/started" | "item/completed" => {
-                self.item(&params["item"], method == "item/completed");
+                self.item(&params["item"], method == "item/completed", None);
             }
             // Codex closed a question itself, for example because its turn moved on.
             "serverRequest/resolved" => {
@@ -647,8 +707,24 @@ impl Codex {
         }
     }
 
-    fn item(&mut self, item: &Json, ended: bool) {
+    fn item(&mut self, item: &Json, ended: bool, agent: Option<String>) {
         let kind = text(item, "type");
+        if kind == "collabAgentToolCall" {
+            // Its threads are known from here on. The lead begins a helper's task
+            // with the name that it goes by, such as "model:".
+            let task = text(item, "prompt");
+            let name = task
+                .split_once(':')
+                .map(|(name, _)| name.trim().to_lowercase());
+            let name = name.filter(|name| HELPERS.contains(&name.as_str()));
+            for thread in item["receiverThreadIds"].as_array().into_iter().flatten() {
+                if let Some(thread) = owned(thread) {
+                    let helper = self.helpers.entry(thread).or_default();
+                    helper.name = helper.name.take().or_else(|| name.clone());
+                }
+            }
+            return;
+        }
         if NOT_TOOLS.contains(&kind) {
             return;
         }
@@ -687,6 +763,7 @@ impl Codex {
                 kind: tool,
                 label,
                 must_ask,
+                agent,
             });
         }
         let changed = match tool {
@@ -792,6 +869,9 @@ impl Codex {
                 kind,
                 label: title.clone(),
                 must_ask: true,
+                agent: params["threadId"]
+                    .as_str()
+                    .and_then(|thread| self.helpers.get(thread)?.name.clone()),
             });
         }
         // The last two come while the command runs, or after its first try.
@@ -824,15 +904,77 @@ impl Codex {
             ));
         }
         answers.push((Decision::Refuse, no));
+        let mut details = details;
+        let check = self.judge(call, edit, about, &mut details);
+        // A file that is moved or deleted on the way is not one that the agent made.
+        let makes = if edit {
+            ordinary::makes(&self.open.folder, &details)
+        } else {
+            vec![]
+        };
+        let makes = if self.removes(call) && check != ordinary::Check::Yes {
+            vec![]
+        } else {
+            makes
+        };
         self.turn.asked(Question {
             call: call.clone(),
             title,
             details,
             about,
+            check,
+            makes,
             answers,
             // Refuses, and stops the turn as well.
             withdraw: say(&self.rpc, "cancel"),
         });
+    }
+
+    /// Whether openform may say yes by itself (record 0055). Where it may not, the
+    /// question gets the reason.
+    fn judge(
+        &self,
+        call: &str,
+        edit: bool,
+        about: About,
+        details: &mut ApprovalDetails,
+    ) -> ordinary::Check {
+        // In Manual the card says what it always said.
+        if self.open.every_change {
+            return ordinary::Check::Ask(ordinary::Why::Unsure);
+        }
+        let wish = ordinary::Wish {
+            kind: if edit {
+                ToolKind::Edit
+            } else {
+                ToolKind::Command
+            },
+            details,
+            folder: &self.open.folder,
+            removes: self.removes(call),
+            made: &self.turn.made,
+            searches_web: false,
+        };
+        // A way out of the sandbox, the network and a whole folder are the user's.
+        // An edit also puts harmless notes there.
+        let wider = !edit && details.extra_access.is_some();
+        let checked = if about != About::Use || wider || !details.raw["grantRoot"].is_null() {
+            ordinary::Check::Ask(ordinary::Why::Outside)
+        } else {
+            ordinary::check(&wish)
+        };
+        let summary = ordinary::summary(&wish);
+        ordinary::explain(details, summary, &checked);
+        checked
+    }
+
+    /// A change also removes when it deletes or moves a file.
+    fn removes(&self, call: &str) -> bool {
+        self.edits.get(call).is_some_and(|edit| {
+            edit.as_array().into_iter().flatten().any(|change| {
+                text(&change["kind"], "type") == "delete" || !change["kind"]["move_path"].is_null()
+            })
+        })
     }
 
     /// Codex says "create" also of a file that is there already. This shows what the
@@ -999,6 +1141,7 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
         extra_access: (!extra.is_empty()).then_some(extra),
         raw: params.clone(),
         raw_left_out_bytes: None,
+        ..Default::default()
     };
     Some((title, details))
 }
@@ -1060,6 +1203,19 @@ impl Adapter for Codex {
             }));
         }
         self.request("turn/start", params, Pending::Prompt);
+        self.turn.take()
+    }
+
+    fn can_add(&self) -> bool {
+        self.current.is_some()
+    }
+
+    fn add(&mut self, text: &str) -> Vec<Output> {
+        if let Some(turn) = self.current.clone() {
+            let input = json!([{ "type": "text", "text": text }]);
+            let params = json!({ "threadId": self.thread, "expectedTurnId": turn, "input": input });
+            self.request("turn/steer", params, Pending::Add);
+        }
         self.turn.take()
     }
 

@@ -106,6 +106,9 @@ impl Bench {
             sandbox,
             keychain: Arc::new(Memory::default()),
         };
+        // These tests are about the questions, so all of them are asked. What runs
+        // without one has its own tests.
+        this.ask_every_change();
         let fake = openform_fake_agent::build().unwrap();
         let bin = this.dir.path().join("bin");
         fs::create_dir(&bin).unwrap();
@@ -117,6 +120,11 @@ impl Bench {
             fs::copy(&fake, bin.join(name).with_extension("exe")).unwrap();
         }
         this
+    }
+
+    fn ask_every_change(&self) {
+        fs::create_dir_all(self.data().join("agents")).unwrap();
+        fs::write(self.data().join("agents/ask-every-change"), "true").unwrap();
     }
 
     /// Where the crew keeps what it copies.
@@ -1584,7 +1592,9 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
         "{told}"
     );
     // A project's own `sh` or `node` must not run in the place of the agent's.
-    assert_eq!(asked.details.folder.as_deref(), empty.to_str());
+    // A Mac's temporary folder is behind a link, and the question names the real one.
+    let folder = asked.details.folder.map(|f| fs::canonicalize(f).unwrap());
+    assert_eq!(folder, Some(fs::canonicalize(&empty).unwrap()));
     assert!(told.contains("It works in "), "{told}");
     allow_start(&core, &project, 1);
     prompt(&core, &project, &session, "fake:reply");
@@ -3667,4 +3677,29 @@ fn a_plan_with_a_warning_is_used_only_after_a_yes_to_it() {
         let error = access(crew).unwrap_err();
         assert!(error.message.contains("not certain"), "{error:?}");
     }
+}
+
+#[test]
+fn ordinary_work_in_the_project_needs_no_press() {
+    let bench = Bench::new();
+    fs::remove_file(bench.data().join("agents/ask-every-change")).unwrap();
+    let core = bench.core();
+    let project = bench.project(&core);
+    // Neither the start nor the change waits for anybody.
+    let session = start(&core, &project, "opencode").unwrap();
+    ready(&core, &project, 1);
+    prompt(&core, &project, &session, "Note it down. fake:edit");
+    assert_eq!(end(&core, &project, 1).outcome, TurnOutcome::Completed);
+    assert!(bench.arm().join("notes.txt").exists());
+    let all = of(&core, &project);
+    // What openform allowed by itself is written down as that.
+    assert!(all.iter().any(|b| matches!(
+        b,
+        Body::ApprovalClosed(c) if c.by_rule && c.outcome == ApprovalOutcome::Allowed
+    )));
+    // The start and the change, and nothing was left open.
+    assert_eq!(outcomes(&all), [ApprovalOutcome::Allowed; 2]);
+    // The user can have every question back.
+    ask(&core, Command::SetAsking { every_change: true }).unwrap();
+    assert!(bench.data().join("agents/ask-every-change").exists());
 }

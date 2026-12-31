@@ -121,6 +121,9 @@ impl Desk {
     /// openform starts, and opens the project.
     fn open(&mut self) {
         let data = self.dir.path().join("data");
+        // These tests are about the questions, so all of them are asked.
+        fs::create_dir_all(data.join("agents")).unwrap();
+        fs::write(data.join("agents/ask-every-change"), "true").unwrap();
         let computer = Computer {
             list: String::new(),
             path: self.dir.path().join("bin").into(),
@@ -492,7 +495,10 @@ fn stop_ends_the_agents_and_takes_their_questions_back() {
 fn a_crew_can_work_in_the_example_as_soon_as_it_is_made() {
     let mut desk = Desk::new(vec![]);
     let parent = desk.dir.path().to_str().unwrap().to_owned();
-    match desk.ask(Command::CreateExample { parent }) {
+    match desk.ask(Command::CreateExample {
+        parent,
+        example: None,
+    }) {
         Ok(Answer::Project(opened)) => desk.project = opened.project.manifest.id.clone(),
         other => panic!("{other:?}"),
     }

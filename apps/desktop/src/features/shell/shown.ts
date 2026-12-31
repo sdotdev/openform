@@ -39,10 +39,24 @@ const GUARD_MS = 700;
 const KEPT = 5;
 
 /** The same ranges as the core's, checked again before anything moves. */
-export function inRange({ turn_degrees: turn = 0, tip_degrees: tip = 0, zoom = 0, explode = 0, cut }: Show) {
+export function inRange({
+  turn_degrees: turn = 0,
+  tip_degrees: tip = 0,
+  zoom = 0,
+  explode = 0,
+  cut,
+  joints = {},
+}: Show) {
   const within = (n: number, most: number) => Math.abs(n) <= most;
   const share = (n: number) => n >= 0 && n <= 100;
-  return within(turn, 360) && within(tip, 90) && within(zoom, 10) && share(explode) && share(cut?.at ?? 0);
+  return (
+    within(turn, 360) &&
+    within(tip, 90) &&
+    within(zoom, 10) &&
+    share(explode) &&
+    share(cut?.at ?? 0) &&
+    Object.values(joints).every((n) => within(n ?? 0, 360))
+  );
 }
 
 export interface Asked {
@@ -100,12 +114,15 @@ export class Shown {
     if (!this.#state.left) this.#set({ ...this.#state, left: true });
   };
 
+  /** Whether what is on screen may be moved for the agent right now. */
+  free = () => !this.#state.left && Date.now() >= this.#busyUntil && !this.atWork();
+
   /**
    * Opens what the agent works on, unless the user is busy or has taken over.
    * Says whether that view is now the one on screen.
    */
   follow = (view: ViewId, file?: string) => {
-    if (this.#state.left || Date.now() < this.#busyUntil || this.atWork()) return false;
+    if (!this.free()) return false;
     if (this.views.go(view, true)) this.#switched = Date.now();
     // Also when the same file is written again, so that it is read again.
     if (file) this.#set({ ...this.#state, file: { path: file, number: ++this.#number } });
@@ -117,6 +134,9 @@ export class Shown {
     this.#busyUntil = Number.NEGATIVE_INFINITY;
     this.#set({ ...this.#state, left: false, file: undefined });
   };
+
+  /** The user asked for a file of their own, so the agent's last one is not opened over it. */
+  dropFile = () => this.#set({ ...this.#state, file: undefined });
 
   /** Says from now on whether the user has taken over, for what moves over several frames. */
   interrupted = () => {

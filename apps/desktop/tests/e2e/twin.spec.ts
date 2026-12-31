@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
-const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v3/firmware/arm.hex", import.meta.url), "utf8");
+const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
 const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
   { solid: "box", half_mm: [x / 2, y / 2, z / 2], at_mm: at },
 ];
@@ -69,6 +69,16 @@ test("the simulator starts only when the 3D view needs it", async ({ page }) => 
   expect(await loaded(page, "worker-")).toBe(false);
 });
 
+test("a narrow window has no sideways scrolling, and one message about missing shapes", async ({ page }) => {
+  await page.setViewportSize({ width: 972, height: 684 });
+  await open(page, {});
+  await tab(page, "Model");
+  await expect(page.getByText(/^8 pieces are not drawn: /)).toBeVisible();
+  await expect(page.getByText(/^Nothing to draw/)).toHaveCount(0);
+  const row = page.getByRole("tablist", { name: "Views of the product" }).locator("..");
+  expect(await row.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
 test("a part without a shape is listed, and not drawn", async ({ page }) => {
   await open(page, { shapes: true });
   await tab(page, "Model");
@@ -83,7 +93,7 @@ test("a part without a shape is listed, and not drawn", async ({ page }) => {
 test("with no shapes nothing is drawn, and it says why", async ({ page }) => {
   await open(page);
   await tab(page, "Model");
-  await expect(page.getByText("Nothing to draw: no placed piece has a 3D shape yet.")).toBeVisible();
+  await expect(page.getByText(/^8 pieces are not drawn: /)).toBeVisible();
   await expect(page.getByText("no 3D shape yet", { exact: true })).toHaveCount(8);
 });
 

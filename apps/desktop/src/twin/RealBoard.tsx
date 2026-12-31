@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useProject } from "../context";
 import { visible } from "../sessions/visible";
 import { send } from "../transport";
+import { boardOf } from "./Firmware";
 
 /** The speeds that a sketch is likely to give `Serial.begin`. */
 const SPEEDS = [9600, 19_200, 38_400, 57_600, 115_200, 230_400, 4800, 2400, 1200, 300];
@@ -23,7 +24,7 @@ type State = {
   problem?: string | undefined;
 };
 
-/** The newest firmware that an Uno can take. */
+/** The newest firmware that an Arduino board can take. */
 function useNewest() {
   const { artifacts } = useProject().opened.project;
   const result = artifacts.find((a) => a.id === "firmware" && a.kind === "firmware");
@@ -40,12 +41,13 @@ async function answer(command: Command) {
 }
 
 /**
- * A real Uno on a USB cable: put the built program on it and read what it prints.
+ * A real Uno, Nano or Mega on a USB cable: put the built program on it and read what it prints.
  * Nothing here happens without a press, and each button names its port.
  */
 export function RealBoard({ simulated }: { simulated?: string | undefined }) {
   const { opened } = useProject();
   const project_id = opened.project.manifest.id;
+  const board = boardOf(opened.project).name;
   const version = useNewest();
   const heading = useId();
   const [ports, setPorts] = useState<BoardPort[]>();
@@ -153,13 +155,16 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
   return (
     <section aria-labelledby={heading} className="grid justify-items-start gap-2">
       <h3 id={heading} className="font-medium">
-        On a real Arduino Uno
+        On a real {board}
       </h3>
       <Button variant="outline" onClick={() => void look()} disabled={state.busy}>
         {ports ? "Look again" : "Find my board"}
       </Button>
       {ports?.length === 0 && (
-        <p className="text-muted-foreground">No board found. Connect the Uno with its USB cable.</p>
+        <p className="text-muted-foreground">
+          No board found. Connect the board with its USB cable. A copy with a CH340 USB chip may need that chip's
+          driver.
+        </p>
       )}
       {ports?.map((port) => (
         <div key={port.name} className="grid justify-items-start gap-1">

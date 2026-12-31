@@ -12,11 +12,11 @@ export interface Choice {
   most: number;
 }
 
-export type Kind = "board" | "input" | "output" | "screen" | "motor" | "basic";
+export type Kind = "board" | "input" | "output" | "screen" | "motor" | "basic" | "hardware";
 
 /** A part as its maker sells it. */
 export type Figures = Pick<Part, "mass" | "pins" | "joined_pins" | "shared_limits" | "settings"> &
-  Required<Pick<Part, "twin_model">> &
+  Pick<Part, "twin_model"> &
   Pick<Part, "actuator">;
 
 export interface Known {

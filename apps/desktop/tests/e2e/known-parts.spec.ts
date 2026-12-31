@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Instance, Part } from "../../../../crates/contracts/ts/generated";
 import { type Core, fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { openPieces, tab } from "./panel";
 
 async function open(page: Page, core: Core = {}) {
   const problems: string[] = [];
@@ -52,9 +52,11 @@ test("an Uno is added with one press, with its pins, its weight, a shape and whe
     "Screens",
     "Motors",
     "Basic parts",
+    "Screws and nuts",
   ]);
   await list(page).getByLabel("Search the known parts").fill("arduino");
-  await expect(list(page).getByRole("button", { name: /^Add/ })).toHaveCount(1);
+  // The Uno, the Nano and the Mega.
+  await expect(list(page).getByRole("button", { name: /^Add/ })).toHaveCount(3);
   const uno = entry(page, "Arduino Uno");
   await uno.getByText("What to know, and where its figures are from").click();
   await expect(uno).toContainText("https://store.arduino.cc/products/arduino-uno-rev3");
@@ -153,6 +155,7 @@ test("a piece is moved, turned and put on top of another by hand, and each chang
   await tab(page, "Model");
   const pieces = page.getByRole("list", { name: "Pieces" });
   await expect(pieces.getByText("drawn")).toHaveCount(2);
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Small servo", exact: true }).click();
   const picked = page.getByRole("region", { name: "Picked: Small servo" });
   await picked.getByText("Place and turn it").click();
@@ -210,6 +213,7 @@ test("one choice says that a piece turns on a servo, and a slider shows how befo
   await tab(page, "Model");
   const pieces = page.getByRole("list", { name: "Pieces" });
   await expect(pieces.getByText("drawn")).toHaveCount(2);
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Knob", exact: true }).click();
   const picked = page.getByRole("region", { name: "Picked: Knob" });
   await picked.getByText("Place and turn it").click();
@@ -283,6 +287,7 @@ test("Undo never goes over what was changed since", async ({ page }) => {
   }
   await tab(page, "Model");
   const pieces = page.getByRole("list", { name: "Pieces" });
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Knob", exact: true }).click();
   const knob = page.getByRole("region", { name: "Picked: Knob" });
   await knob.getByText("What holds it, and how it moves").click();
@@ -291,6 +296,7 @@ test("Undo never goes over what was changed since", async ({ page }) => {
   await expect(knob.getByText("It turns on Small servo, driven by Small servo.")).toBeVisible();
 
   // The servo takes the knob along, and the line that it turns about.
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Small servo", exact: true }).click();
   const servo = page.getByRole("region", { name: "Picked: Small servo" });
   await servo.getByText("Place and turn it").click();
@@ -298,6 +304,7 @@ test("Undo never goes over what was changed since", async ({ page }) => {
   await servo.getByRole("button", { name: "Move it there" }).click();
   await expect(servo.getByText("Small servo was moved. 1 piece on it came along.")).toBeVisible();
 
+  await openPieces(page);
   await pieces.getByRole("button", { name: "Knob", exact: true }).click();
   const before = (await sent(page, "change_project")).length;
   await knob.getByRole("button", { name: "Undo" }).click();

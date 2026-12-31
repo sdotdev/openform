@@ -109,6 +109,8 @@ kinds! {
     "session.ready" SessionReady(SessionReady) needs SESSION;
     "turn.started" TurnStarted(TurnStarted) needs TURN;
     "turn.ended" TurnEnded(TurnEnded) needs TURN;
+    /// The user's words that the program took while the turn ran.
+    "turn.added" TurnAdded(TurnAdded) needs TURN;
     /// openform picked the model for this request, because the user named none.
     "model.picked" ModelPicked(ModelPicked) needs TURN;
     /// A piece of the agent's answer, joined from many small ones.
@@ -118,6 +120,8 @@ kinds! {
     "tool.renamed" ToolRenamed(ToolRenamed) needs TURN;
     "tool.output" ToolOutput(ToolOutput) needs TURN;
     "tool.ended" ToolEnded(ToolEnded) needs TURN;
+    /// The agent's own list of steps. Each one takes the place of the last.
+    "plan.updated" PlanUpdated(PlanUpdated) needs TURN;
 
     /// A question for the user. From an agent it also needs a session and a turn.
     "approval.requested" ApprovalRequested(ApprovalRequested) needs APP;
@@ -159,6 +163,27 @@ kinds! {
     "provider.ignored" ProviderIgnored(ProviderIgnored) needs APP;
     /// A provider message we do not understand. Shown as unknown, never dropped.
     "provider.unknown" ProviderUnknown(ProviderUnknown) needs APP;
+}
+
+// The agent's plan -----------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct PlanUpdated {
+    pub steps: Vec<PlanStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct PlanStep {
+    pub text: String,
+    pub state: StepState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    Later,
+    Now,
+    Done,
 }
 
 // Connections and accounts ---------------------------------------------------
@@ -266,6 +291,11 @@ pub struct TurnStarted {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct TurnAdded {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ModelsListed {
     pub provider: String,
     pub models: Vec<OfferedModel>,
@@ -361,6 +391,9 @@ pub struct ToolStarted {
     /// The part it is working on, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_id: Option<PartId>,
+    /// The helper that took this step, when the lead sent one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -553,6 +586,15 @@ fn inside(path: &str, folder: &str) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields)]
 pub struct ApprovalDetails {
+    /// What would happen, as one plain sentence without commands or whole paths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// Why openform's check did not let it through by itself, as one sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_asked: Option<String>,
+    /// It could not be undone, or it leaves this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub danger: Option<bool>,
     /// The exact command, never shortened. A command too long to keep whole is
     /// refused, because nobody could check it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -600,6 +642,11 @@ pub struct ApprovalClosed {
     pub decision: Option<Decision>,
     #[serde(default)]
     pub interrupted: bool,
+    /// openform gave the yes by itself, because what was asked is ordinary work in
+    /// the project and the user's setting allows that. Nobody pressed anything.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub by_rule: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -873,6 +920,12 @@ pub struct TestRecorded {
     pub evidence: String,
     /// Exactly what was tested. The result says nothing about any other version.
     pub tested: Vec<SourceAt>,
+    /// The command that openform ran. Absent when a person or an agent judged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The fingerprint of the project that the command ran on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 // Trouble --------------------------------------------------------------------

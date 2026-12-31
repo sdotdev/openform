@@ -18,35 +18,75 @@ const LONGEST: u64 = 1024 * 1024;
 /// The protocol's versions that have tools in the form used here.
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
+/// What stands after [`crate::FLAG`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct Arguments {
+    pub root: PathBuf,
+    pub called: Option<PathBuf>,
+    pub skills: Option<PathBuf>,
+}
+
+/// The project's folder, and then each of [`crate::CALLED`] and [`crate::SKILLS_FILE`]
+/// at most once, with its file. Nothing for anything else.
+pub fn arguments(mut args: impl Iterator<Item = OsString>) -> Option<Arguments> {
+    let root = decoded(&args.next()?)?;
+    let (mut called, mut skills) = (None, None);
+    while let Some(flag) = args.next() {
+        let file = match flag.to_str()? {
+            crate::CALLED => &mut called,
+            crate::SKILLS_FILE => &mut skills,
+            _ => return None,
+        };
+        if file.replace(decoded(&args.next()?)?).is_some() {
+            return None;
+        }
+    }
+    Some(Arguments {
+        root,
+        called,
+        skills,
+    })
+}
+
 /// Serves on this process's input and output until the program that started it
-/// closes them. `args` are those after [`crate::FLAG`].
-pub fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
-    let root = args.next().and_then(|folder| decoded(&folder));
-    let called = match args.next() {
-        None => Some(None),
-        Some(flag) if flag == crate::CALLED => args.next().and_then(|f| decoded(&f)).map(Some),
-        Some(_) => None,
-    };
-    let (Some(root), Some(called), None) = (root, called, args.next()) else {
+/// closes them. `args` are as [`arguments`] takes them.
+pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
+    let Some(Arguments {
+        root,
+        called,
+        skills,
+    }) = arguments(args)
+    else {
         return ExitCode::from(2);
     };
     let asks = std::env::var_os(crate::ASKS)
         .zip(std::env::var(crate::ASKS_KEY).ok())
         .map(|(folder, key)| (PathBuf::from(folder), key));
-    let (input, output) = (io::stdin().lock(), io::stdout().lock());
-    match serve(&root, asks.as_ref(), called.as_deref(), input, output) {
+    let project = Project {
+        root: &root,
+        asks: asks.as_ref(),
+        called: called.as_deref(),
+        skills: skills.as_deref(),
+    };
+    match serve(project, io::stdin().lock(), io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
 }
 
-pub fn serve(
-    root: &Path,
-    asks: Option<&(PathBuf, String)>,
-    called: Option<&Path>,
-    mut input: impl BufRead,
-    mut output: impl Write,
-) -> io::Result<()> {
+/// What the server may read.
+#[derive(Clone, Copy)]
+pub struct Project<'a> {
+    pub root: &'a Path,
+    /// Where openform's window is asked, and the key for it.
+    pub asks: Option<&'a (PathBuf, String)>,
+    /// The file in which each tool's name is noted when it is called.
+    pub called: Option<&'a Path>,
+    /// See `openform_core::skills::in_use`.
+    pub skills: Option<&'a Path>,
+}
+
+pub fn serve(project: Project, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -62,7 +102,7 @@ pub fn serve(
             continue;
         }
         let reply = match serde_json::from_slice::<Value>(&line) {
-            Ok(message) => answer(root, asks, called, &message),
+            Ok(message) => answer(project, &message),
             Err(_) => Some(failed(&Value::Null, -32700, "This is not JSON.")),
         };
         if let Some(reply) = reply {
@@ -77,12 +117,7 @@ fn failed(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Nothing for a notification, or for an answer to a question that was never asked.
-fn answer(
-    root: &Path,
-    asks: Option<&(PathBuf, String)>,
-    called: Option<&Path>,
-    message: &Value,
-) -> Option<Value> {
+fn answer(project: Project, message: &Value) -> Option<Value> {
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
     let params = &message["params"];
@@ -98,14 +133,14 @@ fn answer(
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": answers::list() }),
+        "tools/list" => json!({ "tools": answers::list(project) }),
         "tools/call" => {
             let Some(name) = params["name"].as_str() else {
                 return Some(failed(id, -32602, "The call names no tool."));
             };
-            let answered = answers::call(root, asks, name, &params["arguments"]);
+            let answered = answers::call(project, name, &params["arguments"]);
             // Just before the answer goes, so that openform sees both close together.
-            let noted = called.map_or(Ok(()), |called| note(called, name));
+            let noted = project.called.map_or(Ok(()), |called| note(called, name));
             let (text, pictures, is_error) = match noted.and(answered) {
                 Ok(said) => (said.text, said.pictures, said.failed),
                 Err(why) => (why, vec![], true),

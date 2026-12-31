@@ -1,0 +1,63 @@
+{
+  "id": "lid",
+  "name": "Lid",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 45171.56723932855,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-30"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          -11.345039474165041,
+          39.83767892333639,
+          -4.932961444908856
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-30"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          26387540.23536472,
+          13003530.37005035,
+          38610736.20527397
+        ],
+        "products": [
+          -2185566.223494131,
+          1044.8611637428403,
+          1475.0868283510208
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-30"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

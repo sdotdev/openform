@@ -1,7 +1,9 @@
 //! What an agent can ask openform to show on screen. It only changes what is in
-//! view: nothing here runs a command, saves, or presses anything that would.
+//! view (and which by-hand tools are out): nothing here runs a command, saves, or presses anything that would.
 //! The tool server reads it from the agent, and the screen gets it with the
 //! tool's end.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -35,6 +37,9 @@ pub struct Show {
     pub explode: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cut: Option<ShowCut>,
+    /// Moves joints, by name or id, to degrees or mm from as drawn. Only to see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joints: Option<BTreeMap<String, i16>>,
     /// Lights all that is joined to this wire in the circuit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
@@ -43,6 +48,18 @@ pub struct Show {
     /// The simulated run under the model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<ShowRun>,
+    /// Fields that the user said they are, or are no longer, an expert in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expert: Option<BTreeMap<ShowExpert, bool>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ShowExpert {
+    Cad,
+    Code,
+    Electronics,
+    Design,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -68,6 +85,11 @@ impl Show {
             && within(self.zoom.map(i16::from), 10)
             && self.explode.is_none_or(|n| n <= 100)
             && self.cut.is_none_or(|cut| cut.at <= 100)
+            && self
+                .joints
+                .iter()
+                .flatten()
+                .all(|(_, to)| to.unsigned_abs() <= 360)
     }
 }
 

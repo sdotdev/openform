@@ -42,6 +42,22 @@ export interface Jobs {
     answer: Fit;
   };
   /**
+   * Moves pieces through steps and says, for each run, the first step at which a mover goes into a piece
+   * that stands still. `movers` and `pieces` of a hit are places in `pieces`. Each step places every piece.
+   */
+  swing: {
+    ask: {
+      parts: { positions: Float32Array; triangles: Uint32Array }[];
+      /** The part of each piece, as a place in `parts`. */
+      pieces: number[];
+      /** Every piece as drawn. What two share there is allowed. */
+      drawn: Placing[];
+      /** `apart` are pairs of movers that move against each other, as geared pieces do. */
+      runs: { movers: number[]; apart?: [number, number][]; steps: Placing[][] }[];
+    };
+    answer: Swing;
+  };
+  /**
    * Writes parts to one file for other programs, each where it stands. The file is read again and measured.
    * In a GLB file, `up` of the product becomes the y axis.
    */
@@ -62,6 +78,17 @@ export interface Jobs {
   };
 }
 
+export interface Placing {
+  at_mm: Point;
+  turn: number[];
+}
+
+export interface Swing {
+  runs: ({ step: number; pieces: [number, number]; mm3: number } | null)[];
+  /** Pieces whose triangles do not close, so nothing is said of them. */
+  open: number[];
+}
+
 export type JobName = keyof Jobs;
 export type Job = { [N in JobName]: { job: N } & Jobs[N]["ask"] }[JobName];
 export type Result<N extends JobName> = Jobs[N]["answer"];
@@ -79,6 +106,8 @@ export interface Size {
 export interface Built {
   /** In the order of the code, with the values that were used. */
   sizes: Size[];
+  /** Named points on the part, in its own directions, that other pieces are fixed to. Part code only. */
+  mates?: Record<string, [number, number, number]>;
   /** The part. Give it to `make`, as any other STEP file. */
   step: Uint8Array;
   /** What is in that file, read back from it. */

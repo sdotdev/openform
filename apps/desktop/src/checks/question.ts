@@ -1,17 +1,31 @@
 // What an agent can ask of the checks that run in this window. A question comes from outside, so all of it is read.
 
 import { type Code, LANGUAGES } from "../cad/build";
+import type { Point } from "../cad/files";
+import type { Cut } from "./picture";
+import type { Talk } from "./run";
 
 export type PartCode = Code;
 
 export type Question =
   /** With `code`, a script in SKiDL is read into what it would change, and the wiring is checked with that in it. */
   | { check: "wiring"; code?: string }
-  | ({ check: "shape" } & PartCode)
+  | ({ check: "shape"; cut?: Cut } & PartCode)
+  /** Builds the code as `shape` does, and keeps it as the part's shape. A part that is not there is made. */
+  | ({ check: "save_shape"; part_id?: string; name?: string; at?: Point[]; cut?: Cut } & PartCode)
+  /** Puts a piece somewhere else, or draws the product with a joint at another position. All that hangs on it comes along. */
+  | { check: "move"; piece: string; to: Point }
+  | { check: "move"; joint: string; to: number }
+  /** The whole product, with every piece where it stands. */
+  | { check: "look"; cut?: Cut; joints?: Record<string, number> }
+  /** Compiles the sketch of the open project. */
+  | { check: "build" }
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
+  /** Whether the product as it is saved could be printed and put together. */
+  | { check: "verify" }
   /** Without an id it is the first run of the project, or the one that openform would set up. */
-  | { check: "run"; simulation_id?: string };
+  | { check: "run"; simulation_id?: string; talk?: Talk[] };
 
 /** The question is not one that can be answered. The text says what to do. */
 export class BadQuestion extends Error {}
@@ -40,6 +54,68 @@ function partCode({ code: given, language = "part code", sizes }: Record<string,
   return { code, language: known, sizes: sizes as Record<string, number> };
 }
 
+const MOST_PIECES = 100;
+
+function jointsOf(joints: unknown): { joints?: Record<string, number> } {
+  if (joints === undefined) return {};
+  if (!isObject(joints) || !Object.values(joints).every((n) => Number.isFinite(n)))
+    throw new BadQuestion('"joints" needs the names of joints, each with the degrees or mm to move it to.');
+  return { joints: joints as Record<string, number> };
+}
+
+function cutOf(cut: unknown): { cut?: Cut } {
+  if (cut === undefined) return {};
+  const { across, at } = isObject(cut) ? cut : {};
+  const axis = (["width", "depth", "height"] as const).find((one) => one === across);
+  if (!axis || typeof at !== "number" || !(at >= 0 && at <= 100))
+    throw new BadQuestion('"cut" needs "across" ("width", "depth" or "height") and "at", from 0 to 100.');
+  return { cut: { across: axis, at } };
+}
+
+const isPoint = (p: unknown): p is Point =>
+  Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x) && Math.abs(x) <= 100_000);
+
+function saveShape(asked: Record<string, unknown>): Question {
+  const { part_id, name, at } = asked;
+  const said = (value: unknown): value is string => typeof value === "string" && !!value.trim();
+  if (part_id !== undefined && !said(part_id)) throw new BadQuestion('"part_id" has to be text.');
+  if (name !== undefined && (!said(name) || name.length > 100))
+    throw new BadQuestion('"name" has to be text of 100 letters at most.');
+  if (part_id === undefined && name === undefined) throw new BadQuestion('Say which part: its "part_id", or a "name".');
+  if (at !== undefined && !(Array.isArray(at) && at.length <= MOST_PIECES && at.every(isPoint)))
+    throw new BadQuestion('"at" has to be a list with [x, y, z] in mm for each piece, such as [[0, 0, 0]].');
+  return {
+    check: "save_shape",
+    ...partCode(asked),
+    ...cutOf(asked.cut),
+    ...(part_id !== undefined && { part_id }),
+    ...(name !== undefined && { name: name.trim() }),
+    ...(at !== undefined && { at: at as Point[] }),
+  };
+}
+
+const MOST_STEPS = 50;
+const MOST_STEP_TEXT = 500;
+
+/** The steps of a talk with the board. */
+function talkOf(asked: unknown): Talk[] {
+  const bad = () =>
+    new BadQuestion(
+      `"talk" has to be a list of at most ${MOST_STEPS} steps, each with "send", "expect" or both, as text of at most ${MOST_STEP_TEXT} letters.`,
+    );
+  if (!Array.isArray(asked) || asked.length > MOST_STEPS) throw bad();
+  return asked.map((step) => {
+    const { send, expect } = (step ?? {}) as Record<string, unknown>;
+    const texts = [send, expect].filter((t) => t !== undefined);
+    if (!texts.length || !texts.every((t) => typeof t === "string" && t.length > 0 && t.length <= MOST_STEP_TEXT))
+      throw bad();
+    return {
+      ...(send !== undefined && { send: send as string }),
+      ...(expect !== undefined && { expect: expect as string }),
+    };
+  });
+}
+
 export function readQuestion(asked: unknown): Question {
   if (!isObject(asked)) throw new BadQuestion("The question has to be an object.");
   switch (asked.check) {
@@ -50,7 +126,22 @@ export function readQuestion(asked: unknown): Question {
       return { check: "wiring", code: codeText(code) };
     }
     case "shape":
-      return { check: "shape", ...partCode(asked) };
+      return { check: "shape", ...partCode(asked), ...cutOf(asked.cut) };
+    case "save_shape":
+      return saveShape(asked);
+    case "move": {
+      const { piece, joint, to } = asked;
+      if (typeof piece === "string" && joint === undefined && isPoint(to)) return { check: "move", piece, to };
+      if (typeof joint === "string" && piece === undefined && typeof to === "number" && Number.isFinite(to))
+        return { check: "move", joint, to };
+      throw new BadQuestion('Give "piece" with "to" as [x, y, z] in mm, or "joint" with "to" as degrees or mm.');
+    }
+    case "look":
+      return { check: "look", ...cutOf(asked.cut), ...jointsOf(asked.joints) };
+    case "build":
+      return { check: "build" };
+    case "verify":
+      return { check: "verify" };
     case "fit": {
       const { shapes } = asked;
       if (shapes === undefined) return { check: "fit" };
@@ -67,11 +158,14 @@ export function readQuestion(asked: unknown): Question {
     }
     case "run": {
       const { simulation_id } = asked;
-      if (simulation_id === undefined) return { check: "run" };
-      if (typeof simulation_id !== "string") throw new BadQuestion('"simulation_id" has to be text.');
-      return { check: "run", simulation_id };
+      if (simulation_id !== undefined && typeof simulation_id !== "string")
+        throw new BadQuestion('"simulation_id" has to be text.');
+      const talk = asked.talk === undefined ? undefined : talkOf(asked.talk);
+      return { check: "run", ...(simulation_id !== undefined && { simulation_id }), ...(talk && { talk }) };
     }
     default:
-      throw new BadQuestion("There is no such check. There are: wiring, shape, fit, run.");
+      throw new BadQuestion(
+        "There is no such check. There are: wiring, shape, save_shape, move, look, fit, verify, run, build.",
+      );
   }
 }

@@ -12,8 +12,10 @@ export interface Question {
   ask: string;
   why?: string;
   options: string[];
-  /** The one the agent would pick, as a place in `options`. */
-  suggest?: number;
+  /** What the agent would pick, as places in `options`. More than one only with `multi`. */
+  suggest?: number[];
+  /** Any number of the options can be picked. */
+  multi?: boolean;
 }
 
 export interface Questions {
@@ -39,8 +41,12 @@ export interface DesignPart {
   chosen?: Record<string, number>;
   /** The code of its shape, in openform's form. */
   shape?: string;
+  /** What the code of the shape is in. Without it, part code. */
+  language?: "build123d";
   /** Bought, not made: its shape only shows where it sits and is not printed. */
   bought?: boolean;
+  /** Its pieces that are there already go where `at` says. */
+  move?: boolean;
   /** Where each piece stands, in mm. Only as many as are given. */
   at: [number, number, number][];
 }
@@ -205,15 +211,19 @@ const once = (all: string[], at: string, what: string) =>
 function questions(raw: Json): Questions {
   const all = list(raw.questions, "questions", 1, 7).map((entry, n): Question => {
     const at = `questions[${n}]`;
-    const q = object(entry, at, ["id", "ask", "why", "options", "suggest"]);
+    const q = object(entry, at, ["id", "ask", "why", "options", "suggest", "multi"]);
     const options = list(q.options, `${at}.options`, 2, 6).map((o, i) => text(o, `${at}.options[${i}]`, 80));
     once(options, `${at}.options`, "choice");
+    const multi = q.multi === true;
+    const picks = q.suggest === undefined ? [] : multi && Array.isArray(q.suggest) ? q.suggest : [q.suggest];
+    const suggest = picks.slice(0, 6).map((p) => whole(p, `${at}.suggest`, 0, options.length - 1));
     return {
       id: id(q.id, `${at}.id`),
       ask: text(q.ask, `${at}.ask`, 160),
       options,
       ...(q.why !== undefined && { why: text(q.why, `${at}.why`, 200) }),
-      ...(q.suggest !== undefined && { suggest: whole(q.suggest, `${at}.suggest`, 0, options.length - 1) }),
+      ...(suggest.length && { suggest }),
+      ...(multi && { multi }),
     };
   });
   once(
@@ -244,19 +254,14 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
   const on = j.on === "outside" ? j.on : which(j.on, `${at}.on`);
   if (on === "outside" || how === "fixed") {
     must(how === "fixed", `${at}.how`, "what something outside holds is fixed");
-    for (const field of ["along", "at", "lowest", "highest"]) {
-      must(j[field] === undefined, `${at}.${field}`, "leave it out, because it does not move");
-    }
+    // What it says about a line or a reach is left out, as nothing moves here.
     return { piece, on, how };
   }
   const holder = parts.find((p) => p.id === on.part)?.known;
   const shaft = holder !== undefined && known(holder)?.shaft !== undefined;
   must(!shaft || how === "turns", `${at}.how`, "what stands on the shaft of a motor turns");
-  if (shaft) {
-    for (const field of ["along", "at"]) {
-      must(j[field] === undefined, `${at}.${field}`, "leave it out, because the shaft of the motor gives the line");
-    }
-  } else {
+  // On the shaft of a motor the line is the shaft, whatever else is said.
+  if (!shaft) {
     must(["x", "y", "z"].includes(j.along as string), `${at}.along`, "one of x, y, z");
     must((j.at !== undefined) === (how === "turns"), `${at}.at`, "a point of the line, only for what turns");
   }
@@ -283,7 +288,7 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
     on,
     how,
     ...(!shaft && { along: j.along as "x" | "y" | "z" }),
-    ...(j.at !== undefined && { at: point(j.at, `${at}.at`) }),
+    ...(!shaft && j.at !== undefined && { at: point(j.at, `${at}.at`) }),
     ...(lowest !== undefined && { lowest }),
     ...(highest !== undefined && { highest }),
   };
@@ -292,9 +297,27 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
 function design(raw: Json): Design {
   const parts = list(raw.parts, "parts", 1, 40).map((entry, n): DesignPart => {
     const here = `parts[${n}]`;
-    const p = object(entry, here, ["id", "name", "count", "known", "chosen", "pins", "shape", "bought", "at"]);
+    const p = object(entry, here, [
+      "id",
+      "name",
+      "count",
+      "known",
+      "chosen",
+      "pins",
+      "shape",
+      "language",
+      "bought",
+      "move",
+      "at",
+    ]);
+    must(p.move === undefined || typeof p.move === "boolean", `${here}.move`, "true or false");
     must(p.bought === undefined || typeof p.bought === "boolean", `${here}.bought`, "true or false");
     must(p.chosen === undefined || p.known !== undefined, `${here}.chosen`, "only for a known part");
+    must(
+      p.language === undefined || p.language === "part code" || p.language === "build123d",
+      `${here}.language`,
+      '"part code" or "build123d"',
+    );
     const from = p.known === undefined ? undefined : library(p, here);
     const count = p.count === undefined ? 1 : whole(p.count, `${here}.count`, 1, 64);
     const pins = list(p.pins ?? [], `${here}.pins`, 0, 64).map((each, i): DesignPin => {
@@ -316,7 +339,9 @@ function design(raw: Json): Design {
       pins: from?.pins ?? pins,
       ...(from && { known: from.known, chosen: from.chosen }),
       at: places,
+      ...(p.move === true && { move: true }),
       ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
+      ...(p.language === "build123d" && !from && { language: "build123d" as const }),
       // A known part is bought already, and openform knows what that means for it.
       ...(p.bought === true && !from && { bought: true }),
     };
@@ -367,7 +392,7 @@ function design(raw: Json): Design {
     for (let step = 0; at !== undefined && step <= joints.length; step++) at = under.get(at);
     must(at === undefined, `joints[${n}]`, "the pieces hold each other in a circle, so nothing holds them all");
   }
-  const requirements = list(raw.requirements, "requirements", 1, 20).map((entry, n) => {
+  const requirements = list(raw.requirements ?? [], "requirements", 0, 20).map((entry, n) => {
     const at = `requirements[${n}]`;
     const r = object(entry, at, ["text", "priority"]);
     must(PRIORITIES.includes(r.priority as string), `${at}.priority`, `one of ${PRIORITIES.join(", ")}`);
@@ -564,7 +589,8 @@ export function readReply(reply: string): Reply {
 /** The whole reply, a part for each block in it. Only the last part has words after it. */
 export function readParts(reply: string): Reply[] {
   const parts: Reply[] = [];
-  let rest = reply;
+  // A model now and then leaves the backticks off the line that opens a block.
+  let rest = reply.replace(/(^|\n)openform[ \t]*\r?\n(?=\{\s*"kind")/g, `$1\`\`\`openform\n`);
   do {
     const part = readReply(rest);
     rest = part.after;

@@ -10,6 +10,7 @@ import { visible } from "../sessions/visible";
 import { providerName } from "../sessions/words";
 import { newRequirements, planned, revisionsOf } from "./apply";
 import { type Design, readParts, shownReply, type Writeup } from "./blocks";
+import { asked } from "./briefing";
 import { joined, turnChange } from "./changes";
 import { anyGap, designRequest, type Gaps, stillMissing } from "./gaps";
 import { changeAt, changeKey, keepChange } from "./kept-changes";
@@ -142,8 +143,8 @@ export function takeDesign(
       await session.save();
     }
     const whys = await Promise.all(
-      plan.shapes.map(async ({ partId, name, code }) => {
-        const why = await made.shape(partId, code);
+      plan.shapes.map(async ({ partId, name, code, language }) => {
+        const why = await made.shape(partId, code, language);
         return why && `${name}: ${why}`;
       }),
     );
@@ -182,10 +183,12 @@ export async function takeAnswer(
   /** The last design of this answer, and the shapes that could not be made. */
   let design: Design | undefined;
   const failed: string[] = [];
+  let unread: string | undefined;
   for (const item of found.items) {
     if (item.kind !== "reply") continue;
     const parts = readParts(item.text.replace(/\r\n/g, "\n")).map((part) => shownReply(part, visible));
-    for (const [n, { block }] of parts.entries()) {
+    for (const [n, { block, broken }] of parts.entries()) {
+      unread ??= broken?.why;
       const key = takenKey(project, `${turn}.${item.block}${n ? `.${n}` : ""}`);
       if (readAdded(key)) continue;
       if (block?.kind === "brief") await takeBrief(session, block, by, key);
@@ -198,7 +201,42 @@ export async function takeAnswer(
     }
   }
   const now = session.getState().opened?.project;
-  if (design && now) askForRest(sessions, from.id, turn, project, stillMissing(design, now), failed);
+  // openform's own two follow-ups are each sent once, not in answer to themselves.
+  const prompt = asked(found.prompt).words;
+  if (unread && !prompt.startsWith(UNREAD)) {
+    return send(sessions, from.id, turn, `${UNREAD} ${unread}\nPlease write the whole block again.`);
+  }
+  if (!design || !now) {
+    // Files or shapes that it changed itself are checked too, once.
+    const changed = found.items.some((i) => i.kind === "tool" && i.outcome === "completed" && changes(i));
+    if (changed && !prompt.startsWith(CHECK) && !prompt.startsWith(VERIFY)) send(sessions, from.id, turn, VERIFYING);
+    return;
+  }
+  const gaps = stillMissing(design, now);
+  if (anyGap(gaps) || failed.length) return askForRest(sessions, from.id, turn, project, gaps, failed);
+  keep(`openform.gaps.${project}.${from.id}`, "");
+  // The design is only in the model now, so this is the first time the agent can see it.
+  if (!prompt.startsWith(CHECK) && design.parts.some((p) => p.at.length)) send(sessions, from.id, turn, CHECKING);
+}
+
+const UNREAD = "openform could not read your block.";
+export const CHECK = "openform has added your design.";
+const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps, "wiring" for the wires and "build" for firmware. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
+
+const changes = (i: { tool: string; label: string }) =>
+  i.tool === "edit" || /openform_app\W+(save_shape|move)\b/.test(i.label);
+
+export const VERIFY = "openform noticed that you changed the project.";
+const VERIFYING = `${VERIFY} Check what you changed with your openform tools ("check", then "look", "fit", "wiring" or "build" as it applies) and repair what they find. If it is right, or you have no such tools, say so in one line with no block.`;
+
+/** Sends openform's words as the next request, unless the user has moved on or begun to write. */
+function send(sessions: SessionStore, session: string, turn: string, words: string): boolean {
+  const { drafts, busy } = sessions.getState();
+  const current = sessions.current();
+  if (busy || current?.id !== session || drafts[session]?.trim() || current.turns.at(-1)?.id !== turn) return false;
+  sessions.type(words);
+  void sessions.prompt();
+  return true;
 }
 
 /** How often openform asks by itself before it only says what is missing. */
@@ -217,13 +255,6 @@ function askForRest(
   failed: string[],
 ) {
   const key = `openform.gaps.${project}.${session}`;
-  if (!anyGap(gaps) && !failed.length) return keep(key, "");
-  const asked = Number(read(key)) || 0;
-  const { drafts, busy } = sessions.getState();
-  const current = sessions.current();
-  if (asked >= MOST_ASKS || busy || current?.id !== session || drafts[session]?.trim()) return;
-  if (current.turns.at(-1)?.id !== turn) return;
-  keep(key, String(asked + 1));
-  sessions.type(designRequest(gaps, failed));
-  void sessions.prompt();
+  const times = Number(read(key)) || 0;
+  if (times < MOST_ASKS && send(sessions, session, turn, designRequest(gaps, failed))) keep(key, String(times + 1));
 }

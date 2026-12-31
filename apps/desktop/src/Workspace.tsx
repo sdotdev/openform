@@ -11,11 +11,13 @@ import { ProductViews } from "./features/shell/ProductViews";
 import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
+import { holding } from "./guide/briefing";
 import { ShowTab } from "./guide/context";
 import { useTurnChanges } from "./guide/TurnChanges";
 import { takeAnswer } from "./guide/take";
 import { Problem } from "./Problem";
 import { preloadWhenIdle } from "./preloadable";
+import { useAppLink } from "./preview/link";
 import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
@@ -24,6 +26,7 @@ import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
 import { providerName } from "./sessions/words";
 import { TwinContext, type TwinHolder } from "./twin/context";
+import { twinStoreOf } from "./twin/use-twin";
 import { noticeText, readOnlyText } from "./words";
 
 export function Workspace({
@@ -55,10 +58,18 @@ export function Workspace({
   const crew = useCrew(opened?.project.manifest.id, ask, onBatch);
   useFollow(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
+  useEffect(() => {
+    if (sessions) sessions.holds = () => holding(session.getState().opened?.project);
+  }, [sessions, session]);
   const cad = useCadHolder(session);
   // What an answer made goes into the project as the answer ends.
   useTurnChanges(session, opened?.project.manifest.id, onBatch, async (turn) => {
-    if (sessions) await takeAnswer(session, sessions, () => cad.get(), turn);
+    if (!sessions) return;
+    const parts = () => session.getState().opened?.project.parts.length ?? 0;
+    const empty = parts() === 0;
+    await takeAnswer(session, sessions, () => cad.get(), turn);
+    // The first parts are shown as they arrive.
+    if (empty && parts() > 0) views.current?.show("view3d");
   });
   useSetAside(session, opened?.project.manifest.id, onBatch);
   const agentsOf = (ids: string[]) => {
@@ -102,6 +113,13 @@ export function Workspace({
   }, [shown]);
   const twin = useRef<TwinHolder>({ ask }).current;
   const kept = useRef(new Map<string, unknown>()).current;
+  const appLink = useAppLink(
+    opened?.project.manifest.id,
+    opened?.project,
+    ask,
+    () => twinStoreOf(twin, () => session.getState().opened),
+    !preview.now || preview.now.state.state === "off" || preview.now.state.state === "stopping",
+  );
   // Closing the project takes this screen away, which ends its twin and the worker.
   useEffect(() => () => twin.dispose?.(), [twin]);
   // A refused close must show why, though the Brief may be behind another tab.
@@ -136,7 +154,7 @@ export function Workspace({
               if (!(await session.close())) onShow();
             }}
           >
-            <PreviewButton preview={preview} />
+            <PreviewButton preview={preview} link={appLink} />
           </ProjectTab>,
           header,
         )}
@@ -204,9 +222,11 @@ export function Workspace({
                     <Split
                       full={full}
                       chat={
-                        <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
-                          <Chat />
-                        </ShowTab.Provider>
+                        <ViewsContext.Provider value={views.current}>
+                          <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
+                            <Chat />
+                          </ShowTab.Provider>
+                        </ViewsContext.Provider>
                       }
                     >
                       <ViewsContext.Provider value={views.current}>

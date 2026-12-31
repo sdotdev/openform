@@ -28,7 +28,7 @@
 
 ## The example project
 
-`tests/fixtures/projects/v3` is a small desk arm with an Uno, a servo, a button and a light. Every package tests against it. Its figures are examples, not data about real products. `@openform/contracts/example` is the same project for TypeScript. `v1` and `v2` are frozen, to test the upgrade.
+`tests/fixtures/projects/v4` is a small desk arm with an Uno, a servo, a button and a light. Every package tests against it. Its figures are examples, not data about real products. `@openform/contracts/example` is the same project for TypeScript. `v1` and `v2` are frozen, to test the upgrade.
 
 ## Limits
 

@@ -6,15 +6,17 @@
 //! once.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
+use crate::ordinary::{Check, Why};
 use openform_contracts::command::{CommandError, ErrorCode};
 use openform_contracts::event::{ProviderKey, ProviderKeyParts};
 use openform_contracts::id::ApprovalId;
 use openform_contracts::kinds::{
     ApprovalAsker, ApprovalClosed, ApprovalDetails, ApprovalOutcome, ApprovalRequested, Body,
-    Decision, FileChange, IgnoredReason, Problem, ProblemKind, ProblemReported, ProviderIgnored,
-    ProviderUnknown, ToolEnded, ToolKind, ToolOutcome, ToolRenamed, ToolStarted, TurnEnded,
-    TurnOutcome,
+    Decision, FileChange, IgnoredReason, PlanStep, PlanUpdated, Problem, ProblemKind,
+    ProblemReported, ProviderIgnored, ProviderUnknown, StepState, ToolEnded, ToolKind, ToolOutcome,
+    ToolRenamed, ToolStarted, TurnEnded, TurnOutcome,
 };
 use openform_contracts::show::Show;
 use openform_contracts::stream::PreviewOf;
@@ -33,6 +35,8 @@ pub struct NewTool {
     pub label: String,
     /// The program was told to ask before it uses this one.
     pub must_ask: bool,
+    /// The helper that took this step.
+    pub agent: Option<String>,
 }
 
 /// How a program says that a tool ended.
@@ -64,6 +68,10 @@ pub struct Question {
     pub title: String,
     pub details: ApprovalDetails,
     pub about: About,
+    /// Whether openform may say yes to it once by itself (record 0055).
+    pub check: Check,
+    /// Files that are not there yet and that a yes lets the agent make.
+    pub makes: Vec<PathBuf>,
     /// The message to send for each choice that is offered.
     pub answers: Vec<(Decision, Json)>,
     /// The message that says nobody will answer. It must never allow anything.
@@ -75,6 +83,8 @@ struct Open {
     question: Question,
     /// Its answer says whether the tool may run at all.
     decides: bool,
+    /// The question, while the small model looks and nobody is shown it.
+    held: Option<Body>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +117,18 @@ struct Tool {
     show: Option<Show>,
 }
 
+/// How much of the old text of changed files was taken out.
+fn hidden(details: &ApprovalDetails) -> usize {
+    let diffs = details
+        .files
+        .iter()
+        .flatten()
+        .filter_map(|f| f.diff.as_ref());
+    diffs
+        .map(|diff| diff.matches(limits::REMOVED).count())
+        .sum()
+}
+
 pub struct Turn {
     provider: &'static str,
     /// The program's own names for the session and the turn, where it has both.
@@ -126,6 +148,8 @@ pub struct Turn {
     /// Kinds of tools that the user allowed for the whole session. The program
     /// remembers that itself, and does not ask for them any more.
     remembered: Vec<ToolKind>,
+    /// What the agent made in this session, which it may take away again.
+    pub(crate) made: BTreeSet<PathBuf>,
     /// What the last piece of text belonged to, and the number of its block.
     block: Option<(PreviewOf, String)>,
     blocks: u32,
@@ -153,6 +177,7 @@ impl Turn {
             questions: vec![],
             finished: BTreeMap::new(),
             before: BTreeMap::new(),
+            made: BTreeSet::new(),
             remembered: vec![],
             block: None,
             blocks: 0,
@@ -172,6 +197,29 @@ impl Turn {
 
     pub(crate) fn push(&mut self, output: Output) {
         self.out.push(output);
+    }
+
+    /// The agent's list of steps, as Codex and the agents of ACP send it:
+    /// each step with its words and "pending", "in progress" or "completed".
+    pub(crate) fn plan(&mut self, steps: &serde_json::Value, words: &str) {
+        let steps: Vec<_> = steps
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|step| {
+                let state = match step["status"].as_str().unwrap_or_default() {
+                    "completed" => StepState::Done,
+                    "inProgress" | "in_progress" => StepState::Now,
+                    _ => StepState::Later,
+                };
+                let text = limits::label(step[words].as_str()?);
+                Some(PlanStep { text, state })
+            })
+            .take(20)
+            .collect();
+        if self.running && !steps.is_empty() {
+            self.event(Body::PlanUpdated(PlanUpdated { steps }));
+        }
     }
 
     pub(crate) fn event(&mut self, body: Body) {
@@ -373,6 +421,7 @@ impl Turn {
             tool: tool.kind,
             label: label.clone(),
             part_id: None,
+            agent: tool.agent.as_deref().map(limits::label),
         });
         self.out.push(Output::Event(body, key));
         self.tools.push(Tool {
@@ -469,11 +518,15 @@ impl Turn {
         let Some(at) = at else {
             return false;
         };
-        let Open { id, question, .. } = self.questions.remove(at);
-        self.closed(id, ApprovalOutcome::Withdrawn, None);
+        let Open {
+            id, question, held, ..
+        } = self.questions.remove(at);
+        self.show_held(held);
+        self.closed(id, ApprovalOutcome::Withdrawn, None, false);
         self.asked(Question {
             title,
             details,
+            check: Check::Ask(Why::Unsure),
             ..question
         });
         true
@@ -605,7 +658,7 @@ impl Turn {
 
     /// The program asks before it uses a tool. After Stop the question is turned
     /// down at once, and nobody is shown it.
-    pub(crate) fn asked(&mut self, question: Question) {
+    pub(crate) fn asked(&mut self, mut question: Question) {
         if self.stopping {
             return self.push(Output::Send(question.withdraw));
         }
@@ -618,12 +671,21 @@ impl Turn {
                 "The agent asked two questions under one number, so an answer could have allowed the wrong one.",
             );
         }
-        let Some(details) = limits::details(question.details.clone()) else {
+        let Some(mut details) = limits::details(question.details.clone()) else {
             let why = "is too long to show whole, so nobody could check it";
             return self.refuse(Some(&question.call), question.withdraw, why);
         };
+        // A key in the old text is hidden from the record, so it cannot be got back.
+        if question.check == Check::Yes && hidden(&details) > hidden(&question.details) {
+            question.check = Check::Ask(Why::Overwrites);
+            crate::ordinary::explain(
+                &mut details,
+                question.details.summary.clone().unwrap_or_default(),
+                &question.check,
+            );
+        }
         let id = ApprovalId::new();
-        self.event(Body::ApprovalRequested(ApprovalRequested {
+        let asked = Body::ApprovalRequested(ApprovalRequested {
             approval_id: id.clone(),
             asked_by: ApprovalAsker::Agent,
             call: Some(question.call.clone()),
@@ -631,7 +693,7 @@ impl Turn {
             details,
             choices: question.answers.iter().map(|(d, _)| *d).collect(),
             for_run: None,
-        }));
+        });
         let mut decides = true;
         if question.about == About::Use {
             // From here on this one says whether the tool may be used.
@@ -652,11 +714,59 @@ impl Turn {
                 tool.uncovered = false;
             }
         }
+        // Never a wider yes: the network and a way out of a sandbox are the user's.
+        let may_go = decides
+            && question.about == About::Use
+            && question
+                .answers
+                .iter()
+                .any(|(d, _)| *d == Decision::AllowOnce);
+        let goes = may_go && question.check == Check::Yes;
+        let held = if may_go && question.check == Check::Judge {
+            self.out.push(Output::Judge {
+                approval: id.clone(),
+                title: question.title.clone(),
+                details: Box::new(question.details.clone()),
+            });
+            Some(asked)
+        } else {
+            self.event(asked);
+            None
+        };
         self.questions.push(Open {
-            id,
+            id: id.clone(),
             question,
             decides,
+            held,
         });
+        // Both are recorded, and then the program is told, as with a press.
+        if goes {
+            // It was just put there, so it is found.
+            let _ = self.settle(&id, Decision::AllowOnce, true);
+        }
+    }
+
+    /// The small model has looked at a question that was held back.
+    pub fn judged(&mut self, approval: &ApprovalId, yes: bool) -> Vec<Output> {
+        let open = self.questions.iter_mut().find(|q| q.id == *approval);
+        // Else it was withdrawn meanwhile.
+        if let Some(mut asked) = open.and_then(|q| q.held.take()) {
+            if yes && let Body::ApprovalRequested(new) = &mut asked {
+                // Nothing speaks against it, so the record says nothing of the kind.
+                new.details.why_asked = None;
+            }
+            self.event(asked);
+            if yes {
+                let _ = self.settle(approval, Decision::AllowOnce, true);
+            }
+        }
+        self.take()
+    }
+
+    fn show_held(&mut self, held: Option<Body>) {
+        if let Some(asked) = held {
+            self.event(asked);
+        }
     }
 
     /// Answers a question. The answer is an event before it is sent, so that a
@@ -666,6 +776,16 @@ impl Turn {
         approval: &ApprovalId,
         decision: Decision,
     ) -> Result<Vec<Output>, CommandError> {
+        self.settle(approval, decision, false)?;
+        Ok(self.take())
+    }
+
+    fn settle(
+        &mut self,
+        approval: &ApprovalId,
+        decision: Decision,
+        by_rule: bool,
+    ) -> Result<(), CommandError> {
         let at = self.questions.iter().position(|q| q.id == *approval);
         let Some(at) = at else {
             return Err(error(
@@ -683,6 +803,18 @@ impl Turn {
             ));
         };
         let reply = reply.clone();
+        // Nobody was shown it yet, so nobody can have pressed.
+        if !by_rule && self.questions[at].held.is_some() {
+            return Err(error(
+                ErrorCode::NotFound,
+                "That question is no longer open.",
+                "Nothing was allowed. If the agent still needs it, it will ask again.",
+            ));
+        }
+        if decision != Decision::Refuse {
+            let makes = &self.questions[at].question.makes;
+            self.made.extend(makes.iter().cloned());
+        }
         let Open {
             question, decides, ..
         } = self.questions.remove(at);
@@ -706,18 +838,25 @@ impl Turn {
                 self.remembered.push(kind);
             }
         }
-        self.closed(approval.clone(), outcome, Some(decision));
+        self.closed(approval.clone(), outcome, Some(decision), by_rule);
         self.push(Output::Send(reply));
-        Ok(self.take())
+        Ok(())
     }
 
-    fn closed(&mut self, id: ApprovalId, outcome: ApprovalOutcome, decision: Option<Decision>) {
+    fn closed(
+        &mut self,
+        id: ApprovalId,
+        outcome: ApprovalOutcome,
+        decision: Option<Decision>,
+        by_rule: bool,
+    ) {
         self.event(Body::ApprovalClosed(ApprovalClosed {
             approval_id: id,
             asked_by: ApprovalAsker::Agent,
             outcome,
             decision,
             interrupted: false,
+            by_rule,
         }));
     }
 
@@ -736,12 +875,14 @@ impl Turn {
             id,
             question,
             decides,
+            held,
         } in close
         {
             if let Some(tool) = self.find(&question.call).filter(|_| decides) {
                 tool.asked = Asked::Withdrawn;
             }
-            self.closed(id, ApprovalOutcome::Withdrawn, None);
+            self.show_held(held);
+            self.closed(id, ApprovalOutcome::Withdrawn, None, false);
             replies.push(question.withdraw);
         }
         replies
