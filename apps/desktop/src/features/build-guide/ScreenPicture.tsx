@@ -68,7 +68,7 @@ function Text({ text, kind }: { text: string; kind: "copy" | "type" }) {
             transition={{ ...forever, times: [0, 0.4, 0.95, 1] }}
           />
         )}
-        <pre className="relative whitespace-pre-wrap font-mono text-sm wrap-anywhere">
+        <pre className="relative max-h-56 overflow-auto whitespace-pre-wrap font-mono text-sm wrap-anywhere">
           {kind === "type" && !still ? (
             <motion.span
               className="inline-block"
@@ -125,11 +125,17 @@ export function ScreenPicture({ actions }: { actions: readonly ScreenAction[] })
   return (
     <ol
       aria-label="On the computer"
-      className="flex size-full min-h-0 flex-col items-stretch justify-center-safe gap-8 overflow-auto rounded-2xl bg-muted/50 p-6 text-center"
+      className="flex size-full min-h-64 flex-wrap items-center justify-center-safe gap-8 overflow-auto rounded-2xl bg-muted/50 p-6 text-center"
     >
       {actions.map((action, at) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the order is what tells them apart.
-        <li key={at} className={cn("grid min-h-0 justify-items-stretch gap-2", actions.length > 1 && "shrink-0")}>
+        <li
+          // biome-ignore lint/suspicious/noArrayIndexKey: the order is what tells them apart.
+          key={at}
+          className={cn(
+            "grid max-h-full min-w-40 justify-items-stretch gap-2",
+            (action.do === "copy" || action.do === "type") && "flex-1 basis-96",
+          )}
+        >
           <span className="text-muted-foreground">
             {actions.length > 1 && `${at + 1} · `}
             {SAYS[action.do]}

@@ -157,6 +157,9 @@ export class View {
   /** For the pieces around those that are looked for. */
   readonly #faint = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.08, depthWrite: false });
   readonly #edge = new LineBasicMaterial({ transparent: true, opacity: 0.6 });
+  readonly #ring = new LineBasicMaterial({ color: 0x4d8dff });
+  /** Colours as the things are, not greyed for the lines to carry. */
+  vivid = false;
   /** Dimension lines, the ground and the paths pieces have taken. */
   readonly #measure = new LineBasicMaterial();
   readonly #path = new LineBasicMaterial({ transparent: true, opacity: 0.7 });
@@ -337,7 +340,8 @@ export class View {
 
   #colour(colour: number) {
     const made =
-      this.#colours.get(colour) ?? new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), 0.45) });
+      this.#colours.get(colour) ??
+      new MeshLambertMaterial({ color: new Color(colour).lerp(new Color(DIM), this.vivid ? 0.08 : 0.45) });
     this.#colours.set(colour, made);
     made.clippingPlanes = this.#cut.planes;
     return made;
@@ -347,6 +351,16 @@ export class View {
   touching(ids: ReadonlySet<string>) {
     this.#touched = ids;
     this.#paint();
+  }
+
+  /** Rings these pieces' edges, and leaves their own colour. */
+  outline(ids: ReadonlySet<string>) {
+    for (const [id, group] of this.#pieces) {
+      for (const child of group.children) {
+        if (child instanceof LineSegments) child.material = ids.has(id) ? this.#ring : this.#edge;
+      }
+    }
+    this.draw();
   }
 
   /** Lights the pieces that were picked, over any other tint. `alone` fades the others, so that these are found. */
@@ -697,9 +711,9 @@ export class View {
   }
 
   /** Looks at everything that is drawn. */
-  fit() {
+  fit(ids?: ReadonlySet<string>) {
     const box = new Box3();
-    for (const group of this.#pieces.values()) if (group.visible) box.expandByObject(group);
+    for (const [id, group] of this.#pieces) if (group.visible && (ids?.has(id) ?? true)) box.expandByObject(group);
     if (!box.isEmpty()) {
       for (const { points } of this.#trails.values()) for (const point of points) box.expandByPoint(point);
       const { center, radius } = box.getBoundingSphere(new Sphere());

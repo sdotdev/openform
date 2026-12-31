@@ -34,6 +34,26 @@ pub enum ScreenAction {
     Type { text: String },
 }
 
+/// Work by hand that the screen acts out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
+pub enum HandAction {
+    /// Cut the step's wires to length.
+    Cut,
+    /// Take the insulation off the ends of the step's wires.
+    Strip,
+    /// Solder the step's wire to its pin on this piece.
+    Solder { at: InstanceId },
+    /// Cover the bare joints.
+    Cover,
+    /// Plug the cable from the computer into this piece.
+    Plug { into: InstanceId },
+    /// Take that cable out again.
+    Unplug { from: InstanceId },
+    /// Try it: what the user presses and then sees.
+    Test,
+}
+
 /// What `steps/<id>.json` holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +77,12 @@ pub struct Step {
     pub wires: Vec<WireId>,
     #[serde(default)]
     pub parts: Vec<StepPart>,
+    /// Done on a breadboard, to try it before soldering. openform lays the breadboard out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub breadboard: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<HandAction>,
     /// What this step does on a computer, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub computer: Vec<ScreenAction>,

@@ -3,20 +3,13 @@
 import type { Part, Pin, Project, Wire } from "@openform/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
+import { PartClose } from "./PartShape";
+import { real, wireColour } from "./paint";
 
 const WIDTH = 640;
 const HEIGHT = 300;
 /** The room for one part, and the room in it for its pins. */
 const BOARD = { width: 260, height: 240, x: 200, y: 150 };
-
-/** A wire's colour, where its name is one the theme can show. Otherwise the accent. */
-const COLOURS: Record<string, string> = {
-  red: "var(--destructive)",
-  black: "var(--foreground)",
-  green: "var(--status-ok)",
-  yellow: "var(--status-warn)",
-  orange: "var(--status-warn)",
-};
 
 /**
  * Where to draw each pin, from the middle of its part: as the pins sit on it, seen from the side they
@@ -71,7 +64,7 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
   const [one, two] = sides as [(typeof sides)[number], (typeof sides)[number]];
   // It arches over the middle, so that it is not lost among the pins.
   const path = `M ${one.on.x} ${one.on.y} C ${WIDTH / 2} ${one.on.y - 60}, ${WIDTH / 2} ${two.on.y - 60}, ${two.on.x} ${two.on.y}`;
-  const colour = COLOURS[wire.colour?.toLowerCase() ?? ""] ?? "var(--primary)";
+  const colour = wireColour(wire.colour);
   const loop = { duration: 2.8, times: [0, 0.5, 1], repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" as const };
   return (
     <svg
@@ -92,14 +85,22 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
             fill="var(--card)"
             stroke="var(--border)"
           />
+          {ends[at as 0 | 1].part && (
+            <g transform={`translate(${side.middle.x} ${side.middle.y})`}>
+              <PartClose
+                project={project}
+                part={ends[at as 0 | 1].part as Part}
+                at={side.pins.map((p) => ({ pin: p.pin, x: p.x - side.middle.x, y: p.y - side.middle.y }))}
+              />
+            </g>
+          )}
           <text x={side.middle.x} y={20} textAnchor="middle" fontSize={15} fontWeight={500} fill="var(--foreground)">
             {visible(ends[at as 0 | 1].name).slice(0, 28)}
           </text>
-          {side.pins.map((p) => (
-            <circle key={p.pin.id} cx={p.x} cy={p.y} r={4} fill="var(--muted-foreground)" />
-          ))}
         </g>
       ))}
+      {/* An edge round it, so that black and white are seen on any ground. */}
+      <path d={path} fill="none" stroke={real("grey")} strokeWidth={9} strokeLinecap="round" opacity={0.35} />
       <motion.path
         d={path}
         fill="none"

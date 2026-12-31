@@ -22,6 +22,8 @@ import { say } from "../../said";
 import { Reply } from "../../sessions/Reply";
 import { visible } from "../../sessions/visible";
 import { send } from "../../transport";
+import { BreadboardPicture } from "./BreadboardPicture";
+import { HandPicture } from "./HandPicture";
 import { smallJpeg } from "./photo";
 import { ScreenPicture } from "./ScreenPicture";
 import { StepPicture } from "./StepPicture";
@@ -169,8 +171,11 @@ function Screen({
   const wires = step.wires ?? [];
   const computer = step.computer ?? [];
   const pieces = step.pieces ?? [];
-  // With nothing else to show, the product so far.
-  const model = pieces.length > 0 || (wires.length === 0 && computer.length === 0);
+  const { action, breadboard = false } = step;
+  // The breadboard shows both the parts and the jumpers. Otherwise, with nothing else to show, the product so far.
+  const onBoard = breadboard && (pieces.length > 0 || wires.length > 0);
+  const model = !onBoard && !action && wires.length === 0 && (pieces.length > 0 || computer.length === 0);
+  const twoParts = steps.some((s) => s.step.breadboard) && steps.some((s) => !s.step.breadboard);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys are a shortcut for Back and Next.
     <div
@@ -198,10 +203,17 @@ function Screen({
                 "flex-1 rounded-full bg-foreground/15",
                 s.done && !s.changed && "bg-status-ok",
                 i === at && "bg-primary",
+                // A break between trying it and building it.
+                twoParts && i > 0 && s.step.breadboard !== steps[i - 1]?.step.breadboard && "ml-4",
               )}
             />
           ))}
         </span>
+        {twoParts && (
+          <span className="rounded-full bg-muted px-3 py-1 font-medium">
+            {breadboard ? "Part 1 · Try it on a breadboard" : "Part 2 · Build it for good"}
+          </span>
+        )}
         <Button variant="ghost" size="icon" onClick={toggle} aria-label={full ? "Leave full screen" : "Full screen"}>
           {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </Button>
@@ -209,8 +221,10 @@ function Screen({
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <Needs key={shown.id} shown={shown} />
         <div className="grid min-h-0 flex-1 auto-cols-fr grid-flow-col gap-3 max-md:grid-flow-row">
+          {onBoard && <BreadboardPicture key={shown.id} project={opened.project} steps={steps} at={at} />}
+          {action && <HandPicture key={shown.id} project={opened.project} action={action} wires={wires} />}
           {model && <StepPicture steps={steps} at={at} />}
-          {wires.length > 0 && (
+          {wires.length > 0 && !onBoard && !action && (
             <ul
               aria-label="Wires to connect"
               className="flex min-h-64 flex-col gap-3 overflow-auto rounded-2xl bg-muted/50 p-3"

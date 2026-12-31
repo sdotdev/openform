@@ -4,14 +4,16 @@ import type { GuideStep, Project } from "@openform/contracts";
 import { Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useMeshes } from "../../cad/use-meshes";
-import { colourOf } from "../../twin/colours";
+import { realColourOf } from "../../twin/colours";
 import { type Places, View } from "../../twin/scene";
 import { useTwin } from "../../twin/use-twin";
 
 /** The pieces that are in once step `at` is done. */
 export function piecesBy(steps: readonly GuideStep[], at: number) {
   const now = new Set<string>(steps[at]?.step.pieces ?? []);
-  const all = new Set<string>(steps.slice(0, at + 1).flatMap((s) => s.step.pieces ?? []));
+  // What was tried on the breadboard is not yet part of the product.
+  const built = steps.slice(0, at + 1).filter((s) => !s.step.breadboard);
+  const all = new Set<string>(built.flatMap((s) => s.step.pieces ?? []));
   return { all, now };
 }
 
@@ -45,6 +47,7 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
       if (entry) made.resize(entry.contentRect.width, entry.contentRect.height);
     });
     size.observe(canvas.current);
+    made.vivid = true;
     setView(made);
     return () => {
       size.disconnect();
@@ -62,7 +65,7 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     if (!view) return;
     const colour = (partId: string) => {
       const part = project.parts.find((p) => p.id === partId);
-      return part && colourOf(project, part);
+      return part && realColourOf(project, part);
     };
     view.show(
       drawn.map((i) => ({
@@ -78,8 +81,10 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     view.stand(places);
     // As while it moves: no measure lines, which have no words here.
     view.place(places, true, true);
-    view.light(now);
-    view.fit();
+    view.outline(now);
+    // Close on what goes in, with some of what is around it.
+    view.fit(now.size > 0 ? now : undefined);
+    if (now.size > 0) view.zoom(1.5);
     view.arrive(now);
   }, [view, key, project, state.shapes, meshes]);
 
