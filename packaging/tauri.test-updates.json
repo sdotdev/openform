@@ -6,9 +6,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM1RDU3RUQyQUQ3NUZBMEQKUldRTituV3QwbjdWeFJFeHg1U2tnOExIdTZFaGZERXROOGYydGFHR0F4UGtZakh0Zmk2eEhlVmUK",
-      "endpoints": [
-        "https://github.com/sdotdev/openform/releases/download/testing/latest.json"
-      ],
+      "endpoints": ["https://github.com/sdotdev/openform/releases/download/testing/latest.json"],
       "windows": {
         "installMode": "passive"
       }
