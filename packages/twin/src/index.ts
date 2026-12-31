@@ -19,6 +19,7 @@ export type { Weight, Weights } from "./load.ts";
 export { Mechanism } from "./motion.ts";
 export { BOARDS, MODELS } from "./parts/index.ts";
 export type { Effort, PartModel, Reading } from "./parts/model.ts";
+export { type PhoneNow, within } from "./phone.ts";
 export { type Box, boxAt, comeApart, type Mates, posesAt, putAt, redrawn, refit, shift } from "./place.ts";
 export type { Problem, ProblemKind } from "./problems.ts";
 export { type Change, proposed, type Wish } from "./proposed.ts";

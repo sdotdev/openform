@@ -1479,7 +1479,15 @@ export type Input = { "input": "press", instance_id: InstanceId, } | { "input": 
 /**
  * From 0 to 1 of its whole turn.
  */
-share: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, };
+share: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, } | { "input": "join_wifi", instance_id: InstanceId, password: string, } | { "input": "web_request", instance_id: InstanceId, method: WebMethod, 
+/**
+ * The address after the board's own, such as `/led?on=1`.
+ */
+path: string, 
+/**
+ * The fields of a form that is posted. Empty with `get`.
+ */
+body: string, };
 
 /**
  * One real piece of a part. A product with three servos has one servo part and
@@ -3190,6 +3198,8 @@ moments: [number, number, number],
  * The positive integrals of xy, xz and yz.
  */
 products: [number, number, number], evidence: Evidence, } | { "state": "unknown", reason: string, };
+
+export type WebMethod = "GET" | "POST";
 
 /**
  * Pins joined by wires are one net, however many wires it takes.

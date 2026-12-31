@@ -1,6 +1,7 @@
 // An ESP32-S3 on a board. esp32sim runs its two processors as WebAssembly (esp32-s3/src/lib.rs), and this file joins its pins to the twin.
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS } from "./board.ts";
 import type { Chip, Drive, I2cBus, SpiBus } from "./chip.ts";
+import { Phone } from "./phone.ts";
 import { UsbComputer } from "./usb.ts";
 
 const HZ = 240_000_000;
@@ -28,6 +29,14 @@ interface Layer {
   printed(port: number): number;
   printed_at(port: number): number;
   starts(): number;
+  join(text: number, length: number): void;
+  ask(text: number, length: number): void;
+  answered(): number;
+  answered_at(): number;
+  hung_up(): number;
+  wifi(): number;
+  network(): number;
+  network_at(): number;
 }
 
 export interface ChipFiles {
@@ -82,6 +91,8 @@ export class TwoPorts {
   }
 }
 
+const WIFI = [undefined, "password", "joining", "joined", "wrong_password"] as const;
+
 const DRIVES: readonly Drive[] = ["off", "pulled_down", "pulled_up", "low", "high"];
 
 /** Machine code that the emulator makes while it runs. It goes into the emulator's own table. */
@@ -112,6 +123,26 @@ export class Esp32S3 implements Chip {
   readonly pins = ESP32_S3_NUMBERS.map((n) => `io${n}`);
   readonly levels = ESP32_S3_LEVELS;
   readonly usb = new UsbComputer();
+  readonly phone = new Phone({
+    now: () => {
+      const layer = this.#layer;
+      const state = WIFI[layer.wifi()];
+      if (!state) return;
+      const name = new Uint8Array(layer.memory.buffer, layer.network_at(), layer.network()).slice();
+      return { network: new TextDecoder().decode(name), state };
+    },
+    join: (password) => {
+      const bytes = new TextEncoder().encode(password);
+      this.#layer.join(this.#give(bytes), bytes.length);
+    },
+    ask: (request) => this.#layer.ask(this.#give(request), request.length),
+    answered: () => this.#layer.answered(),
+    answer: () => {
+      const layer = this.#layer;
+      const bytes = new Uint8Array(layer.memory.buffer, layer.answered_at(), layer.answered()).slice();
+      return { bytes, closed: layer.hung_up() !== 0 };
+    },
+  });
   bus: I2cBus | undefined;
   spi: SpiBus | undefined;
   onDrive: (pin: string) => void = () => {};
@@ -193,7 +224,9 @@ export class Esp32S3 implements Chip {
       if (layer.starts() !== this.#starts) {
         this.#starts = layer.starts();
         this.#ports = new TwoPorts();
+        this.phone.forget();
       }
+      this.phone.tick();
       for (const port of [0, 1]) {
         const printed = new Uint8Array(layer.memory.buffer, layer.printed_at(port), layer.printed(port)).slice();
         for (const byte of this.#ports.take(port, printed)) this.onSerial(byte);
@@ -231,7 +264,7 @@ export class Esp32S3 implements Chip {
     return [
       "This simulated ESP32-S3 has not been compared with a real board yet. How long it calculates is only roughly right, and so is what it measures above 2.9 V.",
       "Of its SPI controllers only the first works, which Arduino calls FSPI and uses by itself. It sends faster here than on a real board.",
-      "There is no Wi-Fi and no Bluetooth around the board, so nothing connects. Sound, touch pins, sleep and the power that the chip takes are left out.",
+      "The only Wi-Fi is the board's own network (WiFi.softAP), with one phone that opens its web pages on port 80. It runs no JavaScript, and there is no HTTPS or WebSocket. A board that joins another network finds none, and there is no Bluetooth. Sound, touch pins, sleep and the power that the chip takes are left out.",
       "An input pin with nothing wired to it reads high, where a real one reads chance. The twin notices this only when the sketch measures the voltage on a pin.",
       ...(this.usb.now()
         ? [

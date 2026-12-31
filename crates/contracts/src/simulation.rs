@@ -83,6 +83,27 @@ pub enum Input {
         instance_id: InstanceId,
         text: String,
     },
+    /// A person types the password of the board's own Wi-Fi network into a phone.
+    JoinWifi {
+        instance_id: InstanceId,
+        password: String,
+    },
+    /// The phone on that network asks the board's web server.
+    WebRequest {
+        instance_id: InstanceId,
+        method: WebMethod,
+        /// The address after the board's own, such as `/led?on=1`.
+        path: String,
+        /// The fields of a form that is posted. Empty with `get`.
+        body: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WebMethod {
+    Get,
+    Post,
 }
 
 impl Simulation {
@@ -138,7 +159,9 @@ impl Simulation {
             Input::Press { instance_id }
             | Input::LetGo { instance_id }
             | Input::Dial { instance_id, .. }
-            | Input::Serial { instance_id, .. } => Some(instance_id),
+            | Input::Serial { instance_id, .. }
+            | Input::JoinWifi { instance_id, .. }
+            | Input::WebRequest { instance_id, .. } => Some(instance_id),
             Input::MoveJoint { .. } => None,
         });
         self.boards.iter().map(|b| &b.instance_id).chain(used)
