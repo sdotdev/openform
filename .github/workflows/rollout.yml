@@ -1,0 +1,42 @@
+name: Rollout
+
+# Changes which share of installed copies is offered a release, and when. It
+# rewrites the stages in the release's latest.json. See packaging/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version, such as 0.2.0
+        required: true
+      stages:
+        description: 'Such as "50 now, 100 2027-01-05T09:00Z". "0 now" halts it.'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  rollout:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      STAGES: ${{ inputs.stages }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: |
+          gh release download "v$VERSION" --pattern latest.json
+          node packaging/release.mjs rollout latest.json "$STAGES"
+          gh release upload "v$VERSION" latest.json --clobber
+          cat latest.json | grep -v signature >> "$GITHUB_STEP_SUMMARY"

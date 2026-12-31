@@ -172,7 +172,7 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
             speech::speech_feed,
             speech::speech_stop
         ]);
-    #[cfg(any(feature = "update-test", feature = "test-updates"))]
+    #[cfg(any(feature = "update-test", feature = "updates"))]
     {
         shell = shell.plugin(tauri_plugin_updater::Builder::new().build());
     }

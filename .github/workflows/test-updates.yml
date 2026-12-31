@@ -52,6 +52,16 @@ jobs:
         run: |
           npm install -g "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
+      # The app's own version too, which About reads from the Rust packages.
+      - name: Set the version
+        if: env.HAS_KEY == 'true'
+        run: |
+          sed -i.bak 's/^version = ".*"/version = "'"0.1.$GITHUB_RUN_NUMBER"'"/' Cargo.toml && rm Cargo.toml.bak
+          cargo update --workspace
+      # Shown in the app, under the version.
+      - name: What is new
+        if: env.HAS_KEY == 'true'
+        run: echo "VITE_WHATS_NEW=$(git log -1 --format=%s)" >> "$GITHUB_ENV"
       - name: Build
         if: env.HAS_KEY == 'true'
         run: |
@@ -75,7 +85,7 @@ jobs:
             const url = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/testing/${name}`;
             const signature = require("fs").readFileSync(sig, "utf8");
             const platforms = { "windows-x86_64": { url, signature } };
-            require("fs").writeFileSync("latest.json", JSON.stringify({ version: `0.1.${process.env.GITHUB_RUN_NUMBER}`, platforms }));
+            require("fs").writeFileSync("latest.json", JSON.stringify({ version: `0.1.${process.env.GITHUB_RUN_NUMBER}`, notes: process.env.VITE_WHATS_NEW, platforms }));
           ' "$name" "$installer.sig"
           gh release view testing >/dev/null 2>&1 || gh release create testing --prerelease --target "$GITHUB_SHA" \
             --title "Testing builds (not a release)" --notes "Unsigned development builds of openform for testing. Do not install."

@@ -268,7 +268,14 @@ export function SettingsPage({
             <Rows>
               <Row
                 title={about ? `openform ${about.version}` : "The version is not known yet."}
-                note={about && `Project format ${about.project_schema}, history format ${about.event_schema}.`}
+                note={
+                  about && (
+                    <>
+                      {WHATS_NEW && <span className="block">New in this version: {WHATS_NEW}</span>}
+                      Project format {about.project_schema}, history format {about.event_schema}.
+                    </>
+                  )
+                }
               />
               <Updates />
               <Row title="The opening" note="The box from the first start.">
@@ -287,12 +294,16 @@ export function SettingsPage({
   );
 }
 
-/** Only in a build of the testing channel; any other shows nothing. */
+/** Said by whoever built it: a line on what is new (release.yml, test-updates.yml). */
+const WHATS_NEW: string | undefined = import.meta.env.VITE_WHATS_NEW;
+
+/** In the app, whether or not this build takes updates. */
 function Updates() {
   type Found = Awaited<ReturnType<typeof updateCheck>>;
   const [found, setFound] = useState<Found>(null);
   const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState<"checking" | "installing">();
+  // Looking from the first moment, so the row never comes and goes.
+  const [busy, setBusy] = useState<"checking" | "installing" | undefined>("checking");
   const run = (what: "checking" | "installing", work: () => Promise<unknown>) => {
     setBusy(what);
     setProblem(undefined);
@@ -300,24 +311,32 @@ function Updates() {
       .catch((failed) => setProblem(String(failed)))
       .finally(() => setBusy(undefined));
   };
-  const check = () => run("checking", async () => setFound(await updateCheck()));
+  const check = () => run("checking", async () => setFound(await updateCheck(true)));
   // Once, as the part opens. Outside the app's own shell there is nothing to ask.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `check` is new on every render.
   useEffect(() => {
     if (isTauri()) check();
   }, []);
-  if (!found && !problem) return null;
+  if (!isTauri()) return null;
   const note =
     problem ??
     (busy === "checking"
-      ? "Looking for a newer build…"
-      : busy === "installing"
-        ? "Installing. openform will restart."
-        : found?.next
-          ? `${found.next} is ready. openform restarts, and anything an agent is doing stops.`
-          : "This is the newest build.");
+      ? "Looking for a newer version…"
+      : found?.next
+        ? `${found.next} is ready. openform restarts, and anything an agent is doing stops.`
+        : found
+          ? "This is the newest version."
+          : "This build does not update itself. A newer installer updates it.");
   return (
-    <Row title={found ? `Testing build ${found.current}` : "Updates"} note={<span role="status">{note}</span>}>
+    <Row
+      title="Updates"
+      note={
+        <>
+          <span role="status">{note}</span>
+          {found?.next && found.notes && <span className="mt-1 block">New: {found.notes}</span>}
+        </>
+      }
+    >
       {found?.next ? (
         <Button disabled={busy !== undefined} onClick={() => run("installing", updateInstall)}>
           Update

@@ -1,18 +1,26 @@
-//! One-press updates, only in builds made with the `test-updates` feature
-//! (.github/workflows/test-updates.yml). Any other build answers that it has none.
-//! The page saves what is typed between `update_check` and `update_install`.
+//! One-press updates, only in builds made with the `updates` feature (release.yml
+//! and test-updates.yml). Any other build answers that it has none. The page saves
+//! what is typed between `update_check` and `update_install`.
+//!
+//! A release is offered in stages: `latest.json` may carry
+//! `"rollout": [{"at": "2027-01-02T09:00:00Z", "percent": 10}, …]`, and each
+//! installation judges for itself whether it is in yet. Without it, all are.
 
 use serde_json::Value;
 use tauri::AppHandle;
 
-#[cfg(not(feature = "test-updates"))]
+#[cfg(any(test, feature = "updates"))]
+#[cfg_attr(not(feature = "updates"), allow(dead_code))]
+mod rollout;
+
+#[cfg(not(feature = "updates"))]
 mod build {
     use super::*;
 
     #[derive(Default)]
     pub struct Waiting {}
 
-    pub async fn check(_: &AppHandle) -> Result<Value, String> {
+    pub async fn check(_: &AppHandle, _asked: bool) -> Result<Value, String> {
         Ok(Value::Null)
     }
 
@@ -21,7 +29,7 @@ mod build {
     }
 }
 
-#[cfg(feature = "test-updates")]
+#[cfg(feature = "updates")]
 mod build {
     use std::sync::{Arc, Mutex, PoisonError};
 
@@ -36,7 +44,12 @@ mod build {
     #[derive(Default)]
     pub struct Waiting(Mutex<Option<(Update, Vec<u8>)>>);
 
-    pub async fn check(app: &AppHandle) -> Result<Value, String> {
+    pub async fn check(app: &AppHandle, asked: bool) -> Result<Value, String> {
+        let current = app.package_info().version.to_string();
+        // A .deb is updated by installing the newer package.
+        if cfg!(target_os = "linux") && app.env().appimage.is_none() {
+            return Ok(Value::Null);
+        }
         let core = app.state::<Arc<Core>>().inner().clone();
         // On Windows the installer ends the app without its usual exit.
         let updater = app
@@ -44,21 +57,41 @@ mod build {
             .on_before_exit(move || core.close())
             .build()
             .map_err(|failed| failed.to_string())?;
-        let current = app.package_info().version.to_string();
         let found = updater.check().await.map_err(|failed| failed.to_string())?;
         let Some(update) = found else {
             return Ok(json!({ "current": current, "next": null }));
         };
+        // Whoever asks gets it; only the unasked notice waits for its turn.
+        if !asked {
+            let data = app
+                .path()
+                .app_data_dir()
+                .map_err(|failed| failed.to_string())?;
+            if !rollout::reached(&data, &update.version, &update.raw_json) {
+                return Ok(json!({ "current": current, "next": null }));
+            }
+        }
+        let next = update.version.clone();
+        let notes = update.body.clone();
+        let waiting = app.state::<Waiting>();
+        if waiting
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|(had, _)| had.version == next)
+        {
+            return Ok(json!({ "current": current, "next": next, "notes": notes }));
+        }
         let bytes = update
             .download(|_, _| {}, || {})
             .await
             .map_err(|failed| failed.to_string())?;
-        let next = update.version.clone();
         *app.state::<Waiting>()
             .0
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some((update, bytes));
-        Ok(json!({ "current": current, "next": next }))
+        Ok(json!({ "current": current, "next": next, "notes": notes }))
     }
 
     pub fn install(app: &AppHandle) -> Result<(), String> {
@@ -74,10 +107,11 @@ mod build {
 
 pub use build::Waiting;
 
-/// Looks for a newer build and downloads it.
+/// Looks for a newer build and downloads it. `asked` is true when the person
+/// pressed for it, which skips the rollout's stages.
 #[tauri::command]
-pub async fn update_check(app: AppHandle) -> Result<Value, String> {
-    build::check(&app).await
+pub async fn update_check(app: AppHandle, asked: bool) -> Result<Value, String> {
+    build::check(&app, asked).await
 }
 
 #[tauri::command]

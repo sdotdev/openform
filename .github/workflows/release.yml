@@ -1,0 +1,134 @@
+name: Release
+
+# Builds the signed installers of a release and keeps them as a draft on GitHub.
+# Nobody is offered it until the draft is published there; from then on installed
+# copies are offered it in the stages given here. See packaging/README.md.
+env:
+  # Windows would otherwise print and read in its own code page.
+  PYTHONUTF8: "1"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.2.0
+        required: true
+      stages:
+        description: 'Share and time of each stage, such as "10 now, 50 2027-01-02T09:00Z, 100 2027-01-05T09:00Z"'
+        required: true
+        default: "100 now"
+      notes:
+        description: One short line on what is new, shown in the app
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64, bundles: nsis }
+          - { os: ubuntu-24.04, name: linux-x64, bundles: "deb,appimage" }
+          - { os: macos-latest, name: macos-apple-silicon, bundles: "app,dmg" }
+          - { os: macos-15-intel, name: macos-intel, bundles: "app,dmg" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      STAGES: ${{ inputs.stages }}
+      VITE_WHATS_NEW: ${{ inputs.notes }}
+      PUBKEY: ${{ vars.UPDATE_PUBKEY }}
+      HAS_KEY: ${{ secrets.UPDATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Check what was typed, before the long build
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version is three numbers, such as 0.2.0."; exit 1; }
+          [ "$HAS_KEY" = true ] && [ -n "$PUBKEY" ] || { echo "::error::Set the secret UPDATE_KEY and the variable UPDATE_PUBKEY first (packaging/README.md)."; exit 1; }
+          node -e 'import("./packaging/release.mjs").then((r) => r.stages(process.env.STAGES))'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes --only-binary=:all: -r packaging/requirements.txt
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf libfuse2t64
+      - run: rustup toolchain install
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      # The app's own version too, which About reads from the Rust packages.
+      - name: Set the version
+        run: |
+          sed -i.bak 's/^version = ".*"/version = "'"$VERSION"'"/' Cargo.toml && rm Cargo.toml.bak
+          cargo update --workspace
+      - name: Build
+        run: |
+          node -e 'console.log(JSON.stringify({ version: process.env.VERSION, plugins: { updater: { pubkey: process.env.PUBKEY } } }))' > "$RUNNER_TEMP/release.json"
+          config="$RUNNER_TEMP/release.json"
+          [ "$RUNNER_OS" != Windows ] || config="$(cygpath -m "$config")"
+          python packaging/build.py --features updates --bundles ${{ matrix.bundles }} \
+            --config packaging/tauri.updates.json --config "$config"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
+      - name: Look for test-only code in what was built
+        run: python packaging/contents.py
+      - name: Name the files
+        run: |
+          mkdir release
+          cd target/release/bundle && out=../../../release
+          keep() { cp $1 "$out/openform-$VERSION-${{ matrix.name }}$2"; }
+          case "$RUNNER_OS" in
+            Windows) keep 'nsis/*-setup.exe' -setup.exe; keep 'nsis/*-setup.exe.sig' -setup.exe.sig ;;
+            Linux) keep 'deb/*.deb' .deb; keep 'appimage/*.AppImage' .AppImage; keep 'appimage/*.AppImage.sig' .AppImage.sig ;;
+            macOS) keep 'dmg/*.dmg' .dmg; keep 'macos/*.app.tar.gz' .app.tar.gz; keep 'macos/*.app.tar.gz.sig' .app.tar.gz.sig ;;
+          esac
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-${{ matrix.name }}
+          path: release
+          retention-days: 5
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      STAGES: ${{ inputs.stages }}
+      NOTES: ${{ inputs.notes }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: release
+          pattern: release-*
+          merge-multiple: true
+      - name: Keep it as a draft
+        run: |
+          node packaging/release.mjs manifest release "$VERSION" "$STAGES" "$NOTES"
+          gh release create "v$VERSION" release/* --draft --target "$GITHUB_SHA" --title "openform $VERSION" --generate-notes
