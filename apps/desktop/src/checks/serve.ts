@@ -6,6 +6,7 @@ import type { WorkerLike } from "@openform/twin";
 import { newScripts } from "../cad/build";
 import { fromBase64 } from "../cad/files";
 import { cadOf } from "../cad/open";
+import { outOfDate } from "../results/tests";
 import type { Ask } from "../session";
 import { Checks, type Context, type Reply } from "./answer";
 import { userIsDone } from "./first";
@@ -154,13 +155,44 @@ async function respond(desk: Desk, ask: Ask, checks: Pick<Checks, "answer">, ask
   if (stop.aborted) return;
   const context: Context = {
     ...keeper(asked.project_id, asked.in_copy),
-    ...(!asked.in_copy && { build: () => compiled(ask, asked.project_id, stop) }),
+    ...(!asked.in_copy && {
+      build: () => compiled(ask, asked.project_id, stop),
+      late: () => outOfDate(ask, project),
+    }),
     project,
     read: (result: ArtifactRef, path: string) => bytesOf(ask, asked, result, path),
     versionOf: async (result: ArtifactRef) => theirs(asked, result),
     stop: AbortSignal.any([stop, late]),
   };
   await desk.answer(id, await checks.answer(question, context));
+}
+
+let own: Checks | undefined;
+
+/**
+ * openform's own look at the open project, whatever an agent says of its work.
+ * What is still wrong comes back, one line each.
+ */
+export async function recheck(ask: Ask, project: Project, signal = AbortSignal.timeout(LONGEST_MS)) {
+  own ??= windowChecks();
+  const asked: Asked = { id: "", project_id: project.manifest.id, project, older: [], question: null };
+  const context: Context = {
+    project,
+    read: (result, path) => bytesOf(ask, asked, result, path),
+    versionOf: async (result) => theirs(asked, result),
+    stop: signal,
+  };
+  await userIsDone(signal);
+  const found: string[] = [];
+  for (const check of ["verify", "wiring"] as const) {
+    const reply = await own.answer({ check }, context);
+    if ("problem" in reply) found.push(reply.problem);
+    else {
+      const { failures = [], problems = [] } = reply.answer as { failures?: string[]; problems?: { text: string }[] };
+      found.push(...failures, ...problems.map((p) => p.text));
+    }
+  }
+  return found;
 }
 
 export const windowChecks = () =>
