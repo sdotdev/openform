@@ -100,7 +100,15 @@ export class Snags {
   /** The solids of each piece that a joint moves. */
   readonly #moving: {
     id: InstanceId;
-    solids: { shape: RAPIER.Shape; box: boolean; low: Vector; high: Vector; reach: number; at: Vector; turn: [number, number, number, number] }[];
+    solids: {
+      shape: RAPIER.Shape;
+      box: boolean;
+      low: Vector;
+      high: Vector;
+      reach: number;
+      at: Vector;
+      turn: [number, number, number, number];
+    }[];
   }[] = [];
 
   constructor(project: Project, mechanism: Mechanism, shapes: Shapes, problems: Problems, up: Vector) {
