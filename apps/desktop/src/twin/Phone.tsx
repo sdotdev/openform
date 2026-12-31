@@ -2,6 +2,7 @@
 import { type PhoneNow, within } from "@openform/twin";
 import { Button, Input, Label } from "@openform/ui";
 import { useEffect, useRef, useState } from "react";
+import { Device } from "../components/openform/Device";
 import { visible } from "../sessions/visible";
 import frame from "./phone-frame.html?url&no-inline";
 import type { TwinStore } from "./store";
@@ -89,13 +90,15 @@ function Browser({ twin, page }: { twin: TwinStore; page: NonNullable<PhoneNow["
       {failed && status !== 0 && <p className="text-status-warn">The board answered with error {status}.</p>}
       {elsewhere && <p className="text-status-warn">That link leaves the board, and the phone has no internet.</p>}
       {/* A web page is dark on white unless it says otherwise, on a phone too. */}
-      <iframe
-        ref={view}
-        src={frame}
-        title="The page on the phone"
-        sandbox="allow-scripts allow-forms"
-        className="h-96 w-full max-w-80 rounded-2xl border bg-white [color-scheme:light]"
-      />
+      <Device kind="phone">
+        <iframe
+          ref={view}
+          src={frame}
+          title="The page on the phone"
+          sandbox="allow-scripts allow-forms"
+          className="size-full bg-white [color-scheme:light]"
+        />
+      </Device>
     </div>
   );
 }
