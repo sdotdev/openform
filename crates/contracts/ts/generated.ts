@@ -2404,6 +2404,11 @@ export type RunState = "going" | "paused" | "stopping" | "ended";
 export type SavedResult = { result: ArtifactRef, changed: Changed, };
 
 /**
+ * One thing to do on a computer. The screen shows it being done.
+ */
+export type ScreenAction = { "do": "click", on: string, } | { "do": "copy", text: string, } | { "do": "paste", into: string, } | { "do": "press", keys: Array<string>, } | { "do": "type", text: string, };
+
+/**
  * What the user says about making many to sell. openform estimates none of it.
  */
 export type Selling = { 
@@ -2817,7 +2822,11 @@ pieces: Array<InstanceId>,
 /**
  * The wires that this step connects.
  */
-wires: Array<WireId>, parts: Array<StepPart>, tools: Array<string>, caution?: string, 
+wires: Array<WireId>, parts: Array<StepPart>, 
+/**
+ * What this step does on a computer, in order.
+ */
+computer: Array<ScreenAction>, tools: Array<string>, caution?: string, 
 /**
  * What you should see before going on.
  */

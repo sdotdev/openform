@@ -7,7 +7,7 @@ use std::io;
 use std::path::Path;
 use std::str::FromStr as _;
 
-use openform_contracts::guide::Step;
+use openform_contracts::guide::{ScreenAction, Step};
 use openform_contracts::id::PartId;
 use openform_contracts::project::Project;
 use openform_contracts::value::Quantity;
@@ -30,6 +30,15 @@ pub fn valid_id(id: &str) -> bool {
     PartId::from_str(id).is_ok()
 }
 
+fn too_long(action: &ScreenAction) -> bool {
+    let long = |text: &str, most: usize| text.chars().count() > most;
+    match action {
+        ScreenAction::Click { on: name } | ScreenAction::Paste { into: name } => long(name, 80),
+        ScreenAction::Copy { text } | ScreenAction::Type { text } => long(text, 4000),
+        ScreenAction::Press { keys } => keys.len() > 4 || keys.iter().any(|k| long(k, 20)),
+    }
+}
+
 fn problem(step: &Step) -> Option<&'static str> {
     let long = |text: &str, most: usize| text.chars().count() > most;
     let longer = |text: &Option<String>, most| text.as_deref().is_some_and(|t| long(t, most));
@@ -43,6 +52,10 @@ fn problem(step: &Step) -> Option<&'static str> {
         Some("has a caution or a check of over 240 characters")
     } else if step.tools.len() > 20 || step.tools.iter().any(|t| long(t, 60)) {
         Some("has over 20 tools, or one with a name of over 60 characters")
+    } else if step.computer.len() > 12 || step.computer.iter().any(too_long) {
+        Some(
+            "has over 12 things to do on a computer, or one with a text of over 4000 characters or a name of over 80",
+        )
     } else {
         None
     }

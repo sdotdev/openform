@@ -1,6 +1,7 @@
 // The product as far as one step, with what that step puts in lit. It is the 3D
 // tab's own view, so nothing is drawn that the model does not hold.
 import type { GuideStep, Project } from "@openform/contracts";
+import { Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useMeshes } from "../../cad/use-meshes";
 import { colourOf } from "../../twin/colours";
@@ -79,30 +80,39 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     view.place(places, true, true);
     view.light(now);
     view.fit();
+    view.arrive(now);
   }, [view, key, project, state.shapes, meshes]);
 
   const lost = [...now].filter((id) => !drawn.some((i) => i.id === id)).length;
   if (failed) return null;
   // Kept while there is nothing to draw, as the shapes come a moment later.
   return (
-    <figure className="grid gap-1" hidden={drawn.length === 0}>
-      <div className="relative h-56 overflow-hidden rounded-2xl bg-muted/50">
-        <canvas
-          key={up}
-          ref={canvas}
-          role="img"
-          aria-label={`The product after this step: ${drawn.length} ${drawn.length === 1 ? "piece" : "pieces"}, ${now.size - lost} of them new.`}
-          className="absolute inset-0 size-full"
-        />
-        <div ref={labels} hidden />
-        <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute" />
-      </div>
-      {lost > 0 && (
-        <figcaption className="text-muted-foreground text-sm">
-          {lost === 1 ? "One new piece has" : `${lost} new pieces have`} no shape or place, so it is not drawn.
-        </figcaption>
+    <>
+      {/* A step that puts nothing in, before anything is in: the tool, large, and no empty box. */}
+      {all.size === 0 && (
+        <div aria-hidden="true" className="grid min-h-64 flex-1 place-items-center rounded-2xl bg-muted/50">
+          <Wrench className="size-32 text-muted-foreground" />
+        </div>
       )}
-    </figure>
+      <figure className="flex min-h-0 flex-col gap-1" hidden={drawn.length === 0}>
+        <div className="relative min-h-64 flex-1 overflow-hidden rounded-2xl bg-muted/50">
+          <canvas
+            key={up}
+            ref={canvas}
+            role="img"
+            aria-label={`The product after this step: ${drawn.length} ${drawn.length === 1 ? "piece" : "pieces"}, ${now.size - lost} of them new.`}
+            className="absolute inset-0 size-full"
+          />
+          <div ref={labels} hidden />
+          <div ref={pixel} aria-hidden="true" className="pointer-events-none absolute" />
+        </div>
+        {lost > 0 && (
+          <figcaption className="text-muted-foreground text-sm">
+            {lost === 1 ? "One new piece has" : `${lost} new pieces have`} no shape or place, so it is not drawn.
+          </figcaption>
+        )}
+      </figure>
+    </>
   );
 }
 

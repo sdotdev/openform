@@ -50,6 +50,7 @@ test("the window of the build guide shows the steps, with nothing to press that 
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Set down the base" })).toBeVisible();
+  await page.getByRole("button", { name: "In words" }).click();
   await expect(page.getByText("Mind the lid.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Done|Mark as done|photo/ })).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);

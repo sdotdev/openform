@@ -18,6 +18,22 @@ pub struct StepPart {
     pub count: u32,
 }
 
+/// One thing to do on a computer. The screen shows it being done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ScreenAction {
+    /// Press a button, named as it is written on it.
+    Click { on: String },
+    /// Copy this text.
+    Copy { text: String },
+    /// Paste what was copied into the named place.
+    Paste { into: String },
+    /// Press keys together, such as `["Ctrl", "S"]`.
+    Press { keys: Vec<String> },
+    /// Type this text.
+    Type { text: String },
+}
+
 /// What `steps/<id>.json` holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +57,9 @@ pub struct Step {
     pub wires: Vec<WireId>,
     #[serde(default)]
     pub parts: Vec<StepPart>,
+    /// What this step does on a computer, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub computer: Vec<ScreenAction>,
     #[serde(default)]
     pub tools: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

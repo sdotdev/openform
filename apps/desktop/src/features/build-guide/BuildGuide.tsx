@@ -1,8 +1,19 @@
 // The steps to put the product together, one at a time. An agent or the user
 // writes them in `steps/`. What is ticked, noted and photographed is the user's.
-import type { Guide, GuideStep, LineCost } from "@openform/contracts";
-import { Button, Label, Textarea } from "@openform/ui";
-import { Check, ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
+import type { Guide, GuideStep } from "@openform/contracts";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Label,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Textarea,
+} from "@openform/ui";
+import { cn } from "@openform/ui/lib/utils";
+import { Check, ChevronLeft, ChevronRight, Maximize2, Minimize2, TriangleAlert, Wrench } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { PartPicture } from "../../cad/PartPicture";
@@ -12,9 +23,12 @@ import { Reply } from "../../sessions/Reply";
 import { visible } from "../../sessions/visible";
 import { send } from "../../transport";
 import { smallJpeg } from "./photo";
+import { ScreenPicture } from "./ScreenPicture";
 import { StepPicture } from "./StepPicture";
+import { WirePicture } from "./WirePicture";
 
-const ASK = 'Write the build guide for this product: the steps to put it together. Read the skill "guide" first.';
+const ASK =
+  'Write the assembly instructions for this product, for somebody who has never built anything. Read the skill "guide" first.';
 /** An agent may be writing steps while this is on screen. */
 const AGAIN_MS = 5000;
 
@@ -67,10 +81,46 @@ function useGuide() {
 }
 
 export function BuildGuide() {
-  const { guide, problem, mark } = useGuide();
-  // Where nothing can be changed, such as a view's own window, the steps are only shown.
-  const writable = useProject().opened.access.mode === "read_write";
+  const guide = useGuide();
   const [chosen, choose] = useState<string>();
+  const [full, setFull] = useState(false);
+  const screen = { ...guide, chosen, choose };
+  return (
+    <>
+      {/* Not drawn twice: a picture behind the full screen one would move unseen. */}
+      {!full && <Screen {...screen} toggle={() => setFull(true)} />}
+      <Dialog open={full} onOpenChange={setFull}>
+        <DialogContent
+          showCloseButton={false}
+          // The whole window, under the title bar.
+          className="top-14 bottom-3 flex max-h-none max-w-[calc(100%-1.5rem)] translate-y-0 flex-col sm:max-w-[calc(100%-1.5rem)]"
+        >
+          <DialogTitle className="sr-only">Assembly</DialogTitle>
+          {full && <Screen {...screen} full toggle={() => setFull(false)} />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** One step, the picture first: as large as there is room for, with as few words as will do. */
+function Screen({
+  guide,
+  problem,
+  mark,
+  chosen,
+  choose,
+  full = false,
+  toggle,
+}: ReturnType<typeof useGuide> & {
+  chosen: string | undefined;
+  choose: (id: string | undefined) => void;
+  full?: boolean;
+  toggle: () => void;
+}) {
+  // Where nothing can be changed, such as a view's own window, the steps are only shown.
+  const { opened } = useProject();
+  const writable = opened.access.mode === "read_write";
   const failed = problem && (
     <p role="alert" className="text-destructive">
       {visible(problem)}
@@ -82,122 +132,169 @@ export function BuildGuide() {
   const open = steps.findIndex((s) => !s.done || s.changed);
   const found = steps.findIndex((s) => s.id === chosen);
   const at = found >= 0 ? found : Math.max(0, open);
-  const step = steps[at];
+  const shown = steps[at];
   const done = steps.filter((s) => s.done && !s.changed).length;
-  return (
-    <div className="mx-auto grid max-w-xl gap-3">
-      {failed}
-      {step ? (
-        <>
-          <p className="text-muted-foreground">
-            Step {at + 1} of {steps.length} · {done} done
-          </p>
-          <StepPicture steps={steps} at={at} />
-          <One key={step.id} step={step} mark={writable ? mark : undefined} />
-          <div className="flex gap-2">
-            <Button variant="secondary" disabled={at === 0} onClick={() => choose(steps[at - 1]?.id)}>
-              <ChevronLeft aria-hidden />
-              Back
-            </Button>
-            <Button
-              variant="secondary"
-              className="ml-auto"
-              disabled={at === steps.length - 1}
-              onClick={() => choose(steps[at + 1]?.id)}
-            >
-              Next
-              <ChevronRight aria-hidden />
-            </Button>
-          </div>
-          <p className="text-muted-foreground text-sm">Nobody has checked that these steps are right or safe.</p>
-        </>
-      ) : (
+  const gapList = gaps.length > 0 && (
+    <details>
+      <summary className="cursor-pointer">
+        {gaps.length === 1 ? "1 gap in the steps" : `${gaps.length} gaps in the steps`}
+      </summary>
+      <ul className="mt-1 grid max-h-40 list-disc gap-1 overflow-auto pl-5 text-muted-foreground">
+        {gaps.map((gap) => (
+          <li key={gap} className="wrap-anywhere">
+            {visible(gap)}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+  if (!shown) {
+    return (
+      <div className="mx-auto grid max-w-xl gap-3">
+        {failed}
         <EmptyState
-          label="Build guide"
-          title="No build steps yet"
-          description="The AI can write them from your design."
-          actions={writable && <Button onClick={() => say(ASK)}>Ask for them</Button>}
+          label="Assembly instructions"
+          title="No assembly steps yet"
+          description="Step-by-step instructions for putting your product together. The AI writes them from your design."
+          actions={writable && <Button onClick={() => say(ASK)}>Write the steps</Button>}
         />
-      )}
-      {gaps.length > 0 && (
-        <details>
-          <summary className="cursor-pointer">
-            {gaps.length === 1 ? "1 gap in the steps" : `${gaps.length} gaps in the steps`}
-          </summary>
-          <ul className="mt-1 grid list-disc gap-1 pl-5 text-muted-foreground">
-            {gaps.map((gap) => (
-              <li key={gap} className="wrap-anywhere">
-                {visible(gap)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+        {gapList}
+      </div>
+    );
+  }
+  const { step, cautions } = shown;
+  const ticked = shown.done && !shown.changed;
+  const go = (to: number) => steps[to] && choose(steps[to].id);
+  const wires = step.wires ?? [];
+  const computer = step.computer ?? [];
+  const pieces = step.pieces ?? [];
+  // With nothing else to show, the product so far.
+  const model = pieces.length > 0 || (wires.length === 0 && computer.length === 0);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys are a shortcut for Back and Next.
+    <div
+      className="flex h-full min-h-[32rem] flex-col gap-3"
+      onKeyDown={(e) => {
+        if ((e.target as HTMLElement).closest("input, textarea")) return;
+        if (e.key === "ArrowLeft") go(at - 1);
+        if (e.key === "ArrowRight") go(at + 1);
+      }}
+    >
+      {failed}
+      <div className="flex items-center gap-3">
+        <p className="font-semibold text-4xl tabular-nums">
+          {at + 1}
+          <span className="text-muted-foreground text-xl">/{steps.length}</span>
+        </p>
+        <span className="sr-only">
+          Step {at + 1} of {steps.length} · {done} done
+        </span>
+        <span aria-hidden="true" className="flex h-2 min-w-0 flex-1 gap-1">
+          {steps.map((s, i) => (
+            <span
+              key={s.id}
+              className={cn(
+                "flex-1 rounded-full bg-foreground/15",
+                s.done && !s.changed && "bg-status-ok",
+                i === at && "bg-primary",
+              )}
+            />
+          ))}
+        </span>
+        <Button variant="ghost" size="icon" onClick={toggle} aria-label={full ? "Leave full screen" : "Full screen"}>
+          {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+        </Button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <Needs key={shown.id} shown={shown} />
+        <div className="grid min-h-0 flex-1 auto-cols-fr grid-flow-col gap-3 max-md:grid-flow-row">
+          {model && <StepPicture steps={steps} at={at} />}
+          {wires.length > 0 && (
+            <ul
+              aria-label="Wires to connect"
+              className="flex min-h-64 flex-col gap-3 overflow-auto rounded-2xl bg-muted/50 p-3"
+            >
+              {wires.map((wire) => (
+                <li key={wire} className={cn("min-h-52", wires.length === 1 && "flex-1")}>
+                  <WirePicture project={opened.project} wire={wire} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {computer.length > 0 && <ScreenPicture key={shown.id} actions={computer} />}
+        </div>
+      </div>
+      <article aria-label={step.title} className="grid gap-2">
+        <h2 className="text-center font-medium text-2xl wrap-anywhere">{visible(step.title)}</h2>
+        {[...cautions, ...(step.caution ? [step.caution] : [])].map((caution) => (
+          <p key={caution} className="flex justify-center gap-2 rounded-lg bg-muted px-3 py-2">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-status-warn" />
+            <span className="wrap-anywhere">{visible(caution)}</span>
+          </p>
+        ))}
+        {shown.changed && <p className="text-center text-muted-foreground">This step changed after you ticked it.</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="lg" disabled={at === 0} onClick={() => go(at - 1)}>
+            <ChevronLeft aria-hidden />
+            Back
+          </Button>
+          <Popover>
+            <PopoverTrigger render={<Button variant="ghost" size="lg" />}>In words</PopoverTrigger>
+            <PopoverContent className="max-h-96 w-96 overflow-auto">
+              <Words key={shown.id} shown={shown} mark={writable ? mark : undefined} />
+            </PopoverContent>
+          </Popover>
+          <span className="flex-1" />
+          {writable ? (
+            <Button
+              size="lg"
+              variant={ticked ? "secondary" : "default"}
+              aria-pressed={ticked}
+              onClick={() => void mark(shown, { done: !ticked })}
+            >
+              <Check aria-hidden />
+              {ticked ? "Done" : "Mark as done"}
+            </Button>
+          ) : (
+            ticked && <p className="text-muted-foreground">Done</p>
+          )}
+          <Button variant="secondary" size="lg" disabled={at === steps.length - 1} onClick={() => go(at + 1)}>
+            Next
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      </article>
+      <p className="text-center text-muted-foreground text-sm">
+        Nobody has checked that these steps are right or safe.
+      </p>
+      {gapList}
     </div>
   );
 }
 
 type Mark = ReturnType<typeof useGuide>["mark"];
 
-function One({ step: shown, mark }: { step: GuideStep; mark: Mark | undefined }) {
-  const { step, cautions, done, changed } = shown;
-  const ticked = done && !changed;
+/** What the picture does not say, and what is the user's own. */
+function Words({ shown, mark }: { shown: GuideStep; mark: Mark | undefined }) {
+  const { step } = shown;
   return (
-    <article aria-label={step.title} className="grid gap-2">
-      <h2 className="font-medium text-base wrap-anywhere">{visible(step.title)}</h2>
+    <div className="grid gap-2">
       <p className="wrap-anywhere">{visible(step.instruction)}</p>
-      {[...cautions, ...(step.caution ? [step.caution] : [])].map((caution) => (
-        <p key={caution} className="flex gap-2 rounded-lg bg-muted px-3 py-2">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-status-warn" />
-          <span className="wrap-anywhere">{visible(caution)}</span>
-        </p>
-      ))}
-      <Needs shown={shown} />
-      {step.more && (
-        <details>
-          <summary className="cursor-pointer">More</summary>
-          <div className="mt-1">
-            <Reply text={step.more} />
-          </div>
-        </details>
-      )}
+      {step.more && <Reply text={step.more} />}
       {step.check && (
         <p className="wrap-anywhere">
           <span className="text-muted-foreground">Before going on: </span>
           {visible(step.check)}
         </p>
       )}
-      {changed && <p className="text-muted-foreground">This step changed after you ticked it.</p>}
-      {mark ? (
-        <Button
-          variant={ticked ? "secondary" : "default"}
-          aria-pressed={ticked}
-          onClick={() => void mark(shown, { done: !ticked })}
-        >
-          <Check aria-hidden />
-          {ticked ? "Done" : "Mark as done"}
-        </Button>
-      ) : (
-        ticked && <p className="text-muted-foreground">Done</p>
-      )}
       <Yours shown={shown} mark={mark} />
-    </article>
+    </div>
   );
 }
 
-/** Parts and tools, folded, each part with where it stands in Buy. */
+/** What to have to hand, as pictures with how many, the way a box of bricks shows it. */
 function Needs({ shown }: { shown: GuideStep }) {
-  const { opened } = useProject();
-  const project = opened.project;
-  const id = project.manifest.id;
-  const [costs, setCosts] = useState(new Map<string, LineCost>());
-  useEffect(() => {
-    void send({ command: "read_buying", args: { project_id: id } }).then((result) => {
-      if (result.result !== "done" || result.answer.answer !== "buying") return;
-      const lines = result.answer.value.tally.lines;
-      setCosts(new Map(lines.flatMap((l) => (l.part ? [[l.part, l.cost] as const] : []))));
-    });
-  }, [id]);
+  const project = useProject().opened.project;
   const counts = new Map<string, number>();
   for (const piece of shown.step.pieces ?? []) {
     const part = project.instances.find((i) => i.id === piece)?.part_id;
@@ -205,45 +302,26 @@ function Needs({ shown }: { shown: GuideStep }) {
   }
   for (const { part_id, count } of shown.step.parts ?? []) counts.set(part_id, (counts.get(part_id) ?? 0) + count);
   const tools = shown.step.tools ?? [];
-  const wires = shown.step.wires?.length ?? 0;
-  const things = counts.size + tools.length + (wires ? 1 : 0);
-  if (!things) return null;
-  const standing = (cost: LineCost | undefined) =>
-    cost?.from === "have"
-      ? "You have it"
-      : cost?.from === "offer"
-        ? "Offer picked"
-        : cost?.from === "printed"
-          ? "To print"
-          : "No price";
+  if (!counts.size && !tools.length) return null;
   return (
-    <details>
-      <summary className="cursor-pointer">What you need ({things})</summary>
-      <ul className="mt-1 grid gap-1">
-        {[...counts].map(([part, count]) => {
-          const found = project.parts.find((p) => p.id === part);
-          return (
-            <li key={part} className="flex items-center gap-2">
-              <PartPicture part={found} />
-              <span className="min-w-0 flex-1 wrap-anywhere">
-                {count} × {visible(found?.name ?? part)}
-              </span>
-              <span className="text-muted-foreground">{standing(costs.get(part))}</span>
-            </li>
-          );
-        })}
-        {wires > 0 && (
-          <li>
-            {wires} {wires === 1 ? "wire" : "wires"}
+    <ul aria-label="What you need" className="flex max-h-32 flex-wrap gap-2 overflow-auto">
+      {[...counts].map(([part, count]) => {
+        const found = project.parts.find((p) => p.id === part);
+        return (
+          <li key={part} className="flex items-center gap-2 rounded-2xl bg-muted px-3 py-2">
+            <PartPicture part={found} />
+            <span className="font-semibold text-xl tabular-nums">{count}×</span>
+            <span className="text-sm wrap-anywhere">{visible(found?.name ?? part)}</span>
           </li>
-        )}
-        {tools.map((tool) => (
-          <li key={tool} className="wrap-anywhere">
-            {visible(tool)}
-          </li>
-        ))}
-      </ul>
-    </details>
+        );
+      })}
+      {tools.map((tool) => (
+        <li key={tool} className="flex items-center gap-2 rounded-2xl border px-3 py-2 wrap-anywhere">
+          <Wrench aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          {visible(tool)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
