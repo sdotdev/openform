@@ -604,7 +604,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 <Vector from={[6, 2]} to={[6, 32]} label="g" />
               </svg>
             )}
-            {!playing && !preview && ranges.length > 0 && (
+            {/* With the tools for hand work out, the list of pieces has the left side. */}
+            {!cadTools && !playing && !preview && ranges.length > 0 && (
               <Joints
                 project={project}
                 ranges={ranges}
@@ -750,7 +751,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                       onClick={() => setListed(!listed)}
                     >
                       <BoxesIcon aria-hidden />
-                      Pieces
+                      <span className="@max-2xl:sr-only">Pieces</span>
                       <span className="text-muted-foreground">{instances.length}</span>
                     </Button>
                   )}
@@ -774,7 +775,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                       >
                         <Icon aria-hidden />
                         {/* A narrow view keeps one row of controls. The name is still read out. */}
-                        <span className={name === "Export" ? "@max-2xl:sr-only" : undefined}>{name}</span>
+                        <span className="@max-2xl:sr-only">{name}</span>
                       </Button>
                     ))}
                   {project.instances.length > 0 && (

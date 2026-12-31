@@ -26,7 +26,7 @@ test("branding is added at a press, changed and saved", async ({ page }) => {
   const { files } = (written as { args: { result: { files: { path: string; content: { content: string } }[] } } }).args
     .result;
   expect(files.map((file) => file.path)).toEqual(
-    ["logo.svg", "label.svg", ...[16, 32, 180, 512, 1024].map((size) => `icon-${size}.png`)].map(
+    ["logo.svg", "label.svg", "making.md", ...[16, 32, 180, 512, 1024].map((size) => `icon-${size}.png`)].map(
       (name) => `exports/brand/${name}`,
     ),
   );
