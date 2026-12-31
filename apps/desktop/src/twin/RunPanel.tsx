@@ -24,6 +24,7 @@ import { boardOf, Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
 import { FixRun } from "./FixRun";
 import { Issue } from "./Issue";
+import { Phone } from "./Phone";
 import { RealBoard } from "./RealBoard";
 import { Shown, UsbSent } from "./Shown";
 import { heldText, jointName } from "./store";
@@ -63,6 +64,12 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   useEffect(() => {
     if (state.error && !open) toggle();
   }, [state.error]);
+  // And for the phone, which is used in it, once the board has a network of its own.
+  const hasPhone = frame?.phone !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the phone appears.
+  useEffect(() => {
+    if (hasPhone && !open) toggle();
+  }, [hasPhone]);
   // Only an Uno, a Nano or a Mega can be written yet, and only from a window that may change the project.
   const realBoard = useProject().opened.access.mode === "read_write" && boardOf(project).engine === "arduino-uno";
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
@@ -310,6 +317,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
             </p>
           )}
           <NewerFirmware key={simulation.id} twin={store} simulation={simulation} />
+          {frame?.phone && <Phone twin={store} phone={frame.phone} />}
           <Yourself twin={store} project={project} state={state} />
           <Applied twin={store} project={project} frame={frame} finished={finished} />
           {!frame && state.earlier && (

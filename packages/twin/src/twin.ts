@@ -11,6 +11,7 @@ import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
 import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
+import type { PhoneNow } from "./phone.ts";
 import { type Problem, Problems } from "./problems.ts";
 import { Snags } from "./snag.ts";
 import { add, after as placedAfter, type Turn, turnBy, type Vector } from "./space.ts";
@@ -81,6 +82,8 @@ export interface Frame {
   serial: { text: string; dropped: number };
   /** What a computer on the board's USB cable got from it, once the board is a USB device such as a keyboard. */
   usb?: UsbNow;
+  /** The phone, once the board has a Wi-Fi network of its own. */
+  phone?: PhoneNow;
   problems: Problem[];
   touches: Touch[];
   /**
@@ -335,6 +338,11 @@ export class Twin {
     if (input.input === "serial") {
       if (instance !== this.#board) throw new Error("Only a board with firmware can receive text.");
       this.#chip?.sendSerial(input.text);
+    } else if (input.input === "join_wifi" || input.input === "web_request") {
+      const phone = instance === this.#board ? this.#chip?.phone : undefined;
+      if (!phone) throw new Error("Only a board with a radio has a phone to use it with.");
+      if (input.input === "join_wifi") phone.join(input.password);
+      else phone.open(input.method, input.path, input.body);
     } else if (input.input === "move_joint") {
       this.#moveByHand(input.joint.joint_id, input.joint.position);
     } else {
@@ -371,6 +379,7 @@ export class Twin {
       joints[joint.id] = { position: this.#mechanism.position(joint.id), ...(held && { held_by: held }) };
     }
     const usb = this.#chip?.usb?.now();
+    const phone = this.#chip?.phone?.now();
     return {
       simulated: true,
       seconds: this.#now,
@@ -381,6 +390,7 @@ export class Twin {
       readings: Object.fromEntries(this.#parts.map(({ id, run }) => [id, run.read()])),
       serial: { ...this.#serial },
       ...(usb && { usb }),
+      ...(phone && { phone }),
       problems: this.#problems.list(),
       touches: this.#contacts.touches(),
       contact_unsure: [...this.#contacts.unsure],

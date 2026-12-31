@@ -10,7 +10,7 @@ Each `.hex` file is the `.ino` beside it, built for an Arduino Uno. Those builds
 
 `colour-by-hand.hex` is `colour.ino` with `-DBY_HAND`.
 
-`controls.bin.gz`, `macropad.bin.gz` and `colour.bin.gz` are the sketches of those names, built for an ESP32-S3: the merged file of the
+`controls.bin.gz`, `macropad.bin.gz`, `colour.bin.gz` and `phone.bin.gz` are the sketches of those names, built for an ESP32-S3: the merged file of the
 whole flash, without the empty end, compressed. The builds hold code from:
 
 | Library | Version | Licence | Source |
