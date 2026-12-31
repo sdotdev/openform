@@ -19,6 +19,7 @@ test("the first start asks who helps, once, and a session starts with that one",
   await open(page, [connection({ facts: own }), connection({ provider: "opencode", title: "OpenCode", facts: own })]);
   await unbox(page);
   await expect(page.getByRole("heading", { name: "Connect your first AI" })).toBeFocused();
+  for (const id of ["codex", "opencode"]) await expect(page.locator(`[data-logo="${id}"]`)).toBeVisible();
   await page.getByRole("button", { name: /^OpenCode/ }).click();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/connect-ai.png` });
