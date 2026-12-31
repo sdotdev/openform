@@ -7,7 +7,7 @@ export function Device({ kind, children }: { kind: "phone" | "computer"; childre
     return (
       <div
         data-device="phone"
-        className="w-full max-w-56 justify-self-center self-start rounded-[2.5rem] border-2 bg-muted p-2"
+        className="w-full max-w-64 justify-self-center self-start rounded-[2.5rem] border-2 bg-muted p-2"
       >
         <div aria-hidden className="mx-auto mb-2 h-4 w-20 rounded-full bg-background" />
         <div className="relative aspect-[390/844] overflow-hidden rounded-[1.75rem] bg-background">
