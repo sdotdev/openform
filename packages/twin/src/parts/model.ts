@@ -86,8 +86,16 @@ export interface SpiDevice {
 
 export type Reading =
   | { kind: "switch"; closed: boolean }
-  | { kind: "light"; colour?: string; amps?: number; average_amps?: number; lit: "yes" | "no" | "unknown" }
+  | {
+      kind: "light";
+      colour?: string;
+      amps?: number;
+      average_amps?: number;
+      lit: "yes" | "no" | "unknown";
+      share?: number;
+    }
   | { kind: "resistor"; amps?: number }
+  | { kind: "transistor"; on: boolean }
   | { kind: "dial"; share: number; volts?: number }
   /** `turns` is how far it is from where it started, clockwise, from 0 to 1. */
   | { kind: "endless_knob"; turns: number; pressed: boolean }

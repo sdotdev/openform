@@ -134,7 +134,9 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `push-button` | `a1`, `a2`, `b1`, `b2`; `a1` and `a2` are one side |
 | `key-switch` | `a`, `b` |
 | `resistor` | `a`, `b` |
-| `light` | `plus`, `minus` |
+| `light` | `plus`, `minus`; a module with its own resistor also gives the setting `resistance` |
+| `mosfet` | `gate`, `drain`, `source`; an N-channel one, as a switch |
+| `npn` | `base`, `collector`, `emitter`; a transistor as a switch |
 | `dial` | `end_1`, `wiper`, `end_2` |
 | `rotary-encoder` | `a`, `common`, `b`, `press_1`, `press_2` |
 | `servo` | `signal`, `power`, `ground` |
