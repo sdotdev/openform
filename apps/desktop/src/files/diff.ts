@@ -49,6 +49,7 @@ export function diff(from: string, to: string, around = 3): Line[] {
   }
 
   const all = [...a.slice(0, start).map(same), ...middle, ...a.slice(a.length - end).map(same)];
+  if (around === Infinity) return all;
   // Only the changes, with a few lines around each.
   const near = new Set<number>();
   all.forEach((line, i) => {
