@@ -6,7 +6,13 @@ export function readingText(reading: Reading): string {
     case "switch":
       return reading.closed ? "Pressed" : "Not pressed";
     case "light":
-      return reading.lit === "yes" ? "Lit" : reading.lit === "no" ? "Off" : "Not known whether it is lit";
+      if (reading.lit === "no") return "Off";
+      if (reading.lit === "unknown") return "Not known whether it is lit";
+      return reading.share && reading.share < 0.99
+        ? `Lit, dimmed to ${Math.max(1, Math.round(reading.share * 100))}%`
+        : "Lit";
+    case "transistor":
+      return reading.on ? "On" : "Off";
     case "resistor":
       return reading.amps === undefined ? "Current not known" : `${(reading.amps * 1000).toFixed(1)} mA`;
     case "dial":

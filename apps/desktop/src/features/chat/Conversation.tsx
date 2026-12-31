@@ -416,7 +416,11 @@ function AgentRow({
                 {did}
               </span>
             )}
-            {failed > 0 && <span className="shrink-0 text-destructive">{failed} failed</span>}
+            {failed > 0 && (
+              <span className="shrink-0 text-status-warn">
+                {failed} {failed === 1 ? "step" : "steps"} did not work
+              </span>
+            )}
           </span>
         </summary>
         <div className={`${within} mt-1 gap-1 border-l pl-3`}>{children}</div>

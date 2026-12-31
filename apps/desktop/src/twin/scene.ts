@@ -4,11 +4,13 @@ import type { PartsSurface } from "@openform/crew/parts";
 import { sceneSurface } from "@openform/crew/three";
 import { Awake, type Frame, type Solid } from "@openform/twin";
 import {
+  AdditiveBlending,
   AmbientLight,
   Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   EdgesGeometry,
@@ -24,6 +26,9 @@ import {
   Raycaster,
   Scene,
   Sphere,
+  Sprite,
+  SpriteMaterial,
+  type Texture,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -140,6 +145,29 @@ const narrow = ({ fov, aspect }: PerspectiveCamera) => {
 /** How long it takes to move the pieces apart, or together, in ms. */
 const PARTING = 500;
 
+export interface Glow {
+  /** As CSS writes it. */
+  colour: string;
+  /** From 0 to 1. */
+  strength: number;
+}
+
+/** A round spot that fades towards its edge. */
+function spot() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const to = canvas.getContext("2d");
+  if (to) {
+    const fade = to.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, "rgba(255,255,255,1)");
+    fade.addColorStop(0.2, "rgba(255,255,255,0.7)");
+    fade.addColorStop(1, "rgba(255,255,255,0)");
+    to.fillStyle = fade;
+    to.fillRect(0, 0, 64, 64);
+  }
+  return new CanvasTexture(canvas);
+}
+
 export class View {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
@@ -169,6 +197,9 @@ export class View {
   /** For the pieces that were picked, here, in the list or in the Run panel. */
   readonly #picked = new MeshLambertMaterial({ color: 0x3b82f6, emissive: 0x10306b });
   #touched: ReadonlySet<string> = new Set();
+  /** The halo of each light that is on. It is not part of its piece, so that it takes no room in the view. */
+  readonly #halos = new Map<string, Sprite>();
+  #halo: Texture | undefined;
   #lit: ReadonlySet<string> = new Set();
   /** Whether the pieces that are not lit step back. */
   #alone = false;
@@ -342,6 +373,52 @@ export class View {
   touching(ids: ReadonlySet<string>) {
     this.#touched = ids;
     this.#paint();
+  }
+
+  /** Puts a halo round each light that is on, stronger the brighter it is. */
+  glow(lights: ReadonlyMap<string, Glow>) {
+    for (const [id, halo] of this.#halos) {
+      if (lights.has(id)) continue;
+      this.#scene.remove(halo);
+      halo.material.dispose();
+      this.#halos.delete(id);
+    }
+    for (const [id, { colour, strength }] of lights) {
+      const group = this.#pieces.get(id);
+      if (!group) continue;
+      let halo = this.#halos.get(id);
+      if (!halo) {
+        this.#halo ??= spot();
+        const material = new SpriteMaterial({
+          map: this.#halo,
+          transparent: true,
+          depthTest: false,
+          blending: AdditiveBlending,
+        });
+        halo = new Sprite(material);
+        const size = new Box3().setFromObject(group).getSize(new Vector3()).length();
+        halo.scale.setScalar(Math.max(size * 3, 40));
+        this.#halos.set(id, halo);
+        this.#scene.add(halo);
+      }
+      halo.material.color.set(colour);
+      // An eye sees a light at a quarter of its time on as far more than a quarter as bright.
+      halo.material.opacity = 0.2 + 0.8 * Math.sqrt(strength);
+    }
+    // For tests: which pieces glow, and how strongly.
+    this.#renderer.domElement.dataset.glow = [...lights]
+      .map(([id, { strength }]) => `${id}:${strength.toFixed(2)}`)
+      .join(" ");
+    this.draw();
+  }
+
+  /** Keeps each halo on the middle of its piece, wherever that is now. */
+  #shine() {
+    for (const [id, halo] of this.#halos) {
+      const group = this.#pieces.get(id);
+      halo.visible = Boolean(group?.visible);
+      if (group) new Box3().setFromObject(group).getCenter(halo.position);
+    }
   }
 
   /** Lights the pieces that were picked, over any other tint. `alone` fades the others, so that these are found. */
@@ -719,6 +796,7 @@ export class View {
         line.visible = !this.#arrows;
         label.toggleAttribute("hidden", !line.visible);
       }
+      this.#shine();
       this.#renderer.render(this.#scene, this.#camera);
       const { clientWidth, clientHeight } = this.#renderer.domElement;
       for (const { label, at } of this.#dimensions) {
@@ -837,6 +915,7 @@ export class View {
 
   #clear() {
     this.#handles?.detach();
+    this.glow(new Map());
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#removeFloor();

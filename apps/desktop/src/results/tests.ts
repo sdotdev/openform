@@ -57,3 +57,18 @@ export const savedTests = (project: Project): TestRun[] =>
 /** Newest first. */
 export const allTests = (project: Project, events: ReceivedEvent[]) =>
   [...checkRuns(events), ...savedTests(project)].sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+
+/**
+ * Where each requirement stands. Only a task that is for it says anything about it:
+ * a simulated run finds problems, and does not say that a requirement is met.
+ */
+export const requirementResults = (project: Project) =>
+  project.requirements.map(({ id, text }) => {
+    const states = project.tasks.filter((t) => t.requirements.includes(id)).map((t) => t.state);
+    const result = states.includes("failed")
+      ? "failed"
+      : states.length && states.every((s) => s === "accepted")
+        ? "passed"
+        : "not_tested";
+    return { id, text, result } as const;
+  });

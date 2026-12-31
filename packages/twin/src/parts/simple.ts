@@ -70,8 +70,10 @@ export const light: PartModel = {
     forward_voltage: "The voltage across it when it is lit, in V",
     max_current: "The most it can take all the time, in A",
     colour: 'Such as "red"',
+    resistance: "The resistor built into a module, in Ω. Leave it out for a bare light",
   },
-  units: { forward_voltage: "V", max_current: "A" },
+  optional: ["resistance"],
+  units: { forward_voltage: "V", max_current: "A", resistance: "ohm" },
   currents:
     "It passes nothing below its forward voltage. Above it, it takes off exactly that voltage, and the rest of the circuit sets the current.",
   leavesOut: ["The small rise of its voltage with the current.", "Heat, and damage from too much current."],
@@ -83,7 +85,14 @@ export const light: PartModel = {
         ? (range(limit.value)?.high ?? known(limit.value))
         : settingNumber(around.part, "max_current");
     const colour = around.part.settings.colour;
-    const body = around.add({ kind: "light", a: around.net("plus"), b: around.net("minus"), forward });
+    const ohms = settingNumber(around.part, "resistance");
+    const body = around.add({
+      kind: "light",
+      a: around.net("plus"),
+      b: around.net("minus"),
+      forward,
+      ...(ohms && { ohms }),
+    });
     if (forward === undefined) {
       around.problem(
         "unknown_value",
@@ -99,6 +108,9 @@ export const light: PartModel = {
     let amps: number | undefined = 0;
     let since = 0;
     let charge: number | undefined = 0;
+    // How long current passed in this tenth of a second. A program dims a light by switching it fast.
+    let conducted = 0;
+    let share = 0;
     // The average over the last tenth of a second, which is what an eye sees.
     let windowStart = 0;
     let average: number | undefined = 0;
@@ -107,6 +119,7 @@ export const light: PartModel = {
     const settle = () => {
       const seconds = around.seconds;
       charge = charge === undefined || amps === undefined ? undefined : charge + amps * (seconds - since);
+      if (amps) conducted += seconds - since;
       since = seconds;
     };
     return {
@@ -141,6 +154,8 @@ export const light: PartModel = {
         settle();
         average = charge === undefined ? undefined : charge / length;
         charge = 0;
+        share = conducted / length;
+        conducted = 0;
         windowStart = around.seconds;
       },
       read: () => ({
@@ -148,6 +163,7 @@ export const light: PartModel = {
         ...(colour?.kind === "word" && { colour: colour.value }),
         ...(amps !== undefined && { amps }),
         ...(average !== undefined && { average_amps: average }),
+        ...(average !== undefined && { share: Math.min(1, share) }),
         lit: average || amps ? "yes" : average === undefined || amps === undefined ? "unknown" : "no",
       }),
     };

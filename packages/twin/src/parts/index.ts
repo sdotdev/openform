@@ -5,6 +5,7 @@ import type { PartModel } from "./model.ts";
 import { driver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
 import { button, dial, endlessKnob, keySwitch, light, resistor } from "./simple.ts";
+import { mosfet, npn } from "./transistors.ts";
 
 /** Every part that the twin can run, by the `twin_model` in its record. */
 export const MODELS: ReadonlyMap<string, PartModel> = new Map(
@@ -13,6 +14,8 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
     keySwitch,
     resistor,
     light,
+    mosfet,
+    npn,
     dial,
     endlessKnob,
     servo,

@@ -293,17 +293,27 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       last = seconds;
       if (preview) {
         view.place({ ...recorded, ...preview.places }, false, true);
+        view.glow(new Map());
         view.touching(new Set());
         touched = "";
         return;
       }
       if (tried) {
         view.place({ ...recorded, ...tried }, false, true);
+        view.glow(new Map());
         view.touching(new Set());
         touched = "";
         return;
       }
       view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again);
+      const lights = new Map(
+        Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) =>
+          reading.kind === "light" && reading.lit === "yes"
+            ? [[id, { colour: reading.colour ?? "#ffd27a", strength: reading.share ?? 1 }] as const]
+            : [],
+        ),
+      );
+      view.glow(lights);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
       touched = ids.join(" ");
