@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { PartPicture } from "../../cad/PartPicture";
 import { useProject } from "../../context";
+import { Later } from "../../preloadable";
 import { say } from "../../said";
 import { Reply } from "../../sessions/Reply";
 import { visible } from "../../sessions/visible";
@@ -134,8 +135,14 @@ function Screen({
       {visible(problem)}
     </p>
   );
-  // Nothing for the moment it takes, so that opening Build flashes no words.
-  if (!guide) return failed || null;
+  if (!guide)
+    return (
+      failed || (
+        <Later>
+          <p className="text-muted-foreground">Loading the steps…</p>
+        </Later>
+      )
+    );
   const { steps, gaps } = guide;
   // Where the user left off: the first step that is not done.
   const open = steps.findIndex((s) => !s.done || s.changed);
