@@ -228,8 +228,8 @@ describe("a part that openform knows", () => {
 
   test("each is in what the agent is told, with its pins", () => {
     for (const { id, kind, figures } of LIBRARY) {
-      // Screws, nuts and the like have no pins and share one line.
-      if (kind === "hardware") {
+      // Screws, nuts and the like have no pins and share one line. A wheel has none either.
+      if (kind === "hardware" || figures.pins.length === 0) {
         expect(BRIEFING).toContain(id);
         continue;
       }

@@ -28,6 +28,10 @@ export interface Surroundings {
   amps(element: Element): number | undefined;
   /** Whether current can flow through it now, also when none does. */
   closed(element: Element): boolean;
+  /** Calls `what` so much later, finer than a tick. Absent on a board that cannot. */
+  after: ((seconds: number, what: () => void) => void) | undefined;
+  /** For a product with wheels, how far in mm the wall is that way, `look` being in the part's own space. */
+  wallAhead(look: [number, number, number]): number | undefined;
   /** Starts a problem, or keeps it going. Returns what `solved` needs. */
   problem(kind: ProblemKind, text: string, pins?: string[]): string;
   solved(problem: string | undefined): void;
@@ -84,6 +88,8 @@ export interface SpiDevice {
   missed(why: "not_chosen" | "other_wires", count: number): void;
 }
 
+export type DriverOutput = "forward" | "backward" | "stopped" | "off" | "unknown";
+
 export type Reading =
   | { kind: "switch"; closed: boolean }
   | {
@@ -112,7 +118,11 @@ export type Reading =
       effort?: Effort;
     }
   | { kind: "motor"; position: number; speed?: number; volts?: number; amps?: number; effort?: Effort }
-  | { kind: "driver"; output: "forward" | "backward" | "stopped" | "off" | "unknown" }
+  | { kind: "driver"; output: DriverOutput; second?: DriverOutput }
+  /** What a distance sensor has in front of it. `by_hand` when a person set it. */
+  | { kind: "distance"; cm: number; by_hand: boolean }
+  /** `hz` is 0 when it is quiet. */
+  | { kind: "sound"; hz: number }
   | {
       kind: "characters";
       on: boolean;
