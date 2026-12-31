@@ -142,6 +142,11 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `servo` | `signal`, `power`, `ground` |
 | `dc-motor` | `a`, `b` |
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2` (both `output`), `motor_power`, `power`, `ground` |
+| `motor-driver-2` | two channels: `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4` (the four outs `output`), `motor_power`, `power`, `ground` |
+| `ultrasonic` | `vcc`, `trig`, `echo` (`output`), `ground`; it looks along its x axis |
+| `buzzer` | `plus`, `minus`; passive, for tone() |
+
+A part with a `wheel_radius` setting (mm) on a joint that a motor turns is a wheel, and a product with wheels drives over the floor in a simulation.
 | `character-screen` | `data`, `clock`, `power`, `ground` |
 | `ssd1306` | `data`, `clock`, `power`, `ground` |
 | `st7789` | `data`, `clock`, `command`, `reset`, `power`, `ground` |

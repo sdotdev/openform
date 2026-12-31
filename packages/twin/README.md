@@ -73,6 +73,9 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `servo` | `signal`, `power`, `ground` | None. It reads the part's `actuator` | Its free current while it moves and its idle current at rest, and more in proportion to the share of its strength in use |
 | `dc-motor` | `a`, `b` | None. It reads the part's `actuator` | The voltage across it, less what it makes itself while it turns, divided by the resistance of its winding |
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | What its motor takes. Its own, and what it takes from its supplies, only at worst |
+| `motor-driver-2` | `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4`, `motor_power`, `power`, `ground` | `voltage_drop` | As `motor-driver`, for two motors |
+| `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
+| `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |
 | `character-screen` | `data`, `clock`, `power`, `ground` | `address`, `columns`, `rows` | Only what its record says |
 | `ssd1306` | `data`, `clock`, `power`, `ground` | `address`, `width`, `height` | Only what its record says |
 | `st7789` | `data`, `clock`, `command`, `reset`, `power`, `ground`, and `select` and `backlight` when it has them | `width`, `height`, `inverted_glass` | Only what its record says |
@@ -135,3 +138,7 @@ A figure that is not known is never filled in. The run goes on, and `problems` o
 | [Rapier](https://github.com/dimforge/rapier.js) (`rapier3d-compat`) | 0.21.0 | [Apache-2.0](licences/rapier3d-0.21.0.txt) |
 
 The datasheets behind the models are named in the source files. No code comes from them.
+
+## Driving
+
+A product drives when a motor turns a joint whose moving piece has a part with a `wheel_radius` setting, in mm. The product then rolls over a flat floor with walls 750 mm from where it started, without slipping, by the turning of all its wheels (`src/drive.ts`).

@@ -4,11 +4,12 @@ import { boards } from "./boards.ts";
 import { hardware } from "./hardware.ts";
 import { evidence, type Kind, type Known, type Source } from "./known.ts";
 import { chosenFrom, parts } from "./parts.ts";
+import { robot } from "./robot.ts";
 
 export type { Choice, Kind, Known, Source } from "./known.ts";
 
 /** In the order in which they are shown. */
-export const LIBRARY: readonly Known[] = [...boards, ...parts, ...hardware];
+export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...hardware];
 
 export const KINDS: Record<Kind, string> = {
   board: "Boards",
@@ -79,8 +80,10 @@ export function entryOf(part: Part): Known | undefined {
       .sort()
       .join(" ");
   // Hardware has no simulation and no pins, so only the word in its settings tells it from a print.
-  const { hardware } = part.settings;
-  if (hardware?.kind === "word") return known(hardware.value);
+  // Two parts that are alike to a board, such as two servos, say which they are.
+  const { hardware, library } = part.settings;
+  const named = hardware ?? library;
+  if (named?.kind === "word") return known(named.value);
   return LIBRARY.find(
     ({ kind, figures }) =>
       kind !== "hardware" && figures.twin_model === part.twin_model && pins(figures) === pins(part),

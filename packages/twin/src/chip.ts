@@ -38,6 +38,8 @@ export interface Chip {
   };
   readonly seconds: number;
   runTo(seconds: number): void;
+  /** Calls `what` so many seconds of simulated time from now. Absent when the chip cannot time it that finely. */
+  after?(seconds: number, what: () => void): void;
   drive(pin: string): Drive;
   /** Called at the moment a pin starts to drive its wire differently. */
   onDrive: (pin: string) => void;

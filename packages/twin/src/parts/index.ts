@@ -2,8 +2,9 @@ import type { Part } from "@openform/contracts";
 import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../board.ts";
 import { colourScreen } from "./colour-screen.ts";
 import type { PartModel } from "./model.ts";
-import { driver, motor, servo } from "./motors.ts";
+import { driver, dualDriver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
+import { buzzer, distance } from "./sense.ts";
 import { button, dial, endlessKnob, keySwitch, light, resistor } from "./simple.ts";
 import { mosfet, npn } from "./transistors.ts";
 
@@ -21,6 +22,9 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
     servo,
     motor,
     driver,
+    dualDriver,
+    distance,
+    buzzer,
     characterScreen,
     pixelScreen,
     colourScreen,

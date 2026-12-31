@@ -96,8 +96,8 @@ describe("the library", () => {
       /^- arduino-uno-r3: Arduino Uno .* Pins: 3v3, 5v, a0 to a5, d0 to d13, gnd-1 to gnd-3, vin\./,
     );
     expect(lines[3]).toContain("io0 to io21, io38 to io48");
-    expect(lines.at(-2)).toContain('Choose "resistance" in Ω, or it is 220.');
-    expect(listForAgents().length).toBeLessThan(5500);
+    expect(lines.join("\n")).toContain('Choose "resistance" in Ω, or it is 220.');
+    expect(listForAgents().length).toBeLessThan(8000);
   });
 
   it("gives a new record each time, so that a change to one does not reach the library", () => {
