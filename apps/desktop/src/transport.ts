@@ -104,6 +104,8 @@ export const UPDATING = "openform:updating";
 export async function updateInstall() {
   if (!draftsLast()) throw "A file too large to keep has changes. Save it first.";
   dispatchEvent(new CustomEvent(UPDATING, { detail: true }));
+  // Long enough to be read: where installing takes no time, the screen would only flash.
+  await new Promise((read) => setTimeout(read, 1500));
   try {
     await install();
   } catch (failed) {
