@@ -50,7 +50,7 @@ async function accessible(page: Page) {
       document
         .getAnimations()
         .filter((a) => a instanceof CSSTransition)
-        .map((a) => a.finished),
+        .map((a) => a.finished.catch(() => undefined)),
     ),
   );
   const { violations } = await new AxeBuilder({ page })

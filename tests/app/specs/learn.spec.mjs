@@ -11,13 +11,13 @@ const yourself = () => $('section[aria-label="Do it yourself"]');
 const says = (what, text, wait = 60_000) => expect(what()).toHaveText(expect.stringContaining(text), { wait });
 const piece = (name) => $(`//ul[@aria-label="Pieces"]//button[normalize-space()="${name}"]`);
 
-/** Waits until the picture has its size, because panels under it load later and move it. Gives its height. */
+/** Waits until the picture has its size, because panels under it load later and move it. Gives how large it draws. */
 async function still() {
   await $("#panel-run").waitForExist({ timeout: 60_000 });
   const box = () =>
     browser.execute(() => {
-      const { top, height } = document.querySelector("canvas").getBoundingClientRect();
-      return `${height} ${top}`;
+      const { top, width, height } = document.querySelector("canvas").getBoundingClientRect();
+      return `${width} ${height} ${top}`;
     });
   let last;
   await browser.waitUntil(
@@ -28,7 +28,11 @@ async function still() {
     },
     { interval: 500, timeout: 30_000, timeoutMsg: "the picture did not come to rest" },
   );
-  return Number(last.split(" ")[0]);
+  const [width, height] = last.split(" ").map(Number);
+  // What is drawn grows with the height. A picture taller than wide also steps back, so that
+  // nothing is cut off at its sides: `narrow` and the camera's 40 degrees, in twin/scene.ts.
+  const half = Math.tan((20 * Math.PI) / 180);
+  return height / Math.max(1, Math.sin(Math.atan(half)) / Math.sin(Math.atan((half * width) / height)));
 }
 
 /** Where the arrow to a piece ends, in pixels from the middle of the picture. */
@@ -56,14 +60,14 @@ describe("learning mode", () => {
     await piece("Arm").click();
     await says(() => $('section[aria-label^="Picked: "]'), "It turns on Shoulder servo, at the joint Shoulder.");
     await browser.waitUntil(async () => (await tip("arm")) !== null, { timeoutMsg: "there is no arrow to Arm" });
-    const tall = await still();
+    const size = await still();
     const at = await tip("arm");
     await pieces();
     await piece("Arm").click();
     await expect(piece("Arm")).toHaveAttribute("aria-pressed", "false");
     // What is drawn where the arrow ended, by a click there.
-    // Without the words under it the picture can be taller, and is then larger by as much.
-    const by = (await still()) / tall;
+    // Without the panel and the words under it the picture has another size.
+    const by = (await still()) / size;
     await $("canvas").click({ x: Math.round(at.x * by), y: Math.round(at.y * by) });
     await pieces();
     await expect(piece("Arm")).toHaveAttribute("aria-pressed", "true");
