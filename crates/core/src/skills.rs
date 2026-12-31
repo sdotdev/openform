@@ -38,8 +38,8 @@ const MOST_NOTES: usize = 40;
 type Noted = (Vec<SkillNote>, Vec<SkillMoreNotes>);
 
 /// openform's own skills have these names, which a test in `openform-tools` holds to its list.
-pub const TAKEN: [&str; 7] = [
-    "start", "design", "records", "shapes", "circuits", "review", "guide",
+pub const TAKEN: [&str; 8] = [
+    "start", "design", "records", "shapes", "circuits", "wires", "review", "guide",
 ];
 
 /// Where other AI programs keep skills, in the user's folder and in a project.

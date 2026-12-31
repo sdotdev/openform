@@ -3162,7 +3162,12 @@ export type Wire = { id: WireId, from: PinAt, to: PinAt,
 /**
  * Such as "red". For the drawing only.
  */
-colour?: string, };
+colour?: string, 
+/**
+ * Points the wire goes through on its way, in mm and in the same coordinates as where the
+ * pieces are. For the drawing only.
+ */
+via?: Array<[number, number, number]>, };
 
 export type WireId = string;
 
