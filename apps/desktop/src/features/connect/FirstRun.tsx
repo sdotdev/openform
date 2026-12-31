@@ -111,7 +111,8 @@ function ConnectAI({
   const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
   useFollowEngines(store);
   const [picked, setPicked] = useState<string>();
-  const asking = questions.length > 0;
+  // Only while the cards are on this screen: else the line that leads to them must stay.
+  const asking = questions.length > 0 && list !== undefined && (replay || !none.current);
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
