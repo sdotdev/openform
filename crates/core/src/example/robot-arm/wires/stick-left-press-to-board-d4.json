@@ -1,0 +1,12 @@
+{
+  "id": "stick-left-press-to-board-d4",
+  "from": {
+    "instance_id": "stick-left",
+    "pin_id": "press"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "d4"
+  },
+  "colour": "white"
+}

@@ -45,6 +45,10 @@ export type Definition = {
     axis: Point;
     range: [number, number];
   }[];
+  // Custom parts that rest on the desk by themselves, such as a remote on its cable.
+  loose?: string[];
+  // How a person powers and works it, in one sentence: the last step of the build guide.
+  use: string;
   // Which part a piece or a custom part is fixed to, if not the chassis.
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
@@ -62,6 +66,67 @@ const AT = `${DATE}T12:00:00Z`;
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 const chosen = { supplied_by: "openform", obtained: "estimate", source: "Chosen for this example.", date: DATE };
 const nobody = { state: "unknown", reason: "Not measured yet." };
+
+// The build guide: each thing fitted after what it sits on, then its wires, the sketch and a try.
+function guide(made: Definition) {
+  const items = [
+    ...(made.custom ?? []).map((c) => ({ id: c.id, name: c.name, printed: true })),
+    ...made.pieces.map(([id, , name]) => ({ id, name, printed: false })),
+  ];
+  const under = (id: string) =>
+    made.turns?.find((t) => t.child === id)?.motor ??
+    made.wheels?.find((w) => w.wheel === id)?.motor ??
+    made.on?.[id] ??
+    "chassis";
+  const names = new Map([["chassis", made.chassis.name], ...items.map((i) => [i.id, i.name] as const)]);
+  const steps: { id: string; body: object }[] = [];
+  const step = (slug: string, body: object) => {
+    const id = `${String(steps.length + 1).padStart(2, "0")}-${slug}`;
+    steps.push({ id, body: { ...body, after: steps.length ? [steps.at(-1)!.id] : [] } });
+  };
+  const called = (id: string) => (names.get(id) as string).toLowerCase();
+  step("chassis", {
+    title: `Print the ${called("chassis")}`,
+    instruction: `Print the ${called("chassis")} and set it on the table.`,
+    pieces: ["chassis"],
+  });
+  // A wire goes in with the later of its two pieces. The Uno and the batteries come out
+  // with the first piece that is wired to them, so that nothing lies about unused.
+  const hub = (id: string) => id === "board" || id.startsWith("battery");
+  const ends = (w: (typeof made.wires)[number]) => [w[0], w[1]].map((end) => end.split(".")[0] as string);
+  const fitted = new Set(["chassis"]);
+  const connected = new Set<object>();
+  while (items.length) {
+    const ready = (i: (typeof items)[number]) => made.loose?.includes(i.id) || fitted.has(under(i.id));
+    let at = items.findIndex((i) => !hub(i.id) && ready(i));
+    if (at < 0) at = items.findIndex(ready);
+    if (at < 0) throw new Error(`${made.key}: nothing holds ${items[0]?.id}`);
+    const [item] = items.splice(at, 1) as [(typeof items)[number]];
+    const near = made.wires.filter((w) => ends(w).includes(item.id)).flatMap(ends);
+    const along = items.filter((i) => hub(i.id) && near.includes(i.id));
+    for (const other of along) items.splice(items.indexOf(other), 1);
+    const taken = [item, ...along];
+    for (const i of taken) fitted.add(i.id);
+    const wires = made.wires.filter((w) => !connected.has(w) && ends(w).every((e) => fitted.has(e)));
+    for (const w of wires) connected.add(w);
+    const where = made.loose?.includes(item.id) ? "set it beside the product" : `fit it on the ${called(under(item.id))}`;
+    const also = along.length ? ` Put the ${along.map((i) => i.name.toLowerCase()).join(" and the ")} in place too.` : "";
+    const join = wires.length ? ` Connect the ${wires.length === 1 ? "wire" : `${wires.length} wires`} shown.` : "";
+    step(item.id, {
+      title: `Fit the ${item.name.toLowerCase()}`,
+      instruction: `${item.printed ? "Print" : "Take"} the ${item.name.toLowerCase()} and ${where}.${also}${join}`,
+      pieces: taken.map((i) => i.id),
+      wires: wires.map(([a, b]) => `${a}-to-${b}`.replace(/\./g, "-")),
+    });
+  }
+  step("sketch", {
+    title: "Put the sketch on the Uno",
+    instruction: "Plug the Uno into your computer by USB and upload the sketch from openform.",
+    action: { do: "plug", into: "board" },
+  });
+  step("use", { title: "Power it and try it", instruction: made.use, action: { do: "test" } });
+  return steps;
+}
 
 async function write(made: Definition, client: CadClient) {
   const folder = join(ROOT, "crates/core/src/example", made.key);
@@ -175,8 +240,9 @@ async function write(made: Definition, client: CadClient) {
   const moving = new Set([...(made.turns ?? []).map((t) => t.child), ...(made.wheels ?? []).map((w) => w.wheel)]);
   place("chassis", "chassis", made.chassis.name, [0, 0, 0], [0, 0, 0, 1], true);
   for (const { id, name } of made.custom ?? []) {
-    place(id, id, name, [0, 0, 0], [0, 0, 0, 1], false);
-    if (!moving.has(id)) fix(id, name);
+    const loose = made.loose?.includes(id) ?? false;
+    place(id, id, name, [0, 0, 0], [0, 0, 0, 1], loose);
+    if (!moving.has(id) && !loose) fix(id, name);
   }
 
   // Pieces made from the same entry share one part.
@@ -247,6 +313,8 @@ async function write(made: Definition, client: CadClient) {
     const id = `${a}-to-${b}`.replace(/\./g, "-");
     put(`wires/${id}.json`, { id, from: end(a), to: end(b), colour, ...(via && { via }) });
   }
+
+  for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);
 
   const ino = join(ROOT, "trials/0.3-uno/build", `${made.key}.ino`);
   mkdirSync(dirname(ino), { recursive: true });

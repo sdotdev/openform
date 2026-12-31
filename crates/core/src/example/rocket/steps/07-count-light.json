@@ -1,0 +1,13 @@
+{
+  "title": "Fit the countdown light",
+  "instruction": "Take the countdown light and fit it on the launch pad. Connect the wire shown.",
+  "pieces": [
+    "count-light"
+  ],
+  "wires": [
+    "count-light-minus-to-board-gnd-2"
+  ],
+  "after": [
+    "06-buzzer"
+  ]
+}

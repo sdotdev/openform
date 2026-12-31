@@ -1,0 +1,8 @@
+{
+  "title": "Print the pot and stem",
+  "instruction": "Print the pot and stem and set it on the table.",
+  "pieces": [
+    "chassis"
+  ],
+  "after": []
+}

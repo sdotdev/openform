@@ -10,17 +10,30 @@ export const robotArm: Definition = {
   name: "Robot arm",
   tagline: "Turns, reaches and picks things up",
   summary:
-    "A robot arm with a waist, a shoulder, an elbow and a gripper, each turned by its own servo. Press its button and an Arduino Uno reaches down and closes the jaws.",
+    "A robot arm with a waist, a shoulder, an elbow and a gripper, each turned by its own servo. Steer it with the two joysticks of its hand remote, or press its button to pick up.",
   brand: { tagline: "A hand on your desk", shape: "square", letters: "AR", ink: "#1e3a8a", paper: "#eef2fc" },
   brief: `# Robot arm
 
-A small robot arm with a waist, a shoulder, an elbow and a gripper. Press the button and it reaches down and closes its jaws. Press it again and it stands up and lets go.
+A small robot arm with a waist, a shoulder, an elbow and a gripper. Steer it with its hand remote, or press the button and it reaches down and closes its jaws.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
-2. On a real Uno, open \`app/index.html\` in Chrome or Edge, press **Connect** and move each joint from your computer.
-3. Ask for a change, such as a longer forearm or a different grip.
+2. Ask for a change, such as a longer forearm or a different grip.
+
+## How you work it
+
+- **The hand remote:** two joysticks on a cable. The left one turns the waist and moves the shoulder, the right one the elbow and the gripper. Press the left stick to pick up or let go.
+- **The button on the base:** press to pick up, press again to let go.
+- On a computer: open \`app/index.html\` in Chrome or Edge, plug the Uno in by USB and press **Connect**. In openform, start the preview, open its window and choose **Simulated board** to try the page with no hardware.
+
+## How it is powered
+
+The Uno takes its power from its USB socket: a computer, or a phone charger to use it away from the computer. The four AA cells in the holder power the servos.
+
+The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
+  use:
+    "Put four AA cells in the holder, power the Uno by USB, then steer with the two sticks of the remote.",
   chassis: {
     name: "Base",
     code: `// The base, on which the waist's servo stands. All sizes are in mm, z is up.
@@ -30,7 +43,18 @@ function main(cad) {
 }
 `,
   },
+  loose: ["remote"],
   custom: [
+    {
+      id: "remote",
+      name: "Hand remote",
+      code: `// A flat hand-held plate for the two joysticks, on a cable to the Uno. All sizes are in mm.
+function main(cad) {
+  const plate = cad.makeBox([-55, -150, 0], [55, -105, 4]);
+  return [{ shape: plate, name: "Hand remote", colour: "#2f55b8" }];
+}
+`,
+    },
     {
       id: "turntable",
       name: "Turntable",
@@ -93,11 +117,15 @@ function main(cad) {
     ["gripper-servo", "servo-sg90", "Gripper servo", [70, 58, 122], SHAFT_ALONG_Y],
     ["battery", "battery-4aa-nimh", "Batteries for the servos", [-50, 36, 4]],
     ["button", "push-button", "Pick up button", [70, 40, 7.5]],
+    ["stick-left", "joystick", "Left stick", [-28, -127, 4]],
+    ["stick-right", "joystick", "Right stick", [28, -127, 4]],
   ],
   on: {
     "shoulder-servo": "turntable",
     "elbow-servo": "upper-arm",
     "gripper-servo": "forearm",
+    "stick-left": "remote",
+    "stick-right": "remote",
     "jaw-2": "forearm",
   },
   turns: [
@@ -170,12 +198,24 @@ function main(cad) {
     ["board.d5", "gripper-servo.signal", "blue"],
     ["board.d2", "button.a1", "green"],
     ["button.b1", "board.gnd-2", "black"],
+    ["board.5v", "stick-left.power", "red"],
+    ["stick-left.ground", "board.gnd-3", "black"],
+    ["stick-left.x", "board.a0", "yellow"],
+    ["stick-left.y", "board.a1", "green"],
+    ["stick-left.press", "board.d4", "white"],
+    ["board.5v", "stick-right.power", "red"],
+    ["stick-right.ground", "board.gnd-3", "black"],
+    ["stick-right.x", "board.a2", "blue"],
+    ["stick-right.y", "board.a3", "orange"],
   ],
-  sketch: `// Press the button to reach down and pick up, or to stand up and let go. Four servos
-// turn the waist, the shoulder, the elbow and the gripper, a degree at a time.
+  sketch: `// Steer with the two joysticks of the remote, or press the button (or the left stick)
+// to reach down and pick up, or to stand up and let go. Four servos turn the waist, the shoulder, the elbow and the gripper, a degree at a time.
 #include <Servo.h>
 
 const int BUTTON = 2;
+const int STICK_PRESS = 4;
+// Left stick: waist, shoulder. Right stick: elbow, gripper.
+const int STICKS[4] = {A0, A1, A2, A3};
 const int PINS[4] = {9, 10, 11, 5};
 const int MOST[4] = {90, 35, 30, 30};
 
@@ -194,6 +234,7 @@ void aim(int waist, int shoulder, int elbow, int grip) {
 
 void setup() {
   pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(STICK_PRESS, INPUT_PULLUP);
   Serial.begin(9600);
   for (int i = 0; i < 4; i++) {
     joints[i].write(angle[i]);
@@ -202,7 +243,7 @@ void setup() {
 }
 
 void loop() {
-  bool down = digitalRead(BUTTON) == LOW;
+  bool down = digitalRead(BUTTON) == LOW || digitalRead(STICK_PRESS) == LOW;
   if (down && !wasDown) {
     holding = !holding;
     if (holding) aim(45, 35, 30, 0);
@@ -218,6 +259,12 @@ void loop() {
       int joint = i / 2;
       want[joint] = constrain(want[joint] + (i % 2 ? 10 : -10), 0, MOST[joint]);
     }
+  }
+  for (int i = 0; i < 4; i++) {
+    // A stick pushed well off its middle moves its joint, a degree at a time.
+    int push = analogRead(STICKS[i]);
+    if (push > 800) want[i] = min(want[i] + 1, MOST[i]);
+    if (push < 220) want[i] = max(want[i] - 1, 0);
   }
   for (int i = 0; i < 4; i++) {
     if (angle[i] < want[i]) angle[i]++;

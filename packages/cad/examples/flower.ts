@@ -44,10 +44,22 @@ export const flower: Definition = {
 A flower that blooms. Press the button and its four petals open and the light in the middle comes on. Press it again and it closes. One servo turns the first petal, and the other three are geared to it.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
-2. On a real Uno, open \`app/index.html\` in Chrome or Edge, press **Connect** and open and close the flower from your computer, over its USB cable.
-3. Ask for a change, such as more petals or a slower bloom.
+2. Ask for a change, such as more petals or a slower bloom.
+
+## How you work it
+
+- **The button:** press it to open the flower, press again to close it.
+- On a computer: open \`app/index.html\` in Chrome or Edge, plug the Uno in by USB and press **Connect**. In openform, start the preview, open its window and choose **Simulated board** to try the page with no hardware.
+
+## How it is powered
+
+The Uno takes its power from its USB socket: a computer, or a phone charger to use it away from the computer. The four AA cells in the holder power the servo.
+
+The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
+  use:
+    "Put four AA cells in the holder, power the Uno from a USB charger, then press the bloom button.",
   chassis: {
     name: "Pot and stem",
     code: `// The base, the stem and the head that holds the petals' hinges and the servo. All sizes

@@ -1,0 +1,15 @@
+{
+  "title": "Fit the gripper servo",
+  "instruction": "Take the gripper servo and fit it on the forearm. Connect the 3 wires shown.",
+  "pieces": [
+    "gripper-servo"
+  ],
+  "wires": [
+    "gripper-servo-power-to-battery-plus",
+    "gripper-servo-ground-to-battery-minus",
+    "board-d5-to-gripper-servo-signal"
+  ],
+  "after": [
+    "09-jaw-2"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "remote-code",
+  "name": "Hand remote, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "remote"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Hand remote/Hand remote.js",
+        "bytes": 245,
+        "sha256": "f530d0086c80cc2bcbc8e84b8fb4a01cd4a3c42dc2f6e45a93e4b6b179911527"
+      },
+      {
+        "path": "cad/Hand remote/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

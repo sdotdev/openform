@@ -17,10 +17,22 @@ export const car: Definition = {
 A small car that drives itself. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and the car drives on a walled floor.
-2. On a real Uno, open \`app/index.html\` in Chrome or Edge, press **Connect** and start and stop the car from your computer, over its USB cable.
-3. Ask for a change, such as a faster speed or a different turn.
+2. Ask for a change, such as a faster speed or a different turn.
+
+## How you work it
+
+- **The button on the car:** press it to set off, press again to stop. It then drives by itself.
+- On a computer: open \`app/index.html\` in Chrome or Edge, plug the Uno in by USB and press **Connect**. In openform, start the preview, open its window and choose **Simulated board** to try the page with no hardware. The cable holds a real car back, so do that with its wheels off the table.
+
+## How it is powered
+
+No cable is needed to drive. A 9 V battery feeds the Uno through its VIN pin, and the four AA cells feed the motors through the driver.
+
+The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
+  use:
+    "Snap in the 9 V battery and four AA cells, unplug the USB cable, set the car on the floor and press the go button.",
   chassis: {
     name: "Chassis",
     code: `// A flat chassis with a caster under its nose. All sizes are in mm, z is up, x is ahead.
@@ -35,6 +47,7 @@ function main(cad) {
   // id, library entry, name, where, turn
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [42, -26.5, 46]],
+    ["battery-uno", "battery-9v", "Battery for the Uno", [12, 34, 46]],
     ["driver", "driver-l298n", "Motor driver", [12, 0, 46]],
     ["battery", "battery-4aa-nimh", "Batteries", [-43, 0, 46]],
     ["motor-left", "motor-tt", "Left motor", [-45, 35, 20.5]],
@@ -75,6 +88,8 @@ function main(cad) {
     ["battery.plus", "driver.motor_power", "red"],
     ["battery.minus", "driver.ground", "black"],
     ["driver.ground", "board.gnd-1", "black"],
+    ["battery-uno.plus", "board.vin", "red"],
+    ["battery-uno.minus", "board.gnd-1", "black"],
     ["board.5v", "driver.power", "red"],
     ["board.5v", "sensor.vcc", "red"],
     ["sensor.ground", "board.gnd-2", "black"],

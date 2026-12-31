@@ -1,0 +1,29 @@
+{
+  "id": "stick-code",
+  "name": "Joystick, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "stick"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Joystick/Joystick.js",
+        "bytes": 317,
+        "sha256": "7e9705c1db133f32a800b97904c424ca02d65550caac2b07f85d5c6549709fa1"
+      },
+      {
+        "path": "cad/Joystick/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

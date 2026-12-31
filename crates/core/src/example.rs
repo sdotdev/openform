@@ -86,6 +86,14 @@ pub const ALL: &[Example] = &[
             "parts/base.json",
             "parts/lid.json",
             "requirements/clear-lid.json",
+            "steps/01-base.json",
+            "steps/02-servo.json",
+            "steps/03-cat.json",
+            "steps/04-lid.json",
+            "steps/05-button.json",
+            "steps/06-light.json",
+            "steps/07-sketch.json",
+            "steps/08-use.json",
         ],
     },
     Example {
@@ -251,10 +259,10 @@ impl Example {
         Ok(project)
     }
 
-    /// Its web page, for the examples that have one.
-    pub fn app(&self) -> Files {
-        let app = self.files().into_iter();
-        app.filter(|(path, _)| path.starts_with("app/"))
+    /// Its web page and the steps of its build guide, for the examples that have them.
+    pub fn beside(&self) -> Files {
+        let files = self.files().into_iter();
+        files.filter(|(path, _)| path.starts_with("app/") || path.starts_with("steps/"))
             .map(|(path, bytes)| (path.into(), bytes.to_vec()))
             .collect()
     }

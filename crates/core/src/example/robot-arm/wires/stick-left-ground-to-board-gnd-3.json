@@ -1,0 +1,12 @@
+{
+  "id": "stick-left-ground-to-board-gnd-3",
+  "from": {
+    "instance_id": "stick-left",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-3"
+  },
+  "colour": "black"
+}

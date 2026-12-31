@@ -1,0 +1,12 @@
+{
+  "id": "board-5v-to-stick-right-power",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "to": {
+    "instance_id": "stick-right",
+    "pin_id": "power"
+  },
+  "colour": "red"
+}

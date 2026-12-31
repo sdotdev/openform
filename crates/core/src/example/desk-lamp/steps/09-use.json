@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Put four AA cells in the holder, power the Uno from a USB charger, then press the lamp button.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "08-sketch"
+  ]
+}

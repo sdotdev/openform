@@ -1,0 +1,51 @@
+{
+  "id": "stick-shape",
+  "name": "Joystick, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "stick"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "stick-code"
+        },
+        "revision": "0e35ed23028e6b58bbe1971d3e431da60c6ea40437a07f657f64748031d8137e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Joystick/view.bin",
+        "bytes": 4560,
+        "sha256": "dbd6c38f1e6a2b2594bc1ca434f52dd2dcfc0f59c0ca6f855824a32ddf61a60e"
+      },
+      {
+        "path": "cad/Joystick/part.solids.json",
+        "bytes": 2075,
+        "sha256": "45763ad31ae0632fa340f41d45a395f4b84bb0a579e0d1503ff49e0492df377b"
+      },
+      {
+        "path": "cad/Joystick/shape.json",
+        "bytes": 1232,
+        "sha256": "d4cdc83c374262da6ab2a7242367e27e73e103f5c000b7732280006a931ea551"
+      },
+      {
+        "path": "cad/Joystick/part.step",
+        "bytes": 89603,
+        "sha256": "352ea21e31ef35d2e5b3425afe99d665344b516d3d576675f4d51683c35f04cf"
+      }
+    ]
+  }
+}
