@@ -16,7 +16,8 @@ test.beforeEach(({ page }) =>
 const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const told = (words: string) =>
   expect.stringMatching(
-    new RegExp(`^${literal(`<openform-guide>\n${BRIEFING}`)}[\\s\\S]*</openform-guide>\n\n${literal(words)}$`),
+    // Only the start of it: with the whole list of parts, the pattern is too large for the engine.
+    new RegExp(`^${literal(`<openform-guide>\n${BRIEFING.slice(0, 2000)}`)}[\\s\\S]*</openform-guide>\n\n${literal(words)}$`),
   );
 
 async function open(page: Page, core: Core = {}, agent = true) {
