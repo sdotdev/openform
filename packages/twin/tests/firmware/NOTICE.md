@@ -8,7 +8,7 @@ Each `.hex` file is the `.ino` beside it, built for an Arduino Uno. Those builds
 | avr-libc | with avr-gcc 7.3.0-atmel3.6.1-arduino7 | Modified BSD | https://github.com/avrdudes/avr-libc |
 | Adafruit GFX, BusIO, ST7735 and ST7789 (colour) | 2.0.1, 1.17.4, 1.12.0 | BSD, MIT, MIT | https://github.com/adafruit |
 
-`kit.hex` is `kit.c`, built with `avr-gcc -Os -mmcu=atmega328p` against avr-libc alone, without the Arduino core.
+`kit.hex` is `kit.c`, and `display.hex` is `display.c` and `chips.hex` is `chips.c`, each built with `avr-gcc -Os -mmcu=atmega328p` against avr-libc alone, without the Arduino core.
 
 `colour-by-hand.hex` is `colour.ino` with `-DBY_HAND`.
 

@@ -140,7 +140,11 @@ function inputsFor(
       Array.isArray(tests) && tests.some((t) => Array.isArray(t?.steps) && t.steps.some((s) => s?.input !== undefined))
     );
   };
-  const dials = [...like(["dial", "analog-sensor", "sensor-resistor"]), ...sticks, ...all.filter(turned)];
+  const dials = [
+    ...like(["dial", "analog-sensor", "sensor-resistor", "motion-chip", "dht11"]),
+    ...sticks,
+    ...all.filter(turned),
+  ];
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;

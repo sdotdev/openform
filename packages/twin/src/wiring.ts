@@ -759,6 +759,8 @@ function checkMotors(
   // A plain motor straight on a supply, on an output, or on a driver that is too small.
   for (const piece of wiring.pieces.values()) {
     if (piece.part.actuator?.control.control !== "voltage") continue;
+    // One with a supply pin of its own has its electronics in between, and was counted above.
+    if (piece.part.pins.some((p) => p.role === "supply")) continue;
     const ends = piece.part.pins.map((p) => ({ instance_id: piece.instance.id, pin_id: p.id }));
     // With one end loose, nothing flows.
     if (ends.some((at) => pinsOn(net(at)).length < 2)) continue;
