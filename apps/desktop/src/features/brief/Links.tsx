@@ -1,7 +1,7 @@
 // The way from a line of the brief to what it is about.
 import type { DossierPlace } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { BoxIcon, CircuitBoardIcon, CodeXmlIcon, ListIcon, ShoppingCartIcon } from "lucide-react";
+import { BoxLayered, CodeLayered, CpuLayered, ListLayered, ShoppingCartLayered } from "@openform/ui/icons";
 import { useContext } from "react";
 import { useProject } from "../../context";
 import { useKept } from "../../kept";
@@ -11,9 +11,9 @@ import { ViewsContext } from "../shell/views";
 import { linksOf, type PartLink, partLinks } from "./opens";
 
 const PLACE = {
-  buy: { view: "buy", words: "Buy", Icon: ShoppingCartIcon },
-  circuit: { view: "wiring", words: "Circuit", Icon: CircuitBoardIcon },
-  code: { view: "files", words: "Code and files", Icon: CodeXmlIcon },
+  buy: { view: "buy", words: "Buy", Icon: ShoppingCartLayered },
+  circuit: { view: "wiring", words: "Circuit", Icon: CpuLayered },
+  code: { view: "files", words: "Code and files", Icon: CodeLayered },
 } as const;
 
 export function LineLinks({ line }: { line: string }) {
@@ -48,7 +48,7 @@ function Row({ parts, also = [] }: { parts: PartLink[]; also?: DossierPlace[] })
             views.show("view3d");
           }}
         >
-          {piece ? <BoxIcon aria-hidden /> : <ListIcon aria-hidden />}
+          {piece ? <BoxLayered aria-hidden className="size-5" /> : <ListLayered aria-hidden className="size-5" />}
           {name}
         </Button>
       ))}
@@ -56,7 +56,7 @@ function Row({ parts, also = [] }: { parts: PartLink[]; also?: DossierPlace[] })
         const { view, words, Icon } = PLACE[place];
         return (
           <Button key={place} variant="secondary" size="xs" onClick={() => views.show(view)}>
-            <Icon aria-hidden />
+            <Icon aria-hidden className="size-5" />
             {words}
           </Button>
         );

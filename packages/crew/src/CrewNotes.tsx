@@ -1,5 +1,14 @@
 import type { Source, TurnOutcome } from "@openform/contracts";
-import { CloudDownload, FileQuestion, FlaskConical, History, OctagonPause, TriangleAlert } from "lucide-react";
+import {
+  CloudDownload,
+  Copy,
+  FileQuestion,
+  FlaskConical,
+  History,
+  OctagonPause,
+  TriangleAlert,
+  Unlink,
+} from "@openform/ui/icons";
 import { type Crew, knownSource } from "./crew";
 import type { CrewFeedState } from "./feed";
 
@@ -74,7 +83,7 @@ export function CrewNotes({ crew, catchingUp, problem, noticed, onRetry }: CrewN
       )}
       {noticed && noticed.repeated > 0 && (
         <span className="crew-source" data-kind="repeated">
-          <FileQuestion size={14} aria-hidden />
+          <Copy size={14} aria-hidden />
           {noticed.repeated === 1 ? "1 event is" : `${noticed.repeated} events are`} in the history twice, and counted
           once
         </span>
@@ -93,7 +102,7 @@ export function CrewNotes({ crew, catchingUp, problem, noticed, onRetry }: CrewN
       )}
       {crew.unmatched > 0 && (
         <span className="crew-source" data-kind="unmatched">
-          <FileQuestion size={14} aria-hidden />
+          <Unlink size={14} aria-hidden />
           {crew.unmatched === 1 ? "1 event" : `${crew.unmatched} events`} could not be matched to an agent
         </span>
       )}

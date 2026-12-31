@@ -3,7 +3,7 @@
 import type { Instance, JointAt } from "@openform/contracts";
 import type { Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { PackageIcon, XIcon } from "lucide-react";
+import { Package as PackageIcon, X as XIcon } from "@openform/ui/icons";
 import { type ReactNode, useContext } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";

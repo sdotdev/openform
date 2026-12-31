@@ -32,8 +32,7 @@
   "dependencies": {
     "@openform/contracts": "workspace:*",
     "@openform/ui": "workspace:*",
-    "@xyflow/react": "13.1.0",
-    "lucide-react": "1.96.0"
+    "@xyflow/react": "13.1.0"
   },
   "peerDependencies": {
     "react": "19.3.1",

@@ -12,7 +12,7 @@ These apply to every UI change. If a rule cannot be followed, stop and ask. Do n
 | Extra agent visuals, only if the design needs one | ElevenLabs UI |
 | How an agent's work shows: loader, tool call, plan | affectUI, free (MIT) items only, kept in `components/affectui/` (the owner's yes, 30 December 2026). Edited to theme colours and the ASCII characters, with no `<style>`, which the CSP blocks |
 | Code editor | CodeMirror 6 (the owner's yes, 28 December 2026) |
-| Icons | lucide-react, and openform's own pixel pictures where PIXEL-STYLE.md names them |
+| Icons | [Kubai](https://github.com/kubai087/kubai-icons), from `@openform/ui/icons` (the owner's yes, 31 December 2026). Line in slate for small or repeated things, layered in blue (`…Layered`, 20px or more) for what matters. After adding a registry component run `node scripts/icons.mjs`; a missing picture is drawn in Kubai's format in `icons.tsx` |
 | Animation | motion |
 | 3D view | the Three.js view openform already has |
 

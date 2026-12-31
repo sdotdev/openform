@@ -7,8 +7,8 @@ import { pathToFileURL } from "node:url";
 
 /** The workflow's own `pull_request.paths`, as git pathspecs, so the list is written once. */
 export function pathspecs(workflow) {
-  const list = /^  pull_request:\n(?:    .*\n)*?    paths:\n((?:      .*\n)+)/m.exec(workflow)?.[1] ?? "";
-  return [...list.matchAll(/^      - "?(!?)([^"\n]+?)"?$/gm)].map(
+  const list = /^ {2}pull_request:\n(?: {4}.*\n)*? {4}paths:\n((?: {6}.*\n)+)/m.exec(workflow)?.[1] ?? "";
+  return [...list.matchAll(/^ {6}- "?(!?)([^"\n]+?)"?$/gm)].map(
     ([, not, path]) => `:(${not ? "exclude," : ""}glob)${path}`,
   );
 }

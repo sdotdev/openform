@@ -12,8 +12,16 @@ import {
   PopoverTrigger,
   Textarea,
 } from "@openform/ui";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  TriangleAlert,
+  WrenchLayered,
+} from "@openform/ui/icons";
 import { cn } from "@openform/ui/lib/utils";
-import { Check, ChevronLeft, ChevronRight, Maximize2, Minimize2, TriangleAlert, Wrench } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { PartPicture } from "../../cad/PartPicture";
@@ -374,7 +382,7 @@ function Needs({ shown }: { shown: GuideStep }) {
           className={cn(RISE, "flex items-center gap-2 rounded-2xl border px-3 py-2 wrap-anywhere")}
           style={after(counts.size + at)}
         >
-          <Wrench aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          <WrenchLayered aria-hidden className="size-6 shrink-0" />
           {visible(tool)}
         </li>
       ))}

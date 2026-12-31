@@ -2,7 +2,12 @@
 // before something is in the way. Only to see it: nothing is saved.
 import type { Joint, JointAt, Project, Quantity } from "@openform/contracts";
 import { Button, Input } from "@openform/ui";
-import { PauseIcon, PlayIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  Pause as PauseIcon,
+  Play as PlayIcon,
+  RotateCcw as RotateCcwIcon,
+  SlidersHorizontal as SlidersHorizontalIcon,
+} from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { AskAbout } from "../guide/Point";
 import { useCad } from "./context";

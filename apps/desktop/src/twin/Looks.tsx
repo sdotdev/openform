@@ -1,7 +1,7 @@
 // Two ways to look into the product: cut the picture open, or move the pieces
 // apart. Neither changes the project.
 import { Button, Label } from "@openform/ui";
-import { CheckIcon, ScissorsIcon } from "lucide-react";
+import { Check as CheckIcon, Scissors as ScissorsIcon } from "@openform/ui/icons";
 import { useId } from "react";
 import type { CutAt, Section } from "./scene";
 

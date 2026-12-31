@@ -1,7 +1,7 @@
 // The brief is a page to read. It is changed by asking in the chat, or with Edit.
 import type { CommandError, Priority } from "@openform/contracts";
 import { Button, Input, Label, Textarea } from "@openform/ui";
-import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
+import { Check as CheckIcon, Pencil as PencilIcon, Sparkles as SparklesIcon } from "@openform/ui/icons";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { CopyText } from "../../CopyText";
 import { useProject } from "../../context";

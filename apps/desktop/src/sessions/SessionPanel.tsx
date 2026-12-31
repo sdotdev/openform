@@ -3,7 +3,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { Button, Label, Status } from "@openform/ui";
-import { Cable, Plus } from "lucide-react";
+import { Bot, Plus } from "@openform/ui/icons";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
@@ -629,7 +629,7 @@ function Sessions({ store }: { store: SessionStore }) {
                     </Menu.Item>
                   )}
                   <Menu.Item className={ITEM} onClick={connect}>
-                    <Cable aria-hidden className="size-4 shrink-0" />
+                    <Bot aria-hidden className="size-4 shrink-0" />
                     <span className="text-xs">Set up AI</span>
                   </Menu.Item>
                 </div>

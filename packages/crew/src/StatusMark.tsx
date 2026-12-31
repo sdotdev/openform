@@ -7,10 +7,10 @@ import {
   Loader,
   OctagonPause,
   Pause,
-  Undo2,
+  Undo as Undo2,
   Unplug,
   X,
-} from "lucide-react";
+} from "@openform/ui/icons";
 import { type AgentStatus, statusLabel } from "./crew";
 
 const icons = {

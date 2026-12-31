@@ -1,7 +1,7 @@
 // The breadboard as far as one step, in 3D that the user can spin: what is in, and what goes in now, moving.
 import type { GuideStep, Project } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { Box3, Group, LineCurve3, Mesh, MeshBasicMaterial, TorusGeometry, TubeGeometry, Vector3 } from "three";
 import { visible } from "../../sessions/visible";

@@ -10,14 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AlertCircleIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CircleMinusIcon,
-  LoaderIcon,
-  XCircleIcon,
-} from "lucide-react";
+import { AlertCircle as AlertCircleIcon, Check as CheckIcon, ChevronDown as ChevronDownIcon, CircleMinus as CircleMinusIcon, Loader as LoaderIcon, XCircle as XCircleIcon } from "@openform/ui/icons";
 import {
   toolApprovalAcceptsText,
   useAuiState,

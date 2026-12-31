@@ -1,7 +1,7 @@
 // openform's own title bar: the menus, home, the open project, and what can be done
 // from anywhere. Where the window has no system bar, it moves and maximizes it.
 import { Button, useGlow } from "@openform/ui";
-import { HouseIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { HomeLayered, Plus as PlusIcon, SearchLayered, SettingsLayered } from "@openform/ui/icons";
 import { Usage } from "@/usage/Usage";
 import type { OnBatch } from "../../crew";
 import type { Ask } from "../../session";
@@ -66,7 +66,7 @@ export function Header({
           aria-current={opened ? undefined : "page"}
           onClick={onHome}
         >
-          <HouseIcon aria-hidden />
+          <HomeLayered aria-hidden className="size-5" />
         </Button>
         <div className="flex min-w-0">
           <ul
@@ -80,7 +80,7 @@ export function Header({
         </Button>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button variant="outline" size="sm" onClick={menu.onCommands} aria-keyshortcuts="Control+K Meta+K">
-            <SearchIcon aria-hidden />
+            <SearchLayered aria-hidden className="size-5" />
             <span className="max-lg:sr-only">Search or do anything</span>
             <kbd className="rounded-sm bg-muted px-1 font-mono text-muted-foreground text-xs max-md:hidden">
               {MAC ? "⌘ K" : "Ctrl K"}
@@ -88,7 +88,7 @@ export function Header({
           </Button>
           <Usage ask={ask} onBatch={onBatch} onMore={onUsage} />
           <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={menu.onSettings}>
-            <SettingsIcon aria-hidden />
+            <SettingsLayered aria-hidden className="size-5" />
           </Button>
         </div>
       </div>

@@ -2,7 +2,7 @@
 // it and read it through openform's tools; the user changes it as any file.
 import type { ProjectFile, ProjectPath } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { PencilIcon } from "lucide-react";
+import { Pencil as PencilIcon } from "@openform/ui/icons";
 import { lazy, Suspense, useCallback, useContext, useEffect, useState } from "react";
 import { useProject } from "../../context";
 import { openNext } from "../../files/FilesPanel";

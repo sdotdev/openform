@@ -1,4 +1,4 @@
-import { Bot } from "lucide-react";
+import { BotLayered } from "@openform/ui/icons";
 import claude from "./logos/claude-color.svg?url";
 import codex from "./logos/codex-color.svg?url";
 import gemini from "./logos/gemini-color.svg?url";
@@ -13,7 +13,7 @@ const PLAIN: Record<string, string> = { grok, opencode };
 export function Logo({ of, className = "size-5" }: { of: string; className?: string }) {
   const style = `${className} shrink-0`;
   if (COLOUR[of]) return <img src={COLOUR[of]} alt="" data-logo={of} className={style} />;
-  if (!PLAIN[of]) return <Bot aria-hidden className={`${style} text-muted-foreground`} />;
+  if (!PLAIN[of]) return <BotLayered aria-hidden className={style} />;
   const mask = `url("${PLAIN[of]}") center / contain no-repeat`;
   return <span aria-hidden data-logo={of} className={`${style} bg-foreground`} style={{ mask }} />;
 }

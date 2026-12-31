@@ -3,7 +3,7 @@
 
 import type { ConnectionSetup } from "@openform/contracts";
 import { Button, Input } from "@openform/ui";
-import { Check, Plus } from "lucide-react";
+import { Check, Plus } from "@openform/ui/icons";
 import { type ReactNode, useState } from "react";
 import { ByPath, Described, from, useAddAgent } from "../../connections/AddAgent";
 import { Logo } from "../../connections/Logo";

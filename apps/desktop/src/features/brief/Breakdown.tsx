@@ -1,6 +1,6 @@
 // What the product is made of, and how far each area is. A row opens for the rest.
 import type { Area } from "@openform/contracts";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRight as ChevronRightIcon } from "@openform/ui/icons";
 import { useProject } from "../../context";
 import { STAGE, stageOf } from "./areas";
 import { PartLinks } from "./Links";

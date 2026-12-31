@@ -1,8 +1,8 @@
 // What a step does on a computer, acted out: a button pressed, text copied and pasted, keys held.
 import type { ScreenAction } from "@openform/contracts";
 import { Button } from "@openform/ui";
+import { MousePointer as MousePointer2 } from "@openform/ui/icons";
 import { cn } from "@openform/ui/lib/utils";
-import { MousePointer2 } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useState } from "react";
 import { visible } from "../../sessions/visible";
@@ -45,7 +45,7 @@ function Pressed({ children, on }: { children: string; on: boolean }) {
       {(on || still) && (
         // Its tip on the button, not beside it.
         <motion.span aria-hidden="true" layoutId="pointer" className="absolute top-1/2 left-1/2 z-10">
-          <MousePointer2 className="size-8 fill-foreground text-background" />
+          <MousePointer2 className="size-8 text-foreground fill-current" />
         </motion.span>
       )}
     </span>

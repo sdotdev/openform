@@ -2,19 +2,20 @@
 // are on this computer are offered, and the core asks before it starts one.
 import type { Format } from "@openform/cad";
 import { Button } from "@openform/ui";
-import { BoxIcon, CpuIcon, PrinterIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useProject } from "../context";
 import { getProgram, openIn, programsHere } from "../transport";
 import { useCad, useCadState } from "./context";
 import { exactOf, printable } from "./fit";
+import arduino from "./logos/arduino.svg?url";
+import bambu from "./logos/bambu.svg?url";
+import fusion from "./logos/fusion.svg?url";
 
 type Found = Awaited<ReturnType<typeof programsHere>>[number];
 type Program = Found[0];
 
 const NAMES: Record<Program, string> = { bambu: "Bambu Studio", fusion: "Fusion", arduino: "Arduino IDE" };
-// Where the system gives no icon of the program itself.
-const PLAIN = { bambu: PrinterIcon, fusion: BoxIcon, arduino: CpuIcon };
+const LOGOS = { bambu, fusion, arduino };
 const SHORT: Record<Program, string> = { bambu: "Bambu", fusion: "Fusion", arduino: "Arduino" };
 const ALL: Program[] = ["bambu", "fusion", "arduino"];
 const FILES: Partial<Record<Program, Format>> = { bambu: "3mf", fusion: "step" };
@@ -48,7 +49,7 @@ export function OpenIn({ only }: { only?: Program }) {
   const toPrint = project.parts.some((p) => printable(project, p.id) && exactOf(project, p.id));
   // In a browser alone nothing can look, so nothing is offered.
   if (!here) return null;
-  const icons = new Map(here);
+  const found = new Map(here);
   const busy = waiting || state?.work !== undefined;
   /** Why there is nothing to give it yet. Writing a file changes the project, which a reader may not. */
   const missing = (program: Program) => {
@@ -62,7 +63,7 @@ export function OpenIn({ only }: { only?: Program }) {
     setWaiting(true);
     say("");
     try {
-      if (!icons.has(program)) {
+      if (!found.has(program)) {
         await getProgram(program);
         return;
       }
@@ -83,9 +84,7 @@ export function OpenIn({ only }: { only?: Program }) {
     <>
       <fieldset className="flex gap-0.5" aria-label="Open in another program">
         {ALL.filter((program) => !only || program === only).map((program) => {
-          const Plain = PLAIN[program];
-          const icon = icons.get(program);
-          const label = icons.has(program) ? `Open in ${NAMES[program]}` : `Get ${NAMES[program]}`;
+          const label = found.has(program) ? `Open in ${NAMES[program]}` : `Get ${NAMES[program]}`;
           return (
             <Button
               key={program}
@@ -97,7 +96,7 @@ export function OpenIn({ only }: { only?: Program }) {
               aria-disabled={busy}
               onClick={() => void open(program)}
             >
-              {icon ? <img src={icon} alt="" className="size-4" /> : <Plain aria-hidden />}
+              <img src={LOGOS[program]} alt="" className="size-4" />
               <span className="@max-2xl:sr-only">{SHORT[program]}</span>
             </Button>
           );

@@ -2,7 +2,7 @@
 import type { InstanceId, Project } from "@openform/contracts";
 import { type Clash, clashes, type Frame } from "@openform/twin";
 import { Button } from "@openform/ui";
-import { WrenchIcon } from "lucide-react";
+import { Wrench as WrenchIcon } from "@openform/ui/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StartYourself } from "../learn/Yourself";
 import { PutInChat } from "../sessions/PutInChat";

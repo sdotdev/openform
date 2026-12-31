@@ -1,7 +1,7 @@
 // General mode: a piece is pressed, and a small box beside it asks what to change. It goes to the AI's chat.
 import type { Instance } from "@openform/contracts";
 import { Button, Textarea } from "@openform/ui";
-import { SendHorizontalIcon, XIcon } from "lucide-react";
+import { SendHorizontal as SendHorizontalIcon, X as XIcon } from "@openform/ui/icons";
 import { useContext, useState } from "react";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
