@@ -1,0 +1,29 @@
+{
+  "id": "chassis-code",
+  "name": "Pot and stem, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "chassis"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Pot and stem/Pot and stem.js",
+        "bytes": 689,
+        "sha256": "eb6f0d605d2076a63c817f6eb062fac5793cb729d9be6eed4f345b621418de90"
+      },
+      {
+        "path": "cad/Pot and stem/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

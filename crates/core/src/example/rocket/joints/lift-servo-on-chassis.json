@@ -1,0 +1,9 @@
+{
+  "id": "lift-servo-on-chassis",
+  "name": "Lift servo on chassis",
+  "parent": "chassis",
+  "child": "lift-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "driver-on-chassis",
+  "name": "Motor driver on chassis",
+  "parent": "chassis",
+  "child": "driver",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -1,0 +1,311 @@
+{
+  "id": "motor",
+  "name": "Gear motor",
+  "count": 2,
+  "twin_model": "dc-motor",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.0306,
+      "unit": "kg",
+      "evidence": {
+        "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "30.6 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "a",
+      "label": "+",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 1.5,
+        "unit": "A",
+        "evidence": {
+          "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          50,
+          9,
+          12
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "b",
+      "label": "-",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 1.5,
+        "unit": "A",
+        "evidence": {
+          "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          50,
+          -9,
+          12
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "actuator": {
+    "moves": "turns",
+    "control": {
+      "control": "voltage"
+    },
+    "ratings": [
+      {
+        "volts": {
+          "state": "known",
+          "number": 3,
+          "unit": "V",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "at 3 V",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_strength": {
+          "state": "known",
+          "number": 39,
+          "unit": "N*mm",
+          "evidence": {
+            "source": "No maker's sheet gives the strength of a TT motor. Shops quote about 0.8 kg·cm at 6 V.",
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "date": "2026-12-28"
+          }
+        },
+        "free_speed": {
+          "state": "known",
+          "number": 720,
+          "unit": "deg/s",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "120 RPM",
+            "date": "2026-12-28"
+          }
+        },
+        "free_amps": {
+          "state": "known",
+          "number": 0.15,
+          "unit": "A",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "150 mA no load",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_amps": {
+          "state": "known",
+          "number": 1.1,
+          "unit": "A",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "1.1 A stalled",
+            "date": "2026-12-28"
+          }
+        },
+        "idle_amps": {
+          "state": "unknown",
+          "reason": "The maker's document does not give it."
+        }
+      },
+      {
+        "volts": {
+          "state": "known",
+          "number": 4.5,
+          "unit": "V",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "at 4.5 V",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_strength": {
+          "state": "known",
+          "number": 58.5,
+          "unit": "N*mm",
+          "evidence": {
+            "source": "No maker's sheet gives the strength of a TT motor. Shops quote about 0.8 kg·cm at 6 V.",
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "date": "2026-12-28"
+          }
+        },
+        "free_speed": {
+          "state": "known",
+          "number": 1110,
+          "unit": "deg/s",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "185 RPM",
+            "date": "2026-12-28"
+          }
+        },
+        "free_amps": {
+          "state": "known",
+          "number": 0.155,
+          "unit": "A",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "155 mA no load",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_amps": {
+          "state": "known",
+          "number": 1.2,
+          "unit": "A",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "1.2 A stalled",
+            "date": "2026-12-28"
+          }
+        },
+        "idle_amps": {
+          "state": "unknown",
+          "reason": "The maker's document does not give it."
+        }
+      },
+      {
+        "volts": {
+          "state": "known",
+          "number": 6,
+          "unit": "V",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "at 6 V",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_strength": {
+          "state": "known",
+          "number": 78,
+          "unit": "N*mm",
+          "evidence": {
+            "source": "No maker's sheet gives the strength of a TT motor. Shops quote about 0.8 kg·cm at 6 V.",
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "date": "2026-12-28"
+          }
+        },
+        "free_speed": {
+          "state": "known",
+          "number": 1500,
+          "unit": "deg/s",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "250 RPM",
+            "date": "2026-12-28"
+          }
+        },
+        "free_amps": {
+          "state": "known",
+          "number": 0.16,
+          "unit": "A",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "160 mA no load",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_amps": {
+          "state": "known",
+          "number": 1.5,
+          "unit": "A",
+          "evidence": {
+            "source": "Adafruit 3777, TT gear motor, their measurements, https://www.adafruit.com/product/3777",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "1.5 A stalled",
+            "date": "2026-12-28"
+          }
+        },
+        "idle_amps": {
+          "state": "unknown",
+          "reason": "The maker's document does not give it."
+        }
+      }
+    ],
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  }
+}

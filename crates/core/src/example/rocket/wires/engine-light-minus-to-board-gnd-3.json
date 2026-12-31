@@ -1,0 +1,12 @@
+{
+  "id": "engine-light-minus-to-board-gnd-3",
+  "from": {
+    "instance_id": "engine-light",
+    "pin_id": "minus"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-3"
+  },
+  "colour": "black"
+}

@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 
@@ -120,14 +120,19 @@ run(tool('avr-gcc-ar'), ['rcs', archive, ...coreObjects]);
 const servoObject = join(objects, 'Servo.o');
 compile(join(servo, 'src/avr/Servo.cpp'), servoObject);
 
-for (const { name, sketch, defines } of VARIANTS) {
+// A path to a sketch of its own builds only that one, beside it.
+const asked = process.argv[2];
+const builds = asked
+  ? [{ name: basename(asked, '.ino'), sketch: basename(asked, '.ino'), defines: [] as string[], file: asked, to: dirname(asked) }]
+  : VARIANTS.map((v) => ({ ...v, file: join(ROOT, 'firmware', v.sketch, `${v.sketch}.ino`), to: BUILD }));
+for (const { name, sketch, defines, file, to } of builds) {
   const source = join(objects, `${name}.cpp`);
-  const ino = readFileSync(join(ROOT, 'firmware', sketch, `${sketch}.ino`), 'utf8');
+  const ino = readFileSync(file, 'utf8');
   writeFileSync(source, `#include <Arduino.h>\n#line 1 "${sketch}.ino"\n${ino}`);
   const object = join(objects, `${name}.o`);
   compile(source, object, defines);
   const elf = join(BUILD, `${name}.elf`);
-  const hex = join(BUILD, `${name}.hex`);
+  const hex = join(to, `${name}.hex`);
   run(tool('avr-gcc'), ['-w', '-Os', '-g', '-flto', '-fuse-linker-plugin', '-Wl,--gc-sections', '-mmcu=atmega328p',
     '-o', elf, object, servoObject, archive, '-lm']);
   run(tool('avr-objcopy'), ['-O', 'ihex', '-R', '.eeprom', elf, hex]);

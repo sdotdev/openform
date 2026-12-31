@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk lamp</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 24rem; margin: 3rem auto; padding: 0 1rem; }
+  button { font: inherit; padding: .6rem 1rem; margin: 0 .5rem .5rem 0; }
+  pre { white-space: pre-wrap; }
+</style>
+<main>
+  <h1>Desk lamp</h1>
+  <p><button type="button" id="connect">Connect</button></p>
+  <p>
+    <button type="button" data-send="1" disabled>Light on</button>
+    <button type="button" data-send="0" disabled>Light off</button>
+  </p>
+  <pre id="log" role="log" aria-live="polite">Plug the board in by USB, then press Connect.</pre>
+</main>
+<script>
+  const log = document.getElementById("log");
+  const say = (text) => (log.textContent = `${log.textContent}\n${text}`.split("\n").slice(-12).join("\n"));
+  const buttons = document.querySelectorAll("[data-send]");
+  document.getElementById("connect").onclick = async (event) => {
+    if (!navigator.serial) return say("This browser cannot reach the board. Use Chrome or Edge.");
+    try {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 9600 });
+      const writer = port.writable.getWriter();
+      for (const button of buttons) {
+        button.disabled = false;
+        button.onclick = () => writer.write(new TextEncoder().encode(button.dataset.send)).catch((e) => say(e.message));
+      }
+      event.target.disabled = true;
+      say("Connected.");
+      const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        say(value.trim());
+      }
+    } catch (error) {
+      say(error.message);
+    }
+  };
+</script>
+</html>

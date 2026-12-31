@@ -1,0 +1,51 @@
+{
+  "id": "buzzer-shape",
+  "name": "Buzzer, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "buzzer"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "buzzer-code"
+        },
+        "revision": "e3c19f2cb4f5cf21b17c7d76fb9277b5318c2c0022fb76ba611c67727cc61146"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Buzzer/view.bin",
+        "bytes": 24336,
+        "sha256": "91d489d3e1b6ffdf7c4e4402ac263ed9d26eb902bd66511796baf3a20660412d"
+      },
+      {
+        "path": "cad/Buzzer/part.solids.json",
+        "bytes": 24056,
+        "sha256": "9ef7a1d86808cf9405b2b816e65f113d0a76406fed6c5fdde0c7d686beddb786"
+      },
+      {
+        "path": "cad/Buzzer/shape.json",
+        "bytes": 1320,
+        "sha256": "19ba2802a5b49bacad1b4f6bf38c039d57eaf7c16dbf34d12f592428e7d08285"
+      },
+      {
+        "path": "cad/Buzzer/part.step",
+        "bytes": 17598,
+        "sha256": "b4b08ae6239b8578af91ce4e2cc37209e8fef35f1a8b398dd4151c138b1a4897"
+      }
+    ]
+  }
+}

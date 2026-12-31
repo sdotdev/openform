@@ -1,0 +1,20 @@
+{
+  "id": "knob",
+  "part_id": "knob",
+  "name": "Brightness knob",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -36,
+      32,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

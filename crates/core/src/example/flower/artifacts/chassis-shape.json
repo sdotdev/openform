@@ -1,0 +1,51 @@
+{
+  "id": "chassis-shape",
+  "name": "Pot and stem, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "chassis"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "chassis-code"
+        },
+        "revision": "5044ce57503dc9b53394d4b47083b40bb45a3bb4d72c1bf253cf5d307e73da64"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Pot and stem/view.bin",
+        "bytes": 22752,
+        "sha256": "bf8051800f6cc07ad3c5a7435d68a5c80f9e838daedb1b0fef666c83f6701b2f"
+      },
+      {
+        "path": "cad/Pot and stem/part.solids.json",
+        "bytes": 22105,
+        "sha256": "bbb0c7dbe8219e6dd9df3a6a3ce5f94d14c6aa0737369a2bd2c605f000e05034"
+      },
+      {
+        "path": "cad/Pot and stem/shape.json",
+        "bytes": 1263,
+        "sha256": "a37661228c5e9d4d5ce72386ccdf4e66202ded85718364caa97ffc81163b0bf0"
+      },
+      {
+        "path": "cad/Pot and stem/part.step",
+        "bytes": 86906,
+        "sha256": "45853ff72a294e496c2aa3d4a52b5934d7622e6892da089883234943e85df4d1"
+      }
+    ]
+  }
+}

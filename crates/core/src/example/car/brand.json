@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Car",
+  "tagline": "Finds its own way",
+  "shape": "hexagon",
+  "letters": "CA",
+  "ink": "#14406e",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}

@@ -241,6 +241,7 @@ export class View {
   /** One for each colour of material. */
   readonly #colours = new Map<number, MeshLambertMaterial>();
   #floor: GridHelper | undefined;
+  #walls: LineSegments | undefined;
   readonly #cut = new Cut();
   #section: Section | undefined;
   /** How far the pieces are moved apart, from 0 to 1, as drawn now. */
@@ -594,6 +595,27 @@ export class View {
     floor.quaternion.copy(this.#upright);
     this.#floor = floor;
     this.#scene.add(floor);
+  }
+
+  /** The walls of the floor that a product with wheels drives on, around where it started. */
+  arena(half_mm: number | undefined) {
+    if (half_mm === this.#walls?.userData.half) return;
+    this.#walls?.removeFromParent();
+    this.#walls?.geometry.dispose();
+    this.#walls = undefined;
+    if (half_mm !== undefined && this.#floor) {
+      const high = 60;
+      const box = new BoxGeometry(half_mm * 2, high, half_mm * 2).translate(0, high / 2, 0);
+      this.#walls = new LineSegments(new EdgesGeometry(box), this.#measure);
+      box.dispose();
+      this.#walls.userData.half = half_mm;
+      // At the height of the floor, but centred on the start, not under the product.
+      const up = this.#camera.up;
+      this.#walls.position.copy(up).multiplyScalar(this.#floor.position.dot(up));
+      this.#walls.quaternion.copy(this.#upright);
+      this.#scene.add(this.#walls);
+    }
+    this.draw();
   }
 
   #removeFloor() {

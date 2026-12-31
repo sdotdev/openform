@@ -1,0 +1,51 @@
+{
+  "id": "chassis-shape",
+  "name": "Launch pad, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "chassis"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "chassis-code"
+        },
+        "revision": "d3e0c83291404b325b1efbccba1284729e545c9d38e444b77beb909aed317a85"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Launch pad/view.bin",
+        "bytes": 2256,
+        "sha256": "c2e3f7da40a2ad0c1efc01ced1d02da2d98d269afd0fb44c59681cc697a98016"
+      },
+      {
+        "path": "cad/Launch pad/part.solids.json",
+        "bytes": 605,
+        "sha256": "d9283f7db537120106207fea105bc68a9985b1331f480f5d9f1d8ae4cc2c05f8"
+      },
+      {
+        "path": "cad/Launch pad/shape.json",
+        "bytes": 1224,
+        "sha256": "fe16eec050fa6895c22a455d11ac7bae8734843d3cd759821c13eba51809f92f"
+      },
+      {
+        "path": "cad/Launch pad/part.step",
+        "bytes": 43326,
+        "sha256": "27ef553d3b19b72006cf5700e0884134274d20a686e24e82cdf6378f72b2ca57"
+      }
+    ]
+  }
+}

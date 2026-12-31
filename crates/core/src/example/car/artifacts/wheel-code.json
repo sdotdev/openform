@@ -1,0 +1,29 @@
+{
+  "id": "wheel-code",
+  "name": "Wheel, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "wheel"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Wheel/Wheel.js",
+        "bytes": 330,
+        "sha256": "8b1033643df08963bb138cde115115ad28cc10021f44737ecd0949e1dc2e2814"
+      },
+      {
+        "path": "cad/Wheel/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

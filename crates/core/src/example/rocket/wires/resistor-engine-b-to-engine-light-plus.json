@@ -1,0 +1,12 @@
+{
+  "id": "resistor-engine-b-to-engine-light-plus",
+  "from": {
+    "instance_id": "resistor-engine",
+    "pin_id": "b"
+  },
+  "to": {
+    "instance_id": "engine-light",
+    "pin_id": "plus"
+  },
+  "colour": "white"
+}

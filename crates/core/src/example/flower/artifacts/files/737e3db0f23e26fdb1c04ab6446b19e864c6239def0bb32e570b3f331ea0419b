@@ -1,0 +1,38 @@
+// Press the button to open or close the flower. The servo turns one petal and the
+// others are geared to it. The light in the middle shows while it is open.
+#include <Servo.h>
+
+const int BUTTON = 2, LIGHT = 6, BLOOM = 9;
+const int OPEN = 65;
+
+Servo bloom;
+bool open = false;
+bool wasDown = false;
+int angle = 0;
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(LIGHT, OUTPUT);
+  Serial.begin(9600);
+  bloom.write(angle);
+  bloom.attach(BLOOM, 500, 2400);
+}
+
+void loop() {
+  bool down = digitalRead(BUTTON) == LOW;
+  bool was = open;
+  if (down && !wasDown) open = !open;
+  wasDown = down;
+  // The app on the computer sends 1 to open and 0 to close.
+  int command = Serial.read();
+  if (command == '1') open = true;
+  if (command == '0') open = false;
+  if (open != was) Serial.println(open ? F("Opening") : F("Closing"));
+  // A degree at a time, so the petals move gently.
+  int want = open ? OPEN : 0;
+  if (angle < want) angle++;
+  if (angle > want) angle--;
+  bloom.write(angle);
+  analogWrite(LIGHT, map(angle, 0, OPEN, 0, 255));
+  delay(25);
+}

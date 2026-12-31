@@ -1,0 +1,51 @@
+{
+  "id": "motor-shape",
+  "name": "Gear motor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "motor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "motor-code"
+        },
+        "revision": "d5ac8ab87a2cacf660496cf326b960d2454bbca29cd4aa209688e8509175818e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Gear motor/view.bin",
+        "bytes": 7584,
+        "sha256": "055375b97c89662dbd828fc05ce5dbbc2847df07fe10374b82fd01ed83d1b570"
+      },
+      {
+        "path": "cad/Gear motor/part.solids.json",
+        "bytes": 4132,
+        "sha256": "93c1347db81c465e07a72c789162d9ec92f4ec599ef884faaeb0211bfa83493f"
+      },
+      {
+        "path": "cad/Gear motor/shape.json",
+        "bytes": 1236,
+        "sha256": "9ec8af7ba7ad8635c047fa3de5b875237679f2f42ca31b632db3f8f53e4a0055"
+      },
+      {
+        "path": "cad/Gear motor/part.step",
+        "bytes": 33965,
+        "sha256": "1be7b9c95c5830189805a157bf2f2a07d205ba009f939e4ec31e0da9301109aa"
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "petal-1-code",
+  "name": "Petal 1, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "petal-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Petal 1/Petal 1.js",
+        "bytes": 331,
+        "sha256": "c736a0293677017f5e15b915ff5b6c34974f4845528356067b9cdfe5112e8081"
+      },
+      {
+        "path": "cad/Petal 1/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "wheel-shape",
+  "name": "Wheel, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "wheel"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "wheel-code"
+        },
+        "revision": "c252e0afcba9609b779d0fad0419d27339665b292cbec3a4e2f3a2e87109220a"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Wheel/view.bin",
+        "bytes": 40320,
+        "sha256": "755ef5812a0c661bdebe9179274253ecfb2020c41861b96220d9d4744fa8d843"
+      },
+      {
+        "path": "cad/Wheel/part.solids.json",
+        "bytes": 109077,
+        "sha256": "0c3292043342bd02094ade4208c1aac08cc684b9e271187424fa743e8ad9f2c7"
+      },
+      {
+        "path": "cad/Wheel/shape.json",
+        "bytes": 1253,
+        "sha256": "a8fd54ce5ac6998d6c8033df41c49ff4956164c4471fabe1f2b53d5a31a3a192"
+      },
+      {
+        "path": "cad/Wheel/part.step",
+        "bytes": 25156,
+        "sha256": "b5b8fec3753808d7eb91efabd7df87eb4a333ffbb7965573bb09ff56ac0e02d3"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "buzzer",
+  "part_id": "buzzer",
+  "name": "Buzzer",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      82,
+      36,
+      50
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

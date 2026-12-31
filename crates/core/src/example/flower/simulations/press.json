@@ -1,0 +1,49 @@
+{
+  "id": "press",
+  "name": "Press the button and watch it bloom",
+  "boards": [
+    {
+      "instance_id": "board",
+      "firmware": {
+        "artifact_id": "firmware",
+        "version": 1
+      }
+    }
+  ],
+  "start": [
+    {
+      "joint_id": "bloom",
+      "position": 0
+    },
+    {
+      "joint_id": "bloom-2",
+      "position": 0
+    },
+    {
+      "joint_id": "bloom-3",
+      "position": 0
+    },
+    {
+      "joint_id": "bloom-4",
+      "position": 0
+    }
+  ],
+  "contact": "is_reported",
+  "inputs": [
+    {
+      "at_seconds": 0.5,
+      "input": {
+        "input": "press",
+        "instance_id": "button"
+      }
+    },
+    {
+      "at_seconds": 0.8,
+      "input": {
+        "input": "let_go",
+        "instance_id": "button"
+      }
+    }
+  ],
+  "seconds": 4
+}

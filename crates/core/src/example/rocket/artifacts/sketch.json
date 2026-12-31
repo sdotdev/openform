@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "Rocket sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/rocket.ino",
+        "bytes": 1181,
+        "sha256": "24daaebffe29f561d4585811f8b0f76b27ecfc6a95cb188422f7b9a36d5c80ec"
+      }
+    ]
+  }
+}

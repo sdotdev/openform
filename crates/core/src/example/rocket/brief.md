@@ -1,8 +1,9 @@
 # Rocket
 
-A rocket in front of the moon, on a launch pad. It points up to lift off while you hold a button, and an Arduino Uno moves it.
+A rocket on a launch pad. Press the button and it counts down: three beeps and three blinks of the red light. Then the white light under it comes on and it climbs its rail, waits, and comes back down.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and lifts the rocket.
-2. Ask for a change, such as a new colour or size.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
+2. On a real Uno, open `app/index.html` in Chrome or Edge, press **Connect** and launch from your computer, over its USB cable.
+3. Ask for a change, such as a longer countdown.
 
-This is an example that came with openform, and this copy is yours to change. The figures of the servo, the board and the light are typical ones and not from datasheets. Only the places of the Uno's pins are from a drawing, the one in KiCad's library.
+This is an example that came with openform.

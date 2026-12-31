@@ -1,0 +1,9 @@
+{
+  "id": "resistor-engine-on-chassis",
+  "name": "Engine resistor on chassis",
+  "parent": "chassis",
+  "child": "resistor-engine",
+  "moves": {
+    "motion": "fixed"
+  }
+}
