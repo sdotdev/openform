@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { PartPicture } from "../../cad/PartPicture";
 import { useProject } from "../../context";
+import { Later } from "../../preloadable";
 import { say } from "../../said";
 import { Reply } from "../../sessions/Reply";
 import { visible } from "../../sessions/visible";
@@ -77,7 +78,14 @@ export function BuildGuide() {
       {visible(problem)}
     </p>
   );
-  if (!guide) return failed || <p className="text-muted-foreground">Loading the steps…</p>;
+  if (!guide)
+    return (
+      failed || (
+        <Later>
+          <p className="text-muted-foreground">Loading the steps…</p>
+        </Later>
+      )
+    );
   const { steps, gaps } = guide;
   // Where the user left off: the first step that is not done.
   const open = steps.findIndex((s) => !s.done || s.changed);
