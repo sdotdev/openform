@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Rocket",
+  "tagline": "Lifts off when you press",
+  "shape": "hexagon",
+  "letters": "RK",
+  "ink": "#1c2038",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}

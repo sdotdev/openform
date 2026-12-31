@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Flower",
+  "tagline": "Looks to the sun",
+  "shape": "hexagon",
+  "letters": "FL",
+  "ink": "#1f4a26",
+  "paper": "#f4f1ea",
+  "gap_mm": 4,
+  "card_um": 500
+}

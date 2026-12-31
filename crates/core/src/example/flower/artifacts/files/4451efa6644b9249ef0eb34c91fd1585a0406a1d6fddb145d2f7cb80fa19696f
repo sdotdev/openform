@@ -1,0 +1,29 @@
+// A pot with leaves, behind the flower. All sizes are in mm, y points up,
+// and y = 0 is where it sits on the base.
+const sizes = {
+  thick: { label: "Thickness", value: 10, min: 4, max: 11 },
+};
+
+function main(cad, { thick }) {
+  let shape = cad
+    .draw([-28, 0])
+    .lineTo([4, 0])
+    .lineTo([8, 30])
+    .lineTo([-32, 30])
+    .close()
+    .sketchOnPlane("XY", -thick)
+    .extrude(thick);
+  for (const [dx, high] of [[-22, 62], [0, 86], [22, 70]]) {
+    const leaf = cad
+      .draw([-17, 29])
+      .lineTo([-7, 29])
+      .lineTo([-12 + dx + 9, (high + 29) / 2])
+      .lineTo([-12 + dx, high])
+      .lineTo([-12 + dx - 9, (high + 29) / 2])
+      .close()
+      .sketchOnPlane("XY", -thick)
+      .extrude(thick);
+    shape = shape.fuse(leaf);
+  }
+  return [{ shape, name: "Plant", colour: "#b5643c" }];
+}

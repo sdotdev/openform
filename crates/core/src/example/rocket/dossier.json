@@ -1,0 +1,10 @@
+{
+  "tagline": "A rocket that lifts off while you hold a button",
+  "summary": "A rocket in front of the moon. An Arduino Uno lifts its nose with one servo and lights a red lamp.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}

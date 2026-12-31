@@ -12,7 +12,7 @@ import {
   PixelField,
 } from "@openform/ui";
 import { Box, ChevronRight, FolderOpen, FolderPen, Gift, Trash2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import { setDue } from "./due";
 import { folderName, namedProject, without } from "./names";
@@ -22,8 +22,6 @@ import { forgetRecent, readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
 import { readPicture } from "./twin/picture";
 import { useVoice, VoiceBar, VoiceButtons } from "./voice/Voice";
-
-const Surprise = lazy(() => import("./features/opening/Surprise"));
 
 export type PickFolder = () => Promise<string | null>;
 
@@ -124,6 +122,9 @@ function Picture({ of }: { of?: string }) {
   );
 }
 
+/** Copies an example and opens it. False when that did not happen. */
+export type MakeExample = (which?: string) => Promise<boolean>;
+
 export function Welcome({
   session,
   state,
@@ -132,7 +133,10 @@ export function Welcome({
   pickFolder,
   returning,
   projectsFolder,
+  onSurprise,
 }: {
+  /** The box of drawings, which stays over the screen while `make` runs. */
+  onSurprise: (make: MakeExample) => void;
   projectsFolder: () => Promise<string>;
   /** True when a project was just closed. */
   returning: boolean;
@@ -229,7 +233,6 @@ export function Welcome({
     }
   };
 
-  const [surprise, setSurprise] = useState(false);
   const [noPlace, setNoPlace] = useState(false);
   const example = async (which?: string) => {
     setNoPlace(false);
@@ -237,10 +240,10 @@ export function Welcome({
     // Asked again, as a quick press comes before the first answer.
     const usual = parent || (await projectsFolder().catch(() => ""));
     const place = usual || (await pickFolder().catch(() => setNoPlace(true)));
-    if (!place) return;
+    if (!place) return false;
     // It is there to be looked at, whatever view the last project was left in.
     keep(TAB, "view3d");
-    await session.createExample(place, which);
+    return session.createExample(place, which);
   };
 
   const [noChooser, setNoChooser] = useState(false);
@@ -446,7 +449,7 @@ export function Welcome({
                   variant="secondary"
                   disabled={busy}
                   title="Makes one of the examples that come with openform. No account or internet needed."
-                  onClick={() => setSurprise(true)}
+                  onClick={() => onSurprise(example)}
                 >
                   <Gift aria-hidden />
                   Surprise me
@@ -455,17 +458,6 @@ export function Welcome({
               </div>
               {noPlaceSays}
             </div>
-          )}
-          {surprise && (
-            <Suspense fallback={null}>
-              <Surprise
-                onClose={() => setSurprise(false)}
-                onPicked={(which) => {
-                  setSurprise(false);
-                  void example(which);
-                }}
-              />
-            </Suspense>
           )}
           <Dialog open={doomed !== undefined} onOpenChange={(open) => !open && !deleting && setDoomed(undefined)}>
             <DialogContent initialFocus={keepIt}>

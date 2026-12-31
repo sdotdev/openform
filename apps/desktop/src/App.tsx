@@ -27,12 +27,14 @@ import type { Projects } from "./projects";
 import { noteRecent, readRecent } from "./recent";
 import type { Ask } from "./session";
 import { statusOf } from "./status";
-import { type PickFolder, Welcome } from "./Welcome";
+import { DRAWN } from "./twin/drawn";
+import { type MakeExample, type PickFolder, Welcome } from "./Welcome";
 
 // The panel system is large, so it loads when a project is first opened.
 const Workspace = lazy(async () => ({ default: (await import("./Workspace")).Workspace }));
 
 const Downloads = lazy(() => import("./engines/Downloads"));
+const Surprise = lazy(() => import("./features/opening/Surprise"));
 
 /** On the start screens, Home and New project lead to where a project is started. */
 function toStartBox() {
@@ -91,6 +93,8 @@ export function App({
     const chosen = await pickFolder().catch(() => undefined);
     if (chosen) await atHome().open(chosen);
   };
+  // Over everything until the project it makes is drawn: the screens change unseen behind it.
+  const [surprise, setSurprise] = useState<{ make: MakeExample }>();
   const closeSettings = useCallback(() => setSettings(undefined), []);
   // Going somewhere else leaves the settings: a place that is shown, or a project tab.
   useEffect(() => views?.onShow(closeSettings), [views, closeSettings]);
@@ -294,6 +298,7 @@ export function App({
                 onRetry={hello}
                 pickFolder={pickFolder}
                 projectsFolder={projectsFolder}
+                onSurprise={(make) => setSurprise({ make })}
               />
               {/* Not over Settings, which has the same switches. */}
               {!settings && <RoleToast />}
@@ -318,6 +323,18 @@ export function App({
           />
         )}
       </div>
+      {surprise && (
+        <Suspense fallback={null}>
+          <Surprise
+            onClose={() => setSurprise(undefined)}
+            onPicked={async (which) => {
+              const drawn = modelDrawn();
+              if (await surprise.make(which)) await drawn;
+              setSurprise(undefined);
+            }}
+          />
+        </Suspense>
+      )}
       <Palette
         open={palette}
         onOpenChange={setPalette}
@@ -336,6 +353,18 @@ export function App({
 }
 
 /** One open project. Its state is read here, so that one does not draw the others again. */
+/** When a 3D view has next drawn parts, or after a while where it cannot. */
+const modelDrawn = () =>
+  new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer);
+      window.removeEventListener(DRAWN, end);
+      done();
+    };
+    const timer = setTimeout(end, 2500);
+    window.addEventListener(DRAWN, end);
+  });
+
 function Project({ session, ...rest }: Omit<ComponentProps<typeof Workspace>, "state">) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   return <Workspace session={session} state={state} {...rest} />;
