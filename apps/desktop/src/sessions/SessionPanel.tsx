@@ -7,7 +7,7 @@ import { Cable, Plus } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
-import { choiceOf, localModels, partsOf } from "../connections/local";
+import { choiceOf, partsOf } from "../connections/local";
 import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { unpaid, whyNot } from "../connections/words";
@@ -24,7 +24,7 @@ import { hearSaid } from "../said";
 import { CallGlow, callState } from "../voice/Call";
 import { useVoice, VoiceBar, VoiceButtons } from "../voice/Voice";
 import { ApprovalCard } from "./ApprovalCard";
-import { AUTO, autoPick, withLimits } from "./auto";
+import { AUTO, resolve } from "./auto";
 import { SessionsContext, useSessions } from "./context";
 import { Expert } from "./Expert";
 import { Lined } from "./Lined";
@@ -78,19 +78,16 @@ function Sessions({ store }: { store: SessionStore }) {
   const [picked, setPicked] = useState(lastProvider);
   const connections = useConnections(store.ask, store.batches);
   const connect = useContext(OpenConnections);
-  const startable = connections.list?.filter((c) => !whyNot(c)) ?? [];
-  const local = localModels(startable);
-  // What is ticked and can still be started. None ticked is Auto, which is the default.
-  const pool = (picked?.split("\n") ?? []).filter((choice) =>
-    partsOf(choice)[1] ? local.some((m) => m.value === choice) : startable.some((c) => c.provider === choice),
-  );
-  const named = pool.length === 1 ? startable.find((c) => c.provider === partsOf(pool[0] as string)[0]) : undefined;
-  const auto = named === undefined;
-  const known = withLimits(connections.list ?? [], sessions, Date.now());
-  const best = autoPick(pool.length > 1 ? known.filter((c) => pool.some((p) => partsOf(p)[0] === c.provider)) : known);
-  const chosen = named ?? startable.find((c) => c.provider === best?.provider);
-  /** The same as a choice, which may name a model on this computer. */
-  const chosenChoice = chosen && (pool.find((p) => partsOf(p)[0] === chosen.provider) ?? chosen.provider);
+  const {
+    startable,
+    local,
+    pool,
+    auto,
+    known,
+    best,
+    chosen,
+    choice: chosenChoice,
+  } = resolve(picked, connections.list ?? [], sessions);
   /** The session in which other programs were ticked while it is open. */
   const [changed, setChanged] = useState<string>();
   const deny = useRef<HTMLButtonElement>(null);
