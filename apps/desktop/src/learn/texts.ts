@@ -150,6 +150,27 @@ export const PART: Record<string, Text> = {
     checked: "openform",
   },
   buzzer: { text: "Makes a beep at the note that the board plays on it.", checked: "openform" },
+  "analog-sensor": {
+    text: "A sensor whose signal is a share of its supply. The more it senses, the higher the voltage.",
+    checked: "analog_in",
+  },
+  "sensor-resistor": {
+    text: "A resistor that light or heat changes. In line with a fixed resistor, the voltage between them follows it.",
+    checked: "divider",
+  },
+  "tilt-switch": {
+    text: "Joins two wires while it stands upright, and parts them when it is tipped.",
+    checked: "switch",
+  },
+  "slide-switch": { text: "Joins its middle pin to one side or the other, and stays there.", checked: "switch" },
+  "rgb-light": {
+    text: "Three LEDs in one case, red, green and blue, which share one minus leg. Each needs its own resistor.",
+    checked: "led",
+  },
+  joystick: {
+    text: "A thumb stick with two knobs inside, one for each direction, and a button under it.",
+    checked: "divider",
+  },
   "character-screen": { text: "A screen that shows letters in rows.", checked: "character_screen" },
   st7789: {
     text: "A small colour screen. It has a light of its own behind the picture.",

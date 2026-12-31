@@ -6,7 +6,7 @@ import type { PartModel } from "./model.ts";
 const LEAST_OHMS = 0.01;
 
 /** Something with one contact that is closed for as long as it is pressed. */
-const pressed = (name: string, pins: string[], closes: [string, string]): PartModel => ({
+export const pressed = (name: string, pins: string[], closes: [string, string]): PartModel => ({
   name,
   pins,
   settings: {},
