@@ -1,0 +1,20 @@
+{
+  "id": "lift-servo",
+  "part_id": "lift-servo",
+  "name": "Lift servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -41,
+      -33.5,
+      70
+    ],
+    "turn": [
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476
+    ]
+  },
+  "held": false
+}

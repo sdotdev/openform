@@ -1,0 +1,12 @@
+{
+  "id": "count-light-minus-to-board-gnd-2",
+  "from": {
+    "instance_id": "count-light",
+    "pin_id": "minus"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-2"
+  },
+  "colour": "black"
+}

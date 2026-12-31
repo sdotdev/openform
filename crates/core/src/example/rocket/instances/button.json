@@ -1,0 +1,20 @@
+{
+  "id": "button",
+  "part_id": "button",
+  "name": "Launch button",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      45,
+      20,
+      7.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

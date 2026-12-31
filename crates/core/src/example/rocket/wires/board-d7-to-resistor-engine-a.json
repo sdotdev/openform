@@ -1,0 +1,12 @@
+{
+  "id": "board-d7-to-resistor-engine-a",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d7"
+  },
+  "to": {
+    "instance_id": "resistor-engine",
+    "pin_id": "a"
+  },
+  "colour": "blue"
+}

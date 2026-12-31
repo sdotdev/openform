@@ -1,0 +1,9 @@
+{
+  "id": "battery-on-chassis",
+  "name": "Batteries on chassis",
+  "parent": "chassis",
+  "child": "battery",
+  "moves": {
+    "motion": "fixed"
+  }
+}

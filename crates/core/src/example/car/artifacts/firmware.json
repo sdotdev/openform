@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Car firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "451f8e4a5c25199e8009ee06a6256d8b7c0c353e2d801a9d59fa2e5f41d75dc5"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/car.hex",
+        "bytes": 11260,
+        "sha256": "447c5bcb6b9619ba18a93cdba1f245e4037c7c650282e69d8f0caca0561c1cb5"
+      }
+    ]
+  }
+}

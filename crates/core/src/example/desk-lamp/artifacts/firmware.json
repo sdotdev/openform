@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Desk lamp firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "6c57acf4f46fd4b2f901daaf81baccaa4a52fb78ed5c4bb22576ea4676146f6c"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/desk-lamp.hex",
+        "bytes": 10380,
+        "sha256": "5db42e28f56bda64cf7fa56a39ba27da79006a7567c05ec1565d5ab8d8a3b527"
+      }
+    ]
+  }
+}

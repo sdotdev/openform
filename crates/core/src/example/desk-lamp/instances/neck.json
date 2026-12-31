@@ -1,0 +1,20 @@
+{
+  "id": "neck",
+  "part_id": "neck",
+  "name": "Neck and shade",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

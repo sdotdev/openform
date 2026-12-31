@@ -1,0 +1,29 @@
+{
+  "id": "motor-code",
+  "name": "Gear motor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "motor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Gear motor/Gear motor.js",
+        "bytes": 347,
+        "sha256": "63ba09baeae116cd4a9682f8fc5e02ebc3cc353020472e6aa0b926ac654d2e14"
+      },
+      {
+        "path": "cad/Gear motor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

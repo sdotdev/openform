@@ -1,0 +1,29 @@
+{
+  "id": "bloom-servo-code",
+  "name": "Small servo, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "bloom-servo"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Small servo/Small servo.js",
+        "bytes": 617,
+        "sha256": "cf4b2b351be1aef1aeaf3f173c8823e25efbe52f9c1771061755cda35804a4c4"
+      },
+      {
+        "path": "cad/Small servo/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

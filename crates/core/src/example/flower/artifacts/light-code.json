@@ -1,0 +1,29 @@
+{
+  "id": "light-code",
+  "name": "White LED, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "light"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/White LED/White LED.js",
+        "bytes": 512,
+        "sha256": "98458a6d69c7411319e953f78f33a38d140c2c7eef68c1ea2a10a15d224e4a9e"
+      },
+      {
+        "path": "cad/White LED/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

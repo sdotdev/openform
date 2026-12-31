@@ -1,0 +1,51 @@
+{
+  "id": "resistor-shape",
+  "name": "Resistor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "resistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "resistor-code"
+        },
+        "revision": "0a2d2afce1b54f235444cdd7f2f3a72a3ca7cdc99ddc97ba3f1621c672898de3"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Resistor/view.bin",
+        "bytes": 28320,
+        "sha256": "ff3388f3fa4c87f81e1ef3b88a1e784f7ad83689b01c494c0e49b2acee31cb8b"
+      },
+      {
+        "path": "cad/Resistor/part.solids.json",
+        "bytes": 62566,
+        "sha256": "24f095f10075d60c861cef29991a0d5d9870644d523aa6377eb88a47cf46a0fa"
+      },
+      {
+        "path": "cad/Resistor/shape.json",
+        "bytes": 1318,
+        "sha256": "6a4ad9d1c0cd0f929a03c328d05d176c2b5497acb3291323a9f2a9d6e15054b4"
+      },
+      {
+        "path": "cad/Resistor/part.step",
+        "bytes": 34334,
+        "sha256": "e8c007ae55d412006e75ec4fe73a512a78711e6421dd4070fa8af42d38f619e0"
+      }
+    ]
+  }
+}

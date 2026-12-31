@@ -1,0 +1,10 @@
+// The wheel on the servo's shaft, with a mark so that its turning shows. All sizes are in mm.
+function main(cad) {
+  // Sixteen flat sides, so that the simulation can check it quickly.
+  const at = (n) => [-41 + 20 * Math.cos((n * Math.PI) / 8), 70 + 20 * Math.sin((n * Math.PI) / 8)];
+  let rim = cad.draw(at(0));
+  for (let n = 1; n < 16; n++) rim = rim.lineTo(at(n));
+  const disc = rim.close().sketchOnPlane("XZ", -5).extrude(8);
+  const hole = cad.makeBox([-44, -3, 79], [-38, 5, 85]);
+  return [{ shape: disc.cut(hole), name: "Wheel", colour: "#2f3440" }];
+}

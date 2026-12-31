@@ -42,6 +42,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "distance-hc-sr04": { size: [14.6, 45, 20], floor: 0 },
   "buzzer-passive": { size: [11.9, 11.9, 10.53], floor: -4 },
   "battery-4aa": { size: [63, 58, 17], floor: 0 },
+  "battery-4aa-nimh": { size: [63, 58, 17], floor: 0 },
   "led-green-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-yellow-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-blue-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },

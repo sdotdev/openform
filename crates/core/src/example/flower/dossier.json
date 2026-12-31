@@ -1,6 +1,6 @@
 {
-  "tagline": "A flower that turns up to the sun while you hold a button",
-  "summary": "A flower beside its pot. An Arduino Uno lifts its head with one servo and lights a red lamp.",
+  "tagline": "Opens its petals and glows",
+  "summary": "A flower with four petals and a light in the middle. Press its button and an Arduino Uno opens the petals with one servo, geared so that they move together.",
   "concepts": [],
   "areas": [],
   "constraints": [],

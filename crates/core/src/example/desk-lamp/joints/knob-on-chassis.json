@@ -1,0 +1,9 @@
+{
+  "id": "knob-on-chassis",
+  "name": "Brightness knob on chassis",
+  "parent": "chassis",
+  "child": "knob",
+  "moves": {
+    "motion": "fixed"
+  }
+}

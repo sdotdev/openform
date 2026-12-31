@@ -1,0 +1,9 @@
+{
+  "id": "button-on-chassis",
+  "name": "Launch button on chassis",
+  "parent": "chassis",
+  "child": "button",
+  "moves": {
+    "motion": "fixed"
+  }
+}

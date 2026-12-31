@@ -1,0 +1,12 @@
+{
+  "id": "battery-minus-to-driver-ground",
+  "from": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "to": {
+    "instance_id": "driver",
+    "pin_id": "ground"
+  },
+  "colour": "black"
+}

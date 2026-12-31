@@ -1,0 +1,12 @@
+{
+  "id": "knob-end_2-to-board-5v",
+  "from": {
+    "instance_id": "knob",
+    "pin_id": "end_2"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red"
+}

@@ -1,6 +1,6 @@
 {
-  "tagline": "A lamp that looks up while you hold a button",
-  "summary": "A small desk lamp with a pencil cup. An Arduino Uno tilts it up with one servo and lights a red lamp.",
+  "tagline": "Raises its head and lights your desk",
+  "summary": "A desk lamp with a white light in its shade. Press its button and an Arduino Uno bends the neck over the desk with a servo and switches the light on. A knob sets how bright it is.",
   "concepts": [],
   "areas": [],
   "constraints": [],

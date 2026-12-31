@@ -1,0 +1,20 @@
+{
+  "id": "battery",
+  "part_id": "battery",
+  "name": "Batteries for the servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -36,
+      34,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

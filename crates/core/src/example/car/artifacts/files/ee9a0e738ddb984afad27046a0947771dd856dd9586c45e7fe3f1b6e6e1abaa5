@@ -1,0 +1,14 @@
+// A push button of 6 by 6 mm, Omron B3F-1000, drawn simply. All sizes are in mm and the
+// maker's. It lies on z = 0, with its legs below.
+function main(cad) {
+  let button = cad.makeBox([-3, -3, 0], [3, 3, 3.4]).fuse(cad.makeCylinder(1.75, 4.3));
+  for (const x of [-3.25, 3.25]) {
+    for (const y of [-2.25, 2.25]) {
+      // Out of the side and down.
+      button = button
+        .fuse(cad.makeBox([Math.min(x, 0), y - 0.35, 0.3], [Math.max(x, 0), y + 0.35, 0.6]))
+        .fuse(cad.makeBox([x - 0.15, y - 0.35, -3.5], [x + 0.15, y + 0.35, 0.6]));
+    }
+  }
+  return button;
+}

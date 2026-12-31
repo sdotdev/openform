@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Flower firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "52704089bfe1b2ca9b53378cc12921e0c24724ab86598d63ff1310cc8bbaca1e"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/flower.hex",
+        "bytes": 10233,
+        "sha256": "d32a41ead62398df229bebad6f76bc43426bda950700d21424a952679202f350"
+      }
+    ]
+  }
+}

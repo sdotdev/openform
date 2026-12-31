@@ -1,0 +1,9 @@
+{
+  "id": "resistor-count-on-chassis",
+  "name": "Countdown resistor on chassis",
+  "parent": "chassis",
+  "child": "resistor-count",
+  "moves": {
+    "motion": "fixed"
+  }
+}

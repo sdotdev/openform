@@ -218,9 +218,19 @@ fn each_other_example_is_whole_and_takes_only_its_own_results() {
                 assert!(store.is_measured(&part.id, geometry), "{}", part.id);
             }
         }
-        // The desk arm's own shapes do not come along.
-        assert!(example.contents().count() == example::ALL[0].contents().count());
+        // Another shape of the desk arm brings none of the desk arm's own shapes along.
+        if !stands_alone(example) {
+            assert!(example.contents().count() == example::ALL[0].contents().count());
+        }
     }
+}
+
+fn stands_alone(example: &example::Example) -> bool {
+    let manifest = format!("src/example/{}/openform.json", example.key);
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(manifest)
+        .exists()
+        && example.key != "desk-arm"
 }
 
 /// The example is made up, and must never look as if somebody measured it.
@@ -231,12 +241,16 @@ fn the_example_does_not_pretend() {
             .project(example.name, jiff::Timestamp::now())
             .unwrap();
         let text = serde_json::to_string(&project).unwrap();
+        // A product of its own takes its parts from the library, with their data sheets.
+        let desk_arms = !stands_alone(example);
+        if desk_arms {
+            assert!(!text.contains(r#""supplied_by":"manufacturer""#));
+            assert!(!text.contains(r#""obtained":"datasheet""#));
+        }
         for never in [
             r#""supplied_by":"user""#,
-            r#""supplied_by":"manufacturer""#,
             r#""supplied_by":"agent""#,
             r#""obtained":"measured""#,
-            r#""obtained":"datasheet""#,
             r#""confirmed_by_user""#,
             r#""who":"user""#,
             r#""who":"agent""#,

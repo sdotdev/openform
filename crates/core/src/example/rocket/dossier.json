@@ -1,6 +1,6 @@
 {
-  "tagline": "A rocket that lifts off while you hold a button",
-  "summary": "A rocket in front of the moon. An Arduino Uno lifts its nose with one servo and lights a red lamp.",
+  "tagline": "Counts down and lifts off",
+  "summary": "A rocket on a launch pad. Press its button and an Arduino Uno counts down with beeps and a red light, then a servo drives the rocket up its rail.",
   "concepts": [],
   "areas": [],
   "constraints": [],

@@ -1,0 +1,51 @@
+{
+  "id": "driver-shape",
+  "name": "Motor driver, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "driver"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "driver-code"
+        },
+        "revision": "8f1e87a95de35a422266c4f59769c16f8ea346c841757b503ed44f7ed6f08b83"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Motor driver/view.bin",
+        "bytes": 1488,
+        "sha256": "c442a369ea600a6ffb5fa588caec756164117411caadef1eefe00f761d3efd33"
+      },
+      {
+        "path": "cad/Motor driver/part.solids.json",
+        "bytes": 459,
+        "sha256": "bb9e3af2c54240d8b284c2215802eb09900051290cfff5c42b85e00534150f09"
+      },
+      {
+        "path": "cad/Motor driver/shape.json",
+        "bytes": 1236,
+        "sha256": "1078644d40e22ca6ea25ea62e745c3aca95c0ba64d99d58bb0535f2a4603e31e"
+      },
+      {
+        "path": "cad/Motor driver/part.step",
+        "bytes": 29529,
+        "sha256": "2f25ec5861ddcf5d4e44ec37653843ddba6b534e419601a7b6be41ec5e3f192d"
+      }
+    ]
+  }
+}
