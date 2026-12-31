@@ -15,7 +15,7 @@ export const GROUPS = [
   { id: "model", title: "3D model", views: ["view3d", "materials"] },
   { id: "circuit", title: "Circuit", views: ["wiring"] },
   { id: "code", title: "Code and files", views: ["files"] },
-  { id: "build", title: "Build", views: ["parts", "buy", "guide"] },
+  { id: "build", title: "Build", views: ["guide", "parts", "buy"] },
   { id: "brand", title: "Brand", views: ["brand"] },
   { id: "tests", title: "Tests", views: ["tests"] },
   { id: "team", title: "Team", views: ["agents"] },

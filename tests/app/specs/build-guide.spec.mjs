@@ -24,7 +24,7 @@ describe("the build guide", () => {
     };
     writeFileSync(join(folder, "steps", "first.json"), JSON.stringify(step));
 
-    await $('[role="tab"]=Guide').click();
+    await $('[role="tab"]=Assembly').click();
     const panel = $("#panel-guide");
     await expect(panel).toHaveText(expect.stringContaining("Step 1 of 1 · 0 done"), { wait: 30_000 });
     // openform's own warning, which the file did not give.
