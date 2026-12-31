@@ -123,7 +123,7 @@ impl ProjectStore {
         name: &str,
         now: jiff::Timestamp,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
-        Self::create_like(folder, &folder::new_project(name, now), [])
+        Self::create_like(folder, &folder::new_project(name, now), [], Files::new())
     }
 
     /// Puts a copy of the example in a folder of its own in `parent`. It never touches
@@ -138,7 +138,7 @@ impl ProjectStore {
         loop {
             let (n, place, name) = example::free_place(example, parent, last)?;
             let project = example.project(&name, now)?;
-            match Self::create_like(&place, &project, example.contents()) {
+            match Self::create_like(&place, &project, example.contents(), example.app()) {
                 // Another window took the place in this moment.
                 Err(
                     ProjectError::AlreadyExists(_)
@@ -155,6 +155,7 @@ impl ProjectStore {
         folder: &Path,
         project: &Project,
         contents: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+        app: Files,
     ) -> Result<(Self, Vec<Notice>), ProjectError> {
         let root = std::path::absolute(folder).at(folder)?;
         project.check()?;
@@ -176,13 +177,10 @@ impl ProjectStore {
         };
         free()?;
         results::put_contents(&root, contents)?;
-        journal::change(
-            &root,
-            &Files::new(),
-            &folder::encode(project)?,
-            Reason::Save,
-            &mut vec![],
-        )?;
+        // The app goes in with the records, so that no project is there without it.
+        let mut files = folder::encode(project)?;
+        files.extend(app);
+        journal::change(&root, &Files::new(), &files, Reason::Save, &mut vec![])?;
         drop(lock);
         Self::open(&root)
     }

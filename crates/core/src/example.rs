@@ -251,6 +251,14 @@ impl Example {
         Ok(project)
     }
 
+    /// Its web page, for the examples that have one.
+    pub fn app(&self) -> Files {
+        let app = self.files().into_iter();
+        app.filter(|(path, _)| path.starts_with("app/"))
+            .map(|(path, bytes)| (path.into(), bytes.to_vec()))
+            .collect()
+    }
+
     /// What its results hold, by path. What only the desk arm's results hold is left out.
     pub fn contents(&self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
         let files = self.files();
