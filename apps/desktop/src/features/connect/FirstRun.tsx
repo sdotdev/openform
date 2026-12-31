@@ -111,15 +111,15 @@ function ConnectAI({
   const { store, list, questions, answering, problem } = useConnections(ask, onBatch);
   useFollowEngines(store);
   const [picked, setPicked] = useState<string>();
+  // Decided by the first answer, so that the screen never changes under the user.
+  const none = useRef<boolean>(undefined);
+  if (none.current === undefined && (list || problem)) none.current = !list || offered(list).length === 0;
   // Only while the cards are on this screen: else the line that leads to them must stay.
   const asking = questions.length > 0 && list !== undefined && (replay || !none.current);
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
   }, [asking, onAsking]);
-  // Decided by the first answer, so that the screen never changes under the user.
-  const none = useRef<boolean>(undefined);
-  if (none.current === undefined && (list || problem)) none.current = !list || offered(list).length === 0;
   // It takes the keyboard when it first appears.
   const title = useCallback((heading: HTMLHeadingElement | null) => heading?.focus(), []);
   // Asked for again, the box is shown whatever there is to connect.
