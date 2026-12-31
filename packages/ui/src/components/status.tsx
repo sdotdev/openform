@@ -1,5 +1,12 @@
 import { cn } from "cn";
-import { CheckIcon, CircleDashedIcon, CircleDotIcon, ClockIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  Check as CheckIcon,
+  CircleDashed as CircleDashedIcon,
+  CircleDot as CircleDotIcon,
+  Clock as ClockIcon,
+  Lock as LockIcon,
+  TriangleAlert as TriangleAlertIcon,
+} from "../icons";
 
 const TONES = {
   ok: ["bg-status-ok-soft text-status-ok", CheckIcon],

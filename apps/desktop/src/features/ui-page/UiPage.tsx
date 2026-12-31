@@ -4,7 +4,7 @@ import { type AppendMessage, AssistantRuntimeProvider, useExternalStoreRuntime }
 import { Button, Input, Status, Textarea, useTheme } from "@openform/ui";
 import { Skeleton } from "@openform/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@openform/ui/components/tooltip";
-import { FolderOpen, Plus } from "lucide-react";
+import { FolderOpen, Plus } from "@openform/ui/icons";
 import { type ReactNode, useState } from "react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import AIComposer from "@/components/kokonutui/ai-composer";

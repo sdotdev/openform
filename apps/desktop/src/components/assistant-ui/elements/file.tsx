@@ -3,15 +3,7 @@
 
 import { memo, type FC } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import {
-  FileIcon,
-  FileTextIcon,
-  ImageIcon,
-  MusicIcon,
-  VideoIcon,
-  BracesIcon,
-  DownloadIcon,
-} from "lucide-react";
+import { File as FileIcon, FileText as FileTextIcon, Image as ImageIcon, Music as MusicIcon, Video as VideoIcon, Braces as BracesIcon, Download as DownloadIcon } from "@openform/ui/icons";
 import type { FileMessagePartComponent } from "@assistant-ui/react";
 import { cn } from "@openform/ui/lib/utils";
 import { AudioPlayer, VideoPlayer } from "./media-player";

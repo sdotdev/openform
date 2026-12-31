@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { Info } from "@openform/ui/icons";
 import { BRIEFING } from "./briefing";
 
 /** Nothing goes to an agent out of the user's sight. */

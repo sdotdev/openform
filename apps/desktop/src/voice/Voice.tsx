@@ -2,8 +2,8 @@
 // The words are worked out on this computer.
 import { Button } from "@openform/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
+import { AudioLines, Mic as MicIcon, Square } from "@openform/ui/icons";
 import { isTauri } from "@tauri-apps/api/core";
-import { AudioLines, Mic as MicIcon, Square } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Details } from "../engines/Details";
 import { type Engine, link as engines } from "../engines/manager";

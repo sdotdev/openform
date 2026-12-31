@@ -3,6 +3,7 @@
 // says who pays.
 
 import type { ConnectionSetup } from "@openform/contracts";
+import { localModels, partsOf } from "../connections/local";
 import { whyNot } from "../connections/words";
 import type { AgentSession } from "./store";
 
@@ -67,9 +68,27 @@ export function autoPick(list: readonly ConnectionSetup[]): ConnectionSetup | un
   return (plans.length ? plans : startable).toSorted((a, b) => rank(a) - rank(b) || used(a) - used(b))[0];
 }
 
-/** What Auto chose, in a few words: the program, and who pays where that is known. */
-export function autoName(chosen: ConnectionSetup | undefined, program: string): string {
-  if (!chosen) return "Auto";
-  const pays = chosen.choice.pays === "plan" ? ", your plan" : chosen.choice.pays === "key" ? ", your key" : "";
-  return `Auto (${program}${pays})`;
+/**
+ * What the saved choice means now. It holds the ticked programs, one on each line.
+ * What can no longer be started is left out, and none left is Auto. With several,
+ * Auto's rules pick among them.
+ */
+export function resolve(
+  saved: string | null,
+  list: readonly ConnectionSetup[],
+  sessions: Parameters<typeof withLimits>[1],
+  now = Date.now(),
+) {
+  const startable = list.filter((c) => !whyNot(c));
+  const local = localModels(startable);
+  const pool = (saved?.split("\n") ?? []).filter((choice) =>
+    partsOf(choice)[1] ? local.some((m) => m.value === choice) : startable.some((c) => c.provider === choice),
+  );
+  const named = pool.length === 1 ? startable.find((c) => c.provider === partsOf(pool[0] as string)[0]) : undefined;
+  const known = withLimits(list, sessions, now);
+  const best = autoPick(pool.length > 1 ? known.filter((c) => pool.some((p) => partsOf(p)[0] === c.provider)) : known);
+  const chosen = named ?? startable.find((c) => c.provider === best?.provider);
+  /** The same as a choice, which may name a model on this computer. */
+  const choice = chosen && (pool.find((p) => partsOf(p)[0] === chosen.provider) ?? chosen.provider);
+  return { startable, local, pool, auto: named === undefined, known, best, chosen, choice };
 }

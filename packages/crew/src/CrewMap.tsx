@@ -1,4 +1,5 @@
 import type { AgentId, ArtifactRef, Asker } from "@openform/contracts";
+import { Maximize, Minus, Package, Plus, User } from "@openform/ui/icons";
 import {
   Background,
   BackgroundVariant,
@@ -13,7 +14,6 @@ import {
   ReactFlow,
   useReactFlow,
 } from "@xyflow/react";
-import { Maximize, Minus, Package, Plus, User } from "lucide-react";
 import {
   type CSSProperties,
   createContext,

@@ -4,19 +4,19 @@ import type { About } from "@openform/contracts";
 import { Button, Input, useTheme } from "@openform/ui";
 import { Switch } from "@openform/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
-import { isTauri } from "@tauri-apps/api/core";
 import {
-  ArrowLeftIcon,
-  CpuIcon,
-  HardDriveDownloadIcon,
-  HistoryIcon,
-  InfoIcon,
-  MinusIcon,
-  PaletteIcon,
-  PlusIcon,
-  SearchIcon,
-  SparklesIcon,
-} from "lucide-react";
+  ArrowLeft as ArrowLeftIcon,
+  Cpu as CpuIcon,
+  HardDriveDownload as HardDriveDownloadIcon,
+  History as HistoryIcon,
+  Info as InfoIcon,
+  Minus as MinusIcon,
+  Palette as PaletteIcon,
+  Plus as PlusIcon,
+  Search as SearchIcon,
+  Sparkles as SparklesIcon,
+} from "@openform/ui/icons";
+import { isTauri } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { RoleSwitches } from "../../components/openform/Roles";
 import type { OnBatch } from "../../crew";

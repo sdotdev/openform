@@ -2,7 +2,7 @@
 // to show, so that the user sees what is being done and by whom.
 import "@openform/crew/crew.css";
 import { AgentCharacter } from "@openform/crew";
-import { MousePointer2Icon } from "lucide-react";
+import { MousePointer as MousePointer2Icon } from "@openform/ui/icons";
 import { motion, useReducedMotion } from "motion/react";
 import { type RefObject, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useProject } from "../../context";

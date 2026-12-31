@@ -3,7 +3,14 @@
 
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Revision, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { ChevronRightIcon, CopyIcon, FileIcon, FileTextIcon, FolderIcon, LockIcon } from "lucide-react";
+import {
+  ChevronRight as ChevronRightIcon,
+  Copy as CopyIcon,
+  File as FileIcon,
+  FileText as FileTextIcon,
+  Folder as FolderIcon,
+  Lock as LockIcon,
+} from "@openform/ui/icons";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";

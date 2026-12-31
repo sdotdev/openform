@@ -115,7 +115,7 @@ describe("in a run", { timeout: 60_000 }, () => {
     const project = design({ pieces, wires }, "arm.hex");
     // True to the makers: the servo takes 0.6 A at most, and the fuse of the USB cable lets 0.5 A through.
     expect(serious(project)).toEqual([
-      "servo can take 600 mA from uno 5V at worst, and it gives 500 mA. Use a separate supply, and join the grounds.",
+      "servo can take 600 mA from uno 5V at worst, and it gives 500 mA. Give it a power supply of its own, and connect that supply's ground (GND) to the board's ground.",
     ]);
     const { twin } = starts(project, "uno", b.armHex);
     const angle = () => {

@@ -1,8 +1,8 @@
 // From the shadcn registry. A dialog is never as tall as to reach under openform's title bar.
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import type * as React from "react";
+import { X as XIcon } from "../icons";
 import { Button } from "./button";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {

@@ -1,16 +1,26 @@
 // General mode: a piece is pressed, and a small box beside it asks what to change. It goes to the AI's chat.
 import type { Instance } from "@openform/contracts";
 import { Button, Textarea } from "@openform/ui";
-import { SendHorizontalIcon, XIcon } from "lucide-react";
+import { SendHorizontal as SendHorizontalIcon, X as XIcon } from "@openform/ui/icons";
 import { useContext, useState } from "react";
+import { useConnections } from "../connections/store";
 import { useProject } from "../context";
 import { ViewsContext } from "../features/shell/views";
 import { pointedText } from "../guide/pointed";
 import { PROVIDER, read } from "../own";
+import { resolve } from "../sessions/auto";
 import { SessionsContext } from "../sessions/context";
+import type { SessionStore } from "../sessions/store";
 
-export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: number; close: () => void }) {
+type Props = { piece: Instance; x: number; y: number; close: () => void };
+
+export function AskBox(props: Props) {
   const store = useContext(SessionsContext);
+  return store ? <Box {...props} store={store} /> : null;
+}
+
+function Box({ piece, x, y, close, store }: Props & { store: SessionStore }) {
+  const connections = useConnections(store.ask, store.batches);
   const views = useContext(ViewsContext);
   const { opened } = useProject();
   const [what, setWhat] = useState("");
@@ -18,7 +28,7 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
 
   const send = async () => {
     const about = pointedText(opened.project, { record: "piece", id: piece.id });
-    if (!store || !what.trim() || !about || busy) return;
+    if (!what.trim() || !about || busy) return;
     setBusy(true);
     const session = store.current();
     const { drafts, unsent } = store.getState();
@@ -30,8 +40,8 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
     if (before.trim()) store.type(`${before}\n\n${words}`);
     else {
       store.type(words);
-      const provider = read(PROVIDER);
-      if (!session && provider) await store.start(provider);
+      const { choice } = resolve(read(PROVIDER), connections.list ?? [], store.getState().sessions);
+      if (!session && choice) await store.start(choice);
       // While the program starts, this marks the words to be sent when it is ready.
       if (store.current()) await store.prompt();
     }
@@ -39,7 +49,7 @@ export function AskBox({ piece, x, y, close }: { piece: Instance; x: number; y: 
   };
 
   // Without an AI, or in a project that is only read, there is nothing to ask.
-  if (!store || opened.access.mode !== "read_write") return null;
+  if (opened.access.mode !== "read_write") return null;
 
   return (
     <form

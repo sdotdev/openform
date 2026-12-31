@@ -16,7 +16,7 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  */
 
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, X } from "@openform/ui/icons";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   type ComponentProps,

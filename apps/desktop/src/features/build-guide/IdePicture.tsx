@@ -1,8 +1,8 @@
 // The Arduino app, drawn as it is laid out, so that the user knows where to press. Only what the
 // step names is written in a menu: the other rows are blank, as nobody has said what stands there.
 import type { ScreenAction } from "@openform/contracts";
+import { ArrowRight, Check, ChevronRight, MousePointer as MousePointer2 } from "@openform/ui/icons";
 import { cn } from "@openform/ui/lib/utils";
-import { ArrowRight, Check, ChevronRight, MousePointer2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { visible } from "../../sessions/visible";
@@ -27,7 +27,7 @@ void loop() {
 function Pointer() {
   return (
     <motion.span aria-hidden="true" layoutId="pointer" className="absolute top-1/2 left-1/2 z-20">
-      <MousePointer2 className="size-7 fill-foreground text-background" />
+      <MousePointer2 className="size-7 text-foreground fill-current" />
     </motion.span>
   );
 }

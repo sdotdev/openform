@@ -4,11 +4,11 @@
 import type { CommandError, PinAt, Wire } from "@openform/contracts";
 import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../buying/edit";
 import { useProject } from "../context";
 import { useShown } from "../features/shell/shown";
-import { focusWhenDrawn } from "../features/shell/views";
+import { focusWhenDrawn, ViewsContext } from "../features/shell/views";
 import { SinceAsked } from "../guide/Point";
 import { useKept } from "../kept";
 import { ToKnownPart } from "../NextStep";
@@ -26,7 +26,7 @@ import { type Net, netsOf, notWired, type PinKey, pinKey } from "./nets";
 import { NEVER_CHECKED } from "./never";
 
 /** What was picked: a net, or a problem by its text. */
-type Picked = { net: Net["id"] } | { problem: string };
+type Picked = { net: Net["id"]; above?: boolean } | { problem: string };
 
 function PutBack({ put }: { put: () => Promise<CommandError | undefined> }) {
   const [problem, setProblem] = useState<CommandError>();
@@ -73,10 +73,13 @@ export function Wiring() {
   const loose = useMemo(() => notWired(project), [project]);
   const [picked, setPicked] = useState<Picked>();
   const drawing = useRef<HTMLElement>(null);
+  const views = useContext(ViewsContext);
+  const chosen = useRef<HTMLDivElement>(null);
 
   const netOf = useMemo(() => new Map(nets.flatMap((net) => net.pins.map((p) => [pinKey(p.at), net.id]))), [nets]);
   const problem = picked && "problem" in picked ? check.problems.find((p) => p.text === picked.problem) : undefined;
   const net = picked && "net" in picked ? nets.find((n) => n.id === picked.net) : undefined;
+  const above = picked && "net" in picked && picked.above;
   const lit = problem
     ? litBy(problem.pins, netOf)
     : net &&
@@ -93,7 +96,10 @@ export function Wiring() {
 
   // On a narrow screen the drawing scrolls, and a problem can be about something outside of what shows.
   useEffect(() => {
-    if (picked) drawing.current?.querySelector("[data-lit]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (!picked) return;
+    drawing.current?.querySelector("[data-lit]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // What can be done with a wire picked in the drawing stands under it, which can be below the edge.
+    chosen.current?.scrollIntoView({ block: "nearest" });
   }, [picked]);
 
   const nameOf = (at: PinAt) => {
@@ -386,12 +392,18 @@ export function Wiring() {
             looks={looks}
             netOf={netOf}
             {...(lit && { lit })}
-            pick={(id) => setPicked(net?.id === id ? undefined : { net: id })}
+            pick={(id) => setPicked(net?.id === id ? undefined : { net: id, above: true })}
             {...(adding && { chosen: [draft.from, draft.to] })}
             {...(connect && { connect })}
             {...(card && { at: card })}
           />
         </section>
+        {/* Picked in the drawing: what can be done with it stands right there, not down in the list. */}
+        {net && above && mayChange && (
+          <div ref={chosen} className="mt-2">
+            <WiresOf wires={net.wires} nameOf={nameOf} save={save} take={take} />
+          </div>
+        )}
         {[...looks.values()].some((look) => look.dash) && (
           <p className="mt-2 text-muted-foreground">
             A broken line means that the records give that wire no colour, or one that cannot be drawn.
@@ -433,25 +445,35 @@ export function Wiring() {
                       <span className="text-xs text-muted-foreground">{each.map((look) => look.words).join(", ")}</span>
                     </span>
                     <span className="flex flex-wrap gap-1 text-xs">
-                      {n.pins
-                        .filter((p) => !p.inside)
-                        .map((p) => (
-                          <span key={pinKey(p.at)} className="rounded border px-1.5 py-0.5">
-                            {p.piece.name} {p.pin.label}{" "}
+                      {counted(n.pins.filter((p) => !p.inside).map((p) => `${p.piece.name} ${p.pin.label}`)).map(
+                        ([name, times]) => (
+                          <span key={name} className="rounded border px-1.5 py-0.5">
+                            {times > 1 ? `${name} ×${times}` : name}{" "}
                           </span>
-                        ))}
+                        ),
+                      )}
                     </span>
                   </span>
                 </button>
-                {on && mayChange && <WiresOf wires={n.wires} nameOf={nameOf} save={save} take={take} />}
+                {on && !above && mayChange && <WiresOf wires={n.wires} nameOf={nameOf} save={save} take={take} />}
               </li>
             );
           })}
         </ul>
       </section>
+      {views && project.wires.length > 0 && (
+        <Button variant="outline" size="sm" className="self-start" onClick={() => views.show("guide")}>
+          See how to build it
+        </Button>
+      )}
     </div>
   );
 }
+
+/** Two pins of one name, as a board's GNDs have, are said once. */
+const counted = (names: string[]) => [
+  ...names.reduce((all, name) => all.set(name, (all.get(name) ?? 0) + 1), new Map<string, number>()),
+];
 
 const list = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

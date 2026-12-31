@@ -795,7 +795,7 @@ function checkMotors(
     else if (amps > most) {
       begin(
         "too_much_current",
-        `${list(names)} can take ${inAmps(amps)} from ${name(from)} at worst, and it gives ${inAmps(most)}. Use a separate supply, and join the grounds.`,
+        `${list(names)} can take ${inAmps(amps)} from ${name(from)} at worst, and it gives ${inAmps(most)}. Give it a power supply of its own, and connect that supply's ground (GND) to the board's ground.`,
         [from, ...pins],
       );
     }

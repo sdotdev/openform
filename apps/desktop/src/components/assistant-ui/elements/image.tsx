@@ -11,16 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cva, type VariantProps } from "class-variance-authority";
-import {
-  CopyIcon,
-  DownloadIcon,
-  ImageIcon,
-  ImageOffIcon,
-  Loader2Icon,
-  RefreshCwIcon,
-  ShieldAlertIcon,
-  XIcon,
-} from "lucide-react";
+import { Copy as CopyIcon, Download as DownloadIcon, ImageOff as ImageOffIcon, Loader2 as Loader2Icon, RefreshCw as RefreshCwIcon, X as XIcon, ImageLayered, ShieldAlertLayered } from "@openform/ui/icons";
 import type {
   ImageMessagePart,
   ImageMessagePartComponent,
@@ -258,7 +249,7 @@ function ImagePreview({
           data-slot="image-preview-loading"
           className="bg-muted/50 absolute inset-0 flex items-center justify-center"
         >
-          <ImageIcon className="text-muted-foreground size-8 animate-pulse" />
+          <ImageLayered className="size-8 animate-pulse" />
         </div>
       )}
       {error ? (
@@ -547,7 +538,7 @@ function ImageContentFilterError({
         className,
       )}
     >
-      <ShieldAlertIcon className="text-muted-foreground size-8" />
+      <ShieldAlertLayered className="size-8" />
       <p className="text-sm font-medium">Image could not be generated</p>
       {reason && <p className="text-muted-foreground text-xs">{reason}</p>}
     </div>

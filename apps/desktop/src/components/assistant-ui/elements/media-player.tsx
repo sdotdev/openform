@@ -8,7 +8,7 @@ import {
   type ComponentProps,
   type RefObject,
 } from "react";
-import { PauseIcon, PlayIcon } from "lucide-react";
+import { Pause as PauseIcon, Play as PlayIcon } from "@openform/ui/icons";
 import { flushSync } from "react-dom";
 import { cn } from "@openform/ui/lib/utils";
 import { field, inkButton, mono, paper } from "./surfaces";
