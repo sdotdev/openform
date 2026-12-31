@@ -29,3 +29,24 @@
   --wire-teal: #4fd0d8;
   --wire-pink: #ff8fcf;
 }
+
+/* The assembly guide shows real things, so these are the colour of the thing in either theme. */
+:root {
+  --real-black: #2e323a;
+  --real-grey: #8b909c;
+  --real-white: #f4f5f8;
+  --real-red: #d62f2f;
+  --real-blue: #2563c9;
+  --real-green: #1f9d55;
+  --real-yellow: #f2c716;
+  --real-orange: #ee7a14;
+  --real-purple: #8547c9;
+  --real-brown: #7a4a2a;
+  --real-teal: #00878f;
+  --real-pink: #d9369f;
+  --real-copper: #c9773f;
+  --real-solder: #c6ccd4;
+  --real-board: #e8e6df;
+  --real-hole: #55565a;
+  --real-resistor: #d8bd8a;
+}

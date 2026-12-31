@@ -7,8 +7,8 @@ use std::io;
 use std::path::Path;
 use std::str::FromStr as _;
 
-use openform_contracts::guide::Step;
-use openform_contracts::id::PartId;
+use openform_contracts::guide::{HandAction, ScreenAction, Step};
+use openform_contracts::id::{InstanceId, PartId, WireId};
 use openform_contracts::project::Project;
 use openform_contracts::value::Quantity;
 
@@ -30,6 +30,15 @@ pub fn valid_id(id: &str) -> bool {
     PartId::from_str(id).is_ok()
 }
 
+fn too_long(action: &ScreenAction) -> bool {
+    let long = |text: &str, most: usize| text.chars().count() > most;
+    match action {
+        ScreenAction::Click { on: name } | ScreenAction::Paste { into: name } => long(name, 80),
+        ScreenAction::Copy { text } | ScreenAction::Type { text } => long(text, 4000),
+        ScreenAction::Press { keys } => keys.len() > 4 || keys.iter().any(|k| long(k, 20)),
+    }
+}
+
 fn problem(step: &Step) -> Option<&'static str> {
     let long = |text: &str, most: usize| text.chars().count() > most;
     let longer = |text: &Option<String>, most| text.as_deref().is_some_and(|t| long(t, most));
@@ -43,6 +52,10 @@ fn problem(step: &Step) -> Option<&'static str> {
         Some("has a caution or a check of over 240 characters")
     } else if step.tools.len() > 20 || step.tools.iter().any(|t| long(t, 60)) {
         Some("has over 20 tools, or one with a name of over 60 characters")
+    } else if step.computer.len() > 12 || step.computer.iter().any(too_long) {
+        Some(
+            "has over 12 things to do on a computer, or one with a text of over 4000 characters or a name of over 80",
+        )
     } else {
         None
     }
@@ -147,15 +160,79 @@ fn ordered(
     steps
 }
 
+/// A piece is brought out in the step that first wires it, or the one before, not long before.
+fn early(
+    project: &Project,
+    steps: &[(String, Step, Vec<u8>)],
+    at: usize,
+    piece: &InstanceId,
+    gaps: &mut Vec<String>,
+) {
+    let (id, step, _) = &steps[at];
+    let wired = |wire: &WireId| {
+        project
+            .wires
+            .iter()
+            .any(|w| w.id == *wire && (w.from.instance_id == *piece || w.to.instance_id == *piece))
+    };
+    let name = project
+        .instances
+        .iter()
+        .find(|x| x.id == *piece)
+        .map(|x| x.name.as_str())
+        .unwrap_or("a piece");
+    let first = steps
+        .iter()
+        .enumerate()
+        .skip(at)
+        .find(|(_, (_, s, _))| s.breadboard == step.breadboard && s.wires.iter().any(wired));
+    if let Some((first, (other, ..))) = first
+        && first > at + 1
+    {
+        gaps.push(format!(
+            "Step {id} brings out \"{name}\" before it is used in step {other}: move it there."
+        ));
+    }
+}
+
 /// Where the steps and the product do not fit.
 fn check(project: &Project, steps: &[(String, Step, Vec<u8>)], gaps: &mut Vec<String>) {
     let mut pieces: BTreeMap<_, u32> = BTreeMap::new();
+    // What is tried on a breadboard is put in again afterwards.
+    let mut tried = BTreeSet::new();
     let mut wires = BTreeSet::new();
     let mut loose: BTreeMap<_, u64> = BTreeMap::new();
-    for (id, step, _) in steps {
+    for (at, (id, step, _)) in steps.iter().enumerate() {
+        let shows = !step.pieces.is_empty()
+            || !step.wires.is_empty()
+            || !step.computer.is_empty()
+            || step.action.is_some();
+        if !shows {
+            gaps.push(format!(
+                "Step {id} has nothing to show: give it pieces, wires, computer or action."
+            ));
+        }
+        if let Some(
+            HandAction::Solder { at: on }
+            | HandAction::Plug { into: on }
+            | HandAction::Unplug { from: on },
+        ) = &step.action
+            && !project.instances.iter().any(|x| x.id == *on)
+        {
+            gaps.push(format!(
+                "Step {id} names a piece that the product does not have: {on}."
+            ));
+        }
+        for piece in &step.pieces {
+            early(project, steps, at, piece, gaps);
+        }
         for piece in &step.pieces {
             if project.instances.iter().any(|x| x.id == *piece) {
-                *pieces.entry(piece).or_default() += 1;
+                if step.breadboard {
+                    tried.insert((piece, id));
+                } else {
+                    *pieces.entry(piece).or_default() += 1;
+                }
             } else {
                 gaps.push(format!(
                     "Step {id} names a piece that the product does not have: {piece}."
@@ -180,6 +257,17 @@ fn check(project: &Project, steps: &[(String, Step, Vec<u8>)], gaps: &mut Vec<St
                     used.part_id
                 ));
             }
+        }
+    }
+    for piece in tried
+        .iter()
+        .map(|(piece, _)| *piece)
+        .collect::<BTreeSet<_>>()
+    {
+        if tried.iter().filter(|(p, _)| *p == piece).count() > 1 {
+            gaps.push(format!(
+                "More than one step puts {piece} into the breadboard."
+            ));
         }
     }
     for x in &project.instances {

@@ -51,6 +51,15 @@ async function open(page: Page, steps?: object) {
 }
 
 async function accessible(page: Page) {
+  // What fades in is judged once it is in. What loops for ever is not waited for.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -75,16 +84,18 @@ test("steps are gone through one at a time, ticked and noted", async ({ page }, 
   await expect(panel.getByRole("heading", { name: "Fit the arm" })).toBeVisible();
   await expect(panel.getByRole("img", { name: "The product after this step: 2 pieces, 1 of them new." })).toBeVisible();
   await expect(panel.getByText("Sharp blade: cut away from yourself.")).toBeVisible();
-  await panel.getByText("What you need (2)").click();
-  await panel.getByText("Your note and photo").click();
-  await panel.getByLabel("Note").fill("Tight fit.");
-  await panel.getByLabel("Note").blur();
-  await panel.getByLabel("Photo of this step").setInputFiles({
+  await expect(panel.getByRole("list", { name: "What you need" })).toContainText("Screwdriver");
+  await expect(panel.locator("canvas")).toHaveAttribute("data-arriving", "1");
+  await panel.getByRole("button", { name: "In words" }).click();
+  await page.getByText("Your note and photo").click();
+  await page.getByLabel("Note").fill("Tight fit.");
+  await page.getByLabel("Note").blur();
+  await page.getByLabel("Photo of this step").setInputFiles({
     name: "p.png",
     mimeType: "image/png",
     buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 40, height: 30 } }),
   });
-  await expect(panel.getByRole("img", { name: "Your own, of this step" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Your own, of this step" })).toBeVisible();
   await expect.poll(async () => (await sent(page, "mark_step")).length).toBeGreaterThan(1);
   const marks = (await sent(page, "mark_step")).map((m) => m.args as { note?: string; done?: boolean });
   expect(marks.find((m) => m.note === "Tight fit.")).toBeDefined();
@@ -94,12 +105,60 @@ test("steps are gone through one at a time, ticked and noted", async ({ page }, 
   // The photo is asked for when its step is shown, and never comes with the list.
   const asked = async () => (await sent(page, "read_step_photo")).map((m) => (m.args as { step_id: string }).step_id);
   expect(await asked()).toEqual(["b"]);
+  await page.keyboard.press("Escape");
   await panel.getByRole("button", { name: "Back" }).click();
   await expect(panel.getByRole("heading", { name: "Set down the base" })).toBeVisible();
   await panel.getByRole("button", { name: "Next" }).click();
-  await expect(panel.getByRole("img", { name: "Your own, of this step" })).toBeVisible();
+  await panel.getByRole("button", { name: "In words" }).click();
+  await expect(page.getByRole("img", { name: "Your own, of this step" })).toBeVisible();
   expect(await asked()).toEqual(["b", "b"]);
+  await page.keyboard.press("Escape");
   await page.screenshot({ path: info.outputPath("guide.png") });
+  await panel.getByRole("button", { name: "Full screen" }).click();
+  const full = page.getByRole("dialog", { name: "Assembly" });
+  await expect(full.getByRole("heading", { name: "Fit the arm" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("full.png") });
+  await full.getByRole("button", { name: "Leave full screen" }).click();
   await panel.getByText("1 gap in the steps").click();
+  await accessible(page);
+});
+
+const EXTRA = {
+  steps: [
+    step("a", "Load the program", "Copy the program and press Upload.", {
+      computer: [
+        { do: "copy", text: "void setup() {\n  pinMode(13, OUTPUT);\n}" },
+        { do: "paste", into: "the empty sketch" },
+        { do: "click", on: "Upload" },
+      ],
+    }),
+  ],
+  gaps: [],
+};
+
+test("what is done on a computer is acted out", async ({ page }, info) => {
+  await open(page, EXTRA);
+  const list = page.locator("#panel-guide").getByRole("list", { name: "On the computer" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("button", { name: "Copy" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("computer.png") });
+  await accessible(page);
+});
+
+const TWO = {
+  steps: [
+    step("a", "Try the light", "Put it in.", { breadboard: true, action: { do: "test" } }),
+    step("b", "Cut the wires", "Cut them.", { action: { do: "cut" } }),
+  ],
+  gaps: [],
+};
+
+test("trying it and building it are two tutorials, one after the other", async ({ page }) => {
+  await open(page, TWO);
+  const panel = page.locator("#panel-guide");
+  await expect(panel.getByText("Step 1 of 1 · 0 done")).toBeAttached();
+  await panel.getByRole("button", { name: "Now build it for good" }).click();
+  await expect(panel.getByRole("heading", { name: "Cut the wires" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Build it for good" })).toHaveAttribute("aria-current", "step");
   await accessible(page);
 });
