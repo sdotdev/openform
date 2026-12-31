@@ -34,7 +34,8 @@ export const stroke = (look: Look) => ({
 /** How near the pointer has to come to a pin to be taken to it, in the drawing's own lengths. */
 const SNAP = 22;
 /** What is said of the pins, for those who have not been told. */
-export const HOW = "Drag from one pin to another, or click one and then the other.";
+export const HOW =
+  "Drag from one pin to another, or click one and then the other. Click a wire to change or remove it.";
 
 export interface Connect {
   now: WireCheck["problems"];
@@ -76,7 +77,14 @@ export function Drawing({
   /** Shown beside a pin while no wire is being made. */
   at?: At;
 }) {
-  const { width, height } = picture;
+  const { width } = picture;
+  // The picture begins at the highest thing in it, so no empty band is scaled along with it.
+  const top = Math.min(
+    ...picture.pieces.map((p) => p.y),
+    ...picture.wires.flatMap((w) => w.points.map(([, y]) => y)),
+    picture.height,
+  );
+  const height = picture.height - top;
   const svg = useRef<SVGSVGElement>(null);
   const [start, setFrom] = useState<PinKey>();
   const [over, setOver] = useState<PinKey>();
@@ -257,10 +265,14 @@ export function Drawing({
         aria-label={`${count(picture.pieces.length, "piece")} and ${count(project.wires.length, "wire")}. ${
           connect ? `${HOW} With the keys: arrows move between pins, and Enter chooses one. ` : ""
         }The list "What is joined" says the same in words.`}
-        viewBox={`-8 -8 ${width + 16} ${height + 16}`}
-        // Shrinks to what is there, but never so far that the words cannot be read, or a pin be hit.
-        style={{ width: "100%", minWidth: (width + 16) * (connect ? 1 : 0.85), maxWidth: width + 16 }}
-        className="block text-[13px] select-none"
+        viewBox={`-8 ${top - 8} ${width + 16} ${height + 16}`}
+        // Shrinks until all of it is in sight, but never so far that the words cannot be read, or a pin be hit.
+        style={{
+          width: "100%",
+          minWidth: (width + 16) * 0.85,
+          maxWidth: `max(${(width + 16) * 0.85}px, min(${width + 16}px, ${(55 * (width + 16)) / (height + 16)}vh))`,
+        }}
+        className="mx-auto block text-[13px] select-none"
       >
         {wires.map(({ id, points, net }) => {
           const look = looks.get(id);

@@ -91,7 +91,7 @@ describe("before anything runs", () => {
     expect(check(two, [...wire("one"), ...wire("two")])).toEqual([
       [
         "too_much_current",
-        "one and two can take 600 mA from uno 5V at worst, and it gives 400 mA. Use a separate supply, and join the grounds.",
+        "one and two can take 600 mA from uno 5V at worst, and it gives 400 mA. Give it a power supply of its own, and connect that supply's ground (GND) to the board's ground.",
       ],
     ]);
   });
