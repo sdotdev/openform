@@ -10,16 +10,21 @@ import { CHOSEN, EXAMPLES, type Example, makeStage, type Stage, SURPRISED } from
 
 const LAST = "openform.surprised";
 
-/** Any of them but the one that came last. */
-function choose(): Example {
-  let last: string | null = null;
+/** Each of them once before any comes again, and never the same twice running. */
+function choose(): { chosen: Example; seen: string[] } {
+  let seen: string[] = [];
   try {
-    last = localStorage.getItem(LAST);
+    seen = (localStorage.getItem(LAST) ?? "").split(",");
   } catch {
     // Nothing can be kept here: then any of them.
   }
-  const rest = EXAMPLES.filter((e) => e.key !== last);
-  return rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
+  let rest = EXAMPLES.filter((e) => !seen.includes(e.key));
+  if (rest.length === 0) {
+    rest = EXAMPLES.filter((e) => e.key !== seen.at(-1));
+    seen = [];
+  }
+  const chosen = rest[Math.floor(Math.random() * rest.length)] ?? EXAMPLES[0];
+  return { chosen, seen: [...seen, chosen.key] };
 }
 
 export default function Surprise({
@@ -29,17 +34,20 @@ export default function Surprise({
   onPicked: (example: Example["key"]) => void;
   onClose: () => void;
 }) {
-  const [chosen] = useState(choose);
+  const [{ chosen, seen }] = useState(choose);
   // Kept only once it is on screen: React may start a first drawing again, which would then pick another.
   useEffect(() => {
     try {
-      localStorage.setItem(LAST, chosen.key);
+      localStorage.setItem(LAST, seen.join());
     } catch {
       // As above.
     }
-  }, [chosen]);
+  }, [seen]);
+  // Fetched and read while the box drops, so that the project comes without a halt.
+  useEffect(() => void import("../../Workspace"), []);
   const still = useReducedMotion() ?? false;
   const [picked, setPicked] = useState(false);
+  const [making, setMaking] = useState(false);
   const stage = useRef<Stage>(undefined);
   const later = useRef<ReturnType<typeof setTimeout>>(undefined);
   const make = useRef(onPicked);
@@ -50,7 +58,10 @@ export default function Surprise({
       if (!node) return;
       const finish = () => {
         setPicked(true);
-        later.current = setTimeout(() => make.current(chosen.key), 1200);
+        later.current = setTimeout(() => {
+          setMaking(true);
+          make.current(chosen.key);
+        }, 1200);
       };
       const made = makeStage(node, "surprise", still, chosen.key);
       stage.current = made;
@@ -69,7 +80,7 @@ export default function Surprise({
     [still, chosen],
   );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !making && onClose()}>
       {/* All below the title bar is the scene: no card, no edge. */}
       <DialogContent
         showCloseButton={false}
@@ -85,7 +96,9 @@ export default function Surprise({
             {picked ? `${chosen.is} No AI is used.` : "Picking one of the drawings"}
           </p>
         </div>
+        {/* Once it is being made there is nothing left to cancel. */}
         <Button
+          hidden={making}
           className="absolute bottom-6 left-1/2 -translate-x-1/2"
           variant="ghost"
           onClick={() => {
