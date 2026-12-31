@@ -72,6 +72,7 @@ export const light: PartModel = {
     colour: 'Such as "red"',
     resistance: "The resistor built into a module, in Ω. Leave it out for a bare light",
   },
+  optional: ["resistance"],
   units: { forward_voltage: "V", max_current: "A", resistance: "ohm" },
   currents:
     "It passes nothing below its forward voltage. Above it, it takes off exactly that voltage, and the rest of the circuit sets the current.",

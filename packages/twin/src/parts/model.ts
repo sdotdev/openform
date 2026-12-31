@@ -159,6 +159,8 @@ export interface PartModel {
   readonly outputs?: readonly string[];
   /** The names it reads from the part's `settings`, with what each one means. */
   readonly settings: Readonly<Record<string, string>>;
+  /** The settings that a part's record may leave out. */
+  readonly optional?: readonly string[];
   /** The unit of each setting that is measured. */
   readonly units?: Readonly<Record<string, Unit>>;
   /** Pairs of pins that it can join with no resistance between them. */

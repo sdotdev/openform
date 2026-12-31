@@ -65,7 +65,9 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
   const model = MODELS.get(entry.figures.twin_model ?? "");
   expect(model, "It has a model.").toBeDefined();
   for (const pin of model?.pins ?? []) expect(has).toContain(pin);
-  for (const setting of Object.keys(model?.settings ?? {})) expect(Object.keys(part.settings)).toContain(setting);
+  for (const setting of Object.keys(model?.settings ?? {})) {
+    if (!model?.optional?.includes(setting)) expect(Object.keys(part.settings)).toContain(setting);
+  }
 });
 
 // A whole run takes as long as the computer needs for it, so the usual 5 seconds are no limit here.
