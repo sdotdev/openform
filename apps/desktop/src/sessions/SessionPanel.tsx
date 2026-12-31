@@ -24,7 +24,7 @@ import { hearSaid } from "../said";
 import { CallGlow, callState } from "../voice/Call";
 import { useVoice, VoiceBar, VoiceButtons } from "../voice/Voice";
 import { ApprovalCard } from "./ApprovalCard";
-import { AUTO, autoName, autoPick, withLimits } from "./auto";
+import { AUTO, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
 import { Expert } from "./Expert";
 import { Lined } from "./Lined";
@@ -80,17 +80,19 @@ function Sessions({ store }: { store: SessionStore }) {
   const connect = useContext(OpenConnections);
   const startable = connections.list?.filter((c) => !whyNot(c)) ?? [];
   const local = localModels(startable);
-  // The one picked before, while it can still be started. Else Auto, which is the default.
-  const named =
-    picked !== null && partsOf(picked)[1] && !local.some((m) => m.value === picked)
-      ? undefined
-      : startable.find((c) => c.provider === partsOf(picked ?? "")[0]);
+  // What is ticked and can still be started. None ticked is Auto, which is the default.
+  const pool = (picked?.split("\n") ?? []).filter((choice) =>
+    partsOf(choice)[1] ? local.some((m) => m.value === choice) : startable.some((c) => c.provider === choice),
+  );
+  const named = pool.length === 1 ? startable.find((c) => c.provider === partsOf(pool[0] as string)[0]) : undefined;
   const auto = named === undefined;
   const known = withLimits(connections.list ?? [], sessions, Date.now());
-  const best = autoPick(known);
+  const best = autoPick(pool.length > 1 ? known.filter((c) => pool.some((p) => partsOf(p)[0] === c.provider)) : known);
   const chosen = named ?? startable.find((c) => c.provider === best?.provider);
-  /** Another program, picked while a session is open. It takes a new session. */
-  const [other, setOther] = useState<{ session: string; provider: string }>();
+  /** The same as a choice, which may name a model on this computer. */
+  const chosenChoice = chosen && (pool.find((p) => partsOf(p)[0] === chosen.provider) ?? chosen.provider);
+  /** The session in which other programs were ticked while it is open. */
+  const [changed, setChanged] = useState<string>();
   const deny = useRef<HTMLButtonElement>(null);
   /** The session whose earlier turns the user asked to see. */
   const [all, setAll] = useState<string>();
@@ -116,9 +118,11 @@ function Sessions({ store }: { store: SessionStore }) {
         : undefined,
     [last],
   );
+  const sessionChoice = session && choiceOf(session.provider, session.model);
+  // A program not among the ticked ones takes a new session.
   const asked =
-    other && other.session === session?.id
-      ? startable.find((c) => c.provider === partsOf(other.provider)[0])
+    session && changed === session.id && sessionChoice && pool.length > 0 && !pool.includes(sessionChoice)
+      ? chosen
       : undefined;
   /** With Auto, the program to go on with while the session's own is at its limit. */
   const atLimit =
@@ -129,18 +133,13 @@ function Sessions({ store }: { store: SessionStore }) {
       ? chosen
       : undefined;
   const another = asked ?? atLimit;
-  /** What a new session would start with. */
-  const fresh = another ?? chosen;
-  /** The same as a choice, which may name a model on this computer. */
-  const freshChoice = asked ? other?.provider : named && fresh === named ? (picked ?? undefined) : fresh?.provider;
-  const sessionChoice = session && choiceOf(session.provider, session.model);
   const nameOf = (choice: string) => local.find((m) => m.value === choice)?.title ?? providerName(partsOf(choice)[0]);
   /** The programs to pick from. With a session, its own comes with its model, whatever its state. */
   const listed = (connections.list ?? []).map((c) => ({ provider: c.provider, why: whyNot(c) }));
   if (session && !listed.some((c) => c.provider === session.provider))
     listed.push({ provider: session.provider, why: undefined });
   const halting = session !== undefined && stopping.has(session.id);
-  const start = async (choice = freshChoice) => {
+  const start = async (choice = chosenChoice) => {
     if (!choice) return;
     await store.start(choice, idea);
   };
@@ -497,12 +496,12 @@ function Sessions({ store }: { store: SessionStore }) {
           </p>
           {readOnly && <Status tone="locked">Read only</Status>}
         </div>
-        {session && sessionChoice && another && freshChoice && freshChoice !== sessionChoice && (
+        {session && sessionChoice && another && chosenChoice && chosenChoice !== sessionChoice && (
           <div className="grid gap-1 rounded-xl border px-3 py-2 text-xs">
             <p>
               {asked
-                ? `What you write here goes to ${nameOf(sessionChoice)}. ${nameOf(freshChoice)} needs a new session.`
-                : `${nameOf(sessionChoice)} is at its limit. ${nameOf(freshChoice)} can go on in a new session, which does not know this conversation.`}
+                ? `What you write here goes to ${nameOf(sessionChoice)}. ${nameOf(chosenChoice)} needs a new session.`
+                : `${nameOf(sessionChoice)} is at its limit. ${nameOf(chosenChoice)} can go on in a new session, which does not know this conversation.`}
             </p>
             <p className="text-muted-foreground">{another.facts.at_start}</p>
             <Button
@@ -510,9 +509,9 @@ function Sessions({ store }: { store: SessionStore }) {
               size="sm"
               className="justify-self-start"
               disabled={cannotStart}
-              onClick={() => void start(freshChoice)}
+              onClick={() => void start(chosenChoice)}
             >
-              Start a new session with {nameOf(freshChoice)}
+              Start a new session with {nameOf(chosenChoice)}
             </Button>
           </div>
         )}
@@ -584,30 +583,31 @@ function Sessions({ store }: { store: SessionStore }) {
               onStop={() => session && void store.stop(session.id)}
               onSubmit={() => void send()}
               models={[
-                // With a session, Auto's line says who gets the text while that is its choice.
                 // Only what can be picked. The rest is set up under AI connections.
-                ...(best ? [{ value: AUTO, name: autoName(best, providerName(best.provider)) }] : []),
+                { value: AUTO, name: "Auto", disabled: !best },
                 ...listed
                   .filter(({ provider, why }) => !why || provider === session?.provider)
                   .map(({ provider }) => {
                     const model = provider === sessionChoice && session?.model ? `, ${visible(session.model)}` : "";
-                    return { value: provider, name: `${providerName(provider)}${model}` };
+                    const disabled = !startable.some((c) => c.provider === provider);
+                    return { value: provider, name: `${providerName(provider)}${model}`, disabled };
                   }),
                 ...local.map((m) => ({ value: m.value, name: `${m.title}, on this computer` })),
               ]}
               // With a session, this is who gets the text.
               model={
-                auto && best && (!session || sessionChoice === best.provider)
-                  ? AUTO
-                  : (sessionChoice ?? (named ? (picked ?? "") : (chosen?.provider ?? "")))
+                auto && best && (!session || sessionChoice === best.provider || pool.includes(sessionChoice ?? ""))
+                  ? pool.length > 1
+                    ? (sessionChoice ?? chosenChoice ?? "")
+                    : AUTO
+                  : (sessionChoice ?? chosenChoice ?? "")
               }
-              onModelChange={(provider) => {
-                setPicked(provider);
-                keepProvider(provider);
-                if (session)
-                  setOther(
-                    provider === AUTO || provider === sessionChoice ? undefined : { session: session.id, provider },
-                  );
+              picked={pool}
+              onPickedChange={(next) => {
+                const kept = next.join("\n") || AUTO;
+                setPicked(kept);
+                keepProvider(kept);
+                setChanged(session?.id);
               }}
               modelLabel="AI"
               modelEmpty={connections.list ? "None is set up" : "Looking…"}
@@ -618,12 +618,12 @@ function Sessions({ store }: { store: SessionStore }) {
                       <Plus aria-hidden className="size-4 shrink-0" />
                       <span className="min-w-0">
                         <span className="block text-xs">
-                          Start a new session{freshChoice && ` with ${nameOf(freshChoice)}`}
+                          Start a new session{chosenChoice && ` with ${nameOf(chosenChoice)}`}
                         </span>
                         {/* The core's words for what an agent can do, so that they follow the core. */}
                         {/* Said again only for a program whose words were not under the box. */}
-                        {fresh && freshChoice !== sessionChoice && (
-                          <span className="block text-[11px] text-muted-foreground">{fresh.facts.at_start}</span>
+                        {chosen && chosenChoice !== sessionChoice && (
+                          <span className="block text-[11px] text-muted-foreground">{chosen.facts.at_start}</span>
                         )}
                       </span>
                     </Menu.Item>

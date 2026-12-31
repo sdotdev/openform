@@ -66,10 +66,3 @@ export function autoPick(list: readonly ConnectionSetup[]): ConnectionSetup | un
   // Among equals, the one whose plan has the most left.
   return (plans.length ? plans : startable).toSorted((a, b) => rank(a) - rank(b) || used(a) - used(b))[0];
 }
-
-/** What Auto chose, in a few words: the program, and who pays where that is known. */
-export function autoName(chosen: ConnectionSetup | undefined, program: string): string {
-  if (!chosen) return "Auto";
-  const pays = chosen.choice.pays === "plan" ? ", your plan" : chosen.choice.pays === "key" ? ", your key" : "";
-  return `Auto (${program}${pays})`;
-}

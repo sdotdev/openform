@@ -1,6 +1,6 @@
 import type { ConnectionSetup, ConnectionState, Pays } from "@openform/contracts";
 import { describe, expect, it } from "vitest";
-import { autoName, autoPick, LIMIT_MS, withLimits } from "./auto";
+import { autoPick, LIMIT_MS, withLimits } from "./auto";
 
 const one = (provider: string, state: ConnectionState, pays?: Pays, on = true): ConnectionSetup => ({
   provider,
@@ -62,11 +62,5 @@ describe("Auto", () => {
     expect(pick("2026-01-01T10:00:00Z", of("codex", 80), of("claude", 20))).toBe("claude");
     expect(pick("2026-01-01T10:00:00Z", of("codex", 100), of("claude", 99))).toBe("claude");
     expect(pick("2026-01-01T13:00:00Z", of("codex", 100), of("claude", 100))).toBe("codex");
-  });
-
-  it("says in a few words what it chose", () => {
-    expect(autoName(one("codex", "ready", "plan"), "Codex")).toBe("Auto (Codex, your plan)");
-    expect(autoName(one("opencode", "ready"), "OpenCode")).toBe("Auto (OpenCode)");
-    expect(autoName(undefined, "")).toBe("Auto");
   });
 });
