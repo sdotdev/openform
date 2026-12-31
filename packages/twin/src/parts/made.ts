@@ -525,6 +525,9 @@ function check(part: Part): { passed: number } | { wrong: string } {
   return { passed: tests.length };
 }
 
+/** The site of an address, which says enough in a list. The record holds the whole of it. */
+const siteOf = (address: string) => short(address.replace(/^https?:\/\/(www\.)?/i, "").split(/[/?#]/)[0]);
+
 /** The model of a part from its own code, when it cites a datasheet. */
 export function madeModel(part: Part): PartModel | undefined {
   const behaviour = part.behaviour;
@@ -536,11 +539,10 @@ export function madeModel(part: Part): PartModel | undefined {
     currents: "It takes what its record says at worst. The wiring check adds that.",
     leavesOut: [],
     start(around) {
-      const who = `${around.name} behaves by code that an AI wrote from ${short(behaviour.datasheet)}`;
       const tests = checkBehaviour(part);
       around.unsure(
         "passed" in tests
-          ? `${who}. It passes its ${tests.passed} tests of the datasheet's figures. No person has checked it.`
+          ? `${around.name}: AI-made from ${siteOf(behaviour.datasheet)}. Passes its ${tests.passed} datasheet tests. No person has checked it.`
           : `${around.name}: AI-made, not checked. ${tests.wrong}`,
       );
       return run(behaviour.code, behaviour, around, (why) =>
