@@ -11,6 +11,7 @@
 //! The rules and reasons are in `docs/decisions/0011-agent-connections.md`.
 
 mod acp;
+mod attached;
 mod claude;
 mod codex;
 mod connection;
@@ -37,6 +38,7 @@ use openform_contracts::stream::PreviewOf;
 use openform_contracts::{command::CommandError, event::ProviderKey};
 use serde_json::Value as Json;
 
+pub use attached::{Attached, Kind};
 pub use connection::{Connection, IN_PROJECT, Judge, Limits, Record, Start, ToJudge};
 pub use installed::{Installed, Launch, find};
 pub use limits::clean;
@@ -185,6 +187,9 @@ pub trait Adapter: Send {
     fn connect(&mut self) -> Vec<Output>;
     /// Says no when a prompt cannot be sent now, before anything is recorded.
     fn can_prompt(&self) -> Result<(), CommandError>;
+    /// The files that the next words name, before [`Adapter::prompt`] or [`Adapter::add`].
+    /// The words name them too, so one that takes none need not do anything.
+    fn attach(&mut self, _files: Vec<Attached>) {}
     fn prompt(&mut self, text: &str) -> Vec<Output>;
     /// Whether it takes more words while a turn runs.
     fn can_add(&self) -> bool {

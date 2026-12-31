@@ -17,6 +17,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::attached::{Attached, Kind};
 use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, links, whole};
 use crate::pick;
@@ -74,6 +75,8 @@ pub struct Codex {
     /// Codex's own names. A thread is a session.
     thread: Option<String>,
     current: Option<String>,
+    /// The pictures of the words that are sent next.
+    pictures: Vec<String>,
     /// Turns that ended. Anything late from them is passed over, also while the
     /// next turn's name is not known yet.
     past: BTreeSet<String>,
@@ -208,6 +211,7 @@ impl Codex {
             unarchived: false,
             thread: None,
             current: None,
+            pictures: vec![],
             past: BTreeSet::new(),
             stop_when_known: false,
             no_tools: false,
@@ -1146,6 +1150,18 @@ fn command(params: &Json) -> Option<(String, ApprovalDetails)> {
     Some((title, details))
 }
 
+impl Codex {
+    fn input(&mut self, text: &str) -> Json {
+        let mut input = vec![json!({ "type": "text", "text": text })];
+        input.extend(
+            self.pictures
+                .drain(..)
+                .map(|path| json!({ "type": "localImage", "path": path })),
+        );
+        Json::Array(input)
+    }
+}
+
 impl Adapter for Codex {
     fn connect(&mut self) -> Vec<Output> {
         let version = env!("CARGO_PKG_VERSION");
@@ -1170,9 +1186,16 @@ impl Adapter for Codex {
         Ok(())
     }
 
+    fn attach(&mut self, files: Vec<Attached>) {
+        // Codex takes a picture by its path, and leaves it out for a model that sees none.
+        // The words name every file, and it reads the others with its own tools.
+        let pictures = files.into_iter().filter(|f| f.kind == Kind::Picture);
+        self.pictures = pictures.map(|f| f.path).collect();
+    }
+
     fn prompt(&mut self, text: &str) -> Vec<Output> {
         self.turn.begin();
-        let input = json!([{ "type": "text", "text": text }]);
+        let input = self.input(text);
         let mut params = json!({ "threadId": self.thread, "input": input });
         let size = pick::size(text);
         let size = match self.reached.max(Some(size)) {
@@ -1212,7 +1235,7 @@ impl Adapter for Codex {
 
     fn add(&mut self, text: &str) -> Vec<Output> {
         if let Some(turn) = self.current.clone() {
-            let input = json!([{ "type": "text", "text": text }]);
+            let input = self.input(text);
             let params = json!({ "threadId": self.thread, "expectedTurnId": turn, "input": input });
             self.request("turn/steer", params, Pending::Add);
         }

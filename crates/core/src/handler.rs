@@ -1042,6 +1042,18 @@ impl Core {
                     .write_file(&path, &text, based_on.as_ref())
                     .map(Answer::ProjectFile)
             }),
+            Command::Attach {
+                project_id,
+                name,
+                data,
+            } => {
+                let bytes = BASE64_STANDARD.decode(data).map_err(|_| {
+                    ProjectError::Invalid("the attached file did not arrive whole".into())
+                })?;
+                self.with(&project_id, |store| {
+                    store.attach(&name, &bytes).map(Answer::Attached)
+                })
+            }
             Command::CompareResults {
                 project_id,
                 artifact_id,

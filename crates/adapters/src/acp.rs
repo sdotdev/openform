@@ -16,6 +16,7 @@ use openform_contracts::kinds::{
 use openform_contracts::stream::PreviewOf;
 use serde_json::{Value as Json, json};
 
+use crate::attached::{Attached, Kind, address};
 use crate::ordinary;
 use crate::paths::{Files, Now, cannot_show, diff, is_whole, links, same_path, whole};
 use crate::rpc::{Message, NOT_JSON, Rpc};
@@ -240,6 +241,10 @@ pub struct Acp {
     can_load: bool,
     /// It takes more words while a turn runs.
     steers: bool,
+    /// Which of pictures and recordings it takes as part of a message.
+    takes: (bool, bool),
+    /// The files of the words that are sent next.
+    attached: Vec<Attached>,
     /// It is saying it again now, and all of it is in the history already.
     loading: bool,
     tools: BTreeMap<String, Known>,
@@ -808,6 +813,8 @@ impl Acp {
             can_resume: false,
             can_load: false,
             steers: false,
+            takes: (false, false),
+            attached: vec![],
             loading: false,
             tools: BTreeMap::new(),
             messages: BTreeSet::new(),
@@ -821,14 +828,35 @@ impl Acp {
     }
 
     /// The user's words, as the program is given them.
-    fn written(&self, text: &str) -> Json {
+    fn written(&mut self, text: &str) -> Json {
         let text = if self.habits.sends_named_files {
             // The model still reads it, and can read the file with its tool.
             text.replace('@', "@\u{200b}")
         } else {
             text.to_owned()
         };
-        json!([{ "type": "text", "text": text }])
+        let mut blocks = vec![json!({ "type": "text", "text": text })];
+        // A picture or a recording goes along when the agent takes it. Anything else is
+        // linked, which every agent of ACP has to accept.
+        blocks.extend(self.attached.drain(..).map(|file| {
+            let kind = match file.kind {
+                Kind::Picture if self.takes.0 => Some("image"),
+                Kind::Sound if self.takes.1 => Some("audio"),
+                _ => None,
+            };
+            match (kind, file.data) {
+                (Some(kind), Some(data)) => {
+                    json!({ "type": kind, "mimeType": file.mime, "data": data })
+                }
+                _ => json!({
+                    "type": "resource_link",
+                    "uri": address(&file.path),
+                    "name": file.name,
+                    "mimeType": file.mime,
+                }),
+            }
+        }));
+        Json::Array(blocks)
     }
 
     fn request(&mut self, method: &str, params: Json, what: Pending) {
@@ -914,6 +942,8 @@ impl Acp {
         self.can_resume = can_resume;
         self.steers = result["_meta"]["steering"]["supported"] == true;
         self.can_load = result["agentCapabilities"]["loadSession"] == true;
+        let takes = &result["agentCapabilities"]["promptCapabilities"];
+        self.takes = (takes["image"] == true, takes["audio"] == true);
         let can_resume = can_resume || self.can_load;
         self.turn.event(Body::ConnectionOpened(ConnectionOpened {
             provider: self.habits.provider.into(),
@@ -1903,6 +1933,10 @@ impl Adapter for Acp {
 
     fn can_prompt(&self) -> Result<(), CommandError> {
         Ok(())
+    }
+
+    fn attach(&mut self, files: Vec<Attached>) {
+        self.attached = files;
     }
 
     fn prompt(&mut self, text: &str) -> Vec<Output> {
