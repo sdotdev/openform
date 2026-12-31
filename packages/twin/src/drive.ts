@@ -34,7 +34,10 @@ export class Vehicle {
     this.#east = scale(east, 1 / length(east));
     this.#north = cross(this.#up, this.#east);
     this.#wheels = [...mechanism.joints].flatMap((joint) => {
-      const radius = joint.driven_by && wheelRadius(project, joint.child);
+      // Its own motor, or that of the joint it is geared to.
+      const [lead] = mechanism.lead(joint.id);
+      const motor = [...mechanism.joints].find((j) => j.id === lead)?.driven_by;
+      const radius = motor && wheelRadius(project, joint.child);
       return radius ? [{ joint: joint.id, radius, last: mechanism.position(joint.id) }] : [];
     });
   }

@@ -10,7 +10,7 @@ const wheel = b.part("wheel", undefined, [], {
 const body = b.part("body", undefined, []);
 
 /** A body with a wheel at each side, both axles along y. */
-function car() {
+function car(geared = false) {
   const piece = (id: string, part_id: string, y: number) => ({
     id,
     part_id,
@@ -37,7 +37,12 @@ function car() {
   const project = {
     parts: [wheel, body],
     instances: [piece("body", "body", 0), piece("left", "wheel", 60), piece("right", "wheel", -60)],
-    joints: [axle("left", 60), axle("right", -60)],
+    joints: [
+      axle("left", 60),
+      geared
+        ? { ...axle("right", -60), driven_by: undefined, follows: { joint: "left", ratio: 1 } }
+        : axle("right", -60),
+    ],
   } as unknown as object;
   const limits = new Set<string>();
   const mechanism = new Mechanism(project as never, [], limits);
@@ -65,4 +70,11 @@ test("wheels against each other turn it on the spot", () => {
   assert.ok(Math.abs(heading - Math.PI / 2) < 0.01, String(heading));
   // Its nose, at 100 mm ahead, now looks at the wall to its side.
   assert.ok(Math.abs(vehicle.toWall([100, 0, 30], [1, 0, 0]) - 650) < 0.1);
+});
+
+test("a wheel geared to a driven one drives too", () => {
+  const { mechanism, vehicle } = car(true);
+  mechanism.move("left", 360);
+  vehicle.step();
+  assert.ok(Math.abs(vehicle.pose.at[0] - 2 * Math.PI * 30) < 0.01, String(vehicle.pose.at));
 });
