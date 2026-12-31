@@ -414,7 +414,9 @@ const servePlain = async () => {
       request.on("end", () => {
         try {
           const { event, data } = JSON.parse(body);
-          if (event !== "openform:ready") heard.get(event)?.(data);
+          // "ready" is answered to every page: this one listens by now, and may not have
+          // when its stream was opened.
+          heard.get(event)?.(data, ws);
         } catch {}
         response.writeHead(204).end();
       });

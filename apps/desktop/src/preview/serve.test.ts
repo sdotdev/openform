@@ -135,6 +135,12 @@ test("serves the plain pages of a project without Vite, and hears them", async (
   let got = "";
   while (!got.includes("openform:serial")) got += new TextDecoder().decode((await events.read()).value);
   expect(got).toContain('"text":"OK"');
+  // A script that listens only now is told that picking is on.
+  server.stdin.write("pick on\n");
+  while (!got.includes('"on":true')) got += new TextDecoder().decode((await events.read()).value);
+  got = "";
+  await speak(here, "openform:ready", {});
+  while (!got.includes('"on":true')) got += new TextDecoder().decode((await events.read()).value);
   await events.cancel();
 }, 30_000);
 
