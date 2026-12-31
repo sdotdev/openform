@@ -496,11 +496,17 @@ export function Welcome({
                   </li>
                 ))}
                 <li className="grid">
-                  <Button type="button" variant="ghost" className={CARD} disabled={busy} onClick={() => void example()}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className={CARD}
+                    disabled={busy}
+                    onClick={() => void example("robot-arm")}
+                  >
                     <Picture />
-                    <span className="px-1 font-medium">Example desk arm</span>
+                    <span className="px-1 font-medium">Example robot arm</span>
                     <span className="flex items-center gap-0.5 px-1 text-xs text-primary-ink">
-                      It hits its own lid
+                      It reaches and grips
                       <ChevronRight aria-hidden className="size-3" />
                     </span>
                   </Button>

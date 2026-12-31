@@ -355,7 +355,7 @@ test("the example opens with one click, as a copy in the folder for projects", a
   // Whoever has work of their own sees that first.
   await page.getByRole("button", { name: "Close project" }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Recent projects"]);
-  await expect(page.getByRole("button", { name: /Example desk arm/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Example robot arm/ })).toBeVisible();
   await accessible(page);
 });
 
