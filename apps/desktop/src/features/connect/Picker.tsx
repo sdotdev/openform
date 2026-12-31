@@ -6,6 +6,7 @@ import { Button, Input } from "@openform/ui";
 import { Check, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ByPath, Described, from, useAddAgent } from "../../connections/AddAgent";
+import { Logo } from "../../connections/Logo";
 import { localModels, partsOf } from "../../connections/local";
 import type { ConnectionsStore } from "../../connections/store";
 import { accounts, states } from "../../connections/words";
@@ -134,7 +135,10 @@ export function Picker({
               className={row}
               onClick={() => onPick(c.provider)}
             >
-              <span className="min-w-0 truncate font-medium">{c.title}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <Logo of={c.provider} />
+                <span className="truncate font-medium">{c.title}</span>
+              </span>
               <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <span className="truncate">
                   {states[c.state][1]}
