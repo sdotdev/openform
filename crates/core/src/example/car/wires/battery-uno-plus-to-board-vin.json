@@ -1,0 +1,12 @@
+{
+  "id": "battery-uno-plus-to-board-vin",
+  "from": {
+    "instance_id": "battery-uno",
+    "pin_id": "plus"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "vin"
+  },
+  "colour": "red"
+}

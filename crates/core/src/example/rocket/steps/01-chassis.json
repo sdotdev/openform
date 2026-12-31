@@ -1,0 +1,8 @@
+{
+  "title": "Print the launch pad",
+  "instruction": "Print the launch pad and set it on the table.",
+  "pieces": [
+    "chassis"
+  ],
+  "after": []
+}

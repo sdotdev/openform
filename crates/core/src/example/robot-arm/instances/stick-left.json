@@ -1,0 +1,20 @@
+{
+  "id": "stick-left",
+  "part_id": "stick",
+  "name": "Left stick",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -28,
+      -127,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

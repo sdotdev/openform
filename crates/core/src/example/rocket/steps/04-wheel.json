@@ -1,0 +1,11 @@
+{
+  "title": "Fit the drive wheel",
+  "instruction": "Print the drive wheel and fit it on the lift servo.",
+  "pieces": [
+    "wheel"
+  ],
+  "wires": [],
+  "after": [
+    "03-lift-servo"
+  ]
+}

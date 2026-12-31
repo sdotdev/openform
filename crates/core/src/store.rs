@@ -147,7 +147,7 @@ impl ProjectStore {
         loop {
             let (n, place, name) = example::free_place(example, parent, last)?;
             let project = example.project(&name, now)?;
-            match Self::create_like(&place, &project, example.contents(), example.app()) {
+            match Self::create_like(&place, &project, example.contents(), example.beside()) {
                 // Another window took the place in this moment.
                 Err(
                     ProjectError::AlreadyExists(_)

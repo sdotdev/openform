@@ -1,0 +1,11 @@
+{
+  "title": "Fit the left wheel",
+  "instruction": "Take the left wheel and fit it on the left motor.",
+  "pieces": [
+    "wheel-left"
+  ],
+  "wires": [],
+  "after": [
+    "04-motor-right"
+  ]
+}

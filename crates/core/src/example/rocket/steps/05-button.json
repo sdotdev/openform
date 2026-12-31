@@ -1,0 +1,14 @@
+{
+  "title": "Fit the launch button",
+  "instruction": "Take the launch button and fit it on the launch pad. Connect the 2 wires shown.",
+  "pieces": [
+    "button"
+  ],
+  "wires": [
+    "board-d2-to-button-a1",
+    "button-b1-to-board-gnd-3"
+  ],
+  "after": [
+    "04-wheel"
+  ]
+}

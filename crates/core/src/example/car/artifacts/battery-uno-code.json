@@ -1,0 +1,29 @@
+{
+  "id": "battery-uno-code",
+  "name": "9 V battery, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-uno"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/9 V battery/9 V battery.js",
+        "bytes": 292,
+        "sha256": "f14aad4736c75753e940474934cb77d725ffda65784c074eeeb6229bd820ff6d"
+      },
+      {
+        "path": "cad/9 V battery/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

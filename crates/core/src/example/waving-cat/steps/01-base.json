@@ -1,0 +1,8 @@
+{
+  "title": "Print the base",
+  "instruction": "Print the base and set it on the table.",
+  "after": [],
+  "pieces": [
+    "base"
+  ]
+}

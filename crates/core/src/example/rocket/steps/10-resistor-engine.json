@@ -1,0 +1,14 @@
+{
+  "title": "Fit the engine resistor",
+  "instruction": "Take the engine resistor and fit it on the launch pad. Connect the 2 wires shown.",
+  "pieces": [
+    "resistor-engine"
+  ],
+  "wires": [
+    "board-d7-to-resistor-engine-a",
+    "resistor-engine-b-to-engine-light-plus"
+  ],
+  "after": [
+    "09-resistor-count"
+  ]
+}
