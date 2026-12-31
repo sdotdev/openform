@@ -15,7 +15,7 @@ import { Limits, limits } from "../usage/Usage";
 import { AddAgent } from "./AddAgent";
 import { Get, useFollowEngines } from "./Get";
 import { type ConnectionsStore, useConnections } from "./store";
-import { accounts, keyless, next, states, testCost, unpaid, when, works } from "./words";
+import { accounts, keyless, next, states, stateWords, testCost, unpaid, when, works } from "./words";
 
 const FACES = ["firmware", "software", "lead", "mechanical", "electronics", "brand"] as const;
 /** The same program always has the same face. */
@@ -171,7 +171,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const supported = of.state !== "not_supported";
   const installed = supported && of.state !== "not_installed";
   // A connection that is off must not look ready.
-  const [tone, state] = installed && !choice.on ? states.off : states[of.state];
+  const [tone, state] = installed && !choice.on ? states.off : stateWords(of);
   const unchosen = facts.asks_who_pays && installed && choice.on && !choice.pays;
   const check_ = () => void run({ command: "check_connection", args: { provider, ask_ai: false } });
   const signIn = () => void run({ command: "sign_in", args: { provider } });
