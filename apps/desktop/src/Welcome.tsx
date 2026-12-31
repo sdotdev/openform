@@ -52,7 +52,9 @@ const nameFrom = (idea: string) => {
     .replace(/[^\p{L}\p{N}\s-]/gu, " ")
     .trim()
     .replace(/^(?:(?:please|can you|could you|i want|design|make|build|create|me|a|an|the)\s+)+/i, "")
-    .replace(/\s+(?:with|that|which|run|for|and|to)\s.*$/is, "")
+    .replace(/\s+(?:with|that|which|run|for|to)\s.*$/is, "")
+    // Only after two words, so that a "pan and tilt mount" is not a "Pan".
+    .replace(/^(\S+\s+\S+.*?)\s+and\s.*$/is, "$1")
     .split(/\s+/)
     .slice(0, 4)
     .join(" ")
