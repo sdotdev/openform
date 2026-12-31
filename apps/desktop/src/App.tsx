@@ -329,7 +329,13 @@ export function App({
             onClose={() => setSurprise(undefined)}
             onPicked={async (which) => {
               const drawn = modelDrawn();
-              if (await surprise.make(which)) await drawn;
+              const made = await surprise.make(which);
+              // A project without shapes has nothing to wait for.
+              const shaped = projects
+                .getState()
+                .shown.getState()
+                .opened?.project.artifacts.some((a) => a.kind === "shape");
+              if (made && shaped) await drawn;
               setSurprise(undefined);
             }}
           />
