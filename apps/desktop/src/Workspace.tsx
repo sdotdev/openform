@@ -5,6 +5,7 @@ import { Aside, useSetAside } from "./aside/Aside";
 import { Chat } from "./Chat";
 import { useCadHolder } from "./cad/context";
 import { WithCad } from "./cad/WithCad";
+import { recheck } from "./checks/serve";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { ProductViews } from "./features/shell/ProductViews";
@@ -67,7 +68,13 @@ export function Workspace({
     if (!sessions) return;
     const parts = () => session.getState().opened?.project.parts.length ?? 0;
     const empty = parts() === 0;
-    await takeAnswer(session, sessions, () => cad.get(), turn);
+    await takeAnswer(
+      session,
+      sessions,
+      () => cad.get(),
+      turn,
+      (project) => recheck(ask, project),
+    );
     // The first parts are shown as they arrive.
     if (empty && parts() > 0) views.current?.show("view3d");
   });

@@ -37,16 +37,39 @@ it("says a requirement passed only when every task for it was accepted", () => {
   const [requirement] = example.requirements;
   const [task] = example.tasks;
   if (!requirement || !task) throw new Error("The example lost its requirement or its task.");
-  const with_ = (...states: (typeof task.state)[]) =>
-    requirementResults({
-      ...example,
-      requirements: [requirement],
-      tasks: states.map((state) => ({ ...task, state, requirements: [requirement.id] })),
-    })[0]?.result;
-  expect([with_(), with_("accepted"), with_("accepted", "queued"), with_("accepted", "failed")]).toEqual([
-    "not_tested",
-    "passed",
-    "not_tested",
-    "failed",
-  ]);
+  const history = [
+    { kind: "task.state", sequence: 1, task_id: task.id, payload: { state: "accepted" } },
+  ] as unknown as ReceivedEvent[];
+  const with_ = (states: (typeof task.state)[], events = history) =>
+    requirementResults(
+      {
+        ...example,
+        requirements: [requirement],
+        tasks: states.map((state) => ({ ...task, state, requirements: [requirement.id] })),
+      },
+      events,
+    )[0]?.result;
+  expect([
+    with_([]),
+    with_(["accepted"]),
+    with_(["accepted", "queued"]),
+    with_(["accepted", "failed"]),
+    with_(["accepted"], []),
+  ]).toEqual(["not_tested", "passed", "not_tested", "failed", "not_tested"]);
+
+  const [part] = example.parts;
+  const edit = {
+    kind: "project.changed",
+    sequence: 2,
+    payload: { changes: [{ target: { record: "part", id: part?.id } }] },
+  };
+  expect(with_(["accepted"], [...history, edit as unknown as ReceivedEvent])).toBe("changed");
+  // A team's merge of other work does not undo this one.
+  const other = {
+    kind: "merge.finished",
+    sequence: 2,
+    task_id: "other",
+    payload: { changes: [], files: [{ path: "a" }] },
+  };
+  expect(with_(["accepted"], [...history, other as unknown as ReceivedEvent])).toBe("passed");
 });
