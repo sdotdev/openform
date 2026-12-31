@@ -61,17 +61,17 @@ export function UsbSent({ usb }: { usb: UsbNow }) {
         {connected && sent.length === 0 && " Nothing was typed yet."}
       </p>
       <Device kind="computer">
-      {sent.length > 0 && (
-        <ol className="flex max-h-32 flex-wrap gap-1 overflow-auto">
-          {dropped > 0 && <li className="text-muted-foreground">{dropped} before these</li>}
-          {sent.map((one, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the list only grows at its end, and has no names.
-            <li key={dropped + i} className="rounded-md bg-muted px-2 font-mono text-xs whitespace-pre-wrap">
-              {"text" in one ? `"${visible(one.text)}"` : one.keys}
-            </li>
-          ))}
-        </ol>
-      )}
+        {sent.length > 0 && (
+          <ol className="flex max-h-32 flex-wrap gap-1 overflow-auto">
+            {dropped > 0 && <li className="text-muted-foreground">{dropped} before these</li>}
+            {sent.map((one, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list only grows at its end, and has no names.
+              <li key={dropped + i} className="rounded-md bg-muted px-2 font-mono text-xs whitespace-pre-wrap">
+                {"text" in one ? `"${visible(one.text)}"` : one.keys}
+              </li>
+            ))}
+          </ol>
+        )}
       </Device>
     </section>
   );
