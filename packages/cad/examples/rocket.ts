@@ -40,13 +40,14 @@ function main(cad) {
       name: "Rocket",
       code: `// The rocket, with a flat strip up its back that the wheel drives. All sizes are in mm.
 function main(cad) {
-  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(cad.makeBox([-18, -4, 12], [-12, 4, 108]));
+  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(cad.makeBox([-18, -4, 12], [-12, 4, 98]));
   const nose = cad.draw([0, 100]).lineTo([14, 100]).lineTo([0, 132]).close().sketchOnPlane("XZ").revolve([0, 0, 1]);
-  const fin = (side) => cad.makeBox([-2, side > 0 ? 13 : -28, 6], [2, side > 0 ? 28 : -13, 34]);
+  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.2 : -22, 6], [2, side > 0 ? 22 : -14.2, 34]);
   return [
     { shape: body, name: "Body", colour: "#e9ecf2" },
-    { shape: nose.cut(body), name: "Nose", colour: "#d8343c" },
-    { shape: fin(1).fuse(fin(-1)).cut(body), name: "Fins", colour: "#d8343c" },
+    { shape: nose, name: "Nose", colour: "#d8343c" },
+    { shape: fin(1), name: "Front fin", colour: "#d8343c" },
+    { shape: fin(-1), name: "Back fin", colour: "#d8343c" },
   ];
 }
 `,
@@ -68,13 +69,13 @@ function main(cad) {
     },
   ],
   pieces: [
-    ["board", "arduino-uno-r3", "Uno", [22, -68, 4]],
+    ["board", "arduino-uno-r3", "Uno", [22, -74, 4]],
     ["lift-servo", "servo-sg90", "Lift servo", [-41, -33.5, 70], SHAFT_ALONG_Y],
-    ["battery", "battery-4aa-nimh", "Batteries for the servo", [-36, 34, 4]],
+    ["battery", "battery-4aa-nimh", "Batteries for the servo", [-36, 46, 4]],
     ["button", "push-button", "Launch button", [45, 20, 7.5]],
     ["buzzer", "buzzer-passive", "Buzzer", [72, 20, 8]],
     ["count-light", "led-red-5mm", "Countdown light", [45, 46, 9]],
-    ["engine-light", "led-white-5mm", "Engine light", [0, -24, 9]],
+    ["engine-light", "led-white-5mm", "Engine light", [0, -36, 9]],
     ["resistor-count", "resistor", "Countdown resistor", [72, 46, 4]],
     ["resistor-engine", "resistor", "Engine resistor", [20, 24, 4]],
   ],

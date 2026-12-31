@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Rocket/Rocket.js",
-        "bytes": 641,
-        "sha256": "566e25f01ea8c419072a86609bbfb807f1160fe53dd5888aefdc1917e23742f5"
+        "bytes": 676,
+        "sha256": "4cbeb29e0270091d02ccd4a73ddb76ed3cb1dce1c9de265f31eee802fc8102a2"
       },
       {
         "path": "cad/Rocket/source.json",

@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "rocket-code"
         },
-        "revision": "9ff0f0d863844b80b58f68f840aebe5d83f836f925fae54d37ea1e9a5491359d"
+        "revision": "f62af92a857d3b0c70a256a1bcd2a9244f53866ef00a08b9ea1ea77275143cc6"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Rocket/view.bin",
-        "bytes": 20412,
-        "sha256": "0594f97e9fb9a6062f4749fa1042646dfaa2f76bc5bf40bc8fd22dcd82e96882"
+        "bytes": 17940,
+        "sha256": "04cab8b485337cedb8c2578c601da21dd1528bc2fea17e336ce344528d8fc363"
       },
       {
         "path": "cad/Rocket/part.solids.json",
-        "bytes": 71448,
-        "sha256": "ca72df95955812594e717115623a13273f979a466b93071a43a8202e70926015"
+        "bytes": 28836,
+        "sha256": "f4fe0401118d443fcf988510f4b74b390aa229319861d73793a5039a27f0ba20"
       },
       {
         "path": "cad/Rocket/shape.json",
-        "bytes": 1276,
-        "sha256": "d7533d5ed6e45f8d374d10d7315c92b32ae8932c977c9257961bd04a34fce59d"
+        "bytes": 1277,
+        "sha256": "f34eb3754fe63f58971c9b86159d9951f72e4af032abd3c086d62e6410b34ab5"
       },
       {
         "path": "cad/Rocket/part.step",
-        "bytes": 88708,
-        "sha256": "c2b286ae743c4f479a07e14b61c35cc2a70978781c0e60ed00e23d5d1bc06505"
+        "bytes": 55578,
+        "sha256": "e3cda6ab3aeae7eedd9109563dbe720f74ddc3f9420409d2c095482b52c54555"
       }
     ]
   }
