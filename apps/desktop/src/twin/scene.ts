@@ -459,7 +459,7 @@ export class View {
   seeThrough(on: boolean) {
     if (on === this.#through) return;
     this.#through = on;
-    for (const material of [...this.#tones.values(), ...this.#colours.values()]) this.#thin(material);
+    for (const material of [...this.#tones.values(), ...this.#colours.values(), this.#picked]) this.#thin(material);
     this.draw();
   }
 
