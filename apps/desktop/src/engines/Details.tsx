@@ -14,14 +14,25 @@ export function Details({ engine }: { engine: Engine }) {
     ["From", engine.source],
     ["Hosts", engine.hosts.join(", ")],
   ];
-  return (
+  // What it costs and where it is from is said at once. The rest is for who wants it.
+  const [plain, technical] = [rows.slice(2, 6), [...rows.slice(0, 2), ...rows.slice(6)]];
+  const list = (shown: string[][]) => (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-      {rows.map(([term, value]) => (
+      {shown.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>
           <dd className="break-all">{value}</dd>
         </div>
       ))}
     </dl>
+  );
+  return (
+    <div className="grid gap-1">
+      {list(plain)}
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">Details</summary>
+        {list(technical)}
+      </details>
+    </div>
   );
 }

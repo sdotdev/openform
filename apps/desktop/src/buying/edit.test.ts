@@ -1,6 +1,6 @@
-import type { BuyingList } from "@openform/contracts";
+import type { BuyingList, Offer, TallyLine } from "@openform/contracts";
 import { describe, expect, test } from "vitest";
-import { change, millionths, offer, plain, seenAgain, type Typed, take, withoutOffer } from "./edit";
+import { change, millionths, offer, plain, seenAgain, type Typed, take, takeAll, waiting, withoutOffer } from "./edit";
 
 const typed: Typed = {
   shop: "Shop",
@@ -77,4 +77,25 @@ describe("a price seen again", () => {
     expect(found).not.toHaveProperty("delivery");
     expect(typeof seenAgain(old, "£4", "", "2027-02-01")).toBe("string");
   });
+});
+
+test("one press takes the cheapest offer of each thing that has none", () => {
+  const offer = (id: string, millionths: number, pack: number, who = "outside") =>
+    ({ id, price: { millionths, currency: "GBP" }, pack, brought_by: { who } }) as Offer;
+  const item = (id: string, offers: Offer[]) =>
+    ({ id, name: id, each: 1, supply: { by: "bought" }, offers }) as BuyingList["items"][number];
+  const list = {
+    currency: "GBP",
+    units: 1,
+    items: [item("a", [offer("x", 100, 1), offer("y", 150, 3)]), item("b", [])],
+  };
+  const found = waiting(
+    list as BuyingList,
+    [
+      { item: "a", cost: { from: "unknown", reason: "" } },
+      { item: "b", cost: { from: "unknown", reason: "" } },
+    ] as TallyLine[],
+  );
+  expect([...found]).toEqual([["a", "y"]]);
+  expect(takeAll(list as BuyingList, found).items[0]?.chosen).toBe("y");
 });

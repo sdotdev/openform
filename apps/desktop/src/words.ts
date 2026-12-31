@@ -17,6 +17,10 @@ export function noticeText(notice: Notice): string {
     case "left_out":
       return `${notice.file} was left out: ${notice.why}. The file is still on the disk.`;
     case "kept_aside":
+      // The shopping list is rewritten by agents as a matter of course, and what only the user may
+      // do (such as taking a price) is put aside. That is no damage, and is not said as one.
+      if (notice.file === "buying.json")
+        return "Your buying list is as you left it. Some changes to it were not taken over, such as choices only you can make. A copy of them is kept in the project.";
       return `${notice.file} held changes that openform did not make. They are now at ${notice.kept_at}, and what was saved is in their place.`;
     case "copy_late":
       return `The result is saved, but ${notice.file} could not be updated yet: ${notice.why} openform tries again the next time you save something or open the project.`;
@@ -30,7 +34,7 @@ export function noticeText(notice: Notice): string {
       return "openform ended while agents were working. That work is marked as interrupted, and nothing was sent again.";
     case "set_aside": {
       const kept = notice.count
-        ? `${count(notice.count, "change")} in this project's files ${notice.count === 1 ? "was" : "were"} made while an agent was working, and not taken over. You can still use ${notice.count === 1 ? "it" : "them"}.`
+        ? `${count(notice.count, "change")} made while an agent was working ${notice.count === 1 ? "waits" : "wait"} for you to look. Everything else was saved.`
         : "";
       const lost = notice.not_kept
         ? `${count(notice.not_kept, notice.count ? "more change" : "change")} made while an agent was working could not be kept, because there is no more room. Look at those that are kept, and use them or throw them away.`

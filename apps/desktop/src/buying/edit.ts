@@ -1,7 +1,7 @@
 // Changes to a buying list, made by hand. openform does every sum in the core,
 // so nothing here adds money up.
 
-import type { BuyingItem, BuyingList, Money, Offer, Tax } from "@openform/contracts";
+import type { BuyingItem, BuyingList, Money, Offer, TallyLine, Tax } from "@openform/contracts";
 
 /** "3.50" as whole millionths, without going through a fraction. Nothing when it is not a price. */
 export function millionths(text: string): number | undefined {
@@ -88,6 +88,30 @@ export function take(item: BuyingItem, id: string | undefined): BuyingItem {
   const { chosen: _, ...rest } = item;
   return id === undefined ? rest : { ...rest, chosen: id };
 }
+
+/**
+ * For each thing without a price, the offer to take from those that wait: the
+ * cheapest by the piece in the list's currency. An offer brought by an agent
+ * counts only once the user takes it, and this is what one press takes.
+ */
+export function waiting(list: BuyingList, lines: TallyLine[]): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const line of lines) {
+    const item = list.items.find((i) => i.id === line.item);
+    if (line.cost.from !== "unknown" || !item || item.supply.by !== "bought" || item.chosen) continue;
+    const each = (o: Offer) => o.price.millionths / o.pack;
+    const [best] = item.offers
+      .filter((o) => o.brought_by.who !== "user" && o.price.currency === list.currency)
+      .sort((a, b) => each(a) - each(b));
+    if (best) found.set(item.id, best.id);
+  }
+  return found;
+}
+
+export const takeAll = (list: BuyingList, found: Map<string, string>): BuyingList => ({
+  ...list,
+  items: list.items.map((i) => (found.has(i.id) ? take(i, found.get(i.id)) : i)),
+});
 
 export interface Typed {
   shop: string;

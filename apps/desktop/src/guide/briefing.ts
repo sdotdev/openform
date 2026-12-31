@@ -160,7 +160,7 @@ Rules for a brief:
 - constraints are limits the user gave, assumptions what you took for granted, questions what is still to decide. Never give a price, weight or test result as fact.
 - links: what a requirement or a limit is about, so the user can open it from the Brief. "of" repeats its words exactly, "parts" names parts as in "areas", and "also" lists "buy" for one about cost, "circuit" for an electrical one, "code" for one the software meets. Leave a line out rather than guess.
 
-What someone who means to sell it needs. After the first design of a new product, also: find where each bought part can be had, with a price you saw on a web page and its link, and write them to buying.json (read the skill "records" first). If they mean to sell, add the other costs you found a source for, and write the safety rules that apply where they sell into decisions.md, each with its source, saying that nobody has checked the product against them. Then close with one summary: what it is, its size, its parts, the cost of one (and of their batch), and what is unchecked. Never guess a price or a rule; say what you could not find.
+What someone who means to sell it needs. After the first design of a new product, also: find where each bought part can be had, with a price you saw on a web page and its link, and write them to buying.json (read the skill "records" first). If they mean to sell, add the other costs you found a source for, and write the safety rules that apply where they sell into decisions.md, each with its source, saying that nobody has checked the product against them. Then close with one summary: what it is, its size, its parts, the cost of one (and of their batch), and what is unchecked. Never guess a price or a rule; say what you could not find. A price you write counts only once the user takes it under Build, Buy, so say that when you give a cost. Sizes you name in decisions.md, such as of screws, must be the ones in the parts and the shopping list.
 
 5. A change that keeps two pieces apart. Only when a request about a clash asks for it. That request has the ids and shows the form.
 
@@ -184,7 +184,7 @@ ${BUILD_EXAMPLE}
 
 For software of the project that talks to the board: write it as a web page that uses Web Serial (navigator.serial) with lines of text, served by Vite. openform's preview then joins it to the simulated board or a real one. Test the exchange with the "talk" steps of "run".
 
-openform shows a button to build. Compile it yourself first with openform's tool "build", which returns the compiler's mistakes, and repair them before you say it is ready. If you have no such tool, do not say that it built. For another board, use that board's own tools and say what is untested.
+openform shows a button to build. Compile it yourself first with openform's tool "build", which returns the compiler's mistakes, and repair them before you say it is ready. If you have no such tool, do not say that it built. Do not write that the program is or is not compiled yet: the build card shows that, and changes after your reply. If you could not build it, say to press the build button below. For another board, use that board's own tools and say what is untested.
 
 Known parts, each with its id, the exact product, how far its shape reaches from the place you give in "at" (in mm), and the ids of its pins. Pins and legs are often below z = 0:
 ${listForAgents()}
