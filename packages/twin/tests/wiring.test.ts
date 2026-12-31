@@ -8,6 +8,7 @@ beforeAll(loadContact);
 const problems = (twin: Twin) => twin.frame().problems.map((p) => [p.kind, p.text]);
 const servoWires = ["uno.d9 servo.signal", "uno.5v servo.power", "uno.gnd-1 servo.ground"];
 const idle = b.setPins({});
+const measured = (value: ReturnType<typeof b.is>) => ({ kind: "measured" as const, value });
 
 describe("before anything runs", () => {
   const check = (pieces: b.Plan["pieces"], wires: string[]) =>
@@ -93,6 +94,40 @@ describe("before anything runs", () => {
         "one and two can take 600 mA from uno 5V at worst, and it gives 400 mA. Use a separate supply, and join the grounds.",
       ],
     ]);
+  });
+
+  it("the board's supply joined to another, a light that runs hot and no fuse", () => {
+    const socket = b.part("socket", undefined, [
+      b.pin("out", "source", b.is(5, "V"), b.is(2, "A")),
+      b.pin("gnd", "ground"),
+    ]);
+    const led = b.part("LED module", undefined, [
+      b.pin("plus", "supply", b.is(5, "V", 4, 6), b.is(0.6, "A")),
+      b.pin("gnd", "ground"),
+    ]);
+    const found = check({ socket, led }, [
+      "socket.out uno.5v",
+      "socket.gnd uno.gnd-1",
+      "led.plus uno.5v",
+      "led.gnd uno.gnd-1",
+    ]);
+    expect(found.map(([kind]) => kind)).toContain("two_supplies");
+    const limits = b
+      .twin({ pieces: { uno: b.uno, led }, wires: ["led.plus uno.5v", "led.gnd uno.gnd-1"], hex: idle })
+      .frame()
+      .limits.join("\n");
+    expect(limits).toContain("about 3 W");
+    expect(limits).toContain("no part is a fuse");
+    const bright = {
+      ...b.light,
+      settings: { forward_voltage: measured(b.is(3, "V")), max_current: measured(b.is(1, "A")) },
+    };
+    expect(
+      b
+        .twin({ pieces: { uno: b.uno, bright }, wires: [], hex: idle })
+        .frame()
+        .limits.join(),
+    ).toContain("3 W");
   });
 
   it("a motor straight on a pin", () => {

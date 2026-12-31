@@ -9,6 +9,7 @@ export type ProblemKind =
   | "used_twice"
   | "short"
   | "too_much_current"
+  | "two_supplies"
   | "floating"
   | "unclear_level"
   | "backwards"

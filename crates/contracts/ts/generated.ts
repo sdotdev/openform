@@ -544,7 +544,28 @@ gap_mm: number,
 /**
  * The thickness of the card, in thousandths of a millimetre, 100 to 2000.
  */
-card_um: number, };
+card_um: number, 
+/**
+ * What a label of a thing for sale says about who made it and what it is.
+ * Only the person's own words: openform claims nothing. Each at most 100.
+ */
+maker?: string, 
+/**
+ * The maker's postal address.
+ */
+address?: string, 
+/**
+ * The maker's email address or website.
+ */
+contact?: string, 
+/**
+ * The model, batch or serial number.
+ */
+model?: string, 
+/**
+ * The electrical rating, such as "5 V DC, 1 A".
+ */
+rating?: string, };
 
 /**
  * Any but the user's own is a proposal: it counts only once the user takes it.
