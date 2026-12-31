@@ -77,6 +77,7 @@ pub(crate) fn catalog() -> Vec<store::Engine> {
             store::claude_adapter(),
             store::codex(platform),
             store::opencode(platform),
+            store::speech(),
         ]
     };
     store::Platform::current().map(listed).unwrap_or_default()

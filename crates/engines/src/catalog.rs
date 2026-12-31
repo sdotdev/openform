@@ -273,6 +273,81 @@ pub fn ripgrep(platform: Platform) -> Engine {
     }
 }
 
+/// The two models that turn speech into text on this computer (crates/speech): a
+/// small one that keeps up while the words are spoken, and a large one that reads
+/// each stretch again. The files are the same for every system.
+pub fn speech() -> Engine {
+    const RELEASES: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
+    const LIVE: &str = "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17";
+    const CAREFUL: &str = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
+    let part = |name: &str, archive: &str, bytes, sha256: &str, keep: Vec<(&str, &str)>| Part {
+        name: name.into(),
+        version: "1".into(),
+        url: format!("{RELEASES}/{archive}.tar.bz2"),
+        bytes,
+        sha256: sha256.into(),
+        format: Format::TarBz2,
+        keep: Keep::Only(
+            keep.into_iter()
+                .map(|(from, to)| (from.to_owned(), to.to_owned()))
+                .collect(),
+        ),
+    };
+    Engine {
+        id: "speech".into(),
+        name: "Speech to text".into(),
+        version: "1".into(),
+        licence: "CC-BY-4.0 and Apache-2.0".into(),
+        source: "https://github.com/k2-fsa/sherpa-onnx".into(),
+        redirects: vec!["release-assets.githubusercontent.com".into()],
+        installed_bytes: 704_978_503,
+        parts: vec![
+            part(
+                "Live words",
+                LIVE,
+                127_887_156,
+                "9c559283e8498d3fe95913c79ca1cb454bb26281ac2b102b41306c7d752765d9",
+                vec![
+                    ("encoder-epoch-99-avg-1.int8.onnx", "live/encoder.int8.onnx"),
+                    ("decoder-epoch-99-avg-1.int8.onnx", "live/decoder.int8.onnx"),
+                    ("joiner-epoch-99-avg-1.int8.onnx", "live/joiner.int8.onnx"),
+                    ("tokens.txt", "live/tokens.txt"),
+                ],
+            ),
+            part(
+                "NVIDIA Parakeet",
+                CAREFUL,
+                482_423_982,
+                "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775",
+                vec![
+                    ("encoder.int8.onnx", "careful/encoder.int8.onnx"),
+                    ("encoder.int8.weights", "careful/encoder.int8.weights"),
+                    ("decoder.int8.onnx", "careful/decoder.int8.onnx"),
+                    ("joiner.int8.onnx", "careful/joiner.int8.onnx"),
+                    ("tokens.txt", "careful/tokens.txt"),
+                ],
+            ),
+        ],
+        licence_files: vec!["LICENSES/models.txt".into(), "LICENSES/Apache-2.0.txt".into()],
+        added: vec![
+            (
+                "LICENSES/models.txt".into(),
+                "Parakeet TDT 0.6B v2 by NVIDIA, under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),\n\
+                 converted to ONNX by the sherpa-onnx project.\n\
+                 Streaming Zipformer 20M, from the icefall project, under Apache-2.0.\n"
+                    .into(),
+                false,
+            ),
+            (
+                "LICENSES/Apache-2.0.txt".into(),
+                include_str!("../licences/Apache-2.0.txt").into(),
+                false,
+            ),
+        ],
+        most_bytes: 900_000_000,
+    }
+}
+
 const CLAUDE_ADAPTER: &str = "0.120.1";
 
 /// What lets openform speak with the user's own Claude Code: the ACP project's

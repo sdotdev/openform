@@ -21,6 +21,7 @@ import { PROVIDER } from "../own";
 import { Problem } from "../Problem";
 import { expertCommand, setRole } from "../roles";
 import { hearSaid } from "../said";
+import { useVoice, VoiceBar, VoiceButtons } from "../voice/Voice";
 import { ApprovalCard } from "./ApprovalCard";
 import { AUTO, autoName, autoPick, withLimits } from "./auto";
 import { SessionsContext, useSessions } from "./context";
@@ -191,6 +192,35 @@ function Sessions({ store }: { store: SessionStore }) {
     setTimeout(() => input.current?.focus());
   };
   useEffect(() => hearSaid((words) => hear.current(words)), []);
+  /** Words spoken on a call: sent at once, and what is typed in the box stays there. */
+  const sendSpoken = async (words: string) => {
+    if (readOnly || halting) return;
+    if (!store.current()) await start();
+    const at = store.current();
+    if (!at) return;
+    const kept = store.getState().drafts[at.id] ?? "";
+    store.type(words);
+    const sending = store.prompt();
+    // While the agent works, it gets them now if it takes words, as a voice call does.
+    const line = store.getState().queued[at.id]?.at(-1);
+    if (line?.text === words && TAKES_WORDS.includes(at.provider)) void store.add(at.id, line.id);
+    await sending;
+    if (kept) store.type(kept);
+  };
+  const voice = useVoice({
+    box: "prompt",
+    draft,
+    type: (words) => {
+      setDue(projectId, undefined);
+      store.type(words);
+    },
+    focus: () => input.current?.focus(),
+    send: (words) => void sendSpoken(words),
+    turn,
+    running,
+    asks: approvals.some((a) => a.sessionId === session?.id),
+  });
+  const listening = voice.mode === "dictating" || voice.mode === "finishing";
   // With no AI to send to, the chat offers to connect one, and nothing to type into.
   const noAi = !session && connections.list !== undefined && !chosen;
   // Words already sent stand in the box until an AI can take them, and then go.
@@ -508,9 +538,11 @@ function Sessions({ store }: { store: SessionStore }) {
             }}
           />
         )}
+        {hasBox && !readOnly && <VoiceBar voice={voice} running={running} />}
         {hasBox && (
           <AIComposer
-            className="max-w-none py-0"
+            // Grey while the words may still change.
+            className={listening ? "max-w-none py-0 [&_.text-foreground]:text-muted-foreground" : "max-w-none py-0"}
             label={`Request for ${opened.project.manifest.name}`}
             inputId="prompt"
             inputRef={input}
@@ -529,7 +561,8 @@ function Sessions({ store }: { store: SessionStore }) {
               if (due && text !== due.words) setDue(projectId, undefined);
               store.type(text);
             }}
-            readOnly={readOnly}
+            readOnly={readOnly || listening}
+            tools={<VoiceButtons voice={voice} disabled={readOnly} calls />}
             sources={parts}
             canAttach={false}
             // The store empties the box when the request is on its way.
@@ -537,6 +570,7 @@ function Sessions({ store }: { store: SessionStore }) {
             sendWhileBusy
             disabled={
               readOnly ||
+              listening ||
               !draft.trim() ||
               // What is typed while the agent works waits in line, whatever else goes on.
               (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))

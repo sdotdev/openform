@@ -20,6 +20,9 @@ const COMMANDS: &[&str] = &[
     "close_answer",
     "update_check",
     "update_install",
+    "speech_start",
+    "speech_feed",
+    "speech_stop",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

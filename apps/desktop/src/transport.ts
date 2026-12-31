@@ -114,3 +114,18 @@ export function onWindowClosing(mayClose: () => Promise<boolean>, stays: () => v
   addEventListener("openform:closing", () => void mayClose().then(answer, () => answer(false)));
   return invoke("page_listens");
 }
+
+/** What the microphone's words are so far (crates/speech). */
+export interface Heard {
+  done: string;
+  live: string;
+  quiet_ms: number;
+  reading: boolean;
+}
+
+/** Speech to text on this computer. Samples are mono, at 16 kHz. */
+export const speech = {
+  start: () => invoke<void>("speech_start"),
+  feed: (samples: Float32Array) => invoke<Heard>("speech_feed", new Uint8Array(samples.buffer)),
+  stop: () => invoke<string>("speech_stop"),
+};
