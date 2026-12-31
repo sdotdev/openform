@@ -32,12 +32,13 @@ export function Picker({
   children: ReactNode;
 }) {
   const [search, setSearch] = useState("");
-  const [added, setAdded] = useState<string>();
-  const agents = useAddAgent(store, setAdded);
+  // The programs there were before one was added: the other one is the new one, whatever it is called.
+  const [before, setBefore] = useState<string[]>();
+  const agents = useAddAgent(store, () => setBefore(programs.map((c) => c.provider)));
   // Picked once the list has it.
-  const fresh = added && programs.find((c) => c.title.startsWith(added));
+  const fresh = before && programs.find((c) => !before.includes(c.provider));
   if (fresh) {
-    setAdded(undefined);
+    setBefore(undefined);
     onPick(fresh.provider);
   }
   const wanted = search.trim().toLowerCase();

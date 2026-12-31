@@ -211,7 +211,7 @@ function List({
 }
 
 /** Fetching the list, reading about one agent and adding it, for wherever that is offered. */
-export function useAddAgent(store: ConnectionsStore | undefined, onAdded?: (name: string) => void) {
+export function useAddAgent(store: ConnectionsStore | undefined, onAdded?: () => void) {
   const [list, setList] = useState<AgentList>();
   const [read, setRead] = useState<{ agent: AgentFrom; told: DescribedAgent }>();
   const [doing, setDoing] = useState("");
@@ -256,7 +256,7 @@ export function useAddAgent(store: ConnectionsStore | undefined, onAdded?: (name
     await store.read();
     leave();
     setDone(`${visible(name)} is added, and stands in the list above. Press Check there to see whether it works.`);
-    onAdded?.(name);
+    onAdded?.();
     if (list) {
       const again = await store.send({ command: "read_agent_list", args: { refresh: false } });
       if (again.result === "done" && again.answer.answer === "agent_list") setList(again.answer.value);
