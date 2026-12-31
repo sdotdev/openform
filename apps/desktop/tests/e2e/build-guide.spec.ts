@@ -47,7 +47,7 @@ async function open(page: Page, steps?: object) {
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await expect(page.getByRole("tab", { name: "Brief" })).toBeVisible();
   await tab(page, "Build");
-  await page.getByRole("tab", { name: "Guide", exact: true }).click();
+  await page.getByRole("tab", { name: "Assembly", exact: true }).click();
 }
 
 async function accessible(page: Page) {
@@ -59,7 +59,7 @@ async function accessible(page: Page) {
 
 test("with no steps, the request for them goes to the chat's box and is not sent", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Ask for them" }).click();
+  await page.getByRole("button", { name: "Write the steps" }).click();
   await expect(page.getByRole("region", { name: "Chat" }).getByRole("textbox")).toHaveValue(/build guide/);
   expect(await sent(page, "send_prompt")).toHaveLength(0);
 });

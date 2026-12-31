@@ -1,6 +1,6 @@
-# The build guide
+# The assembly guide
 
-The user sees it under Build, Guide: one step at a time, with a picture of the product up to that step. You write the steps as files, `steps/<id>.json`, one a step. The id is the file's name: letters, digits, hyphens and underscores.
+The user sees it under Build, Assembly: one step at a time, with a picture of the product up to that step. You write the steps as files, `steps/<id>.json`, one a step. The id is the file's name: letters, digits, hyphens and underscores.
 
 Read the project first with `overview`. Every piece and wire you name must be there.
 
@@ -23,6 +23,8 @@ Read the project first with `overview`. Every piece and wire you name must be th
 - `pieces` and `wires` are ids from the project. Put each piece in one step, and each wire in one.
 - `parts` is for what is no piece of its own, such as screws: `[{ "part_id": "screw-m3", "count": 4 }]`.
 - `tools` names them. `caution` warns of one real danger in this step. `check` says what the user should see before going on.
+
+Write for somebody who has never built anything. Use everyday words, explain a term such as "header pin" where it first appears, and say which way round a thing goes. Cover everything from the printed or bought parts to the first time it is switched on, including soldering, plugging in and loading the firmware when the product needs them.
 
 Keep steps small: one action each. Write no time, difficulty, torque or rating that nobody has given you. openform adds its own warnings for hot tools, blades, lithium cells and mains voltage, so do not rely on it to find others.
 

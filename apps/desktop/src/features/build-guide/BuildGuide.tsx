@@ -14,7 +14,7 @@ import { send } from "../../transport";
 import { smallJpeg } from "./photo";
 import { StepPicture } from "./StepPicture";
 
-const ASK = 'Write the build guide for this product: the steps to put it together. Read the skill "guide" first.';
+const ASK = 'Write the assembly instructions for this product, for somebody who has never built anything. Read the skill "guide" first.';
 /** An agent may be writing steps while this is on screen. */
 const AGAIN_MS = 5000;
 
@@ -113,10 +113,10 @@ export function BuildGuide() {
         </>
       ) : (
         <EmptyState
-          label="Build guide"
-          title="No build steps yet"
-          description="The AI can write them from your design."
-          actions={writable && <Button onClick={() => say(ASK)}>Ask for them</Button>}
+          label="Assembly instructions"
+          title="No assembly steps yet"
+          description="Step-by-step instructions for putting your product together. The AI writes them from your design."
+          actions={writable && <Button onClick={() => say(ASK)}>Write the steps</Button>}
         />
       )}
       {gaps.length > 0 && (
