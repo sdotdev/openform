@@ -246,3 +246,45 @@ it("a sketch reads a clock or a motion chip over I2C, and a DHT11", { timeout: 1
     expect(at(1).warm).toMatchObject({ lit: "no" });
   }
 });
+
+it("a keypad, a remote and a card each reach the sketch", { timeout: 60_000 }, () => {
+  const { twin, at } = run(
+    {
+      uno: take("arduino-uno-r3"),
+      pad: take("keypad-4x4"),
+      ir: take("ir-receiver-vs1838b"),
+      rfid: take("card-reader-rc522"),
+    },
+    [
+      ...[1, 2, 3, 4].map((n) => `uno.d${n + 3} pad.r${n}`),
+      ...[1, 2, 3, 4].map((n) => `uno.a${n - 1} pad.c${n}`),
+      "uno.5v ir.vcc",
+      "ir.signal uno.d2",
+      "ir.ground uno.gnd-1",
+      "uno.3v3 rfid.power",
+      "uno.gnd-2 rfid.ground",
+      "uno.d9 rfid.reset",
+      "uno.d10 rfid.select",
+      "uno.d11 rfid.data",
+      "rfid.reply uno.d12",
+      "uno.d13 rfid.clock",
+    ],
+    "handheld",
+  );
+  const printed = () => twin.frame().serial.text;
+  at(0.2);
+  for (const [instance_id, key] of [
+    ["pad", "8"],
+    ["ir", "1"],
+    ["rfid", "fob"],
+  ] as const) {
+    twin.give({ input: "press", instance_id, key });
+    at(twin.frame().seconds + 0.2);
+    twin.give({ input: "let_go", instance_id, key });
+    at(twin.frame().seconds + 0.1);
+  }
+  expect(printed()).toContain("K8");
+  expect(printed()).toContain("I0C");
+  expect(printed()).toContain("C0A1B2C3D 92");
+  expect(() => twin.give({ input: "press", instance_id: "pad", key: "x" })).toThrow("The keys of pad are");
+});

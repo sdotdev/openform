@@ -3,6 +3,7 @@ import { ESP32_S3_LEVELS, ESP32_S3_NUMBERS, UNO_LEVELS, UNO_PLACES } from "../bo
 import { clock, humiditySensor, motionChip } from "./chips.ts";
 import { colourScreen } from "./colour-screen.ts";
 import { fourDigits, ledMatrix } from "./displays.ts";
+import { cardReader, irReceiver, keypad } from "./handheld.ts";
 import { analogSensor, joystick, rgbLight, sensorResistor, sevenSegment, slideSwitch, tiltSwitch } from "./kit.ts";
 import { motionSensor, relay, shiftRegister } from "./logic.ts";
 import { madeModel } from "./made.ts";
@@ -50,6 +51,9 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
     clock,
     motionChip,
     humiditySensor,
+    keypad,
+    irReceiver,
+    cardReader,
   ].map((m) => [m.name, m]),
 );
 

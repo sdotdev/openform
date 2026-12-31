@@ -203,6 +203,18 @@ export const PART: Record<string, Text> = {
     text: "A chip with tiny weights on springs inside, which shift as it is tilted or turned.",
     checked: "openform",
   },
+  keypad: {
+    text: "Each key joins one row wire to one column wire, so a board needs far fewer wires than there are keys.",
+    checked: "openform",
+  },
+  "ir-receiver": {
+    text: "A remote flashes infrared light in a code, and this turns the flashes into pulses that a board can count.",
+    checked: "openform",
+  },
+  "card-reader": {
+    text: "Its aerial powers a card that is held close, and the card answers with its number.",
+    checked: "openform",
+  },
   dht11: {
     text: "Measures the air and answers on one wire, with short and long pulses for noughts and ones.",
     checked: "openform",

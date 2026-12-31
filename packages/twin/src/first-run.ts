@@ -145,6 +145,12 @@ function inputsFor(
     ...sticks,
     ...all.filter(turned),
   ];
+  // A part with many keys gets a few of them typed, and a card reader is shown its card.
+  const typed = [
+    ...like(["keypad"]).map((p) => ({ ...p, keys: ["1", "2", "3", "#"], does: "types 123# on" })),
+    ...like(["ir-receiver"]).map((p) => ({ ...p, keys: ["1", "2"], does: "sends 1 and 2 from the remote to" })),
+    ...like(["card-reader"]).map((p) => ({ ...p, keys: ["card"], does: "holds its card to" })),
+  ];
   const inputs: TimedInput[] = [];
   const does: string[] = [];
   let at = before;
@@ -159,6 +165,15 @@ function inputsFor(
   if (buttons.length) {
     const each = buttons.length > 1 ? ", one after the other" : "";
     does.push(`It holds ${list(buttons.map((b) => b.instance.name))} for ${held} s${each}.`);
+  }
+  for (const { instance, keys, does: what } of typed) {
+    for (const key of keys) {
+      inputs.push({ at_seconds: round(at), input: { input: "press", instance_id: instance.id, key } });
+      at += HELD_OF_MANY;
+      inputs.push({ at_seconds: round(at), input: { input: "let_go", instance_id: instance.id, key } });
+      at += PAUSE_OF_MANY;
+    }
+    does.push(`It ${what} ${instance.name}.`);
   }
   for (const { instance } of dials) {
     for (let step = 0; step <= DIAL_STEPS; step++) {
