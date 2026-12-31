@@ -172,6 +172,10 @@ export const PROBLEM: Record<ProblemKind, Text> = {
     text: "A short circuit: the current finds a way with almost nothing to limit it. Things can get hot, burn or break.",
     checked: "circuit",
   },
+  two_supplies: {
+    text: "Two supplies on one wire push current into each other, and can damage both.",
+    checked: "circuit",
+  },
   too_much_current: { text: "More current than a part is made for heats it, and can burn it out.", checked: "circuit" },
   floating: {
     text: "A pin that is joined to nothing picks up noise, and reads on or off by chance. A pull-up or pull-down resistor gives it a value at rest.",

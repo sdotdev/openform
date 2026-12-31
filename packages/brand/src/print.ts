@@ -68,10 +68,10 @@ export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): s
 
 export const LABEL = { width: 80, height: 50 };
 
-/** A label to stick on, with the mark, the name and the given facts (four at most are drawn). */
+/** A label to stick on, with the mark, the name and the given facts (six at most are drawn). */
 export function labelSvg(brand: Brand, facts: readonly string[] = []): string {
   const { width, height } = LABEL;
-  const mark = 14;
+  const mark = 12;
   const x = width / 2;
   return sheet(
     width,
@@ -80,11 +80,11 @@ export function labelSvg(brand: Brand, facts: readonly string[] = []): string {
     layer(
       "print",
       `<rect width="${width}" height="${height}" fill="${brand.paper}"/>` +
-        markShapes(brand, x - mark / 2, 5, mark) +
-        line(brand.name, x, 26, 6, width - 10, brand.ink, 600) +
+        markShapes(brand, x - mark / 2, 3, mark) +
+        line(brand.name, x, 21, 5, width - 10, brand.ink, 600) +
         facts
-          .slice(0, 4)
-          .map((fact, i) => line(fact, x, 32 + i * 4.5, 3, width - 10, brand.ink))
+          .slice(0, 6)
+          .map((fact, i) => line(fact, x, 26 + i * 4, 2.8, width - 10, brand.ink))
           .join(""),
     ),
   );
@@ -121,4 +121,39 @@ export function boxPictureSvg(inside: { length: number; width: number; height: n
     [l, dy],
   ];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(l + dx)}" height="${n(h + dy)}" viewBox="0 0 ${n(l + dx)} ${n(h + dy)}">${side(front, 0)}${side(right, 0.14)}${side(top, 0.05)}${face(brand, { x: 0, y: dy, width: l, height: h })}</svg>`;
+}
+
+/**
+ * A card insert that holds the product in the middle of its box: a platform with
+ * a window of the product's size, and four walls that fold down from it. Nothing
+ * when there is no room for one. `thing` and `inside` are in mm.
+ */
+export function insertSvg(
+  inside: { length: number; width: number; height: number },
+  thing: { length: number; width: number },
+): string | undefined {
+  // A millimetre of play on the window, and one so that the platform goes into the box.
+  const [l, w] = [inside.length - 1, inside.width - 1];
+  const [a, b] = [thing.length + 1, thing.width + 1];
+  if (l - a < 4 || w - b < 4) return undefined;
+  const d = Math.min(40, Math.round(inside.height / 4));
+  const [x, y] = [(l - a) / 2 + d, (w - b) / 2 + d];
+  const outline = `M${n(d)} 0H${n(d + l)}V${n(d)}H${n(2 * d + l)}V${n(d + w)}H${n(d + l)}V${n(2 * d + w)}H${n(d)}V${n(d + w)}H0V${n(d)}H${n(d)}Z`;
+  const window_ = `M${n(x)} ${n(y)}h${n(a)}v${n(b)}h${n(-a)}Z`;
+  const folds = [
+    [d, d, d + l, d],
+    [d + l, d, d + l, d + w],
+    [d + l, d + w, d, d + w],
+    [d, d + w, d, d],
+  ]
+    .map(([x1, y1, x2, y2]) => `<line x1="${n(x1 ?? 0)}" y1="${n(y1 ?? 0)}" x2="${n(x2 ?? 0)}" y2="${n(y2 ?? 0)}"/>`)
+    .join("");
+  return sheet(
+    l + 2 * d,
+    w + 2 * d,
+    "Insert",
+    layer("print", `<path d="${outline}${window_}" fill="#ffffff" fill-rule="evenodd"/>`) +
+      layer("cut", `<path d="${outline}${window_}"/>`, ' fill="none" stroke="#000000" stroke-width="0.25"') +
+      layer("fold", folds, ' fill="none" stroke="#ff0000" stroke-width="0.25" stroke-dasharray="2 1.5"'),
+  );
 }

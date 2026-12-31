@@ -95,6 +95,30 @@ describe("before anything runs", () => {
     ]);
   });
 
+  it("the board's supply joined to another, a light that runs hot and no fuse", () => {
+    const socket = b.part("socket", undefined, [
+      b.pin("out", "source", b.is(5, "V"), b.is(2, "A")),
+      b.pin("gnd", "ground"),
+    ]);
+    const led = b.part("LED module", undefined, [
+      b.pin("plus", "supply", b.is(5, "V", 4, 6), b.is(0.6, "A")),
+      b.pin("gnd", "ground"),
+    ]);
+    const found = check({ socket, led }, [
+      "socket.out uno.5v",
+      "socket.gnd uno.gnd-1",
+      "led.plus uno.5v",
+      "led.gnd uno.gnd-1",
+    ]);
+    expect(found.map(([kind]) => kind)).toContain("two_supplies");
+    const limits = b
+      .twin({ pieces: { uno: b.uno, led }, wires: ["led.plus uno.5v", "led.gnd uno.gnd-1"], hex: idle })
+      .frame()
+      .limits.join("\n");
+    expect(limits).toContain("about 3 W");
+    expect(limits).toContain("no part is a fuse");
+  });
+
   it("a motor straight on a pin", () => {
     expect(check({ motor: b.motor }, ["uno.d9 motor.a", "uno.gnd-1 motor.b"])).toEqual([
       [

@@ -44,6 +44,7 @@ const SHORT: Record<string, string> = {
   used_twice: "Pin used twice",
   short: "Short circuit",
   too_much_current: "Too much current",
+  two_supplies: "Two supplies joined",
   floating: "Pin not connected",
 };
 
