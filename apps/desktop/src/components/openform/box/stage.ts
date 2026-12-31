@@ -1,4 +1,4 @@
-// The boxes of the opening: real shapes on a floor with light and shadow, drawn in large pixels.
+// The boxes of the opening: real shapes on a floor with light and shadow, drawn in ASCII characters.
 // One timeline in seconds moves them, so a skip or reduced motion only has to set the time.
 
 import { shapes, type Trade } from "@openform/crew";
@@ -7,11 +7,14 @@ import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPixelatedPass } from "three/addons/postprocessing/RenderPixelatedPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { type Colour, DOODLES, drawDoodle } from "./doodles";
 import { play, type Sound } from "./sounds";
 
-/** How large one pixel of the picture is, in screen pixels. */
-const PIXEL = 3;
+/** The characters, from the least ink to the most: the light on a surface picks one. */
+const RAMP = " .:-=+*#%@";
+/** How large one character's square is, in screen points. */
+const CELL = 5;
 const [WIDE, TALL, DEEP] = [2.4, 1.4, 1.8];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -21,6 +24,59 @@ const ease = (v: number) => v * v * (3 - 2 * v);
 /** Goes past the end and settles back. */
 const spring = (v: number) => 1 + 2.4 * (v - 1) ** 3 + 1.4 * (v - 1) ** 2;
 const mix = (a: number, b: number, v: number) => a + (b - a) * v;
+
+/** Redraws the picture as characters in the surface's own colour, `cell` canvas pixels each. */
+function ascii(cell: number) {
+  const atlas = texture(cell * RAMP.length, cell, (at) => {
+    at.fillStyle = "white";
+    at.font = `bold ${cell * 1.15}px ui-monospace, Menlo, monospace`;
+    at.textAlign = "center";
+    at.textBaseline = "middle";
+    for (const [i, c] of [...RAMP].entries()) at.fillText(c, (i + 0.5) * cell, cell / 2);
+  });
+  atlas.generateMipmaps = false;
+  atlas.minFilter = THREE.LinearFilter;
+  return new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      glyphs: { value: atlas },
+      size: { value: new THREE.Vector2(1, 1) },
+      cell: { value: cell },
+      pale: { value: !document.documentElement.classList.contains("dark") },
+    },
+    vertexShader:
+      "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `
+      uniform sampler2D tDiffuse, glyphs;
+      uniform vec2 size;
+      uniform float cell;
+      uniform bool pale;
+      varying vec2 vUv;
+      void main() {
+        vec2 px = vUv * size;
+        vec2 from = floor(px / cell) * cell;
+        vec4 c = vec4(0.0);
+        for (int x = 0; x < 2; x++)
+          for (int y = 0; y < 2; y++)
+            c += texture2D(tDiffuse, (from + (vec2(x, y) + 0.5) * cell * 0.5) / size);
+        c /= 4.0;
+        // Shadows and faint glows on the floor stay empty.
+        float solid = step(0.3, c.a);
+        vec3 colour = c.rgb / max(c.a, 0.001);
+        float light = sqrt(clamp(dot(colour, vec3(0.299, 0.587, 0.114)), 0.0, 1.0));
+        // Ink on a pale page: the darker the surface, the denser the character.
+        if (pale) light = 1.0 - light;
+        float i = min(floor(light * ${RAMP.length}.0), ${RAMP.length - 1}.0);
+        float ink = texture2D(glyphs, vec2((i + fract(px.x / cell)) / ${RAMP.length}.0, fract(px.y / cell))).a * solid;
+        // The character's density already says how lit it is, so its colour can stay bright.
+        vec3 tint = mix(colour, colour / max(max(colour.r, colour.g), max(colour.b, 0.001)), 0.5);
+        // A dim square of the surface's own colour behind it keeps the shape as solid as a pixel.
+        float under = (pale ? 0.7 : 0.4) * solid;
+        if (pale) tint = colour * 0.55;
+        gl_FragColor = vec4(mix(colour * under, tint, ink), mix(under, 1.0, ink));
+      }`,
+  });
+}
 
 function texture(w: number, h: number, paint: (at: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement("canvas");
@@ -570,8 +626,8 @@ const x0 = (keys: Key[]) => (keys.at(-1) as Key)[1];
 const z0 = (keys: Key[]) => (keys.at(-1) as Key)[3];
 
 const PLAN = errands();
-/** When the drawing is in the claw, and when the story is over. */
-export const CHOSEN = PLAN.grab;
+/** When the drawing turns into the thing, and when the story is over. */
+export const CHOSEN = PLAN.change;
 export const SURPRISED = PLAN.end;
 
 /** The example in the flesh, roughly: what the picked drawing turns into. */
@@ -764,15 +820,20 @@ export function makeStage(
   } catch {
     return;
   }
+  renderer.setPixelRatio(window.devicePixelRatio);
   renderer.shadowMap.enabled = true;
   renderer.domElement.setAttribute("aria-hidden", "true");
-  renderer.domElement.style.cssText = "display:block;width:100%;height:100%;image-rendering:pixelated";
+  renderer.domElement.style.cssText = "display:block;width:100%;height:100%";
   host.append(renderer.domElement);
   const { scene, camera, pose, cues, idle } = which === "first" ? firstBox(colour) : secondBox(colour, example);
   const composer = new EffectComposer(renderer);
-  const pixels = new RenderPixelatedPass(PIXEL, scene, camera, { normalEdgeStrength: 0.25, depthEdgeStrength: 0.35 });
+  const cell = Math.round(CELL * window.devicePixelRatio);
+  const characters = ascii(cell);
+  // One drawn pixel for each character, with the edges picked out.
+  const pixels = new RenderPixelatedPass(cell, scene, camera, { normalEdgeStrength: 0.25, depthEdgeStrength: 0.35 });
   composer.addPass(pixels);
   composer.addPass(new OutputPass());
+  composer.addPass(characters);
 
   let t = 0;
   let end = 0;
@@ -836,6 +897,7 @@ export function makeStage(
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
+    renderer.getDrawingBufferSize(characters.uniforms.size?.value);
     draw();
   });
   size.observe(host);
@@ -872,6 +934,8 @@ export function makeStage(
         }
       });
       pixels.dispose();
+      characters.uniforms.glyphs?.value.dispose();
+      characters.dispose();
       composer.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
