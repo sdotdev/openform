@@ -129,7 +129,9 @@ fn read(wish: &Wish) -> Result<Check, Why> {
     let project = Project::of(wish.folder, wish.made).ok_or(Why::Unreadable)?;
     let files = details.files.as_deref().unwrap_or_default();
     match (wish.kind, &details.command) {
-        (ToolKind::Web, None) if wish.searches_web && files.is_empty() => Ok(Check::Yes),
+        (ToolKind::Web, None) if files.is_empty() && (wish.searches_web || reads_page(details)) => {
+            Ok(Check::Yes)
+        }
         (ToolKind::Edit, None) => {
             // OpenCode also names the folder that it works in, which is no file.
             let changed: Vec<_> = files
@@ -173,6 +175,55 @@ fn read(wish: &Wish) -> Result<Check, Why> {
         }
         _ => Ok(Check::Judge),
     }
+}
+
+/// Only fetches a public web page by its address: nothing is posted, and the address
+/// has little room to carry anything away (record 0059).
+// shortcut: a short value in an address still leaves, and a public name can lead to
+// this network. Only a sandbox with its own network stops both.
+fn reads_page(details: &ApprovalDetails) -> bool {
+    let input = &details.raw["input"];
+    let (Some(url), Some(fields)) = (input["url"].as_str(), input.as_object()) else {
+        return false;
+    };
+    // What OpenCode and Claude Code send with a page. A method or a body is not here.
+    let reads = fields
+        .keys()
+        .all(|key| ["url", "prompt", "format", "timeout"].contains(&key.as_str()));
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let carried = rest.find(['?', '#']).map_or(0, |at| rest.len() - at);
+    // A name with a dot and a top level of letters: no address by number, no port,
+    // no name and password, and nothing of this computer or its network.
+    let top = host.rsplit_once('.').map_or("", |(_, top)| top);
+    let public = host.len() <= 80
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && top.len() >= 2
+        && top.bytes().all(|b| b.is_ascii_alphabetic())
+        && ![
+            "local",
+            "localhost",
+            "internal",
+            "lan",
+            "home",
+            "arpa",
+            "corp",
+        ]
+        .iter()
+        .any(|own| top.eq_ignore_ascii_case(own));
+    reads
+        && public
+        && url.len() <= 300
+        && carried <= 100
+        && url.bytes().all(|b| b.is_ascii_graphic() && b != b'\\')
+        && !crate::limits::has_secrets(&input["url"])
 }
 
 /// What in a command is the user's to decide, whatever a model would say. It looks
@@ -407,6 +458,44 @@ mod tests {
         ] {
             assert!(!may_leave(command, folder), "{command}");
         }
+    }
+
+    #[test]
+    fn a_page_is_read_without_a_question_only_by_a_plain_address() {
+        let reads = |input: serde_json::Value| {
+            let raw = serde_json::json!({ "input": input });
+            reads_page(&ApprovalDetails {
+                raw,
+                ..Default::default()
+            })
+        };
+        for url in [
+            "https://docs.rs/serde/latest/serde/",
+            "http://www.digikey.com/en/products/filter?keywords=hx711#specs",
+        ] {
+            assert!(
+                reads(serde_json::json!({ "url": url, "prompt": "pinout" })),
+                "{url}"
+            );
+        }
+        let long = format!("https://example.com/?d={}", "a".repeat(120));
+        for url in [
+            long.as_str(),
+            "https://127.0.0.1/x",
+            "https://[::1]/x",
+            "https://0x7f.0x1/x",
+            "http://localhost/x",
+            "https://router.local/x",
+            "https://metadata.google.internal/x",
+            "https://example.com:8080/x",
+            "https://user:pass@example.com/x",
+            "https://example.com\\@10.0.0.1/",
+            "file:///etc/passwd",
+        ] {
+            assert!(!reads(serde_json::json!({ "url": url })), "{url}");
+        }
+        let posts = serde_json::json!({ "url": "https://example.com/", "method": "POST" });
+        assert!(!reads(posts));
     }
 
     #[test]
