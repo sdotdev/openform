@@ -111,6 +111,14 @@ export const outlineOf = (part: PartId, solids: Solid[] = []) => outline(solids.
 export const roomFor = ({ project, closeness = {} }: Setup, pieces: readonly InstanceId[]) =>
   pieces.reduce((room, id) => room + (closeness[partOf(project, id)]?.mesh_mm ?? 0), ROOM);
 
+function closing<T>(twin: Twin, use: (twin: Twin) => T): T {
+  try {
+    return use(twin);
+  } finally {
+    twin.close();
+  }
+}
+
 /** Runs the whole run once. Call `loadContact` before. */
 export function search(setup: Setup, pieces: readonly [InstanceId, InstanceId]): Search {
   const { simulation } = setup;
@@ -118,11 +126,12 @@ export function search(setup: Setup, pieces: readonly [InstanceId, InstanceId]):
   const seen = simulation.contact === "is_reported" ? path(setup, first, pieces) : undefined;
   const before = found(setup, first);
   const clash = before.clashes.find((c) => samePieces(c.pieces, pieces));
+  first.close();
   // Pieces that block each other never get to where the fix has to work.
   const free: Setup = { ...setup, simulation: { ...simulation, contact: "is_reported" } };
   const { moments, reached } = !clash
     ? { moments: [], reached: new Map() }
-    : (seen ?? path(free, new Twin(free), pieces));
+    : (seen ?? closing(new Twin(free), (twin) => path(free, twin, pieces)));
   return { setup, pieces, before, clash, moments, reached };
 }
 
@@ -132,7 +141,7 @@ export function judge(
   fix: Omit<Fix, "works" | "why_not" | "tried">,
   changed: Setup,
 ): Fix {
-  const after = found(changed, new Twin(changed));
+  const after = closing(new Twin(changed), (twin) => found(changed, twin));
   const old = new Set(before.problems.map(problemKey));
   const tried = {
     seconds: setup.simulation.seconds,

@@ -167,6 +167,22 @@ export const PART: Record<string, Text> = {
     text: "Three LEDs in one case, red, green and blue, which share one minus leg. Each needs its own resistor.",
     checked: "led",
   },
+  "seven-segment": {
+    text: "Seven LEDs shaped as bars, and a dot, which share their minus side. The bars that are lit make a digit.",
+    checked: "led",
+  },
+  "motion-sensor": {
+    text: "Notices the warmth of a body as it moves, and raises its output pin.",
+    checked: "openform",
+  },
+  relay: {
+    text: "A coil that pulls a switch over, so that a small signal works a circuit that is not joined to it.",
+    checked: "switch",
+  },
+  "shift-register": {
+    text: "Takes bits one at a time on one wire and then puts them out on eight pins at once.",
+    checked: "openform",
+  },
   joystick: {
     text: "A thumb stick with two knobs inside, one for each direction, and a button under it.",
     checked: "divider",
@@ -240,6 +256,15 @@ export const PROBLEM: Record<ProblemKind, Text> = {
     text: "The load is more than the motor can turn, or something is in its way. It then takes the most current and gets hot.",
     checked: "stall",
   },
+  wire_pulled: {
+    text: "A loose wire is too short for this movement, so it would pull out or break.",
+    checked: "openform",
+  },
+  wire_twisted: {
+    text: "A wire that crosses a joint turning round and round winds up until it breaks.",
+    checked: "openform",
+  },
+  wire_caught: { text: "A moving piece can hook a loose wire and drag it off.", checked: "openform" },
   unknown_value: { text: "openform needs this figure and does not guess it.", checked: "openform" },
   no_model: { text: "openform cannot simulate this part yet, so it does nothing in a run.", checked: "openform" },
   not_simulated: { text: "openform leaves this out of a run, so a run says nothing about it.", checked: "openform" },

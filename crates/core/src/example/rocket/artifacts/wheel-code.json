@@ -1,0 +1,29 @@
+{
+  "id": "wheel-code",
+  "name": "Drive wheel, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "wheel"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Drive wheel/Drive wheel.js",
+        "bytes": 566,
+        "sha256": "0c02122fda50c4587bcfb98f794389c57691056d9c6dd33d97148627d400e047"
+      },
+      {
+        "path": "cad/Drive wheel/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

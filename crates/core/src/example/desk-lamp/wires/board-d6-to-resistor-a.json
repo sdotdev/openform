@@ -1,0 +1,12 @@
+{
+  "id": "board-d6-to-resistor-a",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d6"
+  },
+  "to": {
+    "instance_id": "resistor",
+    "pin_id": "a"
+  },
+  "colour": "yellow"
+}

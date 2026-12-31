@@ -1,0 +1,12 @@
+{
+  "id": "sensor-echo-to-board-d12",
+  "from": {
+    "instance_id": "sensor",
+    "pin_id": "echo"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "d12"
+  },
+  "colour": "green"
+}

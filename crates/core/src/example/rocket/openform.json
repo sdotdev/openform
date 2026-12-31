@@ -1,0 +1,11 @@
+{
+  "schema_version": 4,
+  "id": "rocket",
+  "name": "Rocket",
+  "created_at": "2026-12-31T12:00:00Z",
+  "up": [
+    0,
+    0,
+    1
+  ]
+}

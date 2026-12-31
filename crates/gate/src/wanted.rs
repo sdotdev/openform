@@ -228,6 +228,15 @@ impl Wanted {
         ])
     }
 
+    /// To serve a project's plain pages with openform's own script. Nothing of the
+    /// project runs outside the preview's window.
+    pub fn preview_pages(title: &str, program: &Program) -> Self {
+        Self::run(title, program).only_once().with_these_contents().on_terms(vec![
+            "openform serves the pages in the project's \"app\" folder as they are. None of the project's code runs outside the preview's window.".into(),
+            "The page can use the network, and other programs on this computer can open it.".into(),
+        ])
+    }
+
     /// To write anywhere inside these folders. They must exist already.
     pub fn write(title: &str, folders: &[&Path]) -> Self {
         let open = || {

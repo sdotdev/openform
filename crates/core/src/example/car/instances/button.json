@@ -1,0 +1,20 @@
+{
+  "id": "button",
+  "part_id": "button",
+  "name": "Go button",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      60,
+      36,
+      49.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

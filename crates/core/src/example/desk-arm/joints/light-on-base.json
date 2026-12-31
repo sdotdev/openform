@@ -1,0 +1,9 @@
+{
+  "id": "light-on-base",
+  "name": "Light on base",
+  "parent": "base",
+  "child": "light",
+  "moves": {
+    "motion": "fixed"
+  }
+}

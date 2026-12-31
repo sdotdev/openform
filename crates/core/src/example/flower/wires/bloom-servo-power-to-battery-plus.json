@@ -1,0 +1,12 @@
+{
+  "id": "bloom-servo-power-to-battery-plus",
+  "from": {
+    "instance_id": "bloom-servo",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "colour": "red"
+}

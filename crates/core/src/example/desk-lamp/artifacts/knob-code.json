@@ -1,0 +1,29 @@
+{
+  "id": "knob-code",
+  "name": "Knob, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "knob"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Knob/Knob.js",
+        "bytes": 497,
+        "sha256": "c258b115c1f4f4edd317765bbb1ca2beab048a061a54589429182b247ee1792b"
+      },
+      {
+        "path": "cad/Knob/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

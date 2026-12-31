@@ -1,0 +1,10 @@
+{
+  "tagline": "Drives around and keeps clear of walls",
+  "summary": "A two-wheeled car with a caster. Press its button and an Arduino Uno drives two gear motors through an L298N, and a distance sensor turns it away from walls.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}

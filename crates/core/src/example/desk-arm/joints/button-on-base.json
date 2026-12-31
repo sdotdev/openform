@@ -1,0 +1,9 @@
+{
+  "id": "button-on-base",
+  "name": "Button on base",
+  "parent": "base",
+  "child": "button",
+  "moves": {
+    "motion": "fixed"
+  }
+}

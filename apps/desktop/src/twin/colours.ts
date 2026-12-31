@@ -31,6 +31,10 @@ const WORDS: Record<string, number> = {
   white: 0xf4f5f8,
   orange: 0xee7a14,
 };
+/** A wire's colour word as the thing looks, or grey for one openform does not know. */
+export const wireColour = (word = "") =>
+  ({ ...WORDS, black: 0x2b2d33, brown: 0x8a5a32 })[word.toLowerCase()] ?? 0x8a919c;
+
 /** Known parts, as they look on the desk. */
 const KNOWN_PARTS: Record<string, number> = {
   "arduino-uno-r3": 0x00878f,

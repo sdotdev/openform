@@ -116,10 +116,11 @@ export function App({
   const folder = opened?.folder;
   const name = opened?.project.manifest.name;
   const id = opened?.project.manifest.id;
+  const theirs = opened?.project.manifest.theirs;
   useEffect(() => {
-    if (folder && name && id) noteRecent(folder, name, id);
+    if (folder && name && id) noteRecent(folder, name, id, theirs);
     document.title = name ? `${name} · openform` : "openform";
-  }, [folder, name, id]);
+  }, [folder, name, id, theirs]);
 
   /** The shortcuts of the shell. Says whether the press was one of them. */
   const shortcut = useEffectEvent((e: KeyboardEvent) => {

@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Rocket firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "589847997acfdf30a4bff1e2d046a142721c238d5a285ce9b6efdd14e41f990f"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/rocket.hex",
+        "bytes": 12683,
+        "sha256": "0acb04d767170cc63eda39659fe7f48c9c27cfcb2042e05b6b43394658357f45"
+      }
+    ]
+  }
+}

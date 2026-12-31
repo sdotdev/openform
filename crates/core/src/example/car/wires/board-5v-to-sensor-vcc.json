@@ -1,0 +1,12 @@
+{
+  "id": "board-5v-to-sensor-vcc",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "to": {
+    "instance_id": "sensor",
+    "pin_id": "vcc"
+  },
+  "colour": "red"
+}

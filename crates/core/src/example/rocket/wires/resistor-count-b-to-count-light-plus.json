@@ -1,0 +1,12 @@
+{
+  "id": "resistor-count-b-to-count-light-plus",
+  "from": {
+    "instance_id": "resistor-count",
+    "pin_id": "b"
+  },
+  "to": {
+    "instance_id": "count-light",
+    "pin_id": "plus"
+  },
+  "colour": "white"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "bloom-servo-on-chassis",
+  "name": "Petal servo on chassis",
+  "parent": "chassis",
+  "child": "bloom-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

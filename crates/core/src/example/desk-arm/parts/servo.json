@@ -46,8 +46,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
+        "state": "known",
+        "at_mm": [
+          37.0,
+          11.0,
+          -1.5
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -75,8 +85,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
+        "state": "known",
+        "at_mm": [
+          37.0,
+          11.0,
+          0.0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -104,8 +124,18 @@
         "reason": "Not looked up for this example."
       },
       "place": {
-        "state": "unknown",
-        "reason": "It is in a plug at the end of a loose lead, so it has no place on the servo."
+        "state": "known",
+        "at_mm": [
+          37.0,
+          11.0,
+          1.5
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     }
   ],

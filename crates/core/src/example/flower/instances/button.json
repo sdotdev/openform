@@ -1,0 +1,20 @@
+{
+  "id": "button",
+  "part_id": "button",
+  "name": "Bloom button",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      55,
+      30,
+      7.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

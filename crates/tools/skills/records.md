@@ -124,7 +124,7 @@ An Arduino Uno with two of its pins, `parts/uno.json`. Write every other pin tha
 
 ## What the simulation runs
 
-A part runs in openform only when `twin_model` names a simulation and its pins have the ids that the simulation expects. A part without one is only shown. Some also need figures, such as the ohms of a resistor; the Wiring tab says which.
+A part runs in openform only when `twin_model` names a simulation and its pins have the ids that the simulation expects, or when it has a `behaviour` of its own (read the `behaviour` skill, or `add-sensor`, `add-display` or `add-motor`). A part without either is only shown. Some also need figures, such as the ohms of a resistor; the Wiring tab says which.
 
 | `twin_model` | Pin ids |
 | --- | --- |
@@ -150,6 +150,10 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `tilt-switch` | `a`, `b` |
 | `slide-switch` | `a`, `common`, `b` |
 | `rgb-light` | `red`, `common` (minus), `green`, `blue` |
+| `seven-segment` | `a`, `b`, `c`, `d`, `e`, `f`, `g`, `dp`, `common` (minus) |
+| `motion-sensor` | `vcc`, `out`, `ground` |
+| `relay` | `signal`, `vcc`, `ground`, `no`, `com`, `nc`; on at a high signal |
+| `shift-register` | `data`, `clock`, `latch`, `clear`, `enable`, `power`, `ground`, `q0`, `q1`, `q2`, `q3`, `q4`, `q5`, `q6`, `q7`, `next` (QH') |
 | `joystick` | `ground`, `power`, `x`, `y`, `press` |
 
 A part with a `wheel_radius` setting (mm) on a joint that a motor turns is a wheel, and a product with wheels drives over the floor in a simulation.

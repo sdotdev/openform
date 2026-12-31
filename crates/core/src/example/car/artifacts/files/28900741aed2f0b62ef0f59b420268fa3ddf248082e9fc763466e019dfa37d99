@@ -1,0 +1,24 @@
+// An Arduino Uno R3, drawn simply. All sizes are in mm. It lies on z = 0, and x goes along
+// it from the end with the cables. The outline and the places of the pins and sockets are
+// figures of KiCad's footprint of the board. The heights are usual ones.
+const THICK = 1.6;
+
+function main(cad) {
+  const block = ([x1, x2], [y1, y2], low, high) => cad.makeBox([x1, y1, low], [x2, y2, high]);
+  // The board, and the part that sticks out at its end.
+  let board = block([0, 66.04], [0, 53.34], 0, THICK).fuse(block([66, 68.58], [5.08, 37.85], 0, THICK));
+  // A header's holes are 2.54 apart, and its block is as wide as that.
+  const header = (first, last, y) => block([first - 1.27, last + 1.27], [y - 1.27, y + 1.27], THICK, THICK + 8.5);
+  for (const one of [
+    header(27.94, 45.72, 2.54),
+    header(50.8, 63.5, 2.54),
+    header(18.8, 41.66, 50.8),
+    header(45.72, 63.5, 50.8),
+    // The sockets of the USB cable and of the power supply.
+    block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11),
+    block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11),
+  ]) {
+    board = board.fuse(one);
+  }
+  return board;
+}

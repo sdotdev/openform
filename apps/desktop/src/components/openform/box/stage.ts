@@ -552,7 +552,7 @@ export const EXAMPLES = [
   { key: "waving-cat", drawing: "cat", said: "A waving cat!", is: "The example cat that waves." },
   { key: "desk-lamp", drawing: "lamp", said: "A desk lamp!", is: "The example lamp that looks up." },
   { key: "rocket", drawing: "rocket", said: "A rocket!", is: "The example rocket that lifts off." },
-  { key: "car-park", drawing: "car", said: "A little car!", is: "The example car at a gate that opens." },
+  { key: "car", drawing: "car", said: "A little car!", is: "The example car that drives by itself." },
   { key: "flower", drawing: "plant", said: "A plant!", is: "The example flower that looks up to the sun." },
 ] as const;
 export type Example = (typeof EXAMPLES)[number];
@@ -669,12 +669,13 @@ function makeModel(colour: Colour, which: Example["key"]) {
     part(new THREE.ConeGeometry(0.26, 0.45, 24), "--arm", 0.1, 1.03);
     part(pin(0.12, 0.06), "--crate", 0.1, 0.5).position.z = 0.27;
     for (const side of [-1, 1]) part(new THREE.ConeGeometry(0.14, 0.42, 4), "--arm", 0.1 + side * 0.32, 0.08);
-  } else if (which === "car-park") {
-    part(new THREE.BoxGeometry(0.22, 0.8, 0.3), "--metal", -0.6, -0.15);
-    part(new THREE.BoxGeometry(1.4, 0.13, 0.13), "--arm", 0.02, 0.2);
-    part(new THREE.BoxGeometry(0.75, 0.24, 0.45), "--sleeve", 0.3, -0.38).position.z = -0.3;
-    part(new THREE.BoxGeometry(0.42, 0.22, 0.4), "--sleeve", 0.26, -0.15).position.z = -0.3;
-    for (const side of [-1, 1]) part(pin(0.12, 0.52), "--metal", 0.3 + side * 0.22, -0.46).position.z = -0.3;
+  } else if (which === "car") {
+    part(new THREE.BoxGeometry(1.7, 0.14, 0.9), "--metal", 0.05, -0.05);
+    part(new THREE.BoxGeometry(0.6, 0.26, 0.6), "--sleeve", -0.45, 0.15);
+    part(new THREE.BoxGeometry(0.55, 0.14, 0.55), "--arm", 0.35, 0.09);
+    part(new THREE.BoxGeometry(0.12, 0.26, 0.6), "--crate", 0.9, 0.15);
+    for (const side of [-1, 1]) part(pin(0.33, 0.2), "--arm", -0.45, -0.2).position.z = side * 0.56;
+    part(new THREE.SphereGeometry(0.11, 12, 10), "--metal", 0.7, -0.42);
   } else if (which === "flower") {
     part(new THREE.CylinderGeometry(0.3, 0.22, 0.4, 20), "--crate", -0.45, -0.35);
     part(new THREE.ConeGeometry(0.16, 0.75, 4), "--floor", -0.5, 0.2, 0.2);

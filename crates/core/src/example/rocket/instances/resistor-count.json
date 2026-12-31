@@ -1,0 +1,20 @@
+{
+  "id": "resistor-count",
+  "part_id": "resistor",
+  "name": "Countdown resistor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      72,
+      46,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

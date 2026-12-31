@@ -1,0 +1,7 @@
+// A TT gear motor, drawn simply. All sizes are in mm. Its shaft is on the line x = 0, z = 11, along y.
+function main(cad) {
+  const gears = cad.makeBox([-11, -9.4, 0], [26, 9.4, 22.5]);
+  const can = cad.makeBox([25, -9, 1.5], [59, 9, 21]);
+  const shaft = cad.makeCylinder(2.7, 9, [0, 9, 11], [0, 1, 0]);
+  return gears.fuse(can).fuse(shaft);
+}

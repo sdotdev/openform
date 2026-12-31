@@ -1,0 +1,99 @@
+// The examples of "Surprise me" that are products of their own: each does what it is for.
+import { readdirSync, readFileSync } from "node:fs";
+import { beforeAll, expect, it } from "vitest";
+import { clashes } from "../src/clash.ts";
+import { loadContact, type Setup, Twin } from "../src/index.ts";
+import * as b from "./build.ts";
+
+beforeAll(loadContact);
+
+function setup(key: string): Setup {
+  const root = new URL(`../../../crates/core/src/example/${key}/`, import.meta.url);
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, root), "utf8"));
+  const all = (folder: string) => readdirSync(new URL(folder, root)).map((file) => read(`${folder}/${file}`));
+  const bytes = (sha: string) => readFileSync(new URL(`artifacts/files/${sha}`, root), "utf8");
+  const project = {
+    manifest: read("openform.json"),
+    parts: all("parts"),
+    instances: all("instances"),
+    joints: all("joints"),
+    wires: all("wires"),
+    materials: all("materials"),
+    requirements: [],
+    frictions: [],
+    simulations: all("simulations"),
+  } as unknown as Setup["project"] & { simulations: Setup["simulation"][] };
+  const shapes: NonNullable<Setup["shapes"]> = {};
+  const closeness: NonNullable<Setup["closeness"]> = {};
+  for (const { id } of project.parts) {
+    const files: { path: string; sha256: string }[] = read(`artifacts/${id}-shape.json`).latest.files;
+    const made = JSON.parse(bytes(files.find((f) => f.path.endsWith("part.solids.json"))!.sha256));
+    shapes[id] = made.solids;
+    closeness[id] = { past_mm: made.past_mm, mesh_mm: made.mesh_mm };
+  }
+  const hex = bytes(read("artifacts/firmware.json").latest.files[0].sha256);
+  return {
+    ...b.exampleSetup({ project, shapes, closeness }),
+    simulation: project.simulations[0]!,
+    firmware: { board: hex },
+  };
+}
+
+it("the car drives, keeps off the walls and touches nothing", () => {
+  const made = setup("car");
+  const twin = new Twin(made);
+  const places: number[][] = [];
+  for (let at = 1; at <= 20; at++) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    places.push(frame.places.chassis!.at_mm.map(Math.round));
+    if (at === 1) expect(clashes(made.project, frame)).toEqual([]);
+  }
+  expect(places[1]![0]!).toBeGreaterThan(places[0]![0]!);
+  expect(twin.frame().problems).toEqual([]);
+  // It stays inside the floor.
+  for (const [x, y] of places) expect(Math.max(Math.abs(x!), Math.abs(y!))).toBeLessThan(750);
+});
+
+it("the lamp bends over and lights up, and its app switches it off", () => {
+  const made = setup("desk-lamp");
+  const twin = new Twin(made);
+  twin.runTo(3);
+  const lit = twin.frame();
+  expect(lit.problems).toEqual([]);
+  expect(clashes(made.project, lit)).toEqual([]);
+  expect(lit.joints["neck-tilt"]?.position).toBeCloseTo(35, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "0" });
+  twin.runTo(5);
+  expect(twin.frame().joints["neck-tilt"]?.position).toBeCloseTo(0, 0);
+});
+
+it("the rocket counts down, climbs its rail and its app launches it again", () => {
+  const made = setup("rocket");
+  const twin = new Twin(made);
+  let top = 0;
+  for (let at = 1; at <= 10; at += 0.5) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    top = Math.max(top, frame.joints.lift?.position ?? 0);
+    expect(clashes(made.project, frame)).toEqual([]);
+    expect(frame.problems).toEqual([]);
+  }
+  expect(top).toBeGreaterThan(50);
+  twin.give({ input: "serial", instance_id: "board", text: "L" });
+  twin.runTo(14);
+  expect(twin.frame().joints.lift?.position).toBeGreaterThan(10);
+});
+
+it("the flower opens all four petals and its app closes them", () => {
+  const made = setup("flower");
+  const twin = new Twin(made);
+  twin.runTo(4);
+  const open = twin.frame();
+  expect(open.problems).toEqual([]);
+  expect(clashes(made.project, open)).toEqual([]);
+  for (const id of ["bloom", "bloom-2", "bloom-3", "bloom-4"]) expect(open.joints[id]?.position).toBeCloseTo(65, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "0" });
+  twin.runTo(8);
+  expect(twin.frame().joints.bloom?.position).toBeCloseTo(0, 0);
+});

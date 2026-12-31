@@ -225,6 +225,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.10 of 3 s");
   await expect(page.getByTestId("pace")).toHaveText("Paused.");
   await page.getByText(/^What this simulation leaves out \(\d+\)$/).click();
+  await page.getByText(/^Every run \(\d+\)$/).click();
   await expect(page.getByText("Each motor feels the weight, friction and inertia", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Start" }).press("Enter");

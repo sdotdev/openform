@@ -4,6 +4,7 @@ import type { InstanceId } from "@openform/contracts";
 import { loadContact } from "./contact.ts";
 import { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
 import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
+import { loadSandbox } from "./parts/made.ts";
 import { tryChange } from "./proposed.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
@@ -136,12 +137,15 @@ export function serve(host: Host): (message: ToTwin) => void {
 
   const obey = async (message: ToTwin) => {
     if (typeof message?.say !== "string") throw new Error(NOT_FOR_US);
+    if (message.say === "ping") return host.send({ say: "pong" });
     if (message.say === "open") {
       stop();
       setup = message.setup;
       searched = undefined;
+      twin?.close();
       twin = undefined;
       await loadContact();
+      if (setup.project.parts.some((part) => part.behaviour)) await loadSandbox();
       if (setup.project.parts.some((part) => part.twin_model === "esp32-s3")) await loadEsp32S3(host.esp32s3);
       twin = new Twin(setup);
       host.send({ say: "ready" });
@@ -179,6 +183,7 @@ export function serve(host: Host): (message: ToTwin) => void {
         break;
       case "reset":
         stop();
+        twin.close();
         twin = new Twin(setup);
         show();
         break;

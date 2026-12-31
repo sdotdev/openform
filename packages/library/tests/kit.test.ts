@@ -13,7 +13,7 @@ const take = (id: string, chosen?: Record<string, number>): Part => {
   return recordOf(entry, id, id, 9, chosen);
 };
 
-function run(pieces: Record<string, Part>, wires: string[]) {
+function run(pieces: Record<string, Part>, wires: string[], sketch = "dial") {
   const project: Project = {
     ...b.plan({ pieces, wires }).project,
     simulations: [],
@@ -37,7 +37,9 @@ function run(pieces: Record<string, Part>, wires: string[]) {
   expect(checkWires(project).problems.map((p) => p.text)).toEqual([]);
   const answer = firstRun(project);
   if (!answer.ready) throw new Error(JSON.stringify(answer.missing));
-  const twin = new Twin({ project, simulation: answer.simulation, firmware: { uno: b.firmware("dial") } });
+  // Only the test presses and turns, so what a first run would do is left out.
+  const simulation = { ...answer.simulation, inputs: [] };
+  const twin = new Twin({ project, simulation, firmware: { uno: b.firmware(sketch) } });
   const at = (seconds: number) => {
     twin.runTo(seconds);
     expect(twin.frame().problems).toEqual([]);
@@ -113,4 +115,55 @@ it("the joystick moves and is pressed", { timeout: 60_000 }, () => {
   twin.give({ input: "dial", instance_id: "j", share: 1 });
   twin.give({ input: "press", instance_id: "j" });
   expect(at(0.3).j).toEqual({ kind: "joystick", share: 1, pressed: true });
+});
+
+it("a motion sensor counts on a display through a shift register, and switches a relay", {
+  timeout: 60_000,
+}, () => {
+  const segments = ["a", "b", "c", "d", "e", "f", "g"];
+  const { twin, at } = run(
+    {
+      uno: take("arduino-uno-r3"),
+      pir: take("motion-hc-sr501"),
+      relay: take("relay-5v"),
+      chip: take("shift-register-74hc595"),
+      digit: take("seven-segment"),
+      lamp: take("led-green-5mm"),
+      r: take("resistor"),
+      ...Object.fromEntries(segments.map((s) => [`r${s}`, take("resistor")])),
+    },
+    [
+      "uno.5v pir.vcc",
+      "uno.gnd-1 pir.ground",
+      "pir.out uno.d6",
+      "uno.5v relay.vcc",
+      "uno.gnd-1 relay.ground",
+      "uno.d5 relay.signal",
+      "uno.5v relay.com",
+      "relay.no r.a",
+      "r.b lamp.plus",
+      "lamp.minus uno.gnd-2",
+      "uno.5v chip.power",
+      "uno.5v chip.clear",
+      "uno.gnd-1 chip.ground",
+      "uno.gnd-1 chip.enable",
+      "uno.d2 chip.data",
+      "uno.d3 chip.clock",
+      "uno.d4 chip.latch",
+      ...segments.flatMap((s, n) => [`chip.q${n} r${s}.a`, `r${s}.b digit.${s}`]),
+      "digit.common uno.gnd-2",
+    ],
+    "kit",
+  );
+  const rest = at(0.1);
+  expect(rest.digit).toEqual({ kind: "text", text: "Shows 0" });
+  expect(rest.lamp).toMatchObject({ lit: "no" });
+  twin.give({ input: "press", instance_id: "pir" });
+  const moving = at(0.4);
+  expect(moving.digit).toEqual({ kind: "text", text: "Shows 1" });
+  expect(moving.lamp).toMatchObject({ lit: "yes" });
+  twin.give({ input: "let_go", instance_id: "pir" });
+  expect(at(0.7).lamp).toMatchObject({ lit: "no" });
+  twin.give({ input: "press", instance_id: "pir" });
+  expect(at(1).digit).toEqual({ kind: "text", text: "Shows 2" });
 });

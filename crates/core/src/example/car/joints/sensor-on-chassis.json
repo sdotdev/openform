@@ -1,0 +1,9 @@
+{
+  "id": "sensor-on-chassis",
+  "name": "Distance sensor on chassis",
+  "parent": "chassis",
+  "child": "sensor",
+  "moves": {
+    "motion": "fixed"
+  }
+}

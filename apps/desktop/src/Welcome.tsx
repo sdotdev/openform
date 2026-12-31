@@ -11,15 +11,24 @@ import {
   Label,
   PixelField,
 } from "@openform/ui";
-import { BoxLayered, ChevronRight, FolderOpenLayered, GiftLayered, Pencil, Trash as Trash2 } from "@openform/ui/icons";
+import {
+  BoxLayered,
+  ChevronRight,
+  FolderOpenLayered,
+  GiftLayered,
+  Pencil,
+  Trash as Trash2,
+  X,
+} from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
-import { setDue } from "./due";
+import { setDue, setParts } from "./due";
 import { folderName, namedProject, without } from "./names";
 import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { forgetRecent, readRecent } from "./recent";
 import type { Session, SessionState } from "./session";
+import { attach, MOST_ATTACHED } from "./sessions/attach";
 import { readPicture } from "./twin/picture";
 import { useVoice, VoiceBar, VoiceButtons } from "./voice/Voice";
 
@@ -127,6 +136,13 @@ function Picture({ of }: { of?: string }) {
 /** Copies an example and opens it. False when that did not happen. */
 export type MakeExample = (which?: string) => Promise<boolean>;
 
+/** What the AI is asked when a project starts from what the user has already. */
+export const CARRY_ON =
+  "I have already started on this. Look through what is in the project, write the brief from it, and tell me what is there and what to do next. Do not change my files yet.";
+
+/** A model that openform can show as a part. */
+const MODEL = /\.(step|stp|stl)$/i;
+
 export function Welcome({
   session,
   state,
@@ -218,21 +234,61 @@ export function Welcome({
   });
   const listening = voice.mode === "dictating" || voice.mode === "finishing";
 
-  const make = async () => {
+  const make = async (files: File[] = []) => {
     const words = idea.trim();
+    // Files alone name the project after the first of them.
+    const called = name.trim() || nameFrom((files[0]?.name ?? "").replace(/\.[^.]*$/, "").replace(/[-_]+/g, " "));
+    const folder = typed ?? (parent && folderName(called) ? inside(parent, folderName(called)) : "");
+    if (!called || !folder) {
+      setDetails(true);
+      return false;
+    }
     // A new product opens on its Brief, not on the tab that was open last.
-    if (words) keep(TAB, "brief");
-    await session.create(newFolder.trim(), name.trim());
+    if (words || files.length) keep(TAB, "brief");
+    await session.create(folder.trim(), called);
     // The sentence becomes the brief, so that it is kept and can be changed, and
     // the chat sends it to the AI: the press on this screen was the Send.
     const made = session.getState().opened;
-    if (words && made) {
+    if (!made) return false;
+    const { id } = made.project.manifest;
+    if (words) {
       session.type(words);
       // From here the Brief keeps it.
       forget(IDEA);
       void session.save();
-      setDue(made.project.manifest.id, { words });
     }
+    if (!files.length) {
+      if (words) setDue(id, { words });
+      return true;
+    }
+    setParts(
+      id,
+      files.filter((f) => MODEL.test(f.name)),
+    );
+    const copied = await attach(session, id, files);
+    if (copied.error) session.fail(copied.error);
+    else setDue(id, { words: `${words || CARRY_ON}\n\n${copied.lines}` });
+    return true;
+  };
+
+  /** A folder with the user's own work, which is not a project yet. */
+  const [theirs, setTheirs] = useState<string>();
+  const openAt = async (folder: string) => {
+    if (await session.open(folder)) return;
+    if (session.getState().error?.code !== "not_a_project") return;
+    // The question takes the place of the error.
+    session.fail(undefined);
+    setTheirs(folder);
+  };
+  const carryOn = async (folder: string) => {
+    setTheirs(undefined);
+    const words = idea.trim();
+    keep(TAB, "brief");
+    await session.create(folder, folder.split(/[\\/]/).filter(Boolean).pop() ?? "My project");
+    const made = session.getState().opened;
+    if (!made) return;
+    forget(IDEA);
+    setDue(made.project.manifest.id, { words: words ? `${words}\n\n${CARRY_ON}` : CARRY_ON });
   };
 
   const [noPlace, setNoPlace] = useState(false);
@@ -253,7 +309,7 @@ export function Welcome({
     setNoChooser(false);
     // Closing the chooser changes nothing.
     const chosen = await pickFolder().catch(() => setNoChooser(true));
-    if (chosen) await session.open(chosen);
+    if (chosen) await openAt(chosen);
   };
 
   const remove = async ({ folder, name, id }: ReturnType<typeof readRecent>[number]) => {
@@ -321,7 +377,8 @@ export function Welcome({
                 inputId="idea"
                 placeholder="A macropad, a plant that asks for water, a lid that lifts itself"
                 value={idea}
-                canAttach={false}
+                maxFiles={20}
+                maxFileSize={MOST_ATTACHED}
                 allowEmpty={name.trim() !== ""}
                 keepOnSubmit
                 disabled={busy || listening}
@@ -334,6 +391,7 @@ export function Welcome({
                 sources={sources}
                 onSubmit={(message) => {
                   const to = message.sources[0];
+                  if (message.files.length > 0) return make(message.files);
                   if (to) void send(message.text, to);
                   else form.current?.requestSubmit();
                 }}
@@ -409,7 +467,7 @@ export function Welcome({
                       variant="ghost"
                       className={CARD}
                       title={r.folder}
-                      onClick={() => void session.open(r.folder)}
+                      onClick={() => void openAt(r.folder)}
                     >
                       <Picture of={r.folder} />
                       <span className="max-w-full truncate px-1 font-medium">{r.name}</span>
@@ -419,15 +477,21 @@ export function Welcome({
                       variant="secondary"
                       size="icon-sm"
                       className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                      aria-label={`Delete ${r.name}`}
-                      title="Delete"
+                      // Their own folder is never deleted from here.
+                      aria-label={r.theirs ? `Take ${r.name} off this list` : `Delete ${r.name}`}
+                      title={r.theirs ? "Take off this list. The folder stays." : "Delete"}
                       disabled={busy}
                       onClick={() => {
+                        if (r.theirs) {
+                          forgetRecent(r.folder);
+                          setRecent(readRecent());
+                          return;
+                        }
                         setNotDeleted("");
                         setDoomed(r);
                       }}
                     >
-                      <Trash2 aria-hidden />
+                      {r.theirs ? <X aria-hidden /> : <Trash2 aria-hidden />}
                     </Button>
                   </li>
                 ))}
@@ -461,6 +525,24 @@ export function Welcome({
               {noPlaceSays}
             </div>
           )}
+          <Dialog open={theirs !== undefined} onOpenChange={(open) => !open && setTheirs(undefined)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Continue this in openform?</DialogTitle>
+                <DialogDescription>
+                  openform adds its own project files to this folder, and your AI reads what is there. Your files stay
+                  as they are.
+                </DialogDescription>
+              </DialogHeader>
+              <p className="rounded-lg bg-muted px-2 py-1.5 font-mono text-xs break-all">{theirs}</p>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setTheirs(undefined)}>
+                  Cancel
+                </Button>
+                <Button onClick={() => theirs && void carryOn(theirs)}>Continue it</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
           <Dialog open={doomed !== undefined} onOpenChange={(open) => !open && !deleting && setDoomed(undefined)}>
             <DialogContent initialFocus={keepIt}>
               <DialogHeader>

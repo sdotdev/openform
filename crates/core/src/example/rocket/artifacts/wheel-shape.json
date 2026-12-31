@@ -1,0 +1,51 @@
+{
+  "id": "wheel-shape",
+  "name": "Drive wheel, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "wheel"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "wheel-code"
+        },
+        "revision": "88f6f9602dbba2799bb012cb7d42d5636ec34e757bf5ac0edfdcce6768d48ea7"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Drive wheel/view.bin",
+        "bytes": 3840,
+        "sha256": "534df0a899a7078fd72c465ce03d3fb44f7b6dc6edd25a78273f0d9bd853afc9"
+      },
+      {
+        "path": "cad/Drive wheel/part.solids.json",
+        "bytes": 1796,
+        "sha256": "b9636dc9e4df389b6f1c8e6afa092b395a22266418e4e4f06d67cf780fab7042"
+      },
+      {
+        "path": "cad/Drive wheel/shape.json",
+        "bytes": 1213,
+        "sha256": "78de03b0c7b2c184a7a20ebfb3063aa00fb623ec7e8f248633538b8414be776e"
+      },
+      {
+        "path": "cad/Drive wheel/part.step",
+        "bytes": 75586,
+        "sha256": "25804a7db533956feec2de3a729d625af1648884865b8ea5bbf0c766eb70a61d"
+      }
+    ]
+  }
+}

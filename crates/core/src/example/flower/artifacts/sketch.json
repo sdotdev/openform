@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "Flower sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/flower.ino",
+        "bytes": 1063,
+        "sha256": "737e3db0f23e26fdb1c04ab6446b19e864c6239def0bb32e570b3f331ea0419b"
+      }
+    ]
+  }
+}

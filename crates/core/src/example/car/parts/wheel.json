@@ -1,0 +1,48 @@
+{
+  "id": "wheel",
+  "name": "Wheel",
+  "count": 2,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.038,
+      "unit": "kg",
+      "evidence": {
+        "source": "Adafruit 3766, wheel for TT motors, https://www.adafruit.com/product/3766",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "38.0 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "wheel_radius": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 31.5,
+        "unit": "mm",
+        "evidence": {
+          "source": "Adafruit 3766, wheel for TT motors, https://www.adafruit.com/product/3766",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "63 × 29 mm",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  }
+}

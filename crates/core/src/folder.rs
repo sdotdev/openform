@@ -601,6 +601,7 @@ pub fn new_project(name: &str, now: jiff::Timestamp) -> Project {
             created_at: now,
             up: [0.0, 0.0, 1.0],
             software: false,
+            theirs: false,
         },
         brief: String::new(),
         dossier: None,

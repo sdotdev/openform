@@ -1,0 +1,9 @@
+{
+  "id": "engine-light-on-chassis",
+  "name": "Engine light on chassis",
+  "parent": "chassis",
+  "child": "engine-light",
+  "moves": {
+    "motion": "fixed"
+  }
+}

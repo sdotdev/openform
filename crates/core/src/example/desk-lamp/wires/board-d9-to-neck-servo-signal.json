@@ -1,0 +1,12 @@
+{
+  "id": "board-d9-to-neck-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d9"
+  },
+  "to": {
+    "instance_id": "neck-servo",
+    "pin_id": "signal"
+  },
+  "colour": "orange"
+}

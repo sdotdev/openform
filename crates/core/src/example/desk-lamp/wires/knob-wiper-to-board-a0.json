@@ -1,0 +1,12 @@
+{
+  "id": "knob-wiper-to-board-a0",
+  "from": {
+    "instance_id": "knob",
+    "pin_id": "wiper"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "a0"
+  },
+  "colour": "blue"
+}

@@ -453,6 +453,32 @@ previews: Array<Preview>,
  */
 head: number, };
 
+export type Behaviour = { 
+/**
+ * The web address of the datasheet that the code and its tests are built from.
+ */
+datasheet: string, 
+/**
+ * JavaScript, one line an item. `packages/twin/src/parts/made.ts` says what it may use.
+ */
+code: Array<string>, 
+/**
+ * Tests against the figures of the datasheet, in the form that `made.ts` reads.
+ */
+tests: Array<unknown>, 
+/**
+ * Its I2C address and pins, when it talks on a bus.
+ */
+i2c?: BehaviourI2c, 
+/**
+ * Its SPI pins, when it listens on them.
+ */
+spi?: BehaviourSpi, };
+
+export type BehaviourI2c = { address: number, data: string, clock: string, };
+
+export type BehaviourSpi = { data: string, clock: string, select?: string, };
+
 /**
  * A serial port over USB.
  */
@@ -692,7 +718,7 @@ export type CloseReason = "closed" | "program_ended" | "ended";
 export type Command = { "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
 /**
  * Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
- * `car-park` or `flower`.
+ * `car` or `flower`.
  */
 example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
@@ -1595,7 +1621,11 @@ up: [number, number, number],
 /**
  * A product of software alone, which shows no CAD or hardware.
  */
-software?: boolean, };
+software?: boolean, 
+/**
+ * The folder held the user's own files before openform. openform then never deletes it.
+ */
+theirs?: boolean, };
 
 export type MarkShape = "circle" | "square" | "hexagon";
 
@@ -1980,7 +2010,12 @@ actuator?: Actuator,
  * Absent when the twin only shows it. The ids of `pins` must be the ones the
  * model lists. The twin reports one that is missing, and never guesses.
  */
-twin_model?: string, };
+twin_model?: string, 
+/**
+ * How it behaves in a run, written by an AI for this project. The twin runs
+ * it in a sandbox, and ignores it when `twin_model` names a model of its own.
+ */
+behaviour?: Behaviour, };
 
 export type PartId = string;
 
@@ -2303,7 +2338,7 @@ block: string, first_piece: number, last_piece: number, text: string, };
 export type Request = { command_id: CommandId, } & ({ "command": "about" } | { "command": "create_project", "args": { folder: string, name: string, } } | { "command": "create_example", "args": { parent: string, 
 /**
  * Which one: `desk-arm` (when left out), `waving-cat`, `desk-lamp`, `rocket`,
- * `car-park` or `flower`.
+ * `car` or `flower`.
  */
 example?: string, } } | { "command": "open_project", "args": { folder: string, } } | { "command": "delete_project", "args": { folder: string, 
 /**
@@ -3163,7 +3198,12 @@ export type Wire = { id: WireId, from: PinAt, to: PinAt,
 /**
  * Such as "red". For the drawing only.
  */
-colour?: string, };
+colour?: string, 
+/**
+ * Points the wire goes through on its way, in mm and in the same coordinates as where the
+ * pieces are. For the drawing only.
+ */
+via?: Array<[number, number, number]>, };
 
 export type WireId = string;
 

@@ -60,6 +60,8 @@ It changes nothing. `records` holds the whole records to write, and `withRecords
 
 A part model sees the voltage on its own pins, the time, and what a person does to it. It never sees the firmware. The name goes in a part's `twin_model`, and the part's pins must have these ids. A setting that is missing is unknown, and the twin says what it cannot tell without it.
 
+A part with no `twin_model` of openform's can carry its own code in `behaviour`, written by an AI from a datasheet. `src/parts/made.ts` runs it in QuickJS compiled to WebAssembly, tests it against the datasheet figures in the record, and says "AI-made, not checked" on the run until they pass. The `behaviour` skill in `crates/tools/skills` says what the code may use.
+
 | `twin_model` | Pins | Settings | Current |
 | --- | --- | --- | --- |
 | `push-button` | `a1`, `a2`, `b1`, `b2` | None | Whatever the circuit gives |
@@ -74,6 +76,10 @@ A part model sees the voltage on its own pins, the time, and what a person does 
 | `dc-motor` | `a`, `b` | None. It reads the part's `actuator` | The voltage across it, less what it makes itself while it turns, divided by the resistance of its winding |
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2`, `motor_power`, `power`, `ground` | `voltage_drop` | What its motor takes. Its own, and what it takes from its supplies, only at worst |
 | `motor-driver-2` | `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4`, `motor_power`, `power`, `ground` | `voltage_drop` | As `motor-driver`, for two motors |
+| `seven-segment` | `a`, `b`, `c`, `d`, `e`, `f`, `g`, `dp`, `common` (minus) | `forward_voltage`, `max_current` | As `light`, for each bar |
+| `motion-sensor` | `vcc`, `out`, `ground` | None. A press is movement | Next to nothing |
+| `relay` | `signal`, `vcc`, `ground`, `no`, `com`, `nc`. On at a high signal | None | 70 Ω across its supply while on |
+| `shift-register` | `data`, `clock`, `latch`, `clear`, `enable`, `power`, `ground`, `q0`, `q1`, `q2`, `q3`, `q4`, `q5`, `q6`, `q7`, `next` | None | What the circuit takes from its outputs |
 | `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
 | `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |
 | `analog-sensor` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row, between ground (`end_1`) and supply (`end_2`). A run sets the level |

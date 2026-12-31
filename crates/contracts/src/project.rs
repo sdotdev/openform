@@ -57,6 +57,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub software: bool,
+    /// The folder held the user's own files before openform. openform then never deletes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub theirs: bool,
 }
 
 /// The lists are in order of id, because each item is a file of its own. Ids
@@ -180,6 +184,48 @@ pub struct Part {
     /// model lists. The twin reports one that is missing, and never guesses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin_model: Option<String>,
+    /// How it behaves in a run, written by an AI for this project. The twin runs
+    /// it in a sandbox, and ignores it when `twin_model` names a model of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Behaviour>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Behaviour {
+    /// The web address of the datasheet that the code and its tests are built from.
+    pub datasheet: String,
+    /// JavaScript, one line an item. `packages/twin/src/parts/made.ts` says what it may use.
+    pub code: Vec<String>,
+    /// Tests against the figures of the datasheet, in the form that `made.ts` reads.
+    #[ts(type = "Array<unknown>")]
+    pub tests: Vec<serde_json::Value>,
+    /// Its I2C address and pins, when it talks on a bus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub i2c: Option<BehaviourI2c>,
+    /// Its SPI pins, when it listens on them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub spi: Option<BehaviourSpi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct BehaviourI2c {
+    pub address: u8,
+    pub data: String,
+    pub clock: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct BehaviourSpi {
+    pub data: String,
+    pub clock: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub select: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

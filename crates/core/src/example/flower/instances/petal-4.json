@@ -1,0 +1,20 @@
+{
+  "id": "petal-4",
+  "part_id": "petal-4",
+  "name": "Petal 4",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}
