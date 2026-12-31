@@ -1042,6 +1042,18 @@ impl Core {
                     .write_file(&path, &text, based_on.as_ref())
                     .map(Answer::ProjectFile)
             }),
+            Command::Attach {
+                project_id,
+                name,
+                data,
+            } => {
+                let bytes = BASE64_STANDARD.decode(data).map_err(|_| {
+                    ProjectError::Invalid("the attached file did not arrive whole".into())
+                })?;
+                self.with(&project_id, |store| {
+                    store.attach(&name, &bytes).map(Answer::Attached)
+                })
+            }
             Command::CompareResults {
                 project_id,
                 artifact_id,
@@ -2126,8 +2138,11 @@ impl Core {
         let root = hold(&self.open)
             .get(&project_id)
             .map(|project| project.store.root().to_owned());
-        let available =
-            root.is_some_and(|root| root.join("node_modules/vite/package.json").is_file());
+        let available = root.is_some_and(|root| {
+            ["node_modules/vite/package.json", "app/index.html"]
+                .iter()
+                .any(|file| root.join(file).is_file())
+        });
         let (picking, picked) = self.previews.picked(&project_id);
         Answer::Preview(PreviewNow {
             project_id,

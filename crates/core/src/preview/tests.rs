@@ -282,8 +282,13 @@ fn a_project_without_vite_is_not_asked_about() {
     let PreviewState::Off { why: Some(why), .. } = bench.start() else {
         panic!("it was started");
     };
-    assert!(why.contains("needs Vite"), "{why}");
+    assert!(why.contains("needs an app/index.html"), "{why}");
     assert!(bench.questions().is_empty());
+
+    // Plain pages are enough, and are still asked about.
+    fs::create_dir(bench.folder().join("app")).unwrap();
+    fs::write(bench.folder().join("app/index.html"), "<p>demo</p>").unwrap();
+    assert_eq!(bench.start(), PreviewState::Asking);
 }
 
 #[test]

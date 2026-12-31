@@ -1,7 +1,7 @@
 // What an agent made goes into the project by itself, as soon as its answer has
 // ended. The user takes out what they do not want, in the Brief or with Undo.
 
-import type { CommandError, Dossier, ProjectRecord, RecordRef } from "@openform/contracts";
+import type { CommandError, Dossier, Project, ProjectRecord, RecordRef } from "@openform/contracts";
 import type { Cad } from "../cad/store";
 import { keep, read } from "../own";
 import type { Session } from "../session";
@@ -174,6 +174,7 @@ export async function takeAnswer(
   sessions: SessionStore,
   cad: () => Promise<Cad | undefined>,
   turn: string,
+  recheck: (project: Project) => Promise<string[]>,
 ) {
   const project = session.getState().opened?.project.manifest.id;
   const from = sessions.getState().sessions.find((s) => s.turns.some((t) => t.id === turn));
@@ -203,21 +204,65 @@ export async function takeAnswer(
   const now = session.getState().opened?.project;
   // openform's own two follow-ups are each sent once, not in answer to themselves.
   const prompt = asked(found.prompt).words;
+  const checking = [CHECK, VERIFY, STILL].some((start) => prompt.startsWith(start));
+  // Files or shapes that it changed itself count too.
+  const touched = found.items.some((i) => i.kind === "tool" && i.outcome === "completed" && changes(i));
   if (unread && !prompt.startsWith(UNREAD)) {
     return send(sessions, from.id, turn, `${UNREAD} ${unread}\nPlease write the whole block again.`);
   }
   if (!design || !now) {
-    // Files or shapes that it changed itself are checked too, once.
-    const changed = found.items.some((i) => i.kind === "tool" && i.outcome === "completed" && changes(i));
-    if (changed && !prompt.startsWith(CHECK) && !prompt.startsWith(VERIFY)) send(sessions, from.id, turn, VERIFYING);
+    if (checking) return lookAgain();
+    if (touched) send(sessions, from.id, turn, VERIFYING);
     return;
   }
   const gaps = stillMissing(design, now);
   if (anyGap(gaps) || failed.length) return askForRest(sessions, from.id, turn, project, gaps, failed);
   keep(`openform.gaps.${project}.${from.id}`, "");
+  if (checking) return lookAgain();
   // The design is only in the model now, so this is the first time the agent can see it.
-  if (!prompt.startsWith(CHECK) && design.parts.some((p) => p.at.length)) send(sessions, from.id, turn, CHECKING);
+  if (design.parts.some((p) => p.at.length)) send(sessions, from.id, turn, CHECKING);
+
+  /** The agent has had its say on its own work. openform now looks for itself. */
+  async function lookAgain() {
+    const open = session.getState().opened?.project;
+    if (!open || open.manifest.id !== project || !from) return;
+    const left = await recheck(open);
+    // Only the ones in a row count: a later change gets its own two.
+    const before = [...from.turns].reverse().findIndex((t) => !asked(t.prompt).words.startsWith(STILL));
+    const repairs = before < 0 ? from.turns.length : before;
+    const again =
+      left.length > 0 &&
+      repairs < MOST_REPAIRS &&
+      send(
+        sessions,
+        from.id,
+        turn,
+        `${STILL}\n${left.slice(0, 20).join("\n")}\nRepair these, then say in one line what you did.`,
+      );
+    keep(leftKey(open.manifest.id), JSON.stringify({ turn, left, again, time: new Date().toISOString() }));
+    changed();
+  }
 }
+
+/** What openform's own check found after an agent's last repair. */
+export interface Left {
+  turn: string;
+  left: string[];
+  /** It was sent back to the agent. */
+  again: boolean;
+  time: string;
+}
+const leftKey = (project: string) => `openform.recheck.${project}`;
+export function readLeft(project: string): Left | undefined {
+  try {
+    return JSON.parse(read(leftKey(project))) as Left;
+  } catch {
+    return undefined;
+  }
+}
+/** Times that what still fails goes back to the agent. */
+const MOST_REPAIRS = 2;
+export const STILL = "openform checked again, and this still fails:";
 
 const UNREAD = "openform could not read your block.";
 export const CHECK = "openform has added your design.";

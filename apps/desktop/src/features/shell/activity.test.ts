@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession, Item, SessionsState } from "../../sessions/store";
-import { activityOf, inProject } from "./activity";
+import { activityOf, handoffOf, inProject, rolesOf } from "./activity";
 
 const tool = (label: string, more: Partial<Extract<Item, { kind: "tool" }>> = {}): Item => ({
   kind: "tool",
@@ -78,4 +78,10 @@ describe("what the agent is doing", () => {
     const approvals = [{ sessionId: "s" }] as unknown as SessionsState["approvals"];
     expect(at([tool("rm")], { approvals })?.words).toBe("Waiting for you");
   });
+});
+
+it("the step that sends a helper stands with that helper", () => {
+  const sent = { kind: "tool", tool: "other", label: "model: Cut the grooves" } as never;
+  expect(rolesOf([sent])).toEqual(["mechanical"]);
+  expect(handoffOf(sent)?.task).toBe("Cut the grooves");
 });

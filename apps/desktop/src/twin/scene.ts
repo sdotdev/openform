@@ -253,6 +253,8 @@ export class View {
   /** The room that the product takes as designed, along its own axes. Sections keep to it while a run moves the pieces. */
   #home = new Box3();
   #places: Places = {};
+  /** How a product that drives has moved, which the points a wire goes through move with. */
+  #driven: Frame["driven"];
   readonly #awake: Awake;
   /** Turns the y axis, which the camera circles, onto the product's up. */
   readonly #upright: Quaternion;
@@ -432,6 +434,11 @@ export class View {
     for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
     this.#wires.clear();
     const up = this.#camera.up.clone().normalize();
+    const turn = this.#driven && new Quaternion(...this.#driven.turn);
+    const carried = (p: readonly number[]) => {
+      const point = new Vector3(...(p as [number, number, number]));
+      return turn && this.#driven ? point.applyQuaternion(turn).add(new Vector3(...this.#driven.at)) : point;
+    };
     for (const [n, { via, colour }] of this.#leads.entries()) {
       const [a, b] = ends[n] as (Vector3 | undefined)[];
       if (!a || !b) continue;
@@ -439,7 +446,7 @@ export class View {
       const lift = up.clone().multiplyScalar(4 + a.distanceTo(b) * 0.15);
       const path = new CurvePath<Vector3>();
       if (via?.length) {
-        const points = [a, ...via.map((p) => new Vector3(...(p as [number, number, number]))), b];
+        const points = [a, ...via.map(carried), b];
         for (let at = 1; at < points.length; at++) {
           path.add(new LineCurve3(points[at - 1] as Vector3, points[at] as Vector3));
         }
@@ -715,7 +722,8 @@ export class View {
   }
 
   /** Puts each piece where it is. A piece with no place is not drawn. */
-  place(places: Places, moving: boolean, atStart = false) {
+  place(places: Places, moving: boolean, atStart = false, driven?: Frame["driven"]) {
+    this.#driven = driven;
     cancelAnimationFrame(this.#arriving);
     if (atStart) this.#removeTrails();
     this.#places = places;

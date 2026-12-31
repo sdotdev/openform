@@ -11,13 +11,24 @@ import {
   Folder as FolderIcon,
   Lock as LockIcon,
 } from "@openform/ui/icons";
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { OpenIn } from "../cad/OpenIn";
 import { useProject } from "../context";
+import { useActivity } from "../features/shell/AgentCursor";
 import { ViewsContext } from "../features/shell/views";
 import { useRoles } from "../roles";
 import { visible } from "../sessions/visible";
-import { diff } from "./diff";
+import { diff, type Line } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
 import { languageOf } from "./language";
 import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
@@ -499,6 +510,7 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
     setFailed(undefined);
   };
 
+  const typing = useTyped(`${id}\n${path}`, current, gone, useActivity() !== undefined);
   const programmer = useRoles()("code");
   // Who did not say they program is asked once per file, so that Edit is not pressed by accident.
   const [asking, setAsking] = useState(false);
@@ -623,7 +635,7 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
           ) : file.text === "" ? (
             said("This file is empty.")
           ) : (
-            <Text text={file.text} path={path} />
+            <Text text={typing?.text ?? file.text} marks={typing?.marks} path={path} />
           )}
           {found?.cut && (
             <p className="px-4 py-2 text-xs text-status-warn">
@@ -667,8 +679,56 @@ function Compare({ from, to }: { from: string; to: string }) {
   );
 }
 
+/** How long an agent's change takes to be typed out, in steps of this many milliseconds. */
+const STEP_MS = 60;
+const STEPS = 30;
+/** Each file as it was last on screen, also while another view was in its place. */
+const lastSeen = new Map<string, string>();
+
+/**
+ * The text as it is shown while an agent works: the lines that it has just written
+ * come in one after another, marked. The AI programs hand openform a change once it
+ * is written, not letter by letter, so this follows right behind the file.
+ */
+function useTyped(file: string, text: string | undefined, gone: boolean, live: boolean) {
+  const [typed, setTyped] = useState<{ lines: Line[]; added: number; count: number }>();
+  useLayoutEffect(() => {
+    // A file that is not there yet starts from nothing.
+    if (gone) lastSeen.set(file, "");
+    if (text === undefined) return;
+    const old = lastSeen.get(file);
+    lastSeen.set(file, text);
+    if (old === undefined || old === text) return;
+    if (!live) return setTyped(undefined);
+    const lines = diff(old, text, Infinity).filter((l) => l.mark !== "-");
+    const added = lines.filter((l) => l.mark === "+").length;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTyped(added ? { lines, added, count: still ? added : 1 } : undefined);
+  }, [file, text, gone]);
+  const running = typed !== undefined && typed.count < typed.added;
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(
+      () => setTyped((t) => t && { ...t, count: Math.min(t.added, t.count + Math.ceil(t.added / STEPS)) }),
+      STEP_MS,
+    );
+    return () => clearInterval(tick);
+  }, [running]);
+  if (!typed || text === undefined) return undefined;
+  let left = typed.count;
+  const shown = typed.lines.filter((l) => l.mark !== "+" || left-- > 0);
+  const marks = shown.flatMap((l, at) => (l.mark === "+" ? [at] : []));
+  return { text: shown.map((l) => l.text).join("\n"), marks };
+}
+
 /** The file's text with the number of each line. */
-function Text({ text, path }: { text: string; path: string }) {
+function Text({ text, path, marks }: { text: string; path: string; marks?: number[] | undefined }) {
+  const newest = useRef<HTMLDivElement>(null);
+  const last = marks?.at(-1);
+  // The line that is being written stays in sight.
+  useEffect(() => {
+    if (last !== undefined) newest.current?.scrollIntoView({ block: "nearest" });
+  }, [last]);
   const shown = visible(text.replace(/\r\n/g, "\n"));
   const lines = shown.endsWith("\n") ? shown.slice(0, -1) : shown;
   const count = lines.split("\n").length;
@@ -685,7 +745,19 @@ function Text({ text, path }: { text: string; path: string }) {
       data-reading={path}
       data-lines={count}
     >
-      <div className="flex gap-4">
+      <div className="relative flex gap-4">
+        {/* Without one row for each line, a mark would not sit on its line. */}
+        {!prose &&
+          marks?.map((at) => (
+            <div
+              key={at}
+              ref={at === last ? newest : undefined}
+              aria-hidden="true"
+              data-testid="new-line"
+              className="pointer-events-none absolute inset-x-0 h-5 bg-primary/15"
+              style={{ top: `${at * 1.25}rem` }}
+            />
+          ))}
         {!prose && (
           <pre aria-hidden="true" className="text-right text-muted-foreground select-none">
             {Array.from({ length: count }, (_, i) => i + 1).join("\n")}

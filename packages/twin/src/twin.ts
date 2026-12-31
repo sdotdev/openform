@@ -74,6 +74,8 @@ export interface Frame {
   joints: Record<JointId, JointNow>;
   /** Set for a product with wheels: the walled square floor that it drives on, centred where it started. */
   arena_mm?: number;
+  /** How a product that drives has moved from where it started. The places already have it. */
+  driven?: { at: Vector; turn: Turn };
   readings: Record<InstanceId, Reading>;
   /** What the board printed. Only the end is kept, and `dropped` counts the letters before it. */
   serial: { text: string; dropped: number };
@@ -370,7 +372,7 @@ export class Twin {
       moving: this.#now - this.#lastMove < LASTING_SECONDS,
       places,
       joints,
-      ...(this.#vehicle.drives && { arena_mm: ARENA_MM }),
+      ...(this.#vehicle.drives && { arena_mm: ARENA_MM, driven: this.#vehicle.pose }),
       readings: Object.fromEntries(this.#parts.map(({ id, run }) => [id, run.read()])),
       serial: { ...this.#serial },
       ...(usb && { usb }),
