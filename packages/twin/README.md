@@ -90,11 +90,13 @@ A part with no `twin_model` of openform's can carry its own code in `behaviour`,
 | `card-reader` | `select`, `clock`, `data`, `reply`, `irq`, `reset`, `power`, `ground`; an MFRC522. A press holds a `card` or a `fob` to it. Uno and Nano only | None | Not worked out |
 | `stepper` | `in1`, `in2`, `in3`, `in4`, `vcc`, `ground` | None | The most its record says it draws |
 | `ultrasonic` | `vcc`, `trig`, `echo`, `ground` | None | What its record says at worst. Echo follows the HC-SR04: 58 µs for each cm, to the wall ahead or to a distance set by hand. Uno and Nano only |
+| `ir-obstacle` | `vcc`, `out`, `ground`. A press puts a hand in front | None | What its record says at worst. Output low within 150 mm of a wall, on an Uno only |
 | `buzzer` | `plus`, `minus` | None | Next to nothing. It says the note at which its voltage goes up and down |
 | `analog-sensor` | `end_1`, `wiper`, `end_2` | `resistance` | Two resistors in a row, between ground (`end_1`) and supply (`end_2`). A run sets the level |
 | `sensor-resistor` | `a`, `b` | `at_rest`, `at_full` | A resistor whose value a run sets, from `at_rest` to `at_full` |
 | `tilt-switch` | `a`, `b` | None | Whatever the circuit gives |
 | `slide-switch` | `a`, `common`, `b` | None | Whatever the circuit gives. A press moves the middle from `a` to `b` |
+| `power-switch` | `in`, `out` | None | Whatever the circuit gives. Let go, it cuts every supply; a press gives them back |
 | `rgb-light` | `red`, `common`, `green`, `blue` | `red_forward_voltage`, `green_forward_voltage`, `blue_forward_voltage`, `max_current` | Three lights with a common minus side, each as a `light` |
 | `joystick` | `ground`, `power`, `x`, `y`, `press` | `resistance` | Two dials and a button to ground. A run moves both axes at once |
 | `character-screen` | `data`, `clock`, `power`, `ground` | `address`, `columns`, `rows` | Only what its record says |

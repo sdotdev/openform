@@ -13,6 +13,7 @@ import { ends, hitText, swing } from "../cad/swing";
 import { contactDoubt } from "../cad/words";
 import { planned } from "../guide/apply";
 import { read } from "../guide/blocks";
+import { againstSketch, formsOf } from "../guide/forms";
 import { stillMissing } from "../guide/gaps";
 import { briefRecords } from "../guide/take";
 import { withThere } from "../guide/there";
@@ -77,6 +78,10 @@ export type Reply = ({ answer: object } | { problem: string }) & {
   /** PNG files in base64, which the tool gives to the agent as pictures. */
   pictures?: string[];
 };
+
+const sketchesOf = (project: Project) => (project.dossier?.concepts ?? []).map((c) => c.sketch);
+const UNMARKED =
+  "Whether the shapes are those of the concept sketch: no sketch names its forms, so openform could not check that.";
 
 /** For all the code of one question, as for one change in the app. */
 const CODE_S = 180;
@@ -339,6 +344,22 @@ export class Checks {
     const before = this.#make(asked, box, stop);
     const { built, made } = await before;
     const reply = await this.#shape(asked, cut, box, stop, before);
+    // As `keep` does it: a part named by its id keeps its own name.
+    const called = (context.project.parts.find((p) => p.id === part_id)?.name ?? name ?? "").toLowerCase();
+    const others = new Set(context.project.parts.map((p) => p.name.toLowerCase()).filter((n) => n !== called));
+    // Only this part is held to it now: forms of parts that are still to come are not missing yet.
+    const sketches = sketchesOf(context.project).map((svg) =>
+      formsOf(svg)
+        .filter((f) => f.part.toLowerCase() === called)
+        .map((f) => `<g data-form="${f.form}" data-part="${f.part}"/>`)
+        .join(""),
+    );
+    const sketch = againstSketch(sketches, new Map([[called, built.step]]), others);
+    if (sketch.wrong.length)
+      return {
+        problem: `Not saved, as it does not match the sketch: ${sketch.wrong.join("; ")}.`,
+        not_checked: ["Nothing was saved."],
+      };
     // A stopped turn saves nothing any more.
     stop.throwIfAborted();
     const { after, ...kept } = await keep({
@@ -402,6 +423,12 @@ export class Checks {
       }
     }
     if (failed.length) return nothing(`These shapes could not be made. ${failed.join("; ")}`);
+    const solids = new Map(made.map((m) => [m.shape.name.toLowerCase(), m.built.step]));
+    const sketch = againstSketch(sketchesOf(project), solids, new Set(project.parts.map((p) => p.name.toLowerCase())));
+    if (sketch.wrong.length)
+      return nothing(
+        `The shapes do not match the sketch: ${sketch.wrong.join("; ")}. Repair them and call "design" again.`,
+      );
     stop.throwIfAborted();
     if (plan.records.length) await write(plan.records);
     for (const { shape, asked, built, made: shaped } of made) {
@@ -419,7 +446,10 @@ export class Checks {
         shapes_saved: made.length,
         ...(not_drawn.length && { not_drawn }),
       },
-      not_checked: ['It is saved. Look at it with "look", and check that it holds and stands clear with "verify".'],
+      not_checked: [
+        'It is saved. Look at it with "look", and check that it holds and stands clear with "verify".',
+        ...(sketch.marked ? [] : [UNMARKED]),
+      ],
     };
   }
 

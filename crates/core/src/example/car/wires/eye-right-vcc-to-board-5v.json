@@ -1,0 +1,24 @@
+{
+  "id": "eye-right-vcc-to-board-5v",
+  "from": {
+    "instance_id": "eye-right",
+    "pin_id": "vcc"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red",
+  "via": [
+    [
+      82,
+      -9.5,
+      41
+    ],
+    [
+      82,
+      -9.5,
+      74
+    ]
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "title": "Wire the servo and the distance sensor",
+  "instruction": "Join the servo's orange wire to pin 10, its brown to G and its red to the converter's OUT+. Then join the sensor's Trig to pin 11, Echo to pin 12, VCC to V and GND to G.",
+  "wires": [
+    "neck-signal-to-board-d10",
+    "neck-power-to-converter-out_plus",
+    "neck-ground-to-board-gnd-3",
+    "sonar-vcc-to-board-5v",
+    "sonar-trig-to-board-d11",
+    "sonar-echo-to-board-d12",
+    "sonar-ground-to-board-gnd-3"
+  ],
+  "after": [
+    "12-neck"
+  ]
+}

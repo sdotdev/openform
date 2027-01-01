@@ -13,13 +13,22 @@ import { clock, humiditySensor, motionChip } from "./chips.ts";
 import { colourScreen } from "./colour-screen.ts";
 import { fourDigits, ledMatrix } from "./displays.ts";
 import { cardReader, irReceiver, keypad } from "./handheld.ts";
-import { analogSensor, joystick, rgbLight, sensorResistor, sevenSegment, slideSwitch, tiltSwitch } from "./kit.ts";
+import {
+  analogSensor,
+  joystick,
+  powerSwitch,
+  rgbLight,
+  sensorResistor,
+  sevenSegment,
+  slideSwitch,
+  tiltSwitch,
+} from "./kit.ts";
 import { motionSensor, relay, shiftRegister } from "./logic.ts";
 import { madeModel } from "./made.ts";
 import type { PartModel } from "./model.ts";
 import { driver, dualDriver, motor, servo } from "./motors.ts";
 import { characterScreen, pixelScreen } from "./screens.ts";
-import { buzzer, distance } from "./sense.ts";
+import { buzzer, distance, obstacle } from "./sense.ts";
 import { button, dial, endlessKnob, keySwitch, light, resistor } from "./simple.ts";
 import { stepper } from "./stepper.ts";
 import { mosfet, npn } from "./transistors.ts";
@@ -40,6 +49,8 @@ export const MODELS: ReadonlyMap<string, PartModel> = new Map(
     driver,
     dualDriver,
     distance,
+    obstacle,
+    powerSwitch,
     buzzer,
     characterScreen,
     pixelScreen,

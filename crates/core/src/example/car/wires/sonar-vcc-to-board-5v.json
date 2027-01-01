@@ -1,0 +1,24 @@
+{
+  "id": "sonar-vcc-to-board-5v",
+  "from": {
+    "instance_id": "sonar",
+    "pin_id": "vcc"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red",
+  "via": [
+    [
+      94.6,
+      -3.8,
+      73
+    ],
+    [
+      80,
+      -3.8,
+      73
+    ]
+  ]
+}

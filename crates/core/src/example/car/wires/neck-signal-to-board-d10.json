@@ -1,0 +1,19 @@
+{
+  "id": "neck-signal-to-board-d10",
+  "from": {
+    "instance_id": "neck",
+    "pin_id": "signal"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "d10"
+  },
+  "colour": "orange",
+  "via": [
+    [
+      82.3,
+      -22,
+      64.7
+    ]
+  ]
+}

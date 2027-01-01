@@ -1,0 +1,39 @@
+{
+  "id": "sonar-trig-to-board-d11",
+  "from": {
+    "instance_id": "sonar",
+    "pin_id": "trig"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "d11"
+  },
+  "colour": "green",
+  "via": [
+    [
+      94.6,
+      -1.3,
+      73
+    ],
+    [
+      94.6,
+      -3.8,
+      73
+    ],
+    [
+      94.6,
+      -6.3,
+      73
+    ],
+    [
+      89.6,
+      -8.8,
+      73
+    ],
+    [
+      80,
+      -1.3,
+      73
+    ]
+  ]
+}

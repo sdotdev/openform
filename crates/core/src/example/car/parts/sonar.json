@@ -1,0 +1,199 @@
+{
+  "id": "sonar",
+  "name": "Distance sensor",
+  "count": 1,
+  "twin_model": "ultrasonic",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.0085,
+      "unit": "kg",
+      "evidence": {
+        "source": "Shops give 8.5 g.",
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "vcc",
+      "label": "Vcc",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 4.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "HC-SR04 user manual, https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "5 V DC",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.015,
+        "unit": "A",
+        "evidence": {
+          "source": "HC-SR04 user manual, https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "15 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1,
+          -3.8,
+          1.5
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "trig",
+      "label": "Trig",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "HC-SR04 user manual, https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "TTL",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1,
+          -1.3,
+          1.5
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "echo",
+      "label": "Echo",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "HC-SR04 user manual, https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "TTL",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.005,
+        "unit": "A",
+        "evidence": {
+          "source": "A small signal output.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1,
+          1.3,
+          1.5
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "Gnd",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1,
+          3.8,
+          1.5
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

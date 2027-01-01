@@ -1,0 +1,26 @@
+// A sensor shield V5 on an Uno. All sizes are in mm, in the Uno's own space: it stands on
+// the Uno's headers, and rows of pins stand on it.
+function draw(cad) {
+  const block = ([x1, x2], [y1, y2], low, high) => cad.makeBox([x1, y1, low], [x2, y2, high]);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const rows = [2.54, 50.8];
+  const legs = join(rows.map((y) => block([18, 64.5], [y - 1.27, y + 1.27], 10.2, 13)));
+  const board = block([12, 68.58], [0, 53.34], 13, 14.6);
+  const plastic = join(rows.map((y) => block([17.5, 65], [y - 1.27, y + 1.27], 14.6, 17)));
+  const pins = join(rows.map((y) => block([18, 64.5], [y - 0.4, y + 0.4], 17, 23)));
+  const extra = block([28, 54], [20, 33], 14.6, 17);
+  return [
+    { shape: board, name: "Board", colour: "#1f57a8" },
+    { shape: legs.fuse(plastic), name: "Headers", colour: "#17181c" },
+    { shape: pins, name: "Pins", colour: "#d8b13a" },
+    { shape: extra, name: "Sockets", colour: "#e9e7df" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

@@ -6,6 +6,6 @@
     "into": "board"
   },
   "after": [
-    "11-button"
+    "11-post"
   ]
 }

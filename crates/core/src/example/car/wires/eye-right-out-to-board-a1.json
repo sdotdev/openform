@@ -1,0 +1,24 @@
+{
+  "id": "eye-right-out-to-board-a1",
+  "from": {
+    "instance_id": "eye-right",
+    "pin_id": "out"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "a1"
+  },
+  "colour": "blue",
+  "via": [
+    [
+      82,
+      -11,
+      41
+    ],
+    [
+      82,
+      -11,
+      74
+    ]
+  ]
+}

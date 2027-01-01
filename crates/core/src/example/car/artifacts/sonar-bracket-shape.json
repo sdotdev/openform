@@ -1,0 +1,51 @@
+{
+  "id": "sonar-bracket-shape",
+  "name": "Sensor bracket, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "sonar-bracket"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sonar-bracket-code"
+        },
+        "revision": "683be8e97fa4a083ca5c8647a00b5d7a0c4b5c5b6b49ccf54f8d6ad944c74b5c"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Sensor bracket/view.bin",
+        "bytes": 1488,
+        "sha256": "ba28cb42db2dbef9efcae1090113c847b8e564f7e2e5d52178e726e7d6b9bd99"
+      },
+      {
+        "path": "cad/Sensor bracket/part.solids.json",
+        "bytes": 275,
+        "sha256": "ec3f1cdefa43aa70ce1c0a84f30c18a5e953b14a1f5ca6455d07aa2b260ed31d"
+      },
+      {
+        "path": "cad/Sensor bracket/shape.json",
+        "bytes": 1195,
+        "sha256": "896f05d97b42c78ce6bc15e4f25483fa69f07c9ea7b802a333cb455190e9b82d"
+      },
+      {
+        "path": "cad/Sensor bracket/part.step",
+        "bytes": 29571,
+        "sha256": "2f96cbf7051d89a152d6179bc3ca2c15b370174e4f7e9a42821ae447baa93810"
+      }
+    ]
+  }
+}

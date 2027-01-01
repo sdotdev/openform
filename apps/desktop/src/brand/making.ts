@@ -3,6 +3,7 @@
 
 import type { Project } from "@openform/contracts";
 import { printable } from "../cad/fit";
+import { safety } from "./safety";
 
 /** One line for Markdown: names come from files, so they may not start anything of their own. */
 const plain = (text: string) => text.replace(/\s+/g, " ").replace(/[\\`*_[\]<>|#]/g, "\\$&");
@@ -28,6 +29,11 @@ export function makingNotes(project: Project): string {
       "Wires",
       project.wires.map((w) => `- ${pin(w.from)} to ${pin(w.to)}`),
       "None.",
+    ),
+    section(
+      "Safety and legal check",
+      safety(project).map((f) => `- ${f.level === "stop" ? "**Fix this first.** " : ""}${f.title}: ${f.why}`),
+      "Nothing found in the design. This does not pass it as safe or legal.",
     ),
     "openform draws no circuit board: the wires are made by hand.\n",
     "## Files\n\nExport the 3D files in the 3D model tab. The steps to put it together are in the steps folder. To hand the whole design to somebody, zip the project folder.\n",

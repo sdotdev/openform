@@ -1,0 +1,22 @@
+// The car's one printed plate: bosses for the two boards, a tower that the switch pushes
+// into, a slotted block for the remote's receiver and holes for the obstacle sensors' wires. All sizes are in mm, z is up, x is ahead.
+function main(cad) {
+  const box = (x0, y0, z0, x1, y1, z1) => cad.makeBox([x0, y0, z0], [x1, y1, z1]);
+  const post = (x, y) => cad.makeCylinder(3.5, 3, [x, y, 46]).cut(cad.makeCylinder(1.6, 3, [x, y, 46]));
+  // Narrow enough that each tyre turns 3.5 mm clear of it.
+  let plate = box(-100, -43, 43, 100, 43, 46);
+  // The holes that the motors' wires come up through.
+  for (const y of [-32, 24]) plate = plate.cut(box(21.5, y, 43, 27.5, y + 8, 46));
+  // The screws of the four brackets.
+  for (const x of [-69, -55, 55, 69]) for (const y of [-19.6, 19.6]) plate = plate.cut(cad.makeCylinder(1.6, 3, [x, y, 43]));
+  plate = plate.fuse(box(-22, 32, 46, -6, 43, 58)).cut(box(-19.9, 33.6, 50, -8.1, 41.4, 58));
+  // The switch's wires leave its tower low down.
+  plate = plate.cut(box(-19, 32, 50, -9, 33.6, 53));
+  plate = plate.fuse(box(-54, -42, 46, -38, -22, 52)).cut(box(-49, -33, 46, -43, -31, 52));
+  // The holes that the obstacle sensors' wires come up through.
+  for (const y of [-13, 6]) plate = plate.cut(box(81, y, 43, 84, y + 7, 46));
+  // Bosses under the corners of the driver and under the Uno's screw holes.
+  for (const x of [-18.5, 18.5]) for (const y of [-18.5, 18.5]) plate = plate.fuse(post(x, y));
+  for (const [x, y] of [[30.5, 17], [78.8, 15.8], [35.6, -35], [63.6, -35]]) plate = plate.fuse(post(x, y));
+  return [{ shape: plate, name: "PLA", colour: "#7a4a35" }];
+}

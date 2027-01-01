@@ -63,15 +63,13 @@
         "at_mm": [
           63.5,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 15 at 35.56 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -111,15 +109,13 @@
         "at_mm": [
           60.96,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 16 at 33.02 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -159,15 +155,13 @@
         "at_mm": [
           58.42,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 17 at 30.48 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -208,15 +202,13 @@
         "at_mm": [
           55.88,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 18 at 27.94 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -254,15 +246,13 @@
         "at_mm": [
           53.34,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 19 at 25.4 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -302,15 +292,13 @@
         "at_mm": [
           50.8,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 20 at 22.86 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -350,15 +338,13 @@
         "at_mm": [
           48.26,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 21 at 20.32 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -396,15 +382,13 @@
         "at_mm": [
           45.72,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 22 at 17.78 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -442,15 +426,13 @@
         "at_mm": [
           41.66,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 23 at 13.72 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -490,15 +472,13 @@
         "at_mm": [
           39.12,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 24 at 11.18 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -539,15 +519,13 @@
         "at_mm": [
           36.58,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 25 at 8.64 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -588,15 +566,13 @@
         "at_mm": [
           34.04,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 26 at 6.1 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -636,15 +612,13 @@
         "at_mm": [
           31.5,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 27 at 3.56 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -684,15 +658,13 @@
         "at_mm": [
           28.96,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 28 at 1.02 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -732,15 +704,13 @@
         "at_mm": [
           50.8,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 9 at 22.86 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -780,15 +750,13 @@
         "at_mm": [
           53.34,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 10 at 25.4 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -828,15 +796,13 @@
         "at_mm": [
           55.88,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 11 at 27.94 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -876,15 +842,13 @@
         "at_mm": [
           58.42,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 12 at 30.48 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -925,15 +889,13 @@
         "at_mm": [
           60.96,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 13 at 33.02 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -974,15 +936,13 @@
         "at_mm": [
           63.5,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 14 at 35.56 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -1021,15 +981,13 @@
         "at_mm": [
           38.1,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 5 at 10.16 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -1067,15 +1025,13 @@
         "at_mm": [
           35.56,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 4 at 7.62 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -1110,15 +1066,13 @@
         "at_mm": [
           45.72,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 8 at 17.78 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -1147,15 +1101,13 @@
         "at_mm": [
           40.64,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 6 at 12.7 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -1184,15 +1136,13 @@
         "at_mm": [
           43.18,
           2.54,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 7 at 15.24 0",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     },
@@ -1221,15 +1171,13 @@
         "at_mm": [
           26.42,
           50.8,
-          10.1
+          23
         ],
         "evidence": {
-          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
-          "supplied_by": "published_reference",
-          "obtained": "reference",
-          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
-          "as_printed": "pad 29 at -1.52 48.26",
-          "date": "2026-12-28"
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
         }
       }
     }

@@ -103,6 +103,58 @@ it("the car is driven from its app and its remote, steers, and touches nothing",
   expect(twin.frame().problems).toEqual([]);
 }, 120_000);
 
+it("the car drives itself away from walls, and its switch cuts the power", () => {
+  const made = setup("car");
+  const twin = new Twin(made);
+  const where = () => twin.frame().places.chassis!.at_mm;
+  const heading = () => {
+    const { turn } = twin.frame().places.chassis!;
+    return (2 * Math.atan2(turn[2], turn[3]) * 180) / Math.PI;
+  };
+  twin.give({ input: "serial", instance_id: "board", text: "A" });
+  let turned = 0;
+  for (let seconds = 1; seconds <= 20; seconds++) {
+    twin.runTo(seconds);
+    turned = Math.max(turned, Math.abs(heading()));
+    expect(Math.max(Math.abs(where()[0]), Math.abs(where()[1]))).toBeLessThan(745);
+  }
+  expect(turned).toBeGreaterThan(45);
+  expect(clashes(made.project, twin.frame())).toEqual([]);
+
+  twin.give({ input: "let_go", instance_id: "switch" });
+  twin.runTo(21);
+  const off = [...where()];
+  twin.runTo(23);
+  expect(where()[0]).toBeCloseTo(off[0]!, 0);
+  expect(twin.frame().readings.switch).toEqual({ kind: "power", closed: false });
+  expect(twin.frame().problems).toEqual([]);
+  // Switched on again, the program starts afresh, so it waits to be told.
+  twin.give({ input: "press", instance_id: "switch" });
+  twin.runTo(25);
+  expect(where()[0]).toBeCloseTo(off[0]!, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "B" });
+  twin.runTo(26);
+  expect(Math.hypot(where()[0] - off[0]!, where()[1] - off[1]!)).toBeGreaterThan(50);
+}, 240_000);
+
+it("the car's switch stops the neck where it is", () => {
+  const twin = new Twin(setup("car"));
+  const neck = () => twin.frame().joints["neck-turn"]!.position;
+  twin.give({ input: "serial", instance_id: "board", text: "A" });
+  let seconds = 0;
+  while (Math.abs(neck()) < 10 && seconds < 20) {
+    seconds += 0.05;
+    twin.runTo(seconds);
+  }
+  expect(Math.abs(neck())).toBeGreaterThanOrEqual(10);
+  twin.give({ input: "let_go", instance_id: "switch" });
+  twin.runTo(seconds + 0.05);
+  const held = neck();
+  twin.runTo(seconds + 1);
+  expect(neck()).toBeCloseTo(held, 1);
+  expect(twin.frame().problems).toEqual([]);
+}, 240_000);
+
 it("the lamp bends over and lights up, and its app switches it off", () => {
   const made = setup("desk-lamp");
   const twin = new Twin(made);
@@ -183,14 +235,15 @@ it("the robot arm follows its sticks and its app, picks up and touches nothing",
   // At rest it stands at its middle, so that every joint can go both ways.
   run(1.5);
   expect([angle("waist"), angle("shoulder"), angle("elbow"), angle("grip")].map(Math.round)).toEqual([45, 15, 15, 30]);
-  // A stick of the remote moves its joint, and letting it go leaves it there. The elbow goes first.
-  for (const [stick, axis, joint] of [
-    ["stick-right", "y", "elbow"],
-    ["stick-left", "x", "waist"],
-    ["stick-left", "y", "shoulder"],
+  // A stick of the remote moves its joint the way the app's stick does, and letting it go leaves it
+  // there. The elbow goes first.
+  for (const [stick, axis, joint, full] of [
+    ["stick-right", "y", "elbow", 0],
+    ["stick-left", "x", "waist", 0],
+    ["stick-left", "y", "shoulder", 1],
   ] as const) {
     const before = angle(joint);
-    push(stick, axis, 1);
+    push(stick, axis, full);
     run(0.3);
     push(stick, axis, 0.5);
     run(0.3);

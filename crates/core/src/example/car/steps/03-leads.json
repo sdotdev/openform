@@ -3,7 +3,11 @@
   "instruction": "On each side, twist the two red leads together and the two black ones, and feed the pair up through that side's hole. Then click the switch into its tower.",
   "more": "The switch comes already wired into the battery case's red lead. It needs no screws. Leave it off.",
   "pieces": [
-    "switch"
+    "switch",
+    "battery"
+  ],
+  "wires": [
+    "battery-plus-to-switch-in"
   ],
   "after": [
     "02-motors"

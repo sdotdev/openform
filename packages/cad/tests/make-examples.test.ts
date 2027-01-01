@@ -23,6 +23,8 @@ import { routeWires } from "./wire-routes.ts";
 type Point = [number, number, number];
 type Turn = [number, number, number, number];
 export type Definition = {
+  // False where the wires' ties are final as written, and no points are added to lead them round parts.
+  routed?: false;
   key: string;
   name: string;
   tagline: string;
@@ -50,6 +52,9 @@ export type Definition = {
     axis: Point;
     // Left out for a wheel, which goes round and round.
     range?: [number, number];
+    // Added to the motor's angle, and where the joint is before a run moves it (else range[0]).
+    offset?: number;
+    start?: number;
   }[];
   // A guide written by hand, such as one that follows a video, in place of the one worked out.
   // wires are "from.pin>to.pin".
@@ -64,6 +69,10 @@ export type Definition = {
   }[];
   // Custom parts that rest on the desk by themselves, such as a remote on its cable.
   loose?: string[];
+  // Parts that are one thing in the hand with another, such as its colours: one step, in these words.
+  with?: Record<string, { pieces: string[]; says: string }>;
+  // Printed parts that go in after everything else, each with its own words.
+  last?: Record<string, string>;
   // How a person powers and works it, in one sentence: the last step of the build guide.
   use?: string;
   // Which part a piece or a custom part is fixed to, if not the chassis.
@@ -78,7 +87,17 @@ export type Definition = {
   app?: [label: string, send: string, hold?: { release?: string; keys?: string }][];
   // Joysticks of that page, worked by the mouse or by four keys (up, left, down, right). Each
   // sends a letter when pushed over, and one of `rest` (up and down, then sideways) when let go.
-  sticks?: { name: string; keys: string; up: string; left: string; down: string; right: string; rest: string }[];
+  // `does` says what its keys move.
+  sticks?: {
+    name: string;
+    keys: string;
+    up: string;
+    left: string;
+    down: string;
+    right: string;
+    rest: string;
+    does: string;
+  }[];
 };
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -131,14 +150,19 @@ function guide(made: Definition) {
   const connected = new Set<object>();
   while (items.length) {
     const ready = (i: (typeof items)[number]) => made.loose?.includes(i.id) || fitted.has(under(i.id));
-    let at = items.findIndex((i) => !hub(i.id) && ready(i));
+    const later = (i: (typeof items)[number]) => made.last?.[i.id] !== undefined;
+    let at = items.findIndex((i) => !hub(i.id) && ready(i) && !later(i));
+    if (at < 0) at = items.findIndex((i) => ready(i) && !later(i));
     if (at < 0) at = items.findIndex(ready);
     if (at < 0) throw new Error(`${made.key}: nothing holds ${items[0]?.id}`);
     const [item] = items.splice(at, 1) as [(typeof items)[number]];
     const near = made.wires.filter((w) => ends(w).includes(item.id)).flatMap(ends);
     const along = items.filter((i) => hub(i.id) && near.includes(i.id));
     for (const other of along) items.splice(items.indexOf(other), 1);
-    const taken = [item, ...along];
+    const together = made.with?.[item.id];
+    const same = items.filter((i) => together?.pieces.includes(i.id));
+    for (const other of same) items.splice(items.indexOf(other), 1);
+    const taken = [item, ...along, ...same];
     for (const i of taken) fitted.add(i.id);
     const wires = made.wires.filter((w) => !connected.has(w) && ends(w).every((e) => fitted.has(e)));
     for (const w of wires) connected.add(w);
@@ -151,7 +175,10 @@ function guide(made: Definition) {
     const join = wires.length ? ` Connect the ${wires.length === 1 ? "wire" : `${wires.length} wires`} shown.` : "";
     step(item.id, {
       title: `Fit the ${item.name.toLowerCase()}`,
-      instruction: `${item.printed ? "Print" : "Take"} the ${item.name.toLowerCase()} and ${where}.${also}${join}`,
+      instruction:
+        made.last?.[item.id] ??
+        together?.says ??
+        `${item.printed ? "Print" : "Take"} the ${item.name.toLowerCase()} and ${where}.${also}${join}`,
       pieces: taken.map((i) => i.id),
       wires: wires.map(([a, b]) => `${a}-to-${b}`.replace(/\./g, "-")),
     });
@@ -243,7 +270,7 @@ async function write(made: Definition, client: CadClient) {
       .replace(
         "{{sticks}}",
         sticks.length
-          ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>\n  <p>Keys: W A S D, the arrows and Space.</p>`
+          ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>\n  <p>${made.sticks?.map((s) => s.does).join(". ")}. Space picks up or lets go.</p>`
           : "",
       )
       .replace("{{buttons}}", buttons.join("\n    "));
@@ -336,7 +363,7 @@ async function write(made: Definition, client: CadClient) {
     about_mm: Point,
     axis: Point,
     range?: [number, number],
-    more: { follows?: [string, number]; slides?: boolean; mirrored?: boolean } = {},
+    more: { follows?: [string, number]; slides?: boolean; mirrored?: boolean; offset?: number } = {},
   ) =>
     put(`joints/${id}.json`, {
       id,
@@ -354,7 +381,7 @@ async function write(made: Definition, client: CadClient) {
             friction: nobody,
             to_start: nobody,
           },
-      ...(motor && { driven_by: { motor, ratio: more.mirrored ? -1 : 1, offset: 0, efficiency } }),
+      ...(motor && { driven_by: { motor, ratio: more.mirrored ? -1 : 1, offset: more.offset ?? 0, efficiency } }),
       ...(more.follows && { follows: { joint: more.follows[0], ratio: more.follows[1] } }),
     });
   for (const w of made.wheels ?? []) {
@@ -374,7 +401,7 @@ async function write(made: Definition, client: CadClient) {
       ...(viaOn && { via_on: viaOn }),
     });
   }
-  if (made.wires.length) routeWires(folder);
+  if (made.routed !== false && made.wires.length) routeWires(folder);
 
   if (!made.sketch || !made.run) return index();
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);
@@ -404,7 +431,7 @@ async function write(made: Definition, client: CadClient) {
     boards: [{ instance_id: "board", firmware: { artifact_id: "firmware", version: 1 } }],
     start: [
       ...(made.wheels ?? []).map((w) => ({ joint_id: `${w.id}-axle`, position: 0 })),
-      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.range?.[0] ?? 0 })),
+      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.start ?? t.range?.[0] ?? 0 })),
     ],
     contact: "is_reported",
     inputs:

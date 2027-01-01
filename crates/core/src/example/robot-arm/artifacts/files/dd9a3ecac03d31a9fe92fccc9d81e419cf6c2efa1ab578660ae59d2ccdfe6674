@@ -1,6 +1,0 @@
-// The plate on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
-function main(cad) {
-  const disc = cad.makeBox([-22, -22, 33.5], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
-  const seat = cad.makeBox([-21.2, -19, 38], [10.8, -1, 51.8]);
-  return [{ shape: disc.fuse(seat), name: "Turntable", colour: "#2f55b8" }];
-}

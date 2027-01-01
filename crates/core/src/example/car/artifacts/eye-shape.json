@@ -1,0 +1,51 @@
+{
+  "id": "eye-shape",
+  "name": "Obstacle sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "eye"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "eye-code"
+        },
+        "revision": "93ea8b6c0671e840a01679e0448bb0af4089c3d135bcbbba2bafdb4bc1ccaf10"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Obstacle sensor/view.bin",
+        "bytes": 17328,
+        "sha256": "81d6bdc8d433d5f3116a9cce4aa61dbe9db34b3c655fe04eb31a9111622ed40d"
+      },
+      {
+        "path": "cad/Obstacle sensor/part.solids.json",
+        "bytes": 9186,
+        "sha256": "915d52ee9e8a5957696437a912c8816fb4d94488a2d4585de2ec305019a613ef"
+      },
+      {
+        "path": "cad/Obstacle sensor/shape.json",
+        "bytes": 1379,
+        "sha256": "f2f7a38c53228b8316b4853fd39f390460becc8615a30aef3b779746e85e397e"
+      },
+      {
+        "path": "cad/Obstacle sensor/part.step",
+        "bytes": 105914,
+        "sha256": "77c3bf8bbf7bc8051707721b76bc8bbb12d73cab384c8e733de364253740f125"
+      }
+    ]
+  }
+}

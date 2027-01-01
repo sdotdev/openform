@@ -6,6 +6,6 @@
     "into": "board"
   },
   "after": [
-    "14-stick-right"
+    "14-jaw-1"
   ]
 }

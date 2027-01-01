@@ -1,6 +1,6 @@
 {
   "tagline": "A four-wheel car that you drive",
-  "summary": "A four-wheel Arduino car that you drive with an infrared remote or from its app. Four bought gear motors and wheels, an L298N, an Uno and two 18650 cells on one printed plate.",
+  "summary": "A four-wheel Arduino car that you drive with an infrared remote or from its app. Four bought gear motors and wheels, an L298N, an Uno with a sensor shield and a 5 V converter for the servo, a distance sensor that looks left and right, two obstacle sensors and two 18650 cells on one printed plate.",
   "concepts": [],
   "areas": [],
   "constraints": [],
