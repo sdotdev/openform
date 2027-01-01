@@ -543,7 +543,9 @@ export class View {
         return turn && this.#driven ? point.applyQuaternion(turn).add(new Vector3(...this.#driven.at)) : point;
       }),
     );
-    const key = JSON.stringify([ends, ways, this.#leads, moving]);
+    // A wire is led round every part shown, so one of them moved or hidden lays them all again.
+    const parts = [...this.#pieces.values()].map((p) => p.visible && [p.position.toArray(), p.quaternion.toArray()]);
+    const key = JSON.stringify([ends, ways, this.#leads, moving, parts]);
     if (key === this.#wired) return;
     this.#wired = key;
     for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
