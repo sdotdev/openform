@@ -52,8 +52,6 @@ export function wireWays(a: End, b: End, up: Vector3, pieces: Iterable<Object3D>
     const down = climbs(b, top);
     return climbs(a, top).flatMap((from) => down.map((to) => [a.pin, ...from, ...[...to].reverse(), b.pin]));
   });
-  const long = (points: Vector3[]) => points.reduce((sum, p, n) => sum + (n ? p.distanceTo(points[n - 1]!) : 0), 0);
-  over.sort((p, q) => long(p) - long(q));
   const lift = up.clone().multiplyScalar(4 + a.pin.distanceTo(b.pin) * 0.15);
   const arc = Array.from({ length: 25 }, (_, n) => {
     const t = n / 24;
@@ -63,6 +61,7 @@ export function wireWays(a: End, b: End, up: Vector3, pieces: Iterable<Object3D>
       .lerp(b.pin, t * t * (3 - 2 * t))
       .addScaledVector(lift, 3 * t * (1 - t));
   });
+  // Always in this order, so that a place in it names the same way while the product moves.
   return [arc, ...over];
 }
 
@@ -90,11 +89,14 @@ function holds(piece: Object3D, part: Object3D | null): boolean {
   return part !== null && (part === piece || holds(piece, part.parent));
 }
 
-/** Which of the ways goes through least: the first that goes through nothing, where there is one. */
+const long = (points: Vector3[]) => points.reduce((sum, p, n) => sum + (n ? p.distanceTo(points[n - 1]!) : 0), 0);
+
+/** Which way goes through least: the arc, or else the shortest that goes through nothing, where there is one. */
 export function clearest(ways: Vector3[][], a: End, b: End, pieces: Object3D[]): number {
   let best = 0;
   let fewest = Number.POSITIVE_INFINITY;
-  for (const [at, way] of ways.entries()) {
+  const led = ways.map((way, at) => ({ way, at, length: at ? long(way) : 0 })).sort((p, q) => p.length - q.length);
+  for (const { way, at } of led) {
     const count = hits(way, a, b, pieces);
     if (count === 0) return at;
     if (count < fewest) [best, fewest] = [at, count];
