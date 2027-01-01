@@ -71,14 +71,18 @@ function stand({ positions, triangles }: Shape, way: Quat) {
     if (Math.max(a[2], b[2], c[2]) <= min[2] + 0.3) flat += length / 2;
     else overhang += length / 2;
   }
-  // The narrower side of the box around what touches the bed.
-  const foot = points.filter((p) => p[2] <= min[2] + 0.3);
-  const narrow = Math.min(
-    ...[0, 1].map((k) => {
-      const all = foot.map((p) => p[k] as number);
-      return Math.max(...all) - Math.min(...all);
-    }),
-  );
+  // The narrower side of the box around what touches the bed. A loop, since a fine mesh has more
+  // points than Math.min takes arguments.
+  const low = [Infinity, Infinity];
+  const high = [-Infinity, -Infinity];
+  for (const p of points) {
+    if (p[2] > min[2] + 0.3) continue;
+    for (const k of [0, 1] as const) {
+      low[k] = Math.min(low[k] as number, p[k]);
+      high[k] = Math.max(high[k] as number, p[k]);
+    }
+  }
+  const narrow = Math.min((high[0] as number) - (low[0] as number), (high[1] as number) - (low[1] as number));
   return { min, max, overhang, flat, narrow };
 }
 
