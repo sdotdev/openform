@@ -5,6 +5,7 @@ import type { InstanceId, Project, Simulation, WebMethod } from "@openform/contr
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
+import { physical } from "./physical";
 import type { Read, TwinSupply } from "./supply";
 
 export interface TwinState {
@@ -250,7 +251,7 @@ export class TwinStore {
       const { frame } = this.#state;
       const again = frame && !this.#finished(frame) ? frame.seconds : 0;
       this.#until = again;
-      client.open({ project, simulation, firmware, shapes, closeness });
+      client.open({ project, simulation, firmware, shapes, closeness, ...physical(project) });
       for (let left = again; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
       if (again === 0) this.#set({ frame: undefined });
       return client;

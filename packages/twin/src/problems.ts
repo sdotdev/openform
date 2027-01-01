@@ -16,6 +16,10 @@ export type ProblemKind =
   | "same_address"
   | "too_fast"
   | "stalled"
+  | "snapped"
+  | "tips"
+  | "overloaded"
+  | "unsupported"
   | "wire_pulled"
   | "wire_twisted"
   | "wire_caught"
@@ -42,8 +46,9 @@ export interface Problem {
 export class Problems {
   readonly #all = new Map<string, Problem>();
 
-  begin(seconds: number, kind: ProblemKind, text: string, pins: PinAt[] = []) {
-    const key = `${kind}|${pins.map((p) => `${p.instance_id}/${p.pin_id}`).join()}|${pins.length ? "" : text}`;
+  /** `about` names what it is about, for a text whose figures change. */
+  begin(seconds: number, kind: ProblemKind, text: string, pins: PinAt[] = [], about?: string) {
+    const key = `${kind}|${pins.map((p) => `${p.instance_id}/${p.pin_id}`).join()}|${pins.length ? "" : (about ?? text)}`;
     const old = this.#all.get(key);
     if (!old) {
       this.#all.set(key, { kind, text, pins, first_seconds: seconds, last_seconds: seconds, times: 1, now: true });

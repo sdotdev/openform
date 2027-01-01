@@ -1,5 +1,6 @@
 // Runs the product in the simulation for an agent, on a worker of its own. It
 // answers with what the Run panel shows at the end: clashes, problems, and where all came to a stop.
+
 import type { ArtifactRef, ArtifactVersion, Project, Simulation } from "@openform/contracts";
 import {
   type Closeness,
@@ -16,6 +17,7 @@ import {
 } from "@openform/twin";
 import { refOf } from "../cad/files";
 import { visible } from "../sessions/visible";
+import { physical } from "../twin/physical";
 import { BadQuestion } from "./question";
 
 /** The device chooses its own name, so it may hold letters that nobody sees. */
@@ -252,7 +254,7 @@ export async function run(
   };
   const frame = await runToEnd(
     running(),
-    { project, simulation, firmware, shapes, closeness },
+    { project, simulation, firmware, shapes, closeness, ...physical(project) },
     stop,
     talking,
     talk ? TALK_SPEED : SPEED,

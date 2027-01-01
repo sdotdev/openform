@@ -36,7 +36,8 @@ export function designGaps({ parts, joints }: Design): Gaps {
  * the screen has a shape for besides those that the records name.
  */
 export function projectGaps(project: Project, drawn: (partId: string) => boolean = () => false): Gaps {
-  const { instances } = project;
+  // A band or a string has no shape of its own: it is drawn along the way it runs.
+  const instances = project.instances.filter((i) => !i.strung);
   // A source file alone draws nothing: it is the shape made from it that does.
   const shaped = (partId: string) => filesOf(project, partId).made !== undefined || drawn(partId);
   return {
