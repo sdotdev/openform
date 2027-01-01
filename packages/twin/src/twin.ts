@@ -651,6 +651,7 @@ export class Twin {
 
   #volts(net: number): ReturnType<Island["solution"]["net"]> {
     const rail = this.#wiring.rails.get(net);
+    if (rail && this.#off) return { state: "known", volts: 0 };
     if (rail) return Number.isNaN(rail.volts) ? { state: "unknown" } : { state: "known", volts: rail.volts };
     return this.#islandsOf.get(net)?.[0]?.solution.net(net) ?? { state: "floating" };
   }

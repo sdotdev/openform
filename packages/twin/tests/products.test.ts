@@ -137,6 +137,21 @@ it("the car drives itself away from walls, and its switch cuts the power", () =>
   expect(Math.hypot(where()[0] - off[0]!, where()[1] - off[1]!)).toBeGreaterThan(50);
 }, 240_000);
 
+it("the car's switch stops the neck where it is", () => {
+  const twin = new Twin(setup("car"));
+  const neck = () => twin.frame().joints["neck-turn"]!.position;
+  twin.give({ input: "serial", instance_id: "board", text: "A" });
+  let seconds = 0;
+  while (Math.abs(neck()) < 10 && seconds < 20) twin.runTo((seconds += 0.05));
+  expect(Math.abs(neck())).toBeGreaterThanOrEqual(10);
+  twin.give({ input: "let_go", instance_id: "switch" });
+  twin.runTo(seconds + 0.05);
+  const held = neck();
+  twin.runTo(seconds + 1);
+  expect(neck()).toBeCloseTo(held, 1);
+  expect(twin.frame().problems).toEqual([]);
+}, 240_000);
+
 it("the lamp bends over and lights up, and its app switches it off", () => {
   const made = setup("desk-lamp");
   const twin = new Twin(made);
