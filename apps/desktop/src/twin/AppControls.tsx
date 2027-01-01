@@ -82,7 +82,14 @@ function Joystick({
     move();
   });
   useEffect(() => {
+    // Whether the focus was brought where it is with Tab. A tab that was clicked shows a focus ring too
+    // once any key is pressed, and its arrows are still the stick's.
+    let tabbed = false;
+    const pressed = () => {
+      tabbed = false;
+    };
     const key = (e: KeyboardEvent, down: boolean) => {
+      if (down && e.key === "Tab") tabbed = true;
       const name = e.key.toLowerCase();
       if (!stick.keys.toLowerCase().split(" ").includes(name)) return;
       if (!down) {
@@ -93,7 +100,7 @@ function Joystick({
       if (e.ctrlKey || e.metaKey || e.altKey || !pad.current?.checkVisibility()) return;
       // Keys typed into a box are text. Arrows are also how a keyboard user moves along what they are on.
       if (to.isContentEditable || to.closest("input, textarea, select, [role=slider], [role=menu]")) return;
-      if (name.startsWith("arrow") && to.matches(":focus-visible")) return;
+      if (name.startsWith("arrow") && tabbed && to.matches(":focus-visible")) return;
       e.stopPropagation();
       e.preventDefault();
       held.current.keys.add(name);
@@ -106,10 +113,12 @@ function Joystick({
     addEventListener("keydown", down, true);
     addEventListener("keyup", up);
     addEventListener("blur", away);
+    addEventListener("pointerdown", pressed, true);
     return () => {
       removeEventListener("keydown", down, true);
       removeEventListener("keyup", up);
       removeEventListener("blur", away);
+      removeEventListener("pointerdown", pressed, true);
     };
   }, [stick.keys]);
 
