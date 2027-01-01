@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Chassis/Chassis.js",
-        "bytes": 1260,
-        "sha256": "96986e13798fb81a5d69c6e369490a784c5934bdff2b61412f1c6f530bbc5083"
+        "bytes": 1268,
+        "sha256": "6ebf9ba65b5cd78dd3b222586308b197c180f79b915939219311f2eb5e4ec15a"
       },
       {
         "path": "cad/Chassis/source.json",

@@ -151,7 +151,7 @@ export class Loads {
       const own = known(weight?.mass);
       if (own === undefined)
         limits.add(`The mass of ${piece.name} is not known, so the wheels carry less than it weighs.`);
-      else kg += own + (added.get(piece.id) ?? 0);
+      else kg += own;
     }
     for (const [motor, mm] of rolls) this.#rolls.set(motor, { kg: kg / rolls.size, mm });
     for (const joint of mechanism.joints) {
@@ -311,7 +311,9 @@ export class Loads {
     const rolling = this.#rolls.get(motor);
     if (rolling) {
       // The product's own weight dwarfs the inertia of a wheel, so it is felt even when that is not known.
-      const { kg, mm } = rolling;
+      const { mm } = rolling;
+      // Weights that a test puts on come and go during a run.
+      const kg = rolling.kg + [...this.added.values()].reduce((sum, more) => sum + more, 0) / this.#rolls.size;
       const rubs = (ROLLING * kg * GRAVITY_MM * mm) / MM_PER_M;
       load.inertia += (kg * mm * mm) / MM_PER_M;
       load.inertiaKnown = true;

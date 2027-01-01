@@ -11,7 +11,7 @@ function main(cad) {
   plate = plate.fuse(box(-22, 34, 46, -6, 45, 58)).cut(box(-19.9, 35.6, 50, -8.1, 43.4, 58));
   plate = plate.fuse(box(86, -10, 46, 98, 10, 52)).cut(box(89, -1, 46, 95, 1, 52));
   // Bosses under the corners of the driver and under the Uno's screw holes.
-  for (const x of [-17, 17]) for (const y of [-17, 17]) plate = plate.fuse(post(x, y));
-  for (const [x, y] of [[30.5, 23], [78.8, 21.7], [35.6, -30], [63.5, -30]]) plate = plate.fuse(post(x, y));
+  for (const x of [-18.5, 18.5]) for (const y of [-18.5, 18.5]) plate = plate.fuse(post(x, y));
+  for (const [x, y] of [[30.5, 17], [78.8, 15.8], [35.6, -35], [63.6, -35]]) plate = plate.fuse(post(x, y));
   return [{ shape: plate, name: "PLA", colour: "#7a4a35" }];
 }
