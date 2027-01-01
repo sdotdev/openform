@@ -1,0 +1,11 @@
+{
+  "title": "Fit the eyes and whiskers",
+  "instruction": "Print the eyes and whiskers and fit it on the stand.",
+  "pieces": [
+    "face"
+  ],
+  "wires": [],
+  "after": [
+    "05-pink"
+  ]
+}

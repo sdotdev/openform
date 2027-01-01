@@ -1,4 +1,5 @@
-// The car of "Surprise me": two gear motors on an L298N, a caster, and a distance sensor
+// The car of "Surprise me": two gear motors on an L298N, two front wheels that roll
+// freely, and a distance sensor
 // that turns it away from walls. z is up, x is ahead. Sizes are in mm.
 import type { Definition } from "../tests/make-examples.test.ts";
 
@@ -10,11 +11,11 @@ export const car: Definition = {
   name: "Car",
   tagline: "Drives around and keeps clear of walls",
   summary:
-    "A two-wheeled car with a caster. Press its button and an Arduino Uno drives two gear motors through an L298N, and a distance sensor turns it away from walls.",
+    "A four-wheel car that drives its back wheels. Press its button and an Arduino Uno drives two gear motors through an L298N, and a distance sensor turns it away from walls.",
   brand: { tagline: "Finds its own way", shape: "hexagon", letters: "CA", ink: "#14406e", paper: "#f4f1ea" },
   brief: `# Car
 
-A small car that drives itself. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
+A small car that drives itself. Two motors turn the back wheels, and the front wheels roll freely on their axle. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and the car drives on a walled floor.
 2. Ask for a change, such as a faster speed or a different turn.
@@ -34,12 +35,15 @@ This is an example that came with openform.`,
   use: "Snap in the 9 V battery and four AA cells, unplug the USB cable, set the car on the floor and press the go button.",
   chassis: {
     name: "Chassis",
-    code: `// A flat chassis with a caster under its nose. All sizes are in mm, z is up, x is ahead.
+    code: `// A flat chassis with two blocks under its nose that hold the front axle. All sizes are in mm, z is up, x is ahead.
 function main(cad) {
   const plate = cad.makeBox([-80, -45, 43], [128, 45, 46]);
-  const post = cad.makeCylinder(5, 37, [95, 0, 6]);
-  const ball = cad.makeSphere(6).translate([95, 0, 6]);
-  return plate.fuse(post).fuse(ball);
+  const block = (y) => cad.makeBox([89, y, 26], [101, y + 7, 43]);
+  const axle = cad.makeCylinder(2.4, 156, [95, -78, 31.5], [0, 1, 0]);
+  // A cap at each end keeps the wheel on, and a washer closes the gap over the right motor.
+  const cap = (y) => cad.makeCylinder(4, 3, [95, y, 31.5], [0, 1, 0]);
+  const washer = cad.makeBox([-52, -40, 42.5], [-38, -30, 43]);
+  return plate.fuse(block(38)).fuse(block(-45)).fuse(axle).fuse(cap(76)).fuse(cap(-79)).fuse(washer);
 }
 `,
   },
@@ -53,14 +57,27 @@ function main(cad) {
     ["motor-right", "motor-tt", "Right motor", [-45, -35, 42.5], HALF_TURN_X],
     ["wheel-left", "wheel-tt", "Left wheel", [-45, WHEEL_Y, 31.5]],
     ["wheel-right", "wheel-tt", "Right wheel", [-45, -WHEEL_Y, 31.5]],
+    ["wheel-front-left", "wheel-tt", "Front left wheel", [95, WHEEL_Y, 31.5]],
+    ["wheel-front-right", "wheel-tt", "Front right wheel", [95, -WHEEL_Y, 31.5]],
     ["sensor", "distance-hc-sr04", "Distance sensor", [114.6, 0, 46]],
     ["button", "push-button", "Go button", [60, 36, 49.5]],
     ["buzzer", "buzzer-passive", "Buzzer", [82, 36, 50]],
   ],
   wheels: [
     { id: "left", motor: "motor-left", wheel: "wheel-left", about: [-45, WHEEL_Y, 31.5] },
-    { id: "right", motor: "motor-right", wheel: "wheel-right", about: [-45, -WHEEL_Y, 31.5] },
+    { id: "right", motor: "motor-right", wheel: "wheel-right", about: [-45, -WHEEL_Y, 31.5], mirrored: true },
   ],
+  // The front wheels have no motor: the floor turns them as the car rolls.
+  turns: [1, -1].map((side) => {
+    const id = side > 0 ? "front-left" : "front-right";
+    return {
+      id: `${id}-axle`,
+      name: `${side > 0 ? "Front left" : "Front right"} axle`,
+      child: `wheel-${id}`,
+      about: [95, side * WHEEL_Y, 31.5],
+      axis: [0, 1, 0],
+    };
+  }),
   // Pins that the library does not place, in the space of each part's shape.
   places: {
     motor: { a: [50, 9, 12], b: [50, -9, 12] },
@@ -102,8 +119,9 @@ function main(cad) {
     ["board.d6", "driver.enable_b", "orange"],
     ["driver.out_1", "motor-left.a", "red"],
     ["driver.out_2", "motor-left.b", "black"],
-    ["driver.out_3", "motor-right.a", "red"],
-    ["driver.out_4", "motor-right.b", "black"],
+    // The right motor faces the other way, so its leads are swapped for both to drive ahead.
+    ["driver.out_3", "motor-right.b", "black"],
+    ["driver.out_4", "motor-right.a", "red"],
     ["board.d2", "button.a1", "green"],
     ["button.b1", "board.gnd-3", "black"],
     ["board.d4", "buzzer.plus", "yellow"],

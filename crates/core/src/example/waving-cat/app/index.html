@@ -22,17 +22,18 @@
   const log = document.getElementById("log");
   const say = (text) => (log.textContent = `${log.textContent}\n${text}`.split("\n").slice(-12).join("\n"));
   const buttons = document.querySelectorAll("[data-send]");
-  document.getElementById("connect").onclick = async (event) => {
+  const join = document.getElementById("connect");
+  async function connect(known) {
     if (!navigator.serial) return say("This browser cannot reach the board. Use Chrome or Edge.");
     try {
-      const port = await navigator.serial.requestPort();
+      const port = known ?? (await navigator.serial.requestPort());
       await port.open({ baudRate: 9600 });
       const writer = port.writable.getWriter();
       for (const button of buttons) {
         button.disabled = false;
         button.onclick = () => writer.write(new TextEncoder().encode(button.dataset.send)).catch((e) => say(e.message));
       }
-      event.target.disabled = true;
+      join.disabled = true;
       say("Connected.");
       const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
       for (;;) {
@@ -43,6 +44,9 @@
     } catch (error) {
       say(error.message);
     }
-  };
+  }
+  join.onclick = () => connect();
+  // A board this page was allowed before, such as openform's simulated one, is joined at once.
+  navigator.serial?.getPorts().then(([port]) => port && connect(port));
 </script>
 </html>

@@ -1,0 +1,20 @@
+{
+  "id": "pink",
+  "part_id": "pink",
+  "name": "Nose and ears",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

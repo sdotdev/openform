@@ -1,6 +1,6 @@
 # Flower
 
-A flower that blooms. Press the button and its four petals open and the light in the middle comes on. Press it again and it closes. One servo turns the first petal, and the other three are geared to it.
+A flower that blooms. Press the button and its four petals open and the light in the middle comes on. Press it again and it closes. One servo turns a gear that lifts the post in the middle, and the teeth on the four sides of the post turn the gear at the foot of each petal.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
 2. Ask for a change, such as more petals or a slower bloom.

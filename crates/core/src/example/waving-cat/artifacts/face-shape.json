@@ -1,0 +1,51 @@
+{
+  "id": "face-shape",
+  "name": "Eyes and whiskers, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "face"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "face-code"
+        },
+        "revision": "5052a3d3819c037675b8ded444678f271711786cf7ce36551cec0a10900d9fb3"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Eyes and whiskers/view.bin",
+        "bytes": 62592,
+        "sha256": "59d9d5da99926bc22a1b7293c964659d0d38d02bd6df7ee0a1293a8c3ee15b09"
+      },
+      {
+        "path": "cad/Eyes and whiskers/part.solids.json",
+        "bytes": 340017,
+        "sha256": "f596a011b65358a72c6092da6aa23f6950c22f65b968000f3172cceea72ffc77"
+      },
+      {
+        "path": "cad/Eyes and whiskers/shape.json",
+        "bytes": 1282,
+        "sha256": "633826c6e7fb74bc214a186a4257895cbbb0e9e2139697da49b95225dbee8d6b"
+      },
+      {
+        "path": "cad/Eyes and whiskers/part.step",
+        "bytes": 76163,
+        "sha256": "bf388fbfb5168c8d5adbcbc92f50079176044b9a497f8026fa98fb1e3c33f228"
+      }
+    ]
+  }
+}

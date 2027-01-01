@@ -1,0 +1,9 @@
+{
+  "id": "light-on-chassis",
+  "name": "Lucky light on chassis",
+  "parent": "chassis",
+  "child": "light",
+  "moves": {
+    "motion": "fixed"
+  }
+}

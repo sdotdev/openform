@@ -1,0 +1,11 @@
+{
+  "title": "Fit the nose and ears",
+  "instruction": "Print the nose and ears and fit it on the stand.",
+  "pieces": [
+    "pink"
+  ],
+  "wires": [],
+  "after": [
+    "04-gold"
+  ]
+}

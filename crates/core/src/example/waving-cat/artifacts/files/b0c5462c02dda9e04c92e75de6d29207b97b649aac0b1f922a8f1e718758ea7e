@@ -1,0 +1,8 @@
+// The raised left arm and paw, which fit on the servo's shaft. All sizes are in mm.
+function main(cad) {
+  // The hub is pressed over the end of the servo's shaft.
+  const joint = cad.makeCylinder(9, 14.5, [0, 44, 92], [0, 1, 0]).cut(cad.makeCylinder(2.5, 2, [0, 44, 92], [0, 1, 0]));
+  const arm = cad.makeCylinder(9, 56, [0, 53, 92], [0, 0, 1]);
+  const paw = cad.makeSphere(13).translate([2, 53, 150]);
+  return [{ shape: joint.fuse(arm).fuse(paw), name: "Arm", colour: "#f4f1e8" }];
+}

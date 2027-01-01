@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "neck-code"
         },
-        "revision": "c7a3b6a136213daeb7fb17a355db87cd0bdcfd7f91cf956e605b503d8fc158a4"
+        "revision": "abe55290efec9f52a7dbf5b24f4a21bdb1f492bede8a1211c1ba6a5a77e0b9b8"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Neck and shade/view.bin",
-        "bytes": 20136,
-        "sha256": "e09071461f47c9c618039500e4ca4e332b7964969ba0ba581c2cdbeccb7b4051"
+        "bytes": 26616,
+        "sha256": "816f997b905abaec8440ce04fc5587190e5ca42a856e27142c98aec4a41f675a"
       },
       {
         "path": "cad/Neck and shade/part.solids.json",
-        "bytes": 113956,
-        "sha256": "da3d6d5b7a2d275e534cb3514ef7c58d7c4210d629044cf5e27a6c10f25be0a2"
+        "bytes": 90618,
+        "sha256": "ebe2c7a14ad04e95fbef9c6e5be75d3d99b5893696c9ab2e27d0a9226fc46c3f"
       },
       {
         "path": "cad/Neck and shade/shape.json",
-        "bytes": 1252,
-        "sha256": "81f2da780b56766ed10dffb4b6304d724d5813c9c034784b7cfe975eacb6c730"
+        "bytes": 1244,
+        "sha256": "b4d19758a904bdd0a7d83931f6151e2360573652da30238e81d7478de752dba0"
       },
       {
         "path": "cad/Neck and shade/part.step",
-        "bytes": 48968,
-        "sha256": "60a5f4ea6eee647174879911bda3bbe28668b57a7d6e14e00dbc9568515c585a"
+        "bytes": 60142,
+        "sha256": "54db8cacaedfbd099dd3d441adb1cbb8e3de773e639a385fc7dbe4ed885bfbe3"
       }
     ]
   }

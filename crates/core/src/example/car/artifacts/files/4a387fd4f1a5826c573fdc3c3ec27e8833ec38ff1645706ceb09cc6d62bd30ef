@@ -1,7 +1,0 @@
-// A flat chassis with a caster under its nose. All sizes are in mm, z is up, x is ahead.
-function main(cad) {
-  const plate = cad.makeBox([-80, -45, 43], [128, 45, 46]);
-  const post = cad.makeCylinder(5, 37, [95, 0, 6]);
-  const ball = cad.makeSphere(6).translate([95, 0, 6]);
-  return plate.fuse(post).fuse(ball);
-}

@@ -1,0 +1,18 @@
+// The rocket: teeth down its back, which the gear drives, and two shoes round the rail.
+// All sizes are in mm.
+function main(cad) {
+  const strip = cad.draw([-13,12]).lineTo([-17.875,12]).lineTo([-17.875,16.319]).lineTo([-23.5,18.367]).lineTo([-23.5,19.531]).lineTo([-17.875,21.579]).lineTo([-17.875,24.173]).lineTo([-23.5,26.221]).lineTo([-23.5,27.385]).lineTo([-17.875,29.433]).lineTo([-17.875,32.027]).lineTo([-23.5,34.075]).lineTo([-23.5,35.239]).lineTo([-17.875,37.287]).lineTo([-17.875,39.881]).lineTo([-23.5,41.929]).lineTo([-23.5,43.093]).lineTo([-17.875,45.141]).lineTo([-17.875,47.735]).lineTo([-23.5,49.783]).lineTo([-23.5,50.947]).lineTo([-17.875,52.995]).lineTo([-17.875,55.589]).lineTo([-23.5,57.637]).lineTo([-23.5,58.801]).lineTo([-17.875,60.849]).lineTo([-17.875,63.443]).lineTo([-23.5,65.491]).lineTo([-23.5,66.655]).lineTo([-17.875,68.703]).lineTo([-17.875,71.297]).lineTo([-23.5,73.345]).lineTo([-23.5,74.509]).lineTo([-17.875,76.557]).lineTo([-17.875,79.151]).lineTo([-23.5,81.199]).lineTo([-23.5,82.363]).lineTo([-17.875,84.411]).lineTo([-17.875,87.005]).lineTo([-23.5,89.053]).lineTo([-23.5,90.217]).lineTo([-17.875,92.265]).lineTo([-17.875,99]).lineTo([-13,99]).close().sketchOnPlane("XZ", -4).extrude(8);
+  const shoe = (z) =>
+    cad
+      .makeBox([12, -9, z], [22.5, 9, z + 14])
+      .cut(cad.makeBox([17.7, -6.3, z], [21.3, 6.3, z + 14]))
+      .cut(cad.makeBox([21, -2.8, z], [23, 2.8, z + 14]));
+  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(strip).fuse(shoe(20)).fuse(shoe(74));
+  const nose = cad.draw([0, 100]).lineTo([14, 100]).lineTo([0, 132]).close().sketchOnPlane("XZ").revolve([0, 0, 1]);
+  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.1 : -28, 4.2], [2, side > 0 ? 28 : -14.1, 34]);
+  return [
+    { shape: body, name: "Body", colour: "#e9ecf2" },
+    { shape: nose, name: "Nose", colour: "#d8343c" },
+    { shape: fin(1).fuse(fin(-1)), name: "Fins", colour: "#d8343c" },
+  ];
+}

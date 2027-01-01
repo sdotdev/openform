@@ -1,0 +1,20 @@
+{
+  "id": "button",
+  "part_id": "button",
+  "name": "Cat button",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      52,
+      52,
+      39.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

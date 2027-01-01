@@ -18,6 +18,14 @@
     {
       "joint_id": "right-axle",
       "position": 0
+    },
+    {
+      "joint_id": "front-left-axle",
+      "position": 0
+    },
+    {
+      "joint_id": "front-right-axle",
+      "position": 0
     }
   ],
   "contact": "is_reported",

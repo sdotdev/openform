@@ -1,5 +1,6 @@
-// A product with wheels rolls over a flat floor. A wheel is a driven joint whose
-// moving piece has a part with a wheel_radius. The rest of the product rides along.
+// A product with wheels rolls over a flat floor. A wheel is a turning joint whose
+// moving piece has a part with a wheel_radius. A motor drives it, or the floor turns it
+// as the product rolls. The rest of the product rides along.
 import type { InstanceId, Project } from "@openform/contracts";
 import type { Mechanism } from "./motion.ts";
 import { add, cross, dot, length, type Pose, scale, turnBy, type Vector } from "./space.ts";
@@ -19,6 +20,8 @@ export function wheelRadius(project: Project, instance: InstanceId): number | un
 
 export class Vehicle {
   readonly #wheels: { joint: string; radius: number; last: number }[];
+  /** Wheels that no motor drives, which the floor turns. */
+  readonly #free: { joint: string; radius: number }[];
   readonly #mechanism: Mechanism;
   readonly #up: Vector;
   /** Two directions along the floor, so that `#east` × `#north` is up. */
@@ -40,6 +43,11 @@ export class Vehicle {
       const radius = motor && wheelRadius(project, joint.child);
       return radius ? [{ joint: joint.id, radius, last: mechanism.position(joint.id) }] : [];
     });
+    const driven = new Set(this.#wheels.map((w) => w.joint));
+    this.#free = [...mechanism.joints].flatMap((joint) => {
+      const radius = driven.has(joint.id) ? undefined : wheelRadius(project, joint.child);
+      return radius ? [{ joint: joint.id, radius }] : [];
+    });
   }
 
   get drives() {
@@ -60,24 +68,41 @@ export class Vehicle {
       }
     };
     let turned = false;
+    /** How the ground passes under a wheel: which way it rolls, and how far off upright it is. */
+    const under = (joint: string) => {
+      const line = this.#mechanism.line(joint);
+      if (!line?.turns) return;
+      const forward = cross(line.axis, this.#up);
+      const flat = length(forward);
+      // A wheel that lies flat rolls nowhere.
+      if (flat < 0.1) return;
+      const along = scale(forward, 1 / flat);
+      const side = cross(this.#up, along);
+      // How a point here moves when the whole product turns by one radian.
+      const spin = cross(this.#up, line.point);
+      const row = (way: Vector): [number, number, number] => [
+        dot(way, this.#east),
+        dot(way, this.#north),
+        dot(way, spin),
+      ];
+      return { flat, ahead: row(along), aside: row(side) };
+    };
     for (const wheel of this.#wheels) {
       const position = this.#mechanism.position(wheel.joint);
       const rolled = (((position - wheel.last) * Math.PI) / 180) * wheel.radius;
       wheel.last = position;
       turned ||= rolled !== 0;
-      const line = this.#mechanism.line(wheel.joint);
-      if (!line?.turns) continue;
-      const forward = cross(line.axis, this.#up);
-      const flat = length(forward);
-      // A wheel that lies flat rolls nowhere.
-      if (flat < 0.1) continue;
-      const along = scale(forward, 1 / flat);
-      const side = cross(this.#up, along);
-      // How a point here moves when the whole product turns by one radian.
-      const spin = cross(this.#up, line.point);
-      ask([dot(along, this.#east), dot(along, this.#north), dot(along, spin)], rolled * flat, 1);
-      ask([dot(side, this.#east), dot(side, this.#north), dot(side, spin)], 0, GRIP);
+      const ground = under(wheel.joint);
+      if (!ground) continue;
+      ask(ground.ahead, rolled * ground.flat, 1);
+      ask(ground.aside, 0, GRIP);
     }
+    const free = this.#free.flatMap((wheel) => {
+      const ground = under(wheel.joint);
+      // It does not slide sideways either, so it holds against turning as the others do.
+      if (ground) ask(ground.aside, 0, GRIP);
+      return ground ? [{ ...wheel, ...ground }] : [];
+    });
     if (!turned) return false;
     for (let i = 0; i < 3; i++) {
       for (let k = 0; k < 3; k++) {
@@ -90,6 +115,10 @@ export class Vehicle {
     const [c, s] = [Math.cos(this.#heading), Math.sin(this.#heading)];
     this.#at = [this.#at[0] + c * east - s * north, this.#at[1] + s * east + c * north];
     this.#heading += turn;
+    for (const { joint, radius, flat, ahead } of free) {
+      const rolled = (ahead[0] * east + ahead[1] * north + ahead[2] * turn) / flat;
+      this.#mechanism.move(joint, this.#mechanism.position(joint) + (rolled / radius) * (180 / Math.PI));
+    }
     return true;
   }
 

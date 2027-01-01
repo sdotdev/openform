@@ -1,0 +1,29 @@
+{
+  "id": "paw-code",
+  "name": "Waving paw, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "paw"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Waving paw/Waving paw.js",
+        "bytes": 490,
+        "sha256": "b0c5462c02dda9e04c92e75de6d29207b97b649aac0b1f922a8f1e718758ea7e"
+      },
+      {
+        "path": "cad/Waving paw/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

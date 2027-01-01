@@ -1,0 +1,29 @@
+{
+  "id": "post-code",
+  "name": "Post, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "post"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Post/Post.js",
+        "bytes": 2958,
+        "sha256": "cb365bbd200270314b79a75090698b57401ad724d10b9bb2e5f9682faabaa180"
+      },
+      {
+        "path": "cad/Post/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

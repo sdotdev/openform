@@ -1,0 +1,16 @@
+{
+  "title": "Fit the distance sensor",
+  "instruction": "Take the distance sensor and fit it on the chassis. Connect the 4 wires shown.",
+  "pieces": [
+    "sensor"
+  ],
+  "wires": [
+    "board-5v-to-sensor-vcc",
+    "sensor-ground-to-board-gnd-2",
+    "board-d11-to-sensor-trig",
+    "sensor-echo-to-board-d12"
+  ],
+  "after": [
+    "08-wheel-front-right"
+  ]
+}

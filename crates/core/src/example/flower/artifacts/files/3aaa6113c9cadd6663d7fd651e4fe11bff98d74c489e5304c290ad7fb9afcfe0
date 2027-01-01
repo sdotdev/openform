@@ -1,0 +1,10 @@
+// One petal: its blade, the axle that it hinges on and the gear that turns it. All sizes
+// are in mm.
+function main(cad) {
+  const shape = cad.draw([18.481,87.039]).lineTo([13.553999999999998,87.316]).lineTo([13.197,86.456]).lineTo([16.877000000000002,83.168]).lineTo([16.664,82.095]).lineTo([12.006,80.466]).lineTo([12.006,79.534]).lineTo([16.664,77.905]).lineTo([16.877000000000002,76.832]).lineTo([13.197,73.544]).lineTo([13.553999999999998,72.684]).lineTo([18.481,72.961]).lineTo([19.088,72.051]).lineTo([16.947,67.606]).lineTo([17.606,66.947]).lineTo([22.051000000000002,69.088]).lineTo([22.961,68.481]).lineTo([22.684,63.554]).lineTo([23.544,63.197]).lineTo([26.832,66.877]).lineTo([27.905,66.664]).lineTo([29.534,62.006]).lineTo([30.466,62.006]).lineTo([32.095,66.664]).lineTo([30,80]).close().sketchOnPlane("YZ", -3).extrude(6)
+    .fuse(cad.makeCylinder(1.9, 26, [13, 30, 80], [-1, 0, 0]))
+    .fuse(cad.makeBox([-7, 29, 80], [7, 31, 96]))
+    .fuse(cad.makeBox([-18, 29, 94], [18, 31, 124]))
+    .fuse(cad.makeBox([-11, 29, 124], [11, 31, 134]));
+  return [{ shape, name: "Petal", colour: "#e8578c" }];
+}

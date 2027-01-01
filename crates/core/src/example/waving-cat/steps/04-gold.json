@@ -1,0 +1,11 @@
+{
+  "title": "Fit the coin and bell",
+  "instruction": "Print the coin and bell and fit it on the stand.",
+  "pieces": [
+    "gold"
+  ],
+  "wires": [],
+  "after": [
+    "03-red"
+  ]
+}

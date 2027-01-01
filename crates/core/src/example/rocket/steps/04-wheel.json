@@ -1,6 +1,6 @@
 {
-  "title": "Fit the drive wheel",
-  "instruction": "Print the drive wheel and fit it on the lift servo.",
+  "title": "Fit the drive gear",
+  "instruction": "Print the drive gear and fit it on the lift servo.",
   "pieces": [
     "wheel"
   ],

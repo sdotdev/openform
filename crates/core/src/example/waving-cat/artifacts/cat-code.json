@@ -1,0 +1,29 @@
+{
+  "id": "cat-code",
+  "name": "Cat, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cat"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Cat/Cat.js",
+        "bytes": 1187,
+        "sha256": "3943bd1ca89edbc16df523dac6f82c8a033c78227e75d811329ebc1a03a63fca"
+      },
+      {
+        "path": "cad/Cat/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

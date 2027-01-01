@@ -51,6 +51,8 @@ it("the car drives, keeps off the walls and touches nothing", () => {
   }
   expect(places[1]![0]!).toBeGreaterThan(places[0]![0]!);
   expect(twin.frame().problems).toEqual([]);
+  // The floor turns the front wheels.
+  expect(Math.abs(twin.frame().joints["front-left-axle"]!.position)).toBeGreaterThan(90);
   // It stays inside the floor.
   for (const [x, y] of places) expect(Math.max(Math.abs(x!), Math.abs(y!))).toBeLessThan(750);
 });
@@ -92,7 +94,8 @@ it("the flower opens all four petals and its app closes them", () => {
   const open = twin.frame();
   expect(open.problems).toEqual([]);
   expect(clashes(made.project, open)).toEqual([]);
-  for (const id of ["bloom", "bloom-2", "bloom-3", "bloom-4"]) expect(open.joints[id]?.position).toBeCloseTo(65, 0);
+  for (const id of ["bloom", "petal-1-turn", "petal-2-turn", "petal-3-turn", "petal-4-turn"])
+    expect(open.joints[id]?.position).toBeCloseTo(65, 0);
   twin.give({ input: "serial", instance_id: "board", text: "0" });
   twin.runTo(8);
   expect(twin.frame().joints.bloom?.position).toBeCloseTo(0, 0);
@@ -117,4 +120,21 @@ it("the robot arm reaches and grips, touches nothing and its app turns a joint b
   twin.give({ input: "serial", instance_id: "board", text: "l" });
   twin.runTo(5);
   expect(twin.frame().joints.waist?.position).toBeCloseTo(35, 0);
+});
+
+it("the lucky cat waves by itself, touches nothing and its app stops it", () => {
+  const made = setup("waving-cat");
+  const twin = new Twin(made);
+  let furthest = 0;
+  for (let at = 0.25; at <= 3; at += 0.25) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    furthest = Math.max(furthest, frame.joints.wave?.position ?? 0);
+    expect(clashes(made.project, frame)).toEqual([]);
+    expect(frame.problems).toEqual([]);
+  }
+  expect(furthest).toBeGreaterThan(30);
+  twin.give({ input: "serial", instance_id: "board", text: "0" });
+  twin.runTo(5);
+  expect(twin.frame().joints.wave?.position).toBeCloseTo(0, 0);
 });

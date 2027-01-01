@@ -1,6 +1,6 @@
 {
   "tagline": "Counts down and lifts off",
-  "summary": "A rocket on a launch pad. Press its button and an Arduino Uno counts down with beeps and a red light, then a servo drives the rocket up its rail.",
+  "summary": "A rocket on a launch pad. Press its button and an Arduino Uno counts down with beeps and a red light, then a servo turns a gear that winds the rocket up its rail.",
   "concepts": [],
   "areas": [],
   "constraints": [],

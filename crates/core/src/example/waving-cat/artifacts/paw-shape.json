@@ -1,0 +1,51 @@
+{
+  "id": "paw-shape",
+  "name": "Waving paw, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "paw"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "paw-code"
+        },
+        "revision": "ed37265fc85dc532e9cd8ef8c592318f5cdfe1f6c02d2a03d52eee10ef63c45e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Waving paw/view.bin",
+        "bytes": 83244,
+        "sha256": "8514f2af72e4320f95233a2a4a1655f56085dd6e2ecbe82b22cc48820df9e223"
+      },
+      {
+        "path": "cad/Waving paw/part.solids.json",
+        "bytes": 502321,
+        "sha256": "6a59d4f534c03ed14fd5169c184e9560cc3b99975ded57d6f232d6638b779cfa"
+      },
+      {
+        "path": "cad/Waving paw/shape.json",
+        "bytes": 1405,
+        "sha256": "b188c783bff039ede34ddcf05a2f63a42230f2c1af91733daaec05c3d82b4574"
+      },
+      {
+        "path": "cad/Waving paw/part.step",
+        "bytes": 69068,
+        "sha256": "93f3810c5e741a11e9d08e0af02f81fd6802857cce940dfaffb35d615f85d6bf"
+      }
+    ]
+  }
+}

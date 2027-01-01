@@ -1,0 +1,11 @@
+{
+  "title": "Fit the front right wheel",
+  "instruction": "Take the front right wheel and fit it on the chassis.",
+  "pieces": [
+    "wheel-front-right"
+  ],
+  "wires": [],
+  "after": [
+    "07-wheel-front-left"
+  ]
+}
