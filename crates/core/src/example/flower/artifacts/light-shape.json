@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "light-code"
         },
-        "revision": "3ef76751e10f37e2123002fc34598e7c0f909cb131b100a1727301daab885d62"
+        "revision": "52f28067c7d950b523d660c3861cb4b3272603a01d6037fe67a24ab8441b115a"
       }
     ],
     "tool": {
@@ -39,12 +39,12 @@
       {
         "path": "cad/White LED/shape.json",
         "bytes": 1330,
-        "sha256": "d884981478d29e50f7edb86a5e5bfc99ecf4fa001a6cf2a33e4fa7222ea308b5"
+        "sha256": "54f779ba95a950e7c3729de3bde512eae8a06d64c69aaddc4f87bf2aead88725"
       },
       {
         "path": "cad/White LED/part.step",
         "bytes": 40950,
-        "sha256": "40f266e8424a851b7e806c7712cf3ffb7c0ca6109723b61990f09774a3a9520f"
+        "sha256": "419b31fa1c84565c090b9beebbc95c9059c449efaf9c94bead343f2512878943"
       }
     ]
   }

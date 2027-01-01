@@ -7,7 +7,7 @@ function draw(cad) {
     .fuse(cad.makeSphere(2.5).translate([0, 0, 6.1]));
   const [plus, minus] = [[1.27, 22], [-1.27, 20.5]].map(([x, long]) => cad.makeBox([x - 0.25, -0.25, -long], [x + 0.25, 0.25, 0]));
   return [
-    { shape: light, name: "Lens", colour: "#d2262f" },
+    { shape: light, name: "Lens", colour: "#eef0f3" },
     { shape: plus.fuse(minus), name: "Legs", colour: "#c9ccd2" },
   ];
 }

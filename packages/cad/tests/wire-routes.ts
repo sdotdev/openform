@@ -22,8 +22,20 @@ interface Wire {
   via_on?: (string | null)[];
 }
 
+interface Joint {
+  child: string;
+  moves: {
+    motion: string;
+    about_mm?: Triple;
+    axis?: Triple;
+    lowest?: { number?: number };
+    highest?: { number?: number };
+  };
+}
+
 function read(folder: string) {
   const json = (path: string) => JSON.parse(readFileSync(join(folder, path), "utf8"));
+  const joints = readdirSync(join(folder, "joints")).map((file) => json(`joints/${file}`) as Joint);
   const pieces = new Map(
     readdirSync(join(folder, "instances")).map((file) => {
       const i = json(`instances/${file}`);
@@ -33,14 +45,44 @@ function read(folder: string) {
       const at = new Vector3(...(i.place.at_mm as Triple));
       const world = (p: number[]) => new Vector3(...(p as Triple)).applyQuaternion(turn).add(at);
       const local = (p: Vector3) => p.clone().sub(at).applyQuaternion(turn.clone().invert());
-      const hulls = (json(`artifacts/files/${contact.sha256}`).solids as { points_mm: number[][] }[]).map((s) => {
-        const points = s.points_mm.map(world);
-        return { hull: new ConvexHull().setFromPoints(points), box: new Box3().setFromPoints(points) };
+      const solids = json(`artifacts/files/${contact.sha256}`).solids as { points_mm: number[][] }[];
+      const hull = (points: Vector3[]) => ({
+        hull: new ConvexHull().setFromPoints(points),
+        box: new Box3().setFromPoints(points),
       });
+      const hulls = solids.map((s) => hull(s.points_mm.map(world)));
+      // Where it goes as its joint turns or slides through its range, which a wire is to stay out of.
+      const swept = joints
+        .filter((joint) => joint.child === i.id)
+        .flatMap(({ moves: { motion, about_mm, axis, lowest, highest } }) => {
+          const [low, high] = [lowest?.number, highest?.number];
+          if (!axis || low === undefined || high === undefined) return [];
+          const way = new Vector3(...axis).normalize();
+          const about = new Vector3(...(about_mm ?? [0, 0, 0]));
+          return [0.25, 0.5, 0.75, 1].flatMap((share) => {
+            const by = low + (high - low) * share;
+            const move = (p: Vector3) =>
+              motion === "slides"
+                ? p.addScaledVector(way, by)
+                : p
+                    .sub(about)
+                    .applyAxisAngle(way, (by * Math.PI) / 180)
+                    .add(about);
+            return solids.map((s) => hull(s.points_mm.map((q) => move(world(q)))));
+          });
+        });
       const middle = () => hulls.reduce((all, h) => all.union(h.box), new Box3()).getCenter(new Vector3());
       return [
         i.id as string,
-        { name: i.name as string, world, local, middle, hulls, part: json(`parts/${i.part_id}.json`) },
+        {
+          name: i.name as string,
+          world,
+          local,
+          middle,
+          hulls,
+          swept: [...hulls, ...swept],
+          part: json(`parts/${i.part_id}.json`),
+        },
       ];
     }),
   );
@@ -51,11 +93,15 @@ function read(folder: string) {
 type Pieces = ReturnType<typeof read>["pieces"];
 
 /** The names of the pieces within `clear` of a point. */
-function inside(pieces: Pieces, p: Vector3, clear: number) {
+function inside(pieces: Pieces, p: Vector3, clear: number, where: "hulls" | "swept" = "hulls") {
   return [...pieces.values()]
     .filter((piece) =>
-      piece.hulls.some(
-        (h) => h.box.distanceToPoint(p) <= clear && h.hull.faces.every((face) => face.distanceToPoint(p) <= clear),
+      piece[where].some(
+        (h) =>
+          h.box.distanceToPoint(p) <= clear &&
+          (h.hull.faces as unknown as { distanceToPoint(p: Vector3): number }[]).every(
+            (face) => face.distanceToPoint(p) <= clear,
+          ),
       ),
     )
     .map((piece) => piece.name);
@@ -113,7 +159,7 @@ function way(pieces: Pieces, from: Vector3, to: Vector3, ends: Vector3[]): Vecto
     const key = p.toArray().join();
     let known = blocked.get(key);
     if (known === undefined) {
-      known = p.z < CLEAR || inside(pieces, p, CLEAR).length > 0;
+      known = p.z < CLEAR || inside(pieces, p, CLEAR, "swept").length > 0;
       blocked.set(key, known);
     }
     return known;
@@ -159,7 +205,7 @@ function way(pieces: Pieces, from: Vector3, to: Vector3, ends: Vector3[]): Vecto
       path[path.length - 1] = to;
       // Straight stretches wherever they are as clear, so that the wire has few bends.
       const clear = (p: Vector3, q: Vector3) =>
-        along(p, q, ends).every((r) => r.z >= 0.5 && inside(pieces, r, CLEAR * 0.8).length === 0);
+        along(p, q, ends).every((r) => r.z >= 0.5 && inside(pieces, r, CLEAR * 0.8, "swept").length === 0);
       const short = [from];
       for (let n = 0; n < path.length - 1; ) {
         let next = path.length - 1;
@@ -191,7 +237,8 @@ export function routeWires(folder: string) {
   for (const { file, wire } of wires) {
     const { a, b, points } = drawn(pieces, wire);
     const ends = [a, b];
-    const free = (from: Vector3, to: Vector3) => along(from, to, ends).every((p) => inside(pieces, p, 0).length === 0);
+    const free = (from: Vector3, to: Vector3) =>
+      along(from, to, ends).every((p) => inside(pieces, p, 0, "swept").length === 0);
     if (points.every((p, n) => n === 0 || free(points[n - 1]!, p))) continue;
     // Stretch by stretch between the points that it is tied to, which stay.
     const tied = wire.via?.length ? points : [a, b];
