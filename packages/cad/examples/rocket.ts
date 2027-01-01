@@ -81,7 +81,8 @@ function main(cad) {
   return [
     { shape: body, name: "Body", colour: "#e9ecf2" },
     { shape: nose, name: "Nose", colour: "#d8343c" },
-    { shape: fin(1).fuse(fin(-1)), name: "Fins", colour: "#d8343c" },
+    // Without what is inside the body, or its weight cannot be worked out.
+    { shape: fin(1).fuse(fin(-1)).cut(cad.makeCylinder(14, 88, [0, 0, 12])), name: "Fins", colour: "#d8343c" },
   ];
 }
 `,

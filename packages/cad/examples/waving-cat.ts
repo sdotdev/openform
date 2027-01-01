@@ -161,12 +161,16 @@ function main(cad) {
   const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
   // The hub is pressed over the end of the servo's shaft.
   const joint = cad.makeCylinder(9, 14.5, [0, 44, 92], [0, 1, 0]).cut(cad.makeCylinder(2.5, 2, [0, 44, 92], [0, 1, 0]));
-  const arm = cad.makeCylinder(9, 56, [0, 48, 92], [12, -1, 55]);
-  const paw = ball(14, 12, 47, 149);
-  const pad = ball(6, 22, 47, 146).fuse(ball(3, 22.5, 40, 155)).fuse(ball(3, 23.5, 47, 158)).fuse(ball(3, 22.5, 54, 155));
+  const arm = cad.makeCylinder(9, 56, [0, 53, 92], [12, -1, 55]);
+  const paw = ball(14, 12, 52, 149);
+  // Flat round pads on the front of the paw.
+  const pad = (r, x, y, z) => cad.makeCylinder(r, 4, [x, y, z], [1, 0, 0]);
+  const pads = () => pad(6, 22, 52, 146).fuse(pad(2.8, 21, 44, 154)).fuse(pad(2.8, 22, 52, 158)).fuse(pad(2.8, 21, 60, 154));
+  // Without where the pads sit, or its weight cannot be worked out.
+  const white = () => joint.clone().fuse(arm.clone()).fuse(paw.clone());
   return [
-    { shape: joint.fuse(arm).fuse(paw), name: "Arm", colour: "#f4f1e8" },
-    { shape: pad, name: "Paw pads", colour: "#ee8ea0" },
+    { shape: white().cut(pads()), name: "Arm", colour: "#f4f1e8" },
+    { shape: pads().cut(white()), name: "Paw pads", colour: "#ee8ea0" },
   ];
 }
 `,

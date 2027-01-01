@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "paw-code"
         },
-        "revision": "98fd4462f5b3709d03ee856f0f5ec23e41f70beaa464f1df6351d3a442ec9809"
+        "revision": "128607ee01779536d1b6a5167c0a13f37cd5775b6c7fb6935ddff746d06dd5b4"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Waving paw/view.bin",
-        "bytes": 186156,
-        "sha256": "412c41a2600a336fe343e8a0495d001e95b88d06508cd6e17f8ee604cf354dbd"
+        "bytes": 138564,
+        "sha256": "85db1f0720529ddbfcd206b7f7fa9cdb165afee4564a7963b0c0c0c376546d56"
       },
       {
         "path": "cad/Waving paw/part.solids.json",
-        "bytes": 170,
-        "sha256": "891df7cbe4ba1aa4b2cec05301e91a0d2ac62d96d0598dda0c343e71d5c3341f"
+        "bytes": 266450,
+        "sha256": "983827b733ae8ac177e531b04725ccdd9ea75592c02d79b942fa1f20b4bddb9a"
       },
       {
         "path": "cad/Waving paw/shape.json",
-        "bytes": 1276,
-        "sha256": "4716c99bfa81fb07fa828b223bbe384222a4b63273ad6a33264f047bf54b7650"
+        "bytes": 1419,
+        "sha256": "712595c57d02670d638ec42ca5174355bc9b54a35695171435fff097296846c9"
       },
       {
         "path": "cad/Waving paw/part.step",
-        "bytes": 63885,
-        "sha256": "29bb9367c6c09d5bbcd0e59d4050f15b2a4cda5999ac8c3e2224a3a0d9bfc21e"
+        "bytes": 328943,
+        "sha256": "dbfb365157f899772553df37aa12458ed89200ed329511169d3dcefc6391346d"
       }
     ]
   }
