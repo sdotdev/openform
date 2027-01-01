@@ -101,11 +101,11 @@ fn it_starts_as_the_programs_ask() {
     assert_eq!(replies[1]["result"]["protocolVersion"], "2025-06-18");
     let tools = replies[2]["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), openform_tools::TOOLS.len());
-    // Only two tools change the project, and they say so. None says that it may destroy or reach out.
+    // Only three tools change the project, and they say so. None says that it may destroy or reach out.
     for tool in tools {
         assert_eq!(
             tool["annotations"]["readOnlyHint"] == true,
-            tool["name"] != "save_shape" && tool["name"] != "move"
+            !["save_shape", "design", "move"].contains(&tool["name"].as_str().unwrap())
         );
         assert_eq!(tool["annotations"]["destructiveHint"], false);
         assert_eq!(tool["annotations"]["openWorldHint"], false);
@@ -412,6 +412,7 @@ fn a_check_of_the_window_says_so_when_it_is_closed() {
         "verify",
         "shape",
         "save_shape",
+        "design",
         "look",
         "run",
     ] {

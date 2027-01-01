@@ -134,6 +134,22 @@ export function ByPath({
   );
 }
 
+/** By their ids in the public list. These stand at its top. */
+const WELL_KNOWN = [
+  "cursor",
+  "github-copilot-cli",
+  "qwen-code",
+  "goose",
+  "cline",
+  "factory-droid",
+  "kiro",
+  "kimi-code",
+  "mistral-vibe",
+  "auggie",
+  "amp-acp",
+  "pi-acp",
+];
+
 function List({
   list,
   busy,
@@ -147,7 +163,10 @@ function List({
 }) {
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
-  const found = list.agents.filter((a) => `${a.name} ${a.about} ${a.publishers}`.toLowerCase().includes(wanted));
+  const rank = (id: string) => (WELL_KNOWN.indexOf(id) + 1 || WELL_KNOWN.length + 1) - 1;
+  const found = list.agents
+    .filter((a) => `${a.name} ${a.about} ${a.publishers}`.toLowerCase().includes(wanted))
+    .sort((a, b) => rank(a.id) - rank(b.id));
   return (
     <div className="grid gap-1.5">
       <p className="break-words text-muted-foreground">
@@ -279,7 +298,7 @@ export function AddAgent({ store }: { store: ConnectionsStore }) {
   const busy = doing !== "";
   return (
     <details className="mt-3 rounded-2xl bg-card px-5 py-4">
-      <summary className="cursor-pointer font-medium">Add another AI program</summary>
+      <summary className="cursor-pointer font-medium">Add another AI: Cursor, Copilot, Qwen and more</summary>
       <div className="mt-2 grid gap-3">
         <p className="text-muted-foreground">
           openform can drive any AI program that speaks ACP. It promises less for one that it does not know, and tells
