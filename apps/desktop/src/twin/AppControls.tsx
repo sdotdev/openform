@@ -39,22 +39,41 @@ const writing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 /** A joystick of such a page. `keys` work it: up, left, down, right. Each push sends a letter, and `rest` lets go. */
-export type Stick = { name: string; keys: string; up: string; left: string; down: string; right: string; rest: string };
+export type Stick = {
+  name: string;
+  keys: string;
+  up: string;
+  left: string;
+  down: string;
+  right: string;
+  rest: string;
+  /** What its keys move, for a person. Empty when the page does not say. */
+  does: string;
+};
 
 export function sticksOf(page: string): Stick[] {
   return [...page.matchAll(/<div\b[^>]*\bdata-stick="[^"<>&]+"[^>]*>/g)].map(([tag]) => {
     const read = (key: string) => tag.match(new RegExp(`\\bdata-${key}="([^"<>&]*)"`))?.[1] ?? "";
-    const keys = ["stick", "keys", "up", "left", "down", "right", "rest"] as const;
+    const keys = ["stick", "keys", "up", "left", "down", "right", "rest", "does"] as const;
     const [name, ...rest] = keys.map(read);
-    const [k, up, left, down, right, let_go] = rest as [string, string, string, string, string, string];
-    return { name: name as string, keys: k, up, left, down, right, rest: let_go };
+    const [k, up, left, down, right, let_go, does] = rest as [string, string, string, string, string, string, string];
+    return { name: name as string, keys: k, up, left, down, right, rest: let_go, does };
   });
 }
 
 type Way = -1 | 0 | 1;
 
 /** One joystick: held with the mouse or with its four keys, and back in the middle when let go. */
-function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void }) {
+function Joystick({
+  stick,
+  send,
+  tilt,
+}: {
+  stick: Stick;
+  send: (text: string) => void;
+  /** Where the stick now is, across and down. */
+  tilt: (at: [Way, Way]) => void;
+}) {
   const [at, setAt] = useState<[Way, Way]>([0, 0]);
   const pad = useRef<HTMLFieldSetElement>(null);
   const held = useRef({ keys: new Set<string>(), mouse: [0, 0] as [Way, Way], at: [0, 0] as [Way, Way] });
@@ -68,6 +87,7 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
     const [restY, restX] = stick.rest.split(" ") as [string, string];
     if (to[0] !== was[0]) send(to[0] < 0 ? stick.left : to[0] > 0 ? stick.right : restX);
     if (to[1] !== was[1]) send(to[1] < 0 ? stick.up : to[1] > 0 ? stick.down : restY);
+    if (to[0] !== was[0] || to[1] !== was[1]) tilt(to);
     held.current.at = to;
     setAt(to);
   });
@@ -77,7 +97,14 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
     move();
   });
   useEffect(() => {
+    // Whether the focus was brought where it is with Tab. A tab that was clicked shows a focus ring too
+    // once any key is pressed, and its arrows are still the stick's.
+    let tabbed = false;
+    const pressed = () => {
+      tabbed = false;
+    };
     const key = (e: KeyboardEvent, down: boolean) => {
+      if (down && e.key === "Tab") tabbed = true;
       const name = e.key.toLowerCase();
       if (!stick.keys.toLowerCase().split(" ").includes(name)) return;
       if (!down) {
@@ -88,7 +115,7 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
       if (e.ctrlKey || e.metaKey || e.altKey || !pad.current?.checkVisibility()) return;
       // Keys typed into a box are text. Arrows are also how a keyboard user moves along what they are on.
       if (to.isContentEditable || to.closest("input, textarea, select, [role=slider], [role=menu]")) return;
-      if (name.startsWith("arrow") && to.matches(":focus-visible")) return;
+      if (name.startsWith("arrow") && tabbed && to.matches(":focus-visible")) return;
       e.stopPropagation();
       e.preventDefault();
       held.current.keys.add(name);
@@ -101,10 +128,12 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
     addEventListener("keydown", down, true);
     addEventListener("keyup", up);
     addEventListener("blur", away);
+    addEventListener("pointerdown", pressed, true);
     return () => {
       removeEventListener("keydown", down, true);
       removeEventListener("keyup", up);
       removeEventListener("blur", away);
+      removeEventListener("pointerdown", pressed, true);
     };
   }, [stick.keys]);
 
@@ -139,6 +168,7 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
         />
       </fieldset>
       <span className="text-xs text-muted-foreground">{letters}</span>
+      {stick.does && <span className="max-w-36 text-center text-xs text-muted-foreground">{visible(stick.does)}</span>}
     </div>
   );
 }
@@ -202,6 +232,16 @@ export function AppControls({ store }: { store: TwinStore }) {
       store.say(board as string, text);
       setSent(text);
       waiting.current -= 1;
+    });
+  };
+  // The stick of the same name in the model leans as this one is held, so that the two line up.
+  const tilt = (name: string, [across, down]: [Way, Way]) => {
+    const part = opened.project.instances.find((i) => i.name === name)?.id;
+    if (!part) return;
+    // After the letters that were sent with it, by when the run has started.
+    queue.current = queue.current.then(() => {
+      void store.act({ input: "dial", instance_id: part, axis: "x", share: (1 + across) / 2 });
+      void store.act({ input: "dial", instance_id: part, axis: "y", share: (1 - down) / 2 });
     });
   };
   // Space is the press of the stick, as on the page itself. On a button, Space presses that button.
@@ -279,7 +319,7 @@ export function AppControls({ store }: { store: TwinStore }) {
       {sticks.length > 0 && (
         <div className="flex justify-center gap-8">
           {sticks.map((stick) => (
-            <Joystick key={stick.name} stick={stick} send={steer} />
+            <Joystick key={stick.name} stick={stick} send={steer} tilt={(at) => tilt(stick.name, at)} />
           ))}
         </div>
       )}

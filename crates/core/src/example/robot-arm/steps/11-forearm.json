@@ -1,0 +1,11 @@
+{
+  "title": "Fit the forearm",
+  "instruction": "Print the forearm and fit it on the elbow servo.",
+  "pieces": [
+    "forearm"
+  ],
+  "wires": [],
+  "after": [
+    "10-elbow-servo"
+  ]
+}

@@ -1,5 +1,0 @@
-// The base, on which the waist's servo stands. All sizes are in mm, z is up.
-function main(cad) {
-  const plate = cad.makeBox([-90, -90, 0], [100, 70, 4]);
-  return [{ shape: plate, name: "Base", colour: "#2c3242" }];
-}

@@ -1,8 +1,12 @@
 {
   "title": "Fit the cat",
-  "instruction": "Print the cat and fit it on the stand.",
+  "instruction": "Print the cat in gold and set it on the stand. Its collar, bell, coin writing, nose, mouth and face are other colours of the same print: a multi-colour printer does them, or paint them on.",
   "pieces": [
-    "cat"
+    "cat",
+    "red",
+    "gold",
+    "pink",
+    "face"
   ],
   "wires": [],
   "after": [

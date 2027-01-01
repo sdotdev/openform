@@ -1,0 +1,11 @@
+{
+  "title": "Fit the drive gear",
+  "instruction": "Print the drive gear and fit it on the petal servo.",
+  "pieces": [
+    "drive-gear"
+  ],
+  "wires": [],
+  "after": [
+    "06-bloom-servo"
+  ]
+}

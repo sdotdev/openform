@@ -183,14 +183,15 @@ it("the robot arm follows its sticks and its app, picks up and touches nothing",
   // At rest it stands at its middle, so that every joint can go both ways.
   run(1.5);
   expect([angle("waist"), angle("shoulder"), angle("elbow"), angle("grip")].map(Math.round)).toEqual([45, 15, 15, 30]);
-  // A stick of the remote moves its joint, and letting it go leaves it there. The elbow goes first.
-  for (const [stick, axis, joint] of [
-    ["stick-right", "y", "elbow"],
-    ["stick-left", "x", "waist"],
-    ["stick-left", "y", "shoulder"],
+  // A stick of the remote moves its joint the way the app's stick does, and letting it go leaves it
+  // there. The elbow goes first.
+  for (const [stick, axis, joint, full] of [
+    ["stick-right", "y", "elbow", 0],
+    ["stick-left", "x", "waist", 0],
+    ["stick-left", "y", "shoulder", 1],
   ] as const) {
     const before = angle(joint);
-    push(stick, axis, 1);
+    push(stick, axis, full);
     run(0.3);
     push(stick, axis, 0.5);
     run(0.3);
