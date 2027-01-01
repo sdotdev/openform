@@ -25,6 +25,7 @@ import {
   LineSegments,
   Mesh,
   MeshLambertMaterial,
+  type Object3D,
   PerspectiveCamera,
   Quaternion,
   Raycaster,
@@ -1129,6 +1130,53 @@ export class View {
       .dot(new Vector3(...(way as [number, number, number])).normalize());
     at.project(this.#camera);
     return { x: ((at.x + 1) / 2) * clientWidth, y: ((1 - at.y) / 2) * clientHeight, towards };
+  }
+
+  /**
+   * Turns the eye to where these pieces are least hidden by the others, so that what goes in
+   * through an opening is seen through it. The view stays as it is when no other is better.
+   */
+  lookIn(ids: ReadonlySet<string>) {
+    const others: Object3D[] = [];
+    const points: Vector3[] = [];
+    for (const [id, group] of this.#pieces) {
+      if (!group.visible) continue;
+      group.updateMatrixWorld(true);
+      if (!ids.has(id)) {
+        others.push(...group.children.filter((child) => child instanceof Mesh));
+        continue;
+      }
+      const box = new Box3().setFromObject(group);
+      const middle = box.getCenter(new Vector3());
+      const size = box.getSize(new Vector3()).multiplyScalar(0.4);
+      points.push(middle);
+      for (const axis of ["x", "y", "z"] as const) {
+        for (const side of [-1, 1]) {
+          const point = middle.clone();
+          point[axis] += side * size[axis];
+          points.push(point);
+        }
+      }
+    }
+    const ray = new Raycaster();
+    const seen = (angle: number, height: number) => {
+      const way = new Vector3(Math.sin(angle) * Math.cos(height), Math.sin(height), Math.cos(angle) * Math.cos(height));
+      way.applyQuaternion(this.#upright);
+      return points.filter((point) => {
+        ray.set(point, way);
+        return ray.intersectObjects(others, false).length === 0;
+      }).length;
+    };
+    let best = { angle: this.#angle, height: this.#height, seen: seen(this.#angle, this.#height) };
+    // Level enough to look in at a side, then from above.
+    for (const height of [this.#height, 0.25, 0.9]) {
+      for (let eighth = 0; eighth < 8; eighth++) {
+        const angle = this.#angle + (eighth * Math.PI) / 4;
+        const count = seen(angle, height);
+        if (count > best.seen) best = { angle, height, seen: count };
+      }
+    }
+    this.turn(best.angle - this.#angle, best.height - this.#height);
   }
 
   turn(angle: number, height: number) {
