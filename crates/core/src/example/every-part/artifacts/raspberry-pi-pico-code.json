@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Raspberry Pi Pico/Raspberry Pi Pico.js",
-        "bytes": 1019,
-        "sha256": "717c5c66c4a2adb610472852eed438c9ebc0317bf97393a520f16a86b79fde37"
+        "bytes": 1176,
+        "sha256": "418c26e1c2de9741007c77f8e568350da760332cd3384c95a8383f363ec6cb8a"
       },
       {
         "path": "cad/Raspberry Pi Pico/source.json",

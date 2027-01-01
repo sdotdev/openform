@@ -1,0 +1,29 @@
+{
+  "id": "buck-5v-code",
+  "name": "5 V converter, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "buck-5v"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/5 V converter/5 V converter.js",
+        "bytes": 755,
+        "sha256": "04ad96e5a5f61f0d0f620460e67ef32f87c0dff35cd707881b8d1ee789d3f44f"
+      },
+      {
+        "path": "cad/5 V converter/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

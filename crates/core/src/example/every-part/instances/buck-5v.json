@@ -1,0 +1,20 @@
+{
+  "id": "buck-5v",
+  "part_id": "buck-5v",
+  "name": "5 V converter",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      129,
+      -484.2,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

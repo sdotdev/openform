@@ -1,0 +1,20 @@
+{
+  "id": "switch-rocker",
+  "part_id": "switch-rocker",
+  "name": "Rocker switch",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      171.5,
+      -478.7,
+      8
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "raspberry-pi-pico-code"
         },
-        "revision": "2797b42f164badd09eaa3bf405580997fd8cdfe1c00a1a9551e8dd8f1bf5a0c2"
+        "revision": "aa1cc6e1173ccad111a5f3c4e8884812c7f6b4956da0da7f138c2ba3effed60b"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Raspberry Pi Pico/view.bin",
-        "bytes": 247920,
-        "sha256": "b1f585f192e912f861452bc67d973f9508a2df15404d5699dd77b54a63294b6a"
+        "bytes": 272496,
+        "sha256": "7b4022332122818ddc4de7a38f8293626fa7c6b184007d85aedfd6a4140f07d2"
       },
       {
         "path": "cad/Raspberry Pi Pico/part.solids.json",
-        "bytes": 65773,
-        "sha256": "14ca9b77354dc63634cd1e98d7448c4a9e06a72b1ea4963e84239a4621aae78c"
+        "bytes": 64260,
+        "sha256": "53e15eb39916a3ef55e941f7cbcfb062151e8a319b53ed5e3b01c6110b29d972"
       },
       {
         "path": "cad/Raspberry Pi Pico/shape.json",
-        "bytes": 1460,
-        "sha256": "e4647379faf4ce55603e5165ad636533e456e2d3851c262abf8be3e7fa781952"
+        "bytes": 1449,
+        "sha256": "68b204341cf1f190efebc167f23266b2d467e6b42402a33bf9859eca8210406f"
       },
       {
         "path": "cad/Raspberry Pi Pico/part.step",
-        "bytes": 199455,
-        "sha256": "440a5801bb33ae081ab6d3bd5a9fad4a33e6dbfd44bc58acf4aec40148ecaf0d"
+        "bytes": 214644,
+        "sha256": "34530e7616ad0f96af50a830dbbb3fb3f4fb41f494a097f34e6c1fbfd8c50ee0"
       }
     ]
   }

@@ -1,7 +1,6 @@
 {
-  "title": "Print the hand remote",
-  "instruction": "Print the hand remote and set it on the table.",
-  "check": "No strings or loose bits are left in its holes.",
+  "title": "Set out the hand remote",
+  "instruction": "Set the hand remote on the table.",
   "pieces": [
     "remote"
   ],

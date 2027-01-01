@@ -1,9 +1,9 @@
 // Draws each library part from its own shape, for the pictures of the wiring. Run it after a shape changes:
 // MAKE_PICTURES=1 npx vitest run packages/library/tests/pictures
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { CadClient } from "@openform/cad";
-import { afterAll, test } from "vitest";
+import { afterAll, expect, test } from "vitest";
 import { thread } from "../../cad/tests/thread.ts";
 import { LIBRARY } from "../src/index.ts";
 
@@ -17,6 +17,13 @@ const TILT = 32;
 const TURNED: Record<string, number> = { "distance-hc-sr04": -90 };
 /** These have drawings made by hand, which say more: a resistor's bands, the Uno's printed names. */
 const DRAWN_BY_HAND = /^(arduino-uno-r3|led-red-5mm|resistor|push-button)$|^(screw|nut|washer|insert)-/;
+
+// A part with no picture shows in the wiring as a bare box that nobody can tell apart.
+test("every part has a picture", () => {
+  const drawn = JSON.parse(readFileSync(new URL("sizes.json", OUT), "utf8"));
+  const without = LIBRARY.filter(({ id }) => !DRAWN_BY_HAND.test(id) && !drawn[id]).map(({ id }) => id);
+  expect(without).toEqual([]);
+});
 
 test.runIf(process.env.MAKE_PICTURES)(
   "draws every part",

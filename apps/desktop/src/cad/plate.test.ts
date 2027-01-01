@@ -77,3 +77,13 @@ it("keeps a hollow base flat, and does not stand it on its edge to save the supp
   const base = both(both(moved(box(120, 100, 4), [0, 0, 8]), wall()), moved(wall(), [0, 80, 0]));
   expect(arrange([{ id: "base", shape: base }]).placed[0]?.size_mm[2]).toBeCloseTo(12);
 });
+
+it("stands a tall pad on its rim, not on the thin edge of it", () => {
+  const rim = (x: number, y: number, at: number[]) => moved(box(x, y, 22), at);
+  const walls = both(
+    both(rim(172, 4, [0, 0, 0]), rim(172, 4, [0, 145, 0])),
+    both(rim(4, 141, [0, 4, 0]), rim(4, 141, [168, 4, 0])),
+  );
+  const pad = both(both(walls, moved(box(172, 149, 4), [0, 0, 22])), moved(box(8, 12, 161), [101, 69, 26]));
+  expect(arrange([{ id: "pad", shape: pad }]).placed[0]?.size_mm[2]).toBeCloseTo(187);
+});

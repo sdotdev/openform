@@ -1,0 +1,173 @@
+{
+  "id": "ir-obstacle",
+  "name": "Obstacle sensor",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.004,
+      "unit": "kg",
+      "evidence": {
+        "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+        "supplied_by": "published_reference",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "out",
+      "label": "OUT",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "as_printed": "3.3 to 5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.005,
+        "unit": "A",
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "as_printed": "A small signal output",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -20,
+          -3,
+          -2
+        ],
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vcc",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "as_printed": "3.3 to 5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.023,
+        "unit": "A",
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "as_printed": "About 23 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -20,
+          0,
+          -2
+        ],
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -20,
+          3,
+          -2
+        ],
+        "evidence": {
+          "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+          "supplied_by": "published_reference",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "bought": {
+      "kind": "yes",
+      "value": true
+    },
+    "library": {
+      "kind": "word",
+      "value": "ir-obstacle"
+    }
+  },
+  "twin_model": "ir-obstacle"
+}

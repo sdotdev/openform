@@ -1,4 +1,9 @@
 {
+  "print-all": {
+    "title": "Print the parts",
+    "instruction": "Print these before you start: {parts}. Set them on the table.",
+    "check": "No strings or loose bits are left in their holes."
+  },
   "print": {
     "title": "Print the {part}",
     "instruction": "Print the {part} and set it on the table.",

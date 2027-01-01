@@ -1,7 +1,7 @@
 {
-  "title": "Print the base",
-  "instruction": "Print the base and set it on the table.",
-  "check": "No strings or loose bits are left in its holes.",
+  "title": "Print the parts",
+  "instruction": "Print these before you start: base, neck and shade. Set them on the table.",
+  "check": "No strings or loose bits are left in their holes.",
   "pieces": [
     "chassis"
   ],
