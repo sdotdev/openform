@@ -75,21 +75,29 @@ export function leastBlocked(piece: readonly Reach[], others: readonly Reach[], 
   return ways[counts.indexOf(Math.min(...counts))];
 }
 
+/**
+ * How far off along `way` a piece starts: about its own length, as a hand brings it, not from across
+ * the room. Only this much of the way is looked at, so a picture must not start it further off.
+ */
+export function travel(piece: readonly Reach[], way: Vector) {
+  const ends = piece.map((p) => SIZES.map((i) => p[i]!));
+  return (
+    12 +
+    [0, 1, 2].reduce(
+      (sum, k) =>
+        sum + Math.abs(way[k]!) * (Math.max(...ends.map((e) => e[k]![1])) - Math.min(...ends.map((e) => e[k]![0]))),
+      0,
+    )
+  );
+}
+
 /** How many pairs of parts meet on the way, counted no further than `most`. */
 function inTheWay(piece: readonly Reach[], others: readonly Reach[], way: Vector, most: number) {
   const pairs = piece
     .filter(stiff)
     .flatMap((a) => others.filter(stiff).flatMap((b) => (into(a, b) > GIVE_MM ? [] : [[a, b] as const])));
   const along = AXES.map((axis) => dot(axis, way));
-  // A hand brings a piece from about its own length away along that way, not from across the room.
-  const ends = piece.map((p) => SIZES.map((i) => p[i]!));
-  const size =
-    12 +
-    [0, 1, 2].reduce(
-      (sum, k) =>
-        sum + Math.abs(way[k]!) * (Math.max(...ends.map((e) => e[k]![1])) - Math.min(...ends.map((e) => e[k]![0]))),
-      0,
-    );
+  const size = travel(piece, way);
   const meets = ([a, b]: readonly [Reach, Reach]) => {
     // Most pairs are nowhere near each other's way, which their boxes show at once.
     const clear = SIZES.some((i) => {

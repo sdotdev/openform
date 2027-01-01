@@ -2,7 +2,7 @@
 // when something changed, from one loop.
 import type { PartsSurface } from "@openform/crew/parts";
 import { sceneSurface } from "@openform/crew/three";
-import { Awake, type Frame, leastBlocked, reachOf, type Solid, wayIn, waysIn } from "@openform/twin";
+import { Awake, type Frame, leastBlocked, reachOf, type Solid, travel, wayIn, waysIn } from "@openform/twin";
 import {
   AdditiveBlending,
   AmbientLight,
@@ -996,12 +996,17 @@ export class View {
     };
     const there = [...this.#pieces.keys()].filter((id) => this.#pieces.get(id)?.visible && !ids.has(id)).flatMap(reach);
     const ways = waysIn([up.x, up.y, up.z].map(Math.round) as [number, number, number]);
+    // Pieces that are one print in several colours go in as one, when there is a way for all of them.
+    const all = [...ids].flatMap(reach);
+    const shared = all.length > 0 ? wayIn(all, there, ways) : undefined;
     const from = [...ids].flatMap((id) => {
       const group = this.#pieces.get(id);
       if (!group || !this.#places[id]) return [];
       const piece = reach(id);
-      const way = piece.length > 0 ? (wayIn(piece, there, ways) ?? leastBlocked(piece, there, ways)) : undefined;
-      if (way) return [new Vector3(...way).multiplyScalar(far)];
+      const way =
+        piece.length > 0 ? (shared ?? wayIn(piece, there, ways) ?? leastBlocked(piece, there, ways)) : undefined;
+      // No further off than was looked at: beyond that something may be in the way.
+      if (way) return [new Vector3(...way).multiplyScalar(travel(shared ? all : piece, way))];
       // Nothing is known of its shape: from above, or from below for what goes under all the rest.
       const centre = new Box3().setFromObject(group).getCenter(new Vector3());
       return [up.clone().multiplyScalar(centre.dot(up) < low ? -far : far)];
