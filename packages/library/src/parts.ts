@@ -68,7 +68,10 @@ function main(cad) {
   }
   // The cap is a solid of its own: what moves is drawn as one.
   const cap = cad.makeCylinder(1.75, 0.9, [0, 0, 3.4]);
-  return [{ shape: button, name: "Push button" }, { shape: cap, name: "Cap" }];
+  return [
+    { shape: button, name: "Push button", colour: "#2b2d33" },
+    { shape: cap, name: "Cap", colour: "#d2262f" },
+  ];
 }
 `,
 };
@@ -118,7 +121,10 @@ function main(cad) {
   // The two pins that hold it on the circuit board.
   for (const x of [-5.08, 5.08]) key = key.fuse(cad.makeCylinder(0.8, 3.8, [x, 0, -3.3]));
   const stem = cad.makeBox([-2, -0.6, 11.6], [2, 0.6, 15.2]).fuse(cad.makeBox([-0.6, -2, 11.6], [0.6, 2, 15.2]));
-  return [{ shape: key, name: "Key switch" }, { shape: stem, name: "Stem" }];
+  return [
+    { shape: key, name: "Key switch", colour: "#2b2d33" },
+    { shape: stem, name: "Stem", colour: "#d2262f" },
+  ];
 }
 `,
 };
@@ -164,10 +170,11 @@ function main(cad) {
     .makeCylinder(2.95, 1)
     .fuse(cad.makeCylinder(2.5, 6.1))
     .fuse(cad.makeSphere(2.5).translate([0, 0, 6.1]));
-  for (const [x, long] of [[1.27, 22], [-1.27, 20.5]]) {
-    light = light.fuse(cad.makeBox([x - 0.25, -0.25, -long], [x + 0.25, 0.25, 0.5]));
-  }
-  return light;
+  const [plus, minus] = [[1.27, 22], [-1.27, 20.5]].map(([x, long]) => cad.makeBox([x - 0.25, -0.25, -long], [x + 0.25, 0.25, 0]));
+  return [
+    { shape: light, name: "Lens", colour: "#d2262f" },
+    { shape: plus.fuse(minus), name: "Legs", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -206,11 +213,14 @@ const resistor: Known = {
 // wires of 0.64 are the maker's. It lies on z = 0, with its wires bent down 10.16 apart.
 function main(cad) {
   const high = 2.29 / 2;
-  let resistor = cad
-    .makeCylinder(high, 6.1, [-3.05, 0, high], [1, 0, 0])
-    .fuse(cad.makeCylinder(0.32, 10.16, [-5.08, 0, high], [1, 0, 0]));
-  for (const x of [-5.08, 5.08]) resistor = resistor.fuse(cad.makeCylinder(0.32, high + 3.5, [x, 0, -3.5]));
-  return resistor;
+  // No bands: the value is chosen later, and a wrong band would mislead.
+  const body = cad.makeCylinder(high, 6.1, [-3.05, 0, high], [1, 0, 0]);
+  let leads = cad.makeCylinder(0.32, 10.16, [-5.08, 0, high], [1, 0, 0]).cut(body);
+  for (const x of [-5.08, 5.08]) leads = leads.fuse(cad.makeCylinder(0.32, high + 3.5, [x, 0, -3.5]));
+  return [
+    { shape: body, name: "Resistor", colour: "#d8b88a" },
+    { shape: leads, name: "Leads", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -260,7 +270,10 @@ function main(cad) {
   }
   // A flat on the shaft shows how far it is turned.
   const shaft = cad.makeCylinder(3, 13.2, [0, 0, 6.8]).cut(cad.makeBox([-4, -4, 13], [4, -1.5, 21]));
-  return [{ shape: knob, name: "Knob" }, { shape: shaft, name: "Shaft" }];
+  return [
+    { shape: knob, name: "Knob", colour: "#1f57a8" },
+    { shape: shaft, name: "Shaft", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -325,7 +338,10 @@ function main(cad) {
     knob = knob.fuse(cad.makeBox([Math.min(side * 6, side * 7), -1.25, -2.5], [Math.max(side * 6, side * 7), 1.25, 3]));
   }
   const shaft = cad.makeCylinder(3, 10, [0, 0, 11.5]).cut(cad.makeBox([-4, -4, 14.5], [4, -1.5, 22]));
-  return [{ shape: knob, name: "Endless knob" }, { shape: shaft, name: "Shaft" }];
+  return [
+    { shape: knob, name: "Endless knob", colour: "#3a3d44" },
+    { shape: shaft, name: "Shaft", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -393,7 +409,10 @@ function main(cad) {
   const glass = cad.makeBox([-13.4, -9.6, 1.6], [13.4, 9.6, 3.1]);
   // The part that lights up is a little deeper, so that it can be seen.
   const lit = cad.makeBox([-10.87, -3.4, 3], [10.87, 7.46, 4]);
-  return screen.fuse(glass.cut(lit));
+  return [
+    { shape: screen, name: "Board", colour: "#1f57a8" },
+    { shape: glass.cut(lit), name: "Glass", colour: "#101216" },
+  ];
 }
 `,
 };
@@ -486,7 +505,11 @@ function main(cad) {
   // Behind it, the slot for a memory card and the plug for a flat cable.
   const slot = cad.makeBox([-16.4, -0.1, -2], [-1.9, 14.6, 0.5]);
   const plug = cad.makeBox([-7.3, -11.9, -2], [7.3, -6.9, 0.5]);
-  return board.fuse(glass.cut(lit)).fuse(slot).fuse(plug);
+  return [
+    { shape: board, name: "Board", colour: "#1b1c20" },
+    { shape: glass.cut(lit), name: "Glass", colour: "#101216" },
+    { shape: slot.fuse(plug), name: "Sockets", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -531,7 +554,10 @@ function main(cad) {
   const under = cad.makeBox([-21, -9, 0], [21, 9, 9.2]);
   const frame = cad.makeBox([-35.5, -12, 10.4], [35.5, 12, 18]);
   const window = cad.makeBox([-32, -7.2, 17.4], [32, 7.2, 19]);
-  return board.fuse(under).fuse(frame).cut(window);
+  return [
+    { shape: board.fuse(under).cut(window), name: "Board", colour: "#1d7a46" },
+    { shape: frame.cut(window).cut(board), name: "Frame", colour: "#1b1c20" },
+  ];
 }
 `,
 };
@@ -628,18 +654,25 @@ const servo: Known = {
   sizes: { from: [LUXOR], estimates: "Where the shaft is along the case, and the thickness of the ears." },
   shaft: { at_mm: [0, 0, 29.5], axis: [0, 0, 1] },
   box_mm: { min: [-21.2, -6.2, 0], max: [10.8, 6.2, 29.5] },
-  shape: `// A small servo, SG90, drawn simply. All sizes are in mm. It stands on z = 0 with its shaft
-// up, and the shaft is on the line x = 0, y = 0. 22.8 by 12.4, 32 with its ears, 15.6 to the
-// ears and 26.7 to the top of the case are the maker's.
+  shape: `// A small servo, SG90. It stands on z = 0 with its shaft up, on the line x = 0, y = 0. In mm.
 function main(cad) {
-  const servo = cad
+  const hole = (x) => cad.makeCylinder(1, 5, [x, 0, 14.1]);
+  const body = cad
     .makeBox([-16.6, -6.2, 0], [6.2, 6.2, 22.5])
-    .fuse(cad.makeBox([-21.2, -6.2, 15.6], [10.8, 6.2, 18.1]))
-    .fuse(cad.makeCylinder(6.2, 26.7))
-    .fuse(cad.makeCylinder(2.4, 29.5));
-  // The holes for its screws.
-  const hole = (x) => cad.makeCylinder(1, 5, [x, 0, 14.5]);
-  return servo.cut(hole(-18.9)).cut(hole(8.5));
+    .fuse(cad.makeBox([-21.2, -6.2, 15.6], [10.8, 6.2, 18.1]).cut(hole(-18.9)).cut(hole(8.5)))
+    .fuse(cad.makeCylinder(6.2, 26.7));
+  const spline = cad.makeCylinder(2.4, 2.8, [0, 0, 26.7]);
+  const label = cad.makeBox([-15, -6.25, 3], [4, -6.1, 12.6]);
+  // The three wires leave the side near the bottom, in one flat cable.
+  const lead = (y) => cad.makeBox([-19.5, y, 3], [-16.6, y + 1.1, 4.4]);
+  return [
+    { shape: body, name: "Case", colour: "#2266cc" },
+    { shape: spline, name: "Spline", colour: "#f1f0ea" },
+    { shape: label, name: "Label", colour: "#e9e7df" },
+    { shape: lead(-1.8), name: "Brown wire", colour: "#7a4a2a" },
+    { shape: lead(-0.6), name: "Red wire", colour: "#d2262f" },
+    { shape: lead(0.6), name: "Orange wire", colour: "#e8862a" },
+  ];
 }
 `,
 };
