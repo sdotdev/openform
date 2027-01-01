@@ -46,6 +46,7 @@ import { DRAWN } from "./drawn";
 import { extent } from "./extent";
 import type { Control } from "./hands";
 import { splitMoving } from "./moving";
+import { clearest, wireWays } from "./wire-path";
 
 export interface Piece {
   /** What a person works on it, if anything: that solid of its shape is drawn apart, to move it. */
@@ -514,8 +515,11 @@ export class View {
     this.draw();
   }
 
+  /** Which way round the parts each wire with none of its own was last led. */
+  readonly #ledBy: number[] = [];
+
   /** Lays each wire between its two ends where they are now. None are drawn on pieces moved apart. */
-  #wireUp() {
+  #wireUp(moving = false) {
     const ends = this.#leads.map(({ from, to }) =>
       [from, to].map(({ id, at }) => {
         const group = this.#pieces.get(id);
@@ -539,7 +543,9 @@ export class View {
         return turn && this.#driven ? point.applyQuaternion(turn).add(new Vector3(...this.#driven.at)) : point;
       }),
     );
-    const key = JSON.stringify([ends, ways, this.#leads]);
+    // A wire is led round every part shown, so one of them moved or hidden lays them all again.
+    const parts = [...this.#pieces.values()].map((p) => p.visible && [p.position.toArray(), p.quaternion.toArray()]);
+    const key = JSON.stringify([ends, ways, this.#leads, moving, parts]);
     if (key === this.#wired) return;
     this.#wired = key;
     for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
@@ -549,15 +555,31 @@ export class View {
       const via = ways[n];
       const [a, b] = ends[n] as (Vector3 | undefined)[];
       if (!a || !b) continue;
-      // A wire with no way given arcs from pin to pin. One with a way runs straight through its points.
-      const lift = up.clone().multiplyScalar(4 + a.distanceTo(b) * 0.15);
+      // A wire with a way runs straight through its points. One with none arcs from pin to pin, or is led
+      // round what the arc would go through.
+      let points = via?.length ? [a, ...via, b] : undefined;
+      if (!points) {
+        const [from, to] = [this.#leads[n]!.from.id, this.#leads[n]!.to.id].map((id) => this.#pieces.get(id)!);
+        const pieces = [...this.#pieces.values()].filter((piece) => piece.visible);
+        const [near, far] = [
+          { pin: a, piece: from! },
+          { pin: b, piece: to! },
+        ];
+        const round = wireWays(near, far, up, pieces);
+        // While the product moves, the way that was found at rest is kept: looking again is too slow.
+        if (!moving) this.#ledBy[n] = clearest(round, near, far, pieces);
+        const at = this.#ledBy[n] ?? 0;
+        if (at > 0) points = round[at];
+      }
       const path = new CurvePath<Vector3>();
-      if (via?.length) {
-        const points = [a, ...via, b];
+      if (points) {
         for (let at = 1; at < points.length; at++) {
           path.add(new LineCurve3(points[at - 1] as Vector3, points[at] as Vector3));
         }
-      } else path.add(new CubicBezierCurve3(a, a.clone().add(lift), b.clone().add(lift), b));
+      } else {
+        const lift = up.clone().multiplyScalar(4 + a.distanceTo(b) * 0.15);
+        path.add(new CubicBezierCurve3(a, a.clone().add(lift), b.clone().add(lift), b));
+      }
       let material = this.#cores.get(colour);
       if (!material) {
         material = new MeshLambertMaterial({ color: colour });
@@ -886,7 +908,7 @@ export class View {
       else this.#follow(id, group);
     }
     this.#cut.follow(this.#pieces);
-    this.#wireUp();
+    this.#wireUp(moving);
     this.#moving = moving;
     // Measured only while still: a size that flickers cannot be read. Moved apart, the product has none.
     if (moving || away) {

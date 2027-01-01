@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "resistor-code"
         },
-        "revision": "0a2d2afce1b54f235444cdd7f2f3a72a3ca7cdc99ddc97ba3f1621c672898de3"
+        "revision": "0b2ee7cc5efd2ad95c3c20d9d31ae24287323200bef097da7ed0ecaf5df759d5"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Resistor/view.bin",
-        "bytes": 28320,
-        "sha256": "ff3388f3fa4c87f81e1ef3b88a1e784f7ad83689b01c494c0e49b2acee31cb8b"
+        "bytes": 28224,
+        "sha256": "eb0433ac95779e7de1ca3e8fbf101f2b53265dc9265bb2cf6ecbd776f9ab9f10"
       },
       {
         "path": "cad/Resistor/part.solids.json",
-        "bytes": 62566,
-        "sha256": "24f095f10075d60c861cef29991a0d5d9870644d523aa6377eb88a47cf46a0fa"
+        "bytes": 58368,
+        "sha256": "f00fa5780e564dac5225534a4f483070a17a48616255260f065205164f6fc513"
       },
       {
         "path": "cad/Resistor/shape.json",
-        "bytes": 1318,
-        "sha256": "6a4ad9d1c0cd0f929a03c328d05d176c2b5497acb3291323a9f2a9d6e15054b4"
+        "bytes": 1364,
+        "sha256": "bdc502f0acf65c7761f7349562514043f44c7f5d56ce55d4e85b7381b0056049"
       },
       {
         "path": "cad/Resistor/part.step",
-        "bytes": 34334,
-        "sha256": "e8c007ae55d412006e75ec4fe73a512a78711e6421dd4070fa8af42d38f619e0"
+        "bytes": 36734,
+        "sha256": "b2b78024d9902c11cfa41eebe93abc8565fdd81cc85ca129e903cfcd256626a6"
       }
     ]
   }

@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Buzzer/Buzzer.js",
-        "bytes": 264,
-        "sha256": "99dcdb6bee260b0c3fd3d6b91f7e0208a4b00d56a8ff30cf8d4cec3a594207bc"
+        "bytes": 610,
+        "sha256": "1cc92efcb13369d805fbbde943a0a7aa093ede42c6e5e80bd0dcdae6ab279095"
       },
       {
         "path": "cad/Buzzer/source.json",
