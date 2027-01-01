@@ -58,6 +58,8 @@ const REMEMBERED: usize = 64;
 
 /// How long closing waits for a project that is being opened.
 const PATIENCE: Duration = Duration::from_secs(1);
+/// The longest that a Pico is waited for each time it restarts.
+const PICO_RESTART: Duration = Duration::from_secs(12);
 
 pub struct Core {
     /// openform's own folder for its data, which no delete may reach.
@@ -2001,19 +2003,7 @@ impl Core {
                 "Plug it in, then look for boards again.",
             ));
         }
-        let place = self.place(&mut hold(&self.open), project_id)?;
-        let context = Context {
-            project_id: Some(project_id.clone()),
-            ..Default::default()
-        };
-        let refused = |why: &dyn std::fmt::Display| {
-            board_broke(format!("openform did not use {port}: {why}"), "Try again.")
-        };
-        let permit = self
-            .agents
-            .device_by_hand(&place, &context, title, port)
-            .map_err(|why| refused(&why))?;
-        permit.device(port).map_err(|why| refused(&why))?;
+        self.record_board(project_id, title, port)?;
         self.ports.open(port, baud).map_err(|error| {
             let next = match error.kind() {
                 std::io::ErrorKind::PermissionDenied if cfg!(target_os = "linux") => {
@@ -2029,7 +2019,30 @@ impl Core {
         })
     }
 
-    /// Puts one version of the firmware on the Uno, Nano or Mega at `port`. The project is not
+    /// The gate's record of the press, without which a device is left alone.
+    fn record_board(
+        &self,
+        project_id: &ProjectId,
+        title: &str,
+        port: &str,
+    ) -> Result<(), CommandError> {
+        let place = self.place(&mut hold(&self.open), project_id)?;
+        let context = Context {
+            project_id: Some(project_id.clone()),
+            ..Default::default()
+        };
+        let refused = |why: &dyn std::fmt::Display| {
+            board_broke(format!("openform did not use {port}: {why}"), "Try again.")
+        };
+        let permit = self
+            .agents
+            .device_by_hand(&place, &context, title, port)
+            .map_err(|why| refused(&why))?;
+        permit.device(port).map_err(|why| refused(&why))?;
+        Ok(())
+    }
+
+    /// Puts one version of the firmware on the Uno, Nano, Mega or Pico at `port`. The project is not
     /// held meanwhile.
     fn write_board(
         &self,
@@ -2045,29 +2058,29 @@ impl Core {
             artifact_id: "firmware".parse().map_err(build_broke)?,
             version,
         };
-        let path = "firmware.hex".parse().map_err(build_broke)?;
+        let hex = "firmware.hex".parse().map_err(build_broke)?;
+        let bin = "firmware.bin".parse().map_err(build_broke)?;
         let answer = self.with(project_id, |store| {
             board = board_of(store.project()).0;
-            if matches!(
-                board,
-                firmware::Board::Esp32S3 | firmware::Board::Esp32C3 | firmware::Board::Pico
-            ) {
-                return Ok(Answer::Done);
-            }
-            let bytes = store.read_result(&result, &path)?;
+            let path = match board {
+                firmware::Board::Esp32S3 | firmware::Board::Esp32C3 => return Ok(Answer::Done),
+                firmware::Board::Pico => &bin,
+                _ => &hex,
+            };
+            let bytes = store.read_result(&result, path)?;
             Ok(Answer::File(content(bytes)))
         })?;
+        if matches!(board, firmware::Board::Esp32S3 | firmware::Board::Esp32C3) {
+            return Err(board_broke(
+                "openform can put a program only on an Arduino Uno, Nano or Mega, or a Raspberry Pi Pico so far."
+                    .into(),
+                "Use the Arduino IDE for this board.",
+            ));
+        }
         let text = match answer {
-            _ if matches!(
-                board,
-                firmware::Board::Esp32S3 | firmware::Board::Esp32C3 | firmware::Board::Pico
-            ) =>
-            {
-                return Err(board_broke(
-                    "openform can put a program only on an Arduino Uno, Nano or Mega so far."
-                        .into(),
-                    "Use the Arduino IDE for this board.",
-                ));
+            Answer::File(Content::Base64(program)) if board == firmware::Board::Pico => {
+                let program = BASE64_STANDARD.decode(program).map_err(build_broke)?;
+                return self.write_pico(project_id, port, version, &program);
             }
             Answer::File(Content::Text(text)) => text,
             _ => String::new(),
@@ -2104,6 +2117,78 @@ impl Core {
             port: port.to_owned(),
             version,
             bytes: u32::try_from(image.len()).unwrap_or(u32::MAX),
+            listen: Some(port.to_owned()),
+        }))
+    }
+
+    /// Copies the program to a Pico's drive, restarting it into that drive first
+    /// when `port` is its serial port.
+    pub(crate) fn write_pico(
+        &self,
+        project_id: &ProjectId,
+        port: &str,
+        version: u32,
+        program: &[u8],
+    ) -> Result<Answer, CommandError> {
+        const TITLE: &str = "Put the firmware on the board";
+        const HOLD: &str = "Unplug the Pico, hold its BOOTSEL button while you plug it in, \
+                            then look for boards again.";
+        if program.is_empty() || program.len() > firmware::Board::Pico.room().0 as usize {
+            return Err(board_broke(
+                "The built program does not fit on the board.".into(),
+                "Build the firmware again.",
+            ));
+        }
+        let list = || self.ports.list().unwrap_or_default();
+        let before = self.board_ports()?;
+        let there = before.iter().find(|found| found.name == port);
+        let drive = match there {
+            Some(found) if found.drive => port.to_owned(),
+            Some(found) if !found.pico => {
+                return Err(board_broke(format!("{port} is not a Pico."), HOLD));
+            }
+            _ => {
+                let mut line = self.open_board(project_id, TITLE, port, board::pico::RESTART)?;
+                // The port can go while it is let go, which is what is asked for.
+                let _ = board::pico::restart(line.as_mut());
+                drop(line);
+                let new = |now: &[BoardPort]| {
+                    now.iter()
+                        .find(|p| p.drive && !before.iter().any(|b| b.name == p.name))
+                        .map(|p| p.name.clone())
+                };
+                board::pico::wait(PICO_RESTART, list, new).ok_or_else(|| {
+                    board_broke("The Pico did not show itself as a drive.".into(), HOLD)
+                })?
+            }
+        };
+        self.record_board(project_id, TITLE, &drive)?;
+        let others = list();
+        self.ports
+            .copy(&drive, &board::pico::uf2(program))
+            .map_err(|error| {
+                board_broke(
+                    format!("openform could not copy the program to {drive}: {error}"),
+                    HOLD,
+                )
+            })?;
+        let gone = |now: &[BoardPort]| (!now.iter().any(|p| p.name == drive)).then_some(());
+        board::pico::wait(PICO_RESTART, list, gone).ok_or_else(|| {
+            board_broke(
+                "The Pico did not restart, so it did not take the program.".into(),
+                HOLD,
+            )
+        })?;
+        let back = |now: &[BoardPort]| {
+            now.iter()
+                .find(|p| p.pico && !p.drive && !others.iter().any(|o| o.name == p.name))
+                .map(|p| p.name.clone())
+        };
+        Ok(Answer::Written(BoardWritten {
+            port: port.to_owned(),
+            version,
+            bytes: u32::try_from(program.len()).unwrap_or(u32::MAX),
+            listen: board::pico::wait(PICO_RESTART, list, back),
         }))
     }
 
@@ -2121,6 +2206,13 @@ impl Core {
         }
         let _one = hold(&self.board_use);
         hold(&self.board).leave();
+        // Letting a Pico's port go at this speed would restart it into its drive.
+        let pico = self.board_ports()?.iter().any(|p| p.name == port && p.pico);
+        let baud = if pico && baud == board::pico::RESTART {
+            9600
+        } else {
+            baud
+        };
         let line = self.open_board(project_id, "Listen to the board", port, baud)?;
         // Closing a project holds `open` while it lets the board go. Held here too,
         // so that the project cannot close between the look and the listening.

@@ -70,8 +70,9 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
   useEffect(() => {
     if (hasPhone && !open) toggle();
   }, [hasPhone]);
-  // Only an Uno, a Nano or a Mega can be written yet, and only from a window that may change the project.
-  const realBoard = useProject().opened.access.mode === "read_write" && boardOf(project).engine === "arduino-uno";
+  // Only these can be written yet, and only from a window that may change the project.
+  const realBoard =
+    useProject().opened.access.mode === "read_write" && ["arduino-uno", "pico"].includes(boardOf(project).engine);
   const piece = (id: string) => project.instances.find((i) => i.id === id)?.name ?? id;
   const problems = frame?.problems ?? [];
   const stops = Object.entries(frame?.joints ?? {}).flatMap(([id, { held_by }]) =>
