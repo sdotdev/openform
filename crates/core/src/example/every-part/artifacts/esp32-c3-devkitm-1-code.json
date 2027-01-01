@@ -1,0 +1,29 @@
+{
+  "id": "esp32-c3-devkitm-1-code",
+  "name": "ESP32-C3 board, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "esp32-c3-devkitm-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/ESP32-C3 board/ESP32-C3 board.js",
+        "bytes": 1622,
+        "sha256": "7ba0b874d4da6d2a64c7ff548fff2331d6944c2305e55526e913978788efc9b3"
+      },
+      {
+        "path": "cad/ESP32-C3 board/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

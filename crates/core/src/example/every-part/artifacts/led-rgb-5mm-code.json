@@ -1,0 +1,29 @@
+{
+  "id": "led-rgb-5mm-code",
+  "name": "RGB LED, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-rgb-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/RGB LED/RGB LED.js",
+        "bytes": 1112,
+        "sha256": "6924fd306bf26e65f3a6171e2ab945733c743267c9c1eb89e5bd409971dc871d"
+      },
+      {
+        "path": "cad/RGB LED/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "battery-4aa-nimh-shape",
+  "name": "Rechargeable battery holder, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-4aa-nimh"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "battery-4aa-nimh-code"
+        },
+        "revision": "7031ee50177bf882d2fd16f8dc5ba35a14a8207c7375affa211311ce45ee3aec"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Rechargeable battery holder/view.bin",
+        "bytes": 117744,
+        "sha256": "cf3abb043f59a53eb21a8781e2de9da9b4261dfe0d25271da73b85e6bbd45e5b"
+      },
+      {
+        "path": "cad/Rechargeable battery holder/part.solids.json",
+        "bytes": 136818,
+        "sha256": "59616b4be513738c47bcb383f0a054c4014cef4cd9fefff271c00a5aceacd24b"
+      },
+      {
+        "path": "cad/Rechargeable battery holder/shape.json",
+        "bytes": 1534,
+        "sha256": "cc83897fd520555693aa3cf9f65da4c2aa6373eb67ca737dbf0424fcfda9b719"
+      },
+      {
+        "path": "cad/Rechargeable battery holder/part.step",
+        "bytes": 303997,
+        "sha256": "1448ee66a08c66aa9f4b6cb75bf6aec8ec87409af30ed3143374d34cc739d91a"
+      }
+    ]
+  }
+}

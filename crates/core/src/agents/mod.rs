@@ -883,6 +883,7 @@ impl Agents {
     /// account's.
     fn other_key(&self, provider: Provider) {
         self.forget(provider);
+        self.books.models.keep_worked(provider.name(), false);
         self.end_those(|live| live.provider == provider && live.access == Access::Key);
         self.gate.forget_agent(provider.title());
     }
@@ -966,6 +967,11 @@ impl Agents {
         ConnectionSetup {
             provider: provider.name().into(),
             title: provider.title().into(),
+            connected: match now.state {
+                ConnectionState::Ready | ConnectionState::Limited => true,
+                ConnectionState::NotChecked => self.books.models.worked(provider.name()),
+                _ => false,
+            },
             state: now.state,
             says: now.says,
             busy,
@@ -1056,6 +1062,7 @@ impl Agents {
         }
         let _choosing = hold(&self.choosing);
         self.forget(provider);
+        self.books.models.keep_worked(provider.name(), false);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         let done = provider.sign_out(&self.folder.join(provider.name()));
@@ -1477,11 +1484,20 @@ fn looked(start: Start, ask_ai: bool, models: &models::Models, work: &setups::Wo
             }
         });
     };
+    let provider = start.provider.name();
     let found = setup::check(start, &[], patience, &opened);
     if let Some(listed) = &found.models {
         models.note(listed);
     }
-    found.into()
+    let checked: Checked = found.into();
+    models.keep_worked(
+        provider,
+        matches!(
+            checked.state,
+            ConnectionState::Ready | ConnectionState::Limited
+        ),
+    );
+    checked
 }
 
 /// Tells the screen to read the connections again.

@@ -1,0 +1,51 @@
+{
+  "id": "motion-mpu6050-shape",
+  "name": "Tilt and motion chip, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "motion-mpu6050"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "motion-mpu6050-code"
+        },
+        "revision": "e6b40a35d7c43cffba6a0a865360a6e751c9802bc02aa8469d09e8e6666e0a62"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Tilt and motion chip/view.bin",
+        "bytes": 19488,
+        "sha256": "71f8c2b3b54fff7bcac41f799ba57c4846f80115f81e441177ffa3e3337bf565"
+      },
+      {
+        "path": "cad/Tilt and motion chip/part.solids.json",
+        "bytes": 8365,
+        "sha256": "73df1ab5c27b6acc6c07c7230dda959daa4e6c3485b463f17fe21fe38aa01668"
+      },
+      {
+        "path": "cad/Tilt and motion chip/shape.json",
+        "bytes": 1362,
+        "sha256": "b03ddcb9d7f78236603514fdd0ce3e4097837ba4cfa075412f906cab4c724e71"
+      },
+      {
+        "path": "cad/Tilt and motion chip/part.step",
+        "bytes": 162418,
+        "sha256": "09c2d42696ee37516ae200978a4a1a8a41d927d34e9ccadcc05088229ec04720"
+      }
+    ]
+  }
+}

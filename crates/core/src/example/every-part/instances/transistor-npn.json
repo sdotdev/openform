@@ -1,0 +1,20 @@
+{
+  "id": "transistor-npn",
+  "part_id": "transistor-npn",
+  "name": "NPN transistor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      298.46,
+      -435.8,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

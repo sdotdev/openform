@@ -1,0 +1,20 @@
+{
+  "id": "knob-10k",
+  "part_id": "knob-10k",
+  "name": "Knob",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      121.69999999999999,
+      -89.2,
+      3.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

@@ -195,6 +195,8 @@ export function leftOpen(project: Project, { not_checked, far, near_mm }: FitRep
 /** A part that is made for this product: it has an exact shape, and it is no bought board or motor. */
 export const printable = (project: Project, partId: string) => {
   const part = project.parts.find((p) => p.id === partId);
-  // The shape of a bought part only shows where it sits.
-  return !part?.twin_model && !part?.settings.bought && exactOf(project, partId) !== undefined;
+  // The shape of a bought part only shows where it sits. Anything with pins is electrical, and
+  // anything from the library is a product that is sold: a battery holder is not printed.
+  if (!part || part.pins.length || part.twin_model || part.settings.bought || part.settings.library) return false;
+  return exactOf(project, partId) !== undefined;
 };

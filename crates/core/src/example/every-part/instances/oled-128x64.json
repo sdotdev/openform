@@ -1,0 +1,20 @@
+{
+  "id": "oled-128x64",
+  "part_id": "oled-128x64",
+  "name": "Small screen",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      209.2,
+      -96.8,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

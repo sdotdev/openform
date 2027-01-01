@@ -1,0 +1,51 @@
+{
+  "id": "battery-9v-shape",
+  "name": "9 V battery, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-9v"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "battery-9v-code"
+        },
+        "revision": "5a33c674dd3fe74370290fac2ff0fd2607ba8e97b8ae14d470cea977e98c5d99"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/9 V battery/view.bin",
+        "bytes": 13536,
+        "sha256": "852fb9bf60d3c213aeb1d592eb1499433fd928314d2b81f7dfda5ad566c42136"
+      },
+      {
+        "path": "cad/9 V battery/part.solids.json",
+        "bytes": 8201,
+        "sha256": "6fbbaf283fb96e9381913728c74ca418a8dbf25d8d96d170c00095ca8b67721d"
+      },
+      {
+        "path": "cad/9 V battery/shape.json",
+        "bytes": 1330,
+        "sha256": "87091949a878d2a87068a889bfdf8c6b994eb504fe9848b7afabe9c017ec4505"
+      },
+      {
+        "path": "cad/9 V battery/part.step",
+        "bytes": 41545,
+        "sha256": "44970d1e9e9454f08929d46b3594f50e0d60868e201b430a2899d234e2f6e20c"
+      }
+    ]
+  }
+}

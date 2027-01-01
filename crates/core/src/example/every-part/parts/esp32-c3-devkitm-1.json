@@ -1,0 +1,1364 @@
+{
+  "id": "esp32-c3-devkitm-1",
+  "name": "ESP32-C3 board",
+  "count": 1,
+  "twin_model": "esp32-c3",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "gnd-1",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          36.87,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "3v3-1",
+      "label": "3V3",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          34.33,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "3v3-2",
+      "label": "3V3",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          31.79,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io2",
+      "label": "2",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 10 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          29.25,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io3",
+      "label": "3",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 10 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          26.71,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-2",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          24.17,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-3",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          19.09,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io0",
+      "label": "0",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          16.55,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io1",
+      "label": "1",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          14.01,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io10",
+      "label": "10",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          11.47,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-4",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          8.93,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "5v",
+      "label": "5V",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "5 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          6.39,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-5",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          1.31,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-6",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          36.87,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io21",
+      "label": "TX",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "serial_send"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          34.33,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io20",
+      "label": "RX",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "serial_receive"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          31.79,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-7",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          29.25,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io9",
+      "label": "9",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          26.71,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io8",
+      "label": "8",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          24.17,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-8",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          21.63,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io7",
+      "label": "7",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          19.09,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io6",
+      "label": "6",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 20 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          16.55,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io5",
+      "label": "5",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 10 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          14.01,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io4",
+      "label": "4",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 10 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          11.47,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-9",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          8.93,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io18",
+      "label": "18",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.04,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 40 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          6.39,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "io19",
+      "label": "19",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "i2c_data",
+        "i2c_clock",
+        "spi_data",
+        "spi_clock",
+        "spi_select",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 user guide, header block, https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V power supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.04,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "The default drive strengths: 40 mA",
+          "conditions": "As the pin starts. A program can set another strength.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          3.85,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-10",
+      "label": "G",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.13,
+          1.31,
+          1.6
+        ],
+        "evidence": {
+          "source": "ESP32-C3-DevKitM-1 dimensions, V1, 15 September 2020, https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "22.86 apart and 2.54 apart, with the last one 1.31 from the end as drawn",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [
+    [
+      "3v3-1",
+      "3v3-2"
+    ],
+    [
+      "gnd-1",
+      "gnd-2",
+      "gnd-3",
+      "gnd-4",
+      "gnd-5",
+      "gnd-6",
+      "gnd-7",
+      "gnd-8",
+      "gnd-9",
+      "gnd-10"
+    ]
+  ],
+  "shared_limits": [
+    {
+      "name": "All pins of the chip",
+      "pins": [
+        "io2",
+        "io3",
+        "io0",
+        "io1",
+        "io10",
+        "io21",
+        "io20",
+        "io9",
+        "io8",
+        "io7",
+        "io6",
+        "io5",
+        "io4",
+        "io18",
+        "io19"
+      ],
+      "max_amps": {
+        "state": "known",
+        "number": 1,
+        "unit": "A",
+        "evidence": {
+          "source": "ESP32-C3 Series Datasheet v2.5, https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Cumulative IO output current 1000 mA",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "settings": {}
+}

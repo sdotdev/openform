@@ -1,0 +1,20 @@
+{
+  "id": "led-matrix-max7219",
+  "part_id": "led-matrix-max7219",
+  "name": "Dot matrix",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      80.3,
+      -377.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

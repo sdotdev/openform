@@ -1,0 +1,20 @@
+{
+  "id": "battery-4aa",
+  "part_id": "battery-4aa",
+  "name": "Battery holder",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      85,
+      -227.7,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

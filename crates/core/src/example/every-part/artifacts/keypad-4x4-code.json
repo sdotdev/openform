@@ -1,0 +1,29 @@
+{
+  "id": "keypad-4x4-code",
+  "name": "Keypad, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "keypad-4x4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Keypad/Keypad.js",
+        "bytes": 2064,
+        "sha256": "4605434de3271d95c00dc2e6f4f68721a968f16ec2c904c348abea6731f51114"
+      },
+      {
+        "path": "cad/Keypad/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

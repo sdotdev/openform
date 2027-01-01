@@ -1,0 +1,20 @@
+{
+  "id": "servo-mg90s",
+  "part_id": "servo-mg90s",
+  "name": "Metal gear servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      272,
+      -147.89999999999998,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

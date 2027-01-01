@@ -1,0 +1,20 @@
+{
+  "id": "led-yellow-5mm",
+  "part_id": "led-yellow-5mm",
+  "name": "Yellow LED",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      336.95,
+      -364.64,
+      22
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

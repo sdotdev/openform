@@ -1,0 +1,51 @@
+{
+  "id": "esp32-c3-devkitm-1-shape",
+  "name": "ESP32-C3 board, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "esp32-c3-devkitm-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "esp32-c3-devkitm-1-code"
+        },
+        "revision": "9eb11996b1d849db4b2f1628b70b53c8891cdd0be34fbbcceb166731d4e302af"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/ESP32-C3 board/view.bin",
+        "bytes": 25200,
+        "sha256": "b0a90231c843294bf9bb7c4c5417dfb36f6d188a0d5593dd59a6e11bcfa5d20e"
+      },
+      {
+        "path": "cad/ESP32-C3 board/part.solids.json",
+        "bytes": 13210,
+        "sha256": "83f3e8a6e8ff26ea00cf2dba0ca44d0fb0b571a639b2b631d5453b4236dec917"
+      },
+      {
+        "path": "cad/ESP32-C3 board/shape.json",
+        "bytes": 1477,
+        "sha256": "58c516d0bb64f99b66e372f193cce98a327376ea79443bce70770988591f2637"
+      },
+      {
+        "path": "cad/ESP32-C3 board/part.step",
+        "bytes": 536296,
+        "sha256": "5a2b3cf723b5476fe1a1c52c53e732a475d03c35ee16c328579e5efd40adc39f"
+      }
+    ]
+  }
+}

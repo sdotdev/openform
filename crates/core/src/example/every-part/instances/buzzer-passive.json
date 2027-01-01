@@ -1,0 +1,20 @@
+{
+  "id": "buzzer-passive",
+  "part_id": "buzzer-passive",
+  "name": "Buzzer",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      33.550000000000004,
+      -204.64999999999998,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

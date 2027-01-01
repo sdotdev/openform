@@ -1,0 +1,20 @@
+{
+  "id": "arduino-uno-r3",
+  "part_id": "arduino-uno-r3",
+  "name": "Arduino Uno",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      6.35,
+      -53.34,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

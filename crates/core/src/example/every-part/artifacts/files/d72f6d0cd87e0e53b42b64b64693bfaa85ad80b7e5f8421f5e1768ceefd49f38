@@ -1,0 +1,43 @@
+// An ESP32-S3-DevKitC-1 v1.1, drawn simply. All sizes are in mm. The board lies on z = 0
+// with its pins below, and y goes along it from the end with the cables. The outline and
+// the places of the pins are the maker's. The heights are usual ones.
+const THICK = 1.6;
+const HOLES = 22;
+
+function draw(cad) {
+  let board = cad.makeBox([0, 0, 0], [25.4, 62.74, THICK]);
+  const more = [
+    // The module with the chip. Its antenna reaches past the board.
+    cad.makeBox([3.7, 43.4, THICK], [21.7, 68.9, THICK + 3.1]),
+    // The two USB sockets.
+    cad.makeBox([2.4, -0.8, THICK], [9.9, 4.8, THICK + 2.7]),
+    cad.makeBox([15.5, -0.8, THICK], [23, 4.8, THICK + 2.7]),
+  ];
+  const radio = more.shift();
+  const usb = more.splice(0).reduce((a, b) => a.fuse(b));
+  const pins = [];
+  for (const x of [1.27, 24.13]) {
+    const last = 8 + 2.54 * (HOLES - 1);
+    more.push(cad.makeBox([x - 1.27, 8 - 1.27, -2.5], [x + 1.27, last + 1.27, 0]));
+    for (let n = 0; n < HOLES; n++) {
+      const y = 8 + 2.54 * n;
+      pins.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+    }
+  }
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  return [
+    { shape: board, name: "Board", colour: "#1b1c20" },
+    { shape: radio, name: "Radio module", colour: "#c9ccd2" },
+    { shape: usb, name: "USB sockets", colour: "#c9ccd2" },
+    { shape: join(more), name: "Headers", colour: "#17181c" },
+    { shape: join(pins), name: "Pins", colour: "#d8b24a" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

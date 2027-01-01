@@ -1,0 +1,51 @@
+{
+  "id": "sound-sensor-shape",
+  "name": "Sound sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "sound-sensor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sound-sensor-code"
+        },
+        "revision": "779606c3377b7b02a5f8b888564b0a9b73367f20c30a2ff9802025daad5b69fe"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Sound sensor/view.bin",
+        "bytes": 24768,
+        "sha256": "e50d6131b64c8815d1a3d96962e60951a7db996842403a809f6fb82fd1ab5ba8"
+      },
+      {
+        "path": "cad/Sound sensor/part.solids.json",
+        "bytes": 15199,
+        "sha256": "938356e7b741fa1cfb88e458ef91eb7057128f77c3ee920781c1f2ce1414a86a"
+      },
+      {
+        "path": "cad/Sound sensor/shape.json",
+        "bytes": 1387,
+        "sha256": "0de906430849181ed1afb08c1d7e6038e0e1d700a1808cbf3171bfaf35e37c33"
+      },
+      {
+        "path": "cad/Sound sensor/part.step",
+        "bytes": 155431,
+        "sha256": "a0ca48912c3117484172aaeaf14475c7245003b3938acd4ad4e4a1eef6ecadcf"
+      }
+    ]
+  }
+}

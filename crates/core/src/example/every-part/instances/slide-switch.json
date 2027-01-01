@@ -1,0 +1,20 @@
+{
+  "id": "slide-switch",
+  "part_id": "slide-switch",
+  "name": "Slide switch",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      258.52,
+      -435.84999999999997,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

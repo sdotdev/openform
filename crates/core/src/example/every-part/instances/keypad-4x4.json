@@ -1,0 +1,20 @@
+{
+  "id": "keypad-4x4",
+  "part_id": "keypad-4x4",
+  "name": "Keypad",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      127,
+      -309.2,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

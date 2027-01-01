@@ -75,6 +75,11 @@ pub const ALL: &[Example] = &[
         name: "Robot arm",
         over: include!("example_robot-arm.rs"),
     },
+    Example {
+        key: "every-part",
+        name: "Every part",
+        over: include!("example_every-part.rs"),
+    },
 ];
 
 pub const FILES: Embedded = files![

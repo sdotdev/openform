@@ -23,9 +23,10 @@ const exe = (name) => (process.platform === "win32" ? `${name}.exe` : name);
 /**
  * A folder for one test's app: its data, what its web view keeps, projects, and in
  * `bin` the fake agent, where the app finds it as the user's OpenCode. OpenCode is
- * only started where there is a ripgrep, which the fake agent never uses.
+ * only started where there is a ripgrep, which the fake agent never uses. With
+ * `connected`, it stands as one that the user connected before.
  */
-export function newProfile() {
+export function newProfile({ connected = false } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "openform-e2e-"));
   mkdirSync(join(profile, "bin"));
   const fake = join(root, "target/debug", exe("openform-fake-agent"));
@@ -35,6 +36,10 @@ export function newProfile() {
   // The specs answer openform's questions, so they run with Approvals on "Manual" (record 0055).
   mkdirSync(join(profile, "data", "agents"), { recursive: true });
   writeFileSync(join(profile, "data", "agents", "ask-every-change"), "true");
+  if (connected) {
+    const worked = { opencode: { listed: [], off: [], worked: true } };
+    writeFileSync(join(profile, "data", "agents", "models.json"), JSON.stringify(worked));
+  }
   return profile;
 }
 

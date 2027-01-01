@@ -1,0 +1,51 @@
+{
+  "id": "knob-10k-shape",
+  "name": "Knob, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "knob-10k"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "knob-10k-code"
+        },
+        "revision": "5b4d0bc4251deaec614dfe87ea409d2e78e7002a40b22c7808ac1f462117d983"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Knob/view.bin",
+        "bytes": 10536,
+        "sha256": "286d4a5af1b262cb29055e2077937a51dc423267e275c4d5375c45b81062a16d"
+      },
+      {
+        "path": "cad/Knob/part.solids.json",
+        "bytes": 12926,
+        "sha256": "aff5bbcb2cc68f55e448c0276fefda259a94085b04226eb7eb4f38ef58db574f"
+      },
+      {
+        "path": "cad/Knob/shape.json",
+        "bytes": 1273,
+        "sha256": "3175f9959763d2e4a23a71e0fdaba93a1c3f5cd2e24e76321ec5a60142d13706"
+      },
+      {
+        "path": "cad/Knob/part.step",
+        "bytes": 94564,
+        "sha256": "aa621c9f0a5e92272dcee8814f608cc5df03ca5163498b4410f32c127056f451"
+      }
+    ]
+  }
+}

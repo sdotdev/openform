@@ -1,0 +1,51 @@
+{
+  "id": "driver-l298n-shape",
+  "name": "Motor driver, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "driver-l298n"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "driver-l298n-code"
+        },
+        "revision": "9bf3128801c21d005702ef098b38d5adb19f2a199c9504434a1c04d753b9a385"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Motor driver/view.bin",
+        "bytes": 92976,
+        "sha256": "df9a7ffeb7e282753f85fd675da32872b4e41623b69d47a4ea9eaadfb668f0d9"
+      },
+      {
+        "path": "cad/Motor driver/part.solids.json",
+        "bytes": 76693,
+        "sha256": "c4c1c1fc2858a5efbe27957ee65b41fd81e6b936d48a1cdd12c5639c436545be"
+      },
+      {
+        "path": "cad/Motor driver/shape.json",
+        "bytes": 1542,
+        "sha256": "9912ced14ee106e995e8f8be8d91425e0d01de4a113d1f68089f1b8340d3b2fb"
+      },
+      {
+        "path": "cad/Motor driver/part.step",
+        "bytes": 345695,
+        "sha256": "c576b481301725b55b3f3e9564922b80e6c6eb85edfe59e8a4d55a94fcf73261"
+      }
+    ]
+  }
+}

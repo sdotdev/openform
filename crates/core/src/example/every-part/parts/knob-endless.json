@@ -1,0 +1,220 @@
+{
+  "id": "knob-endless",
+  "name": "Endless knob",
+  "count": 1,
+  "twin_model": "rotary-encoder",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker gives only the most that it can be, which is 5 g."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "a",
+      "label": "A",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Contact Rating 10 mA @ 5 VDC, switch 10 mA at 5 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.5,
+          -7.5,
+          0
+        ],
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "holes 7.5 and 7.0 from the shaft, 5.0 between the outer ones",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "common",
+      "label": "C",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Contact Rating 10 mA @ 5 VDC, switch 10 mA at 5 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          -7.5,
+          0
+        ],
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "holes 7.5 and 7.0 from the shaft, 5.0 between the outer ones",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b",
+      "label": "B",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Contact Rating 10 mA @ 5 VDC, switch 10 mA at 5 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.5,
+          -7.5,
+          0
+        ],
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "holes 7.5 and 7.0 from the shaft, 5.0 between the outer ones",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "press_1",
+      "label": "1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Contact Rating 10 mA @ 5 VDC, switch 10 mA at 5 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.5,
+          7,
+          0
+        ],
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "holes 7.5 and 7.0 from the shaft, 5.0 between the outer ones",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "press_2",
+      "label": "2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Contact Rating 10 mA @ 5 VDC, switch 10 mA at 5 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.5,
+          7,
+          0
+        ],
+        "evidence": {
+          "source": "Bourns PEC11R datasheet, rev. 04/26, https://www.bourns.com/docs/product-datasheets/pec11r.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "holes 7.5 and 7.0 from the shaft, 5.0 between the outer ones",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "pulses_per_turn": {
+      "kind": "whole",
+      "value": 24
+    },
+    "clicks_per_turn": {
+      "kind": "whole",
+      "value": 24
+    }
+  }
+}

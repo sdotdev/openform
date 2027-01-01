@@ -1,0 +1,27 @@
+// A holder for three 18650 cells: an open black tray with the cells lying in it, each turned the other way. In mm.
+function draw(cad) {
+  const tray = cad
+    .makeBox([-39, -31, 0], [39, 31, 16])
+    .cut(cad.makeBox([-34, -29.5, 2], [34, 29.5, 16]));
+  const rows = [-19.4, 0.0, 19.4];
+  const rod = (r, long, x, y) => cad.makeCylinder(r, long, [x, y, 11.3], [1, 0, 0]);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const cells = join(rows.map((y) => rod(9.3, 65, -32.5, y)));
+  // The button on the plus end, and the spring the minus end rests on.
+  const tips = join(rows.map((y, n) => rod(3.7, 1.5, n % 2 ? -34.0 : 32.5, y)));
+  const bands = join(rows.map((y, n) => rod(9.4, 5, n % 2 ? -29.5 : 24.5, y)));
+  return [
+    { shape: tray, name: "Holder", colour: "#1b1c20" },
+    { shape: cells.cut(bands), name: "Cells", colour: "#7d4fb8" },
+    { shape: bands, name: "Plus marks", colour: "#e9e7df" },
+    { shape: tips, name: "Terminals", colour: "#c9ccd2" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

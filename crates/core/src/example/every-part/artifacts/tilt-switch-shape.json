@@ -1,0 +1,51 @@
+{
+  "id": "tilt-switch-shape",
+  "name": "Tilt switch, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "tilt-switch"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "tilt-switch-code"
+        },
+        "revision": "88655deaa3581312b4df7d1b3523786718db64e884e0e923cde952f11eb8a214"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Tilt switch/view.bin",
+        "bytes": 15072,
+        "sha256": "16bf2f6bebaf8e5cf7d0349c9b6e8c9797f3d9d803cc276d7fac9aa112f7d836"
+      },
+      {
+        "path": "cad/Tilt switch/part.solids.json",
+        "bytes": 7329,
+        "sha256": "2fdb995dda481483544e4362bd2baa1d492295c17f991bb3bb2cf8bb78842c85"
+      },
+      {
+        "path": "cad/Tilt switch/shape.json",
+        "bytes": 1346,
+        "sha256": "f8934304f22509fee6cd07d7f3fe79729aad145c83b037c083f69a0538f72bcb"
+      },
+      {
+        "path": "cad/Tilt switch/part.step",
+        "bytes": 71233,
+        "sha256": "af1509f81513a891055c3e0cc60d465ffa9ac84de63278713113dc605d1641d1"
+      }
+    ]
+  }
+}

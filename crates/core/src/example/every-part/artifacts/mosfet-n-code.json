@@ -1,0 +1,29 @@
+{
+  "id": "mosfet-n-code",
+  "name": "MOSFET, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "mosfet-n"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/MOSFET/MOSFET.js",
+        "bytes": 1086,
+        "sha256": "14591b1c32760c41da0ec290f04d30e1ff0bdbf603e8105cc3bb3e1bd65e29c1"
+      },
+      {
+        "path": "cad/MOSFET/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

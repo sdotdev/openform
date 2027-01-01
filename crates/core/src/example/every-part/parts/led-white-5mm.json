@@ -1,0 +1,140 @@
+{
+  "id": "led-white-5mm",
+  "name": "White LED",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "plus",
+      "label": "+",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright WP7113QWC-D datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Kingbright WP7113QWC-D datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2.54 between the legs",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "minus",
+      "label": "−",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright WP7113QWC-D datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Kingbright WP7113QWC-D datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2.54 between the legs",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "library": {
+      "kind": "word",
+      "value": "led-white-5mm"
+    },
+    "forward_voltage": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Kingbright WP7113QWC-D datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VF typ. 3.3",
+          "conditions": "At 20 mA and 25 °C.",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "max_current": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright WP7113QWC-D datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/WP7113QWC-D.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "colour": {
+      "kind": "word",
+      "value": "white"
+    }
+  },
+  "twin_model": "light"
+}

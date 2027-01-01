@@ -1,0 +1,51 @@
+{
+  "id": "battery-2x18650-shape",
+  "name": "18650 holder for two, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-2x18650"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "battery-2x18650-code"
+        },
+        "revision": "a15f05c1206db8344a62072af112e12b62454e49904407e2cc61cd6caf7d3d06"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/18650 holder for two/view.bin",
+        "bytes": 51504,
+        "sha256": "67129ca3db2cdb2d41e28e5d8d6e9974b568c692bc6cfb15ff13b09d24d84060"
+      },
+      {
+        "path": "cad/18650 holder for two/part.solids.json",
+        "bytes": 47865,
+        "sha256": "a01c733a3865b4c63df9914a59380d940b98aa9772640a8db7098dc117565d70"
+      },
+      {
+        "path": "cad/18650 holder for two/shape.json",
+        "bytes": 1376,
+        "sha256": "74bb14d6f6d83b26df78c054feb30bf00b604fe9cc4d0972c87467e8d46b1014"
+      },
+      {
+        "path": "cad/18650 holder for two/part.step",
+        "bytes": 91523,
+        "sha256": "071f6067ebb2a306cc89dfd4e4a591b43f2ef184661fcb8d04e7a93e8bb20ea4"
+      }
+    ]
+  }
+}

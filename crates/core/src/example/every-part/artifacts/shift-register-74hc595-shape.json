@@ -1,0 +1,51 @@
+{
+  "id": "shift-register-74hc595-shape",
+  "name": "Shift register, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shift-register-74hc595"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "shift-register-74hc595-code"
+        },
+        "revision": "9f836ae482f19db2241a3a3674dfbadb311f5b482fa575fbd58be25bc2fe4e9a"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Shift register/view.bin",
+        "bytes": 25872,
+        "sha256": "f8be2f69e07b14bff03a363bfc082638eff10a84bf3700ec60172b78d828c6b1"
+      },
+      {
+        "path": "cad/Shift register/part.solids.json",
+        "bytes": 6357,
+        "sha256": "97f0917515d78c6104e89917a81f9728c4b597097ba1caa4d14c1225d9da19f2"
+      },
+      {
+        "path": "cad/Shift register/shape.json",
+        "bytes": 1426,
+        "sha256": "ef479628819f7a74a49505259c11338e8aa649fe162a553223ffbfc64a1b26c6"
+      },
+      {
+        "path": "cad/Shift register/part.step",
+        "bytes": 295923,
+        "sha256": "7454c3379878f72ed72ab4fafb3274d2d92e08d63e3f2904f9e9486b08a4f398"
+      }
+    ]
+  }
+}
