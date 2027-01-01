@@ -377,7 +377,9 @@ export class Twin {
     this.#structure.pulls = () => this.#physics.pulls();
     // Loose pieces are moved by the physics, so contact leaves them to it.
     const fallers = new Set(this.#fallers);
-    const standing = [...wiring.pieces.values()].filter(({ instance }) => !fallers.has(instance.id) && !instance.strung);
+    const standing = [...wiring.pieces.values()].filter(
+      ({ instance }) => !fallers.has(instance.id) && !instance.strung,
+    );
     const listed = standing.map(({ instance, part }) => ({
       id: instance.id,
       name: instance.name,

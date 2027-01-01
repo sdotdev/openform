@@ -4,7 +4,7 @@ import type { InstanceId, JointId, Project } from "@openform/contracts";
 import { body, type Shapes } from "./contact.ts";
 import type { Weights } from "./load.ts";
 import type { Mechanism } from "./motion.ts";
-import type { Problems } from "./problems.ts";
+import type { ProblemKind, Problems } from "./problems.ts";
 import { add, cross, dot, length, minus, type Pose, scale, turnBy, type Vector } from "./space.ts";
 import { known } from "./values.ts";
 
@@ -53,8 +53,10 @@ export class Structure {
   readonly #problems: Problems;
   readonly #pieces: Piece[] = [];
   readonly #necks: Neck[] = [];
-  /** The outline of what it stands on, anticlockwise, on two axes along the floor. Empty when not known. */
-  readonly #foot: [number, number][] = [];
+  /** The corners of each piece, in its own space. */
+  readonly #corners = new Map<InstanceId, Vector[]>();
+  /** The problems that hold now, by what they are about. */
+  readonly #wrong = new Map<string, string>();
   /** Weights that a test has put on pieces, in kg. */
   readonly added = new Map<InstanceId, number>();
   /** What the lines pull on, set before each check. */
@@ -84,7 +86,7 @@ export class Structure {
     this.#flat = [unit, cross(this.#up, unit)];
     const parts = new Map(project.parts.map((p) => [p.id, p]));
     const unweighed: string[] = [];
-    const corners = new Map<InstanceId, Vector[]>();
+    const corners = this.#corners;
     for (const { id, name, part_id, strung } of project.instances) {
       const part = parts.get(part_id);
       if (!part || strung || loose.has(id)) continue;
@@ -99,13 +101,8 @@ export class Structure {
       else this.#pieces.push({ id, name, kg, centre });
     }
 
-    const points = [...corners].flatMap(([id, mine]) => {
-      const pose = mechanism.pose(id);
-      return pose ? mine.map((c) => add(pose.at, turnBy(pose.turn, c))) : [];
-    });
-    const floor = points.reduce((low, p) => Math.min(low, dot(p, this.#up)), Number.POSITIVE_INFINITY);
+    const floor = this.#points().reduce((low, p) => Math.min(low, dot(p, this.#up)), Number.POSITIVE_INFINITY);
     this.#floor = Number.isFinite(floor) ? floor : 0;
-    this.#foot = hull(points.filter((p) => dot(p, this.#up) < floor + STANDING).map((p) => this.#onFloor(p)));
     if (unweighed.length) {
       limits.add(
         `Whether it tips over or breaks leaves out the weight of ${unweighed.join(", ")}, which is not known.`,
@@ -141,6 +138,23 @@ export class Structure {
     }
   }
 
+  /** Every corner of the product, where it is now. */
+  #points(): Vector[] {
+    return [...this.#corners].flatMap(([id, mine]) => {
+      const pose = this.#mechanism.pose(id);
+      return pose ? mine.map((c) => add(pose.at, turnBy(pose.turn, c))) : [];
+    });
+  }
+
+  /** Keeps a problem for as long as it holds. */
+  #say(now: number, about: string, kind: ProblemKind, text: string | undefined) {
+    const held = this.#wrong.get(about);
+    if (text === undefined) {
+      if (held) this.#problems.end(now, held);
+      this.#wrong.delete(about);
+    } else this.#wrong.set(about, this.#problems.begin(now, kind, text, [], about));
+  }
+
   #onFloor(p: Vector): [number, number] {
     return [dot(p, this.#flat[0]), dot(p, this.#flat[1])];
   }
@@ -164,7 +178,13 @@ export class Structure {
     ];
     const kg = forces.reduce((sum, f) => sum + f.kg, 0);
     const down = forces.reduce((sum, f) => sum - dot(f.force, this.#up), 0);
-    if (this.#foot.length >= 3 && kg > 0 && down > 0) {
+    // What stands on the floor now: a part that is lifted off it no longer holds anything up.
+    const foot = hull(
+      this.#points()
+        .filter((p) => dot(p, this.#up) < this.#floor + STANDING)
+        .map((p) => this.#onFloor(p)),
+    );
+    if (foot.length >= 3 && kg > 0 && down > 0) {
       // The spot on the floor about which the forces have no turning left.
       let [x, y] = [0, 0];
       for (const { at, force } of forces) {
@@ -175,17 +195,16 @@ export class Structure {
         x += (pressed * ax + fx * high) / down;
         y += (pressed * ay + fy * high) / down;
       }
-      const margin = inside(this.#foot, [x, y]);
+      const margin = inside(foot, [x, y]);
       this.standing = { margin_mm: margin, mass_g: kg * 1000 };
-      if (margin < 0) {
-        this.#problems.begin(
-          now,
-          "tips",
-          `It would tip over unless it is held down: the weight and pull on its ${Math.round(kg * 1000)} g come down ${Math.round(-margin)} mm outside what it stands on. Make the base wider or heavier on the other side, or keep the load closer in.`,
-          [],
-          "tips",
-        );
-      }
+      this.#say(
+        now,
+        "tips",
+        "tips",
+        margin < 0
+          ? `It would tip over unless it is held down: the weight and pull on its ${Math.round(kg * 1000)} g come down ${Math.round(-margin)} mm outside what it stands on. Make the base wider or heavier on the other side, or keep the load closer in.`
+          : undefined,
+      );
     }
     for (const { joint, name, child, takes, below } of this.#necks) {
       const line = this.#mechanism.line(joint);
@@ -198,18 +217,17 @@ export class Structure {
         if (below.has(piece)) moment = add(moment, cross(minus(at, about), force));
       }
       const bending = length(moment);
-      if (!bending) continue;
       const safety = takes / bending;
-      this.bending[joint] = { moment_nmm: bending, safety };
-      if (safety < 1) {
-        this.#problems.begin(
-          now,
-          "overloaded",
-          `${name} would break: what it carries bends it with ${Math.round(bending)} N·mm, and the part takes about ${Math.round(takes)}. Make it thicker there, or take load off.`,
-          [],
-          `overloaded ${joint}`,
-        );
-      }
+      if (bending) this.bending[joint] = { moment_nmm: bending, safety };
+      else delete this.bending[joint];
+      this.#say(
+        now,
+        `overloaded ${joint}`,
+        "overloaded",
+        safety < 1
+          ? `${name} would break: what it carries bends it with ${Math.round(bending)} N·mm, and the part takes about ${Math.round(takes)}. Make it thicker there, or take load off.`
+          : undefined,
+      );
     }
   }
 }

@@ -143,6 +143,21 @@ describe("weight", () => {
     expect(run(setup, 0.3).problems.map((p) => p.kind)).toContain("tips");
   });
 
+  it("stops saying that it tips once the weight is off", () => {
+    const setup = b.plan({
+      ...arm,
+      pieces: { base: thing("base", 1), arm: thing("arm", 0.01) },
+      joints: [fixed],
+      run: {
+        inputs: [
+          { at_seconds: 0.1, input: { input: "weigh", instance_id: "arm", grams: 2000 } },
+          { at_seconds: 0.3, input: { input: "weigh", instance_id: "arm", grams: 0 } },
+        ],
+      },
+    });
+    expect(run(setup, 0.5).problems).toMatchObject([{ kind: "tips", now: false }]);
+  });
+
   it("swings a joint that nothing drives down under its weight", () => {
     const setup = b.plan({ ...arm, joints: [b.turns("hinge", "base", "arm", [0, 20, 0], {})] });
     const hinge = setup.project.joints[0]!;
