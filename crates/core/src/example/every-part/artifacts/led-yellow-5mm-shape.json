@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "led-yellow-5mm-code"
         },
-        "revision": "ad83e4b4595f62edfc80f6d85f17279d027f4041f4df7f559ae66a5a2288998e"
+        "revision": "f16b16a4394957f67c4bd02a2b76c78a4c9f7328bd47440d7de251b2997a2d0e"
       }
     ],
     "tool": {
@@ -28,8 +28,8 @@
     "files": [
       {
         "path": "cad/Yellow LED/view.bin",
-        "bytes": 24444,
-        "sha256": "3c9b7ccac6e8404b8fcb62312da766bc9ba8193d48bb7914d2a585a5404d07ee"
+        "bytes": 24348,
+        "sha256": "5e8617fac8eeaa2af35cb28030ceda63750f6f64da274c465f8e5cd9d5c73f0c"
       },
       {
         "path": "cad/Yellow LED/part.solids.json",
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Yellow LED/shape.json",
-        "bytes": 1307,
-        "sha256": "b241544fd3845075895ad8ac5b05c089a0d6c6b4bc0d14a566e1300c5152a61f"
+        "bytes": 1330,
+        "sha256": "b0288aebfd2ff0bf4410af596b170ed99878be266da4a01159a7251caec8333c"
       },
       {
         "path": "cad/Yellow LED/part.step",
-        "bytes": 39851,
-        "sha256": "8fd0b7ac210a4f3ae4d89814e86bd16299cc9ccb78b86b434b408704252184ea"
+        "bytes": 40950,
+        "sha256": "8b2c3f603f2cab76ea9781800b72c4ebb465540bd320ff90b803b6ec98a53cc3"
       }
     ]
   }

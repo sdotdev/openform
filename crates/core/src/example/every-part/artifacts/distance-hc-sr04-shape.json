@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "distance-hc-sr04-code"
         },
-        "revision": "c1a5e8e7baf131405e9d43e0896253850ff8f042bb5db06994f07c2f67ba902a"
+        "revision": "5d07ed50b623ef9a3d54006614cf260a85429c58b3bfd5e55397f7b85f58d251"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Distance sensor/view.bin",
-        "bytes": 12912,
-        "sha256": "d5c8fb438abb757c7d46728d148f6bfd74a428e9359d3e542fc45ab727fd9643"
+        "bytes": 43776,
+        "sha256": "4847f035ffffffd2034cb9aef5e79fbcdb78d8d3a1debf01aa433e82ee11ee45"
       },
       {
         "path": "cad/Distance sensor/part.solids.json",
-        "bytes": 10613,
-        "sha256": "9d533d6f83687ed1032be24cd5b6a1a5f556f30b5b94dcddc06eabdb8df53602"
+        "bytes": 55912,
+        "sha256": "fab815d9e09d486f3bcd6bb55c332ce7b7dd5388df658c49e0e2a45801a62778"
       },
       {
         "path": "cad/Distance sensor/shape.json",
-        "bytes": 1249,
-        "sha256": "998dfe5076a378f4c26c02cff102b0add9d4200294b0b5f03458bc70150e5434"
+        "bytes": 1382,
+        "sha256": "846beab992c47d0aa2e53c10019f168c02b809c8765e84ce565663e8d9efb490"
       },
       {
         "path": "cad/Distance sensor/part.step",
-        "bytes": 23449,
-        "sha256": "ccaa36bd2de6819be7ed7350c3f1205a0772c2dafbd4f843a3fbec20ae9f9f88"
+        "bytes": 178307,
+        "sha256": "528be2699a92dc168a2c854641595bb5dcaad64de1d659c2d193476f3986ef69"
       }
     ]
   }

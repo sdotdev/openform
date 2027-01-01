@@ -1,0 +1,9 @@
+{
+  "id": "red-on-cat",
+  "name": "Collar and coin writing on cat",
+  "parent": "cat",
+  "child": "red",
+  "moves": {
+    "motion": "fixed"
+  }
+}

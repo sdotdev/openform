@@ -1,6 +1,7 @@
 // Parts that openform knows, complete enough to be wired, drawn and run.
 import type { Evidence, Part, Quantity } from "@openform/contracts";
 import { boards } from "./boards.ts";
+import { car } from "./car.ts";
 import { hardware } from "./hardware.ts";
 import { kit } from "./kit.ts";
 import { evidence, type Kind, type Known, type Source } from "./known.ts";
@@ -9,8 +10,23 @@ import { robot } from "./robot.ts";
 
 export type { Choice, Kind, Known, Source } from "./known.ts";
 
+// Bodies of one part that share room give it no weight and no contact, so each gives way to those listed after it.
+const APART = `
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}
+`;
+const apart = (k: Known): Known =>
+  k.shape.includes("colour") && !k.shape.includes("function draw(")
+    ? { ...k, shape: k.shape.replace("function main(cad) {", "function draw(cad) {") + APART }
+    : k;
+
 /** In the order in which they are shown. */
-export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...kit, ...hardware];
+export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...kit, ...car, ...hardware].map(apart);
 
 export const KINDS: Record<Kind, string> = {
   board: "Boards",

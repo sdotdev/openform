@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Sound sensor/Sound sensor.js",
-        "bytes": 290,
-        "sha256": "1e0489feb176f3203af97b41486bec57962ce07b408ccc292cb41eeeb801d733"
+        "bytes": 1059,
+        "sha256": "47e3013edf8df99ac3999ddec2e0d42a0de66db8710ce150ff92a87068f93dc7"
       },
       {
         "path": "cad/Sound sensor/source.json",

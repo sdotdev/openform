@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "ir-receiver-vs1838b-code"
         },
-        "revision": "3fd1ba5e500d4cfbddc290d2c269d0d1511078885b2b89c1c07907c5e29beb00"
+        "revision": "e21eebd29d8a5ee59fb4811c01d1d577d292e9e573edeeab6846f0e727f15dc3"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Remote control receiver/view.bin",
-        "bytes": 3024,
-        "sha256": "9ba393077b34987d02e8230cd2b097fc1f284a9c7a8b9a243e7ac36879733bf3"
+        "bytes": 12720,
+        "sha256": "47602f1f52096598d254a91a86d93239c9df03306c022c0b098b93ece1649f71"
       },
       {
         "path": "cad/Remote control receiver/part.solids.json",
-        "bytes": 1357,
-        "sha256": "e83ce82e4154e4ecc54545f8af7a3308d3f394ebcfb5055c9f6c73a960d8b284"
+        "bytes": 4737,
+        "sha256": "d3deb9ec7591b9193760e7cede0d7c555a5ef8606054cf9de29624aa0f939e8e"
       },
       {
         "path": "cad/Remote control receiver/shape.json",
-        "bytes": 1199,
-        "sha256": "ffbf63eb54ccad4a6514e70307a699a30772fb3b73a2e6e192ced1f40ed4b1a1"
+        "bytes": 1346,
+        "sha256": "b4d58f9f39680e2a02143fb5d62dd565dd1abaa4349044d6972e36c090faf88f"
       },
       {
         "path": "cad/Remote control receiver/part.step",
-        "bytes": 59325,
-        "sha256": "0b09ee85caab8af508ebe5689ad7e13c2000c4cbbacafb5dc7da8fa29e6995d3"
+        "bytes": 142025,
+        "sha256": "fc49e3eefc7979aee1a7226dfce26015e1d0efb2448b61bfb968054c7cf96ca5"
       }
     ]
   }

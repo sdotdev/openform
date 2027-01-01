@@ -38,28 +38,56 @@ const TILT = page(
 );
 const LEGS = estimate("Legs 2.54 mm apart, as they fit a breadboard.");
 
-/** A plain box of a part or module, with one leg or header pin under each of its pins. */
-function boxed(
+/** One piece of a drawn part: a box from corner to corner, or a round one from its foot, up or along y. */
+type Piece =
+  | [name: string, colour: string, from: [number, number, number], to: [number, number, number]]
+  | [name: string, colour: string, foot: [number, number, number], radius: number, long: number, along?: "y"];
+
+const BLACK = "#1b1c20";
+const SILVER = "#c9ccd2";
+const GOLD = "#d8b24a";
+const BLUE = "#1f57a8";
+const WHITE = "#e9e7df";
+const RED_LIT = "#d2262f";
+
+/** A circuit board 1.6 thick on z = 0, which most modules are built on. */
+const pcb = (width: number, depth: number, colour = BLUE): Piece => [
+  "Board",
+  colour,
+  [-width / 2, -depth / 2, 0],
+  [width / 2, depth / 2, 1.6],
+];
+
+/** A part or module as it looks, with one leg or header pin under each of its pins. */
+function drawn(
   [width, depth, high]: [number, number, number],
   at_x: (number | [x: number, y: number])[],
+  pieces: Piece[],
   row = 0,
   seen?: Source,
 ): Pick<Known, "shape" | "box_mm" | "sizes"> {
+  const legs = at_x
+    .map((x): [number, number] => (typeof x === "number" ? [x, row] : x))
+    .map(([x, y]): Piece => ["Legs", SILVER, [x - 0.3, y - 0.3, -6], [x + 0.3, y + 0.3, 0.5]]);
   return {
     sizes: { from: [seen ?? DRAWN], estimates: "All of it: no drawing gives the sizes." },
     box_mm: { min: [-width / 2, -depth / 2, -6], max: [width / 2, depth / 2, high] },
-    shape: `// Drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
+    shape: `// All sizes are in mm. It lies on z = 0, with its legs below.
 function main(cad) {
-  return ${JSON.stringify(at_x.map((x) => (typeof x === "number" ? [x, row] : x)))}.reduce(
-    (all, [x, y]) => all.fuse(cad.makeBox([x - 0.3, y - 0.3, -6], [x + 0.3, y + 0.3, 0.5])),
-    cad.makeBox([${-width / 2}, ${-depth / 2}, 0], [${width / 2}, ${depth / 2}, ${high}]),
-  );
+  const pieces = ${JSON.stringify([...pieces, ...legs])};
+  const made = new Map();
+  for (const [name, colour, at, to, long, along] of pieces) {
+    const one = Array.isArray(to) ? cad.makeBox(at, to) : cad.makeCylinder(to, long, at, along ? [0, 1, 0] : [0, 0, 1]);
+    const body = made.get(name);
+    made.set(name, { shape: body ? body.shape.fuse(one) : one, name, colour });
+  }
+  return [...made.values()];
 }
 `,
   };
 }
 
-/** Pins in a row, 2.54 apart and centred, with the places that `boxed` draws them at. */
+/** Pins in a row, 2.54 apart and centred, with the places that the legs are drawn at. */
 const row = (count: number) =>
   Array.from({ length: count }, (_, n) => Number(((n - (count - 1) / 2) * 2.54).toFixed(2)));
 const leg = (id: string, label: string, x: number, y = 0): Pin =>
@@ -84,6 +112,8 @@ const sheet = (name: string) =>
 
 // The same case as the red light, so the same shape.
 const RED = parts.find((p) => p.id === "led-red-5mm") as Known;
+
+const LENS: Record<string, string> = { green: "#2fae52", yellow: "#f2c230", blue: "#2a62c9", white: "#eef0f3" };
 
 function led(colour: string, name: string, forward: number, amps: number, words: string[]): Known {
   const from = sheet(name);
@@ -111,7 +141,7 @@ function led(colour: string, name: string, forward: number, amps: number, words:
     }),
     sizes: RED.sizes,
     box_mm: RED.box_mm,
-    shape: RED.shape,
+    shape: RED.shape.replace("#d2262f", LENS[colour] as string),
   };
 }
 
@@ -144,7 +174,14 @@ const rgb: Known = {
       },
     },
   ),
-  ...boxed([11, 5.9, 8.6], row(4)),
+  ...drawn([8.22, 5.8, 8.6], row(4), [
+    ["Rim", WHITE, [0, 0, 0], 2.9, 1],
+    ["Lens", "#dfe6ee", [0, 0, 1], 2.5, 5.5],
+    ["Lens", "#dfe6ee", [0, 0, 6.5], 1.7, 1.5],
+    ["Red", RED_LIT, [-1, 0, 7.9], 0.5, 0.7],
+    ["Green", "#2fae52", [0, 0, 7.9], 0.5, 0.7],
+    ["Blue", "#2a62c9", [1, 0, 7.9], 0.5, 0.7],
+  ]),
 };
 
 const LDR = maker(
@@ -155,6 +192,34 @@ const NTC = maker(
   "Resistance table of a 10 kΩ, B 3950 thermistor",
   "https://cdn-shop.adafruit.com/datasheets/103_3950_lookuptable.pdf",
 );
+
+/** The digit face of a seven segment display, with its lit bars. */
+const display = (width: number, depth: number, high: number): Piece[] => [
+  ["Case", "#2b2d33", [-width / 2, -depth / 2, 0], [width / 2, depth / 2, high - 0.2]],
+];
+const eight = (x: number, high: number): Piece[] => {
+  const bar = (x1: number, y1: number, x2: number, y2: number): Piece => [
+    "Segments",
+    RED_LIT,
+    [x + x1, y1, high - 0.2],
+    [x + x2, y2, high],
+  ];
+  return [-6.5, 0, 6.5]
+    .map((y) => bar(-2.6, y - 0.6, 2.6, y + 0.6))
+    .concat([-3.4, 2.6].flatMap((left) => [bar(left, 0.8, left + 0.8, 5.8), bar(left, -5.8, left + 0.8, -0.8)]));
+};
+
+/** The disc with its zigzag that a light sensor shows, and the dark bead of a heat sensor. */
+const FACES: Record<string, Piece[]> = {
+  photoresistor: [
+    ["Disc", "#d9703a", [0, 0, 0.6], 2.15, 2.2],
+    ...[-1.2, -0.4, 0.4, 1.2].map((y): Piece => ["Track", WHITE, [-1.5, y - 0.15, 2.8], [1.5, y + 0.15, 3]]),
+  ],
+  thermistor: [
+    ["Bead", BLACK, [0, 0, 0.6], 1.9, 2.4],
+    ["Mark", WHITE, [0, 0, 2.9], 0.5, 0.1],
+  ],
+};
 
 function sensing(
   id: string,
@@ -190,7 +255,7 @@ function sensing(
         },
       },
     ),
-    ...boxed([5.1, 4.3, 3], row(2)),
+    ...drawn(id === "photoresistor" ? [4.3, 4.3, 3] : [3.8, 3.8, 3], row(2), FACES[id] ?? []),
   };
 }
 
@@ -218,6 +283,25 @@ const thermistor = sensing(
 );
 
 const SENSOR_OHMS = estimate("What the module takes is not given. 10 kΩ across its supply stands for its output.");
+
+/** What is on the board of each such module. */
+const MODULES: Record<string, Piece[]> = {
+  // The bare strips that stand in the water.
+  "water-level-sensor": [
+    pcb(65, 20, "#b3202c"),
+    ...[-7, -3.5, 0, 3.5, 7].map((y): Piece => ["Strips", GOLD, [-8, y - 0.8, 1.6], [31, y + 0.8, 1.8]]),
+    ["Parts", BLACK, [-24, -6, 1.6], [-19, -2, 2]],
+  ],
+  // The round microphone and the blue trimmer.
+  "sound-sensor": [
+    pcb(35, 16),
+    ["Microphone", SILVER, [11, 0, 1.6], 5, 7],
+    ["Felt", BLACK, [11, 0, 8.6], 3.5, 0.6],
+    ["Trimmer", "#2a7fd6", [-8, -4, 1.6], [0, 4, 9]],
+    ["Screw", GOLD, [-4, 0, 9], 2, 1],
+    ["Chip", BLACK, [-16, -4, 1.6], [-11, 3, 3.5]],
+  ],
+};
 
 /** A sensor on a small board with a signal that rises with what it senses. */
 function module(
@@ -250,7 +334,7 @@ function module(
         settings: { library: word(id), resistance: measured(is(10_000, "ohm", SENSOR_OHMS)) },
       },
     ),
-    ...boxed(size, row(3), 0, seen),
+    ...drawn(size, row(3), MODULES[id] ?? [pcb(size[0], size[1])], 0, seen),
   };
 }
 
@@ -270,7 +354,7 @@ const sound = module(
   "A microphone on a board. Its signal rises with how loud it is.",
   ["sound", "microphone", "mic", "noise", "clap", "sensor"],
   "Microphone module, as in Elegoo kits",
-  [35, 16, 12],
+  [35, 16, 10],
   "Wire + to 5 V, − to ground and S (A0 on the board) to an analogue pin. Its on-off output D0 is left out.",
   SOUND,
 );
@@ -378,7 +462,16 @@ const tilt: Known = {
     ]),
     { twin_model: "tilt-switch" },
   ),
-  ...boxed([5, 5, 11], row(2), 0, TILT),
+  ...drawn(
+    [4.8, 4.8, 11],
+    row(2),
+    [
+      ["Base", BLACK, [0, 0, 0], 2.4, 1.5],
+      ["Can", SILVER, [0, 0, 1.5], 2.3, 9.5],
+    ],
+    0,
+    TILT,
+  ),
 };
 
 const PN = maker("onsemi PN2222 datasheet", "https://www.onsemi.com/download/data-sheet/pdf/pn2222-d.pdf");
@@ -402,7 +495,12 @@ const npn: Known = {
       twin_model: "npn",
     },
   ),
-  ...boxed([5.8, 4.2, 5.3], row(3)),
+  ...drawn([5.68, 4.2, 5.3], row(3), [
+    // The flat face with its print is what tells a TO-92 apart.
+    ["Case", BLACK, [-2.4, -2, 0.5], [2.4, 0.6, 5.3]],
+    ["Case", BLACK, [0, 0.1, 0.5], 2, 4.8],
+    ["Print", WHITE, [-1.5, -2.1, 2.2], [1.5, -2, 3.8]],
+  ]),
 };
 
 const IRLZ = maker("Infineon IRLZ44N datasheet", "https://www.infineon.com/dgdl/irlz44npbf.pdf");
@@ -426,7 +524,14 @@ const mosfet: Known = {
       settings: { on_voltage: measured(is(4, "V", IRLZ, "RDS(on) 35 mΩ max at VGS = 4.0 V")) },
     },
   ),
-  ...boxed([10.5, 4.7, 15.5], row(3)),
+  ...drawn([10, 4.6, 15.5], row(3), [
+    ["Case", BLACK, [-5, -2.3, 0], [5, 2.3, 9]],
+    ["Metal tab", SILVER, [-5, 1, 9], [-2, 2.2, 15.5]],
+    ["Metal tab", SILVER, [2, 1, 9], [5, 2.2, 15.5]],
+    ["Metal tab", SILVER, [-2, 1, 9], [2, 2.2, 10.5]],
+    ["Metal tab", SILVER, [-2, 1, 14], [2, 2.2, 15.5]],
+    ["Print", WHITE, [-3, -2.3, 4], [3, -2.25, 6]],
+  ]),
 };
 
 const MB102 = maker(
@@ -452,7 +557,19 @@ const power: Known = {
     ground("gnd", "GND", at([0, 0, 0], LEGS)),
     rail("3v3", "3V3", 3.3, 2.54),
   ]),
-  ...boxed([53, 32, 17.5], row(3)),
+  ...drawn([53, 32, 12.5], row(3), [
+    pcb(53, 32, BLACK),
+    ["Barrel socket", BLACK, [-26.5, -14, 1.6], [-13, -5, 12.5]],
+    ["Socket mouth", SILVER, [-26.5, -11, 4], [-26, -8, 10]],
+    ["USB socket", SILVER, [-26.5, 4, 1.6], [-14, 12, 8.5]],
+    ["Regulators", BLACK, [-8, 6, 1.6], [-1.5, 12, 6]],
+    ["Regulators", BLACK, [3, 6, 1.6], [9.5, 12, 6]],
+    ["Capacitors", SILVER, [13, 9, 1.6], 3.2, 9],
+    ["Switch", WHITE, [13, -11, 1.6], [20, -4, 7]],
+    ["Switch", WHITE, [16.5, -7.5, 7], 2, 4],
+    ["Jumpers", "#e8c51f", [23, -13, 1.6], [26, -5, 10]],
+    ["Jumpers", "#e8c51f", [23, 5, 1.6], [26, 13, 10]],
+  ]),
 };
 
 const E522 = maker("Energizer 522 datasheet", "https://data.energizer.com/pdfs/522.pdf");
@@ -485,11 +602,14 @@ const nine: Known = {
   ),
   sizes: { from: [E522], estimates: "The snaps." },
   box_mm: { min: [-13.25, -8.75, 0], max: [13.25, 8.75, 48.5] },
-  shape: `// A 9 V block, Energizer 522, drawn simply. All sizes are in mm and the maker's.
+  shape: `// A 9 V block, Energizer 522: black case, copper top and the two snaps. In mm, the maker's sizes.
 function main(cad) {
-  let battery = cad.makeBox([-13.25, -8.75, 0], [13.25, 8.75, 46.4]);
-  for (const x of [-6.35, 6.35]) battery = battery.fuse(cad.makeCylinder(2.9, 2.1, [x, 0, 46.4]));
-  return battery;
+  const snap = (x) => cad.makeCylinder(2.9, 2.1, [x, 0, 46.4]);
+  return [
+    { shape: cad.makeBox([-13.25, -8.75, 0], [13.25, 8.75, 36]), name: "Case", colour: "#1b1c20" },
+    { shape: cad.makeBox([-13.25, -8.75, 36], [13.25, 8.75, 46.4]), name: "Top", colour: "#b8722f" },
+    { shape: snap(-6.35).fuse(snap(6.35)), name: "Snaps", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -523,7 +643,14 @@ const pir: Known = {
     ],
     { twin_model: "motion-sensor" },
   ),
-  ...boxed([32, 24, 18], row(3)),
+  ...drawn([32, 24, 18], row(3), [
+    pcb(32, 24, "#1d7a46"),
+    // The white dome of a motion sensor.
+    ["Dome", WHITE, [0, 0, 1.6], 11.5, 6],
+    ["Dome", WHITE, [0, 0, 7.6], 10, 5],
+    ["Dome", WHITE, [0, 0, 12.6], 7.5, 3.4],
+    ["Dome", WHITE, [0, 0, 16], 4, 2],
+  ]),
 };
 
 const SRD = maker("Songle SRD-05VDC-SL-C relay, datasheet figures", "https://www.lcsc.com/product-detail/C35449.html");
@@ -571,7 +698,16 @@ const relay: Known = {
     ],
     { twin_model: "relay" },
   ),
-  ...boxed([34, 26, 18], relayPlaces),
+  ...drawn([34, 26, 18], relayPlaces, [
+    pcb(34, 26),
+    ["Relay", "#2a7fd6", [-10, -8, 1.6], [10, 8, 18]],
+    ["Print", WHITE, [-7, -4, 17.9], [7, -1, 18]],
+    ["Screw terminals", BLUE, [10, -8, 1.6], [17, 8, 11]],
+    ["Screws", SILVER, [13.5, -5, 11], 1.7, 1],
+    ["Screws", SILVER, [13.5, 0, 11], 1.7, 1],
+    ["Screws", SILVER, [13.5, 5, 11], 1.7, 1],
+    ["Light", RED_LIT, [-14, 8, 1.6], [-12, 10, 3]],
+  ]),
 };
 
 /** Two rows of legs, the first from left to right at the front and the second at the back. */
@@ -632,7 +768,11 @@ const shift: Known = {
     }),
     { twin_model: "shift-register" },
   ),
-  ...boxed([20.3, 7.2, 4], chip.places),
+  ...drawn([20.3, 7.2, 4], chip.places, [
+    ["Chip", BLACK, [-10.15, -3.2, 0.5], [10.15, 3.2, 4]],
+    ["Print", WHITE, [-8.8, -2.4, 3.9], 0.6, 0.1],
+    ["Print", WHITE, [-6, -0.7, 3.9], [6, 0.7, 4]],
+  ]),
   // Its legs stand a little outside its body.
   box_mm: { min: [-10.15, -4.11, -6], max: [10.15, 4.11, 4] },
 };
@@ -679,7 +819,7 @@ const sevenSegment: Known = {
       },
     },
   ),
-  ...boxed([12.5, 19, 8], digit.places),
+  ...drawn([12.5, 19, 8], digit.places, [...display(12.5, 19, 8), ...eight(0, 8)]),
 };
 
 const SEG4 = sheet("CC56-12EWA");
@@ -727,7 +867,10 @@ const fourDigits: Known = {
       },
     },
   ),
-  ...boxed([50.3, 19, 8.1], four.places),
+  ...drawn([50.3, 19, 8.1], four.places, [
+    ...display(50.3, 19, 8.1),
+    ...[-18.9, -6.3, 6.3, 18.9].flatMap((x) => eight(x, 8.1)),
+  ]),
 };
 
 const MAX = maker(
@@ -769,7 +912,13 @@ const matrix: Known = {
     ],
     { twin_model: "led-matrix" },
   ),
-  ...boxed([32, 32, 14], row(5)),
+  ...drawn([32, 32, 14], row(5), [
+    pcb(32, 32),
+    ["Face", BLACK, [-16, -16, 1.6], [16, 16, 13.8]],
+    ...[...Array(64).keys()].map(
+      (n): Piece => ["Dots", "#7a2a2e", [-14 + (n % 8) * 4, -14 + Math.floor(n / 8) * 4, 13.8], 1.4, 0.2],
+    ),
+  ]),
 };
 
 const BYJ = maker(
@@ -838,10 +987,15 @@ function main(cad) {
   const body = cad.makeCylinder(14, 19, [0, -8, 0], [0, 0, 1]);
   const shaft = cad.makeCylinder(2.5, 10, [0, 0, 19], [0, 0, 1]);
   const board = cad.makeBox([-17.5, 5, 0], [17.5, 36, 2]);
-  return [-6.35, -3.81, -1.27, 1.27, 3.81, 6.35].reduce(
-    (all, x) => all.fuse(cad.makeBox([x - 0.3, 19.7, -6], [x + 0.3, 20.3, 0.5])),
-    body.fuse(shaft).fuse(board),
-  );
+  const pins = [-6.35, -3.81, -1.27, 1.27, 3.81, 6.35]
+    .map((x) => cad.makeBox([x - 0.3, 19.7, -6], [x + 0.3, 20.3, 0]))
+    .reduce((a, b) => a.fuse(b));
+  return [
+    { shape: body, name: "Motor", colour: "#c9ccd2" },
+    { shape: shaft, name: "Shaft", colour: "#d8b24a" },
+    { shape: board, name: "Driver board", colour: "#1d7a46" },
+    { shape: pins, name: "Pins", colour: "#d8b24a" },
+  ];
 }
 `,
 };
@@ -896,7 +1050,12 @@ const rtc: Known = {
     onTheBus(DS, [4.5, 5.5], estimate("The chip takes 1.5 mA, and the module has a light."), 0.01),
     "clock",
   ),
-  ...boxed([28, 26, 8], row(4)),
+  ...drawn([28, 26, 5.6], row(4), [
+    pcb(28, 26),
+    ["Coin cell", SILVER, [5, 0, 1.6], 8, 4],
+    ["Chips", BLACK, [-11, -4, 1.6], [-5, 5, 3.6]],
+    ["Crystal", SILVER, [-11, 8, 1.6], [-5, 11, 4]],
+  ]),
 };
 
 const mpu: Known = {
@@ -912,7 +1071,12 @@ const mpu: Known = {
     onTheBus(MPU, [3, 5.5], estimate("The chip takes 3.9 mA, and the module has a regulator and a light."), 0.01),
     "motion-chip",
   ),
-  ...boxed([21, 16, 3], row(4)),
+  ...drawn([21, 16, 3], row(4), [
+    pcb(21, 16),
+    ["Chip", BLACK, [-2, -2, 1.6], [2, 2, 3]],
+    ["Pads", GOLD, [-9, 5, 1.6], 1.5, 0.1],
+    ["Pads", GOLD, [9, 5, 1.6], 1.5, 0.1],
+  ]),
 };
 
 const dht: Known = {
@@ -946,7 +1110,12 @@ const dht: Known = {
     ],
     "dht11",
   ),
-  ...boxed([15, 28, 8], row(3)),
+  ...drawn([15, 28, 8], row(3), [
+    pcb(15, 28, BLACK),
+    // The blue case with its slats is the sensor.
+    ["Sensor", "#2a7fd6", [-6, -5, 1.6], [6, 11, 6.5]],
+    ...[-3, 0, 3, 6, 9].map((y): Piece => ["Sensor", "#2a7fd6", [-6, y - 0.8, 6.5], [6, y + 0.8, 8]]),
+  ]),
 };
 
 const KEYS = maker(
@@ -975,7 +1144,24 @@ const keys: Known = {
     ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"].map((id, n) => keypadPin(id, row(8)[n] as number)),
     { twin_model: "keypad" },
   ),
-  ...boxed([70, 77, 1], row(8), -38, KEYS),
+  ...drawn(
+    [70, 77, 1],
+    row(8),
+    [
+      ["Pad", BLACK, [-35, -38.5, 0], [35, 38.5, 0.6]],
+      ...[..."123A456B789C*0#D"].map((key, n): Piece => {
+        const [x, y] = [-31 + (n % 4) * 16.5, 20 - Math.floor(n / 4) * 17];
+        const [name, colour] = /\d/.test(key)
+          ? ["Number keys", BLUE]
+          : /[A-D]/.test(key)
+            ? ["Letter keys", RED_LIT]
+            : ["Sign keys", "#e8862a"];
+        return [name as string, colour as string, [x, y, 0.6], [x + 12.5, y + 12.5, 1]];
+      }),
+    ],
+    -38,
+    KEYS,
+  ),
 };
 
 const VS = maker(
@@ -1013,7 +1199,12 @@ const receiver: Known = {
     ],
     "ir-receiver",
   ),
-  ...boxed([15, 19, 8], row(3)),
+  ...drawn([15, 19, 8], row(3), [
+    pcb(15, 19, BLACK),
+    ["Receiver", "#2b2d33", [-4, -1, 1.6], [4, 3, 8]],
+    ["Receiver", "#2b2d33", [0, 3, 5], 2.5, 2, "y"],
+    ["Light", RED_LIT, [-6, -8, 1.6], [-4, -6, 3]],
+  ]),
 };
 
 const RC = maker("NXP MFRC522 datasheet", "https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf");
@@ -1054,7 +1245,21 @@ const reader: Known = {
     ],
     { twin_model: "card-reader" },
   ),
-  ...boxed([40, 60, 4], row(8), -18),
+  ...drawn(
+    [40, 60, 4],
+    row(8),
+    [
+      pcb(40, 60),
+      // The antenna is the loop printed at the far end.
+      ["Antenna", GOLD, [-17, 2, 1.6], [17, 3, 1.8]],
+      ["Antenna", GOLD, [-17, 26, 1.6], [17, 27, 1.8]],
+      ["Antenna", GOLD, [-17, 3, 1.6], [-16, 26, 1.8]],
+      ["Antenna", GOLD, [16, 3, 1.6], [17, 26, 1.8]],
+      ["Chips", BLACK, [-4, -10, 1.6], [4, -2, 3]],
+      ["Crystal", SILVER, [8, -8, 1.6], [12, -3, 4]],
+    ],
+    -18,
+  ),
 };
 
 export const kit: Known[] = [

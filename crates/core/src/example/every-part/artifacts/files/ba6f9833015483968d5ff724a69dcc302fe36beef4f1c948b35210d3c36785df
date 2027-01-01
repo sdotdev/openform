@@ -1,0 +1,39 @@
+// An Arduino Mega 2560 R3, drawn simply. All sizes are in mm. It lies on z = 0, and x goes
+// along it from the end with the cables. The outline and the places of the sockets are
+// those of Arduino's board file. The heights are usual ones.
+const THICK = 1.6;
+
+function draw(cad) {
+  const block = ([x1, x2], [y1, y2], low, high) => cad.makeBox([x1, y1, low], [x2, y2, high]);
+  let board = block([0, 101.6], [0, 53.34], 0, THICK);
+  const header = (first, last, y) => block([first - 1.27, last + 1.27], [y - 1.27, y + 1.27], THICK, THICK + 8.5);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const headers = join([
+    header(27.94, 45.72, 2.54),
+    header(50.8, 68.58, 2.54),
+    header(73.66, 91.44, 2.54),
+    header(18.8, 41.66, 50.8),
+    header(45.72, 63.5, 50.8),
+    header(68.58, 86.36, 50.8),
+    // The double row at the far end.
+    block([92.71, 97.79], [6.35, 52.07], THICK, THICK + 8.5),
+  ]);
+  const usb = block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11);
+  const power = block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11);
+  const chip = block([45, 59], [19, 33], THICK, THICK + 2);
+  return [
+    { shape: board, name: "Board", colour: "#00838a" },
+    { shape: headers, name: "Headers", colour: "#17181c" },
+    { shape: usb, name: "USB socket", colour: "#c9ccd2" },
+    { shape: power, name: "Power socket", colour: "#1b1c20" },
+    { shape: chip, name: "Chip", colour: "#2b2d33" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

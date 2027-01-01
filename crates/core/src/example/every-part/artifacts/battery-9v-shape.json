@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "battery-9v-code"
         },
-        "revision": "f115713bfc6d1594d5cbae8eaf3f5ca97279fbfa53f944f6ef338bd1a692f3f4"
+        "revision": "5a33c674dd3fe74370290fac2ff0fd2607ba8e97b8ae14d470cea977e98c5d99"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/9 V battery/view.bin",
-        "bytes": 12912,
-        "sha256": "f1a576e771c41338cbb9be4e80863f9122d802454e24f533f0d482bd37d70d88"
+        "bytes": 13536,
+        "sha256": "852fb9bf60d3c213aeb1d592eb1499433fd928314d2b81f7dfda5ad566c42136"
       },
       {
         "path": "cad/9 V battery/part.solids.json",
         "bytes": 8201,
-        "sha256": "c6a625303cee501fd23053b9ac0036f71a0b62c88ac1daacee4e99283623ad21"
+        "sha256": "6fbbaf283fb96e9381913728c74ca418a8dbf25d8d96d170c00095ca8b67721d"
       },
       {
         "path": "cad/9 V battery/shape.json",
-        "bytes": 1248,
-        "sha256": "4228a8d2b19d598a2a824dff2a6fe0aafb15dad98a54fd8e86356deef076cdb8"
+        "bytes": 1330,
+        "sha256": "87091949a878d2a87068a889bfdf8c6b994eb504fe9848b7afabe9c017ec4505"
       },
       {
         "path": "cad/9 V battery/part.step",
-        "bytes": 23665,
-        "sha256": "a8100b6b5732c302cae1f8c5974fe553812c507f08844ab175d68f06a9fd3d49"
+        "bytes": 41545,
+        "sha256": "44970d1e9e9454f08929d46b3594f50e0d60868e201b430a2899d234e2f6e20c"
       }
     ]
   }

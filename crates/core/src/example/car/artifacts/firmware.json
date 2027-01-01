@@ -14,7 +14,7 @@
           "from": "artifact",
           "artifact_id": "sketch"
         },
-        "revision": "451f8e4a5c25199e8009ee06a6256d8b7c0c353e2d801a9d59fa2e5f41d75dc5"
+        "revision": "9c58b0399889ad12fcabdd4dff386fb50495683c8c304cfc5d9f11c450ffb0bc"
       }
     ],
     "tool": {
@@ -24,8 +24,8 @@
     "files": [
       {
         "path": "firmware/car.hex",
-        "bytes": 11260,
-        "sha256": "447c5bcb6b9619ba18a93cdba1f245e4037c7c650282e69d8f0caca0561c1cb5"
+        "bytes": 9308,
+        "sha256": "759ec68ea101aa603067bc1c76bf321038c6ff69c9a17434cd662dda7daf35a9"
       }
     ]
   }

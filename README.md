@@ -9,73 +9,67 @@
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue)](LICENSE)
 ![Platforms: Windows, macOS, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-[What it does](#what-it-does) · [Get it](#get-it) · [Your AI](#your-ai) · [Develop](#develop) · [Docs](docs/README.md)
+[**Download**](#get-it) · [Getting started](docs/user/getting-started.md) · [Guide](docs/user/guide.md) · [What it can't do yet](docs/user/limits.md) · [Docs](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
-openform is a desktop app for making a physical product by talking to AI agents. Describe what you want, and the agents work on the shapes, the circuit, the firmware and the box, while you watch the product change beside the chat. Your project is an ordinary folder on your computer.
+### Describe a gadget. Watch AI agents design it.
+
+openform is a free, open source desktop app for making a physical product by talking to AI. Say what you want, such as a desk lamp, a robot arm or a car you can drive. You get the shapes, the wiring, the program, a simulation that runs it, assembly steps and a shopping list, all in one project folder on your computer.
 
 ![The chat beside the circuit of a desk arm, with a problem found and a command waiting to be allowed](docs/assets/app-chat-and-circuit.webp)
 
+<sub>The screenshots show real screens on sample data. The chat in them is a recorded example, not a live AI.</sub>
+
 > [!IMPORTANT]
-> openform is at an early stage and there is no stable release yet. Simulations and checks are not proof that a product works or is safe.
+> openform is at an early stage and has no stable release. Nobody has yet built a working product from its output and reported back. Simulations and checks are not proof that a design works, is safe or may be sold. See [what it can't do yet](docs/user/limits.md).
 
-<sub>The screenshots show the real screens on sample data: the chat is a recorded example, not a real AI, and no agents are running.</sub>
+## How it goes
 
-## What it does
+1. **Say what you want**, by typing or talking. Attach sketches, datasheets or CAD files.
+2. **Answer a few questions** when a choice changes the design. Each comes with a recommendation.
+3. **Watch it being made.** The 3D model, wiring and code change beside the chat.
+4. **Try it.** The program runs in a simulation that moves the joints, lights the lights and reports clashes and wiring faults.
+5. **Build it.** Follow picture steps, buy the parts and print the pieces.
+6. **Sell it, if you want to.** Make a logo, box and label, and see what is still yours to check.
+
+Not sure what to make? The first screen has example projects you can open and change.
+
+## What you get
 
 | | |
 | --- | --- |
 | ![The 3D model of the desk arm, with sizes and a joint](docs/assets/model.webp) | ![The team map: a lead and the agents under it](docs/assets/team.webp) |
-| **3D model.** Sizes, joints, materials and weight, and a check of whether pieces fit. Parts are written as code (JavaScript or build123d) or imported from CAD files, and exported as STEP, 3MF, STL or GLB. | **Team.** Who does what, who waits for whom, and what each agent changed. |
+| **3D model.** Real shapes with sizes, joints, materials and weight. Drag a joint to move it. Export STEP, 3MF, STL or GLB. | **A team.** With Claude Code or Codex a lead can hand work to helpers, and you see each one's steps. |
 | ![The brief of the desk arm with a picture of the product](docs/assets/brief.webp) | ![The firmware of the desk arm in the code view](docs/assets/code.webp) |
-| **Brief.** What the product is, what it must do and what is still open. | **Code and files.** The project folder, with an editor for the sketch and other files. |
+| **Brief and tests.** What the product must do, and whether each requirement passed, failed or was not tested. | **Code and files.** An editor on your project folder. Your project is ordinary files. |
 
-- **Circuit.** Draw the wiring or write it with SKiDL, and have it checked for faults such as a supply that is asked for too much current.
-- **Simulation.** The unchanged firmware runs in a twin of an Arduino Uno, an ESP32-S3 or an ESP32-C3, and moves the model. openform can also put it on a real Uno (not yet tried on a real board).
-- **Build.** Step-by-step assembly pictures, the list of parts, and what to buy.
-- **Brand and tests.** A logo, box and label for a product you want to sell, and the tests it has passed or not.
-- **Talking.** Hold the microphone (or Ctrl+M) to dictate. The speech is turned into text on your computer.
+- **Circuit.** Draw the wiring or have the AI write it. openform checks it for faults, such as a supply that is asked for too much current.
+- **Simulation.** Your unchanged program runs on a simulated Arduino Uno, ESP32-S3, ESP32-C3 or Raspberry Pi Pico. A Wi-Fi page the board serves can be used from a simulated phone.
+- **Parts.** Boards, screens, sensors, motors, lights, batteries and screws that openform already knows, and new ones the AI writes up from a datasheet.
+- **Build and buy.** Step-by-step assembly pictures, a parts list, prices you accept, and a file of notes for whoever makes it.
+- **Talk.** Dictate, or hold a voice call. Speech is turned into text on your computer.
+
+The [guide](docs/user/guide.md) covers each of these.
 
 ## Get it
 
-There are no releases yet. The [`testing` prerelease](https://github.com/sdotdev/openform/releases/tag/testing) holds a Windows installer of a recent `main`, which updates itself. It is not code signed, so Windows warns before opening it. Installers for macOS and Linux are built by the [Installers workflow](https://github.com/sdotdev/openform/actions/workflows/installers.yml), or you can [run it from source](#develop). See [packaging](packaging/README.md).
-
-## Your AI
-
-openform brings no model and no account. It drives agent programs on your computer, under your plan or your key:
-
-- Codex, Claude Code, OpenCode, Gemini (Antigravity) and Grok Build
-- any other agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com)
-- local models in Ollama or LM Studio, through OpenCode
-
-openform can fetch Codex and OpenCode for you when you ask. Each provider's terms and limits apply, and Settings says what each program needs.
-
-Everything openform does to your computer (starting a program, writing outside its own files, using the network or a device) goes through one [gate](docs/decisions/0010-gate.md). By default it asks you about what deletes or matters, and lets ordinary work pass ([decision 0055](docs/decisions/0055-ask-only-for-what-matters.md)).
-
-## Develop
-
-You need [Rust](https://rustup.rs) (the version is pinned and installs itself), Node 24 or newer and pnpm 10.28.0 (`npm install -g pnpm@10.28.0`). On Linux you also need [Tauri's packages](https://tauri.app/start/prerequisites/).
-
-```sh
-pnpm install
-pnpm start
-```
-
-| Command | What it does |
+| System | Where |
 | --- | --- |
-| `pnpm start` | Opens the app, and reloads it as you edit |
-| `pnpm preview:ui` | The screens in a browser, on sample data with a stand-in core |
-| `pnpm quick` | Before a push: checks and tests only what your branch changed |
-| `pnpm check` | Checks format, lint and types |
-| `pnpm format` | Formats the Rust and TypeScript |
-| `pnpm test` | Runs every test that needs no window |
-| `pnpm smoke` | Opens the real window and checks what it shows |
-| `pnpm --filter @openform/desktop test:browser` | Keyboard, layout and accessibility tests in Chromium |
-| `pnpm --filter @openform/app-tests e2e` | Drives the whole app ([how](tests/app/README.md)) |
-| `pnpm contracts` | Writes the TypeScript again after a change in `crates/contracts` |
+| Windows | The installer on the [`testing` prerelease](https://github.com/sdotdev/openform/releases/tag/testing). It follows `main` and updates itself. |
+| macOS, Linux | Installers built by the [Installers workflow](https://github.com/sdotdev/openform/actions/workflows/installers.yml), or [run it from source](CONTRIBUTING.md). |
 
-How the code is laid out is in [docs/architecture.md](docs/architecture.md). UI changes follow the [UI rules](docs/openform-ui-handoff/UI-RULES.md).
+The installers are not code signed, so your system warns before opening one. Then follow [getting started](docs/user/getting-started.md).
+
+## Bring your own AI
+
+openform has no model and no account of its own. It drives an agent program on your computer, under your plan or your key: Codex, Claude Code, OpenCode, Gemini (Antigravity), Grok Build, any [Agent Client Protocol](https://agentclientprotocol.com) agent, or a local model in Ollama or LM Studio through OpenCode.
+
+Agents act through one [gate](docs/decisions/0010-gate.md). Ordinary work goes ahead, and openform asks you about what deletes or matters. More in [your AI and your safety](docs/user/ai-and-safety.md).
+
+## Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and commands, and [architecture.md](docs/architecture.md) shows how the code fits together.
 
 ## Licence
 

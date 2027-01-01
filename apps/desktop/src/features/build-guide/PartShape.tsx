@@ -4,6 +4,7 @@ import type { Part, Project } from "@openform/contracts";
 import { entryOf } from "@openform/library";
 import { realColourOf } from "../../twin/colours";
 import { bandsOf, lookOf } from "../../wiring/looks";
+import { onPhoto, photoOf } from "../../wiring/part-photos";
 import { real } from "./paint";
 
 export interface Point {
@@ -200,12 +201,39 @@ export function PartShape({ part, at, size = 1 }: { part: Part; at: readonly Poi
   );
 }
 
+/** The colours a loose lead usually has. */
+const LEAD: Record<string, string> = {
+  "+": "red",
+  "-": "black",
+  "−": "black",
+  Red: "red",
+  Brown: "brown",
+  Orange: "orange",
+};
+
 /** A part drawn large round (0, 0), for a close look: its own shape, or its outline, with its pins. */
 export function PartClose({ project, part, at }: { project: Project; part: Part; at: readonly Point[] }) {
   const colour = realColourOf(project, part);
+  const photo = photoOf(part);
+  const on = photo && onPhoto(part.pins, photo);
   return (
     <g>
-      {shaped(part) ? (
+      {on ? (
+        <>
+          <image {...on.image} />
+          {on.pins
+            .filter((p) => p.lead)
+            .map((p) => (
+              // The lead that this pin is the end of.
+              <path
+                key={p.pin.id}
+                d={`M ${p.x} ${on.image.y + on.image.height - 4} V ${p.y}`}
+                stroke={real(LEAD[p.pin.label] ?? "grey")}
+                strokeWidth={4}
+              />
+            ))}
+        </>
+      ) : shaped(part) ? (
         <PartShape part={part} at={at} size={2.2} />
       ) : (
         <rect

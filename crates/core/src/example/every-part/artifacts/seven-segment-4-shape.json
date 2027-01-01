@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "seven-segment-4-code"
         },
-        "revision": "d44505873c4dd1947afa06936505bc9b09724b542c55a7c472b781f0d83a94f9"
+        "revision": "d926e3ff1d7ca5bfead7f4fe353d126243e09522c02be203cd677b0cf701e909"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Four-digit display/view.bin",
-        "bytes": 9936,
-        "sha256": "8946e1c29e0542f60515b55815fb33da810b76b25dcb0f493f6803a40e54ad8c"
+        "bytes": 38736,
+        "sha256": "7a6e00b2cc43dde2cd93382500c2d622fa35944fc5b5ec53a5f56cce05a45bfd"
       },
       {
         "path": "cad/Four-digit display/part.solids.json",
-        "bytes": 4768,
-        "sha256": "edb1713134a016a5cf490441699fb78b61b3339b739b62fc3431e5c7a9cdaa6d"
+        "bytes": 18207,
+        "sha256": "77c966bd029bc1002493f08b8b378cf656634b5bfb0c2190cbee30d9c4b9a29e"
       },
       {
         "path": "cad/Four-digit display/shape.json",
-        "bytes": 1292,
-        "sha256": "64d3f40956afcb4be542dc7a7e664d2a102fd74347229e0a49441a1954382a1b"
+        "bytes": 1461,
+        "sha256": "dc0a0ee2b7ffdf0e5efaa11399f3ee5f1373e80e397afce9aa0232cab7166ae5"
       },
       {
         "path": "cad/Four-digit display/part.step",
-        "bytes": 195094,
-        "sha256": "23b1b75b1e703eafc141b8e3b8b025af99efff14754f9231322bebfdb519ee79"
+        "bytes": 815428,
+        "sha256": "e1fe0b45a334b54b26054bb95306eb7af53e10bb642097153ecc31b7a9ee9f88"
       }
     ]
   }

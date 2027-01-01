@@ -1,0 +1,29 @@
+{
+  "id": "bracket-code",
+  "name": "Motor bracket, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "bracket"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Motor bracket/Motor bracket.js",
+        "bytes": 681,
+        "sha256": "c4b2b19d386734f733e959b4acc5cdcfd96d3490ea9f21e0036e3d336fdac06b"
+      },
+      {
+        "path": "cad/Motor bracket/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

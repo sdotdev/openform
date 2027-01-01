@@ -1,9 +1,0 @@
-{
-  "id": "buzzer-on-chassis",
-  "name": "Buzzer on chassis",
-  "parent": "chassis",
-  "child": "buzzer",
-  "moves": {
-    "motion": "fixed"
-  }
-}

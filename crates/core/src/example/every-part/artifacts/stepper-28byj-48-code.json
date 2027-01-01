@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Stepper motor/Stepper motor.js",
-        "bytes": 503,
-        "sha256": "0785a33b1612cc0d2bad33b115c3e06433494d285c6b34405c5132b683307f9a"
+        "bytes": 935,
+        "sha256": "a067fc8fc6e85e65eded9622d64d42f1419973d9444fd05fae5fd2ebe6638b09"
       },
       {
         "path": "cad/Stepper motor/source.json",

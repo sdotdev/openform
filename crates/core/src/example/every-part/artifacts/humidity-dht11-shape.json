@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "humidity-dht11-code"
         },
-        "revision": "ab180c2064db5e89a2640b51c369ea7df49b8e2b2fb7e6f69401e4c7aa2f4eeb"
+        "revision": "1c747c7dadfb7056e8c80e33d977ef22d15bb3be7c0c477676bdf46645c58d4e"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Temperature and humidity sensor/view.bin",
-        "bytes": 3024,
-        "sha256": "84763bb29648023444200089b0914b0688a8973c0b8ecf4113f2fb22321d4b0c"
+        "bytes": 9744,
+        "sha256": "f94f525a060aaab98bf81402503b04de7acbe30756b2d468e9508d7ee7a182ef"
       },
       {
         "path": "cad/Temperature and humidity sensor/part.solids.json",
-        "bytes": 1350,
-        "sha256": "b989042299839574958104e0c8bc73b78d9a3544fefc6476a6f760871a9d8cc5"
+        "bytes": 3103,
+        "sha256": "97727a4445046b8b62c55cc626c198df04fcc9b44b23cb27821596ece1a95090"
       },
       {
         "path": "cad/Temperature and humidity sensor/shape.json",
-        "bytes": 1239,
-        "sha256": "1cb49c22359efe691b7a83e9c337812c92d105a13093c47090205598bb0d95a5"
+        "bytes": 1318,
+        "sha256": "88c63326e506d673e823b8b9e56efd4006f6030362b94ba32c927f0b0c76f905"
       },
       {
         "path": "cad/Temperature and humidity sensor/part.step",
-        "bytes": 59379,
-        "sha256": "38244295885614fb21ec7453f316b5a40a3f2139b7bd1b0d649fd5ce2785f090"
+        "bytes": 192061,
+        "sha256": "703d3649400936dd45f51308c141693a12c28f8bd70eb9c4df58ecfb56376207"
       }
     ]
   }

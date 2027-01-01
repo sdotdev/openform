@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "mosfet-n-code"
         },
-        "revision": "9a4936bd9686f026a1960fe1263918496fc9cc00d6da33b6370ec6b7268b7b0c"
+        "revision": "f39f6306d1bd5a4333d41fd89a8a65ba9a4b4a0aa0769301f5b5e3bb0d553ee1"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/MOSFET/view.bin",
-        "bytes": 3024,
-        "sha256": "acdc74d371601799ca0b2b9857f7f97bef5b48950f912130d4ce88c27d41f2be"
+        "bytes": 8208,
+        "sha256": "d96f8bc91357497b3a7399fe44bc5e5a6c9017dde7f4e9989af35565ebd52d26"
       },
       {
         "path": "cad/MOSFET/part.solids.json",
-        "bytes": 1498,
-        "sha256": "68dead3fbd8cd864f806fbb6fd3031aa03cc2695b1c88182b24eae70b9a7094f"
+        "bytes": 2401,
+        "sha256": "6620ea401bd682e19835fcf6cacebb504a2fb94efddaa63d0f27053199f188eb"
       },
       {
         "path": "cad/MOSFET/shape.json",
-        "bytes": 1265,
-        "sha256": "bb14e833af03ae8b87cb5a0afae82def2c0e986a3520f371030da4a8f7401658"
+        "bytes": 1346,
+        "sha256": "e1f5fd703ff21b41ceb47eac0cacf08baf6b6b0659e84c13b551e64dcef36be9"
       },
       {
         "path": "cad/MOSFET/part.step",
-        "bytes": 59535,
-        "sha256": "830f4bc5549b99e0c4bf93be68521dc1fb8e3a331975b841e8598e452f22e361"
+        "bytes": 166375,
+        "sha256": "76f249bdb763f932237e0eccaf5a1010e3b338dcd4af98ef09ec5334d3d06cdc"
       }
     ]
   }

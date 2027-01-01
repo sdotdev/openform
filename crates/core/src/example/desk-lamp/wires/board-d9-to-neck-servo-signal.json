@@ -8,5 +8,17 @@
     "instance_id": "neck-servo",
     "pin_id": "signal"
   },
-  "colour": "orange"
+  "colour": "orange",
+  "via": [
+    [
+      -15.9,
+      -15.7,
+      26.6
+    ],
+    [
+      -18.4,
+      -13.2,
+      29.1
+    ]
+  ]
 }

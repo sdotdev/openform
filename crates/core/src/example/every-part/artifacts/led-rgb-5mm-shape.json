@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "led-rgb-5mm-code"
         },
-        "revision": "8c7326b30100fe67fbf2c6fb214807946c1a82b741014fb94559461ff681e5da"
+        "revision": "2f6abff12a59c7e85a1cb1e59077dbbd59327fcf4e4a7eabd11b6f82c023ab4d"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/RGB LED/view.bin",
-        "bytes": 3792,
-        "sha256": "439dfaf914e48d15f71a1cff4e733d53dabd37332d1b4dfe4fbef24a6bf0e5f0"
+        "bytes": 59088,
+        "sha256": "cd6a725ea4fdb003f9b8229348691ddbf26f68ce421b46b0d8a7370cbe7f0966"
       },
       {
         "path": "cad/RGB LED/part.solids.json",
-        "bytes": 1905,
-        "sha256": "e7238489bed6ab8ac50c7136889e2e38cad79c1dd69a87cc052b341e0f94cbdd"
+        "bytes": 24937,
+        "sha256": "21a3223cefadf5fdbbb28b568d042d7980b14738bad4d5b438d773056cbddd6f"
       },
       {
         "path": "cad/RGB LED/shape.json",
-        "bytes": 1283,
-        "sha256": "5f36223dd07fe234de5f8e4076992adfa9e4c70e940c99f55bf3e376524468fd"
+        "bytes": 1641,
+        "sha256": "fcfb8db3e7368ef75582ac27763b72d9b2c345b5a9136b7c10f7a959b384db29"
       },
       {
         "path": "cad/RGB LED/part.step",
-        "bytes": 74546,
-        "sha256": "d43f17b6e1b5025598e18b80f0cd1853cf7652ba864ab79235980ba279b5f9d9"
+        "bytes": 140540,
+        "sha256": "02941e2be46a7e13590a17dca95df8167a555b62ea028f19203000554e2fc73c"
       }
     ]
   }

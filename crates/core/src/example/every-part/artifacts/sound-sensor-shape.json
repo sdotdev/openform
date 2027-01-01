@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "sound-sensor-code"
         },
-        "revision": "74d01eff4ce407f6644b95d9c3504a0c88fe997877940cd98ccbd23c5216153d"
+        "revision": "779606c3377b7b02a5f8b888564b0a9b73367f20c30a2ff9802025daad5b69fe"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Sound sensor/view.bin",
-        "bytes": 3024,
-        "sha256": "2309ff3d707ca4a7f16f8631468113bb37556b0fc5e391ecea84995fcb9b65d7"
+        "bytes": 24768,
+        "sha256": "e50d6131b64c8815d1a3d96962e60951a7db996842403a809f6fb82fd1ab5ba8"
       },
       {
         "path": "cad/Sound sensor/part.solids.json",
-        "bytes": 1353,
-        "sha256": "45dabebf3b716313428c15087d7e6bbd41a2cb5e2da5eaa056287d2a501bb369"
+        "bytes": 15199,
+        "sha256": "938356e7b741fa1cfb88e458ef91eb7057128f77c3ee920781c1f2ce1414a86a"
       },
       {
         "path": "cad/Sound sensor/shape.json",
-        "bytes": 1240,
-        "sha256": "d167b83638b7fdaf882cd126b870fc26b5fbe94827b3344b26b27bd875342677"
+        "bytes": 1387,
+        "sha256": "0de906430849181ed1afb08c1d7e6038e0e1d700a1808cbf3171bfaf35e37c33"
       },
       {
         "path": "cad/Sound sensor/part.step",
-        "bytes": 59394,
-        "sha256": "73989959c85972124d60376bd3d8a127d3c750028dcb5d5c2b4fbb95913087aa"
+        "bytes": 155431,
+        "sha256": "a0ca48912c3117484172aaeaf14475c7245003b3938acd4ad4e4a1eef6ecadcf"
       }
     ]
   }

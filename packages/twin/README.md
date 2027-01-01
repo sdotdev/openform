@@ -1,6 +1,6 @@
 # The living twin
 
-Runs a product before it is built. The real compiled firmware runs on a simulated Arduino Uno or ESP32-S3, its pins drive simulated parts through the project's own wires, and the joints move under their load. It finds wiring mistakes, places where pieces touch, and motors that are too weak.
+Runs a product before it is built. The real compiled firmware runs on a simulated Arduino Uno, ESP32-S3, ESP32-C3 or Raspberry Pi Pico, its pins drive simulated parts through the project's own wires, and the joints move under their load. It finds wiring mistakes, places where pieces touch, and motors that are too weak.
 
 Everything here is simulated. Only an event whose source is `live` comes from a real board, and this package never makes one. Show `Frame.limits` beside every result, because it says what was left out.
 

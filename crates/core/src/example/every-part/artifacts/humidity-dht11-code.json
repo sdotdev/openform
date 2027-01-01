@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Temperature and humidity sensor/Temperature and humidity sensor.js",
-        "bytes": 289,
-        "sha256": "90ff1f99e1eb4a4732f10759e166ff3ab3758eee8ce40a322cba7e8be6fa4c13"
+        "bytes": 1129,
+        "sha256": "3ef67874f987b69951f7277047a34a62c4ed87e1aa8ebf7e87dfadf3d7ceda6b"
       },
       {
         "path": "cad/Temperature and humidity sensor/source.json",

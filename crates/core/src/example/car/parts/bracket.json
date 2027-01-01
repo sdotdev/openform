@@ -1,0 +1,40 @@
+{
+  "id": "bracket",
+  "name": "Motor bracket",
+  "count": 4,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.004,
+      "unit": "kg",
+      "evidence": {
+        "source": "Read off the parts in Lee Curiosity's car video, https://www.youtube.com/watch?v=Cw3SF7lulDo. No drawing gives the sizes.",
+        "supplied_by": "published_reference",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "bought": {
+      "kind": "yes",
+      "value": true
+    },
+    "library": {
+      "kind": "word",
+      "value": "bracket-tt"
+    }
+  }
+}

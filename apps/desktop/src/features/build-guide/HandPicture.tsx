@@ -27,7 +27,7 @@ function partAt(project: Project, id: string) {
 /** The piece's pins where they sit, one of them ringed. */
 function Board({ project, id, pin }: { project: Project; id: string; pin?: string | undefined }) {
   const { instance, part } = partAt(project, id);
-  const pins = fitted(part, laid(part?.pins ?? []));
+  const pins = fitted(part, laid(part?.pins ?? [], part));
   const on = pins.find((p) => p.pin.id === pin);
   return (
     <g>
@@ -206,9 +206,10 @@ export function HandPicture({
         <g transform="translate(320 180)">
           <Board project={project} id={action.at} pin={end?.pin_id} />
           {(() => {
-            const pin = fitted(partAt(project, action.at).part, laid(partAt(project, action.at).part?.pins ?? [])).find(
-              (p) => p.pin.id === end?.pin_id,
-            );
+            const pin = fitted(
+              partAt(project, action.at).part,
+              laid(partAt(project, action.at).part?.pins ?? [], partAt(project, action.at).part),
+            ).find((p) => p.pin.id === end?.pin_id);
             const [px, py] = [pin?.x ?? 0, pin?.y ?? 0];
             return (
               <>
@@ -357,7 +358,7 @@ export function HandPicture({
           const id = action.do === "plug" ? action.into : action.from;
           const move = action.do === "plug" ? [-70, 0, 0] : [0, -70, -70];
           const { instance, part } = partAt(project, id);
-          const pins = fitted(part, laid(part?.pins ?? []));
+          const pins = fitted(part, laid(part?.pins ?? [], part));
           const socket = socketAt(part, pins);
           // The board large and near the middle, with the plug's tip just inside its socket.
           const size = 1.5;

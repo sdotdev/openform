@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "keypad-4x4-code"
         },
-        "revision": "33c4739be453cc98795a845b3fc54298133cbf2253c531e4eb2fea603a3b56b0"
+        "revision": "e1936998f7fa3a59688a84f9401d723017e69636919e4040d2cd848ddb1185a8"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Keypad/view.bin",
-        "bytes": 6864,
-        "sha256": "49559bb90746cc0237dc5a323cb9e556baf350907b55c13f62991d73fc95e5d3"
+        "bytes": 24144,
+        "sha256": "623d2f442efb31d6647bf5cd4d7ff2047f821f478771a1f961706be87fea3f4f"
       },
       {
         "path": "cad/Keypad/part.solids.json",
-        "bytes": 3124,
-        "sha256": "0336e1fe3562e0a9391b1b202f72f77959372553d75c20c4c02d500000360434"
+        "bytes": 6687,
+        "sha256": "cc1a835c3cef2cdcd8e97df5c0e72b3494db42eeeed7239f069db938990d9c64"
       },
       {
         "path": "cad/Keypad/shape.json",
-        "bytes": 1227,
-        "sha256": "2bbf1997e8ac667ec21240e026336860d55ea42f293a60f006a4c9ec777874bf"
+        "bytes": 1408,
+        "sha256": "b2b7069e5e7ff8b6ecc419afa4cf3f50f50fa3ce2d5489ac67e304ab075e7926"
       },
       {
         "path": "cad/Keypad/part.step",
-        "bytes": 134855,
-        "sha256": "8406d3b9b9b065e6cfb661036cb4c1f3e6f886643646633d8dbbb839d9bc5222"
+        "bytes": 502736,
+        "sha256": "98568d47f0e20371e76f92b0aad8c900c368991f12b7c31fc2ed1736b249ab6e"
       }
     ]
   }

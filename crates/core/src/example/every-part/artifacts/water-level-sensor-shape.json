@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "water-level-sensor-code"
         },
-        "revision": "ecc8deacc9a391366c752c1ba9f17872febd5da487b9163da83df78666a1f7d0"
+        "revision": "0f7076637ca3a03eb14b957bc3f08c7ee5faa103d3be4df7bf31da225e138b40"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Water level sensor/view.bin",
-        "bytes": 3024,
-        "sha256": "18269c0f403a60b65f86f59a8f7333ff3d3316890310630fa1f81c267bbb9424"
+        "bytes": 9504,
+        "sha256": "f8bbd62db4a57d853b7b3e58b00d42e361f229e6e5558e5ece7a496dcb030680"
       },
       {
         "path": "cad/Water level sensor/part.solids.json",
-        "bytes": 1358,
-        "sha256": "34fccfe8fb3ddce0f9fc3fc1d8acc34d25da3217ec760cddee7dae7637a09edd"
+        "bytes": 3779,
+        "sha256": "e44f552b7c5f551b945a3a56ae1d8faf1c2d190d3e3eb13f41cd76bb15a47f43"
       },
       {
         "path": "cad/Water level sensor/shape.json",
-        "bytes": 1232,
-        "sha256": "1237624911bbc9d411d04a6c00b947ae2a4f0d4010b8c7d6c68951eaeea4a579"
+        "bytes": 1356,
+        "sha256": "6a67963b2f94ee87fbe8dbc3fca3b688ad121efd48da353d2ffea5c1941f8c6c"
       },
       {
         "path": "cad/Water level sensor/part.step",
-        "bytes": 59443,
-        "sha256": "f32642dd21273aeaa3375b9fc116c322151a081e9674848b3288e496927eee9f"
+        "bytes": 198129,
+        "sha256": "d87564b1f248f3c988a255139b742e136c4c41a73571a7322a505c8e54a7a13e"
       }
     ]
   }

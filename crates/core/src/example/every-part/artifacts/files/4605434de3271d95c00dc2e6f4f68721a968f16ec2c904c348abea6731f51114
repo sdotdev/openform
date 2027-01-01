@@ -1,0 +1,19 @@
+// All sizes are in mm. It lies on z = 0, with its legs below.
+function draw(cad) {
+  const pieces = [["Pad","#1b1c20",[-35,-38.5,0],[35,38.5,0.6]],["Number keys","#1f57a8",[-31,20,0.6],[-18.5,32.5,1]],["Number keys","#1f57a8",[-14.5,20,0.6],[-2,32.5,1]],["Number keys","#1f57a8",[2,20,0.6],[14.5,32.5,1]],["Letter keys","#d2262f",[18.5,20,0.6],[31,32.5,1]],["Number keys","#1f57a8",[-31,3,0.6],[-18.5,15.5,1]],["Number keys","#1f57a8",[-14.5,3,0.6],[-2,15.5,1]],["Number keys","#1f57a8",[2,3,0.6],[14.5,15.5,1]],["Letter keys","#d2262f",[18.5,3,0.6],[31,15.5,1]],["Number keys","#1f57a8",[-31,-14,0.6],[-18.5,-1.5,1]],["Number keys","#1f57a8",[-14.5,-14,0.6],[-2,-1.5,1]],["Number keys","#1f57a8",[2,-14,0.6],[14.5,-1.5,1]],["Letter keys","#d2262f",[18.5,-14,0.6],[31,-1.5,1]],["Sign keys","#e8862a",[-31,-31,0.6],[-18.5,-18.5,1]],["Number keys","#1f57a8",[-14.5,-31,0.6],[-2,-18.5,1]],["Sign keys","#e8862a",[2,-31,0.6],[14.5,-18.5,1]],["Letter keys","#d2262f",[18.5,-31,0.6],[31,-18.5,1]],["Legs","#c9ccd2",[-9.190000000000001,-38.3,-6],[-8.59,-37.7,0.5]],["Legs","#c9ccd2",[-6.6499999999999995,-38.3,-6],[-6.05,-37.7,0.5]],["Legs","#c9ccd2",[-4.11,-38.3,-6],[-3.5100000000000002,-37.7,0.5]],["Legs","#c9ccd2",[-1.57,-38.3,-6],[-0.97,-37.7,0.5]],["Legs","#c9ccd2",[0.97,-38.3,-6],[1.57,-37.7,0.5]],["Legs","#c9ccd2",[3.5100000000000002,-38.3,-6],[4.11,-37.7,0.5]],["Legs","#c9ccd2",[6.05,-38.3,-6],[6.6499999999999995,-37.7,0.5]],["Legs","#c9ccd2",[8.59,-38.3,-6],[9.190000000000001,-37.7,0.5]]];
+  const made = new Map();
+  for (const [name, colour, at, to, long, along] of pieces) {
+    const one = Array.isArray(to) ? cad.makeBox(at, to) : cad.makeCylinder(to, long, at, along ? [0, 1, 0] : [0, 0, 1]);
+    const body = made.get(name);
+    made.set(name, { shape: body ? body.shape.fuse(one) : one, name, colour });
+  }
+  return [...made.values()];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

@@ -1,19 +1,20 @@
 # Car
 
-A small car that drives itself. Two motors turn the back wheels, and the front wheels roll freely on their axle. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
+A four-wheel car that you drive yourself. Only its plate is printed. Four gear motors hang under it on metal brackets and turn bought wheels. It steers by turning the two sides at different speeds, so it can also spin on the spot.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and the car drives on a walled floor.
-2. Ask for a change, such as a faster speed or a different turn.
+1. Open **Model** and press **Start**.
+2. Hold **W A S D** or the arrow keys, or the buttons of its app.
+3. Or use its remote: 2 is ahead, 8 back, 4 left, 6 right and 5 stops. It moves while you hold a key.
 
 ## How you work it
 
-- **The button on the car:** press it to set off, press again to stop. It then drives by itself.
-- On a computer: open `app/index.html` in Chrome or Edge, plug the Uno in by USB and press **Connect**. In openform, start the preview, open its window and choose **Simulated board** to try the page with no hardware. The cable holds a real car back, so do that with its wheels off the table.
+- In openform: hold a button or a key, and let go to stop.
+- On a computer: open `app/index.html` in Chrome or Edge, plug the Uno in by USB and press **Connect**. The cable holds a real car back, so do that with its wheels off the table.
 
 ## How it is powered
 
-No cable is needed to drive. A 9 V battery feeds the Uno through its VIN pin, and the four AA cells feed the motors through the driver.
+Two 18650 cells feed the motor driver through the switch, and the driver's own 5 V feeds the Uno. Charge the cells in a charger, not in the car.
 
-The **Guide** under Build shows how to put it together.
+The **Guide** under Build shows how to put it together, as in Lee Curiosity's video "Remote Control Car Using Arduino for Beginners" (https://www.youtube.com/watch?v=Cw3SF7lulDo). Nothing is soldered, and there is no breadboard.
 
 This is an example that came with openform.

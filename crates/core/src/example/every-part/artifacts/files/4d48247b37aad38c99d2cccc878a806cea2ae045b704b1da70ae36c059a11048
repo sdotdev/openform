@@ -1,7 +1,0 @@
-// Drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
-function main(cad) {
-  return [[-8.89,-18],[-6.35,-18],[-3.81,-18],[-1.27,-18],[1.27,-18],[3.81,-18],[6.35,-18],[8.89,-18]].reduce(
-    (all, [x, y]) => all.fuse(cad.makeBox([x - 0.3, y - 0.3, -6], [x + 0.3, y + 0.3, 0.5])),
-    cad.makeBox([-20, -30, 0], [20, 30, 4]),
-  );
-}

@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Joystick/Joystick.js",
-        "bytes": 1059,
-        "sha256": "cd6d671afae4d29178afc84825b15220bd61b096d8698936003becc9e86ee7cb"
+        "bytes": 1266,
+        "sha256": "24eb78cfd3d59a9c31e05b8a45613e45619e369cd2c1e5a7b1f9910d23e974aa"
       },
       {
         "path": "cad/Joystick/source.json",

@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Clock/Clock.js",
-        "bytes": 300,
-        "sha256": "2c36a61c2e3cbdd21145844a85355a86009514bb0a3b82bcd7a5f810a677e809"
+        "bytes": 1066,
+        "sha256": "afee04b338d88572d6754e065259786660ebe20e8b1d07f17d7e588127635ba1"
       },
       {
         "path": "cad/Clock/source.json",

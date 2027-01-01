@@ -1,0 +1,9 @@
+{
+  "id": "pink-on-cat",
+  "name": "Nose, mouth and ears on cat",
+  "parent": "cat",
+  "child": "pink",
+  "moves": {
+    "motion": "fixed"
+  }
+}

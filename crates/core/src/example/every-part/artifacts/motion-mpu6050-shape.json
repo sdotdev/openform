@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "motion-mpu6050-code"
         },
-        "revision": "461768d1ab60f1474a301d9d31f3fff29fcbe0d8e17e3e31ed79c9a0f8acc5c1"
+        "revision": "e6b40a35d7c43cffba6a0a865360a6e751c9802bc02aa8469d09e8e6666e0a62"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Tilt and motion chip/view.bin",
-        "bytes": 3792,
-        "sha256": "3f8481b97ee7d41600c14807d95dd1d9a66d15b0398c9bf5377a36b60e38c78a"
+        "bytes": 19488,
+        "sha256": "71f8c2b3b54fff7bcac41f799ba57c4846f80115f81e441177ffa3e3337bf565"
       },
       {
         "path": "cad/Tilt and motion chip/part.solids.json",
-        "bytes": 1721,
-        "sha256": "df80ea8b2d0de715f570ca4cbe29ccb38d6ff43a71aee0e07848bd753479ae18"
+        "bytes": 8365,
+        "sha256": "73df1ab5c27b6acc6c07c7230dda959daa4e6c3485b463f17fe21fe38aa01668"
       },
       {
         "path": "cad/Tilt and motion chip/shape.json",
-        "bytes": 1227,
-        "sha256": "42e139eb9792984bafa1e4cd31a045ba34d1daf050c098a4000bf4a065ec39c6"
+        "bytes": 1362,
+        "sha256": "b03ddcb9d7f78236603514fdd0ce3e4097837ba4cfa075412f906cab4c724e71"
       },
       {
         "path": "cad/Tilt and motion chip/part.step",
-        "bytes": 74451,
-        "sha256": "f1c0aae1e7083a862e5bbac7f897c3c825e46eae18efb61f54e8bbfa6c342af4"
+        "bytes": 162418,
+        "sha256": "09c2d42696ee37516ae200978a4a1a8a41d927d34e9ccadcc05088229ec04720"
       }
     ]
   }

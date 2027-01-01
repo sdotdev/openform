@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Shift register/Shift register.js",
-        "bytes": 478,
-        "sha256": "acfdbf50016381ec8abda7341cd13322c16c5265b684ddae315a525ec7a6f2f2"
+        "bytes": 2027,
+        "sha256": "b353309063e5a554d9a5f4f2dd6946362ec8c4c2821307ee905a1c08bcbdc0da"
       },
       {
         "path": "cad/Shift register/source.json",

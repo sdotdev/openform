@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "knob-10k-code"
         },
-        "revision": "aab2c46813460ae39db703ceae2e07a745e6e9bb9133258a7b419eea6734559c"
+        "revision": "5b4d0bc4251deaec614dfe87ea409d2e78e7002a40b22c7808ac1f462117d983"
       }
     ],
     "tool": {
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Knob/shape.json",
-        "bytes": 1232,
-        "sha256": "2e2f584252f86c006984c6ed5a6ff1da77308c1437ecb9a6c2c07112d0283e6a"
+        "bytes": 1273,
+        "sha256": "3175f9959763d2e4a23a71e0fdaba93a1c3f5cd2e24e76321ec5a60142d13706"
       },
       {
         "path": "cad/Knob/part.step",
-        "bytes": 94252,
-        "sha256": "569cf769bba41d109cb166a1acb87eae850872f5e33384067dd0b55b8f7b969e"
+        "bytes": 94564,
+        "sha256": "aa621c9f0a5e92272dcee8814f608cc5df03ca5163498b4410f32c127056f451"
       }
     ]
   }

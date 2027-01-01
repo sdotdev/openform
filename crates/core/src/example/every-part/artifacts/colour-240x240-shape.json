@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "colour-240x240-code"
         },
-        "revision": "7163b34fcf72bc93f07e651dca4021b15169f00f4a834729de07185aabf3121d"
+        "revision": "454d7c07faf3f6fef6f72028629219a8e811a1bde7ccc7fea8275c1cd1a18cbe"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Colour screen/view.bin",
-        "bytes": 96336,
-        "sha256": "52ba88a08549b25191cbb3379c8d02b5215595b7a3dae721de46bfb45a23321a"
+        "bytes": 97728,
+        "sha256": "82af6bc5b057cef9f8e3aead296c3934ffc1bfa58b29e66cf5ac6434fcfe4f94"
       },
       {
         "path": "cad/Colour screen/part.solids.json",
-        "bytes": 65516,
-        "sha256": "072e25aca4a53a43e5fddde407ecf1c182c3e57edecf7e70eb37d1a88a8463a0"
+        "bytes": 70758,
+        "sha256": "285fe30626b21105b2edbf9695f235d9f21830df68b5b6f90f5ea6424fc75758"
       },
       {
         "path": "cad/Colour screen/shape.json",
-        "bytes": 1224,
-        "sha256": "1a49683b77768a2e370f16e02f5c1e5cefb0c9b2d73b0402ef119f54f6b33d07"
+        "bytes": 1310,
+        "sha256": "869eb600c7b9a855ebee8b5d404cd0955fe52de4f61dc91328d6aefadd806304"
       },
       {
         "path": "cad/Colour screen/part.step",
-        "bytes": 142372,
-        "sha256": "e7e4d72173cedc512a62ec1429e7f6a8690a6664dcd8e1e3b40c66c05d4dfaf7"
+        "bytes": 175486,
+        "sha256": "566102a08650a3108800fd209eb0c04b31d77d119184d6aebd267c24571bc055"
       }
     ]
   }

@@ -1,0 +1,9 @@
+{
+  "id": "motor-front-left-on-bracket-front-left",
+  "name": "Front left motor on bracket-front-left",
+  "parent": "bracket-front-left",
+  "child": "motor-front-left",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Battery holder/Battery holder.js",
-        "bytes": 341,
-        "sha256": "33076962f7a25e2ca2c37a8d866bc17a70561e7faedab93ec071b50b74a5eeae"
+        "bytes": 1208,
+        "sha256": "e431b90dbbd63ad2bc56965d6cd3502b288e0a1970910dd2a4160e107a4b2199"
       },
       {
         "path": "cad/Battery holder/source.json",

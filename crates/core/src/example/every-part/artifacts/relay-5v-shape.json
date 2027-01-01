@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "relay-5v-code"
         },
-        "revision": "b31a025f1cc4c2ef75fed52a03993678b99ba8ba8e53e0ea768e82610a10450e"
+        "revision": "478bc74a28e5e2aa093d69dd0e3ba5bba170cd0910c7fd435daf0779e9bbcf4d"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Relay/view.bin",
-        "bytes": 5328,
-        "sha256": "99c6d1b11d251dda934ff8271447bc1a4c9fd0e5fead0ee702ba86d6cd86ae1a"
+        "bytes": 31440,
+        "sha256": "217a37df4c206abf0b270564ce952ab698e8047bcedf0b6a54f68c6bd1537244"
       },
       {
         "path": "cad/Relay/part.solids.json",
-        "bytes": 2394,
-        "sha256": "1cc65475b1cff898f904175c89710c590fc16f2942e4677bfbd3a5700d8f6730"
+        "bytes": 10749,
+        "sha256": "78ee5a2fcd1647e88b6f7ea8a0b1faf4abbd6ee3eadeddb98b5075b9020c6763"
       },
       {
         "path": "cad/Relay/shape.json",
-        "bytes": 1236,
-        "sha256": "e381073bac504c60ab4ba2e1e71407f74fcf5c2e79ddb0429794211222542d43"
+        "bytes": 1404,
+        "sha256": "824a179ef5ea4714c2171607702795bf61184c8c7dc5b0d36a02534364eeb212"
       },
       {
         "path": "cad/Relay/part.step",
-        "bytes": 104427,
-        "sha256": "accfeeb5a266440887ac85001ce42ab04e1de47924067dc5e00aaed5aa766f10"
+        "bytes": 289874,
+        "sha256": "200be38527668ad3fd8861a77f638428a4d9c5a2c95eaf3bb04c06390b38f05a"
       }
     ]
   }

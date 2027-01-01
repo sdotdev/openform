@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Knob/Knob.js",
-        "bytes": 682,
-        "sha256": "27795d67fcf2ac04bc6d9632da2ad469896efc7b9dc8207a3c78a1e2dcfd26a0"
+        "bytes": 940,
+        "sha256": "6674b434c3604ed21aa40a54e50fae0f9d4e48712ac8b536efe46cdd23e47e11"
       },
       {
         "path": "cad/Knob/source.json",
