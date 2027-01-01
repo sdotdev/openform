@@ -73,6 +73,9 @@ export type Definition = {
   run: { name: string; seconds: number; press?: string; inputs?: unknown[] };
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
   app?: [label: string, send: string, hold?: { release?: string; keys?: string }][];
+  // Joysticks of that page, worked by the mouse or by four keys (up, left, down, right). Each
+  // sends a letter when pushed over, and one of `rest` (up and down, then sideways) when let go.
+  sticks?: { name: string; keys: string; up: string; left: string; down: string; right: string; rest: string }[];
 };
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -227,7 +230,20 @@ async function write(made: Definition, client: CadClient) {
           .map(([name, value]) => ` data-${name}="${value}"`)
           .join("")} disabled>${label}</button>`,
     );
-    put("app/index.html", page.replaceAll("{{name}}", made.name).replace("{{buttons}}", buttons.join("\n    ")));
+    const sticks = (made.sticks ?? []).map(({ name, ...how }) => {
+      const data = Object.entries(how).map(([key, value]) => `data-${key}="${value}"`);
+      return `<div class="stick" role="group" tabindex="0" aria-label="${name}" data-stick="${name}" ${data.join(" ")}><span></span></div>`;
+    });
+    const filled = page
+      .replaceAll("{{name}}", made.name)
+      .replace(
+        "{{sticks}}",
+        sticks.length
+          ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>\n  <p>Keys: W A S D, the arrows and Space.</p>`
+          : "",
+      )
+      .replace("{{buttons}}", buttons.join("\n    "));
+    put("app/index.html", filled);
   }
   put("brand.json", { format: 1, name: made.name, ...made.brand, gap_mm: 4, card_um: 500 });
   put("dossier.json", {

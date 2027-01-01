@@ -12,11 +12,15 @@
   button { flex: 1 1 6rem; font: inherit; font-weight: 500; padding: .9rem 1rem; border: 0; border-radius: 999px; background: var(--fill); cursor: pointer; }
   button:active:enabled, #connect { background: light-dark(#1e40af, #2b59c3); color: #fff; }
   button:disabled { opacity: .45; cursor: default; }
+  .sticks { display: flex; justify-content: space-around; gap: 1rem; margin: 1rem 0; }
+  .stick { position: relative; width: 8rem; height: 8rem; border-radius: 50%; background: var(--fill); touch-action: none; cursor: pointer; }
+  .stick span { position: absolute; inset: 2.5rem; border-radius: 50%; background: light-dark(#1e40af, #2b59c3); translate: var(--x, 0) var(--y, 0); }
   pre { white-space: pre-wrap; font: .8rem/1.5 system-ui, sans-serif; opacity: .65; min-height: 3em; margin: 1rem 0 0; }
 </style>
 <main>
   <h1>Car</h1>
   <p><button type="button" id="connect">Connect</button></p>
+  
   <p>
     <button type="button" data-send="F" data-release="X" data-keys="w ArrowUp" disabled>Forward</button>
     <button type="button" data-send="L" data-release="C" data-keys="a ArrowLeft" disabled>Left</button>
@@ -32,15 +36,80 @@
   const say = (text) => show(`${log.textContent.replace(/\n$/, "")}\n${text}`);
   const buttons = document.querySelectorAll("[data-send]");
   const join = document.getElementById("connect");
+  let send = () => {};
+  // A stick is up, down, left, right or in the middle, and says only when that changes.
+  const sticks = [...document.querySelectorAll("[data-stick]")].map((pad) => {
+    const d = pad.dataset;
+    const [restY, restX] = d.rest.split(" ");
+    const keys = d.keys.toLowerCase().split(" ");
+    const down = new Set();
+    let mouse = [0, 0];
+    let at = [0, 0];
+    const move = () => {
+      const held = keys.map((key) => (down.has(key) ? 1 : 0));
+      const to = [held[3] - held[1] || mouse[0], held[2] - held[0] || mouse[1]];
+      if (to[0] !== at[0]) send(to[0] < 0 ? d.left : to[0] > 0 ? d.right : restX);
+      if (to[1] !== at[1]) send(to[1] < 0 ? d.up : to[1] > 0 ? d.down : restY);
+      at = to;
+      pad.firstElementChild.style.setProperty("--x", `${to[0] * 2}rem`);
+      pad.firstElementChild.style.setProperty("--y", `${to[1] * 2}rem`);
+    };
+    const drag = (e) => {
+      if (!pad.hasPointerCapture(e.pointerId)) return;
+      const box = pad.getBoundingClientRect();
+      mouse = [e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2].map((off) =>
+        Math.abs(off) > box.width / 6 ? Math.sign(off) : 0,
+      );
+      move();
+    };
+    const drop = () => {
+      mouse = [0, 0];
+      move();
+    };
+    pad.onpointerdown = (e) => {
+      pad.setPointerCapture(e.pointerId);
+      drag(e);
+    };
+    pad.onpointermove = drag;
+    pad.onlostpointercapture = drop;
+    return {
+      key(key, is) {
+        if (!keys.includes(key)) return false;
+        if (is) down.add(key);
+        else down.delete(key);
+        move();
+        return true;
+      },
+      letGo() {
+        down.clear();
+        drop();
+      },
+    };
+  });
+  const press = (e, is) => {
+    if (is && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    const key = e.key.toLowerCase();
+    for (const stick of sticks) if (stick.key(key, is)) e.preventDefault();
+    if (is && sticks.length && key === " " && !e.repeat && e.target === document.body) {
+      e.preventDefault();
+      document.querySelector('[data-send="p"]:enabled')?.click();
+    }
+  };
+  addEventListener("keydown", (e) => press(e, true));
+  addEventListener("keyup", (e) => press(e, false));
+  addEventListener("blur", () => {
+    for (const stick of sticks) stick.letGo();
+  });
   async function connect(known) {
     if (!navigator.serial) return say("This browser cannot reach the board. Use Chrome or Edge.");
     try {
       const port = known ?? (await navigator.serial.requestPort());
       await port.open({ baudRate: 9600 });
       const writer = port.writable.getWriter();
+      send = (text) => writer.write(new TextEncoder().encode(text)).catch((e) => say(e.message));
       for (const button of buttons) {
         button.disabled = false;
-        wire(button, (text) => writer.write(new TextEncoder().encode(text)).catch((e) => say(e.message)));
+        wire(button, send);
       }
       join.hidden = true;
       say("Connected.\n");

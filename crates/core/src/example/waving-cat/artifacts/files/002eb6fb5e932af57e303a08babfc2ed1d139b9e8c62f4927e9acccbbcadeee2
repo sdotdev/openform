@@ -1,0 +1,30 @@
+// The sitting cat, which is glued on the stand. All sizes are in mm.
+function main(cad) {
+  const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
+  // Wide at the haunches and narrow at the neck.
+  const body = cad
+    .draw([0, 36]).lineTo([36, 36]).lineTo([40, 50]).lineTo([37, 72]).lineTo([28, 94]).lineTo([20, 106]).lineTo([0, 106])
+    .close()
+    .sketchOnPlane("XZ")
+    .revolve([0, 0, 1]);
+  const feet = ball(13, 32, 20, 49).fuse(ball(13, 32, -20, 49));
+  // Rounded cones, leaning out.
+  const ear = (side) =>
+    cad
+      .draw([0, 0]).lineTo([15, 0]).lineTo([4, 25]).lineTo([0, 27]).close()
+      .sketchOnPlane("XZ")
+      .revolve([0, 0, 1])
+      .rotate(-side * 28, [0, 0, 0], [1, 0, 0])
+      .translate([0, side * 19, 156]);
+  // Room inside for the paw's servo, which goes in from the left side until its ears sit on the
+  // ledge and two screws hold them, and for its wires: back from the servo, then down into the stand.
+  const box = (x0, y0, z0, x1, y1, z1) => cad.makeBox([x0, y0, z0], [x1, y1, z1]);
+  const room = box(-17, 2.6, 85.6, 6.6, 45, 98.4)
+    .fuse(box(-21.6, 18.4, 85.6, 11.2, 45, 98.4))
+    .fuse(box(-24, 3, 85.6, -17, 15, 98.4))
+    .fuse(box(-24, 3, 36, -17, 12, 86));
+  // The other arm, with its paw on the coin.
+  const arm = cad.makeCylinder(9, 26, [24, -24, 88], [12, 0, -14]).fuse(ball(11, 36, -24, 74));
+  const shape = body.fuse(feet).fuse(ball(36, 0, 0, 131)).fuse(ear(1)).fuse(ear(-1)).fuse(arm).cut(room);
+  return [{ shape, name: "Cat", colour: "#e0a216" }];
+}

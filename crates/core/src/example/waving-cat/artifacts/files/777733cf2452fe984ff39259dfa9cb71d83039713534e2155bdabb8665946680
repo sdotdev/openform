@@ -1,6 +1,0 @@
-// The stand, hollow and open at the back for the electronics. All sizes are in mm, z is
-// up, the cat looks towards x.
-function main(cad) {
-  const stand = cad.makeBox([-75, -68, 0], [68, 68, 36]).cut(cad.makeBox([-75, -63, 4], [63, 63, 32]));
-  return [{ shape: stand, name: "Stand", colour: "#a81e28" }];
-}

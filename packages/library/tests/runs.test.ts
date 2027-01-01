@@ -60,8 +60,9 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
     for (const pin of part.pins.filter((p) => p.role === "input_or_output")) expect(board.pins).toContain(pin.id);
     return;
   }
-  // A battery only feeds wires, so it has nothing to run.
-  if (entry.id.startsWith("battery-") || entry.id === "breadboard-power") return;
+  // A wheel is only rolled by its joint, and a battery only feeds wires. Neither has anything to run.
+  if (entry.id === "wheel-tt" || entry.id.startsWith("battery-4aa") || entry.id.endsWith("x18650")) return;
+  if (entry.id === "battery-9v" || entry.id === "breadboard-power") return;
   // openform builds for the Mega and the Pico, but has no simulation of them.
   if (entry.id === "arduino-mega-2560" || entry.id === "raspberry-pi-pico") return;
   const model = MODELS.get(entry.figures.twin_model ?? "");
