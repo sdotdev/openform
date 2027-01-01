@@ -114,6 +114,8 @@ function main(cad) {
 export const car: readonly Known[] = [
   {
     ...converter,
+    // shortcut: its output is a supply on its own, as a battery is, until the circuit model can pass power through.
+    notes: [...converter.notes, "In a run it gives 5 V whether or not its input is joined."],
     figures: {
       ...converter.figures,
       pins: [

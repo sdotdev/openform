@@ -146,11 +146,13 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `motor-driver` | `in_1`, `in_2`, `enable`, `out_1`, `out_2` (both `output`), `motor_power`, `power`, `ground` |
 | `motor-driver-2` | two channels: `in_1`, `in_2`, `enable_a`, `out_1`, `out_2`, `in_3`, `in_4`, `enable_b`, `out_3`, `out_4` (the four outs `output`), `motor_power`, `power`, `ground` |
 | `ultrasonic` | `vcc`, `trig`, `echo` (`output`), `ground`; it looks along its x axis |
+| `ir-obstacle` | `vcc`, `out` (`output`), `ground`; it looks along its x axis |
 | `buzzer` | `plus`, `minus`; passive, for tone() |
 | `analog-sensor` | `end_1` (ground), `wiper` (signal), `end_2` (supply); a run sets the level |
 | `sensor-resistor` | `a`, `b`; light or heat changes it |
 | `tilt-switch` | `a`, `b` |
 | `slide-switch` | `a`, `common`, `b` |
+| `power-switch` | `in`, `out`, listed in `joined_pins`; off, it cuts all power |
 | `rgb-light` | `red`, `common` (minus), `green`, `blue` |
 | `seven-segment` | `a`, `b`, `c`, `d`, `e`, `f`, `g`, `dp`, `common` (minus) |
 | `motion-sensor` | `vcc`, `out`, `ground` |
