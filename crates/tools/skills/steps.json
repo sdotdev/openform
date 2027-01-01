@@ -1,0 +1,77 @@
+{
+  "print": {
+    "title": "Print the {part}",
+    "instruction": "Print the {part} and set it on the table.",
+    "check": "No strings or loose bits are left in its holes."
+  },
+  "cut": {
+    "title": "Cut the wires",
+    "instruction": "Cut the jumper wires shown. Keep the plug on each end that goes into the Uno or a servo, and cut it off each end you will solder.",
+    "action": { "do": "cut" },
+    "tools": ["Wire cutters"]
+  },
+  "strip": {
+    "title": "Strip the cut ends",
+    "instruction": "Take 5 mm of plastic off every cut end, then twist the thin strands together.",
+    "action": { "do": "strip" },
+    "tools": ["Wire stripper"]
+  },
+  "solder": {
+    "title": "Solder the {colour} wire to the {part}",
+    "instruction": "Take the {colour} wire for the {to}. Slide heat-shrink on, solder it to the {leg} of the {part}, and shrink the tube over the joint.",
+    "action": { "do": "solder" },
+    "tools": ["Soldering iron", "Solder", "Heat-shrink tube"],
+    "check": "A gentle pull does not move the wire."
+  },
+  "leads": {
+    "title": "Solder the {colour} wires to the {part}",
+    "instruction": "Slide heat-shrink on. Twist the {colour} wires marked here onto the {pin} lead of the {part}, solder them in one joint and shrink the tube over it.",
+    "action": { "do": "solder" },
+    "tools": ["Soldering iron", "Solder", "Heat-shrink tube"],
+    "check": "A gentle pull moves none of them."
+  },
+  "place": {
+    "title": "Put the {part} in",
+    "instruction": "Set the {part} in its place on the {on}, as shown. Double-sided tape or a dab of hot glue holds it."
+  },
+  "glue": {
+    "title": "Glue on the {part}",
+    "instruction": "Print the {part} and glue it on the {on}, where the picture shows.",
+    "tools": ["Glue"],
+    "check": "It sits flat and does not rock."
+  },
+  "servo": {
+    "title": "Screw in the {part}",
+    "instruction": "Push the {part} into its seat on the {on}, wires first, and screw it down through its two ears.",
+    "tools": ["Screwdriver"],
+    "check": "It does not move when you pull it."
+  },
+  "shaft": {
+    "title": "Fit the {part} on the servo",
+    "instruction": "Press the {part} onto the shaft of the {on} and screw it on through its middle. If it is loose, add a dot of glue.",
+    "tools": ["Screwdriver"],
+    "check": "It turns with the shaft."
+  },
+  "pivot": {
+    "title": "Fit the {part}",
+    "instruction": "Fit the {part} onto its pivot on the {on}, where the picture shows.",
+    "check": "It moves freely and does not fall off."
+  },
+  "panel": {
+    "title": "Fit the {part}",
+    "instruction": "Push the {part} into its place on the {on}, wires first, and hold it from behind with a dab of hot glue.",
+    "tools": ["Hot glue"],
+    "check": "It does not move when you push it."
+  },
+  "sketch": {
+    "title": "Put the sketch on the Uno",
+    "instruction": "Plug the Uno into your computer by USB and upload the sketch from openform.",
+    "action": { "do": "plug" }
+  },
+  "test": { "title": "Power it and try it", "instruction": "{use}", "action": { "do": "test" } },
+  "finish": {
+    "title": "Tidy up: it is finished",
+    "instruction": "Push the spare wire inside, clear of anything that moves, and check every plug is still in. Your {part} is done.",
+    "check": "Nothing rubs or snags when it runs."
+  }
+}

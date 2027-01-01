@@ -1,0 +1,20 @@
+{
+  "title": "Solder the black wire to the light",
+  "instruction": "Take the black wire for the Uno. Slide heat-shrink on, solder it to the − leg of the light, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "light"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "light-minus-to-board-gnd-2"
+  ],
+  "after": [
+    "13-solder-3"
+  ]
+}

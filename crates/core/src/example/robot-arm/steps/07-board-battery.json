@@ -1,0 +1,11 @@
+{
+  "title": "Put the Uno and the batteries for the servos in",
+  "instruction": "Set the Uno and the batteries for the servos in their places on the base, as shown. Double-sided tape or a dab of hot glue holds them.",
+  "pieces": [
+    "board",
+    "battery"
+  ],
+  "after": [
+    "06-solder-2"
+  ]
+}

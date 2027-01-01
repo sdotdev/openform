@@ -1,0 +1,15 @@
+{
+  "title": "Fit the waving paw on the servo",
+  "instruction": "Screw the white servo horn onto the shaft, which points out of the cat's side. Then screw the waving arm to the horn through the hole in its shoulder.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "paw"
+  ],
+  "wires": [],
+  "after": [
+    "08-paw-servo"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Solder the black wire to the brightness knob",
+  "instruction": "Take the black wire for the Uno. Slide heat-shrink on, solder it to the 1 leg of the brightness knob, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "knob"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "knob-end_1-to-board-gnd-3"
+  ],
+  "after": [
+    "13-button"
+  ]
+}

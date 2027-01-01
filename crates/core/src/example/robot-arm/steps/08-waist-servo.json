@@ -1,0 +1,20 @@
+{
+  "title": "Screw in the waist servo",
+  "instruction": "Push the waist servo into its seat on the base, wires first, and screw it down through its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "waist-servo"
+  ],
+  "wires": [
+    "waist-servo-power-to-battery-plus",
+    "waist-servo-ground-to-battery-minus",
+    "battery-minus-to-board-gnd-1",
+    "board-d9-to-waist-servo-signal"
+  ],
+  "after": [
+    "07-board-battery"
+  ]
+}

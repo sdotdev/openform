@@ -1,0 +1,15 @@
+{
+  "title": "Fit the forearm on the servo",
+  "instruction": "Press the forearm onto the shaft of the elbow servo and screw it on through its middle. If it is loose, add a dot of glue.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "forearm"
+  ],
+  "wires": [],
+  "after": [
+    "17-elbow-servo"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "title": "Put the right stick in",
+  "instruction": "Set the right stick in its place on the hand remote, as shown. Double-sided tape or a dab of hot glue holds it. Push in the plugs shown.",
+  "pieces": [
+    "stick-right"
+  ],
+  "wires": [
+    "board-5v-to-stick-right-power",
+    "stick-right-ground-to-board-gnd-3",
+    "stick-right-x-to-board-a2",
+    "stick-right-y-to-board-a3"
+  ],
+  "after": [
+    "14-stick-left"
+  ]
+}

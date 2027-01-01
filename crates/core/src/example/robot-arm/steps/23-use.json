@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Put four AA cells in the holder, power the Uno by USB, then steer with the two sticks of the remote.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "22-sketch"
+  ]
+}

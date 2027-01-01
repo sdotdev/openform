@@ -1,6 +1,7 @@
 {
   "title": "Print the stand",
   "instruction": "Print the stand and set it on the table.",
+  "check": "No strings or loose bits are left in its holes.",
   "pieces": [
     "chassis"
   ],

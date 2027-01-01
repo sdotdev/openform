@@ -1,0 +1,20 @@
+{
+  "title": "Solder the blue wire to the brightness knob",
+  "instruction": "Take the blue wire for the Uno. Slide heat-shrink on, solder it to the 2 leg of the brightness knob, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "knob"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "knob-wiper-to-board-a0"
+  ],
+  "after": [
+    "15-solder-8"
+  ]
+}

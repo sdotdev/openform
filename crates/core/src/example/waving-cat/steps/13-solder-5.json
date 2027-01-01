@@ -1,0 +1,20 @@
+{
+  "title": "Solder the white wire to the lucky light",
+  "instruction": "Take the white wire for the resistor. Slide heat-shrink on, solder it to the + leg of the lucky light, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "light"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "resistor-b-to-light-plus"
+  ],
+  "after": [
+    "12-button"
+  ]
+}

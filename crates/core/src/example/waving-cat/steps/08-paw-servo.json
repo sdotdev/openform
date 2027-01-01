@@ -1,0 +1,20 @@
+{
+  "title": "Screw in the paw servo",
+  "instruction": "Under the cat's raised arm is a slot. Push the three servo wires down it into the stand, then push the servo in after them and screw its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "paw-servo"
+  ],
+  "wires": [
+    "paw-servo-power-to-battery-plus",
+    "paw-servo-ground-to-battery-minus",
+    "battery-minus-to-board-gnd-1",
+    "board-d9-to-paw-servo-signal"
+  ],
+  "after": [
+    "07-board-battery"
+  ]
+}

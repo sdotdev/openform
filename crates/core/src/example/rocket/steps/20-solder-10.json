@@ -1,0 +1,20 @@
+{
+  "title": "Solder the black wire to the engine light",
+  "instruction": "Take the black wire for the Uno. Slide heat-shrink on, solder it to the − leg of the engine light, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "engine-light"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "engine-light-minus-to-board-gnd-3"
+  ],
+  "after": [
+    "19-solder-9"
+  ]
+}

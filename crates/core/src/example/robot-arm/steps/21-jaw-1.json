@@ -1,0 +1,15 @@
+{
+  "title": "Fit the upper jaw on the servo",
+  "instruction": "Press the upper jaw onto the shaft of the gripper servo and screw it on through its middle. If it is loose, add a dot of glue.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "jaw-1"
+  ],
+  "wires": [],
+  "after": [
+    "20-gripper-servo"
+  ]
+}

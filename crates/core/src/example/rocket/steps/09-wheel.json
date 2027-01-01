@@ -1,0 +1,15 @@
+{
+  "title": "Fit the drive gear on the servo",
+  "instruction": "Press the drive gear onto the shaft of the lift servo and screw it on through its middle. If it is loose, add a dot of glue.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "wheel"
+  ],
+  "wires": [],
+  "after": [
+    "08-lift-servo"
+  ]
+}

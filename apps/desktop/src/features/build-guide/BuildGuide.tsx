@@ -45,9 +45,10 @@ const ASK =
 /** An agent may be writing steps while this is on screen. */
 const AGAIN_MS = 5000;
 
+// Building for good comes first. The breadboard is for whoever wants to try the circuit before soldering.
 const TUTORIALS = [
-  { tried: true, name: "Try it on a breadboard" },
   { tried: false, name: "Build it for good" },
+  { tried: true, name: "Practise on a breadboard" },
 ];
 
 function useGuide() {
@@ -153,8 +154,9 @@ function Screen({
       )
     );
   const { steps, gaps } = guide;
-  // Where the user left off: the first step that is not done.
-  const open = steps.findIndex((s) => !s.done || s.changed);
+  // Where the user left off: the first step that is not done. A breadboard is only opened by choice.
+  const tried = steps.some((s) => s.step.breadboard && s.done);
+  const open = steps.findIndex((s) => (!s.done || s.changed) && (tried || !s.step.breadboard));
   const found = steps.findIndex((s) => s.id === chosen);
   const at = found >= 0 ? found : Math.max(0, open);
   const shown = steps[at];
@@ -188,12 +190,12 @@ function Screen({
   }
   const { step, cautions } = shown;
   const ticked = shown.done && !shown.changed;
-  // The two tutorials are gone through one after the other, each as its own.
+  // Each tutorial is gone through as its own.
   const list = steps.filter((s) => Boolean(s.step.breadboard) === Boolean(step.breadboard));
   const here = list.indexOf(shown);
   const done = list.filter((s) => s.done && !s.changed).length;
   const go = (to: number) => steps[to] && choose(steps[to].id);
-  // The last of the first tutorial leads on to the second by name.
+  // The last step on the breadboard leads on to building for good, by name.
   const onward = here === list.length - 1 && at < steps.length - 1;
   const wires = step.wires ?? [];
   const computer = step.computer ?? [];

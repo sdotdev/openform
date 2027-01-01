@@ -1,0 +1,18 @@
+{
+  "title": "Fit the cat button",
+  "instruction": "Feed the button's two wires down through the small hole in the stand's top, then press the button over the hole and hold it with hot glue. Push in the plugs shown.",
+  "tools": [
+    "Hot glue"
+  ],
+  "check": "It does not move when you push it.",
+  "pieces": [
+    "button"
+  ],
+  "wires": [
+    "board-d2-to-button-a1",
+    "button-b1-to-board-gnd-3"
+  ],
+  "after": [
+    "11-solder-4"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Solder the white wire to the resistor",
+  "instruction": "Take the white wire for the light. Slide heat-shrink on, solder it to the other leg of the resistor, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "resistor"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "resistor-b-to-light-plus"
+  ],
+  "after": [
+    "16-solder-5"
+  ]
+}

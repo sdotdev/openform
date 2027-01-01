@@ -1,0 +1,11 @@
+{
+  "title": "Put the sketch on the Uno",
+  "instruction": "Plug the Uno into your computer by USB and upload the sketch from openform.",
+  "action": {
+    "do": "plug",
+    "into": "board"
+  },
+  "after": [
+    "27-resistor-engine"
+  ]
+}

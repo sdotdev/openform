@@ -1,0 +1,20 @@
+{
+  "title": "Solder the black wire to the launch button",
+  "instruction": "Take the black wire for the Uno. Slide heat-shrink on, solder it to the 3 leg of the launch button, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "button"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "button-b1-to-board-gnd-3"
+  ],
+  "after": [
+    "10-solder-3"
+  ]
+}

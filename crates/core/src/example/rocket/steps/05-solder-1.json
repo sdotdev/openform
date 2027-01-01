@@ -1,0 +1,20 @@
+{
+  "title": "Solder the red wire to the batteries for the servo",
+  "instruction": "Take the red wire for the lift servo. Slide heat-shrink on, solder it to the + lead of the batteries for the servo, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "battery"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "lift-servo-power-to-battery-plus"
+  ],
+  "after": [
+    "04-rocket"
+  ]
+}

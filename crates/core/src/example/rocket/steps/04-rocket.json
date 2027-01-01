@@ -1,0 +1,12 @@
+{
+  "title": "Fit the rocket",
+  "instruction": "Fit the rocket onto its pivot on the launch pad, where the picture shows.",
+  "check": "It moves freely and does not fall off.",
+  "pieces": [
+    "rocket"
+  ],
+  "wires": [],
+  "after": [
+    "03-strip"
+  ]
+}

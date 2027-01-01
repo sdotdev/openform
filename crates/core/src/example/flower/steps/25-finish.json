@@ -1,0 +1,10 @@
+{
+  "title": "Tidy up: it is finished",
+  "instruction": "Push the spare wire inside, clear of anything that moves, and check every plug is still in. Your flower is done.",
+  "check": "Nothing rubs or snags when it runs.",
+  "pieces": [],
+  "computer": [],
+  "after": [
+    "24-use"
+  ]
+}

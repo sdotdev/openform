@@ -1,0 +1,20 @@
+{
+  "title": "Solder the green wire to the pick up button",
+  "instruction": "Take the green wire for the Uno. Slide heat-shrink on, solder it to the 1 leg of the pick up button, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "button"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "board-d2-to-button-a1"
+  ],
+  "after": [
+    "10-shoulder-servo"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Put the resistor in",
+  "instruction": "Set the resistor in its place on the pot and stem, as shown. Double-sided tape or a dab of hot glue holds it. Push in the plugs shown.",
+  "pieces": [
+    "resistor"
+  ],
+  "wires": [
+    "board-d6-to-resistor-a",
+    "resistor-b-to-light-plus"
+  ],
+  "after": [
+    "17-solder-6"
+  ]
+}

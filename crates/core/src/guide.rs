@@ -213,7 +213,8 @@ fn check(project: &Project, steps: &[(String, Step, Vec<u8>)], gaps: &mut Vec<St
             || !step.wires.is_empty()
             || !step.computer.is_empty()
             || step.action.is_some();
-        if !shows {
+        // The last step may name nothing: it shows the finished product.
+        if !shows && (at == 0 || at + 1 < steps.len()) {
             gaps.push(format!(
                 "Step {id} has nothing to show: give it pieces, wires, computer or action."
             ));
