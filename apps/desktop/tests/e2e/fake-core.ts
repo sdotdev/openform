@@ -778,7 +778,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
             // biome-ignore lint/suspicious/noExplicitAny: a test sets it.
             const preview = (window as any).openformPreview as { available: boolean; state: object } | undefined;
             if (!preview) break;
-            if (request.command === "start_preview") preview.state = { state: "asking" };
+            if (request.command === "start_preview") preview.state = { state: "starting" };
             if (request.command === "stop_preview") preview.state = { state: "off" };
             const theirs = (preview as { clicked_in?: string }).clicked_in ?? request.args.project_id;
             if (request.command === "pick_in_preview" && theirs === request.args.project_id)

@@ -1220,6 +1220,36 @@ fn the_real_codex_and_opencode_are_fetched_and_answer() {
 }
 
 #[test]
+fn a_connected_program_is_looked_at_again_after_a_restart() {
+    let bench = Bench::new();
+    let core = bench.core();
+    check(&core, Provider::OpenCode, false).unwrap();
+    let found = done(&core, Provider::OpenCode, Decision::AllowOnce);
+    assert_eq!(found.state, ConnectionState::Ready, "{found:?}");
+    core.close();
+    drop(core);
+
+    // As openform is unless the user asked to be asked at every start.
+    fs::remove_file(bench.data().join("agents/ask-every-change")).unwrap();
+    let core = bench.core();
+    // The first reading shows it as connected, and begins the look by itself.
+    let now = connection(&core, Provider::OpenCode);
+    assert!(now.connected, "{now:?}");
+    let limit = Instant::now() + Duration::from_secs(60);
+    while connection(&core, Provider::OpenCode).state != ConnectionState::Ready {
+        assert!(Instant::now() < limit);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // One that was never connected is left alone.
+    let codex = connection(&core, Provider::Codex);
+    assert_eq!(
+        (codex.busy, codex.check.is_none()),
+        (None, true),
+        "{codex:?}"
+    );
+}
+
+#[test]
 fn a_check_says_what_it_found_and_when() {
     let bench = Bench::new();
     let core = bench.core();

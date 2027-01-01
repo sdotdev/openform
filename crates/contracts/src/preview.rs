@@ -59,8 +59,6 @@ pub enum PreviewState {
         #[ts(optional)]
         project_said: Option<String>,
     },
-    /// The question to the user is open.
-    Asking,
     Starting,
     /// It is being ended.
     Stopping,

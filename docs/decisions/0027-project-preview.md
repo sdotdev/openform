@@ -8,7 +8,7 @@ A preview runs two things openform did not write: the project's dev server, and 
 
 - **Only the window `main` may call openform's commands.** `build.rs` lists them, so each needs a permission, and only `main` is given any. The smoke test opens another window with openform's own page and one with a page from a local server, on every system it runs on, and both must be refused.
 - **The preview gets a window of its own, not a frame.** Tauri's page IPC has a path that, on Linux, takes the sender's address from the top page, so a frame in openform's window would be held off by the invoke key alone.
-- **A changed config runs only after a new yes.** What Vite reads first (the configs, what they name by a path of their own, PostCSS and Tailwind configs, `package.json`, Vite's way in) is kept when openform asks, and compared after the yes. openform writes its script only then.
+- **Pressing Start is the yes (S, 1 January 2027).** No card is shown, for plain pages or for Vite, and what would have been asked is recorded. Only the user can send `start_preview`. A changed config still ends the preview, and it runs again at the next press.
 - **Served on this computer only.** openform sets the address, the update channel, the allowed hosts, CORS and the folder that is served, ends before anything listens when the settings say otherwise, and checks the real address. It asks for Vite 6.0.9 or newer.
 
 ## What the window may reach
@@ -52,4 +52,4 @@ On Node 22.24, `--permission` with writing only in the project stops a config fr
 
 ## Plain pages, without Vite
 
-A project with no Vite and an `app/index.html` is served by openform's own script (`serve.mjs`, told `plain`), so that a first demo needs nothing installed. None of the project's code runs outside the preview's window, and the question says so. The server listens on 127.0.0.1, serves only files inside `app/` and never hidden ones, answers only to its own address as `Host`, and takes messages only from its own `Origin`. The same serial port and picking scripts are added to each page. Picking cannot name a source line there.
+A project with no Vite and an `app/index.html` is served by openform's own script (`serve.mjs`, told `plain`), so that a first demo needs nothing installed. None of the project's code runs outside the preview's window. The server listens on 127.0.0.1, serves only files inside `app/` and never hidden ones, answers only to its own address as `Host`, and takes messages only from its own `Origin`. The same serial port and picking scripts are added to each page. Picking cannot name a source line there.

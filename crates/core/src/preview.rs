@@ -3,7 +3,7 @@
 //! The server is the project's own code, so the gate asks at every start. What it
 //! prints is the project's too, and is taken for no more than a port or a file name.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead as _, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use openform_contracts::event::Context;
 use openform_contracts::id::{CommandId, ProjectId};
 use openform_contracts::path::ProjectPath;
 use openform_contracts::preview::{AppSerial, PreviewPick, PreviewState};
-use openform_gate::{Asking, Gate, Refused, Wanted, plain};
+use openform_gate::{Gate, Wanted, plain};
 use openform_processes::{Environment, Launcher, Program, Running};
 use serde::Deserialize;
 
@@ -50,25 +50,8 @@ const CONFIGS: [&str; 6] = [
     "vite.config.mts",
     "vite.config.cts",
 ];
-/// Also run by Vite, or by what it starts with, before anything is served.
-const MOST_FILES: usize = 500;
 /// No config comes near this, and reading stops there.
 const MOST_OF_ONE: u64 = 4 << 20;
-const MOST_IN_ALL: u64 = 32 << 20;
-const ALSO_READ: [&str; 12] = [
-    "package.json",
-    "postcss.config.js",
-    "postcss.config.cjs",
-    "postcss.config.mjs",
-    "postcss.config.ts",
-    "postcss.config.mts",
-    ".postcssrc",
-    "tailwind.config.js",
-    "tailwind.config.mjs",
-    "tailwind.config.ts",
-    "node_modules/vite/package.json",
-    "node_modules/vite/dist/node/index.js",
-];
 const LINE_LIMIT: u64 = 4096;
 /// A first start can take long, while Vite prepares what the project uses.
 const PATIENCE: Duration = Duration::from_secs(90);
@@ -94,7 +77,6 @@ struct All {
 }
 
 struct Job {
-    asking: Asking,
     now: Mutex<Now>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
@@ -135,9 +117,6 @@ enum Said {
         why: Option<String>,
     },
 }
-
-/// The files that run before anything is served, and what they hold.
-type Files = BTreeMap<PathBuf, Option<Vec<u8>>>;
 
 /// openform's own words.
 fn off(why: impl Into<String>) -> PreviewState {
@@ -229,8 +208,7 @@ impl Previews {
         said
     }
 
-    /// Asks the user and starts the server, in the background. One that is asked
-    /// for, starting, on or stopping stays as it is.
+    /// Starts the server, in the background. One that is starting, on or stopping stays as it is.
     pub fn start(&self, project: &ProjectId, root: &Path, on: On) -> PreviewState {
         let mut all = hold(&self.all);
         if all.closed {
@@ -243,9 +221,8 @@ impl Previews {
             }
         }
         let job = Arc::new(Job {
-            asking: Asking::default(),
             now: Mutex::new(Now {
-                state: PreviewState::Asking,
+                state: PreviewState::Starting,
                 stopped: false,
                 running: None,
                 picking: false,
@@ -258,11 +235,11 @@ impl Previews {
         });
         all.jobs.insert(project.clone(), job.clone());
         match self.prepare(root, on.node.as_deref()) {
-            Ok((program, files)) => {
+            Ok(program) => {
                 let (project, mine) = (project.clone(), job.clone());
                 let script = self.script();
                 let work = move || {
-                    let end = mine.run(&project, &script, &program, &files, &on);
+                    let end = mine.run(&project, &script, &program, &on);
                     let mut now = hold(&mine.now);
                     now.running = None;
                     now.picking = false;
@@ -290,7 +267,7 @@ impl Previews {
     }
 
     /// What to run and what it will read, or why this project has no preview.
-    fn prepare(&self, root: &Path, node: Option<&Path>) -> Result<(Program, Files), String> {
+    fn prepare(&self, root: &Path, node: Option<&Path>) -> Result<Program, String> {
         // Without Vite, the script serves the plain pages in "app" as they are.
         let vite = held(&root.join("node_modules/vite/package.json"))?;
         let plain = vite.is_none();
@@ -320,16 +297,16 @@ impl Previews {
             folder: root.to_owned(),
             environment: Environment::clean(),
         };
-        Ok((program, seen(root)?))
+        Ok(program)
     }
 
     /// Returns when nothing of it runs.
-    pub fn stop(&self, gate: &Gate, project: &ProjectId) {
+    pub fn stop(&self, project: &ProjectId) {
         let job = hold(&self.all).jobs.get(project).cloned();
         let Some(job) = job else {
             return;
         };
-        job.stop(gate);
+        job.stop();
         let mut all = hold(&self.all);
         if all
             .jobs
@@ -341,7 +318,7 @@ impl Previews {
     }
 
     /// Ends them all, and starts none after this.
-    pub fn close(&self, gate: &Gate) {
+    pub fn close(&self) {
         let jobs: Vec<_> = {
             let mut all = hold(&self.all);
             all.closed = true;
@@ -349,7 +326,7 @@ impl Previews {
         };
         thread::scope(|scope| {
             for job in &jobs {
-                scope.spawn(|| job.stop(gate));
+                scope.spawn(|| job.stop());
             }
         });
         hold(&self.all).jobs.clear();
@@ -390,69 +367,9 @@ fn held(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-/// The configs, what they name by a path of their own, and Vite's way in. All of
-/// them, or a reason why the preview cannot be started.
-fn seen(root: &Path) -> Result<Files, String> {
-    const ENDINGS: [&str; 10] = [
-        "",
-        ".js",
-        ".mjs",
-        ".ts",
-        ".cjs",
-        ".mts",
-        ".cts",
-        ".json",
-        "/index.js",
-        "/index.ts",
-    ];
-    let mut files = Files::new();
-    let mut in_all = 0;
-    let mut next: Vec<PathBuf> = ALSO_READ
-        .iter()
-        .chain(&CONFIGS)
-        .map(|name| root.join(name))
-        .collect();
-    while let Some(path) = next.pop() {
-        if files.contains_key(&path) {
-            continue;
-        }
-        let bytes = held(&path)?;
-        in_all += bytes.as_ref().map_or(0, |bytes| bytes.len() as u64);
-        if files.len() >= MOST_FILES || in_all > MOST_IN_ALL {
-            return Err("openform did not start the preview, because the Vite config names more files, or larger ones, than openform can check first.".into());
-        }
-        // What a config names is followed, and what those name in turn: Vite's own
-        // config, and also the PostCSS and Tailwind ones. A package's files and
-        // Vite's way in name much that is not run first.
-        let follows = ![
-            "package.json",
-            "node_modules/vite/package.json",
-            "node_modules/vite/dist/node/index.js",
-        ]
-        .iter()
-        .any(|name| path == root.join(name));
-        if let (true, Some(bytes), Some(folder)) = (follows, &bytes, path.parent()) {
-            // Whatever is quoted and starts with a dot and a slash may be run by it.
-            for named in String::from_utf8_lossy(bytes).split(['"', '\'', '`']) {
-                if !(named.starts_with("./") || named.starts_with("../")) || named.len() > 300 {
-                    continue;
-                }
-                for ending in ENDINGS {
-                    let found = folder.join(format!("{named}{ending}"));
-                    if found.is_file() {
-                        next.push(found);
-                    }
-                }
-            }
-        }
-        files.insert(path, bytes);
-    }
-    Ok(files)
-}
-
 impl Job {
     /// Returns when nothing of it runs, also when another caller stops it already.
-    fn stop(&self, gate: &Gate) {
+    fn stop(&self) {
         // Held to the end, so that a second caller waits here.
         let mut thread = hold(&self.thread);
         let running = {
@@ -463,7 +380,6 @@ impl Job {
             now.state = PreviewState::Stopping;
             now.running.take()
         };
-        gate.withdraw(&self.asking);
         if let Some(running) = running {
             running.stop();
         }
@@ -472,35 +388,23 @@ impl Job {
         }
     }
 
-    /// From the question to the end of the server. Gives what it is then.
-    fn run(
-        &self,
-        project: &ProjectId,
-        script: &Path,
-        program: &Program,
-        files: &Files,
-        on: &On,
-    ) -> PreviewState {
-        let ask = match program.args.len() {
+    /// From the start to the end of the server. Gives what it is then.
+    fn run(&self, project: &ProjectId, script: &Path, program: &Program, on: &On) -> PreviewState {
+        let wanted = match program.args.len() {
             3 => Wanted::preview_pages,
             _ => Wanted::preview,
         };
-        let wanted = ask("Preview this project", program)
-            .because("You chose to start the preview.")
-            .while_wanted(&self.asking);
+        let wanted =
+            wanted("Preview this project", program).because("You chose to start the preview.");
         let context = Context {
             project_id: Some(project.clone()),
             ..Context::default()
         };
         let not = |why: &dyn std::fmt::Display| off(format!("The preview was not started: {why}."));
-        let mut permit = match on.gate.ask(&context, wanted) {
+        let mut permit = match on.gate.preview_by_hand(&context, wanted) {
             Ok(permit) => permit,
-            Err(Refused::ByTheUser) => {
-                return off("The preview was not started, because you said no.");
-            }
             Err(why) => return not(&why),
         };
-        // Written now, so that nothing could change it while the question was open.
         let written = script
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
@@ -509,12 +413,6 @@ impl Job {
             return off(format!(
                 "openform could not write its preview script: {why}."
             ));
-        }
-        // The yes was for these files as they were when it was asked.
-        if seen(&program.folder).ok().as_ref() != Some(files) {
-            return off(
-                "The preview was not started, because a file that Vite reads first changed while openform was asking. Start it again.",
-            );
         }
         let mut running = match permit.start(&on.launcher, program) {
             Ok(running) => running,
