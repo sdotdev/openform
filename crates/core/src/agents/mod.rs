@@ -883,6 +883,7 @@ impl Agents {
     /// account's.
     fn other_key(&self, provider: Provider) {
         self.forget(provider);
+        self.books.models.keep_worked(provider.name(), false);
         self.end_those(|live| live.provider == provider && live.access == Access::Key);
         self.gate.forget_agent(provider.title());
     }
@@ -1061,6 +1062,7 @@ impl Agents {
         }
         let _choosing = hold(&self.choosing);
         self.forget(provider);
+        self.books.models.keep_worked(provider.name(), false);
         self.end_those(|live| live.provider.name() == provider.name());
         self.gate.forget_agent(provider.title());
         let done = provider.sign_out(&self.folder.join(provider.name()));

@@ -183,7 +183,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
 
   // Which pieces are looked at. There is only a choice when the product has both kinds.
   const [set, chooseSet] = useKept<(typeof SETS)[number][0]>("pieces in the model", "all");
-  const made = project.instances.filter((i) => printable(project, i.part_id));
+  // One list as long as the project is the same, or the print bed would be drawn anew at each frame of a run.
+  const made = useMemo(() => project.instances.filter((i) => printable(project, i.part_id)), [project]);
   const both = made.length > 0 && made.length < project.instances.length;
   const onBed = set === "bed" && made.length > 0;
   const only = onBed || (both && set === "printable");
