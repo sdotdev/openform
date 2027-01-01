@@ -602,7 +602,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 if (id && mode === "general" && !playing && !preview) setAsked({ id, x, y });
               }}
               onPointerCancel={() => {
-                held_by.current?.part.end();
+                held_by.current?.part.end(true);
                 held_by.current = undefined;
                 pressed.current = undefined;
                 drag.current = undefined;

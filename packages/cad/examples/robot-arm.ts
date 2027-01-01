@@ -5,6 +5,10 @@ import type { Definition } from "../tests/make-examples.test.ts";
 // A servo's shaft, which its shape has along z, turned to point along y.
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
+// The code for a rod of eight sides along y, r from its middle to each side.
+const eight = (r: number, z: number, from: number, to: number) =>
+  `cad.drawPolysides(${(r / Math.cos(Math.PI / 8)).toFixed(3)}, 8).sketchOnPlane("XY").extrude(${to - from}).rotate(90, [0, 0, 0], [1, 0, 0]).translate([70, ${to}, ${z}])`;
+
 // A finger on a gear of 12 teeth, module 1. The two gears mesh, so that one servo closes both
 // fingers towards the middle, at z = 116. toMiddle is -1 for the upper one and 1 for the lower.
 const jaw = (name: string, how: string, pivot: number, toMiddle: 1 | -1) =>
@@ -26,8 +30,8 @@ function main(cad) {
     .translate([70, 89, ${pivot}]);
   const bar = cad.makeBox([70, 85, ${pivot - 1.5}], [110, 89, ${pivot + 1.5}]);
   const tip = cad.makeBox([103, 85, ${toMiddle === -1 ? 116.25 : 110}], [110, 89, ${toMiddle === -1 ? 122 : 115.75}]);
-  // The hole for the ${toMiddle === -1 ? "servo's shaft" : "pin"}.
-  const hole = cad.makeBox([68.5, 84, ${pivot - 1.5}], [71.5, ${toMiddle === -1 ? 87.5 : 91}, ${pivot + 1.5}]);
+  // A hole for the ${toMiddle === -1 ? "servo's shaft" : "pin, with room to turn"}. It has eight sides, as a round one is slow to simulate.
+  const hole = ${eight(toMiddle === -1 ? 2.5 : 1.7, pivot, 84, toMiddle === -1 ? 87.5 : 91)};
   return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "${name}", colour: "#f08a24" }];
 }
 `;
@@ -86,7 +90,9 @@ function main(cad) {
       name: "Hand remote",
       code: `// A flat hand-held plate for the two joysticks, on a cable to the Uno. All sizes are in mm.
 function main(cad) {
-  const plate = cad.makeBox([-55, -150, 0], [55, -105, 4]);
+  let plate = cad.makeBox([-55, -150, 0], [55, -105, 8]);
+  // A slot under each joystick for its legs.
+  for (const x of [-28, 28]) plate = plate.cut(cad.makeBox([x - 6, -139, 1], [x + 6, -137, 9]));
   return [{ shape: plate, name: "Hand remote", colour: "#2f55b8" }];
 }
 `,
@@ -120,10 +126,12 @@ function main(cad) {
 function main(cad) {
   const bar = cad.makeBox([-7, 51.5, 116], [76, 58, 128]);
   const drop = cad.makeBox([64, 53, 106], [76, 58, 116]);
-  const rail = cad.makeBox([64, 58, 106], [76, 83, 112]);
+  const rail = cad.makeBox([64, 58, 106], [76, 83, 115.8]);  // the servo lies on it
   const plate = cad.makeBox([64, 83, 104], [76, 84.5, 113]);
-  const pin = cad.makeBox([68.5, 84.5, 108.5], [71.5, 90, 111.5]);
-  return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin), name: "Forearm", colour: "#e8eaee" }];
+  const pin = ${eight(1.5, 110, 84.5, 89.2)};
+  // Its head keeps the jaw on.
+  const head = ${eight(2.6, 110, 89.2, 90.5)};
+  return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin).fuse(head), name: "Forearm", colour: "#e8eaee" }];
 }
 `,
     },
@@ -146,8 +154,8 @@ function main(cad) {
     ["gripper-servo", "servo-sg90", "Gripper servo", [70, 58, 122], SHAFT_ALONG_Y],
     ["battery", "battery-4aa-nimh", "Batteries for the servos", [-50, 36, 4]],
     ["button", "push-button", "Pick up button", [70, 40, 7.5]],
-    ["stick-left", "joystick", "Left stick", [-28, -127, 4]],
-    ["stick-right", "joystick", "Right stick", [28, -127, 4]],
+    ["stick-left", "joystick", "Left stick", [-28, -127, 8]],
+    ["stick-right", "joystick", "Right stick", [28, -127, 8]],
   ],
   on: {
     "shoulder-servo": "turntable",

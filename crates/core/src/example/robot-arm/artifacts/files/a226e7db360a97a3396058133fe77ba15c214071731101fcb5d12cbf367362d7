@@ -16,7 +16,7 @@ function main(cad) {
     .translate([70, 89, 110]);
   const bar = cad.makeBox([70, 85, 108.5], [110, 89, 111.5]);
   const tip = cad.makeBox([103, 85, 110], [110, 89, 115.75]);
-  // The hole for the pin.
-  const hole = cad.makeBox([68.5, 84, 108.5], [71.5, 91, 111.5]);
+  // A hole for the pin, with room to turn. It has eight sides, as a round one is slow to simulate.
+  const hole = cad.drawPolysides(1.840, 8).sketchOnPlane("XY").extrude(7).rotate(90, [0, 0, 0], [1, 0, 0]).translate([70, 91, 110]);
   return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "Lower jaw", colour: "#f08a24" }];
 }

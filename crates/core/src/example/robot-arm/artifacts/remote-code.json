@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Hand remote/Hand remote.js",
-        "bytes": 245,
-        "sha256": "f530d0086c80cc2bcbc8e84b8fb4a01cd4a3c42dc2f6e45a93e4b6b179911527"
+        "bytes": 386,
+        "sha256": "99e0d5eb8486bf721c85837f4453bb9dadf77bb993dcf65dfdef166e2d08e8c2"
       },
       {
         "path": "cad/Hand remote/source.json",

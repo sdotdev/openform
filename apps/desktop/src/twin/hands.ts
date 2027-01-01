@@ -99,12 +99,13 @@ export function grab(
         turned = share;
       }
     },
-    end() {
+    /** `cancelled` when the system took the pointer away: nothing was clicked. */
+    end(cancelled = false) {
       if (kind === "button" || kind === "key") press(store, id, false);
       if (kind !== "stick") return;
       // Its spring takes a stick back to the middle. One that was only clicked is pressed down.
       if (moved) push(store, id, 0.5);
-      else tap(store, id);
+      else if (!cancelled) tap(store, id);
     },
   };
 }

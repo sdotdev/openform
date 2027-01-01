@@ -16,7 +16,7 @@ function main(cad) {
     .translate([70, 89, 122]);
   const bar = cad.makeBox([70, 85, 120.5], [110, 89, 123.5]);
   const tip = cad.makeBox([103, 85, 116.25], [110, 89, 122]);
-  // The hole for the servo's shaft.
-  const hole = cad.makeBox([68.5, 84, 120.5], [71.5, 87.5, 123.5]);
+  // A hole for the servo's shaft. It has eight sides, as a round one is slow to simulate.
+  const hole = cad.drawPolysides(2.706, 8).sketchOnPlane("XY").extrude(3.5).rotate(90, [0, 0, 0], [1, 0, 0]).translate([70, 87.5, 122]);
   return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "Upper jaw", colour: "#f08a24" }];
 }
