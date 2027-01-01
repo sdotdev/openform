@@ -13,7 +13,7 @@ const BY_HAND: Record<string, string> = {
   "robot-arm jaw-2": "it snaps over the head of its pin, which is a little wider than its hole",
 };
 
-it.each(["desk-lamp", "flower", "robot-arm", "rocket", "waving-cat"])(
+it.each(["car", "desk-lamp", "flower", "robot-arm", "rocket", "waving-cat"])(
   "every part of the %s can be put in at its step",
   (key) => {
     const root = new URL(`../../../crates/core/src/example/${key}/`, import.meta.url);
