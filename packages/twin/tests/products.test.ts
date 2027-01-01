@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
 import { clashes } from "../src/clash.ts";
 import { loadContact, type Setup, Twin } from "../src/index.ts";
+import { Mechanism } from "../src/motion.ts";
+import { Problems } from "../src/problems.ts";
+import { Snags } from "../src/snag.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
@@ -68,6 +71,24 @@ it("the lamp bends over and lights up, and its app switches it off", () => {
   twin.give({ input: "serial", instance_id: "board", text: "0" });
   twin.runTo(5);
   expect(twin.frame().joints["neck-tilt"]?.position).toBeCloseTo(0, 0);
+});
+
+it.each([
+  ["desk-lamp", { "neck-tilt": [0, 35] }],
+  ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 35], elbow: [0, 30] }],
+])("no wire of the %s is pulled tight or caught in any pose", (key, joints) => {
+  const made = setup(key);
+  const mechanism = new Mechanism(made.project, [], new Set());
+  const problems = new Problems();
+  const snags = new Snags(made.project, mechanism, made.shapes!, problems, [0, 1, 0]);
+  let poses: [string, number][][] = [[]];
+  for (const [id, at] of Object.entries(joints))
+    poses = poses.flatMap((pose) => (at as number[]).map((n) => [...pose, [id, n] as [string, number]]));
+  poses.forEach((pose, seconds) => {
+    for (const [id, position] of pose) mechanism.move(id as never, position);
+    snags.check(seconds);
+  });
+  expect(problems.list().map((p) => p.text)).toEqual([]);
 });
 
 it("the rocket counts down, climbs its rail and its app launches it again", () => {

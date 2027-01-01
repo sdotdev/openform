@@ -1,10 +1,21 @@
 // The desk lamp of "Surprise me": a white light in a shade, on a neck that a servo tilts.
 // z is up, the lamp leans towards x. Sizes are in mm.
 import type { Definition } from "../tests/make-examples.test.ts";
+import { type Tie, tied } from "./tied.ts";
 
 // A servo's shaft, which its shape has along z, turned to point along y.
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 const UPSIDE_DOWN: [number, number, number, number] = [1, 0, 0, 0];
+
+// The light's two wires, side by side: out of the top of the shade, back along the arm and down the back of the
+// neck, which they move with, and then over the base.
+const upNeck = (x: number): Tie[] => [
+  [[48 + x, 19, 158], "neck"],
+  [[10 + x, 19, 142], "neck"],
+  [[x, 24, 132], "neck"],
+  [[x, 24, 45], "neck"],
+];
+const atFoot = (x: number): Tie[] => [[[x, 29, 14]], [[x + 8, 28, 7]]];
 
 export const lamp: Definition = {
   key: "desk-lamp",
@@ -98,8 +109,8 @@ function main(cad) {
     ["battery.minus", "board.gnd-1", "black"],
     ["board.d9", "neck-servo.signal", "orange"],
     ["board.d6", "resistor.a", "yellow"],
-    ["resistor.b", "light.plus", "white"],
-    ["light.minus", "board.gnd-2", "black"],
+    tied("resistor.b", "light.plus", "white", [...atFoot(2).reverse(), ...upNeck(2).reverse()]),
+    tied("light.minus", "board.gnd-2", "black", [...upNeck(-2), ...atFoot(-2), [[22, 10, 7]], [[22, -40, 7]]]),
     ["board.d2", "button.a1", "green"],
     ["button.b1", "board.gnd-3", "black"],
     ["knob.end_1", "board.gnd-3", "black"],

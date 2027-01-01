@@ -56,7 +56,7 @@ export type Definition = {
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
   // via: the points a wire is led through, to keep it clear of what moves.
-  wires: [from: string, to: string, colour: string, via?: Point[]][];
+  wires: [from: string, to: string, colour: string, via?: Point[], viaOn?: (string | null)[]][];
   sketch: string;
   // One thing is pressed, or the inputs are given one by one, or neither: it goes by itself.
   run: { name: string; seconds: number; press?: string; inputs?: unknown[] };
@@ -316,10 +316,17 @@ async function write(made: Definition, client: CadClient) {
     joint(`${w.id}-axle`, name, w.motor, w.wheel, w.about, [0, 1, 0], undefined, w);
   }
   for (const t of made.turns ?? []) joint(t.id, t.name, t.motor, t.child, t.about, t.axis, t.range, t);
-  for (const [a, b, colour, via] of made.wires) {
+  for (const [a, b, colour, via, viaOn] of made.wires) {
     const end = (text: string) => ({ instance_id: text.split(".")[0], pin_id: text.split(".")[1] });
     const id = `${a}-to-${b}`.replace(/\./g, "-");
-    put(`wires/${id}.json`, { id, from: end(a), to: end(b), colour, ...(via && { via }) });
+    put(`wires/${id}.json`, {
+      id,
+      from: end(a),
+      to: end(b),
+      colour,
+      ...(via && { via }),
+      ...(viaOn && { via_on: viaOn }),
+    });
   }
 
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);

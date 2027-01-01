@@ -3291,7 +3291,12 @@ colour?: string,
  * Points the wire goes through on its way, in mm and in the same coordinates as where the
  * pieces are. For the drawing only.
  */
-via?: Array<[number, number, number]>, };
+via?: Array<[number, number, number]>, 
+/**
+ * For each point of `via` in turn, the piece it is tied to and moves with, or null where it
+ * stays put. A wire along a moving part needs this. `via` then says where the points are as built.
+ */
+via_on?: Array<InstanceId | null>, };
 
 export type WireId = string;
 

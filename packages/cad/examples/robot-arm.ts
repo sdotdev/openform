@@ -1,6 +1,7 @@
 // The robot arm of "Surprise me": it turns at the waist, bends at the shoulder and the
 // elbow, and picks things up with two jaws. z is up, the arm reaches towards x. Sizes are in mm.
 import type { Definition } from "../tests/make-examples.test.ts";
+import { type Tie, tied } from "./tied.ts";
 
 // A servo's shaft, which its shape has along z, turned to point along y.
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
@@ -45,6 +46,23 @@ const push = (at: number, stick: string, axis: "x" | "y", share: number, held: n
     at_seconds: at_seconds as number,
     input: { input: "dial" as const, instance_id: stick, axis, share: to as number },
   }));
+
+// Where the servos' wires run, from each servo back to the base. They cross each joint close to its axis, so that
+// turning it hardly pulls them, and are tied along the arm between. `x` sets them side by side.
+const acrossWaist = (x: number): Tie[] => [[[x - 4, 24, 42], "turntable"], [[x - 4, 24, 20]], [[x - 4, 42, 12]]];
+const fromElbow = (x: number): Tie[] => [
+  [[x, 25, 116], "upper-arm"],
+  [[x, 25, 70], "upper-arm"],
+  [[x, 26, 56], "turntable"],
+  ...acrossWaist(x),
+];
+const fromGripper = (x: number): Tie[] => [
+  [[55, 60, 132 + x], "forearm"],
+  [[10, 60, 132 + x], "forearm"],
+  [[x, 60, 122], "upper-arm"],
+  ...fromElbow(x),
+];
+const fromBoard: Tie[] = [[[50, 10, 12]], [[12, 30, 12]]];
 
 export const robotArm: Definition = {
   key: "robot-arm",
@@ -221,18 +239,18 @@ function main(cad) {
   },
   wires: [
     ["waist-servo.power", "battery.plus", "red"],
-    ["shoulder-servo.power", "battery.plus", "red"],
-    ["elbow-servo.power", "battery.plus", "red"],
-    ["gripper-servo.power", "battery.plus", "red"],
+    tied("shoulder-servo.power", "battery.plus", "red", acrossWaist(-2)),
+    tied("elbow-servo.power", "battery.plus", "red", fromElbow(-2)),
+    tied("gripper-servo.power", "battery.plus", "red", fromGripper(-2)),
     ["waist-servo.ground", "battery.minus", "black"],
-    ["shoulder-servo.ground", "battery.minus", "black"],
-    ["elbow-servo.ground", "battery.minus", "black"],
-    ["gripper-servo.ground", "battery.minus", "black"],
+    tied("shoulder-servo.ground", "battery.minus", "black", acrossWaist(-4)),
+    tied("elbow-servo.ground", "battery.minus", "black", fromElbow(-4)),
+    tied("gripper-servo.ground", "battery.minus", "black", fromGripper(-4)),
     ["battery.minus", "board.gnd-1", "black"],
     ["board.d9", "waist-servo.signal", "orange"],
-    ["board.d10", "shoulder-servo.signal", "yellow"],
-    ["board.d11", "elbow-servo.signal", "white"],
-    ["board.d5", "gripper-servo.signal", "blue"],
+    tied("board.d10", "shoulder-servo.signal", "yellow", [...fromBoard, ...acrossWaist(0).reverse()]),
+    tied("board.d11", "elbow-servo.signal", "white", [...fromBoard, ...fromElbow(0).reverse()]),
+    tied("board.d5", "gripper-servo.signal", "blue", [...fromBoard, ...fromGripper(2).reverse()]),
     ["board.d2", "button.a1", "green"],
     ["button.b1", "board.gnd-2", "black"],
     ["board.5v", "stick-left.power", "red"],

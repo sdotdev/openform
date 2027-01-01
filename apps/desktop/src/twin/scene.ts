@@ -66,8 +66,8 @@ export interface Piece {
 export interface Lead {
   from: { id: string; at?: readonly number[] | undefined };
   to: { id: string; at?: readonly number[] | undefined };
-  /** Points it goes through, in the product's coordinates. */
-  via?: readonly (readonly number[])[] | undefined;
+  /** Points it goes through: in the product's coordinates, or in those of the piece it is `on`. */
+  via?: readonly { on?: string; at: readonly number[] }[] | undefined;
   colour: number;
 }
 
@@ -527,25 +527,33 @@ export class View {
           : new Box3().setFromObject(group).getCenter(new Vector3());
       }),
     );
-    const key = JSON.stringify([ends, this.#leads]);
+    const turn = this.#driven && new Quaternion(...this.#driven.turn);
+    const ways = this.#leads.map(({ via }) =>
+      via?.map(({ on, at }) => {
+        const point = new Vector3(...(at as [number, number, number]));
+        const group = on === undefined ? undefined : this.#pieces.get(on);
+        if (group) {
+          group.updateMatrixWorld();
+          return group.localToWorld(point);
+        }
+        return turn && this.#driven ? point.applyQuaternion(turn).add(new Vector3(...this.#driven.at)) : point;
+      }),
+    );
+    const key = JSON.stringify([ends, ways, this.#leads]);
     if (key === this.#wired) return;
     this.#wired = key;
     for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
     this.#wires.clear();
     const up = this.#camera.up.clone().normalize();
-    const turn = this.#driven && new Quaternion(...this.#driven.turn);
-    const carried = (p: readonly number[]) => {
-      const point = new Vector3(...(p as [number, number, number]));
-      return turn && this.#driven ? point.applyQuaternion(turn).add(new Vector3(...this.#driven.at)) : point;
-    };
-    for (const [n, { via, colour }] of this.#leads.entries()) {
+    for (const [n, { colour }] of this.#leads.entries()) {
+      const via = ways[n];
       const [a, b] = ends[n] as (Vector3 | undefined)[];
       if (!a || !b) continue;
       // A wire with no way given arcs from pin to pin. One with a way runs straight through its points.
       const lift = up.clone().multiplyScalar(4 + a.distanceTo(b) * 0.15);
       const path = new CurvePath<Vector3>();
       if (via?.length) {
-        const points = [a, ...via.map(carried), b];
+        const points = [a, ...via, b];
         for (let at = 1; at < points.length; at++) {
           path.add(new LineCurve3(points[at - 1] as Vector3, points[at] as Vector3));
         }

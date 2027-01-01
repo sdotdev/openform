@@ -8,5 +8,27 @@
     "instance_id": "battery",
     "pin_id": "minus"
   },
-  "colour": "black"
+  "colour": "black",
+  "via": [
+    [
+      -8,
+      24,
+      42
+    ],
+    [
+      -8,
+      24,
+      20
+    ],
+    [
+      -8,
+      42,
+      12
+    ]
+  ],
+  "via_on": [
+    "turntable",
+    null,
+    null
+  ]
 }
