@@ -204,92 +204,72 @@ function main(cad) {
       pieces: ["chassis"],
     },
     {
-      slug: "wheels",
-      title: "Push the wheels onto the motors",
-      instruction:
-        "Push each wheel onto a motor's shaft until it stops. The flat sides of the shaft line up with the hub. No screws.",
-      pieces: [...corners("motor"), ...corners("wheel")],
-    },
-    {
       slug: "motors",
-      title: "Screw the motors under the chassis",
+      title: "Put the wheels on and the motors under the chassis",
       instruction:
-        "Turn the chassis over. Hold each motor under it with its bracket, wheel outwards and its metal end towards the middle. Push 2 screws down through the chassis into each bracket, and 2 through the bracket into the motor.",
-      pieces: corners("bracket"),
+        "Push a wheel onto each motor. Screw each motor under the chassis on its bracket, wheel outwards and metal end towards the middle.",
+      more: "The flat sides of the shaft line up with the wheel's hub. Turn the chassis over and push 2 screws down through it into each bracket, then 2 through the bracket into the motor.",
+      pieces: [...corners("motor"), ...corners("wheel"), ...corners("bracket")],
     },
     {
-      slug: "motor-wires",
-      title: "Join the motors of each side",
+      slug: "leads",
+      title: "Join each side's leads and push in the switch",
       instruction:
-        "On each side, twist the front and back motors' red leads together, and their black leads together. Feed each side's pair up through the hole in the chassis on that side.",
-      pieces: corners("motor"),
-    },
-    {
-      slug: "battery",
-      title: "Screw down the battery case",
-      instruction:
-        "With the chassis the right way up, set the empty battery case at the back. Push 2 screws down through the holes inside it and through the chassis, and tighten nuts onto them underneath.",
-      pieces: ["battery"],
-    },
-    {
-      slug: "switch",
-      title: "Push in the switch",
-      instruction:
-        "The switch comes wired into the battery case's red lead. Push it into the top of its tower until it clicks. No screws. Set it to off.",
+        "On each side, twist the two red leads together and the two black ones, and feed the pair up through that side's hole. Then click the switch into its tower.",
+      more: "The switch comes already wired into the battery case's red lead. It needs no screws. Leave it off.",
       pieces: ["switch"],
     },
     {
       slug: "driver",
-      title: "Screw down the motor driver",
+      title: "Screw down the battery case and the motor driver",
       instruction:
-        "Drop a nut into each of the four bosses in front of the battery case, with tweezers if it helps. Set the driver on them with its heatsink towards the batteries, and screw it down. Leave its two small caps on ENA and ENB.",
-      pieces: ["driver"],
+        "Screw the empty battery case down at the back. Screw the driver down in front of it, its heatsink towards the batteries.",
+      more: "Right way up now. The case's 2 screws go through holes inside it, with nuts underneath. Drop a nut into each of the driver's four bosses first, with tweezers if it helps. Leave the two small caps on ENA and ENB.",
+      pieces: ["battery", "driver"],
       wires: ["driver.power>driver.enable_a", "driver.power>driver.enable_b"],
     },
     {
       slug: "driver-power",
       title: "Wire the power into the driver",
-      instruction:
-        "Loosen each screw terminal, push the bare wire in and tighten it. The red wire that comes from the switch goes to 12V and the battery case's black wire to GND.",
-      pieces: ["driver"],
+      instruction: "The red wire from the switch goes into 12V and the battery case's black wire into GND.",
+      more: "Loosen each screw terminal, push the bare wire in and tighten it.",
       wires: ["battery.plus>driver.motor_power", "battery.minus>driver.ground"],
     },
     {
       slug: "driver-motors",
       title: "Wire the motors into the driver",
       instruction:
-        "Put the right side's pair into OUT1 and OUT2 and the left side's into OUT3 and OUT4, as the colours show. If one side later turns backwards, swap its two wires here.",
-      pieces: ["driver"],
+        "Put the right side's pair into OUT1 and OUT2 and the left side's into OUT3 and OUT4, as the colours show.",
+      more: "If one side later turns backwards, swap its two wires here.",
       wires: motorWires.map(([from, to]) => `${from}>${to}`),
     },
     {
       slug: "uno",
       title: "Screw down the Uno",
-      instruction:
-        "Set the Uno on its bosses at the front, with its USB socket facing out to the side, and screw it down into nuts in the bosses.",
+      instruction: "Screw the Uno down on its bosses at the front, its USB socket facing out to the side.",
+      more: "Use nuts in the bosses.",
       pieces: ["board"],
     },
     {
       slug: "uno-power",
       title: "Power the Uno from the driver",
-      instruction:
-        "Join the driver's GND terminal to a GND pin of the Uno, and its 5V terminal to the Uno's 5V pin. Use the 5V pin, not VIN, which needs at least 7 V.",
-      pieces: ["board"],
+      instruction: "Join the driver's GND to a GND pin of the Uno, and its 5V to the Uno's 5V pin.",
+      more: "Not VIN: that pin needs at least 7 V.",
       wires: ["driver.ground>board.gnd-1", "driver.power>board.5v"],
     },
     {
       slug: "receiver",
       title: "Fit the remote receiver",
       instruction:
-        "Push a jumper wire onto each of the receiver's three pins, then press the receiver into the slot at the very front. S goes to pin 8, the middle pin to 5V and the minus pin to GND.",
+        "Push a jumper onto each of the receiver's pins and press it into the slot at the front. S goes to pin 8, the middle to 5V, minus to GND.",
       pieces: ["receiver"],
       wires: ["receiver.signal>board.d8", "receiver.vcc>board.5v", "receiver.ground>board.gnd-2"],
     },
     {
       slug: "signals",
       title: "Wire the Uno to the driver",
-      instruction:
-        "With jumper wires, join IN1 to pin 3, IN2 to pin 5, IN3 to pin 6 and IN4 to pin 9. The video's caption says pin 8 for IN4, which is wrong: pin 8 is the receiver's.",
+      instruction: "Join IN1 to pin 3, IN2 to pin 5, IN3 to pin 6 and IN4 to pin 9.",
+      more: "The video's caption says pin 8 for IN4, which is wrong: pin 8 is the receiver's.",
       wires: ["board.d3>driver.in_1", "board.d5>driver.in_2", "board.d6>driver.in_3", "board.d9>driver.in_4"],
     },
     {

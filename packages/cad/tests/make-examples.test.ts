@@ -50,7 +50,15 @@ export type Definition = {
   }[];
   // A guide written by hand, such as one that follows a video, in place of the one worked out.
   // wires are "from.pin>to.pin".
-  steps?: { slug: string; title: string; instruction: string; pieces?: string[]; wires?: string[]; action?: object }[];
+  steps?: {
+    slug: string;
+    title: string;
+    instruction: string;
+    more?: string;
+    pieces?: string[];
+    wires?: string[];
+    action?: object;
+  }[];
   // Custom parts that rest on the desk by themselves, such as a remote on its cable.
   loose?: string[];
   // How a person powers and works it, in one sentence: the last step of the build guide.
