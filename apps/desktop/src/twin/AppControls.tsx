@@ -1,6 +1,6 @@
 import { Button } from "@openform/ui";
 import { AppWindow as AppWindowIcon } from "@openform/ui/icons";
-import { useContext, useEffect, useEffectEvent, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import { OpenApp } from "../preview/Preview";
 import type { TwinStore } from "./store";
@@ -20,20 +20,28 @@ export function AppControls({ store }: { store: TwinStore }) {
   const app = useContext(OpenApp);
   const [controls, setControls] = useState<Control[]>([]);
   const id = opened.project.manifest.id;
-  const simulation = opened.project.simulations?.[0];
+  // The run that is chosen, which is the one that starts.
+  const { simulation, opening } = useSyncExternalStore(store.subscribe, store.getState);
 
   useEffect(() => {
     let gone = false;
-    void session
-      .ask({ command: "read_file", args: { project_id: id, path: "app/index.html" } })
-      .then((reply) => {
-        if (gone || reply.result !== "done" || reply.answer.answer !== "project_file") return;
-        setControls(controlsOf(reply.answer.value.text ?? ""));
-      })
-      // A project with no app has no controls.
-      .catch(() => {});
+    const read = () =>
+      void session
+        .ask({ command: "read_file", args: { project_id: id, path: "app/index.html" } })
+        .then((reply) => {
+          if (gone) return;
+          // A project with no app has no controls.
+          const page = reply.result === "done" && reply.answer.answer === "project_file" ? reply.answer.value.text : "";
+          const next = controlsOf(page ?? "");
+          setControls((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
+        })
+        .catch(() => {});
+    read();
+    // An agent or the user may change the page at any time, and no event says so.
+    const timer = setInterval(() => document.visibilityState === "visible" && read(), 3000);
     return () => {
       gone = true;
+      clearInterval(timer);
     };
   }, [session, id]);
 
@@ -64,7 +72,15 @@ export function AppControls({ store }: { store: TwinStore }) {
     >
       <span className="px-1 text-xs text-muted-foreground">App</span>
       {controls.map((c) => (
-        <Button key={c.send} variant="secondary" size="sm" className="rounded-full" onClick={() => void send(c.send)}>
+        <Button
+          key={c.send}
+          variant="secondary"
+          size="sm"
+          className="rounded-full"
+          // A press while the run is opening would be lost.
+          disabled={opening}
+          onClick={() => void send(c.send)}
+        >
           {c.label}
         </Button>
       ))}
