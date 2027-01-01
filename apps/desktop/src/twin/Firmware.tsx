@@ -32,7 +32,7 @@ export function boardOf({ instances, parts }: Project) {
 
 /** Where to press to run what was just built. */
 function nextStep(project: Project, simulation: Simulation | undefined) {
-  if (boardOf(project).engine === "pico") return "openform cannot simulate a Raspberry Pi Pico or write to it yet.";
+  if (boardOf(project).engine === "pico") return "openform cannot simulate a Raspberry Pi Pico yet.";
   if (simulation) {
     return withNewest(project, simulation)
       ? "To run it, press “Use the newest version” above, and then Start."

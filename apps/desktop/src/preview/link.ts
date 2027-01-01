@@ -179,7 +179,7 @@ export function useAppLink(
     async findBoards() {
       try {
         const got = await answer(ask, { command: "list_board_ports" });
-        if (got.answer === "board_ports") setPorts(got.value);
+        if (got.answer === "board_ports") setPorts(got.value.filter((port) => !port.drive));
       } catch (why) {
         failed(why);
       }
