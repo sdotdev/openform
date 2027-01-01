@@ -750,9 +750,8 @@ const PICO_ANALOG = [31, 32, 34];
 
 /** The RP2040 gives each pin its uses in the same order over and over. */
 const picoCan = (gpio: number): PinAbility[] => {
-  const serial = [0, 1, 4, 5, 8, 9, 12, 13, 16, 17].includes(gpio)
-    ? [gpio % 2 === 0 ? ("serial_send" as const) : ("serial_receive" as const)]
-    : [];
+  // UART sends on GPIO 0, 4, 8 and so on, and receives on the pin after each.
+  const serial = gpio % 4 < 2 ? [gpio % 2 === 0 ? ("serial_send" as const) : ("serial_receive" as const)] : [];
   const spi = (["spi_data", "spi_select", "spi_clock", "spi_data"] as const)[gpio % 4] ?? "spi_data";
   const i2c = gpio % 2 === 0 ? ("i2c_data" as const) : ("i2c_clock" as const);
   return [...serial, spi, i2c, "pwm", "interrupt", ...(gpio >= 26 ? (["analog_in"] as const) : [])];
@@ -772,6 +771,7 @@ const pico: Known = {
   product: "Raspberry Pi Pico, without wireless",
   notes: [
     "The light on the board is on GPIO 25, which has no pin.",
+    "For I2C, SDA and SCL must be on the same one of its two, and need not be next to each other: I2C0 has SDA on GP0, 4, 8, 12, 16, 20 or 28 and SCL on GP1, 5, 9, 13, 17 or 21, and I2C1 has SDA on GP2, 6, 10, 14, 18, 22 or 26 and SCL on GP3, 7, 11, 15, 19 or 27.",
     "Not in the record: RUN, 3V3_EN, ADC_VREF and AGND. This is not the Pico W or the Pico 2.",
   ],
   choices: [],
@@ -835,8 +835,12 @@ function main(cad) {
   for (let n = 0; n < 20; n++) {
     for (const y of [1.61, 19.39]) board = board.cut(cad.makeCylinder(0.5, THICK, [1.37 + 2.54 * n, y, 0]));
   }
+  // The four holes for screws.
+  for (const x of [2, 49]) {
+    for (const y of [4.8, 16.2]) board = board.cut(cad.makeCylinder(1.05, THICK, [x, y, 0]));
+  }
   // The micro-USB socket, which hangs a little over the end.
-  const usb = cad.makeBox([-1.3, 6.75, THICK], [4.3, 14.25, THICK + 2.8]);
+  const usb = cad.makeBox([-1.3, 6.5, THICK], [4.3, 14.5, THICK + 2.8]);
   const chip = cad.makeBox([22, 7, THICK], [29, 14, THICK + 1]);
   return [
     { shape: board, name: "Board", colour: "#1d7a46" },
