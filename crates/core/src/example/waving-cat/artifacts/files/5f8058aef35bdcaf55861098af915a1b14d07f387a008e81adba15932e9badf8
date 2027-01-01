@@ -1,0 +1,19 @@
+// The raised left arm and paw, which fit on the servo's shaft: the paw is up beside the
+// ear and curls forward. All sizes are in mm.
+function main(cad) {
+  const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
+  // The hub is pressed over the end of the servo's shaft.
+  const joint = cad.makeCylinder(11, 14.5, [0, 44, 92], [0, 1, 0]).cut(cad.makeCylinder(2.5, 2, [0, 44, 92], [0, 1, 0]));
+  const arm = cad.makeCylinder(11, 54, [0, 56.5, 92], [12, -1, 53]);
+  const paw = ball(16, 12, 55.5, 147).fuse(ball(13, 22, 55.5, 146));
+  // The three toes, and the pad under them.
+  const pad = (r, x, y, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [1, 0, 0]);
+  const pads = () =>
+    pad(5, 31, 55.5, 143, 4.5).fuse(pad(2.4, 30, 48.5, 150, 4)).fuse(pad(2.4, 31, 55.5, 153, 3.6)).fuse(pad(2.4, 30, 62.5, 150, 4));
+  // Without where the pads sit, or its weight cannot be worked out.
+  const gold = () => joint.clone().fuse(arm.clone()).fuse(paw.clone());
+  return [
+    { shape: gold().cut(pads()), name: "Arm", colour: "#e0a216" },
+    { shape: pads().cut(gold()), name: "Paw pads", colour: "#c4202c" },
+  ];
+}

@@ -294,7 +294,7 @@ void loop() {
   for (int i = 0; i < 8; i++) {
     if (command == letters[i]) {
       int joint = i / 2;
-      want[joint] = constrain(want[joint] + (i % 2 ? 10 : -10), 0, MOST[joint]);
+      want[joint] = constrain(want[joint] + (i % 2 ? 30 : -30), 0, MOST[joint]);
     }
   }
   for (int i = 0; i < 4; i++) {

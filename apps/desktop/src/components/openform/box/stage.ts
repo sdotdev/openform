@@ -883,9 +883,10 @@ export function makeStage(
     // A narrow window keeps the whole width of the scene in view, a low one its height.
     const fit = Math.min(1, camera.aspect / (which === "first" ? 1.1 : 1.35));
     const move = ease(high);
-    camera.zoom = fit * mix(1, 0.62, move);
+    // The first start's list is tall: its box ends up smaller and higher, clear of the heading.
+    camera.zoom = fit * mix(1, which === "first" ? 0.5 : 0.62, move);
     // The box sits a little above the middle, over its button, and near the top once raised.
-    camera.setViewOffset(w, h, 0, h * mix(which === "first" ? 0.07 : 0, 0.29, move), w, h);
+    camera.setViewOffset(w, h, 0, h * mix(which === "first" ? 0.07 : 0, which === "first" ? 0.33 : 0.29, move), w, h);
     camera.updateProjectionMatrix();
   };
   const draw = () => {

@@ -1,6 +1,6 @@
 {
   "id": "face-on-chassis",
-  "name": "Face and patches on chassis",
+  "name": "Face on chassis",
   "parent": "chassis",
   "child": "face",
   "moves": {

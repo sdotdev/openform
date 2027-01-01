@@ -1,6 +1,6 @@
 {
   "id": "pink-shape",
-  "name": "Nose and ears, the shape",
+  "name": "Nose, mouth and ears, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "pink-code"
         },
-        "revision": "fe139da3d61507088cb26ef352b9e28f3ecfe6b0e01927f8e1a29c1057a5cb7f"
+        "revision": "4b93f05355bdb99618b90c93ac2e1a34b48952dfcc742320af086f93898e9f49"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Nose and ears/view.bin",
-        "bytes": 22440,
-        "sha256": "bb07ee9f0e797a85d0a4c77184012e2af052ed354742d20e446c94af0a307bcf"
+        "path": "cad/Nose, mouth and ears/view.bin",
+        "bytes": 49608,
+        "sha256": "cbad606c672620ea6ef0c510021697a01cabb27cc2a2470df47c3a731c337c59"
       },
       {
-        "path": "cad/Nose and ears/part.solids.json",
-        "bytes": 114868,
-        "sha256": "79d5f279f64c4a850272487fc68db31c921a24b9acd17bd18f64e0c38553d8a2"
+        "path": "cad/Nose, mouth and ears/part.solids.json",
+        "bytes": 165467,
+        "sha256": "33051066b9f118e5ca2877048be23cf5c873389fa5fc0eba1bec81bfb1e236d4"
       },
       {
-        "path": "cad/Nose and ears/shape.json",
-        "bytes": 1264,
-        "sha256": "1f27c76355bb952c2d4e64bb1e398cc3361d4c8c93b71707182a460dc859efa0"
+        "path": "cad/Nose, mouth and ears/shape.json",
+        "bytes": 1319,
+        "sha256": "241d50564b8b514d56f02464edcfd2c68f8d0c52b64a1e595a1f407310736952"
       },
       {
-        "path": "cad/Nose and ears/part.step",
-        "bytes": 25623,
-        "sha256": "47150f0907568674b45bda560b670d87962f81f670822b5f2c343bb795b314df"
+        "path": "cad/Nose, mouth and ears/part.step",
+        "bytes": 43172,
+        "sha256": "c5ad0d1343b1cd2749a0cdfbd2aaf4736d341ccc2e8faa3adf4be0865b6307ab"
       }
     ]
   }

@@ -1,6 +1,6 @@
 {
   "id": "face-code",
-  "name": "Face and patches, the file",
+  "name": "Face, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Face and patches/Face and patches.js",
-        "bytes": 1253,
-        "sha256": "535a251bd5435f7af991f9a499b7407f30ca3c6148d74277840ce3c06d4dfe5c"
+        "path": "cad/Face/Face.js",
+        "bytes": 979,
+        "sha256": "e9095004bf358e3668adb0bbd5645178b2296c443a31e92af4f119b161a963d7"
       },
       {
-        "path": "cad/Face and patches/source.json",
+        "path": "cad/Face/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

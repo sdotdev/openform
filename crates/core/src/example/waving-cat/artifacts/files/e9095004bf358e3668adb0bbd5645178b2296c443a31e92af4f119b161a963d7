@@ -1,0 +1,16 @@
+// The closed smiling eyes and the whiskers, lying on the head. All sizes are in mm.
+function main(cad) {
+  // A ball a little larger than the head, which keeps what is painted on it from floating in front of it.
+  // Not a thin shell: the simulation would need thousands of pieces to find contact with one.
+  const skin = () => cad.makeSphere(36.9).translate([0, 0, 131]);
+  const eye = (side) =>
+    cad
+      .makeCylinder(7, 25, [15, side * 14, 136], [1, 0, 0])
+      .cut(cad.makeCylinder(4.6, 25, [15, side * 14, 136], [1, 0, 0]))
+      .cut(cad.makeBox([10, side * 14 - 9, 126], [45, side * 14 + 9, 137]))
+      .intersect(skin());
+  const line = (y0, y1, z) => cad.makeBox([15, Math.min(y0, y1), z], [40, Math.max(y0, y1), z + 1]).intersect(skin());
+  let black = eye(1).fuse(eye(-1));
+  for (const side of [1, -1]) black = black.fuse(line(side * 14, side * 29, 125)).fuse(line(side * 14, side * 28, 120));
+  return [{ shape: black, name: "Face", colour: "#2a1a10" }];
+}

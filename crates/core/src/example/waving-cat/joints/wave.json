@@ -28,7 +28,7 @@
     },
     "highest": {
       "state": "known",
-      "number": 35,
+      "number": 55,
       "unit": "deg",
       "evidence": {
         "supplied_by": "openform",

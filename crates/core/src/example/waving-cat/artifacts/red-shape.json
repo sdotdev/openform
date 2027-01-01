@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "red-code"
         },
-        "revision": "7b0d123a35896a6627cee6497388c5319a15caa80d2ea0f121240a27d7dde512"
+        "revision": "64013ba0d481eadb35d213e24b68e95b5766871fdf537b1084017cd522528111"
       }
     ],
     "tool": {
@@ -39,12 +39,12 @@
       {
         "path": "cad/Collar and coin writing/shape.json",
         "bytes": 1318,
-        "sha256": "0c8936ab6aa6cec61f63e0d8a2f7897205059e14666ea4e41cb376348af3f6af"
+        "sha256": "384d83f0b9df6d64f993f9740215f540bef429e8ef47ad9624f00d23e08638c1"
       },
       {
         "path": "cad/Collar and coin writing/part.step",
         "bytes": 185698,
-        "sha256": "92eccbdde0b2a9f922bac91527038c596107769a18973f19cacd697bc5ba0d7f"
+        "sha256": "67a053935872b79f089088b3f0fe809918b23d7900b9a6f2deb6626cde1db49b"
       }
     ]
   }

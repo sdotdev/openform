@@ -1,6 +1,6 @@
 {
   "id": "pink-code",
-  "name": "Nose and ears, the file",
+  "name": "Nose, mouth and ears, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Nose and ears/Nose and ears.js",
-        "bytes": 421,
-        "sha256": "f254c07fe06dce6fa3be2b3aed28d7af4e76309939152914f03453a45cacf6a2"
+        "path": "cad/Nose, mouth and ears/Nose, mouth and ears.js",
+        "bytes": 799,
+        "sha256": "a4cba1df8f3741a2b83857c75e6af24b921097b0afaae4f4395c968bec915eb6"
       },
       {
-        "path": "cad/Nose and ears/source.json",
+        "path": "cad/Nose, mouth and ears/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

@@ -14,7 +14,7 @@
           "from": "artifact",
           "artifact_id": "sketch"
         },
-        "revision": "e520236f08b27fe55a052c55a14a20d66faad9c742aeb6f4fde2ddb22e7b2ab4"
+        "revision": "6382b0d7f3942be9052eb557a7b06af75505860763aed17f19b1ee4c27896441"
       }
     ],
     "tool": {
@@ -25,7 +25,7 @@
       {
         "path": "firmware/waving-cat.hex",
         "bytes": 9717,
-        "sha256": "5f61fc36df80d33822ed003e945843dcbcc16b88ded4aed91d668d26355b22c6"
+        "sha256": "7af49e4a750410f3589699a25449857af61ce80c95c8b05e040bc5580a02106f"
       }
     ]
   }

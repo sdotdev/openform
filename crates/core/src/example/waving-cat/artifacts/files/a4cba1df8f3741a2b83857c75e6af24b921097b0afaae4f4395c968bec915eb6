@@ -1,0 +1,18 @@
+// The red insides of the ears, the nose and the smiling mouth. All sizes are in mm.
+function main(cad) {
+  const inner = (side) =>
+    cad
+      .draw([0, 0]).lineTo([9, 0]).lineTo([2, 18]).lineTo([0, 19]).close()
+      .sketchOnPlane("XZ")
+      .revolve([0, 0, 1])
+      .translate([7, 0, 3])
+      .rotate(-side * 28, [0, 0, 0], [1, 0, 0])
+      .translate([0, side * 19, 156]);
+  const nose = cad.makeSphere(3.4).translate([36, 0, 126]);
+  // The lower half of a disc, lying on the head.
+  const mouth = cad
+    .makeCylinder(8, 25, [15, 0, 121], [1, 0, 0])
+    .cut(cad.makeBox([10, -10, 121], [45, 10, 132]))
+    .intersect(cad.makeSphere(36.9).translate([0, 0, 131]));
+  return [{ shape: inner(1).fuse(inner(-1)).fuse(nose).fuse(mouth), name: "Nose, mouth and ears", colour: "#c4202c" }];
+}
