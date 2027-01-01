@@ -123,7 +123,7 @@ function main(cad) {
 function main(cad) {
   const disc = cad.makeBox([-22, -22, 33.5], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
   const seat = cad.makeBox([-21.2, -19, 38], [10.8, -1, 51.8]);
-  const post = cad.makeBox([-6, 19, 38], [6, 22, 63]);
+  const post = cad.makeBox([-4, 19, 38], [4, 22, 63]);
   const pin = cad.drawPolysides(1.624, 8).sketchOnPlane("XY").extrude(3.2).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 19, 58]);
   return [{ shape: disc.fuse(seat).fuse(post).fuse(pin), name: "Turntable", colour: "#2f55b8" }];
 }
@@ -347,6 +347,9 @@ void loop() {
   delay(20);
 }
 `,
+  // Its wires are tied by hand along the arm, across each joint close to its axis. A point added to lead
+  // one round a part stays put while the joint turns, and pulls it tight.
+  routed: false,
   // Nothing is scripted: the arm waits to be steered, by its sticks or by its app.
   run: { name: "Steer it", inputs: [], seconds: 9 },
   sticks: [

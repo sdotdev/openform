@@ -1,9 +1,0 @@
-// The plate on the waist servo's shaft, with the seat of the shoulder's servo, and opposite it the
-// post whose pin holds the upper arm from the other side. All sizes are in mm.
-function main(cad) {
-  const disc = cad.makeBox([-22, -22, 33.5], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
-  const seat = cad.makeBox([-21.2, -19, 38], [10.8, -1, 51.8]);
-  const post = cad.makeBox([-6, 19, 38], [6, 22, 63]);
-  const pin = cad.drawPolysides(1.624, 8).sketchOnPlane("XY").extrude(3.2).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 19, 58]);
-  return [{ shape: disc.fuse(seat).fuse(post).fuse(pin), name: "Turntable", colour: "#2f55b8" }];
-}

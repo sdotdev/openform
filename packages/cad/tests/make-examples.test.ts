@@ -17,10 +17,13 @@ import { rocket } from "../examples/rocket.ts";
 import { cat } from "../examples/waving-cat.ts";
 import { CadClient } from "../src/index.ts";
 import { thread } from "./thread.ts";
+import { routeWires } from "./wire-routes.ts";
 
 type Point = [number, number, number];
 type Turn = [number, number, number, number];
 export type Definition = {
+  // False where the wires' ties are final as written, and no points are added to lead them round parts.
+  routed?: false;
   key: string;
   name: string;
   tagline: string;
@@ -391,6 +394,7 @@ async function write(made: Definition, client: CadClient) {
       ...(viaOn && { via_on: viaOn }),
     });
   }
+  if (made.routed !== false) routeWires(folder);
 
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);
 
