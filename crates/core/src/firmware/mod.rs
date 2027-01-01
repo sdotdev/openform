@@ -710,17 +710,6 @@ impl Build<'_> {
         let extra = ["-S", "-fno-lto", "-H", "-include", FIRST, "-o", to];
         let ran = run_compiler(compiler, unit, &extra, includes)?;
         let outside = !only_below(&ran.raw, folders);
-        if outside && std::env::var_os("CI").is_some() {
-            for line in ran
-                .raw
-                .split(|b| *b == b'\n')
-                .filter(|l| l.starts_with(b".") && !only_below(l, folders))
-                .take(6)
-            {
-                eprintln!("DBG {:?}", String::from_utf8_lossy(line));
-            }
-            eprintln!("DBG {folders:#?}");
-        }
         // What was not read could name such a file.
         if ran.cut {
             return Ok(vec![Mistake {

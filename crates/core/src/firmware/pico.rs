@@ -97,7 +97,10 @@ pub(super) fn flags(engine: &Path, work: &Path, language: &str) -> Vec<String> {
 pub(super) fn includes(engine: &Path) -> Vec<String> {
     vec![
         "-iprefix".into(),
-        format!("{}/", text(&engine.join(PICO_CORE))),
+        // Each folder in the two lists starts with a slash. Two in a row stay in
+        // the search list that gcc prints, and not in the names of the files
+        // that Windows's gcc then says it included.
+        text(&engine.join(PICO_CORE)),
         format!("@{}", inside(engine, "lib/rp2040/platform_inc.txt")),
         format!("@{}", inside(engine, "lib/core_inc.txt")),
         format!("-I{}", inside(engine, "include")),
