@@ -1,0 +1,23 @@
+// The eyes, whiskers, mouth and the orange and black patches, all lying on the head.
+// All sizes are in mm.
+function main(cad) {
+  const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
+  // A ball a little larger than the head, which keeps what is painted on it from floating in front of it.
+  // Not a thin shell: the simulation would need thousands of pieces to find contact with one.
+  const skin = () => ball(34.8, 0, 0, 130);
+  // Flat dots, which take the simulation far fewer pieces than balls do.
+  const eye = (side) => cad.makeCylinder(4.4, 3.4, [29, side * 12, 134], [1, 0, 0]);
+  const line = (y0, y1, z) => cad.makeBox([15, Math.min(y0, y1), z], [40, Math.max(y0, y1), z + 1]).intersect(skin());
+  let black = eye(1).fuse(eye(-1));
+  for (const side of [1, -1]) {
+    black = black.fuse(line(side * 13, side * 27, 124)).fuse(line(side * 13, side * 26, 119));
+    black = black.fuse(line(0, side * 8, 117));
+  }
+  const orange = ball(12, 4, 20, 161).intersect(skin());
+  const dark = ball(11, -7, -27, 149).intersect(skin());
+  return [
+    { shape: black, name: "Face", colour: "#22222a" },
+    { shape: orange, name: "Orange patch", colour: "#e08a2c" },
+    { shape: dark, name: "Black patch", colour: "#33302f" },
+  ];
+}

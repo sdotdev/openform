@@ -1,0 +1,13 @@
+// A knob, Bourns PTV09A, drawn simply. All sizes are in mm. It lies on z = 0 with its pins
+// below. The case of 10 by 11, 6.8 high, and a shaft that ends 20 up are the maker's.
+function main(cad) {
+  let knob = cad.makeBox([-5, -5.5, 0], [5, 5.5, 6.8]);
+  for (const x of [-2.5, 0, 2.5]) {
+    knob = knob
+      .fuse(cad.makeBox([x - 0.4, -7.2, 0.3], [x + 0.4, -5, 0.7]))
+      .fuse(cad.makeBox([x - 0.4, -7.2, -3.5], [x + 0.4, -6.8, 0.7]));
+  }
+  // A flat on the shaft shows how far it is turned.
+  const shaft = cad.makeCylinder(3, 13.2, [0, 0, 6.8]).cut(cad.makeBox([-4, -4, 13], [4, -1.5, 21]));
+  return [{ shape: knob, name: "Knob" }, { shape: shaft, name: "Shaft" }];
+}

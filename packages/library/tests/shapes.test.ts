@@ -67,7 +67,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "ir-receiver-vs1838b": { size: [15, 19, 8 + 6], floor: -6 },
   "card-reader-rc522": { size: [40, 60, 4 + 6], floor: -6 },
   "humidity-dht11": { size: [15, 28, 8 + 6], floor: -6 },
-  joystick: { size: [34, 26, 18 + 6], floor: -6 },
+  joystick: { size: [34, 26, 26.4 + 6], floor: -6 },
   "slide-switch": { size: [8.6, 4.3, 7 + 6], floor: -6 },
   "tilt-switch": { size: [5, 5, 11 + 6], floor: -6 },
   "transistor-npn": { size: [5.8, 4.2, 5.3 + 6], floor: -6 },
@@ -85,6 +85,7 @@ const SOLIDS: Record<string, number> = {
   "knob-endless": 2,
   "slide-switch": 2,
   joystick: 3,
+  "wheel-tt": 2,
 };
 
 test("every entry has a size to be checked against", () => {

@@ -250,7 +250,9 @@ export function changeOf(project: Project, piece: Instance, draft: Draft): Chang
         ? { motion: "slides", ...line }
         : { motion: "turns", about_mm: at.map((n) => n + 0) as Vector, ...line },
   };
-  if (!draft.motor) return save(joint);
+  // A geared joint stays geared: the form has no field for that.
+  const geared = before?.parent === parent.id && before.moves.motion === draft.how ? before.follows : undefined;
+  if (!draft.motor) return save({ ...joint, ...(geared && { follows: geared }) });
   if (!partOf(project, draft.motor)?.actuator) return { wrong: "The motor that drives it is not there any more." };
   const [ratio, stands] = [Number(draft.ratio), Number(draft.stands)];
   if (!draft.ratio.trim() || !Number.isFinite(ratio) || ratio === 0) {

@@ -1,6 +1,6 @@
 {
   "id": "red",
-  "name": "Collar and coin mark",
+  "name": "Collar and coin writing",
   "count": 1,
   "mass": {
     "from": "calculated",
@@ -11,7 +11,7 @@
     "geometry": {
       "volume": {
         "state": "known",
-        "number": 15010.016436786904,
+        "number": 15034.016436786904,
         "unit": "mm3",
         "evidence": {
           "supplied_by": "openform",
@@ -23,9 +23,9 @@
       "centre": {
         "state": "known",
         "at_mm": [
-          0.40772773472791884,
-          -0.0575615625498243,
-          99.21698898413003
+          0.47492298748117673,
+          -0.06719761177911233,
+          99.114524167619
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -37,14 +37,14 @@
       "volume_inertia": {
         "state": "known",
         "moments": [
-          2709651.714281827,
-          2961702.1537352502,
-          5287896.528707422
+          2802595.3630623817,
+          3094834.6743189692,
+          5332620.344116085
         ],
         "products": [
-          -36367.72323719412,
-          -178807.97258287482,
-          25243.47848228924
+          -42455.83405189589,
+          -243545.8275567987,
+          34422.5730403373
         ],
         "evidence": {
           "supplied_by": "openform",

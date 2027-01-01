@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "gold-code"
         },
-        "revision": "b4acab313bd1fa02a7fbb80f7d982bfc3637bc529a63963625c2b6478fd85f51"
+        "revision": "212711e35fc7abef7910f5b008afa1f98b68a32e1f54046d4c9b13d40f3bdb71"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Coin and bell/view.bin",
-        "bytes": 47592,
-        "sha256": "dd6a4fb94caadae87aeb6d31028e83427db5ae471b5e553ed82986721c3678ed"
+        "bytes": 52104,
+        "sha256": "1cba7fce65017d0a0446a23d55d0ab68bef8b5d7cc55cc7c6b2ea7a4b483f84a"
       },
       {
         "path": "cad/Coin and bell/part.solids.json",
-        "bytes": 254914,
-        "sha256": "fc0daeb6e04d3dd50cb869f931fe9849c10191d219eae322e47421b12b61e541"
+        "bytes": 260776,
+        "sha256": "2eec512899b4eef19ce0191051ffac1511eec827152c145b2c83ffbf50309e18"
       },
       {
         "path": "cad/Coin and bell/shape.json",
-        "bytes": 1293,
-        "sha256": "a257ab130fc0d28b71fecbc683c43c0414193d4ad9530f35c1871bd14846d015"
+        "bytes": 1275,
+        "sha256": "e774f695f52d185fac20720c88e4e9be6f1c3ad6e8f6a9a1ad85ccabe3ecaba6"
       },
       {
         "path": "cad/Coin and bell/part.step",
-        "bytes": 7814,
-        "sha256": "34d184ee977733d2840c8ba7c9a8289b2f7e6640b315edd91aa567469fa29f09"
+        "bytes": 11858,
+        "sha256": "1ad2c63a760c67bb8dff74cbea51646aa900a667bbea6bf5e3d46d39269d22ea"
       }
     ]
   }

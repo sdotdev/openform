@@ -47,6 +47,7 @@ export function Holds({
   const draft = typed ?? saved;
   const change = (by: Partial<Draft>) => setTyped(withChoice(project, draft, by));
   const nameOf = (id: string) => project.instances.find((i) => i.id === id)?.name ?? "";
+  const leads = project.joints.find((j) => j.id === project.joints.find((k) => k.child === piece.id)?.follows?.joint);
 
   const made = useMemo(() => changeOf(project, piece, draft), [project, piece, draft]);
   const joint = "wrong" in made ? undefined : made.write.flatMap((r) => (r.record === "joint" ? [r.value] : []))[0];
@@ -66,7 +67,7 @@ export function Holds({
       ? "Nothing says what holds it."
       : saved.by === OUTSIDE
         ? "It is held still from outside, such as by the desk."
-        : `It ${{ fixed: "is fixed to", turns: "turns on", slides: "slides on" }[saved.how]} ${nameOf(saved.by)}${saved.motor ? `, driven by ${nameOf(saved.motor)}` : ""}.`;
+        : `It ${{ fixed: "is fixed to", turns: "turns on", slides: "slides on" }[saved.how]} ${nameOf(saved.by)}${saved.motor ? `, driven by ${nameOf(saved.motor)}` : leads ? `, moved with ${leads.name} by a gear or a link` : ""}.`;
   const unit = draft.how === "turns" ? "°" : "mm";
   const shown = `${(at ?? 0).toFixed(0)}${unit === "°" ? "°" : " mm"}`;
   const up = upOf(project.manifest.up).axis;
@@ -174,7 +175,7 @@ export function Holds({
                     value={draft.motor}
                     onChange={(e) => change({ motor: e.target.value })}
                   >
-                    <option value="">No motor, only by hand</option>
+                    <option value="">{leads ? `No motor: moves with ${leads.name}` : "No motor, only by hand"}</option>
                     {motors(project).map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.name}

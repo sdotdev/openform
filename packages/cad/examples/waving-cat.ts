@@ -67,7 +67,7 @@ function main(cad) {
       .sketchOnPlane("YZ", -6)
       .extrude(12);
   // The shoulder, and in it the pocket that the paw's servo is pushed into.
-  const shoulder = cad.makeCylinder(11, 24, [0, 19, 92], [0, 1, 0]);
+  const shoulder = cad.makeCylinder(11, 24, [0, 19, 92], [0, 1, 0]).fuse(cad.makeBox([-24, 19, 82], [14, 43, 102]));
   const pocket = cad.makeBox([-21.4, 16.3, 85.6], [11, 43.5, 98.4]);
   // The other arm, with its paw on the coin.
   const arm = cad.makeCylinder(9, 26, [24, -24, 88], [12, 0, -14]).fuse(ball(11, 36, -24, 74));
@@ -78,14 +78,21 @@ function main(cad) {
     },
     {
       id: "red",
-      name: "Collar and coin mark",
-      code: `// The red collar and the mark on the coin. All sizes are in mm.
+      name: "Collar and coin writing",
+      code: `// The red collar and the writing down the coin. All sizes are in mm.
 function main(cad) {
   const collar = cad.makeCylinder(26, 7, [0, 0, 96]);
-  const mark = cad.makeBox([42, -9, 58], [43, -3, 82]);
+  const line = (y0, y1, z0, z1) => cad.makeBox([42, y0, z0], [43, y1, z1]);
+  // Three signs one above the other, as on the gold coin that such a cat holds.
+  const strokes = [
+    line(-11, -1, 83, 84.5), line(-13, 1, 79, 80.5), line(-7, -5.5, 72, 83),
+    line(-13, 1, 69, 70.5), line(-9, -7.5, 60, 69), line(-9, -2, 65, 66.5), line(-3.5, -2, 60, 66.5),
+    line(-13, 1, 55.5, 57), line(-11, -9.5, 46, 54), line(-2.5, -1, 46, 54), line(-11, -1, 52.5, 54), line(-7, -5.5, 46, 57),
+  ];
+  const mark = strokes.slice(1).reduce((all, one) => all.fuse(one), strokes[0]);
   return [
     { shape: collar, name: "Collar", colour: "#c4202c" },
-    { shape: mark, name: "Coin mark", colour: "#8a1a1a" },
+    { shape: mark, name: "Coin writing", colour: "#8a1a1a" },
   ];
 }
 `,
@@ -93,9 +100,9 @@ function main(cad) {
     {
       id: "gold",
       name: "Coin and bell",
-      code: `// The gold coin under the cat's paw and the bell under its chin. All sizes are in mm.
+      code: `// The oval gold coin under the cat's paw and the bell under its chin. All sizes are in mm.
 function main(cad) {
-  const coin = cad.makeCylinder(18, 5, [37, -6, 68], [1, 0, 0]);
+  const coin = cad.drawEllipse(24, 17).rotate(90).translate([-6, 68]).sketchOnPlane("YZ", 37).extrude(5);
   const bell = cad.makeSphere(7).translate([28, 2, 92]);
   return [
     { shape: coin, name: "Coin", colour: "#e2ac1f" },
@@ -121,30 +128,53 @@ function main(cad) {
     },
     {
       id: "face",
-      name: "Eyes and whiskers",
-      code: `// The eyes, whiskers and mouth. All sizes are in mm.
+      name: "Face and patches",
+      code: `// The eyes, whiskers, mouth and the orange and black patches, all lying on the head.
+// All sizes are in mm.
 function main(cad) {
-  const eye = (side) => cad.makeSphere(4.6).translate([30.5, side * 12, 134]);
-  const line = (y0, y1, z) => cad.makeBox([18, Math.min(y0, y1), z], [34.5, Math.max(y0, y1), z + 1]);
+  const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
+  // A ball a little larger than the head, which keeps what is painted on it from floating in front of it.
+  // Not a thin shell: the simulation would need thousands of pieces to find contact with one.
+  const skin = () => ball(34.8, 0, 0, 130);
+  // Flat dots, which take the simulation far fewer pieces than balls do.
+  const eye = (side) => cad.makeCylinder(4.4, 3.4, [29, side * 12, 134], [1, 0, 0]);
+  const line = (y0, y1, z) => cad.makeBox([15, Math.min(y0, y1), z], [40, Math.max(y0, y1), z + 1]).intersect(skin());
   let black = eye(1).fuse(eye(-1));
   for (const side of [1, -1]) {
-    black = black.fuse(line(side * 13, side * 26, 124)).fuse(line(side * 13, side * 25, 119));
+    black = black.fuse(line(side * 13, side * 27, 124)).fuse(line(side * 13, side * 26, 119));
     black = black.fuse(line(0, side * 8, 117));
   }
-  return [{ shape: black, name: "Face", colour: "#22222a" }];
+  const orange = ball(12, 4, 20, 161).intersect(skin());
+  const dark = ball(11, -7, -27, 149).intersect(skin());
+  return [
+    { shape: black, name: "Face", colour: "#22222a" },
+    { shape: orange, name: "Orange patch", colour: "#e08a2c" },
+    { shape: dark, name: "Black patch", colour: "#33302f" },
+  ];
 }
 `,
     },
     {
       id: "paw",
       name: "Waving paw",
-      code: `// The raised left arm and paw, which fit on the servo's shaft. All sizes are in mm.
+      code: `// The raised left arm and paw, which fit on the servo's shaft: the paw is up beside the
+// ear, and its pink pads face forward. All sizes are in mm.
 function main(cad) {
+  const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
   // The hub is pressed over the end of the servo's shaft.
   const joint = cad.makeCylinder(9, 14.5, [0, 44, 92], [0, 1, 0]).cut(cad.makeCylinder(2.5, 2, [0, 44, 92], [0, 1, 0]));
-  const arm = cad.makeCylinder(9, 56, [0, 53, 92], [0, 0, 1]);
-  const paw = cad.makeSphere(13).translate([2, 53, 150]);
-  return [{ shape: joint.fuse(arm).fuse(paw), name: "Arm", colour: "#f4f1e8" }];
+  const arm = cad.makeCylinder(9, 56, [0, 53, 92], [12, -1, 55]);
+  const paw = ball(14, 12, 52, 149);
+  // Flat round pads on the front of the paw.
+  const pad = (r, x, y, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [1, 0, 0]);
+  const pads = () =>
+    pad(6, 22, 52, 146, 4).fuse(pad(2.8, 20, 44, 154, 3)).fuse(pad(2.8, 21, 52, 158, 2.4)).fuse(pad(2.8, 20, 60, 154, 3));
+  // Without where the pads sit, or its weight cannot be worked out.
+  const white = () => joint.clone().fuse(arm.clone()).fuse(paw.clone());
+  return [
+    { shape: white().cut(pads()), name: "Arm", colour: "#f4f1e8" },
+    { shape: pads().cut(white()), name: "Paw pads", colour: "#ee8ea0" },
+  ];
 }
 `,
     },

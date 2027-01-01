@@ -1,6 +1,6 @@
 {
   "id": "face-code",
-  "name": "Eyes and whiskers, the file",
+  "name": "Face and patches, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Eyes and whiskers/Eyes and whiskers.js",
-        "bytes": 536,
-        "sha256": "b3b0b02f7af85a81de60ca6b812731e2a3dba4779700f0aeff3c4ba11cdfb5fb"
+        "path": "cad/Face and patches/Face and patches.js",
+        "bytes": 1253,
+        "sha256": "535a251bd5435f7af991f9a499b7407f30ca3c6148d74277840ce3c06d4dfe5c"
       },
       {
-        "path": "cad/Eyes and whiskers/source.json",
+        "path": "cad/Face and patches/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

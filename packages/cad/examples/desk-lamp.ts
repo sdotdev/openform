@@ -56,10 +56,12 @@ function main(cad) {
     .fuse(cad.makeBox([-5, 16, 30], [5, 22, 128]))
     .fuse(cad.makeBox([-5, 16, 130], [40, 22, 136]))
     .fuse(cad.makeBox([-5, 16, 122], [5, 22, 136]));
+  // The top of the shade is deep enough to hold the light's legs and the ends of its wires.
   const shade = cad
-    .makeCylinder(18, 24, [48, 19, 112])
+    .makeCylinder(18, 44, [48, 19, 112])
     .cut(cad.makeCylinder(15, 20, [48, 19, 112]))
-    .cut(cad.makeCylinder(2.6, 8, [48, 19, 130]));
+    .cut(cad.makeCylinder(2.6, 8, [48, 19, 130]))
+    .cut(cad.makeCylinder(6, 20, [48, 19, 136]));
   return neck.fuse(shade);
 }
 `,

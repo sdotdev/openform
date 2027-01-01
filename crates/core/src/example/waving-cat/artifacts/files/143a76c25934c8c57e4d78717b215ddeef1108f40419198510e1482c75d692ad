@@ -1,9 +1,0 @@
-// The red collar and the mark on the coin. All sizes are in mm.
-function main(cad) {
-  const collar = cad.makeCylinder(26, 7, [0, 0, 96]);
-  const mark = cad.makeBox([42, -9, 58], [43, -3, 82]);
-  return [
-    { shape: collar, name: "Collar", colour: "#c4202c" },
-    { shape: mark, name: "Coin mark", colour: "#8a1a1a" },
-  ];
-}

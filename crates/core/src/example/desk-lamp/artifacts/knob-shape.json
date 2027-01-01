@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "knob-code"
         },
-        "revision": "0c3ba1dd36f35a5db374a86e510ca491555e2b75e2a9642ae67296ebbb1fbc84"
+        "revision": "aab2c46813460ae39db703ceae2e07a745e6e9bb9133258a7b419eea6734559c"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Knob/view.bin",
-        "bytes": 10272,
-        "sha256": "33b264f312e3a0f1886bb6065cdd8da4eaf86fdd24b6565e01b6c8706139d3a3"
+        "bytes": 10536,
+        "sha256": "286d4a5af1b262cb29055e2077937a51dc423267e275c4d5375c45b81062a16d"
       },
       {
         "path": "cad/Knob/part.solids.json",
-        "bytes": 6844,
-        "sha256": "8b76f58cd24996a1146989d5395360b27b07f3d9be936e285683a1f2d65ff67b"
+        "bytes": 12926,
+        "sha256": "aff5bbcb2cc68f55e448c0276fefda259a94085b04226eb7eb4f38ef58db574f"
       },
       {
         "path": "cad/Knob/shape.json",
-        "bytes": 1252,
-        "sha256": "fe270a3ee9af804d17dca114a96e416731d7d25155e8446008e87aecc3ab9585"
+        "bytes": 1232,
+        "sha256": "2e2f584252f86c006984c6ed5a6ff1da77308c1437ecb9a6c2c07112d0283e6a"
       },
       {
         "path": "cad/Knob/part.step",
-        "bytes": 84890,
-        "sha256": "79c05f5881ce2611d1a4062993b2abc94c850396c7751242675449b17114fadf"
+        "bytes": 94252,
+        "sha256": "569cf769bba41d109cb166a1acb87eae850872f5e33384067dd0b55b8f7b969e"
       }
     ]
   }

@@ -1,6 +1,6 @@
 {
   "id": "face-shape",
-  "name": "Eyes and whiskers, the shape",
+  "name": "Face and patches, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "face-code"
         },
-        "revision": "5052a3d3819c037675b8ded444678f271711786cf7ce36551cec0a10900d9fb3"
+        "revision": "6e889d9efc92ee13cf27acf8d945f206bf3c159c0f74b5e444430321f84be176"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Eyes and whiskers/view.bin",
-        "bytes": 62592,
-        "sha256": "59d9d5da99926bc22a1b7293c964659d0d38d02bd6df7ee0a1293a8c3ee15b09"
+        "path": "cad/Face and patches/view.bin",
+        "bytes": 103944,
+        "sha256": "66f27f04c9936ea64f627d8b850a2cbaf0f194ebbe12a4621052542c32d18699"
       },
       {
-        "path": "cad/Eyes and whiskers/part.solids.json",
-        "bytes": 340017,
-        "sha256": "f596a011b65358a72c6092da6aa23f6950c22f65b968000f3172cceea72ffc77"
+        "path": "cad/Face and patches/part.solids.json",
+        "bytes": 469073,
+        "sha256": "3980951d2d7f8200edca47b105e9d92ca6fb6a16f1a0739c3044d38d2f4ad210"
       },
       {
-        "path": "cad/Eyes and whiskers/shape.json",
-        "bytes": 1282,
-        "sha256": "633826c6e7fb74bc214a186a4257895cbbb0e9e2139697da49b95225dbee8d6b"
+        "path": "cad/Face and patches/shape.json",
+        "bytes": 1393,
+        "sha256": "2c636db8f9e2f46ab674ae72078aaf3fb0360dc341b63b69fabc1d9dc40716a1"
       },
       {
-        "path": "cad/Eyes and whiskers/part.step",
-        "bytes": 76163,
-        "sha256": "bf388fbfb5168c8d5adbcbc92f50079176044b9a497f8026fa98fb1e3c33f228"
+        "path": "cad/Face and patches/part.step",
+        "bytes": 124007,
+        "sha256": "d1478b86332c35308238bb8639c5eec07a9ac46a68dfbcf22cd141a3edfab857"
       }
     ]
   }

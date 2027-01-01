@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "stick-code"
         },
-        "revision": "3bbdd3217f0934dfe97765cc4467e8e74dc7b5255c9563a789d777173c11b0f1"
+        "revision": "2258df628999d6416fa897693be152ac9b05c09fd3dfa68a2da457e10c4321d9"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Joystick/view.bin",
-        "bytes": 25056,
-        "sha256": "6e6825f9dbe90bda6bc3380e00e032799b13163d6b8cf1d75f7556f276e35df9"
+        "bytes": 37248,
+        "sha256": "001a682f5841faee2ed12eeb5b55401012bebd9f2c42ec975beb57b458b640cb"
       },
       {
         "path": "cad/Joystick/part.solids.json",
-        "bytes": 18109,
-        "sha256": "9ac38507fc1c9c1ded915680460b0175a4b8ba06108af813956f4b055074ce37"
+        "bytes": 29013,
+        "sha256": "79ef9b0d14117f1f414604a880ee6339d218221ac2286b8d90e21976ab146208"
       },
       {
         "path": "cad/Joystick/shape.json",
-        "bytes": 1305,
-        "sha256": "a97e3486fc03ea1e545b2ddfefbc8ae52cd3c169a13e12ec6e49c1fa14f118dd"
+        "bytes": 1322,
+        "sha256": "cf448b362e53aa0a1dca88a30ba14e5f73eb3ffc5ff71a024842f05085da66ac"
       },
       {
         "path": "cad/Joystick/part.step",
-        "bytes": 147843,
-        "sha256": "eebea482a7348d54b7664e30923dd704246b2542a17ff4680fabb012644ce528"
+        "bytes": 155994,
+        "sha256": "9d94cf0d690db92cfd670cf3c59e1230276f94db323f4733afb85ad1b96b9f21"
       }
     ]
   }
