@@ -204,7 +204,12 @@ export function AppControls({ store }: { store: TwinStore }) {
   if (!ready) return null;
   // Letting go of a stick must not start a run that was stopped, but must follow a push that is on its way.
   const steer = (text: string) => {
-    if (waiting.current === 0 && !store.getState().pace?.running && sticks.some((s) => s.rest.split(" ").includes(text))) return;
+    if (
+      waiting.current === 0 &&
+      !store.getState().pace?.running &&
+      sticks.some((s) => s.rest.split(" ").includes(text))
+    )
+      return;
     send(text);
   };
   // The last whole line that the board wrote, which is how a press is seen to have arrived.

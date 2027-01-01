@@ -60,7 +60,7 @@ function picture({ positions, triangles, colours }: View, yaw: number, tilt: num
   const [[left, right], [top, bottom]] = ends as [readonly [number, number], readonly [number, number]];
   // Twice the size it is kept at, then halved, which smooths the edges.
   const scale = (2 * 440) / Math.max(right - left, bottom - top);
-  const [wide, high] = [Math.ceil((right - left) * scale / 2) * 2, Math.ceil((bottom - top) * scale / 2) * 2];
+  const [wide, high] = [Math.ceil(((right - left) * scale) / 2) * 2, Math.ceil(((bottom - top) * scale) / 2) * 2];
   const depth = new Float64Array(wide * high).fill(-Infinity);
   const paint = new Uint8Array(4 * wide * high);
   let first = 0;
@@ -82,9 +82,18 @@ function picture({ positions, triangles, colours }: View, yaw: number, tilt: num
       const long = Math.hypot(...normal) || 1;
       const lit = 0.5 + 0.6 * Math.max(0, (-0.35 * normal[0]! + 0.45 * normal[1]! + 0.82 * normal[2]!) / long);
       const shade = rgb.map((c) => Math.min(255, Math.round(c * lit)));
-      for (let y = Math.max(0, Math.floor(Math.min(p[1]!, q[1]!, r[1]!))); y < Math.min(high, Math.ceil(Math.max(p[1]!, q[1]!, r[1]!))); y++) {
-        for (let x = Math.max(0, Math.floor(Math.min(p[0]!, q[0]!, r[0]!))); x < Math.min(wide, Math.ceil(Math.max(p[0]!, q[0]!, r[0]!))); x++) {
-          const w = (m: number[], n: number[]) => ((n[0]! - m[0]!) * (y + 0.5 - m[1]!) - (n[1]! - m[1]!) * (x + 0.5 - m[0]!)) / area;
+      for (
+        let y = Math.max(0, Math.floor(Math.min(p[1]!, q[1]!, r[1]!)));
+        y < Math.min(high, Math.ceil(Math.max(p[1]!, q[1]!, r[1]!)));
+        y++
+      ) {
+        for (
+          let x = Math.max(0, Math.floor(Math.min(p[0]!, q[0]!, r[0]!)));
+          x < Math.min(wide, Math.ceil(Math.max(p[0]!, q[0]!, r[0]!)));
+          x++
+        ) {
+          const w = (m: number[], n: number[]) =>
+            ((n[0]! - m[0]!) * (y + 0.5 - m[1]!) - (n[1]! - m[1]!) * (x + 0.5 - m[0]!)) / area;
           const [i, j, k] = [w(q, r), w(r, p), w(p, q)];
           if (i < -1e-6 || j < -1e-6 || k < -1e-6) continue;
           const z = i * p[2]! + j * q[2]! + k * r[2]!;
@@ -108,7 +117,8 @@ function picture({ positions, triangles, colours }: View, yaw: number, tilt: num
       const beside = [-2, 2, -2 * wide, 2 * wide].map((n) => depth[four[0]! + n] ?? -Infinity);
       const edge = beside.some((d) => Math.max(...deep) - d > 0.7 && d !== -Infinity) ? 0.55 : 1;
       const at = 4 * (y * (wide / 2) + x);
-      for (let k = 0; k < 3; k++) small[at + k] = (full.reduce((s, n) => s + paint[4 * n + k]!, 0) / full.length) * edge;
+      for (let k = 0; k < 3; k++)
+        small[at + k] = (full.reduce((s, n) => s + paint[4 * n + k]!, 0) / full.length) * edge;
       small[at + 3] = (255 * full.length) / 4;
     }
   }

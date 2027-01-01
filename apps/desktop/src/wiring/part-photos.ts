@@ -10,7 +10,12 @@ export function photoOf(part: Part | undefined) {
   const size = id ? (sizes as Record<string, { yaw: number; tilt: number; box: number[] }>)[id] : undefined;
   const href = size && FILES[`./pictures/parts/${id}.png`];
   // The pins that the library gives no place to are the ends of loose leads, wherever a project put them.
-  const leads = (part && entryOf(part)?.figures.pins.filter((p) => p.place.state !== "known").map((p) => p.id)) || [];
+  const leads =
+    (part &&
+      entryOf(part)
+        ?.figures.pins.filter((p) => p.place.state !== "known")
+        .map((p) => p.id)) ||
+    [];
   if (!size || !href) return undefined;
   const [left, top, right, bottom] = size.box as [number, number, number, number];
   const [a, t] = [(size.yaw * Math.PI) / 180, (size.tilt * Math.PI) / 180];
@@ -47,7 +52,12 @@ export function onPhoto(pins: readonly Pin[], photo: NonNullable<ReturnType<type
     pins: pins.map((pin) => {
       if (pin.place.state === "known" && !isLoose(pin)) {
         const seen = photo.seen(pin.place.at_mm);
-        return { pin, lead: false, x: (seen.x - photo.left) * scale - width / 2, y: (seen.y - photo.top) * scale + top };
+        return {
+          pin,
+          lead: false,
+          x: (seen.x - photo.left) * scale - width / 2,
+          y: (seen.y - photo.top) * scale + top,
+        };
       }
       return { pin, lead: true, x: (loose.indexOf(pin) - (loose.length - 1) / 2) * gap, y: top + height + 36 };
     }),
