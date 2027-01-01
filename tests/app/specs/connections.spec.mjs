@@ -26,7 +26,7 @@ describe("AI connections in the app", () => {
   });
 
   it("adds a program that openform does not know, starts it after its question, and removes it", async () => {
-    await $("summary=Add another AI program").click();
+    await $("summary=Add another AI: Cursor, Copilot, Qwen and more").click();
     // The tests have no internet, and that is said.
     await button("Open the public list").click();
     await expect($('[role="alert"]*=could not fetch the list')).toExist();
