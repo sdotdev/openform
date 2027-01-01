@@ -1237,3 +1237,16 @@ test("a long file is scrolled at a reading pace, not raced through", async ({ pa
   await page.waitForTimeout(3000);
   expect(await at()).toBeLessThan(500);
 });
+
+test("the home screen has the AI picker, and the choice is kept for the chat", async ({ page }) => {
+  await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), two);
+  await fakeCore(page, { events: "live" });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^AI:/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "OpenCode" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("openform.provider"))).toBe("opencode");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^AI:/ }).click();
+  await page.getByRole("menuitem", { name: "Set up AI" }).click();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+});

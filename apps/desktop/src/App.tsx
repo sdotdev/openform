@@ -307,6 +307,9 @@ export function App({
                 onRetry={hello}
                 pickFolder={pickFolder}
                 projectsFolder={projectsFolder}
+                ask={ask}
+                onBatch={onBatch}
+                onSetUp={openSettings}
                 onSurprise={(make) => setSurprise({ make })}
               />
               {/* Not over Settings, which has the same switches. */}
