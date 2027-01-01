@@ -229,3 +229,18 @@ it("keeps in mind what a run found when a change ends it, until the next run or 
   twin.reset();
   expect(twin.getState().earlier).toBeUndefined();
 });
+
+it("does a person's work again in a new worker, and saves no result of such a run", async () => {
+  const twin = store();
+  await twin.start();
+  latest().frame(1.2, true);
+  await twin.act({ input: "press", instance_id: "button" });
+  twin.pause();
+  latest().frame(1.5);
+  vi.advanceTimersByTime(IDLE_MS);
+  await twin.start();
+  expect(latest().told.map((t) => t.say)).toContain("give");
+  latest().frame(3);
+  expect(twin.getState().ended).toBeUndefined();
+  expect(twin.unsaved).toBe(true);
+});
