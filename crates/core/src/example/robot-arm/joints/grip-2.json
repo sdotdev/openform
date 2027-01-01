@@ -7,7 +7,7 @@
     "motion": "turns",
     "about_mm": [
       70,
-      87,
+      10,
       110
     ],
     "axis": [

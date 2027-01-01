@@ -8,5 +8,15 @@
     "instance_id": "light",
     "pin_id": "plus"
   },
-  "colour": "white"
+  "colour": "white",
+  "via": [
+    [
+      52,
+      -52,
+      26
+    ]
+  ],
+  "via_on": [
+    null
+  ]
 }

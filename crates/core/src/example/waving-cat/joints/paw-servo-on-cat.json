@@ -1,0 +1,9 @@
+{
+  "id": "paw-servo-on-cat",
+  "name": "Paw servo on cat",
+  "parent": "cat",
+  "child": "paw-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

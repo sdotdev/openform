@@ -93,7 +93,7 @@ export function LookSettings({
   if (way === "apart") {
     return running ? (
       <p className="text-muted-foreground">
-        The pieces are not moved apart now, because they stand where the run put them. Reset the run to see them apart.
+        The pieces are not moved apart now, because they stand where the run put them. Stop the run to see them apart.
       </p>
     ) : (
       <div className="flex shrink-0">
