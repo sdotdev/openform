@@ -1,0 +1,29 @@
+{
+  "id": "led-matrix-max7219-code",
+  "name": "Dot matrix, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-matrix-max7219"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Dot matrix/Dot matrix.js",
+        "bytes": 3566,
+        "sha256": "30516a77ebc9efb138e785c3335113bd0f9c45f74bd3252becfb69b74154fb95"
+      },
+      {
+        "path": "cad/Dot matrix/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

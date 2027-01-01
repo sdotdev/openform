@@ -1,0 +1,116 @@
+{
+  "id": "battery-9v",
+  "name": "9 V battery",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.045,
+      "unit": "kg",
+      "evidence": {
+        "source": "Energizer 522 datasheet, https://data.energizer.com/pdfs/522.pdf",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "Typical Weight: 45 grams",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "plus",
+      "label": "+",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 9,
+        "unit": "V",
+        "evidence": {
+          "source": "Energizer 522 datasheet, https://data.energizer.com/pdfs/522.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Nominal Voltage: 9.0 volts",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.5,
+        "unit": "A",
+        "evidence": {
+          "source": "A 9 V block gives about 0.5 A for a short while, and much less for long.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          0,
+          48.5
+        ],
+        "evidence": {
+          "source": "Its snaps are on top.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "minus",
+      "label": "-",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          0,
+          48.5
+        ],
+        "evidence": {
+          "source": "Its snaps are on top.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "library": {
+      "kind": "word",
+      "value": "battery-9v"
+    }
+  }
+}

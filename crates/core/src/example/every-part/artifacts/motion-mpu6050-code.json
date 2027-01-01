@@ -1,0 +1,29 @@
+{
+  "id": "motion-mpu6050-code",
+  "name": "Tilt and motion chip, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "motion-mpu6050"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Tilt and motion chip/Tilt and motion chip.js",
+        "bytes": 1056,
+        "sha256": "ea594d1d3732fcc50bf491028ff5c9f1665e90d4eab81a16a4a52a024140a5d7"
+      },
+      {
+        "path": "cad/Tilt and motion chip/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "arduino-nano-code",
+  "name": "Arduino Nano, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arduino-nano"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Arduino Nano/Arduino Nano.js",
+        "bytes": 1433,
+        "sha256": "0d54c4b6e948b7eca7b8b971f81da23295ea3e4c2e589bed0823a7fc12a9853a"
+      },
+      {
+        "path": "cad/Arduino Nano/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

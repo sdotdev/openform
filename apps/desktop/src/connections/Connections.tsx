@@ -188,7 +188,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
             ? opened || asked
               ? undefined
               : ["Set up", setUp]
-            : of.state === "ready"
+            : of.state === "ready" || (of.state === "not_checked" && of.connected)
               ? undefined
               : of.state === "signed_out" && facts.can_sign_in && choice.pays !== "key"
                 ? ["Sign in", signIn]

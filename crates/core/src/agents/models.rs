@@ -19,6 +19,10 @@ use crate::hold;
 struct Of {
     listed: Vec<OfferedModel>,
     off: Vec<String>,
+    /// How the last check ended. Absent in a file from before this was kept: then a
+    /// program that listed its models counts as one that worked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worked: Option<bool>,
 }
 
 type All = BTreeMap<String, Of>;
@@ -68,6 +72,21 @@ impl Models {
         of.listed.clone_from(&report.models);
         // When it cannot be saved, the list is asked for again next time.
         save(&self.file, &all).is_ok()
+    }
+
+    /// Keeps whether the last check of a program found it working.
+    pub fn keep_worked(&self, provider: &str, worked: bool) {
+        let _writing = hold(&self.writing);
+        if let Ok(mut all) = self.read() {
+            all.entry(provider.into()).or_default().worked = Some(worked);
+            // When it cannot be saved, the user presses Connect again.
+            let _ = save(&self.file, &all);
+        }
+    }
+
+    pub fn worked(&self, provider: &str) -> bool {
+        let of = self.read().ok().and_then(|mut all| all.remove(provider));
+        of.is_some_and(|of| of.worked.unwrap_or(!of.listed.is_empty()))
     }
 
     pub fn switch(&self, provider: &str, model: &str, on: bool) -> Result<(), CommandError> {
@@ -120,7 +139,12 @@ mod tests {
                 })
                 .collect(),
         };
+        // Never checked, never listed: not connected.
+        assert!(!models.worked("codex"));
         assert!(models.note(&listed(&["a", "b"])));
+        assert!(models.worked("codex"));
+        models.keep_worked("codex", false);
+        assert!(!models.worked("codex"));
         models.switch("codex", "a", false).unwrap();
         assert!(!models.note(&listed(&["a", "b"])));
         assert!(models.note(&listed(&["a", "b", "c"])));

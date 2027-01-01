@@ -1,0 +1,256 @@
+{
+  "id": "relay-5v",
+  "name": "Relay",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "signal",
+      "label": "S",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "It drives a transistor on the module.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.54,
+          -6,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vcc",
+      "label": "+",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 4.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Songle SRD-05VDC-SL-C relay, datasheet figures, https://www.lcsc.com/product-detail/C35449.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Coil 5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.0714,
+        "unit": "A",
+        "evidence": {
+          "source": "Songle SRD-05VDC-SL-C relay, datasheet figures, https://www.lcsc.com/product-detail/C35449.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Coil current 71.4 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          -6,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "−",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.54,
+          -6,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "no",
+      "label": "NO",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 10,
+        "unit": "A",
+        "evidence": {
+          "source": "Songle SRD-05VDC-SL-C relay, datasheet figures, https://www.lcsc.com/product-detail/C35449.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "10 A 28 V DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -5.08,
+          6,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "com",
+      "label": "COM",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 10,
+        "unit": "A",
+        "evidence": {
+          "source": "Songle SRD-05VDC-SL-C relay, datasheet figures, https://www.lcsc.com/product-detail/C35449.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "10 A 28 V DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          6,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "nc",
+      "label": "NC",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 10,
+        "unit": "A",
+        "evidence": {
+          "source": "Songle SRD-05VDC-SL-C relay, datasheet figures, https://www.lcsc.com/product-detail/C35449.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "10 A 28 V DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          5.08,
+          6,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "relay"
+}

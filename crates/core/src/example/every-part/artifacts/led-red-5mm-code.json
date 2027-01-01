@@ -1,0 +1,29 @@
+{
+  "id": "led-red-5mm-code",
+  "name": "Red LED, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-red-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Red LED/Red LED.js",
+        "bytes": 825,
+        "sha256": "315d8f0d1d19fd80f47dee2dffb4b32cee332026de7b6ab0f5da8f3f5b37ac08"
+      },
+      {
+        "path": "cad/Red LED/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

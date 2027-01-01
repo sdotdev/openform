@@ -1,0 +1,20 @@
+{
+  "id": "key-switch-mx",
+  "part_id": "key-switch-mx",
+  "name": "Key switch",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      94.89999999999999,
+      -91.5,
+      3.3
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

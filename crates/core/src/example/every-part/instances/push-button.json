@@ -1,0 +1,20 @@
+{
+  "id": "push-button",
+  "part_id": "push-button",
+  "name": "Push button",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      69.7,
+      -86.7,
+      3.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

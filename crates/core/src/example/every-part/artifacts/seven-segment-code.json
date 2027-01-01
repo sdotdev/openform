@@ -1,0 +1,29 @@
+{
+  "id": "seven-segment-code",
+  "name": "Number display, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "seven-segment"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Number display/Number display.js",
+        "bytes": 1650,
+        "sha256": "9659588427e8c30a6ea1becd6247356f8846452a8e1a375d28b30e5d0318ace3"
+      },
+      {
+        "path": "cad/Number display/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

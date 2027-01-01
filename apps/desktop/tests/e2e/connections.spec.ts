@@ -3,12 +3,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { connection, usual } from "./fake-connections";
 import { fakeCore, sent } from "./fake-core";
 
+/** As on a computer where none was connected yet. */
 const list = [
   connection(),
   connection({ provider: "claude", title: "Claude Code", facts: { takes_key: false, can_sign_in: false } }),
   connection({ provider: "opencode", title: "OpenCode", state: "not_installed", facts: { asks_who_pays: false } }),
   ...usual.slice(3),
-];
+].map((c) => ({ ...c, connected: false }));
 
 async function open(page: Page, given = list) {
   const problems: string[] = [];

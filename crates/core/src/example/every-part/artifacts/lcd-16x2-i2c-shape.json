@@ -1,0 +1,51 @@
+{
+  "id": "lcd-16x2-i2c-shape",
+  "name": "Letter screen, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "lcd-16x2-i2c"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "lcd-16x2-i2c-code"
+        },
+        "revision": "d9907e776def54e71ddf0af89d9fe4644af60c1f6c83446b4d19dde460b1f398"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Letter screen/view.bin",
+        "bytes": 2976,
+        "sha256": "a4761dfa12d262301dbc46850f3057338fc6bc31c1326b0ec04fae5cfdeb6ef4"
+      },
+      {
+        "path": "cad/Letter screen/part.solids.json",
+        "bytes": 1818,
+        "sha256": "1e587f311204e4941686a13b6a029b337686c4f31d395d02375ab1a44beed3e8"
+      },
+      {
+        "path": "cad/Letter screen/shape.json",
+        "bytes": 1251,
+        "sha256": "f3dc8d81cc512c5cb459cfecdb2dd817debd7026897b63ac50048bf00d334158"
+      },
+      {
+        "path": "cad/Letter screen/part.step",
+        "bytes": 61337,
+        "sha256": "beeb88c7bbc957dc00b4db502320840a4a326d51cdf421417429e2558c915f7d"
+      }
+    ]
+  }
+}

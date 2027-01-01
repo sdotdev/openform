@@ -65,6 +65,7 @@ const setup = (provider: string, title: string, more: Partial<ConnectionSetup> =
   provider,
   title,
   state: "ready",
+  connected: true,
   gets: [],
   choice: { on: true, pays: "plan", accepts_plan_risk: false, crew_on_plan: false },
   facts: {

@@ -1,0 +1,20 @@
+{
+  "id": "led-white-5mm",
+  "part_id": "led-white-5mm",
+  "name": "White LED",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      2.95,
+      -436.64,
+      22
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

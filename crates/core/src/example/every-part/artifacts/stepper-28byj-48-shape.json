@@ -1,0 +1,51 @@
+{
+  "id": "stepper-28byj-48-shape",
+  "name": "Stepper motor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "stepper-28byj-48"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "stepper-28byj-48-code"
+        },
+        "revision": "18bd1082ded446658b8f20302e869b78c31bcbdd5931997a653857acde567bd8"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Stepper motor/view.bin",
+        "bytes": 17448,
+        "sha256": "d0617bca75e346b789bc190fac9b93bac29e27e5e81d35575fc1fc0901e7c253"
+      },
+      {
+        "path": "cad/Stepper motor/part.solids.json",
+        "bytes": 12293,
+        "sha256": "bf3348fa9c4fc219b2452b0509fd7aba58b6ac0310b72d20c7bc990bfe700f16"
+      },
+      {
+        "path": "cad/Stepper motor/shape.json",
+        "bytes": 1347,
+        "sha256": "de59df981d9f4144bc3aa0bc9576b35f9af0082fa79c74886d79c4f0faf38aec"
+      },
+      {
+        "path": "cad/Stepper motor/part.step",
+        "bytes": 125034,
+        "sha256": "6ed2732716d1a030298ba3fd0e9d51367c1a317a02d8b99b2dcdf42a7d6759a5"
+      }
+    ]
+  }
+}

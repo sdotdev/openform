@@ -1,0 +1,51 @@
+{
+  "id": "joystick-shape",
+  "name": "Joystick, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "joystick"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "joystick-code"
+        },
+        "revision": "7301a1536a62e9f95b0e9908ae584dcbe62ba6d3c501b837b3a347e5e6b0052e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Joystick/view.bin",
+        "bytes": 37248,
+        "sha256": "001a682f5841faee2ed12eeb5b55401012bebd9f2c42ec975beb57b458b640cb"
+      },
+      {
+        "path": "cad/Joystick/part.solids.json",
+        "bytes": 29013,
+        "sha256": "79ef9b0d14117f1f414604a880ee6339d218221ac2286b8d90e21976ab146208"
+      },
+      {
+        "path": "cad/Joystick/shape.json",
+        "bytes": 1322,
+        "sha256": "cf448b362e53aa0a1dca88a30ba14e5f73eb3ffc5ff71a024842f05085da66ac"
+      },
+      {
+        "path": "cad/Joystick/part.step",
+        "bytes": 155994,
+        "sha256": "9d94cf0d690db92cfd670cf3c59e1230276f94db323f4733afb85ad1b96b9f21"
+      }
+    ]
+  }
+}

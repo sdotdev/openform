@@ -1,0 +1,29 @@
+{
+  "id": "relay-5v-code",
+  "name": "Relay, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "relay-5v"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Relay/Relay.js",
+        "bytes": 1307,
+        "sha256": "eaebb62a7a38df79193dd4fdd384ea0916b66a100deb3b2e2844a5236995a524"
+      },
+      {
+        "path": "cad/Relay/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

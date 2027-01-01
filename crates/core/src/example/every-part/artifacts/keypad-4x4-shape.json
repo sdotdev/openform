@@ -1,0 +1,51 @@
+{
+  "id": "keypad-4x4-shape",
+  "name": "Keypad, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "keypad-4x4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "keypad-4x4-code"
+        },
+        "revision": "e1936998f7fa3a59688a84f9401d723017e69636919e4040d2cd848ddb1185a8"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Keypad/view.bin",
+        "bytes": 24144,
+        "sha256": "623d2f442efb31d6647bf5cd4d7ff2047f821f478771a1f961706be87fea3f4f"
+      },
+      {
+        "path": "cad/Keypad/part.solids.json",
+        "bytes": 6687,
+        "sha256": "cc1a835c3cef2cdcd8e97df5c0e72b3494db42eeeed7239f069db938990d9c64"
+      },
+      {
+        "path": "cad/Keypad/shape.json",
+        "bytes": 1408,
+        "sha256": "b2b7069e5e7ff8b6ecc419afa4cf3f50f50fa3ce2d5489ac67e304ab075e7926"
+      },
+      {
+        "path": "cad/Keypad/part.step",
+        "bytes": 502736,
+        "sha256": "98568d47f0e20371e76f92b0aad8c900c368991f12b7c31fc2ed1736b249ab6e"
+      }
+    ]
+  }
+}

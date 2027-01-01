@@ -1,0 +1,20 @@
+{
+  "id": "servo-sg90",
+  "part_id": "servo-sg90",
+  "name": "Small servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      117.2,
+      -147.89999999999998,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

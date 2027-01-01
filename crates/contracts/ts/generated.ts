@@ -977,6 +977,11 @@ export type ConnectionSetup = {
  */
 provider: string, title: string, state: ConnectionState, 
 /**
+ * Whether the user connected it and it worked the last time openform looked. Only
+ * such a program is offered for a new session or used by "Auto".
+ */
+connected: boolean, 
+/**
  * Why it is in this state, in words for the user.
  */
 says?: string, 

@@ -1,0 +1,19 @@
+// All sizes are in mm. It lies on z = 0, with its legs below.
+function draw(cad) {
+  const pieces = [["Board","#1f57a8",[-20,-30,0],[20,30,1.6]],["Antenna","#d8b24a",[-17,2,1.6],[17,3,1.8]],["Antenna","#d8b24a",[-17,26,1.6],[17,27,1.8]],["Antenna","#d8b24a",[-17,3,1.6],[-16,26,1.8]],["Antenna","#d8b24a",[16,3,1.6],[17,26,1.8]],["Chips","#1b1c20",[-4,-10,1.6],[4,-2,3]],["Crystal","#c9ccd2",[8,-8,1.6],[12,-3,4]],["Legs","#c9ccd2",[-9.190000000000001,-18.3,-6],[-8.59,-17.7,0.5]],["Legs","#c9ccd2",[-6.6499999999999995,-18.3,-6],[-6.05,-17.7,0.5]],["Legs","#c9ccd2",[-4.11,-18.3,-6],[-3.5100000000000002,-17.7,0.5]],["Legs","#c9ccd2",[-1.57,-18.3,-6],[-0.97,-17.7,0.5]],["Legs","#c9ccd2",[0.97,-18.3,-6],[1.57,-17.7,0.5]],["Legs","#c9ccd2",[3.5100000000000002,-18.3,-6],[4.11,-17.7,0.5]],["Legs","#c9ccd2",[6.05,-18.3,-6],[6.6499999999999995,-17.7,0.5]],["Legs","#c9ccd2",[8.59,-18.3,-6],[9.190000000000001,-17.7,0.5]]];
+  const made = new Map();
+  for (const [name, colour, at, to, long, along] of pieces) {
+    const one = Array.isArray(to) ? cad.makeBox(at, to) : cad.makeCylinder(to, long, at, along ? [0, 1, 0] : [0, 0, 1]);
+    const body = made.get(name);
+    made.set(name, { shape: body ? body.shape.fuse(one) : one, name, colour });
+  }
+  return [...made.values()];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

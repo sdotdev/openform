@@ -1,0 +1,51 @@
+{
+  "id": "led-green-5mm-shape",
+  "name": "Green LED, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-green-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "led-green-5mm-code"
+        },
+        "revision": "6e0164daffebb3a4a67812ee1cc2381b54cafa2196db232beae726c6bce79d23"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Green LED/view.bin",
+        "bytes": 24348,
+        "sha256": "5e8617fac8eeaa2af35cb28030ceda63750f6f64da274c465f8e5cd9d5c73f0c"
+      },
+      {
+        "path": "cad/Green LED/part.solids.json",
+        "bytes": 58798,
+        "sha256": "c2993190ac50055ee75472aed90d0b1527b5610877c6aafa0776d030478811c1"
+      },
+      {
+        "path": "cad/Green LED/shape.json",
+        "bytes": 1330,
+        "sha256": "62a511764a05aecef3239a755c670ee950df7f28a71ac77d9358dd211dcbe712"
+      },
+      {
+        "path": "cad/Green LED/part.step",
+        "bytes": 40950,
+        "sha256": "8945d95588e629d16d00d3813d3952e7ac0bb0cbf1a93fe5af684344f2ed5d4c"
+      }
+    ]
+  }
+}

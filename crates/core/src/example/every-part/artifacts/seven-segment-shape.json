@@ -1,0 +1,51 @@
+{
+  "id": "seven-segment-shape",
+  "name": "Number display, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "seven-segment"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "seven-segment-code"
+        },
+        "revision": "333516cbe75183bfaf3307853720fd5aa398ad848a14e4ad1959e7ba107eb49d"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Number display/view.bin",
+        "bytes": 20640,
+        "sha256": "468bee64169e13d48eae31ab19095b0b0a2b7c9df29750069bf9a786075257ff"
+      },
+      {
+        "path": "cad/Number display/part.solids.json",
+        "bytes": 7278,
+        "sha256": "dd1c51508b57df37a32f9f7136f99821d48f20fd43f6458cc55b504fb174f2c7"
+      },
+      {
+        "path": "cad/Number display/shape.json",
+        "bytes": 1363,
+        "sha256": "f3a2811ed0200352bf55221bce6b41e852bc8e45c7d45cdcb9789326f89a515d"
+      },
+      {
+        "path": "cad/Number display/part.step",
+        "bytes": 422949,
+        "sha256": "bade047e75ac7e5e8fa980c47fcb87d7aa521d3dfa87951f0f8d25c400416123"
+      }
+    ]
+  }
+}

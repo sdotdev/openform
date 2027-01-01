@@ -1,0 +1,51 @@
+{
+  "id": "humidity-dht11-shape",
+  "name": "Temperature and humidity sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "humidity-dht11"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "humidity-dht11-code"
+        },
+        "revision": "1c747c7dadfb7056e8c80e33d977ef22d15bb3be7c0c477676bdf46645c58d4e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Temperature and humidity sensor/view.bin",
+        "bytes": 9744,
+        "sha256": "f94f525a060aaab98bf81402503b04de7acbe30756b2d468e9508d7ee7a182ef"
+      },
+      {
+        "path": "cad/Temperature and humidity sensor/part.solids.json",
+        "bytes": 3103,
+        "sha256": "97727a4445046b8b62c55cc626c198df04fcc9b44b23cb27821596ece1a95090"
+      },
+      {
+        "path": "cad/Temperature and humidity sensor/shape.json",
+        "bytes": 1318,
+        "sha256": "88c63326e506d673e823b8b9e56efd4006f6030362b94ba32c927f0b0c76f905"
+      },
+      {
+        "path": "cad/Temperature and humidity sensor/part.step",
+        "bytes": 192061,
+        "sha256": "703d3649400936dd45f51308c141693a12c28f8bd70eb9c4df58ecfb56376207"
+      }
+    ]
+  }
+}

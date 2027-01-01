@@ -1,0 +1,99 @@
+{
+  "id": "resistor",
+  "name": "Resistor",
+  "count": 1,
+  "twin_model": "resistor",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "a",
+      "label": "a",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "It depends on the resistance: it can take 0.5 W."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -5.08,
+          0,
+          1.15
+        ],
+        "evidence": {
+          "source": "The wires are bent down 10.16 apart, which is usual.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b",
+      "label": "b",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "It depends on the resistance: it can take 0.5 W."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          5.08,
+          0,
+          1.15
+        ],
+        "evidence": {
+          "source": "The wires are bent down 10.16 apart, which is usual.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "resistance": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 220,
+        "unit": "ohm",
+        "evidence": {
+          "source": "Vishay Dale CMF Industrial datasheet, CMF55, https://www.farnell.com/datasheets/2574617.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "1 to 22.1M, tolerance 1, 2, 5 %",
+          "conditions": "The value that was chosen for this part.",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  }
+}

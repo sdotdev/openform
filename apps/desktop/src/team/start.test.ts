@@ -6,6 +6,7 @@ const setup = (provider: string, more: Partial<ConnectionSetup> = {}, facts = {}
   provider,
   title: provider.toUpperCase(),
   state: "ready",
+  connected: true,
   gets: [],
   choice: { on: true, accepts_plan_risk: false, crew_on_plan: false, ...choice },
   facts: {

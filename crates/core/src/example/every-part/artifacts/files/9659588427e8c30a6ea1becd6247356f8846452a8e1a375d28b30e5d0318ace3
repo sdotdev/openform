@@ -1,0 +1,19 @@
+// All sizes are in mm. It lies on z = 0, with its legs below.
+function draw(cad) {
+  const pieces = [["Case","#2b2d33",[-6.25,-9.5,0],[6.25,9.5,7.8]],["Segments","#d2262f",[-2.6,-7.1,7.8],[2.6,-5.9,8]],["Segments","#d2262f",[-2.6,-0.6,7.8],[2.6,0.6,8]],["Segments","#d2262f",[-2.6,5.9,7.8],[2.6,7.1,8]],["Segments","#d2262f",[-3.4,0.8,7.8],[-2.5999999999999996,5.8,8]],["Segments","#d2262f",[-3.4,-5.8,7.8],[-2.5999999999999996,-0.8,8]],["Segments","#d2262f",[2.6,0.8,7.8],[3.4000000000000004,5.8,8]],["Segments","#d2262f",[2.6,-5.8,7.8],[3.4000000000000004,-0.8,8]],["Legs","#c9ccd2",[-5.38,-7.92,-6],[-4.78,-7.32,0.5]],["Legs","#c9ccd2",[-2.84,-7.92,-6],[-2.24,-7.32,0.5]],["Legs","#c9ccd2",[-0.3,-7.92,-6],[0.3,-7.32,0.5]],["Legs","#c9ccd2",[2.24,-7.92,-6],[2.84,-7.32,0.5]],["Legs","#c9ccd2",[4.78,-7.92,-6],[5.38,-7.32,0.5]],["Legs","#c9ccd2",[-5.38,7.32,-6],[-4.78,7.92,0.5]],["Legs","#c9ccd2",[-2.84,7.32,-6],[-2.24,7.92,0.5]],["Legs","#c9ccd2",[-0.3,7.32,-6],[0.3,7.92,0.5]],["Legs","#c9ccd2",[2.24,7.32,-6],[2.84,7.92,0.5]],["Legs","#c9ccd2",[4.78,7.32,-6],[5.38,7.92,0.5]]];
+  const made = new Map();
+  for (const [name, colour, at, to, long, along] of pieces) {
+    const one = Array.isArray(to) ? cad.makeBox(at, to) : cad.makeCylinder(to, long, at, along ? [0, 1, 0] : [0, 0, 1]);
+    const body = made.get(name);
+    made.set(name, { shape: body ? body.shape.fuse(one) : one, name, colour });
+  }
+  return [...made.values()];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

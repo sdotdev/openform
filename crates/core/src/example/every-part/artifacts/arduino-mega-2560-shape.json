@@ -1,0 +1,51 @@
+{
+  "id": "arduino-mega-2560-shape",
+  "name": "Arduino Mega 2560, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arduino-mega-2560"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "arduino-mega-2560-code"
+        },
+        "revision": "b618e8afced4306570d2644c1044858dcb10aa2aa30ded161017dcdd8a230899"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Arduino Mega 2560/view.bin",
+        "bytes": 7920,
+        "sha256": "91490340b0714c7681a0b505883e897739717d1cc3aaf3f01a01cec5243f7020"
+      },
+      {
+        "path": "cad/Arduino Mega 2560/part.solids.json",
+        "bytes": 4986,
+        "sha256": "093c8c06d6e745aa44468dcd20e77e0a9fc7ba24c0e093eda79fc858ed5c7ed5"
+      },
+      {
+        "path": "cad/Arduino Mega 2560/shape.json",
+        "bytes": 1446,
+        "sha256": "41c79a50ffe78e95d3877b380099456554700e0dc9d9a209096333fe4830558e"
+      },
+      {
+        "path": "cad/Arduino Mega 2560/part.step",
+        "bytes": 169969,
+        "sha256": "558c30f4c6f05880985637c967f6570b757df22815498039bd26dc92e9706ead"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "battery-9v",
+  "part_id": "battery-9v",
+  "name": "9 V battery",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      80.25,
+      -482.45,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

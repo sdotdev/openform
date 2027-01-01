@@ -1,0 +1,3680 @@
+{
+  "id": "arduino-mega-2560",
+  "name": "Arduino Mega 2560",
+  "count": 1,
+  "twin_model": "mega2560",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.037,
+      "unit": "kg",
+      "evidence": {
+        "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "Weight 37 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "d0",
+      "label": "0",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          63.5,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d1",
+      "label": "1",
+      "role": "input_or_output",
+      "can": [
+        "serial_send"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          60.96,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d2",
+      "label": "~2",
+      "role": "input_or_output",
+      "can": [
+        "interrupt",
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          58.42,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d3",
+      "label": "~3",
+      "role": "input_or_output",
+      "can": [
+        "interrupt",
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          55.88,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d4",
+      "label": "~4",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          53.34,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d5",
+      "label": "~5",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          50.8,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d6",
+      "label": "~6",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          48.26,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d7",
+      "label": "~7",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          45.72,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d8",
+      "label": "~8",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          41.66,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d9",
+      "label": "~9",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          39.12,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d10",
+      "label": "~10",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          36.58,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d11",
+      "label": "~11",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          34.04,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d12",
+      "label": "~12",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          31.5,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d13",
+      "label": "~13",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          28.96,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d14",
+      "label": "14",
+      "role": "input_or_output",
+      "can": [
+        "serial_send"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          68.58,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d15",
+      "label": "15",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          71.12,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d16",
+      "label": "16",
+      "role": "input_or_output",
+      "can": [
+        "serial_send"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          73.66,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d17",
+      "label": "17",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          76.2,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d18",
+      "label": "18",
+      "role": "input_or_output",
+      "can": [
+        "serial_send",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          78.74,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d19",
+      "label": "19",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          81.28,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d20",
+      "label": "20",
+      "role": "input_or_output",
+      "can": [
+        "i2c_data",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          83.82,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d21",
+      "label": "21",
+      "role": "input_or_output",
+      "can": [
+        "i2c_clock",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          86.36,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d22",
+      "label": "22",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          48.26,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d23",
+      "label": "23",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          48.26,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d24",
+      "label": "24",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          45.72,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d25",
+      "label": "25",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          45.72,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d26",
+      "label": "26",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          43.18,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d27",
+      "label": "27",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          43.18,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d28",
+      "label": "28",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          40.64,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d29",
+      "label": "29",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          40.64,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d30",
+      "label": "30",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          38.1,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d31",
+      "label": "31",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          38.1,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d32",
+      "label": "32",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          35.56,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d33",
+      "label": "33",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          35.56,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d34",
+      "label": "34",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          33.02,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d35",
+      "label": "35",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          33.02,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d36",
+      "label": "36",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          30.48,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d37",
+      "label": "37",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          30.48,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d38",
+      "label": "38",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          27.94,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d39",
+      "label": "39",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          27.94,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d40",
+      "label": "40",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          25.4,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d41",
+      "label": "41",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          25.4,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d42",
+      "label": "42",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          22.86,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d43",
+      "label": "43",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          22.86,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d44",
+      "label": "~44",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          20.32,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d45",
+      "label": "~45",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          20.32,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d46",
+      "label": "~46",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          17.78,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d47",
+      "label": "47",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          17.78,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d48",
+      "label": "48",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          15.24,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d49",
+      "label": "49",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          15.24,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d50",
+      "label": "50",
+      "role": "input_or_output",
+      "can": [
+        "spi_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          12.7,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d51",
+      "label": "51",
+      "role": "input_or_output",
+      "can": [
+        "spi_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          12.7,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d52",
+      "label": "52",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          10.16,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d53",
+      "label": "53",
+      "role": "input_or_output",
+      "can": [
+        "spi_select"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          10.16,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a0",
+      "label": "A0",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          50.8,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a1",
+      "label": "A1",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          53.34,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a2",
+      "label": "A2",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          55.88,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a3",
+      "label": "A3",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          58.42,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a4",
+      "label": "A4",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          60.96,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a5",
+      "label": "A5",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          63.5,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a6",
+      "label": "A6",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          66.04,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a7",
+      "label": "A7",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          68.58,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a8",
+      "label": "A8",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          73.66,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a9",
+      "label": "A9",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          76.2,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a10",
+      "label": "A10",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          78.74,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a11",
+      "label": "A11",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          81.28,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a12",
+      "label": "A12",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          83.82,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a13",
+      "label": "A13",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          86.36,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a14",
+      "label": "A14",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          88.9,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a15",
+      "label": "A15",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          91.44,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "5v",
+      "label": "5V",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          38.1,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "3v3",
+      "label": "3.3V",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current for 3.3V Pin",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current for 3.3V Pin 50 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          35.56,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vin",
+      "label": "Vin",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 9,
+        "unit": "V",
+        "range": {
+          "low": 7,
+          "high": 12
+        },
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3, tech specs, https://store.arduino.cc/products/arduino-mega-2560-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input Voltage (recommended) 7-12V",
+          "conditions": "9 is the middle of it, rounded.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          45.72,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-1",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          40.64,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-2",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          43.18,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-3",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          26.42,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-4",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          93.98,
+          7.62,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-5",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          96.52,
+          7.62,
+          10.1
+        ],
+        "evidence": {
+          "source": "Arduino Mega 2560 Rev3e reference design, board file, https://content.arduino.cc/assets/MEGA2560_Rev3e-reference.zip",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the pad of this signal in the board file",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [
+    [
+      "gnd-1",
+      "gnd-2",
+      "gnd-3",
+      "gnd-4",
+      "gnd-5"
+    ]
+  ],
+  "shared_limits": [
+    {
+      "name": "All pins of the chip",
+      "pins": [
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6",
+        "d7",
+        "d8",
+        "d9",
+        "d10",
+        "d11",
+        "d12",
+        "d13",
+        "d14",
+        "d15",
+        "d16",
+        "d17",
+        "d18",
+        "d19",
+        "d20",
+        "d21",
+        "d22",
+        "d23",
+        "d24",
+        "d25",
+        "d26",
+        "d27",
+        "d28",
+        "d29",
+        "d30",
+        "d31",
+        "d32",
+        "d33",
+        "d34",
+        "d35",
+        "d36",
+        "d37",
+        "d38",
+        "d39",
+        "d40",
+        "d41",
+        "d42",
+        "d43",
+        "d44",
+        "d45",
+        "d46",
+        "d47",
+        "d48",
+        "d49",
+        "d50",
+        "d51",
+        "d52",
+        "d53",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "a7",
+        "a8",
+        "a9",
+        "a10",
+        "a11",
+        "a12",
+        "a13",
+        "a14",
+        "a15"
+      ],
+      "max_amps": {
+        "state": "known",
+        "number": 0.2,
+        "unit": "A",
+        "evidence": {
+          "source": "ATmega2560 datasheet, DS40002211A, absolute maximum ratings, https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega640-1280-1281-2560-2561-Datasheet-DS40002211A.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current VCC and GND Pins 200.0mA",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "settings": {}
+}

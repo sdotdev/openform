@@ -1,0 +1,29 @@
+{
+  "id": "esp32-s3-devkitc-1-code",
+  "name": "ESP32-S3 board, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "esp32-s3-devkitc-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/ESP32-S3 board/ESP32-S3 board.js",
+        "bytes": 1692,
+        "sha256": "d72f6d0cd87e0e53b42b64b64693bfaa85ad80b7e5f8421f5e1768ceefd49f38"
+      },
+      {
+        "path": "cad/ESP32-S3 board/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

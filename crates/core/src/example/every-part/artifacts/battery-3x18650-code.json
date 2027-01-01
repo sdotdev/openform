@@ -1,0 +1,29 @@
+{
+  "id": "battery-3x18650-code",
+  "name": "18650 battery holder, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-3x18650"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/18650 battery holder/18650 battery holder.js",
+        "bytes": 1195,
+        "sha256": "978c7470541d308318d7d3af291dc8f43bcc6ccde089e522594be9f0ac4a557c"
+      },
+      {
+        "path": "cad/18650 battery holder/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
