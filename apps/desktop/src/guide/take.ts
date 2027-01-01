@@ -206,7 +206,9 @@ export async function takeAnswer(
   const prompt = asked(found.prompt).words;
   const checking = [CHECK, VERIFY, STILL].some((start) => prompt.startsWith(start));
   // Files or shapes that it changed itself count too.
-  const touched = found.items.some((i) => i.kind === "tool" && i.outcome === "completed" && changes(i));
+  const ran = found.items.flatMap((i) => (i.kind === "tool" && i.outcome === "completed" ? [i] : []));
+  // Not one that looked at its own last change already: another turn would only cost credits.
+  const touched = ran.findLastIndex(changes) > ran.findLastIndex(looks);
   if (unread && !prompt.startsWith(UNREAD)) {
     return send(sessions, from.id, turn, `${UNREAD} ${unread}\nPlease write the whole block again.`);
   }
@@ -269,7 +271,8 @@ export const CHECK = "openform has added your design.";
 const CHECKING = `${CHECK} Check it once with your openform tools: "look" for a picture, "fit" for overlaps, "wiring" for the wires, "build" for firmware, "verify" for whether it stands and holds its joints, and "check" for records that disagree. Is everything where I asked, on or inside what it should be, joined up, wired without a problem, and nothing twice? Repair what is wrong with one more design (use "move": true), or in the files. If it is right, or you have no such tools, say so in one line with no block.`;
 
 const changes = (i: { tool: string; label: string }) =>
-  i.tool === "edit" || /openform_app\W+(save_shape|move)\b/.test(i.label);
+  i.tool === "edit" || /openform_app\W+(save_shape|design|move)\b/.test(i.label);
+const looks = (i: { label: string }) => /openform_app\W+(look|fit|verify|check|wiring|build|run)\b/.test(i.label);
 
 export const VERIFY = "openform noticed that you changed the project.";
 const VERIFYING = `${VERIFY} Check what you changed with your openform tools ("check", then "look", "fit", "wiring" or "build" as it applies) and repair what they find. If it is right, or you have no such tools, say so in one line with no block.`;

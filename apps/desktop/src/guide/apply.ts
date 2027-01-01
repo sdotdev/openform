@@ -16,7 +16,7 @@ import { known, recordOf } from "@openform/library";
 import { shift } from "@openform/twin";
 import type { Language } from "../cad/build";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
-import type { Design, DesignJoint } from "./blocks";
+import type { Design, DesignJoint, Which } from "./blocks";
 
 export interface Shape {
   partId: string;
@@ -235,7 +235,8 @@ export function planned(
     before.push({ record: "joint", value: project.joints.find((j) => j.id === value.id) as Joint });
     records.push({ record: "joint", value });
   }
-  for (const joint of design.joints) {
+  // What follows another joint comes after it, so that the other is there to be named.
+  for (const joint of [...design.joints].sort((a, b) => Number(!!a.follows) - Number(!!b.follows))) {
     hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
   }
   return { records, before, shapes };
@@ -280,12 +281,18 @@ function hold(
   const at = joint.at && (yUp ? [joint.at[0], joint.at[2], 0 - joint.at[1]] : joint.at);
   const along = joint.along && yUp ? ({ x: "x", y: "z", z: "y" } as const)[joint.along] : joint.along;
   let draft = withChoice(now, draftOf(now, piece, undefined), { by: on === "outside" ? OUTSIDE : (idOf(on) ?? "") });
+  const axis = joint.axis && (yUp ? [joint.axis[0], joint.axis[2], 0 - joint.axis[1]] : joint.axis);
+  const followed = joint.follows && now.joints.find((j) => j.child === idOf(joint.follows as Which));
+  if (joint.follows && (!followed || followed.moves.motion === "fixed")) {
+    throw new Error(`${joint.follows.part}: ${piece.name} cannot follow it, because no joint moves it.`);
+  }
   if (how === "fixed") draft = { ...draft, how, motor: "" };
   else {
     draft = {
       ...draft,
       how,
       ...(along && { along, other: yUp && joint.along === "y" }),
+      ...(axis && { along: "x" as const }),
       ...(at && { at: at.map(String) }),
       ...(joint.lowest !== undefined && { lowest: String(joint.lowest) }),
       ...(joint.highest !== undefined && { highest: String(joint.highest) }),
@@ -306,6 +313,11 @@ function hold(
     if (record.record !== "joint") continue;
     record.value.id = newId();
     if (record.value.moves.motion !== "fixed") {
+      if (axis) {
+        const long = Math.hypot(...axis);
+        record.value.moves.axis = axis.map((v) => v / long) as [number, number, number];
+      }
+      if (joint.follows && followed) record.value.follows = { joint: followed.id, ratio: joint.follows.ratio };
       for (const end of [record.value.moves.lowest, record.value.moves.highest]) {
         if (end.state === "known") {
           end.evidence = { ...end.evidence, supplied_by: "agent", source: `A first sketch by ${by}` };

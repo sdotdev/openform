@@ -1,0 +1,26 @@
+import type { Project } from "@openform/contracts";
+import { expect, test } from "vitest";
+import { read } from "./blocks";
+import { withThere } from "./there";
+
+const project = {
+  parts: [{ id: "chassis", name: "Pot and stem", pins: [] }],
+  instances: [{ id: "chassis", part_id: "chassis", place: { state: "known" } }],
+} as unknown as Project;
+
+test("a petal at 45 degrees hangs on a part that is there and follows another", () => {
+  const petal = (id: string) => ({ id, shape: "function main() {}", at: [[0, 0, 0]] });
+  const hinge = { on: { part: "chassis" }, how: "turns", at: [0, 0, 80] };
+  const design = {
+    summary: "Two more petals.",
+    parts: [petal("a"), petal("b")].map((p) => ({ ...p, name: p.id })),
+    joints: [
+      { piece: { part: "a" }, ...hinge, axis: [1, 1, 0] },
+      { piece: { part: "b" }, ...hinge, along: "x", follows: { part: "a", ratio: 1 } },
+    ],
+  };
+  const block = read(JSON.stringify({ kind: "design", ...withThere(design, project) }));
+  expect(block).toMatchObject({
+    joints: [{ axis: [1, 1, 0] }, { follows: { part: "a", piece: 1, ratio: 1 } }],
+  });
+});

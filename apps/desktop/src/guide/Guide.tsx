@@ -138,10 +138,7 @@ export function Broken({ why, onSend }: { why: string; onSend: ((words: string) 
   return (
     <div className={card}>
       <p className="font-medium">openform could not read this proposal.</p>
-      <details>
-        <summary className="cursor-pointer text-muted-foreground">Details</summary>
-        <p className="mt-1 wrap-anywhere">{why}</p>
-      </details>
+      <p className="text-muted-foreground wrap-anywhere">{why}</p>
       {onSend && (
         <Button
           className="justify-self-start"

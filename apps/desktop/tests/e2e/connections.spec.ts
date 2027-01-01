@@ -532,7 +532,7 @@ const args = async (page: Page, command: string) => (await sent(page, command)).
 async function withAgents(page: Page, more: object = {}) {
   await page.addInitScript((given) => Object.assign(window, { openformAgents: given }), { ...others, ...more });
   const problems = await open(page);
-  await page.getByText("Add another AI program").click();
+  await page.getByText("Add another AI").click();
   return problems;
 }
 

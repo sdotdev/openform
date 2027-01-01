@@ -111,7 +111,7 @@ describe("a question", () => {
   test.each([
     [undefined, "has to be an object"],
     [[], "has to be an object"],
-    [{ check: "delete" }, "There are: wiring, shape, save_shape, move, look, fit, verify, run, build."],
+    [{ check: "delete" }, "There are: wiring, shape, save_shape, design, move, look, fit, verify, run, build."],
     [{ check: "wiring", code: "" }, "Give the code"],
     [{ check: "wiring", code: "x", language: "tscircuit" }, 'has to be "SKiDL"'],
     [{ check: "wiring", code: "bad" }, "The script of this circuit has an error in line 2."],
@@ -514,6 +514,34 @@ describe("saving a shape", () => {
     [{ ...ask, at: [[1, 2]] }, '"at"'],
     [{ ...ask, cut: { across: "up", at: 5 } }, '"cut"'],
   ])("refuses %j", (question, words) => expect(() => readQuestion(question)).toThrow(words));
+});
+
+describe("handing over a design", () => {
+  const peg = { id: "peg", name: "Peg", shape: "function main(cad) { return cad.makeCylinder(5, 20, [0, 0, 0]); }" };
+  const design = { summary: "A peg.", parts: [{ ...peg, at: [[10, 20, 30]] }] };
+  const saving = () => ({
+    write: vi.fn(async () => {}),
+    keep: vi.fn(async () => ({ part_id: "peg", part: "Peg", pieces: ["Peg"] })),
+  });
+
+  test("is added at once, with its shapes", async () => {
+    const to = saving();
+    const reply = await ask({ check: "design", design }, to);
+    expect(good(reply).added).toMatchObject({ parts: 1, pieces: 1 });
+    expect(to.write).toHaveBeenCalledOnce();
+    expect(to.keep).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    [{ ...design, parts: [{ ...peg, shape: "function main() {}" }] }, "could not be made"],
+    [{ ...design, joints: [{ piece: { part: "peg" }, on: { part: "nothing" }, how: "fixed" }] }, "no part"],
+  ])("says what is wrong and adds nothing of %#", async (broken, words) => {
+    const to = saving();
+    const reply = await ask({ check: "design", design: broken }, to);
+    expect((reply as { problem: string }).problem).toContain(words);
+    expect(to.write).not.toHaveBeenCalled();
+    expect(to.keep).not.toHaveBeenCalled();
+  });
 });
 
 describe("joints", () => {

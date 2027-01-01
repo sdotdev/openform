@@ -72,6 +72,10 @@ export interface DesignJoint {
   how: "fixed" | "turns" | "slides";
   /** Missing on the shaft of a known motor, which gives the line itself. */
   along?: "x" | "y" | "z";
+  /** In the place of `along`, for a line that is not x, y or z, such as a hinge at 45 degrees. */
+  axis?: [number, number, number];
+  /** It moves with what holds this other piece, `ratio` times as far, as gears do. */
+  follows?: Which & { ratio: number };
   /** A point of the line that it turns about, in mm. */
   at?: [number, number, number];
   /** In degrees or mm from how it is drawn. */
@@ -239,7 +243,7 @@ function questions(raw: Json): Questions {
 }
 
 function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
-  const j = object(value, at, ["piece", "on", "how", "along", "at", "lowest", "highest"]);
+  const j = object(value, at, ["piece", "on", "how", "along", "axis", "follows", "at", "lowest", "highest"]);
   const which = (value: unknown, at: string): Which => {
     const w = object(value, at, ["part", "piece"]);
     const part = parts.find((p) => p.id === w.part);
@@ -262,7 +266,11 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
   must(!shaft || how === "turns", `${at}.how`, "what stands on the shaft of a motor turns");
   // On the shaft of a motor the line is the shaft, whatever else is said.
   if (!shaft) {
-    must(["x", "y", "z"].includes(j.along as string), `${at}.along`, "one of x, y, z");
+    if (j.axis === undefined) must(["x", "y", "z"].includes(j.along as string), `${at}.along`, "one of x, y, z");
+    else {
+      must(j.along === undefined, `${at}.along`, 'leave it out when "axis" is given');
+      must(Math.hypot(...point(j.axis, `${at}.axis`)) > 0, `${at}.axis`, "a direction, such as [1, 1, 0]");
+    }
     must((j.at !== undefined) === (how === "turns"), `${at}.at`, "a point of the line, only for what turns");
   }
   for (const field of ["lowest", "highest"]) {
@@ -283,11 +291,19 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
     must(lowest === undefined || lowest < far, `${at}.lowest`, `${reach} give less than ${far}`);
     must(highest === undefined || highest > -far, `${at}.highest`, `${reach} give more than ${-far}`);
   }
+  let follows: DesignJoint["follows"];
+  if (j.follows !== undefined) {
+    const { ratio, ...other } = object(j.follows, `${at}.follows`, ["part", "piece", "ratio"]);
+    must(typeof ratio === "number" && ratio !== 0 && Math.abs(ratio) <= 100_000, `${at}.follows.ratio`, "a number");
+    follows = { ...which(other, `${at}.follows`), ratio: ratio as number };
+  }
   return {
     piece,
     on,
     how,
-    ...(!shaft && { along: j.along as "x" | "y" | "z" }),
+    ...(follows && { follows }),
+    ...(!shaft && j.axis !== undefined && { axis: point(j.axis, `${at}.axis`) }),
+    ...(!shaft && j.axis === undefined && { along: j.along as "x" | "y" | "z" }),
     ...(!shaft && j.at !== undefined && { at: point(j.at, `${at}.at`) }),
     ...(lowest !== undefined && { lowest }),
     ...(highest !== undefined && { highest }),
@@ -537,7 +553,7 @@ function remedy(raw: Json): Remedy {
   return { kind: "fix", pieces: [a, b], summary: text(raw.summary, "summary", 400), sizes, moves, stops };
 }
 
-function read(source: string): Block | { wrong: string } {
+export function read(source: string): Block | { wrong: string } {
   try {
     const raw: unknown = JSON.parse(source);
     const kind = (raw as Json | null)?.kind;
