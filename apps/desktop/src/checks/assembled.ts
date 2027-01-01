@@ -123,3 +123,25 @@ export function apart(pieces: Assembled["pieces"]) {
       : [];
   });
 }
+
+/**
+ * Pieces that no chain of touching boxes ties to one that stays put, so a group that floats
+ * together is found too. With nothing held, only those apart from all others.
+ */
+export function adrift(pieces: Assembled["pieces"], held: ReadonlySet<string>) {
+  const tied = pieces.filter((p) => held.has(p.id));
+  if (!tied.length) return apart(pieces);
+  const loose = new Set(pieces.filter((p) => !held.has(p.id)));
+  for (const one of tied) {
+    for (const other of loose) {
+      if (gap(one.box_mm, other.box_mm) > APART_MM) continue;
+      loose.delete(other);
+      tied.push(other);
+    }
+  }
+  return [...loose].map((one) => {
+    const gaps = tied.map((other) => ({ nearest: other.name, gap_mm: gap(one.box_mm, other.box_mm) }));
+    const { nearest, gap_mm } = gaps.reduce((a, b) => (b.gap_mm < a.gap_mm ? b : a));
+    return { piece: one.name, nearest, gap_mm: round(gap_mm) };
+  });
+}

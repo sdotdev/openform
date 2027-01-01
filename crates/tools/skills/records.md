@@ -226,6 +226,10 @@ How two pieces are joined, `joints/j1.json`: `fixed` for screwed or glued. A pie
 
 Gears, belts, links that move together: one joint follows another with `"follows": { "joint": "j1", "ratio": -0.5 }`. It is then at ratio × that joint, both zero as drawn. Meshing gears of 20 and 40 teeth: on the 40-tooth joint, `-0.5`. A rack on a pinion is a `slides` joint that follows the turning one, ratio in mm for each degree. A motor drives only the joint that is followed. Gear teeth are not checked for meshing, and closed linkages (rings of joints, such as a four-bar) cannot be said.
 
+A joint moves by itself in a run only when a motor drives it: `"driven_by": { "motor": "servo-1", "ratio": 1, "offset": 0, "efficiency": { "state": "unknown", "reason": "Not measured." } }`, where `motor` is a piece whose part has an `actuator`, and the joint is at ratio × the motor + offset. Known servos and motors have theirs: take the record from `known_parts`. One motor drives one joint, because it has one shaft; anything else that moves with it `follows` that joint, and is drawn with the gears or link that make it so.
+
+Before you say that something moves, go along it piece by piece: the motor is fixed to something that stays put, its shaft or horn touches the piece it turns, and each further piece touches the one that carries it. Draw the shaft, horn, axle, hinge pin or gear that does the carrying. `verify` fails on pieces that float and on joints whose pieces stand apart.
+
 ## A material
 
 `materials/pla.json`. `family` is `metal`, `wood`, `masonry`, `glass`, `plastic`, `rubber`, `filament`, `resin` or `other`. Every figure needs its source, so leave what you do not have as unknown.
