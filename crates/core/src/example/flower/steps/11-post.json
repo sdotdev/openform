@@ -1,0 +1,11 @@
+{
+  "title": "Fit the post",
+  "instruction": "Print the post and slide it down through the middle of the head. As it goes, its teeth turn the petals and the drive gear with it.",
+  "pieces": [
+    "post"
+  ],
+  "wires": [],
+  "after": [
+    "10-button"
+  ]
+}

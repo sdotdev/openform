@@ -1,0 +1,14 @@
+{
+  "title": "Fit the pick up button",
+  "instruction": "Take the pick up button and fit it on the base. Connect the 2 wires shown.",
+  "pieces": [
+    "button"
+  ],
+  "wires": [
+    "board-d2-to-button-a1",
+    "button-b1-to-board-gnd-2"
+  ],
+  "after": [
+    "05-shoulder-servo"
+  ]
+}

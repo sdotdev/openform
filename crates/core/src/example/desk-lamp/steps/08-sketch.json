@@ -6,6 +6,6 @@
     "into": "board"
   },
   "after": [
-    "07-knob"
+    "07-light"
   ]
 }

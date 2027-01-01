@@ -85,7 +85,10 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     // Close on what goes in, with some of what is around it.
     view.fit(now.size > 0 ? now : undefined);
     if (now.size > 0) view.zoom(1.5);
-    view.arrive(now);
+    view.arrive(now, (id) => {
+      const part = drawn.find((i) => i.id === id)?.part_id;
+      return part === undefined ? undefined : state.shapes[part];
+    });
   }, [view, key, project, state.shapes, meshes]);
 
   const lost = [...now].filter((id) => !drawn.some((i) => i.id === id)).length;

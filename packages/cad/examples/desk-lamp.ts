@@ -50,7 +50,10 @@ This is an example that came with openform.`,
 function main(cad) {
   const plate = cad.makeBox([-58, -80, 0], [105, 52, 4]);
   const block = cad.makeBox([-21.2, -14, 4], [10.8, 4, 23.8]);
-  return plate.fuse(block);
+  // The neck is held on both sides: by the servo's shaft, and by a pin on a post opposite it.
+  const post = cad.makeBox([-5, 23, 4], [5, 26, 36]);
+  const pin = cad.drawPolysides(1.624, 8).sketchOnPlane("XY").extrude(2.8).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 23, 30]);
+  return plate.fuse(block).fuse(post).fuse(pin);
 }
 `,
   },
@@ -73,7 +76,9 @@ function main(cad) {
     .cut(cad.makeCylinder(15, 20, [48, 19, 112]))
     .cut(cad.makeCylinder(2.6, 8, [48, 19, 130]))
     .cut(cad.makeCylinder(6, 20, [48, 19, 136]));
-  return neck.fuse(shade);
+  // The hole for the post's pin, which holds the neck from the side away from the servo.
+  const hole = cad.drawPolysides(1.84, 8).sketchOnPlane("XY").extrude(4).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 22.5, 30]);
+  return neck.fuse(shade).cut(hole);
 }
 `,
     },
@@ -88,6 +93,9 @@ function main(cad) {
     ["knob", "knob-10k", "Brightness knob", [-36, 32, 4]],
   ],
   on: { light: "neck" },
+  last: {
+    neck: "Press the neck's hub onto the servo's shaft, then bend the base's post back a little and let its pin click into the hole on the other side.",
+  },
   turns: [
     {
       id: "neck-tilt",

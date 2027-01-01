@@ -46,7 +46,7 @@ const acrossWaist = (x: number): Tie[] => [[[x - 4, 24, 42], "turntable"], [[x -
 const fromElbow = (x: number): Tie[] => [
   [[x - 14, 20, 118], "upper-arm"],
   [[x, 20, 70], "upper-arm"],
-  [[x, 22, 56], "turntable"],
+  [[x, 27, 56], "turntable"],
   ...acrossWaist(x),
 ];
 // The gripper's crosses the elbow above its servo.
@@ -70,7 +70,7 @@ export const robotArm: Definition = {
 
 A small robot arm with a waist, a shoulder, an elbow and a gripper. Steer it with its hand remote, or press the button and it reaches down and closes its jaws.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno. Steer with the app over the model: **W A S D** is the left stick, the **arrow keys** are the right one. Space picks up or lets go. You can also drag a stick on the remote or hold the button.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno. Steer with the app over the model: **A D** turn the waist, **W S** move the shoulder, the **left and right arrows** close and open the claw, and the **up and down arrows** bend the elbow. Space picks up or lets go. You can also drag a stick on the remote or hold the button.
 2. Ask for a change, such as a longer forearm or a different grip.
 
 ## How you work it
@@ -91,7 +91,12 @@ This is an example that came with openform.`,
     name: "Base",
     code: `// The base, on which the waist's servo stands. All sizes are in mm, z is up.
 function main(cad) {
-  const plate = cad.makeBox([-90, -90, 0], [100, 70, 4]);
+  let plate = cad.makeBox([-90, -90, 0], [100, 70, 4]);
+  // Four pillars that the turntable slides on, so that the arm's weight rests on the base and the
+  // waist servo only has to turn it.
+  for (const x of [-15, 15]) {
+    for (const y of [-15, 15]) plate = plate.fuse(cad.makeBox([x - 3, y - 3, 4], [x + 3, y + 3, 33.3]));
+  }
   return [{ shape: plate, name: "Base", colour: "#2c3242" }];
 }
 `,
@@ -113,11 +118,14 @@ function main(cad) {
     {
       id: "turntable",
       name: "Turntable",
-      code: `// The plate on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
+      code: `// The plate on the waist servo's shaft, with the seat of the shoulder's servo, and opposite it the
+// post whose pin holds the upper arm from the other side. All sizes are in mm.
 function main(cad) {
   const disc = cad.makeBox([-22, -22, 33.5], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
   const seat = cad.makeBox([-21.2, -19, 38], [10.8, -1, 51.8]);
-  return [{ shape: disc.fuse(seat), name: "Turntable", colour: "#2f55b8" }];
+  const post = cad.makeBox([-4, 19, 38], [4, 22, 63]);
+  const pin = cad.drawPolysides(1.624, 8).sketchOnPlane("XY").extrude(3.2).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 19, 58]);
+  return [{ shape: disc.fuse(seat).fuse(post).fuse(pin), name: "Turntable", colour: "#2f55b8" }];
 }
 `,
     },
@@ -126,7 +134,9 @@ function main(cad) {
       name: "Upper arm",
       code: `// From the shoulder's shaft up to the elbow. All sizes are in mm.
 function main(cad) {
-  const bar = cad.makeBox([-7, 10.5, 51], [7, 17, 129]);
+  // A hole at its foot for the turntable's pin, so that it is held on both sides.
+  const hole = cad.drawPolysides(1.84, 8).sketchOnPlane("XY").extrude(4).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 17.5, 58]);
+  const bar = cad.makeBox([-7, 10.5, 51], [7, 17, 129]).cut(hole);
   return [{ shape: bar, name: "Upper arm", colour: "#e8eaee" }];
 }
 `,
@@ -142,8 +152,8 @@ function main(cad) {
   const rail = cad.makeBox([64, -19, 106], [76, 6, 115.8]);  // the servo lies on it
   const plate = cad.makeBox([64, 6, 104], [76, 7.5, 113]);
   const pin = ${eight(1.5, 110, 7.5, 12.2)};
-  // Its head keeps the jaw on.
-  const head = ${eight(2.6, 110, 12.2, 13.5)};
+  // Its head, a little wider than the jaw's hole, keeps the jaw on: the jaw snaps over it.
+  const head = ${eight(1.9, 110, 12.2, 13.5)};
   return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin).fuse(head), name: "Forearm", colour: "#e8eaee" }];
 }
 `,
@@ -177,6 +187,10 @@ function main(cad) {
     "stick-left": "remote",
     "stick-right": "remote",
     "jaw-2": "forearm",
+  },
+  last: {
+    "upper-arm":
+      "Press the foot of the arm onto the shoulder servo's shaft, then bend the turntable's post back a little and let its pin click into the hole on the other side.",
   },
   turns: [
     {
@@ -266,6 +280,8 @@ const int BUTTON = 2;
 const int STICK_PRESS = 4;
 // Left stick: waist (x), shoulder (y). Right stick: gripper (x), elbow (y).
 const int STICKS[4] = {A0, A1, A3, A2};
+// Which way each joint goes when its stick's reading rises.
+const int WAY[4] = {-1, 1, -1, 1};
 const int PINS[4] = {9, 10, 11, 5};
 const int MOST[4] = {90, 28, 30, 30};
 
@@ -319,8 +335,9 @@ void loop() {
   for (int i = 0; i < 4; i++) {
     // A stick pushed well off its middle moves its joint, a degree at a time.
     int push = analogRead(STICKS[i]);
-    if (push > 800 || held[i] > 0) want[i] = min(want[i] + 1, MOST[i]);
-    if (push < 220 || held[i] < 0) want[i] = max(want[i] - 1, 0);
+    int way = push > 800 ? WAY[i] : push < 220 ? -WAY[i] : 0;
+    if (way > 0 || held[i] > 0) want[i] = min(want[i] + 1, MOST[i]);
+    if (way < 0 || held[i] < 0) want[i] = max(want[i] - 1, 0);
   }
   for (int i = 0; i < 4; i++) {
     if (angle[i] < want[i]) angle[i]++;
@@ -330,10 +347,22 @@ void loop() {
   delay(20);
 }
 `,
+  // Its wires are tied by hand along the arm, across each joint close to its axis. A point added to lead
+  // one round a part stays put while the joint turns, and pulls it tight.
+  routed: false,
   // Nothing is scripted: the arm waits to be steered, by its sticks or by its app.
   run: { name: "Steer it", inputs: [], seconds: 9 },
   sticks: [
-    { name: "Left stick", keys: "w a s d", up: "f", left: "r", down: "b", right: "l", rest: "y x" },
+    {
+      name: "Left stick",
+      keys: "w a s d",
+      up: "f",
+      left: "r",
+      down: "b",
+      right: "l",
+      rest: "y x",
+      does: "A D turn the waist, W S move the shoulder",
+    },
     {
       name: "Right stick",
       keys: "ArrowUp ArrowLeft ArrowDown ArrowRight",
@@ -342,6 +371,7 @@ void loop() {
       down: "d",
       right: "c",
       rest: "z w",
+      does: "Left and right close and open the claw, up and down bend the elbow",
     },
   ],
   app: [["Pick up or let go", "p"]],
