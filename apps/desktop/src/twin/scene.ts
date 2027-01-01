@@ -46,6 +46,7 @@ import { DRAWN } from "./drawn";
 import { extent } from "./extent";
 import type { Control } from "./hands";
 import { splitMoving } from "./moving";
+import { Staging } from "./staging";
 import { clearest, wireWays } from "./wire-path";
 
 export interface Piece {
@@ -225,7 +226,18 @@ function spot() {
   return new CanvasTexture(canvas);
 }
 
+export interface Hand {
+  hand: number;
+  id: string;
+  x: number;
+  y: number;
+}
+
 export class View {
+  readonly #staging = new Staging();
+  /** Pieces that the staging hid, to be shown again at their turn. */
+  readonly #hidden = new Set<string>();
+  #hands: ((hands: Hand[]) => void) | undefined;
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
@@ -383,10 +395,13 @@ export class View {
   }
 
   /** Gives the pieces to draw. The same ones again change nothing, so the view stays where the user turned it. */
-  show(pieces: readonly Piece[]) {
+  show(pieces: readonly Piece[], building = false) {
     // A piece that is drawn anew is another object, so the handles are put on again after this.
     this.#handles?.detach();
     if (pieces.length === this.#shown.length && pieces.every((p, at) => same(p, this.#shown[at]))) return;
+    // What is new or has another shape, to be put in while the user watches.
+    const old = new Map(this.#shown.map((p) => [p.id, looks(p)]));
+    const fresh = pieces.filter((p) => old.get(p.id) !== looks(p)).map((p) => p.id);
     const before = this.#drawn;
     this.#drawn = new Map();
     this.#clear();
@@ -437,7 +452,60 @@ export class View {
     // For tests: how often there was something else to draw.
     const { dataset } = this.#renderer.domElement;
     dataset.shown = String(Number(dataset.shown ?? 0) + 1);
+    if (building && fresh.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.#staging.add(fresh, performance.now());
+      // For tests: how many pieces were put in while the user watched.
+      dataset.built = String(Number(dataset.built ?? 0) + fresh.length);
+    }
     this.draw();
+  }
+
+  /** Where the hands that put new pieces in are, in pixels of the picture. */
+  onHands(told: (hands: Hand[]) => void) {
+    this.#hands = told;
+    return () => {
+      this.#hands = undefined;
+    };
+  }
+
+  /** Just before a drawing: hides what waits, and holds back what is on its way in. */
+  #stage(now: number) {
+    const { waiting, turns } = this.#staging.at(now);
+    const up = this.#camera.up.clone().normalize();
+    const far = this.#far * 0.18;
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    const hands: Hand[] = [];
+    for (const [id, group] of this.#pieces) {
+      const at = this.#places[id];
+      if (at) group.position.set(...at.at_mm);
+      if (this.#hidden.delete(id)) group.visible = true;
+      if (waiting.has(id) && group.visible) {
+        group.visible = false;
+        this.#hidden.add(id);
+      }
+    }
+    for (const { id, hand, travel, place } of turns) {
+      const group = this.#pieces.get(id);
+      if (!group || !this.#places[id]) continue;
+      const eased = 1 - (1 - place) ** 3;
+      group.position.addScaledVector(up, far * (1 - eased));
+      group.updateMatrixWorld();
+      const on = new Box3().setFromObject(group).getCenter(new Vector3()).project(this.#camera);
+      const x = ((on.x + 1) / 2) * clientWidth;
+      const y = ((1 - on.y) / 2) * clientHeight;
+      // The hand comes from below and to the side, and then stays on the piece.
+      const away = (1 - travel) ** 2;
+      hands.push({
+        hand,
+        id,
+        x: x + away * (clientWidth * 0.25) * (hand - 1),
+        y: y + away * clientHeight * 0.35,
+      });
+    }
+    // Wires are laid once what they join stands there.
+    this.#wires.visible = !this.#staging.busy;
+    this.#hands?.(hands);
+    if (this.#staging.busy) requestAnimationFrame(() => this.draw());
   }
 
   #forget(drawn: Map<unknown, Drawn[]>) {
@@ -1161,6 +1229,7 @@ export class View {
         label.toggleAttribute("hidden", !line.visible);
       }
       this.#shine();
+      if (this.#staging.busy || this.#hidden.size) this.#stage(time);
       this.#renderer.render(this.#scene, this.#camera);
       if (this.#whole) window.dispatchEvent(new Event(DRAWN));
       const { clientWidth, clientHeight } = this.#renderer.domElement;
@@ -1279,6 +1348,7 @@ export class View {
   }
 
   #clear() {
+    this.#hidden.clear();
     this.#handles?.detach();
     this.glow(new Map());
     for (const group of this.#pieces.values()) this.#scene.remove(group);
@@ -1298,6 +1368,7 @@ export class View {
   }
 
   dispose() {
+    this.#staging.clear();
     cancelAnimationFrame(this.#arriving);
     this.#arrows = undefined;
     this.#handles?.dispose();

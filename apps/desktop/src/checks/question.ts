@@ -16,6 +16,8 @@ export type Question =
   /** Puts a piece somewhere else, or draws the product with a joint at another position. All that hangs on it comes along. */
   | { check: "move"; piece: string; to: Point }
   | { check: "move"; joint: string; to: number }
+  /** A brief block, which takes the place of the Brief. */
+  | { check: "brief"; brief: Record<string, unknown> }
   /** A design block, added to the project at once. */
   | { check: "design"; design: Record<string, unknown> }
   /** The whole product, with every piece where it stands. */
@@ -131,6 +133,9 @@ export function readQuestion(asked: unknown): Question {
       return { check: "shape", ...partCode(asked), ...cutOf(asked.cut) };
     case "save_shape":
       return saveShape(asked);
+    case "brief":
+      if (!isObject(asked.brief)) throw new BadQuestion('Give the brief as an object, in "brief".');
+      return { check: "brief", brief: asked.brief };
     case "design":
       if (!isObject(asked.design)) throw new BadQuestion('Give the design as an object, in "design".');
       return { check: "design", design: asked.design };
@@ -170,7 +175,7 @@ export function readQuestion(asked: unknown): Question {
     }
     default:
       throw new BadQuestion(
-        "There is no such check. There are: wiring, shape, save_shape, design, move, look, fit, verify, run, build.",
+        "There is no such check. There are: wiring, shape, save_shape, brief, design, move, look, fit, verify, run, build.",
       );
   }
 }

@@ -160,8 +160,8 @@ pub fn tools_folder(folder: &str) -> String {
     folder.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The tools that it has. All only read but "save_shape", "design" and "move", which can be undone.
-pub const TOOLS: [&str; 17] = [
+/// The tools that it has. All only read but "brief", "save_shape", "design" and "move", which can be undone.
+pub const TOOLS: [&str; 18] = [
     "skill",
     "known_parts",
     "overview",
@@ -173,6 +173,7 @@ pub const TOOLS: [&str; 17] = [
     "verify",
     "shape",
     "save_shape",
+    "brief",
     "design",
     "move",
     "look",

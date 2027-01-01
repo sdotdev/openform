@@ -236,7 +236,8 @@ export function planned(
     records.push({ record: "joint", value });
   }
   for (const joint of inTurn(design.joints)) {
-    hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
+    const redo = design.parts.some((part) => part.id === joint.piece.part && part.move);
+    hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1], redo);
   }
   return { records, before, shapes };
 }
@@ -266,6 +267,7 @@ function hold(
   by: string,
   newId: () => string,
   idOf: (which: { part: string; piece: number }) => string | undefined,
+  redo: boolean,
 ) {
   // What is there, with what the design has added or written again in its place.
   const over = <T extends { id: string }>(old: T[] | undefined, made: T[]) => [
@@ -289,7 +291,9 @@ function hold(
   };
   const piece = now.instances.find((i) => i.id === idOf(joint.piece));
   // What holds a piece already stays as it is.
-  if (!piece || piece.held || now.joints.some((j) => j.child === piece.id)) return;
+  const old = now.joints.find((j) => j.child === piece?.id);
+  // What holds a piece already stays as it is, unless the design says that it moves the part.
+  if (!piece || piece.held || (old && !redo)) return;
   const { how, on } = joint;
   // A project with y up has the z of the design as its y, and the y as its z the other way round.
   const yUp = project.manifest.up[1] === 1;
@@ -326,7 +330,7 @@ function hold(
       continue;
     }
     if (record.record !== "joint") continue;
-    record.value.id = newId();
+    record.value.id = old?.id ?? newId();
     if (record.value.moves.motion !== "fixed") {
       if (axis) {
         const long = Math.hypot(...axis);
@@ -339,6 +343,9 @@ function hold(
         }
       }
     }
+    // Said again as it was, it is not written again.
+    if (old && JSON.stringify(record.value) === JSON.stringify(old)) continue;
+    if (old) before.push({ record: "joint", value: old });
     records.push(record);
   }
 }

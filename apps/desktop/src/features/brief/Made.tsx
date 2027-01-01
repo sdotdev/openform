@@ -37,9 +37,14 @@ export function Out({ what, onClick }: { what: string; onClick: () => void }) {
   );
 }
 
-export function Row({ children }: { children: ReactNode }) {
+export function Row({ children, made }: { children: ReactNode; made?: string }) {
   return (
-    <li className="-mx-2 flex min-h-9 items-center gap-2 rounded-lg px-2 break-words hover:bg-muted/60">{children}</li>
+    <li
+      data-made={made}
+      className="-mx-2 flex min-h-9 items-center gap-2 rounded-lg px-2 break-words hover:bg-muted/60"
+    >
+      {children}
+    </li>
   );
 }
 

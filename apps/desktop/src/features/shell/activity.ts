@@ -33,12 +33,14 @@ export interface Activity {
 
 /** The agents as they are shown: the chat's AI leads, and its helpers have names of their own. */
 export const AGENTS = {
-  lead: "Lead agent",
+  lead: "Chat agent",
   mechanical: "Modelling agent",
   electronics: "Circuit agent",
   firmware: "Code agent",
-  tester: "Checking agent",
+  tester: "Test agent",
   brand: "Brand agent",
+  // Drawn as packaging is, which nothing else uses.
+  packaging: "Build agent",
   // The character of software work, which nothing else uses.
   software: "Research agent",
 } as const;
@@ -47,16 +49,22 @@ export type Role = keyof typeof AGENTS;
 /** By the name the program gives the helper. */
 const HELPERS: Record<string, Role> = {
   research: "software",
+  brief: "software",
   model: "mechanical",
   circuit: "electronics",
   code: "firmware",
+  assembly: "packaging",
+  brand: "brand",
+  test: "tester",
+  // The checking helper's name in chats from before.
   build: "tester",
 };
 
 /** The lead's step that sends a helper, such as "model: Make the grooves". */
 export function handoffOf(item: Item): { to: Role; task: string } | undefined {
   if (item.kind !== "tool" || item.agent || item.tool !== "other") return undefined;
-  const [, name, task] = /^(research|model|circuit|code|build): (.+)$/s.exec(item.label) ?? [];
+  const [, name, task] =
+    /^(research|brief|model|circuit|code|assembly|brand|test|build): (.+)$/s.exec(item.label) ?? [];
   return name && task ? { to: HELPERS[name] as Role, task } : undefined;
 }
 
@@ -99,6 +107,12 @@ const MODEL = '[data-show="model"]';
 
 /** openform's own tools, as the AI programs name them: the words while it runs and after. */
 const OWN: Record<string, [string, string, Place]> = {
+  brief: ["Writing the Brief", "Wrote the Brief", { ...all("brief"), open: true }],
+  design: [
+    "Building the design",
+    "Built the design",
+    { view: "view3d", part: "model", on: ['[data-show="model"]'], open: true },
+  ],
   skill: ["Reading openform's guide", "Read openform's guide", {}],
   overview: ["Reading the project", "Read the project", { ...all("brief"), read: true, open: true }],
   check: ["Checking the project's files", "Checked the project's files", { ...all("files"), read: true }],
