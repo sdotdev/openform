@@ -1,0 +1,19 @@
+{
+  "id": "neck-power-to-converter-out_plus",
+  "from": {
+    "instance_id": "neck",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "converter",
+    "pin_id": "out_plus"
+  },
+  "colour": "red",
+  "via": [
+    [
+      83.5,
+      -17,
+      47.2
+    ]
+  ]
+}

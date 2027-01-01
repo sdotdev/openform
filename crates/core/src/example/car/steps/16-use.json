@@ -1,0 +1,10 @@
+{
+  "title": "Power it and drive it",
+  "instruction": "Put two charged 18650 cells in the holder, unplug the USB cable, turn the switch on, set the car on the floor and hold 2 on the remote.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "15-sketch"
+  ]
+}

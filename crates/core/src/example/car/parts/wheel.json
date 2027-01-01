@@ -29,6 +29,10 @@
   "joined_pins": [],
   "shared_limits": [],
   "settings": {
+    "library": {
+      "kind": "word",
+      "value": "wheel-tt"
+    },
     "wheel_radius": {
       "kind": "measured",
       "value": {

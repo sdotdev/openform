@@ -1,0 +1,24 @@
+{
+  "id": "eye-right-ground-to-board-gnd-2",
+  "from": {
+    "instance_id": "eye-right",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-2"
+  },
+  "colour": "black",
+  "via": [
+    [
+      82,
+      -8,
+      41
+    ],
+    [
+      82,
+      -8,
+      74
+    ]
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "converter-out_minus-to-board-gnd-3",
+  "from": {
+    "instance_id": "converter",
+    "pin_id": "out_minus"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-3"
+  },
+  "colour": "black"
+}

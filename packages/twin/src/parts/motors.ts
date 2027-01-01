@@ -234,6 +234,8 @@ export const servo: PartModel = {
           if (target === undefined) return rest();
           if (last !== undefined && gap !== undefined && around.seconds - last > gap) return rest();
           const supply = around.volts("power").volts;
+          // With no power it stays where it is.
+          if (supply === 0) return rest();
           const free = supply === undefined ? undefined : figureAt(ratings, "free_speed", supply);
           if (supply === undefined || free === undefined) {
             speedProblem = around.problem(

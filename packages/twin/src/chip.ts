@@ -42,6 +42,8 @@ export interface Chip {
   };
   readonly seconds: number;
   runTo(seconds: number): void;
+  /** Takes the power away, or gives it back, and then the program starts from its beginning. */
+  power?(on: boolean): void;
   /** Calls `what` so many seconds of simulated time from now. Absent when the chip cannot time it that finely. */
   after?(seconds: number, what: () => void): void;
   drive(pin: string): Drive;

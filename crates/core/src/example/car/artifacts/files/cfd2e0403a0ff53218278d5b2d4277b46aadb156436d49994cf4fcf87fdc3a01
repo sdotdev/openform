@@ -1,0 +1,23 @@
+// An HC-SR04, standing: blue board, two metal cans with their dark mesh, and four pins. It looks along x.
+function draw(cad) {
+  const disc = (r, deep, x, y) => cad.makeCylinder(r, deep, [x, y, 11], [1, 0, 0]);
+  const can = (y) => disc(8.5, 12, 0, y).cut(disc(6.5, 3, 9, y));
+  const mesh = (y) => disc(6.5, 2, 9, y);
+  let pins = cad.makeBox([-1.2, -4.1, 0], [-0.6, -3.5, 3]);
+  for (let n = 1; n < 4; n++) pins = pins.fuse(cad.makeBox([-1.2, -4.1 + n * 2.54, 0], [-0.6, -3.5 + n * 2.54, 3]));
+  return [
+    { shape: cad.makeBox([-1.6, -22.5, 0], [0, 22.5, 20]), name: "Board", colour: "#1f57a8" },
+    { shape: can(-13).fuse(can(13)), name: "Cans", colour: "#c9ccd2" },
+    { shape: mesh(-13).fuse(mesh(13)), name: "Mesh", colour: "#2b2d33" },
+    { shape: cad.makeBox([0, -3.5, 16], [2, 3.5, 19]), name: "Crystal", colour: "#c9ccd2" },
+    { shape: pins, name: "Pins", colour: "#d8b24a" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

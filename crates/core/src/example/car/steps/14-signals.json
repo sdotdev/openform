@@ -1,0 +1,14 @@
+{
+  "title": "Wire the Uno to the driver",
+  "instruction": "Join IN1 to pin 3, IN2 to pin 5, IN3 to pin 6 and IN4 to pin 9.",
+  "more": "The video's caption says pin 8 for IN4, which is wrong: pin 8 is the receiver's.",
+  "wires": [
+    "board-d3-to-driver-in_1",
+    "board-d5-to-driver-in_2",
+    "board-d6-to-driver-in_3",
+    "board-d9-to-driver-in_4"
+  ],
+  "after": [
+    "13-neck-wires"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "eye-code",
+  "name": "Obstacle sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "eye"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Obstacle sensor/Obstacle sensor.js",
+        "bytes": 987,
+        "sha256": "5a2c064f11ae803be6615ea0482ad4c08cba2bfc86a25b001c6a841558194d47"
+      },
+      {
+        "path": "cad/Obstacle sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

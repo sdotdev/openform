@@ -1,0 +1,9 @@
+{
+  "id": "shield-on-board",
+  "name": "Sensor shield on board",
+  "parent": "board",
+  "child": "shield",
+  "moves": {
+    "motion": "fixed"
+  }
+}

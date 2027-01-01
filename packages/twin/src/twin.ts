@@ -244,6 +244,7 @@ export class Twin {
   readonly #printed = new Set<string>();
   /** Set once a person or a talk did something that the run does not say, so it is not the saved run any more. */
   #stepped_in = false;
+  #off = false;
 
   /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
   constructor({ project, simulation, firmware, shapes = {}, closeness = {}, weights = {}, strengths = {} }: Setup) {
@@ -583,6 +584,7 @@ export class Twin {
       return home.get(element);
     };
     const powered = wiring.powered(id);
+    const off = () => this.#off;
     // An output of a part may be set from inside, so each one is a source that starts switched off.
     for (const pin of piece.part.pins) if (pin.role === "output") this.#addSource(at(pin.id));
     const now = () => this.#clock();
@@ -593,7 +595,10 @@ export class Twin {
       get seconds() {
         return now();
       },
-      powered,
+      get powered() {
+        return off() ? false : powered;
+      },
+      power: (on) => this.#power(on),
       net,
       volts: (pin) => this.#volts(net(pin)),
       held: (pin) =>
@@ -646,12 +651,26 @@ export class Twin {
 
   #volts(net: number): ReturnType<Island["solution"]["net"]> {
     const rail = this.#wiring.rails.get(net);
+    if (rail && this.#off) return { state: "known", volts: 0 };
     if (rail) return Number.isNaN(rail.volts) ? { state: "unknown" } : { state: "known", volts: rail.volts };
     return this.#islandsOf.get(net)?.[0]?.solution.net(net) ?? { state: "floating" };
   }
 
   #touch(net: number) {
     for (const island of this.#islandsOf.get(net) ?? []) this.#dirty.add(island);
+  }
+
+  /** A switch in the battery's lead cuts every supply, and the board starts afresh when it is back. */
+  #power(on: boolean) {
+    if (on !== this.#off) return;
+    this.#off = !on;
+    for (const [net, rail] of this.#wiring.rails) {
+      const source = this.#sources.get(`rail ${net}`);
+      if (source) source.volts = on ? rail.volts : 0;
+      this.#touch(net);
+    }
+    this.#chip?.power?.(on);
+    this.#settle();
   }
 
   #onDrive(pin: string) {
@@ -905,7 +924,8 @@ export class Twin {
       const pulled =
         state === "floating" ? this.#islandsOf.get(source.net)?.[0]?.solution.pulled(source.net) : undefined;
       const tooHigh = pulled !== undefined && pulled > chip.levels.mostVolts;
-      const odd = reads && ((state === "floating" && !tooHigh) || between);
+      // Without power the chip reads nothing.
+      const odd = !this.#off && reads && ((state === "floating" && !tooHigh) || between);
       const seen = this.#odd.get(id);
       if (!odd) {
         if (seen?.problem !== undefined) this.#problems.end(this.#now, seen.problem);

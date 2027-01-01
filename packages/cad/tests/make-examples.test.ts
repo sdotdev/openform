@@ -52,6 +52,9 @@ export type Definition = {
     axis: Point;
     // Left out for a wheel, which goes round and round.
     range?: [number, number];
+    // Added to the motor's angle, and where the joint is before a run moves it (else range[0]).
+    offset?: number;
+    start?: number;
   }[];
   // A guide written by hand, such as one that follows a video, in place of the one worked out.
   // wires are "from.pin>to.pin".
@@ -360,7 +363,7 @@ async function write(made: Definition, client: CadClient) {
     about_mm: Point,
     axis: Point,
     range?: [number, number],
-    more: { follows?: [string, number]; slides?: boolean; mirrored?: boolean } = {},
+    more: { follows?: [string, number]; slides?: boolean; mirrored?: boolean; offset?: number } = {},
   ) =>
     put(`joints/${id}.json`, {
       id,
@@ -378,7 +381,7 @@ async function write(made: Definition, client: CadClient) {
             friction: nobody,
             to_start: nobody,
           },
-      ...(motor && { driven_by: { motor, ratio: more.mirrored ? -1 : 1, offset: 0, efficiency } }),
+      ...(motor && { driven_by: { motor, ratio: more.mirrored ? -1 : 1, offset: more.offset ?? 0, efficiency } }),
       ...(more.follows && { follows: { joint: more.follows[0], ratio: more.follows[1] } }),
     });
   for (const w of made.wheels ?? []) {
@@ -428,7 +431,7 @@ async function write(made: Definition, client: CadClient) {
     boards: [{ instance_id: "board", firmware: { artifact_id: "firmware", version: 1 } }],
     start: [
       ...(made.wheels ?? []).map((w) => ({ joint_id: `${w.id}-axle`, position: 0 })),
-      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.range?.[0] ?? 0 })),
+      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.start ?? t.range?.[0] ?? 0 })),
     ],
     contact: "is_reported",
     inputs:

@@ -1,0 +1,51 @@
+{
+  "id": "converter-shape",
+  "name": "5 V converter, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "converter"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "converter-code"
+        },
+        "revision": "5e4dfd87e9f4acb55a31584169cefbcffbacea713285f50d99dd15dfacb7a4d1"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/5 V converter/view.bin",
+        "bytes": 14256,
+        "sha256": "7f238a3c3a8fefbf18a06f9bab7d221951563f9c82ef779c6d525510a618d315"
+      },
+      {
+        "path": "cad/5 V converter/part.solids.json",
+        "bytes": 10907,
+        "sha256": "a7e6db95720bd64a3a9a4e490f816a2464c5cf5185b4799bf00384e8fde54244"
+      },
+      {
+        "path": "cad/5 V converter/shape.json",
+        "bytes": 1350,
+        "sha256": "b7baed0f368855c0f43a740059ac2b2fc0282b6c1a1d130573409261f626799e"
+      },
+      {
+        "path": "cad/5 V converter/part.step",
+        "bytes": 57202,
+        "sha256": "0563275e39ba93627763a7c7b15fbdc923f6a986eaa1755084d5be51e9bd5e5e"
+      }
+    ]
+  }
+}

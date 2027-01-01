@@ -1,0 +1,29 @@
+{
+  "id": "sonar-code",
+  "name": "Distance sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "sonar"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Distance sensor/Distance sensor.js",
+        "bytes": 1110,
+        "sha256": "cfd2e0403a0ff53218278d5b2d4277b46aadb156436d49994cf4fcf87fdc3a01"
+      },
+      {
+        "path": "cad/Distance sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

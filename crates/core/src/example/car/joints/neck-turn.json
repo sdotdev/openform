@@ -1,0 +1,65 @@
+{
+  "id": "neck-turn",
+  "name": "Neck",
+  "parent": "neck",
+  "child": "sonar-bracket",
+  "moves": {
+    "motion": "turns",
+    "about_mm": [
+      91,
+      0,
+      75.5
+    ],
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "lowest": {
+      "state": "known",
+      "number": -90,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "highest": {
+      "state": "known",
+      "number": 90,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "friction": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "to_start": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "driven_by": {
+    "motor": "neck",
+    "ratio": 1,
+    "offset": -90,
+    "efficiency": {
+      "state": "known",
+      "number": 1,
+      "unit": "1",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    }
+  }
+}

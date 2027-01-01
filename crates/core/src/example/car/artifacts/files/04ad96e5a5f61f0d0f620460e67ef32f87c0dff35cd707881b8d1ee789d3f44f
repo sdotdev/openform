@@ -1,0 +1,19 @@
+// An LM2596 step-down module. All sizes are in mm. It lies on z = 0.
+function draw(cad) {
+  const board = cad.makeBox([-21.5, -10.5, 0], [21.5, 10.5, 1.6]);
+  const can = (x) => cad.makeCylinder(4, 10, [x, 4, 1.6]);
+  return [
+    { shape: board, name: "Board", colour: "#1f57a8" },
+    { shape: can(-11).fuse(can(11)), name: "Capacitors", colour: "#c9ccd2" },
+    { shape: cad.makeBox([-5, -9, 1.6], [7, 3, 9]), name: "Coil", colour: "#3a3d42" },
+    { shape: cad.makeBox([8, -9, 1.6], [17, -4, 12]), name: "Trimmer", colour: "#2f6fd0" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

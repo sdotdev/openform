@@ -1,0 +1,24 @@
+{
+  "id": "battery-plus-to-switch-in",
+  "from": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "to": {
+    "instance_id": "switch",
+    "pin_id": "in"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -22,
+      28,
+      52
+    ],
+    [
+      -17,
+      28,
+      50.5
+    ]
+  ]
+}

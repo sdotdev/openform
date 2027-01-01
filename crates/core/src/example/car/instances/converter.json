@@ -1,0 +1,20 @@
+{
+  "id": "converter",
+  "part_id": "converter",
+  "name": "5 V converter",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -72,
+      32.5,
+      46
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}
