@@ -1,0 +1,12 @@
+{
+  "id": "receiver-ground-to-board-gnd-2",
+  "from": {
+    "instance_id": "receiver",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-2"
+  },
+  "colour": "black"
+}

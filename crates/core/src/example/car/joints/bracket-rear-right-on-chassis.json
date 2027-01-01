@@ -1,0 +1,9 @@
+{
+  "id": "bracket-rear-right-on-chassis",
+  "name": "Rear right bracket on chassis",
+  "parent": "chassis",
+  "child": "bracket-rear-right",
+  "moves": {
+    "motion": "fixed"
+  }
+}

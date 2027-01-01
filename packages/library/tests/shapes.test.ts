@@ -39,6 +39,8 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "insert-m3": { size: [4, 4, 5.7], floor: -5.7 },
   "motor-tt": { size: [70, 27.4, 22.5], floor: 0 },
   "wheel-tt": { size: [63, 29, 63], floor: -31.5 },
+  "bracket-tt": { size: [24, 12, 15], floor: -15 },
+  "switch-rocker": { size: [14, 10, 12], floor: -8 },
   "driver-l298n": { size: [43, 43, 27], floor: 0 },
   "servo-mg90s": { size: [32, 12.4, 32], floor: 0 },
   "distance-hc-sr04": { size: [13.6, 45, 20], floor: 0 },

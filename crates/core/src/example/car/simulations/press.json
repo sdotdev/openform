@@ -1,6 +1,6 @@
 {
   "id": "press",
-  "name": "Press the button and let it drive",
+  "name": "Drive it",
   "boards": [
     {
       "instance_id": "board",
@@ -12,11 +12,11 @@
   ],
   "start": [
     {
-      "joint_id": "left-axle",
+      "joint_id": "rear-left-axle",
       "position": 0
     },
     {
-      "joint_id": "right-axle",
+      "joint_id": "rear-right-axle",
       "position": 0
     },
     {
@@ -29,21 +29,6 @@
     }
   ],
   "contact": "is_reported",
-  "inputs": [
-    {
-      "at_seconds": 0.5,
-      "input": {
-        "input": "press",
-        "instance_id": "button"
-      }
-    },
-    {
-      "at_seconds": 0.8,
-      "input": {
-        "input": "let_go",
-        "instance_id": "button"
-      }
-    }
-  ],
+  "inputs": [],
   "seconds": 8
 }

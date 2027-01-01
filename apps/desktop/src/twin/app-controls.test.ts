@@ -13,6 +13,11 @@ it("reads the buttons that an example's app sends to its board", () => {
   ]);
 });
 
+it("reads a button that is held, and the keys that work it", () => {
+  const button = '<button type="button" data-send="F" data-release="X" data-keys="w ArrowUp" disabled>Forward</button>';
+  expect(controlsOf(button)).toEqual([{ send: "F", label: "Forward", release: "X", keys: ["w", "arrowup"] }]);
+});
+
 it("reads the joysticks of the robot arm's app", () => {
   const page = readFileSync(
     new URL("../../../../crates/core/src/example/robot-arm/app/index.html", import.meta.url),

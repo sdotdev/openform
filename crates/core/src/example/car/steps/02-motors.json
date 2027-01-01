@@ -1,0 +1,22 @@
+{
+  "title": "Put the wheels on and the motors under the chassis",
+  "instruction": "Push a wheel onto each motor. Screw each motor under the chassis on its bracket, wheel outwards and metal end towards the middle.",
+  "more": "The flat sides of the shaft line up with the wheel's hub. Turn the chassis over and push 2 screws down through it into each bracket, then 2 through the bracket into the motor.",
+  "pieces": [
+    "motor-rear-left",
+    "motor-rear-right",
+    "motor-front-left",
+    "motor-front-right",
+    "wheel-rear-left",
+    "wheel-rear-right",
+    "wheel-front-left",
+    "wheel-front-right",
+    "bracket-rear-left",
+    "bracket-rear-right",
+    "bracket-front-left",
+    "bracket-front-right"
+  ],
+  "after": [
+    "01-print"
+  ]
+}

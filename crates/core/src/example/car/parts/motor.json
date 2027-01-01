@@ -1,7 +1,7 @@
 {
   "id": "motor",
   "name": "Gear motor",
-  "count": 2,
+  "count": 4,
   "twin_model": "dc-motor",
   "mass": {
     "from": "supplied",
@@ -50,9 +50,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          50,
-          9,
-          12
+          59,
+          6,
+          11.25
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -85,9 +85,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          50,
-          -9,
-          12
+          59,
+          -6,
+          11.25
         ],
         "evidence": {
           "supplied_by": "openform",

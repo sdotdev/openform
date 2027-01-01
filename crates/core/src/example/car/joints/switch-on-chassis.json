@@ -1,0 +1,9 @@
+{
+  "id": "switch-on-chassis",
+  "name": "Switch on chassis",
+  "parent": "chassis",
+  "child": "switch",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "buzzer-code"
         },
-        "revision": "e3c19f2cb4f5cf21b17c7d76fb9277b5318c2c0022fb76ba611c67727cc61146"
+        "revision": "5aff5d628000b0d50f06b1dbb1597969ec000e8fecdbf9a343999a7228a04493"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Buzzer/view.bin",
-        "bytes": 24336,
-        "sha256": "91d489d3e1b6ffdf7c4e4402ac263ed9d26eb902bd66511796baf3a20660412d"
+        "bytes": 24240,
+        "sha256": "447e5a29ad28718ab93f9111984bb6cde187cb13b5ac3f27bb7322383bab498c"
       },
       {
         "path": "cad/Buzzer/part.solids.json",
-        "bytes": 24056,
-        "sha256": "9ef7a1d86808cf9405b2b816e65f113d0a76406fed6c5fdde0c7d686beddb786"
+        "bytes": 26728,
+        "sha256": "864d9baa5b4969e808011f5e911969555c47fb37ca2d6ffb984565ff017e5cfe"
       },
       {
         "path": "cad/Buzzer/shape.json",
-        "bytes": 1320,
-        "sha256": "19ba2802a5b49bacad1b4f6bf38c039d57eaf7c16dbf34d12f592428e7d08285"
+        "bytes": 1342,
+        "sha256": "b4e0b028535f8ea5b6a7ab0506278f08bee52f4aee589fee926ca5e1733c548f"
       },
       {
         "path": "cad/Buzzer/part.step",
-        "bytes": 17598,
-        "sha256": "b4b08ae6239b8578af91ce4e2cc37209e8fef35f1a8b398dd4151c138b1a4897"
+        "bytes": 19979,
+        "sha256": "8fc3a89cda3af5e8098e47ea2b9608e4ee15d3f80f7e285580ac58f1cadc0d3e"
       }
     ]
   }

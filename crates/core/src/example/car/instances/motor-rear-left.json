@@ -1,0 +1,20 @@
+{
+  "id": "motor-rear-left",
+  "part_id": "motor",
+  "name": "Rear left motor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -70,
+      35,
+      20.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

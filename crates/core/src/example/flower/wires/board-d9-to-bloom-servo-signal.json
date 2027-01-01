@@ -8,5 +8,22 @@
     "instance_id": "bloom-servo",
     "pin_id": "signal"
   },
-  "colour": "orange"
+  "colour": "orange",
+  "via": [
+    [
+      -13.9,
+      -32.2,
+      24.1
+    ],
+    [
+      -31.4,
+      -32.2,
+      24.1
+    ],
+    [
+      -33.9,
+      -32.2,
+      26.6
+    ]
+  ]
 }
