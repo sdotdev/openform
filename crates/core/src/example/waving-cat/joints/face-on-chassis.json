@@ -1,9 +1,0 @@
-{
-  "id": "face-on-chassis",
-  "name": "Face on chassis",
-  "parent": "chassis",
-  "child": "face",
-  "moves": {
-    "motion": "fixed"
-  }
-}

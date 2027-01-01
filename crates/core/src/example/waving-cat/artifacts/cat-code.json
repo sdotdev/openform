@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Cat/Cat.js",
-        "bytes": 1346,
-        "sha256": "eb06fbfb88f4d3bd080726ed6a29fae10d41caf5b3e1603bf55168679c800e02"
+        "bytes": 1534,
+        "sha256": "002eb6fb5e932af57e303a08babfc2ed1d139b9e8c62f4927e9acccbbcadeee2"
       },
       {
         "path": "cad/Cat/source.json",

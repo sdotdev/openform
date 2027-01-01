@@ -177,7 +177,7 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await page.getByLabel("Speed").selectOption("4");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("time")).toContainText("3.00 of 3 s", { timeout: 60_000 });
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.locator("canvas")).toHaveAttribute("data-tinted", "");
   await expect(page.locator("#panel-run").getByText(/ touches /)).toHaveCount(0);
 });
@@ -200,7 +200,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
   await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s", { timeout: 60_000 });
   expect(await points()).toBeGreaterThan(2);
   // Paused mid-run or finished, the reset frame is at time zero: one point for each piece.
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.poll(points).toBe(2);
   // Part way through, the worker is still there and answers with time zero.
   await page.getByRole("button", { name: "Run settings" }).click();
@@ -210,7 +210,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("Simulated time 2.00");
   expect(await points()).toBeGreaterThan(2);
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.00");
   await expect.poll(points).toBe(2);
 });
@@ -236,7 +236,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await page.waitForTimeout(400);
   expect(await time(page)).toBe(at);
 
-  await page.getByRole("button", { name: "Reset" }).press("Enter");
+  await page.getByRole("button", { name: "Stop", exact: true }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.00");
 
   await page.getByLabel("Speed").selectOption("4");

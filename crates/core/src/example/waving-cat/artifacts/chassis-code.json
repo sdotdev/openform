@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Stand/Stand.js",
-        "bytes": 311,
-        "sha256": "777733cf2452fe984ff39259dfa9cb71d83039713534e2155bdabb8665946680"
+        "bytes": 433,
+        "sha256": "7e79d1c41c29b68664619ef496dc55427a933e8c0df740b30700e45a57aae36e"
       },
       {
         "path": "cad/Stand/source.json",

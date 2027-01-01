@@ -408,6 +408,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   }, [view, way, section, spread, sizes, project, shapes, meshes, preview, only]);
   // A reset ends the run, and what was picked from it.
   const ran = state.frame !== undefined;
+  // Joints turned by hand are put back by a run, so that Stop leaves everything as it was drawn.
+  useEffect(() => {
+    if (!ran) return;
+    setPose([]);
+    setStill([]);
+  }, [ran]);
   /** What the last answer added or moved, lit until the user picks something or puts it away. */
   const fresh = useFresh(project);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new pieces must be lit again.
