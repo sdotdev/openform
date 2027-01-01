@@ -7,24 +7,32 @@ type Json = Record<string, unknown>;
 const isObject = (x: unknown): x is Json => typeof x === "object" && x !== null && !Array.isArray(x);
 const all = (x: unknown): Json[] => (Array.isArray(x) ? x.filter(isObject) : []);
 
-export function withThere(raw: Json, project: Project): Json {
+export function withThere(given: Json, project: Project): Json {
+  // A copy, as a reference by name is rewritten to the part's id.
+  const raw = structuredClone(given);
   const listed = all(raw.parts);
   const named = [
     ...all(raw.wires).flatMap((w) => [w.from, w.to]),
     ...all(raw.joints).flatMap((j) => [j.piece, j.on, j.follows]),
   ].filter(isObject);
   const added: Json[] = [];
-  for (const { part } of named) {
-    if ([...listed, ...added].some((p) => p.id === part)) continue;
-    const there = project.parts.find((p) => p.id === part || p.name.toLowerCase() === String(part).toLowerCase());
+  for (const ref of named) {
+    if ([...listed, ...added].some((p) => p.id === ref.part)) continue;
+    const there = project.parts.find(
+      (p) => p.id === ref.part || p.name.toLowerCase() === String(ref.part).toLowerCase(),
+    );
     if (!there) continue;
+    // A name such as "Pot and stem" is not an id that a design may use.
+    const has = [...listed, ...added].find((p) => p.id === there.id || p.name === there.name);
+    ref.part = has?.id ?? there.id;
+    if (has) continue;
     const pieces = project.instances.filter((i) => i.part_id === there.id);
     added.push({
-      id: part,
+      id: there.id,
       name: there.name,
       count: Math.max(1, pieces.length),
       pins: there.pins.map(({ id, label, role }) => ({ id, label: label.slice(0, 20), role })),
     });
   }
-  return added.length ? { ...raw, parts: [...listed, ...added] } : raw;
+  return { ...raw, parts: [...listed, ...added] };
 }

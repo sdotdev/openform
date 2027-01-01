@@ -11,7 +11,7 @@ const project = {
 
 test("a petal at 45 degrees hangs on a part that is there and follows another", () => {
   const petal = (id: string) => ({ id, shape: "function main() {}", at: [[0, 0, 0]] });
-  const hinge = { on: { part: "chassis" }, how: "turns", at: [0, 0, 80] };
+  const hinge = { on: { part: "Pot and stem" }, how: "turns", at: [0, 0, 80] };
   const design = {
     summary: "Two more petals.",
     parts: [petal("a"), petal("b")].map((p) => ({ ...p, name: p.id })),
@@ -22,7 +22,7 @@ test("a petal at 45 degrees hangs on a part that is there and follows another", 
   };
   const block = read(JSON.stringify({ kind: "design", ...withThere(design, project) }));
   expect(block).toMatchObject({
-    joints: [{ axis: [1, 1, 0] }, { follows: { part: "a", piece: 1, ratio: 1 } }],
+    joints: [{ axis: [1, 1, 0], on: { part: "chassis" } }, { follows: { part: "a", piece: 1, ratio: 1 } }],
   });
 });
 
