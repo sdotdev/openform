@@ -112,7 +112,10 @@ function way(pieces: Pieces, from: Vector3, to: Vector3, ends: Vector3[]): Vecto
   const isBlocked = (p: Vector3) => {
     const key = p.toArray().join();
     let known = blocked.get(key);
-    if (known === undefined) blocked.set(key, (known = p.z < CLEAR || inside(pieces, p, CLEAR).length > 0));
+    if (known === undefined) {
+      known = p.z < CLEAR || inside(pieces, p, CLEAR).length > 0;
+      blocked.set(key, known);
+    }
     return known;
   };
   const at = ([i, j, k]: Triple) => new Vector3(i, j, k).multiplyScalar(CELL).add(from);
