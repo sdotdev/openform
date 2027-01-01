@@ -1,5 +1,6 @@
 import type { Pin, PinAbility, PinAt, Project } from "@openform/contracts";
 import { Groups, type Net } from "./circuit.ts";
+import { lineKind } from "./lines.ts";
 import { boardOf, MODELS, modelOf } from "./parts/index.ts";
 import { windingOhms } from "./parts/motors.ts";
 import type { Problems } from "./problems.ts";
@@ -368,7 +369,7 @@ export function checkWiring(
           `The code of ${instance.name} does not cite a datasheet by its web address, so it is not run and ${instance.name} does nothing here.`,
         );
       }
-    } else if (part.twin_model !== undefined && instance.id !== board?.id) {
+    } else if (part.twin_model !== undefined && instance.id !== board?.id && !lineKind(part)) {
       const model = MODELS.get(part.twin_model);
       if (!model) {
         const text = boardOf(part)

@@ -248,6 +248,10 @@ export const JOINT: Record<Motion["motion"], Text> = {
 };
 
 export const PROBLEM: Record<ProblemKind, Text> = {
+  unsupported: {
+    text: "Everything has weight. What nothing holds up falls, so each piece needs a way down to what stands on the desk.",
+    checked: "openform",
+  },
   snapped: {
     text: "Everything that stretches has a pull at which it breaks. A longer one, or a thicker one, takes more.",
     checked: "openform",

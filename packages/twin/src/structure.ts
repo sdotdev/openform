@@ -41,7 +41,8 @@ interface Neck {
   child: InstanceId;
   /** Strength in MPa times the section modulus in mm³, so N·mm. */
   takes: number;
-  carried: Piece[];
+  /** The pieces past the joint. */
+  below: Set<InstanceId>;
 }
 
 export class Structure {
@@ -56,6 +57,9 @@ export class Structure {
   readonly #foot: [number, number][] = [];
   /** Weights that a test has put on pieces, in kg. */
   readonly added = new Map<InstanceId, number>();
+  /** What the lines pull on, set before each check. */
+  pulls: () => { piece: InstanceId; at: Vector; force: Vector }[] = () => [];
+  readonly #floor: number;
   standing: Standing | undefined;
   bending: Record<JointId, Bending> = {};
 
@@ -100,6 +104,7 @@ export class Structure {
       return pose ? mine.map((c) => add(pose.at, turnBy(pose.turn, c))) : [];
     });
     const floor = points.reduce((low, p) => Math.min(low, dot(p, this.#up)), Number.POSITIVE_INFINITY);
+    this.#floor = Number.isFinite(floor) ? floor : 0;
     this.#foot = hull(points.filter((p) => dot(p, this.#up) < floor + STANDING).map((p) => this.#onFloor(p)));
     if (unweighed.length) {
       limits.add(
@@ -127,8 +132,10 @@ export class Structure {
         name: joint.name,
         child: joint.child,
         takes: (strength ?? PRINTED) * modulus,
-        carried: this.#pieces.filter(
-          (p) => p.id === joint.child || mechanism.chain(p.id).some((j) => j.child === joint.child),
+        below: new Set(
+          project.instances
+            .filter((i) => i.id === joint.child || mechanism.chain(i.id).some((j) => j.child === joint.child))
+            .map((i) => i.id),
         ),
       });
     }
@@ -145,30 +152,50 @@ export class Structure {
   }
 
   check(now: number) {
-    const weights = this.#pieces.flatMap((p) => this.#weight(p) ?? []);
-    const kg = weights.reduce((sum, w) => sum + w.kg, 0);
-    if (this.#foot.length >= 3 && kg > 0) {
-      const centre = weights.reduce<Vector>((sum, w) => add(sum, scale(w.at, w.kg / kg)), [0, 0, 0]);
-      const margin = inside(this.#foot, this.#onFloor(centre));
+    const pulls = this.pulls();
+    // Every force on the product: its weights downwards, and what the lines pull with. A line from one piece
+    // of the product to another pulls both ways and so cancels out.
+    const forces = [
+      ...this.#pieces.flatMap((p) => {
+        const w = this.#weight(p);
+        return w ? [{ piece: p.id, at: w.at, force: scale(this.#up, -w.kg * GRAVITY), kg: w.kg }] : [];
+      }),
+      ...pulls.map((p) => ({ ...p, kg: 0 })),
+    ];
+    const kg = forces.reduce((sum, f) => sum + f.kg, 0);
+    const down = forces.reduce((sum, f) => sum - dot(f.force, this.#up), 0);
+    if (this.#foot.length >= 3 && kg > 0 && down > 0) {
+      // The spot on the floor about which the forces have no turning left.
+      let [x, y] = [0, 0];
+      for (const { at, force } of forces) {
+        const pressed = -dot(force, this.#up);
+        const high = dot(at, this.#up) - this.#floor;
+        const [ax, ay] = this.#onFloor(at);
+        const [fx, fy] = this.#onFloor(force);
+        x += (pressed * ax + fx * high) / down;
+        y += (pressed * ay + fy * high) / down;
+      }
+      const margin = inside(this.#foot, [x, y]);
       this.standing = { margin_mm: margin, mass_g: kg * 1000 };
       if (margin < 0) {
         this.#problems.begin(
           now,
           "tips",
-          `It would tip over unless it is held down: the centre of its ${Math.round(kg * 1000)} g is ${Math.round(-margin)} mm outside what it stands on. Make the base wider or heavier on the other side, or keep the weight closer in.`,
+          `It would tip over unless it is held down: the weight and pull on its ${Math.round(kg * 1000)} g come down ${Math.round(-margin)} mm outside what it stands on. Make the base wider or heavier on the other side, or keep the load closer in.`,
+          [],
+          "tips",
         );
       }
     }
-    for (const { joint, name, child, takes, carried } of this.#necks) {
+    for (const { joint, name, child, takes, below } of this.#necks) {
       const line = this.#mechanism.line(joint);
       const pose = this.#where(child);
       if (!pose) continue;
       // Where it is joined: the spot that it turns about, or else its own origin.
       const about = line?.turns ? line.point : pose.at;
       let moment: Vector = [0, 0, 0];
-      for (const piece of carried) {
-        const w = this.#weight(piece);
-        if (w) moment = add(moment, cross(minus(w.at, about), scale(this.#up, -w.kg * GRAVITY)));
+      for (const { piece, at, force } of forces) {
+        if (below.has(piece)) moment = add(moment, cross(minus(at, about), force));
       }
       const bending = length(moment);
       if (!bending) continue;
@@ -178,7 +205,9 @@ export class Structure {
         this.#problems.begin(
           now,
           "overloaded",
-          `${name} would break: its weight bends it with ${Math.round(bending)} N·mm, and the part takes about ${Math.round(takes)}. Make it thicker there, or take weight off.`,
+          `${name} would break: what it carries bends it with ${Math.round(bending)} N·mm, and the part takes about ${Math.round(takes)}. Make it thicker there, or take load off.`,
+          [],
+          `overloaded ${joint}`,
         );
       }
     }

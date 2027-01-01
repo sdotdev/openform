@@ -41,6 +41,25 @@ export function loosePieces(project: Project, shapes: Shapes): InstanceId[] {
     .map((i) => i.id);
 }
 
+/** Pieces joined or wired to each other but to nothing that is held. In reality they would fall together. */
+export function adrift(project: Project): InstanceId[] {
+  if (!project.instances.some((i) => i.held)) return [];
+  const links = [
+    ...project.joints.map((j) => [j.parent, j.child] as const),
+    ...project.wires.map((w) => [w.from.instance_id, w.to.instance_id] as const),
+  ];
+  const holds = new Set<string>(project.instances.filter((i) => i.held).map((i) => i.id));
+  for (let size = -1; size < holds.size; ) {
+    size = holds.size;
+    for (const [a, b] of links) {
+      if (holds.has(a)) holds.add(b);
+      if (holds.has(b)) holds.add(a);
+    }
+  }
+  const tied = new Set<string>(links.flat());
+  return project.instances.filter((i) => tied.has(i.id) && !holds.has(i.id)).map((i) => i.id);
+}
+
 export class Loose {
   readonly #world: RAPIER.World;
   readonly #mechanism: Mechanism;
@@ -62,7 +81,11 @@ export class Loose {
     this.#mechanism = mechanism;
     this.#up = scale(up, 1 / length(up));
     this.#world = new RAPIER.World(xyz(scale(this.#up, -GRAVITY_MM)));
-    this.#world.integrationParameters.lengthUnit = 1000;
+    // How deep Rapier lets things sink into each other grows with this. At 100 it is 0.1 mm.
+    this.#world.integrationParameters.lengthUnit = 100;
+    // Stiffer than its 30 Hz, or a stack of parts sags by millimetres.
+    this.#world.integrationParameters.contact_natural_frequency = 120;
+    this.#world.integrationParameters.numSolverIterations = 8;
     const parts = new Map(project.parts.map((p) => [p.id, p]));
     const falls = new Set(loose);
     let lowest = Number.POSITIVE_INFINITY;
@@ -139,6 +162,11 @@ export class Loose {
 
   mass(id: InstanceId): number {
     return this.#loose.get(id)?.body.mass() ?? 0;
+  }
+
+  /** A test weight that is put on a loose piece. */
+  weigh(id: InstanceId, kg: number) {
+    this.#loose.get(id)?.body.setAdditionalMass(kg, true);
   }
 
   /** A pull on a loose piece, in N, at a spot in the product's space, for one step. */

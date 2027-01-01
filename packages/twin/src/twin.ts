@@ -9,7 +9,7 @@ import { Esp32, isEspModel } from "./esp32-s3.ts";
 import { checkFigures } from "./figures.ts";
 import { lineKind, linesOf } from "./lines.ts";
 import { type Load, Loads, nextSpeed, PER_DEGREE, type Weights } from "./load.ts";
-import { Loose, loosePieces } from "./loose.ts";
+import { adrift, Loose, loosePieces } from "./loose.ts";
 import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
@@ -338,6 +338,14 @@ export class Twin {
     }
     const lines = linesOf(project, this.#mechanism, weights, this.#limits);
     this.#fallers = loosePieces(project, shapes);
+    const floating = adrift(project);
+    if (floating.length) {
+      this.#problems.begin(
+        0,
+        "unsupported",
+        `${floating.map((id) => this.#names.get(id)).join(", ")} ${floating.length > 1 ? "are" : "is"} joined to nothing that is held, so ${floating.length > 1 ? "they float" : "it floats"} here and would fall on a desk. Join ${floating.length > 1 ? "them" : "it"} to the rest.`,
+      );
+    }
     this.#loose =
       this.#fallers.length || lines.some((l) => l.letsGo)
         ? new Loose(project, this.#mechanism, shapes, weights, this.#fallers, up, this.#limits)
@@ -346,7 +354,8 @@ export class Twin {
     this.#structure = new Structure(
       project,
       this.#mechanism,
-      (id) => this.#where(id),
+      // In the product's own space: a product that drives takes its foot with it.
+      (id) => this.#mechanism.pose(id),
       shapes,
       weights,
       strengths,
@@ -365,7 +374,11 @@ export class Twin {
       this.#structure.added,
     );
     this.#snags = new Snags(project, this.#mechanism, shapes, this.#problems, up);
-    const listed = [...wiring.pieces.values()].map(({ instance, part }) => ({
+    this.#structure.pulls = () => this.#physics.pulls();
+    // Loose pieces are moved by the physics, so contact leaves them to it.
+    const fallers = new Set(this.#fallers);
+    const standing = [...wiring.pieces.values()].filter(({ instance }) => !fallers.has(instance.id));
+    const listed = standing.map(({ instance, part }) => ({
       id: instance.id,
       name: instance.name,
       part: part.id,
@@ -463,6 +476,7 @@ export class Twin {
       else phone.open(input.method, input.path, input.body);
     } else if (input.input === "weigh") {
       this.#structure.added.set(input.instance_id, input.grams / 1000);
+      this.#loose?.weigh(input.instance_id, input.grams / 1000);
       this.#structure.check(this.#now);
     } else if (input.input === "move_joint") {
       this.#moveByHand(input.joint.joint_id, input.joint.position);
@@ -1010,6 +1024,7 @@ export class Twin {
     this.#ticks++;
     this.#chip?.tick();
     const length = 1 / TICKS_PER_SECOND;
+    this.#physics.snap(this.#now);
     for (const part of this.#parts) {
       part.run.tick?.(length);
       if (part.run.motor) this.#moveMotor(part.id, part.run.motor, part.drives, length);
@@ -1017,7 +1032,7 @@ export class Twin {
     this.#swing(length);
     if (this.#vehicle.drives && this.#vehicle.step()) this.#lastMove = this.#now;
     const moved = this.#vehicle.drives ? (pose: Pose) => placedAfter(this.#vehicle.pose, pose) : undefined;
-    if (this.#physics.step(length, this.#now, moved)) this.#lastMove = this.#now;
+    if (this.#physics.step(length, moved)) this.#lastMove = this.#now;
     // Weight is looked at ten times a second, and once at the start.
     if (this.#ticks % 100 === 1) this.#structure.check(this.#now);
     this.#settle();
@@ -1133,7 +1148,8 @@ export class Twin {
   #moveJoint(joint: JointId, wanted: number): number {
     const mechanism = this.#mechanism;
     const before = mechanism.position(joint);
-    const allowed = mechanism.within(joint, wanted);
+    // A figure that has run away must not spread to every piece.
+    const allowed = mechanism.within(joint, Number.isNaN(wanted) ? before : wanted);
     const blockers = this.#contacts.move(joint, allowed, this.#now);
     const reached = mechanism.position(joint);
     if (reached !== before) this.#lastMove = this.#now;

@@ -61,6 +61,8 @@ export interface Load {
    */
   inertia: number;
   inertiaKnown: boolean;
+  /** How fast the pull of lines grows as it moves. The step takes it into account, so that a stiff line cannot throw it about. */
+  stiffness?: number;
   /** False when a friction or an efficiency is not known. Then it needs at least this much. */
   sure: boolean;
   /** The pieces that weigh on it, the heaviest load first. */
@@ -100,7 +102,7 @@ export class Loads {
 
   /** Joints that nothing drives. Each is kept under a name of its own, as if it had a motor. */
   readonly #free: JointId[] = [];
-  readonly #lines: (joint: JointId) => number;
+  readonly #lines: (joint: JointId) => { hold: number; stiffness: number };
 
   /** Weights that a test has put on pieces, in kg. */
   readonly added: ReadonlyMap<InstanceId, number>;
@@ -112,7 +114,7 @@ export class Loads {
     up: Vector,
     limits: Set<string>,
     /** What it takes to hold a joint against the lines, as `Physics.hold` says. */
-    lines: (joint: JointId) => number = () => 0,
+    lines: (joint: JointId) => { hold: number; stiffness: number } = () => ({ hold: 0, stiffness: 0 }),
     added: ReadonlyMap<InstanceId, number> = new Map(),
   ) {
     this.added = added;
@@ -172,7 +174,11 @@ export class Loads {
             `What ${motor} has to move is not known, because nobody knows ${missing}. It moves here as if nothing were attached, and neither its current nor whether it stalls is checked.`,
           );
         } else if (joint.moves.motion === "turns" && kg !== undefined && kg > 0 && weight?.inertia.state !== "known") {
-          limits.add(`The inertia of ${name} is not known, so ${motor} reaches its speed here without any delay.`);
+          limits.add(
+            free
+              ? `The inertia of ${name} is not known, so it swings as if all its weight were at one point.`
+              : `The inertia of ${name} is not known, so ${motor} reaches its speed here without any delay.`,
+          );
         }
       }
       const { moves } = joint;
@@ -234,7 +240,12 @@ export class Loads {
       // What gets lost on the way must be pushed too.
       const loss = 1 / (efficiency ?? 1);
       // The lines pull on the joint that leads, which already counts what follows it.
-      let hold = this.#mechanism.lead(joint.id)[0] === joint.id ? this.#lines(joint.id) * drive.ratio : 0;
+      let hold = 0;
+      if (this.#mechanism.lead(joint.id)[0] === joint.id) {
+        const pull = this.#lines(joint.id);
+        hold = pull.hold * drive.ratio;
+        load.stiffness = (load.stiffness ?? 0) + pull.stiffness * drive.ratio ** 2;
+      }
       const heavier: Both = [0, 0];
       for (const piece of carried) {
         const kg = (known(piece.weight?.mass) ?? 0) + (this.added.get(piece.id) ?? 0);
@@ -271,10 +282,12 @@ export class Loads {
     }
     const without = (rubs: number) => Math.max(0, Math.abs(load.hold) - rubs);
     load.bare = { moving: without(joints.moving), still: without(joints.still) };
+    const motorless = motor.startsWith("joint ");
     for (const { carried, push, spin, loss } of moved.values()) {
-      const kg = known(carried.weight?.mass) ?? 0;
+      const kg = (known(carried.weight?.mass) ?? 0) + (this.added.get(carried.id) ?? 0);
       load.from.push({ name: carried.name, kg, hold: -(kg * dot(push, this.#down)) / MM_PER_M });
-      const about = this.#about(carried, kg, spin);
+      // A swinging joint needs some inertia to fall at all, so a piece without one counts as a point.
+      const about = this.#about(carried, known(carried.weight?.mass) ?? 0, spin) ?? (motorless ? 0 : undefined);
       if (about === undefined) load.inertiaKnown = false;
       else load.inertia += ((kg * dot(push, push) + about) * loss) / MM_PER_M;
     }
@@ -310,13 +323,13 @@ export function nextSpeed(now: {
   /** The push at standstill, and how much of it goes for each unit of speed. */
   push: number;
   drag: number;
-  load: Pick<Load, "hold" | "friction" | "toStart" | "inertia">;
+  load: Pick<Load, "hold" | "friction" | "toStart" | "inertia" | "stiffness">;
 }): number {
   const { speed, seconds, push, drag, load } = now;
   const net = push - load.hold;
   const stays = Math.abs(net) <= towards(net, load.toStart);
   if (speed === 0 && stays) return 0;
-  const mass = load.inertia / seconds + drag;
+  const mass = load.inertia / seconds + drag + (load.stiffness ?? 0) * seconds;
   if (mass === 0) return 0;
   const free = ((load.inertia / seconds) * speed + net) / mass;
   const slowed = Math.max(0, Math.abs(free) - towards(free, load.friction) / mass);

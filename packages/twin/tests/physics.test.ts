@@ -155,3 +155,44 @@ describe("weight", () => {
     expect(run(setup, 0.5).joints.hinge?.position).toBeGreaterThan(30);
   });
 });
+
+describe("what a blind check broke", () => {
+  const winch = (settings: Record<string, number>) =>
+    strung(
+      {
+        pieces: {
+          base: thing("base", 1),
+          spool: thing("spool", 0.01),
+          motor: b.motor,
+          battery: b.battery,
+          post: thing("post", 0.01),
+          line: band("string", settings),
+        },
+        held: ["base"],
+        at: { base: [0, 0, 0], spool: [0, 40, 0], post: [150, 40, 0] },
+        joints: [
+          { ...b.turns("turn", "base", "spool", [0, 40, 0], b.drivenBy("motor")) },
+          { id: "on", name: "on", parent: "base", child: "post", moves: { motion: "fixed" } },
+        ],
+        wires: ["battery.plus motor.a", "battery.minus motor.b"],
+      },
+      { line: { path: [tie("spool", [0, 10, 0]), tie("post")], winds: { joint_id: "turn", radius_mm: 10 } } },
+    );
+
+  it("stays finite when a motor winds a stiff line, and stalls or snaps it", () => {
+    for (const settings of [{ stiffness: 20 }, { stiffness: 20, free_length: 50 }]) {
+      const frame = run(winch(settings), 1);
+      expect(Number.isFinite(frame.joints.turn?.position)).toBe(true);
+    }
+  });
+
+  it("says that pieces tied only to each other float", () => {
+    const setup = b.plan({
+      pieces: { base: thing("base", 1), a: thing("a", 0.01), c: thing("c", 0.01) },
+      held: ["base"],
+      joints: [{ id: "on", name: "on", parent: "a", child: "c", moves: { motion: "fixed" } }],
+      at: { base: [0, 0, 0], a: [0, 200, 0], c: [0, 210, 0] },
+    });
+    expect(run(setup, 0.1).problems.map((p) => p.kind)).toContain("unsupported");
+  });
+});
