@@ -1,0 +1,15 @@
+{
+  "title": "Fit the remote receiver",
+  "instruction": "Push a jumper wire onto each of the receiver's three pins, then press the receiver into the slot at the very front. S goes to pin 8, the middle pin to 5V and the minus pin to GND.",
+  "pieces": [
+    "receiver"
+  ],
+  "wires": [
+    "receiver-signal-to-board-d8",
+    "receiver-vcc-to-board-5v",
+    "receiver-ground-to-board-gnd-2"
+  ],
+  "after": [
+    "11-uno-power"
+  ]
+}

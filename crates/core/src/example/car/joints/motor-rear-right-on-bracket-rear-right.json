@@ -1,0 +1,9 @@
+{
+  "id": "motor-rear-right-on-bracket-rear-right",
+  "name": "Rear right motor on bracket-rear-right",
+  "parent": "bracket-rear-right",
+  "child": "motor-rear-right",
+  "moves": {
+    "motion": "fixed"
+  }
+}

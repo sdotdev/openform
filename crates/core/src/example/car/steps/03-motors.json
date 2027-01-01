@@ -1,0 +1,13 @@
+{
+  "title": "Screw the motors under the chassis",
+  "instruction": "Turn the chassis over. Hold each motor under it with its bracket, wheel outwards and its metal end towards the middle. Push 2 screws down through the chassis into each bracket, and 2 through the bracket into the motor.",
+  "pieces": [
+    "bracket-rear-left",
+    "bracket-rear-right",
+    "bracket-front-left",
+    "bracket-front-right"
+  ],
+  "after": [
+    "02-wheels"
+  ]
+}

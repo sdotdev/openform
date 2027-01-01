@@ -1,0 +1,36 @@
+{
+  "id": "switch",
+  "name": "Switch",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.003,
+      "unit": "kg",
+      "evidence": {
+        "source": "Worked out from its size and what it is made of.",
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "bought": {
+      "kind": "yes",
+      "value": true
+    }
+  }
+}

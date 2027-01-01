@@ -12,6 +12,8 @@ const HALF_TURN_Z: Turn = [0, 0, 1, 0];
 const STRAIGHT: Turn = [0, 0, 0, 1];
 /** A quarter turn to the right, seen from above. */
 const QUARTER_RIGHT: Turn = [0, 0, -Math.SQRT1_2, Math.SQRT1_2];
+/** A quarter turn to the left, seen from above. */
+const QUARTER_LEFT: Turn = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 /** The axles are this far ahead of and behind the middle, and the wheels this far out. */
 const AXLE_X = 70;
 const WHEEL_Y = 61;
@@ -28,20 +30,22 @@ const called = (id: string) => `${id[0]?.toUpperCase()}${id.slice(1)}`.replace("
 const corners = (kind: string) => CORNERS.map((c) => `${kind}-${c.id}`);
 
 const motorWires = [
-  ["driver.out_1", "motor-rear-left.a", "red"],
-  ["driver.out_2", "motor-rear-left.b", "black"],
-  ["driver.out_1", "motor-front-left.a", "red"],
-  ["driver.out_2", "motor-front-left.b", "black"],
+  ["driver.out_3", "motor-rear-left.a", "red"],
+  ["driver.out_4", "motor-rear-left.b", "black"],
+  ["driver.out_3", "motor-front-left.a", "red"],
+  ["driver.out_4", "motor-front-left.b", "black"],
   // The right motors face the other way, so their leads are swapped for all four to drive ahead.
-  ["driver.out_3", "motor-rear-right.b", "black"],
-  ["driver.out_4", "motor-rear-right.a", "red"],
-  ["driver.out_3", "motor-front-right.b", "black"],
-  ["driver.out_4", "motor-front-right.a", "red"],
+  ["driver.out_1", "motor-rear-right.b", "black"],
+  ["driver.out_2", "motor-rear-right.a", "red"],
+  ["driver.out_1", "motor-front-right.b", "black"],
+  ["driver.out_2", "motor-front-right.a", "red"],
 ] as const;
-/** Each lead goes up through the hole in the plate on its own side. */
-const through = (side: number): Point[] => [
-  [26, side * 30, 39],
-  [26, side * 30, 52],
+/** From a motor's tab under the plate, up through the hole on its side, to the terminals on the driver's side. */
+const toTerminal = (side: number, x: number): Point[] => [
+  [x, side * 25, 61],
+  [24.5, side * 25, 61],
+  [24.5, side * 25, 40],
+  [0, side * 22, 38],
 ];
 
 export const car: Definition = {
@@ -81,7 +85,7 @@ function main(cad) {
   const post = (x, y) => cad.makeCylinder(3.5, 3, [x, y, 46]).cut(cad.makeCylinder(1.6, 3, [x, y, 46]));
   let plate = box(-100, -45, 43, 100, 45, 46);
   // The holes that the motors' wires come up through.
-  for (const y of [-34, 26]) plate = plate.cut(box(20, y, 43, 32, y + 8, 46));
+  for (const y of [-32, 24]) plate = plate.cut(box(21.5, y, 43, 27.5, y + 8, 46));
   // The screws of the four brackets.
   for (const x of [-69, -55, 55, 69]) for (const y of [-19.6, 19.6]) plate = plate.cut(cad.makeCylinder(1.6, 3, [x, y, 43]));
   plate = plate.fuse(box(-22, 34, 46, -6, 45, 58)).cut(box(-19.9, 35.6, 50, -8.1, 43.4, 58));
@@ -117,7 +121,8 @@ function main(cad) {
     ]),
     ["battery", "battery-2x18650", "Batteries", [-62, 0, 46]],
     ["switch", "switch-rocker", "Switch", [-14, 39.5, 58]],
-    ["driver", "driver-l298n", "Motor driver", [0, 0, 49]],
+    // Its heatsink towards the batteries, so its signal pins face the Uno.
+    ["driver", "driver-l298n", "Motor driver", [0, 0, 49], QUARTER_LEFT],
     ["board", "arduino-uno-r3", "Uno", [28, 31, 49], QUARTER_RIGHT],
     ["receiver", "ir-receiver-vs1838b", "Remote receiver", [92, 0, 52]],
   ],
@@ -131,28 +136,48 @@ function main(cad) {
   })),
   // Pins that the library does not place, in the space of each part's shape.
   places: {
-    motor: { a: [50, 9, 12], b: [50, -9, 12] },
+    motor: { a: [59, 6, 11.25], b: [59, -6, 11.25] },
+    battery: { plus: [39, 8, 10], minus: [39, -8, 10] },
     driver: {
-      enable_a: [18, -15, 4],
-      in_1: [18, -9, 4],
-      in_2: [18, -3, 4],
-      in_3: [18, 3, 4],
-      in_4: [18, 9, 4],
-      enable_b: [18, 15, 4],
-      out_1: [-8, 21, 6],
-      out_2: [-2, 21, 6],
-      out_3: [-2, -21, 6],
-      out_4: [-8, -21, 6],
-      motor_power: [-19, -8, 6],
-      ground: [-19, 0, 6],
-      power: [-19, 8, 6],
+      out_1: [-17.5, -2.5, 12],
+      out_2: [-17.5, 2.5, 12],
+      out_3: [17.5, 2.5, 12],
+      out_4: [17.5, -2.5, 12],
+      motor_power: [-14.5, -17.5, 12],
+      ground: [-9.5, -17.5, 12],
+      power: [-4.5, -17.5, 12],
+      enable_a: [2.5, -18.3, 10],
+      in_1: [5.04, -18.3, 10],
+      in_2: [7.58, -18.3, 10],
+      in_3: [10.12, -18.3, 10],
+      in_4: [12.66, -18.3, 10],
+      enable_b: [15.2, -18.3, 10],
     },
   },
   // from, to, colour. The two motors of a side share that side's output.
   wires: [
     // The switch is part of the case's red lead.
-    ["battery.plus", "driver.motor_power", "red"],
-    ["battery.minus", "driver.ground", "black"],
+    [
+      "battery.plus",
+      "driver.motor_power",
+      "red",
+      [
+        [-22, 28, 56],
+        [-6, 32, 62],
+        [25, 28, 66],
+        [25, -14.5, 66],
+      ],
+    ],
+    [
+      "battery.minus",
+      "driver.ground",
+      "black",
+      [
+        [-22, -26, 58],
+        [24, -26, 62],
+        [24, -9.5, 62],
+      ],
+    ],
     ["driver.ground", "board.gnd-1", "black"],
     ["driver.power", "board.5v", "red"],
     // The two caps that the module comes with, which keep both sides enabled.
@@ -165,12 +190,11 @@ function main(cad) {
     ["receiver.signal", "board.d8", "yellow"],
     ["receiver.vcc", "board.5v", "red"],
     ["receiver.ground", "board.gnd-2", "black"],
-    ...motorWires.map(([from, to, colour]): [string, string, string, Point[]] => [
-      from,
-      to,
-      colour,
-      through(to.includes("left") ? 1 : -1),
-    ]),
+    ...motorWires.map(([from, to, colour]): [string, string, string, Point[]] => {
+      const side = to.includes("left") ? 1 : -1;
+      // The driver's output is on the side of the motors that it turns.
+      return [from, to, colour, toTerminal(side, from === "driver.out_3" || from === "driver.out_2" ? -2.5 : 2.5)];
+    }),
   ],
   steps: [
     {
@@ -234,7 +258,7 @@ function main(cad) {
       slug: "driver-motors",
       title: "Wire the motors into the driver",
       instruction:
-        "Put the left side's pair into OUT1 and OUT2 and the right side's into OUT3 and OUT4, as the colours show. If one side later turns backwards, swap its two wires here.",
+        "Put the right side's pair into OUT1 and OUT2 and the left side's into OUT3 and OUT4, as the colours show. If one side later turns backwards, swap its two wires here.",
       pieces: ["driver"],
       wires: motorWires.map(([from, to]) => `${from}>${to}`),
     },
@@ -287,6 +311,7 @@ function main(cad) {
 // The app sends one letter at a time: F and B drive, X stops driving, L and R steer,
 // C steers straight and 0 stops.
 const int IR = 8;
+// IN1 and IN2 turn the right side, IN3 and IN4 the left.
 const int IN1 = 3, IN2 = 5, IN3 = 6, IN4 = 9;
 
 int drive = 0, steer = 0;
@@ -308,10 +333,10 @@ void wheels(int left, int right) {
   }
   leftWay = left;
   rightWay = right;
-  digitalWrite(IN1, left > 0);
-  digitalWrite(IN2, left < 0);
-  digitalWrite(IN3, right > 0);
-  digitalWrite(IN4, right < 0);
+  digitalWrite(IN1, right > 0);
+  digitalWrite(IN2, right < 0);
+  digitalWrite(IN3, left > 0);
+  digitalWrite(IN4, left < 0);
 }
 
 // One message of the remote (NEC): the number of a key, or -2 while one is held, or -1.

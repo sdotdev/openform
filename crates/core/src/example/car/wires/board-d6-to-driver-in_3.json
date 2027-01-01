@@ -1,0 +1,12 @@
+{
+  "id": "board-d6-to-driver-in_3",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d6"
+  },
+  "to": {
+    "instance_id": "driver",
+    "pin_id": "in_3"
+  },
+  "colour": "white"
+}

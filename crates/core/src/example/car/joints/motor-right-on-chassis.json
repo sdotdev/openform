@@ -1,9 +1,0 @@
-{
-  "id": "motor-right-on-chassis",
-  "name": "Right motor on chassis",
-  "parent": "chassis",
-  "child": "motor-right",
-  "moves": {
-    "motion": "fixed"
-  }
-}

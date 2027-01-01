@@ -1,0 +1,13 @@
+{
+  "title": "Join the motors of each side",
+  "instruction": "On each side, twist the front and back motors' red leads together, and their black leads together. Feed each side's pair up through the hole in the chassis on that side.",
+  "pieces": [
+    "motor-rear-left",
+    "motor-rear-right",
+    "motor-front-left",
+    "motor-front-right"
+  ],
+  "after": [
+    "03-motors"
+  ]
+}

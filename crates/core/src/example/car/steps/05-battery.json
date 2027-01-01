@@ -1,0 +1,10 @@
+{
+  "title": "Screw down the battery case",
+  "instruction": "With the chassis the right way up, set the empty battery case at the back. Push 2 screws down through the holes inside it and through the chassis, and tighten nuts onto them underneath.",
+  "pieces": [
+    "battery"
+  ],
+  "after": [
+    "04-motor-wires"
+  ]
+}

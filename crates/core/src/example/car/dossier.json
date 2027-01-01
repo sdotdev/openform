@@ -1,6 +1,6 @@
 {
-  "tagline": "Drives around and keeps clear of walls",
-  "summary": "A four-wheel car that drives its back wheels. Press its button and an Arduino Uno drives two gear motors through an L298N, and a distance sensor turns it away from walls.",
+  "tagline": "A four-wheel car that you drive",
+  "summary": "A four-wheel Arduino car that you drive with an infrared remote or from its app. Four bought gear motors and wheels, an L298N, an Uno and two 18650 cells on one printed plate.",
   "concepts": [],
   "areas": [],
   "constraints": [],

@@ -1,0 +1,20 @@
+{
+  "id": "wheel-rear-left",
+  "part_id": "wheel",
+  "name": "Rear left wheel",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -70,
+      61,
+      31.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

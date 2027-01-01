@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "wheel-code"
         },
-        "revision": "c9477dedc84faf1b7d2ad9d7a52b5064950ea61739b55bddc4ddbe8a9dcee745"
+        "revision": "1457f67f9922127c0d43326b02f1b47cda3a1118a5cdbbad19cc19c1bba6c211"
       }
     ],
     "tool": {
@@ -29,7 +29,7 @@
       {
         "path": "cad/Wheel/view.bin",
         "bytes": 58752,
-        "sha256": "f0fdcdd97f59e3e7d3481135a1be0130a3df22f78d8a4318a495903f17d6f53c"
+        "sha256": "f9f6afd17e6de82f13e069a91322e58061ddb3de6dada449b6f3232ce9ee3cff"
       },
       {
         "path": "cad/Wheel/part.solids.json",
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Wheel/shape.json",
-        "bytes": 1296,
-        "sha256": "307250b80259f9bf54dfa5f75f3cf53eaad130f72f410d74a4bde0c3767b9206"
+        "bytes": 1297,
+        "sha256": "501d05471609cadde6eab82203ef682b50286e84573ee8b19666d97ac5297058"
       },
       {
         "path": "cad/Wheel/part.step",
         "bytes": 37829,
-        "sha256": "3a7d1334560a4b2b01771bb865c175333f7ee5037e9cf20b3b932b50c99f0214"
+        "sha256": "92752a410dc9e17d055a980b51118643202e06b64d47f43c6f391f67f6889d37"
       }
     ]
   }

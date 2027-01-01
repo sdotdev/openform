@@ -1,0 +1,10 @@
+{
+  "title": "Push in the switch",
+  "instruction": "The switch comes wired into the battery case's red lead. Push it into the top of its tower until it clicks. No screws. Set it to off.",
+  "pieces": [
+    "switch"
+  ],
+  "after": [
+    "05-battery"
+  ]
+}
