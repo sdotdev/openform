@@ -4,7 +4,7 @@ import type { Input, InstanceId, JointId, PartId, PinAt, Project, Simulation } f
 import type { Chip } from "./chip.ts";
 import { type Island, islands, type Source } from "./circuit.ts";
 import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts";
-import { ARENA_MM, Vehicle } from "./drive.ts";
+import { ARENA_MM, Vehicle, wheelRadius } from "./drive.ts";
 import { Esp32, isEspModel } from "./esp32-s3.ts";
 import { checkFigures } from "./figures.ts";
 import { lineKind, linesOf } from "./lines.ts";
@@ -189,6 +189,8 @@ export class Twin {
   readonly #loose: Loose | undefined;
   /** How fast each joint that nothing drives swings, in degrees or mm each second. */
   readonly #swinging = new Map<JointId, number>();
+  /** The joints that carry a wheel. */
+  readonly #wheels: ReadonlySet<JointId>;
   /** When the wires were last looked at. */
   #snagged = 0;
   readonly #estimates: string[];
@@ -331,6 +333,7 @@ export class Twin {
     this.#mechanism = new Mechanism(project, simulation.start, this.#limits);
     const up = simulation.up ?? project.manifest.up;
     this.#vehicle = new Vehicle(project, this.#mechanism, up);
+    this.#wheels = new Set(project.joints.filter((j) => wheelRadius(project, j.child)).map((j) => j.id));
     if (this.#vehicle.drives) {
       this.#limits.add(
         "Its wheels never slip, and it drives through the walls of its floor. The weight of the whole product is not counted as load on the motors of its wheels.",
@@ -1005,6 +1008,8 @@ export class Twin {
   /** What nothing drives swings under its weight and the pull of any line. */
   #swing(seconds: number) {
     for (const [joint, load] of this.#loads.free()) {
+      // The floor turns a wheel that nothing drives.
+      if (this.#wheels.has(joint)) continue;
       if (!load.inertiaKnown || load.inertia <= 0) continue;
       const speed = nextSpeed({
         speed: this.#swinging.get(joint) ?? 0,
