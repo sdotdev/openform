@@ -24,8 +24,6 @@ export function withThere(raw: Json, project: Project): Json {
       name: there.name,
       count: Math.max(1, pieces.length),
       pins: there.pins.map(({ id, label, role }) => ({ id, label: label.slice(0, 20), role })),
-      // Where they stand is not read again, as they are not moved.
-      at: pieces.filter((i) => i.place.state === "known").map(() => [0, 0, 0]),
     });
   }
   return added.length ? { ...raw, parts: [...listed, ...added] } : raw;

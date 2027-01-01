@@ -13,7 +13,7 @@ import { ends, hitText, swing } from "../cad/swing";
 import { contactDoubt } from "../cad/words";
 import { planned } from "../guide/apply";
 import { read } from "../guide/blocks";
-import { designGaps } from "../guide/gaps";
+import { stillMissing } from "../guide/gaps";
 import { withThere } from "../guide/there";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
@@ -404,7 +404,8 @@ export class Checks {
     for (const { shape, asked, built, made: shaped } of made) {
       await keep({ part_id: shape.partId, code: asked, made: shaped, built, stop });
     }
-    const gaps = designGaps(block);
+    // Not what is there already and drawn, such as a part that a joint only names.
+    const gaps = stillMissing(block, project);
     const not_drawn = [...gaps.noShape, ...gaps.noPlace];
     const count = (record: string) =>
       plan.records.filter((r) => r.record === record).length - plan.before.filter((r) => r.record === record).length;

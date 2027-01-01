@@ -235,11 +235,26 @@ export function planned(
     before.push({ record: "joint", value: project.joints.find((j) => j.id === value.id) as Joint });
     records.push({ record: "joint", value });
   }
-  // What follows another joint comes after it, so that the other is there to be named.
-  for (const joint of [...design.joints].sort((a, b) => Number(!!a.follows) - Number(!!b.follows))) {
+  for (const joint of inTurn(design.joints)) {
     hold(records, before, joint, project, by, newId, (w) => pieces.get(w.part)?.[w.piece - 1]);
   }
   return { records, before, shapes };
+}
+
+/** What follows another joint comes after it, so that the other is there to be named. */
+export function inTurn(joints: DesignJoint[]): DesignJoint[] {
+  const key = ({ part, piece }: Which) => `${part} ${piece}`;
+  const waiting = new Map(joints.map((j) => [key(j.piece), j]));
+  const done: DesignJoint[] = [];
+  const add = (joint: DesignJoint) => {
+    // Taken out first, so that two that follow each other do not go round.
+    if (!waiting.delete(key(joint.piece))) return;
+    const first = joint.follows && waiting.get(key(joint.follows));
+    if (first) add(first);
+    done.push(joint);
+  };
+  for (const joint of joints) add(joint);
+  return done;
 }
 
 /** Says what holds a piece in the same way as the form in the Model tab does, so that both give the same records. */
