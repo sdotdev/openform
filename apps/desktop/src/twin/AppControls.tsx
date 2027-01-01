@@ -1,19 +1,34 @@
 import { Button } from "@openform/ui";
 import { AppWindow as AppWindowIcon } from "@openform/ui/icons";
-import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import type React from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import { OpenApp } from "../preview/Preview";
 import { visible } from "../sessions/visible";
 import type { TwinStore } from "./store";
 
-export type Control = { label: string; send: string };
+/** release: sent on letting go, which makes it a button that is held. keys: that work it too, in lower case. */
+export type Control = { label: string; send: string; release?: string; keys?: string[] };
 
 /** The buttons of a project's own page that send text to its board, which is how the examples' apps steer. */
 export function controlsOf(page: string): Control[] {
-  return [...page.matchAll(/<button\b[^>]*\bdata-send="([^"<>&]+)"[^>]*>([^<>&]+)<\/button>/g)].map(
-    ([, send, label]) => ({ send: send as string, label: (label as string).trim() }),
+  return [...page.matchAll(/<button\b([^>]*\bdata-send="[^"<>&]+"[^>]*)>([^<>&]+)<\/button>/g)].map(
+    ([, tag, label]) => {
+      const of = (name: string) => tag?.match(new RegExp(`\\bdata-${name}="([^"<>&]+)"`))?.[1];
+      const [release, keys] = [of("release"), of("keys")?.toLowerCase().split(" ")];
+      return {
+        send: of("send") as string,
+        label: (label as string).trim(),
+        ...(release && { release }),
+        ...(keys && { keys }),
+      };
+    },
   );
 }
+
+/** A key pressed while someone writes is theirs. */
+const writing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 /** A product's app inside the simulation: its buttons, sent to the simulated board. The run starts by itself. */
 export function AppControls({ store }: { store: TwinStore }) {
@@ -60,13 +75,48 @@ export function AppControls({ store }: { store: TwinStore }) {
     if (ready) begin();
   }, [ready]);
 
-  if (!ready) return null;
   const send = async (text: string) => {
+    if (board === undefined) return;
     store.setLive(true);
     if (!store.getState().pace?.running) await store.start({ unsaved: true });
     store.say(board, text);
     setSent(text);
   };
+  const held = useRef(new Set<Control>());
+  const press = (c: Control) => {
+    if (c.release !== undefined) held.current.add(c);
+    void send(c.send);
+  };
+  const letGo = (c: Control) => {
+    if (c.release !== undefined && held.current.delete(c)) void send(c.release);
+  };
+  const key = useEffectEvent((e: KeyboardEvent) => {
+    const down = e.type === "keydown";
+    if (down && (writing(e.target) || e.ctrlKey || e.metaKey || e.altKey)) return;
+    const name = e.key.toLowerCase();
+    const control = ready && controls.find((c) => c.keys?.includes(name));
+    if (!control) return;
+    e.preventDefault();
+    if (!down) letGo(control);
+    else if (!e.repeat) press(control);
+  });
+  const letAllGo = useEffectEvent(() => {
+    for (const c of held.current) letGo(c);
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => key(e);
+    const away = () => letAllGo();
+    window.addEventListener("keydown", on);
+    window.addEventListener("keyup", on);
+    window.addEventListener("blur", away);
+    return () => {
+      window.removeEventListener("keydown", on);
+      window.removeEventListener("keyup", on);
+      window.removeEventListener("blur", away);
+    };
+  }, []);
+
+  if (!ready) return null;
   // The last whole line that the board wrote, which is how a press is seen to have arrived.
   const heard = frame?.serial.text.split("\n").slice(0, -1).pop()?.trim();
   return (
@@ -90,7 +140,19 @@ export function AppControls({ store }: { store: TwinStore }) {
             className="flex-1 rounded-full"
             // A press while the run is opening would be lost.
             disabled={opening}
-            onClick={() => void send(c.send)}
+            title={c.keys && `Keys: ${c.keys.join(", ")}`}
+            // A held button is worked by the pointer, or by Space and Enter.
+            {...(c.release === undefined
+              ? { onClick: () => press(c) }
+              : {
+                  onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    press(c);
+                  },
+                  onLostPointerCapture: () => letGo(c),
+                  onKeyDown: (e: React.KeyboardEvent) => !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
+                  onKeyUp: () => letGo(c),
+                })}
           >
             {c.label}
           </Button>

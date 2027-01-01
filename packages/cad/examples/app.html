@@ -36,7 +36,7 @@
       const writer = port.writable.getWriter();
       for (const button of buttons) {
         button.disabled = false;
-        button.onclick = () => writer.write(new TextEncoder().encode(button.dataset.send)).catch((e) => say(e.message));
+        wire(button, (text) => writer.write(new TextEncoder().encode(text)).catch((e) => say(e.message)));
       }
       join.hidden = true;
       say("Connected.\n");
@@ -50,6 +50,37 @@
     } catch (error) {
       say(error.message);
     }
+  }
+  // A button with data-release is held down. data-keys names the keys that work a button.
+  function wire(button, send) {
+    const { send: text, release, keys } = button.dataset;
+    let held = false;
+    const down = () => {
+      if (release) held = true;
+      send(text);
+    };
+    const up = () => {
+      if (held) send(release);
+      held = false;
+    };
+    if (release) {
+      button.onpointerdown = (e) => {
+        button.setPointerCapture(e.pointerId);
+        down();
+      };
+      button.onlostpointercapture = up;
+      button.onkeydown = (e) => !e.repeat && (e.key === " " || e.key === "Enter") && down();
+      button.onkeyup = up;
+    } else button.onclick = down;
+    if (!keys) return;
+    const mine = keys.toLowerCase().split(" ");
+    addEventListener("keydown", (e) => {
+      if (!mine.includes(e.key.toLowerCase()) || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      if (!e.repeat) down();
+    });
+    addEventListener("keyup", (e) => mine.includes(e.key.toLowerCase()) && up());
+    addEventListener("blur", up);
   }
   join.onclick = () => connect();
   // A board this page was allowed before, such as openform's simulated one, is joined at once.

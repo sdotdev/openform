@@ -1,6 +1,7 @@
 // Parts that openform knows, complete enough to be wired, drawn and run.
 import type { Evidence, Part, Quantity } from "@openform/contracts";
 import { boards } from "./boards.ts";
+import { car } from "./car.ts";
 import { hardware } from "./hardware.ts";
 import { kit } from "./kit.ts";
 import { evidence, type Kind, type Known, type Source } from "./known.ts";
@@ -10,7 +11,7 @@ import { robot } from "./robot.ts";
 export type { Choice, Kind, Known, Source } from "./known.ts";
 
 /** In the order in which they are shown. */
-export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...kit, ...hardware];
+export const LIBRARY: readonly Known[] = [...boards, ...parts, ...robot, ...kit, ...car, ...hardware];
 
 export const KINDS: Record<Kind, string> = {
   board: "Boards",

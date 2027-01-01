@@ -36,6 +36,8 @@ export const PER_DEGREE = Math.PI / 180;
 /** N is kg·m/s², and lengths are in mm. */
 const MM_PER_M = 1000;
 const GRAVITY_MM = 9.80665 * MM_PER_M;
+/** What a small rubber-tyred wheel loses to rolling on a hard floor, as a share of the weight on it. */
+const ROLLING = 0.03;
 
 /** One figure for a motor that turns forwards, and one for backwards. */
 export type Both = [forwards: number, backwards: number];
@@ -103,6 +105,7 @@ export class Loads {
   /** Joints that nothing drives. Each is kept under a name of its own, as if it had a motor. */
   readonly #free: JointId[] = [];
   readonly #lines: (joint: JointId) => { hold: number; stiffness: number };
+  readonly #rolls = new Map<InstanceId, { kg: number; mm: number }>();
 
   /** Weights that a test has put on pieces, in kg. */
   readonly added: ReadonlyMap<InstanceId, number>;
@@ -116,6 +119,8 @@ export class Loads {
     /** What it takes to hold a joint against the lines, as `Physics.hold` says. */
     lines: (joint: JointId) => { hold: number; stiffness: number } = () => ({ hold: 0, stiffness: 0 }),
     added: ReadonlyMap<InstanceId, number> = new Map(),
+    /** For each motor that turns a wheel on the floor: the mm it rolls for one degree of the motor. */
+    rolls: ReadonlyMap<InstanceId, number> = new Map(),
   ) {
     this.added = added;
     this.#lines = lines;
@@ -138,6 +143,17 @@ export class Loads {
       return drive && { ...drive, ratio: drive.ratio * ratio };
     };
     const placed = new Set(mechanism.placed());
+    // Each driving wheel carries, and has to speed up, an equal share of the whole product.
+    let kg = 0;
+    for (const piece of rolls.size ? project.instances : []) {
+      const { mass } = parts.get(piece.part_id) ?? {};
+      const weight = weights[piece.part_id] ?? (mass?.from === "supplied" ? mass : undefined);
+      const own = known(weight?.mass);
+      if (own === undefined)
+        limits.add(`The mass of ${piece.name} is not known, so the wheels carry less than it weighs.`);
+      else kg += own + (added.get(piece.id) ?? 0);
+    }
+    for (const [motor, mm] of rolls) this.#rolls.set(motor, { kg: kg / rolls.size, mm });
     for (const joint of mechanism.joints) {
       const [lead, geared] = mechanism.lead(joint.id);
       let drive = driving(joint);
@@ -292,6 +308,19 @@ export class Loads {
       else load.inertia += ((kg * dot(push, push) + about) * loss) / MM_PER_M;
     }
     if (!load.inertiaKnown) load.inertia = 0;
+    const rolling = this.#rolls.get(motor);
+    if (rolling) {
+      // The product's own weight dwarfs the inertia of a wheel, so it is felt even when that is not known.
+      const { kg, mm } = rolling;
+      const rubs = (ROLLING * kg * GRAVITY_MM * mm) / MM_PER_M;
+      load.inertia += (kg * mm * mm) / MM_PER_M;
+      load.inertiaKnown = true;
+      for (const n of [0, 1] as const) {
+        load.friction[n] += rubs;
+        load.toStart[n] += rubs;
+      }
+      load.from.unshift({ name: "the whole product, on its wheels", kg, hold: 0 });
+    }
     load.from.sort((a, b) => Math.abs(b.hold) - Math.abs(a.hold));
     return load;
   }

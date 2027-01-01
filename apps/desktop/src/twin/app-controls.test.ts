@@ -12,3 +12,8 @@ it("reads the buttons that an example's app sends to its board", () => {
     { send: "0", label: "Light off" },
   ]);
 });
+
+it("reads a button that is held, and the keys that work it", () => {
+  const button = '<button type="button" data-send="F" data-release="X" data-keys="w ArrowUp" disabled>Forward</button>';
+  expect(controlsOf(button)).toEqual([{ send: "F", label: "Forward", release: "X", keys: ["w", "arrowup"] }]);
+});
