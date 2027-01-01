@@ -1,0 +1,17 @@
+// A piezo buzzer of 11.9 mm: a black can with its sound hole and two leads. In mm.
+function draw(cad) {
+  const lead = (x) => cad.makeCylinder(0.3, 4, [x, 0, -4]);
+  const can = cad.makeCylinder(5.95, 6.53).cut(cad.makeCylinder(1.5, 2, [0, 0, 4.53]));
+  return [
+    { shape: can, name: "Buzzer", colour: "#1b1c20" },
+    { shape: lead(-2.5).fuse(lead(2.5)), name: "Leads", colour: "#c9ccd2" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

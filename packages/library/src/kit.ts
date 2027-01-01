@@ -113,6 +113,8 @@ const sheet = (name: string) =>
 // The same case as the red light, so the same shape.
 const RED = parts.find((p) => p.id === "led-red-5mm") as Known;
 
+const LENS: Record<string, string> = { green: "#2fae52", yellow: "#f2c230", blue: "#2a62c9", white: "#eef0f3" };
+
 function led(colour: string, name: string, forward: number, amps: number, words: string[]): Known {
   const from = sheet(name);
   const most = is(amps, "A", from, `DC Forward Current ${amps * 1000} mA`);
@@ -139,7 +141,7 @@ function led(colour: string, name: string, forward: number, amps: number, words:
     }),
     sizes: RED.sizes,
     box_mm: RED.box_mm,
-    shape: RED.shape,
+    shape: RED.shape.replace("#d2262f", LENS[colour] as string),
   };
 }
 
