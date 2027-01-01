@@ -141,7 +141,11 @@ describe("pieces that block", () => {
         servo: b.servo,
         button: b.button,
       },
-      joints: [b.turns("shoulder", "base", "arm", [0, 60, 0], b.drivenBy("servo"))],
+      joints: [
+        b.turns("shoulder", "base", "arm", [0, 60, 0], b.drivenBy("servo")),
+        // Screwed to the base, so that it stays up in the arm's way and does not fall.
+        { id: "lid-on", name: "lid-on", parent: "base", child: "lid", moves: { motion: "fixed" } },
+      ],
       wires: [...servoWires, "uno.d2 button.a1", "button.b1 uno.gnd-1"],
       hex: b.armHex,
       run: { contact: "blocks", inputs: [{ at_seconds: 0, input: { input: "press", instance_id: "button" } }] },

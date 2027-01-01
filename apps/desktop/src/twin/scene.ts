@@ -73,6 +73,8 @@ export interface Lead {
 
 /** Thickness of a drawn wire, in mm. */
 const WIRE_MM = 0.6;
+/** Thickness of a drawn band or string, in mm. */
+const LINE_MM = 0.9;
 
 /** How many tones tell pieces apart: `--part-1` and on in the theme. */
 const TONES = 6;
@@ -221,6 +223,8 @@ export class View {
   readonly #faint = new MeshLambertMaterial({ color: DIM, transparent: true, opacity: 0.08, depthWrite: false });
   readonly #edge = new LineBasicMaterial({ transparent: true, opacity: 0.6 });
   readonly #wires = new Group();
+  readonly #strings = new Group();
+  #strung = "";
   readonly #cores = new Map<number, MeshLambertMaterial>();
   #leads: readonly Lead[] = [];
   #wired = "";
@@ -334,7 +338,7 @@ export class View {
     this.#camera.up.copy(axis);
     const sun = new DirectionalLight(0xffffff, 2);
     sun.position.set(1, 2, 1.5).applyQuaternion(this.#upright);
-    this.#scene.add(new AmbientLight(0xffffff, 1.2), sun, this.#cut.caps, this.#wires);
+    this.#scene.add(new AmbientLight(0xffffff, 1.2), sun, this.#cut.caps, this.#wires, this.#strings);
   }
 
   /** Takes the line colours from the theme. */
@@ -539,6 +543,33 @@ export class View {
     }
     // For tests: how many wires are in the picture.
     this.#renderer.domElement.dataset.wires = String(this.#wires.children.length);
+  }
+
+  /** Lays the rubber bands, strings and springs along the way each runs now, in the product's space. */
+  strings(ways: readonly { points: readonly (readonly number[])[]; colour: number }[]) {
+    const key = JSON.stringify(ways);
+    if (key === this.#strung) return;
+    this.#strung = key;
+    for (const mesh of this.#strings.children as Mesh[]) mesh.geometry.dispose();
+    this.#strings.clear();
+    for (const { points, colour } of this.#apart > 0 ? [] : ways) {
+      const path = new CurvePath<Vector3>();
+      const spots = points.map((p) => new Vector3(...(p as [number, number, number])));
+      for (let at = 1; at < spots.length; at++) {
+        path.add(new LineCurve3(spots[at - 1] as Vector3, spots[at] as Vector3));
+      }
+      if (!path.curves.length) continue;
+      let material = this.#cores.get(colour);
+      if (!material) {
+        material = new MeshLambertMaterial({ color: colour });
+        this.#cores.set(colour, material);
+      }
+      material.clippingPlanes = this.#cut.planes;
+      this.#strings.add(new Mesh(new TubeGeometry(path, 24 * path.curves.length, LINE_MM, 8), material));
+    }
+    // For tests: how many lines are in the picture.
+    this.#renderer.domElement.dataset.lines = String(this.#strings.children.length);
+    this.draw();
   }
 
   /** Makes every piece faint, so that wires and whatever else is inside can be seen. */
@@ -1194,6 +1225,9 @@ export class View {
     this.#wired = "";
     for (const mesh of this.#wires.children as Mesh[]) mesh.geometry.dispose();
     this.#wires.clear();
+    this.#strung = "";
+    for (const mesh of this.#strings.children as Mesh[]) mesh.geometry.dispose();
+    this.#strings.clear();
     this.#removeFloor();
     this.#removeTrails();
     this.#removeDimensions();

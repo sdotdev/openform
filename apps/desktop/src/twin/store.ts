@@ -6,6 +6,7 @@ import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from 
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
 import { controlOf } from "./hands";
+import { physical } from "./physical";
 import type { Read, TwinSupply } from "./supply";
 
 export interface TwinState {
@@ -265,7 +266,7 @@ export class TwinStore {
       const { frame } = this.#state;
       const again = frame && (atItsEnd || !this.#finished(frame)) ? frame.seconds : 0;
       this.#until = again;
-      client.open({ project, simulation, firmware, shapes, closeness });
+      client.open({ project, simulation, firmware, shapes, closeness, ...physical(project) });
       if (again === 0) this.#done = [];
       let from = 0;
       const runTo = (to: number) => {

@@ -1515,7 +1515,7 @@ share: number,
 /**
  * Which of a joystick's two directions. Without it, both.
  */
-axis?: StickAxis, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, } | { "input": "join_wifi", instance_id: InstanceId, password: string, } | { "input": "web_request", instance_id: InstanceId, method: WebMethod, 
+axis?: StickAxis, } | { "input": "weigh", instance_id: InstanceId, grams: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, } | { "input": "join_wifi", instance_id: InstanceId, password: string, } | { "input": "web_request", instance_id: InstanceId, method: WebMethod, 
 /**
  * The address after the board's own, such as `/led?on=1`.
  */
@@ -1538,7 +1538,12 @@ name: string, place: Place,
  * Held still by something outside the product, such as a base on a desk. A
  * piece that no chain of joints ties to a held one is loose.
  */
-held: boolean, };
+held: boolean, 
+/**
+ * Only for a rubber band, a string or a spring: what it runs between. Its
+ * `place` is then not used.
+ */
+strung?: Strung, };
 
 /**
  * One real piece of a part.
@@ -2977,6 +2982,24 @@ one?: StoredFile, two?: StoredFile, };
  */
 export type StreamId = { "stream": "app" } | { "stream": "project", project_id: ProjectId, };
 
+/**
+ * A line that runs from piece to piece and pulls its ends together.
+ */
+export type Strung = { 
+/**
+ * At least two. The first and last are its ends, and those between are what
+ * it runs over, such as a pulley, or what rests in it, such as a ball.
+ */
+path: Array<Tie>, 
+/**
+ * A motor's joint that winds it up, as a spool does.
+ */
+winds?: Winds, 
+/**
+ * The last end lets go when this joint gets to this position, as a trigger does.
+ */
+lets_go?: JointAt, };
+
 export type Supplier = "user" | "manufacturer" | "published_reference" | "agent" | "openform" | "outside";
 
 /**
@@ -3067,6 +3090,11 @@ command?: string | null,
  * The fingerprint of the project that the command ran on.
  */
 version?: string | null, };
+
+/**
+ * A spot on a piece, in that piece's part's own space.
+ */
+export type Tie = { instance_id: InstanceId, at_mm: [number, number, number], };
 
 export type Tier = "lead" | "discipline" | "helper";
 
@@ -3244,6 +3272,12 @@ moments: [number, number, number],
 products: [number, number, number], evidence: Evidence, } | { "state": "unknown", reason: string, };
 
 export type WebMethod = "GET" | "POST";
+
+export type Winds = { joint_id: JointId, 
+/**
+ * Of the spool. The line gets this much times the angle in radians shorter.
+ */
+radius_mm: number, };
 
 /**
  * Pins joined by wires are one net, however many wires it takes.
