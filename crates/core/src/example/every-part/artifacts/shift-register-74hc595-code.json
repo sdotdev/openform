@@ -1,0 +1,29 @@
+{
+  "id": "shift-register-74hc595-code",
+  "name": "Shift register, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shift-register-74hc595"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Shift register/Shift register.js",
+        "bytes": 2027,
+        "sha256": "b353309063e5a554d9a5f4f2dd6946362ec8c4c2821307ee905a1c08bcbdc0da"
+      },
+      {
+        "path": "cad/Shift register/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

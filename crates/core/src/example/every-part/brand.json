@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Every part",
+  "tagline": "All the parts",
+  "shape": "square",
+  "letters": "EP",
+  "ink": "#1b1b1b",
+  "paper": "#ffffff",
+  "gap_mm": 4,
+  "card_um": 500
+}

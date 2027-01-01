@@ -1,0 +1,29 @@
+{
+  "id": "stepper-28byj-48-code",
+  "name": "Stepper motor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "stepper-28byj-48"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Stepper motor/Stepper motor.js",
+        "bytes": 935,
+        "sha256": "a067fc8fc6e85e65eded9622d64d42f1419973d9444fd05fae5fd2ebe6638b09"
+      },
+      {
+        "path": "cad/Stepper motor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

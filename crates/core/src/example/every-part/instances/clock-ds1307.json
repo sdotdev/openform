@@ -1,0 +1,20 @@
+{
+  "id": "clock-ds1307",
+  "part_id": "clock-ds1307",
+  "name": "Clock",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      273,
+      -283.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

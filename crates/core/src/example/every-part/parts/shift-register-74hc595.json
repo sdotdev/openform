@@ -1,0 +1,741 @@
+{
+  "id": "shift-register-74hc595",
+  "name": "Shift register",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "q1",
+      "label": "QB",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -8.89,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q2",
+      "label": "QC",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q3",
+      "label": "QD",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q4",
+      "label": "QE",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q5",
+      "label": "QF",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q6",
+      "label": "QG",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q7",
+      "label": "QH",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          8.89,
+          -3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "power",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.07,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "±70 mA through VCC or GND",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -8.89,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "q0",
+      "label": "QA",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "label": "SER",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.15,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.15 V at 4.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "enable",
+      "label": "OE",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.15,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.15 V at 4.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "latch",
+      "label": "RCLK",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.15,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.15 V at 4.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "label": "SRCLK",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.15,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.15 V at 4.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "clear",
+      "label": "SRCLR",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.15,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.15 V at 4.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "next",
+      "label": "QH'",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2,
+          "high": 6
+        },
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VCC 2 to 6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.035,
+        "unit": "A",
+        "evidence": {
+          "source": "TI SN74HC595 datasheet, https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Continuous output current ±35 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          8.89,
+          3.81,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "shift-register"
+}

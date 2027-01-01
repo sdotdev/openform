@@ -1,0 +1,29 @@
+{
+  "id": "battery-9v-code",
+  "name": "9 V battery, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-9v"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/9 V battery/9 V battery.js",
+        "bytes": 690,
+        "sha256": "fce15807e185bcdf55d033b2a3da3ebfad7162f7f3bcfdfb535e9917b8d4c8f8"
+      },
+      {
+        "path": "cad/9 V battery/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

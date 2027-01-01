@@ -1,0 +1,19 @@
+// All sizes are in mm. It lies on z = 0, with its legs below.
+function draw(cad) {
+  const pieces = [["Board","#1f57a8",[-17,-13,0],[17,13,1.6]],["Relay","#2a7fd6",[-10,-8,1.6],[10,8,18]],["Print","#e9e7df",[-7,-4,17.9],[7,-1,18]],["Screw terminals","#1f57a8",[10,-8,1.6],[17,8,11]],["Screws","#c9ccd2",[13.5,-5,11],1.7,1],["Screws","#c9ccd2",[13.5,0,11],1.7,1],["Screws","#c9ccd2",[13.5,5,11],1.7,1],["Light","#d2262f",[-14,8,1.6],[-12,10,3]],["Legs","#c9ccd2",[-2.84,-6.3,-6],[-2.24,-5.7,0.5]],["Legs","#c9ccd2",[-0.3,-6.3,-6],[0.3,-5.7,0.5]],["Legs","#c9ccd2",[2.24,-6.3,-6],[2.84,-5.7,0.5]],["Legs","#c9ccd2",[-5.38,5.7,-6],[-4.78,6.3,0.5]],["Legs","#c9ccd2",[-0.3,5.7,-6],[0.3,6.3,0.5]],["Legs","#c9ccd2",[4.78,5.7,-6],[5.38,6.3,0.5]]];
+  const made = new Map();
+  for (const [name, colour, at, to, long, along] of pieces) {
+    const one = Array.isArray(to) ? cad.makeBox(at, to) : cad.makeCylinder(to, long, at, along ? [0, 1, 0] : [0, 0, 1]);
+    const body = made.get(name);
+    made.set(name, { shape: body ? body.shape.fuse(one) : one, name, colour });
+  }
+  return [...made.values()];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

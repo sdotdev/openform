@@ -1,0 +1,30 @@
+// A TT gear motor: the yellow gearbox, the silver can with its white end and two solder tabs.
+// All sizes are in mm. Its shaft is on the line x = 0, z = 11, along y.
+function draw(cad) {
+  const box = (a, b) => cad.makeBox(a, b);
+  const rod = (r, long, at, way) => cad.makeCylinder(r, long, at, way);
+  // The gearbox, with a round nose past the shaft and two screw holes through it.
+  let gears = box([-4, -9.4, 0], [26, 9.4, 22.5]).fuse(box([-11, -9.4, 3], [-4, 9.4, 19.5]));
+  for (const z of [3, 19.5]) gears = gears.fuse(rod(3, 18.8, [-8, -9.4, z], [0, 1, 0]));
+  for (const x of [20]) for (const z of [3, 19.5]) gears = gears.cut(rod(1.5, 18.8, [x, -9.4, z], [0, 1, 0]));
+  // The round can with two flat sides.
+  const can = rod(10, 27, [26, 0, 11.25], [1, 0, 0]).intersect(box([26, -7.5, 1], [53, 7.5, 21.5]));
+  const end = rod(8, 4, [53, 0, 11.25], [1, 0, 0]).intersect(box([53, -7.5, 1], [57, 7.5, 21.5]));
+  const tabs = box([57, -6.4, 10], [59, -5.6, 12.5]).fuse(box([57, 5.6, 10], [59, 6.4, 12.5]));
+  const shaft = rod(2.7, 9, [0, 9, 11], [0, 1, 0]).cut(box([-3, 12, 12.9], [3, 18, 14]));
+  return [
+    { shape: gears, name: "Gearbox", colour: "#f2c230" },
+    { shape: can, name: "Motor can", colour: "#b9bec6" },
+    { shape: end, name: "End cap", colour: "#e9e7df" },
+    { shape: tabs, name: "Solder tabs", colour: "#c07a3e" },
+    { shape: shaft, name: "Shaft", colour: "#e9e7df" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

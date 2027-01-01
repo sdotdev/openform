@@ -15,7 +15,8 @@ export const projects = () => join(profile, "projects");
 export const projectsFolder = () => join(profile, "home", "openform");
 
 export async function start(logFile) {
-  profile = newProfile();
+  // These specs connect it on the screen themselves.
+  profile = newProfile({ connected: !/(connections|first-chat|first-launch)\.spec/.test(logFile) });
   mkdirSync(projects());
   port = await freePort();
   log = logFile;

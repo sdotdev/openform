@@ -1,0 +1,51 @@
+{
+  "id": "motion-hc-sr501-shape",
+  "name": "Motion sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "motion-hc-sr501"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "motion-hc-sr501-code"
+        },
+        "revision": "ffcd1f794fea8a7ee53c3d6c882f90173f8586ad6704185d00330f8419c38554"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Motion sensor/view.bin",
+        "bytes": 29520,
+        "sha256": "c23c44e5d102ec88356ab0b898287aa5259b1e5853349f617fa7d9d229fd0ff3"
+      },
+      {
+        "path": "cad/Motion sensor/part.solids.json",
+        "bytes": 28651,
+        "sha256": "4a12bb94dea7ffd9cc7210199c3b84de0eeaeac92d07e2f9de5e26818716a02b"
+      },
+      {
+        "path": "cad/Motion sensor/shape.json",
+        "bytes": 1322,
+        "sha256": "8c90879ec38eeb47ac5e47381d25501df089a7fa95894f13e83cf1d7eaaaf756"
+      },
+      {
+        "path": "cad/Motion sensor/part.step",
+        "bytes": 123848,
+        "sha256": "a8138db7fbf11ad74b0f500a26a446eb35320e0b243f19b83cdd3cd27ebe6439"
+      }
+    ]
+  }
+}

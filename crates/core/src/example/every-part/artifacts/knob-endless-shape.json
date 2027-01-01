@@ -1,0 +1,51 @@
+{
+  "id": "knob-endless-shape",
+  "name": "Endless knob, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "knob-endless"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "knob-endless-code"
+        },
+        "revision": "2ffe5ec38fcb8b183b5238c9cea75c7e1e9d1a3996f90b26e0154e9f2c56b6d5"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Endless knob/view.bin",
+        "bytes": 21240,
+        "sha256": "6ad0d589b5f856720dd8ed807af877f68970a52b529ef63762a77a17dbb30d9b"
+      },
+      {
+        "path": "cad/Endless knob/part.solids.json",
+        "bytes": 20763,
+        "sha256": "f68af7d6fa1f406303300c30545390c6576bd95ab59a8c5a0532103e88ce29c2"
+      },
+      {
+        "path": "cad/Endless knob/shape.json",
+        "bytes": 1301,
+        "sha256": "28f8bc5868af8ab4f9b186bd23431a580808b28f91fd6f19fa4185ff86de6cbc"
+      },
+      {
+        "path": "cad/Endless knob/part.step",
+        "bytes": 187086,
+        "sha256": "0de28b17826075c7048fa130679b51f0bb6c32b804fa1192fa0d28b8c1954823"
+      }
+    ]
+  }
+}

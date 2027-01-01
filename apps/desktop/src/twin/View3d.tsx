@@ -13,6 +13,7 @@ import {
   Download as DownloadIcon,
   Eye as EyeIcon,
   Layers,
+  LayoutGrid as LayoutGridIcon,
   Maximize as MaximizeIcon,
   Minus as MinusIcon,
   Move3d as Move3dIcon,
@@ -26,6 +27,7 @@ import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
 import { Joints, useRanges } from "../cad/Joints";
 import { OpenIn } from "../cad/OpenIn";
+import { PrintBed } from "../cad/PrintBed";
 import { useMeshes } from "../cad/use-meshes";
 import type { FixState } from "../clash/store";
 import { useFixes } from "../clash/use-fixes";
@@ -118,6 +120,7 @@ function moveCamera(view: View, show: Show, interrupted: () => boolean) {
 const SETS = [
   ["all", "Full assembly", BoxIcon],
   ["printable", "Printable parts", PrinterIcon],
+  ["bed", "Print bed", LayoutGridIcon],
 ] as const;
 
 interface Under {
@@ -180,9 +183,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
 
   // Which pieces are looked at. There is only a choice when the product has both kinds.
   const [set, chooseSet] = useKept<(typeof SETS)[number][0]>("pieces in the model", "all");
-  const made = project.instances.filter((i) => printable(project, i.part_id));
+  // One list as long as the project is the same, or the print bed would be drawn anew at each frame of a run.
+  const made = useMemo(() => project.instances.filter((i) => printable(project, i.part_id)), [project]);
   const both = made.length > 0 && made.length < project.instances.length;
-  const only = both && set === "printable";
+  const onBed = set === "bed" && made.length > 0;
+  const only = onBed || (both && set === "printable");
   const instances = only ? made : project.instances;
 
   const { shapes } = state;
@@ -679,6 +684,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             )}
             {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
 
+            {onBed && <PrintBed project={project} pieces={made} meshes={meshes} />}
+
             {/* Before the tools, so that they are drawn over it. */}
             {asked && asked.id === picked?.id && mode === "general" && (
               <AskBox key={asked.id} piece={picked} x={asked.x} y={asked.y} close={() => setAsked(undefined)} />
@@ -710,16 +717,16 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     </Button>
                   ))}
                 </fieldset>
-                {both && (
+                {made.length > 0 && (
                   <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
                     <legend className="sr-only">Pieces shown</legend>
-                    {SETS.map(([id, name, Icon]) => (
+                    {SETS.filter(([id]) => both || id !== "printable").map(([id, name, Icon]) => (
                       <Button
                         key={id}
                         size="sm"
                         variant="ghost"
                         className={TOOL}
-                        aria-pressed={only === (id === "printable")}
+                        aria-pressed={id === (onBed ? "bed" : only ? "printable" : "all")}
                         onClick={() => {
                           chooseSet(id);
                           // One of two that were looked for may not be in this set.
@@ -732,7 +739,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     ))}
                   </fieldset>
                 )}
-                {only && (
+                {only && !onBed && (
                   <p className="w-fit rounded-lg bg-card px-2 py-1 text-xs text-muted-foreground">
                     Only the {made.length === 1 ? "part" : `${made.length} parts`} to print.{" "}
                     {project.instances.length - made.length === 1

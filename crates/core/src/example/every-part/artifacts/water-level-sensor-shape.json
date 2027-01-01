@@ -1,0 +1,51 @@
+{
+  "id": "water-level-sensor-shape",
+  "name": "Water level sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "water-level-sensor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "water-level-sensor-code"
+        },
+        "revision": "0f7076637ca3a03eb14b957bc3f08c7ee5faa103d3be4df7bf31da225e138b40"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Water level sensor/view.bin",
+        "bytes": 9504,
+        "sha256": "f8bbd62db4a57d853b7b3e58b00d42e361f229e6e5558e5ece7a496dcb030680"
+      },
+      {
+        "path": "cad/Water level sensor/part.solids.json",
+        "bytes": 3779,
+        "sha256": "e44f552b7c5f551b945a3a56ae1d8faf1c2d190d3e3eb13f41cd76bb15a47f43"
+      },
+      {
+        "path": "cad/Water level sensor/shape.json",
+        "bytes": 1356,
+        "sha256": "6a67963b2f94ee87fbe8dbc3fca3b688ad121efd48da353d2ffea5c1941f8c6c"
+      },
+      {
+        "path": "cad/Water level sensor/part.step",
+        "bytes": 198129,
+        "sha256": "d87564b1f248f3c988a255139b742e136c4c41a73571a7322a505c8e54a7a13e"
+      }
+    ]
+  }
+}

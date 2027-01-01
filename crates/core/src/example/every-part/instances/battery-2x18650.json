@@ -1,0 +1,20 @@
+{
+  "id": "battery-2x18650",
+  "part_id": "battery-2x18650",
+  "name": "18650 holder for two",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      246.5,
+      -219.7,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

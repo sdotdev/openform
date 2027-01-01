@@ -1,0 +1,51 @@
+{
+  "id": "slide-switch-shape",
+  "name": "Slide switch, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "slide-switch"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "slide-switch-code"
+        },
+        "revision": "bc2af3682e2a4342afe88d79066d36935172e65a2982f981504af7b3e723ac31"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Slide switch/view.bin",
+        "bytes": 3744,
+        "sha256": "6cae7187dfa69a05c8dec509b9c94830c16f0e63ab6940ebea6250f1a05adf05"
+      },
+      {
+        "path": "cad/Slide switch/part.solids.json",
+        "bytes": 1709,
+        "sha256": "10a63423c3184c1038ad5d59aca63103756af4dadd5b9e39f477a79e70b958db"
+      },
+      {
+        "path": "cad/Slide switch/shape.json",
+        "bytes": 1278,
+        "sha256": "bfe0cfdc28e80aebf1c0d18e1d998c620d6908247bb27a6dbb26a3e4defefadc"
+      },
+      {
+        "path": "cad/Slide switch/part.step",
+        "bytes": 75373,
+        "sha256": "46be7c008dbaf085917ff53c0ded32fa3f039e964d96a22597129b4c7d6191cc"
+      }
+    ]
+  }
+}

@@ -13,12 +13,11 @@ export const states: Record<ConnectionState, [Tone, string]> = {
 };
 
 /**
- * The word for a program's state. One that has listed its own models has been run
- * on this computer, and "Not checked" would read as if it had never worked.
+ * The word for a program's state. One that is connected but not yet looked at since
+ * openform started says so: "Not checked" would read as if it had never worked.
  */
-export function stateWords(c: Pick<ConnectionSetup, "state" | "models">): [Tone, string] {
-  const ran = c.state === "not_checked" && (c.models ?? []).some((m) => !m.id.startsWith("local-"));
-  return ran ? ["idle", "Used before"] : states[c.state];
+export function stateWords(c: Pick<ConnectionSetup, "state" | "connected">): [Tone, string] {
+  return c.state === "not_checked" && c.connected ? ["ok", "Connected"] : states[c.state];
 }
 
 export const works: Record<ConnectionWork, string> = {
@@ -49,6 +48,7 @@ export function whyNot(c: ConnectionSetup): string | undefined {
   if (!c.choice.on) return "off";
   if (unpaid(c)) return "choose who pays";
   if (keyless(c)) return "add your key";
+  if (!c.connected) return "not connected";
   return undefined;
 }
 

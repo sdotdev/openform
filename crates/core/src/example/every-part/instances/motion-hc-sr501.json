@@ -1,0 +1,20 @@
+{
+  "id": "motion-hc-sr501",
+  "part_id": "motion-hc-sr501",
+  "name": "Motion sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      175.3,
+      -373.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

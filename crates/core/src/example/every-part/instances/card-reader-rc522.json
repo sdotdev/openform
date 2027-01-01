@@ -1,0 +1,20 @@
+{
+  "id": "card-reader-rc522",
+  "part_id": "card-reader-rc522",
+  "name": "Card reader",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      225,
+      -300.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

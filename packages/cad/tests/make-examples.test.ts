@@ -11,6 +11,7 @@ import { madeFiles } from "../../../apps/desktop/src/cad/files.ts";
 import { known, recordOf } from "../../library/src/index.ts";
 import { car } from "../examples/car.ts";
 import { lamp } from "../examples/desk-lamp.ts";
+import { everyPart } from "../examples/every-part.ts";
 import { flower } from "../examples/flower.ts";
 import { robotArm } from "../examples/robot-arm.ts";
 import { rocket } from "../examples/rocket.ts";
@@ -28,7 +29,8 @@ export type Definition = {
   summary: string;
   brand: { tagline: string; shape: string; letters: string; ink: string; paper: string };
   brief: string;
-  chassis: { name: string; code: string };
+  // Left out, with the sketch and the run, by a product that is only looked at.
+  chassis?: { name: string; code: string };
   pieces: [id: string, entry: string, name: string, at: Point, turn?: Turn][];
   // mirrored: its motor faces the other way, and turns the wheel backwards for the same voltage.
   wheels?: { id: string; motor: string; wheel: string; about: Point; mirrored?: boolean }[];
@@ -66,15 +68,15 @@ export type Definition = {
   // Custom parts that rest on the desk by themselves, such as a remote on its cable.
   loose?: string[];
   // How a person powers and works it, in one sentence: the last step of the build guide.
-  use: string;
+  use?: string;
   // Which part a piece or a custom part is fixed to, if not the chassis.
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
   // via: the points a wire is led through, to keep it clear of what moves.
   wires: [from: string, to: string, colour: string, via?: Point[], viaOn?: (string | null)[]][];
-  sketch: string;
+  sketch?: string;
   // One thing is pressed, or the inputs are given one by one, or neither: it goes by itself.
-  run: { name: string; seconds: number; press?: string; inputs?: unknown[] };
+  run?: { name: string; seconds: number; press?: string; inputs?: unknown[] };
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
   app?: [label: string, send: string, hold?: { release?: string; keys?: string }][];
   // Joysticks of that page, worked by the mouse or by four keys (up, left, down, right). Each
@@ -106,12 +108,13 @@ function guide(made: Definition) {
     ...(made.custom ?? []).map((c) => ({ id: c.id, name: c.name, printed: true })),
     ...made.pieces.map(([id, , name]) => ({ id, name, printed: false })),
   ];
+  const chassis = made.chassis?.name ?? "";
   const under = (id: string) =>
     made.turns?.find((t) => t.child === id)?.motor ??
     made.wheels?.find((w) => w.wheel === id)?.motor ??
     made.on?.[id] ??
     "chassis";
-  const names = new Map([["chassis", made.chassis.name], ...items.map((i) => [i.id, i.name] as const)]);
+  const names = new Map([["chassis", chassis], ...items.map((i) => [i.id, i.name] as const)]);
   const steps: { id: string; body: object }[] = [];
   const step = (slug: string, body: object) => {
     const id = `${String(steps.length + 1).padStart(2, "0")}-${slug}`;
@@ -161,7 +164,7 @@ function guide(made: Definition) {
     instruction: "Plug the Uno into your computer by USB and upload the sketch from openform.",
     action: { do: "plug", into: "board" },
   });
-  step("use", { title: "Power it and try it", instruction: made.use, action: { do: "test" } });
+  step("use", { title: "Power it and try it", instruction: made.use ?? "", action: { do: "test" } });
   return steps;
 }
 
@@ -265,7 +268,8 @@ async function write(made: Definition, client: CadClient) {
     JSON.parse(readFileSync(join(ROOT, "crates/core/src/example/desk-arm/materials/pla.json"), "utf8")),
   );
 
-  for (const { id, name, code } of [{ id: "chassis", ...made.chassis }, ...(made.custom ?? [])]) {
+  const chassis = made.chassis ? [{ id: "chassis", ...made.chassis }] : [];
+  for (const { id, name, code } of [...chassis, ...(made.custom ?? [])]) {
     const geometry = await shape(id, name, code);
     put(`parts/${id}.json`, {
       id,
@@ -291,7 +295,7 @@ async function write(made: Definition, client: CadClient) {
     });
   };
   const moving = new Set([...(made.turns ?? []).map((t) => t.child), ...(made.wheels ?? []).map((w) => w.wheel)]);
-  place("chassis", "chassis", made.chassis.name, [0, 0, 0], [0, 0, 0, 1], true);
+  for (const { id, name } of chassis) place(id, id, name, [0, 0, 0], [0, 0, 0, 1], true);
   for (const { id, name } of made.custom ?? []) {
     const loose = made.loose?.includes(id) ?? false;
     place(id, id, name, [0, 0, 0], [0, 0, 0, 1], loose);
@@ -321,8 +325,8 @@ async function write(made: Definition, client: CadClient) {
       put(`parts/${part}.json`, record);
       await shape(part, found.name, found.shape);
     }
-    place(id, part, name, at, turn as Turn, false);
-    if (!moving.has(id)) fix(id, name);
+    place(id, part, name, at, turn as Turn, !made.chassis);
+    if (made.chassis && !moving.has(id)) fix(id, name);
   }
   const efficiency = { state: "known", number: 1, unit: "1", evidence: chosen };
   const degrees = (number: number) => ({ state: "known", number, unit: "deg", evidence: chosen });
@@ -373,8 +377,9 @@ async function write(made: Definition, client: CadClient) {
       ...(viaOn && { via_on: viaOn }),
     });
   }
-  routeWires(folder);
+  if (made.wires.length) routeWires(folder);
 
+  if (!made.sketch || !made.run) return index();
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);
 
   const ino = join(ROOT, "trials/0.3-uno/build", `${made.key}.ino`);
@@ -415,11 +420,16 @@ async function write(made: Definition, client: CadClient) {
         : []),
     seconds: made.run.seconds,
   });
-  const list = files.sort().map((f) => `    "${f}",`);
-  writeFileSync(
-    join(ROOT, "crates/core/src", `example_${made.key}.rs`),
-    `// Written by packages/cad/tests/make-examples.test.ts.\nfiles![\n    "${made.key}",\n${list.join("\n")}\n]\n`,
-  );
+  index();
+
+  // The list of the files, which the program takes them in by.
+  function index() {
+    const list = files.sort().map((f) => `    "${f}",`);
+    writeFileSync(
+      join(ROOT, "crates/core/src", `example_${made.key}.rs`),
+      `// Written by packages/cad/tests/make-examples.test.ts.\nfiles![\n    "${made.key}",\n${list.join("\n")}\n]\n`,
+    );
+  }
 }
 
 test.runIf(process.env.MAKE_EXAMPLES)(
@@ -427,7 +437,7 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [cat, car, lamp, rocket, flower, robotArm].filter(
+      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart].filter(
         (m) => !process.env.ONLY || m.key === process.env.ONLY,
       ))
         await write(made, client);

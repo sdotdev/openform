@@ -1,0 +1,146 @@
+{
+  "id": "lcd-16x2-i2c",
+  "name": "Letter screen",
+  "count": 1,
+  "twin_model": "character-screen",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "power",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "DFRobot DFR0063, I2C 16x2 LCD display module, https://wiki.dfrobot.com/dfr0063/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Supply voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "data",
+      "label": "SDA",
+      "role": "input_or_output",
+      "can": [
+        "i2c_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "DFRobot DFR0063, I2C 16x2 LCD display module, https://wiki.dfrobot.com/dfr0063/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Supply voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "clock",
+      "label": "SCL",
+      "role": "input",
+      "can": [
+        "i2c_clock"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "DFRobot DFR0063, I2C 16x2 LCD display module, https://wiki.dfrobot.com/dfr0063/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Supply voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "address": {
+      "kind": "whole",
+      "value": 32
+    },
+    "columns": {
+      "kind": "whole",
+      "value": 16
+    },
+    "rows": {
+      "kind": "whole",
+      "value": 2
+    }
+  }
+}

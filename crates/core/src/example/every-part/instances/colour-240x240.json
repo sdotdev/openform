@@ -1,0 +1,20 @@
+{
+  "id": "colour-240x240",
+  "part_id": "colour-240x240",
+  "name": "Colour screen",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      263.3,
+      -105.7,
+      2
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

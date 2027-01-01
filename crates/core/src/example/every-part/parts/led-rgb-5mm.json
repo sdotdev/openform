@@ -1,0 +1,234 @@
+{
+  "id": "led-rgb-5mm",
+  "name": "RGB LED",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "red",
+      "label": "R",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.025,
+        "unit": "A",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Forward Current (Per Chip) 25 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "common",
+      "label": "−",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.025,
+        "unit": "A",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Forward Current (Per Chip) 25 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "green",
+      "label": "G",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.025,
+        "unit": "A",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Forward Current (Per Chip) 25 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "blue",
+      "label": "B",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.025,
+        "unit": "A",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Forward Current (Per Chip) 25 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "red_forward_voltage": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 2,
+        "unit": "V",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Red VF typ. 2.00",
+          "conditions": "At 20 mA.",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "green_forward_voltage": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 3.2,
+        "unit": "V",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Green VF typ. 3.20",
+          "conditions": "At 20 mA.",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "blue_forward_voltage": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 3.2,
+        "unit": "V",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Blue VF typ. 3.20",
+          "conditions": "At 20 mA.",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "max_current": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 0.025,
+        "unit": "A",
+        "evidence": {
+          "source": "RS PRO 588-0791, 5 mm RGB LED datasheet, https://docs.rs-online.com/37ae/A700000013964624.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Forward Current (Per Chip) 25 mA",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  },
+  "twin_model": "rgb-light"
+}

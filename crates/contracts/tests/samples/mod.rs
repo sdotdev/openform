@@ -1146,6 +1146,7 @@ fn checked() -> ConnectionSetup {
         provider: "codex".into(),
         title: "Codex".into(),
         state: ConnectionState::Ready,
+        connected: true,
         says: None,
         busy: None,
         check: Some(ConnectionCheck {

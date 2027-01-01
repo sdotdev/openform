@@ -1,0 +1,20 @@
+{
+  "id": "stepper-28byj-48",
+  "part_id": "stepper-28byj-48",
+  "name": "Stepper motor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      127.8,
+      -397.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

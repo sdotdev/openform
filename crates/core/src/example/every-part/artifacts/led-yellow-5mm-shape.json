@@ -1,0 +1,51 @@
+{
+  "id": "led-yellow-5mm-shape",
+  "name": "Yellow LED, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-yellow-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "led-yellow-5mm-code"
+        },
+        "revision": "f16b16a4394957f67c4bd02a2b76c78a4c9f7328bd47440d7de251b2997a2d0e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Yellow LED/view.bin",
+        "bytes": 24348,
+        "sha256": "5e8617fac8eeaa2af35cb28030ceda63750f6f64da274c465f8e5cd9d5c73f0c"
+      },
+      {
+        "path": "cad/Yellow LED/part.solids.json",
+        "bytes": 58798,
+        "sha256": "c2993190ac50055ee75472aed90d0b1527b5610877c6aafa0776d030478811c1"
+      },
+      {
+        "path": "cad/Yellow LED/shape.json",
+        "bytes": 1330,
+        "sha256": "b0288aebfd2ff0bf4410af596b170ed99878be266da4a01159a7251caec8333c"
+      },
+      {
+        "path": "cad/Yellow LED/part.step",
+        "bytes": 40950,
+        "sha256": "8b2c3f603f2cab76ea9781800b72c4ebb465540bd320ff90b803b6ec98a53cc3"
+      }
+    ]
+  }
+}

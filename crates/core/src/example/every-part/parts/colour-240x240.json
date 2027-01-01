@@ -1,0 +1,457 @@
+{
+  "id": "colour-240x240",
+  "name": "Colour screen",
+  "count": 1,
+  "twin_model": "st7789",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "power",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.017,
+        "unit": "A",
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Full-screen Power Consumption about 17mA (3.3V) 17mA (5V) (Typ)",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -11.43,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -8.89,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "label": "SCLK",
+      "role": "input",
+      "can": [
+        "spi_clock"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "label": "MOSI",
+      "role": "input",
+      "can": [
+        "spi_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "card_data",
+      "label": "MISO",
+      "role": "output",
+      "can": [
+        "spi_data"
+      ],
+      "volts": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "select",
+      "label": "CS",
+      "role": "input",
+      "can": [
+        "spi_select"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "reset",
+      "label": "RES",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "command",
+      "label": "DC",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "backlight",
+      "label": "BLK",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          8.89,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "card_select",
+      "label": "SDCS",
+      "role": "input",
+      "can": [
+        "spi_select"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display, https://wiki.dfrobot.com/dfr0649/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V~5V",
+          "conditions": "Its wires go through a chip that brings them to the 2.8 V of the glass, so both voltages are fine.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          11.43,
+          20.6,
+          0
+        ],
+        "evidence": {
+          "source": "DFRobot DFR0649 dimensions, V1.0, https://dfimg.dfrobot.com/wiki/21140/DFR0649_fermion-display-module-with-microsd-card_dimension_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Measured in the drawing, which is to scale: 2.54 apart, 1.4 from the edge",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "width": {
+      "kind": "whole",
+      "value": 240
+    },
+    "height": {
+      "kind": "whole",
+      "value": 240
+    },
+    "inverted_glass": {
+      "kind": "whole",
+      "value": 1
+    }
+  }
+}

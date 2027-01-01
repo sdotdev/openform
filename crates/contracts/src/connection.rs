@@ -14,6 +14,10 @@ pub struct ConnectionSetup {
     pub provider: String,
     pub title: String,
     pub state: ConnectionState,
+    /// Whether the user connected it and it worked the last time openform looked. Only
+    /// such a program is offered for a new session or used by "Auto".
+    #[serde(default)]
+    pub connected: bool,
     /// Why it is in this state, in words for the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub says: Option<String>,

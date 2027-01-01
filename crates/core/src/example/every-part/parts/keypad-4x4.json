@@ -1,0 +1,314 @@
+{
+  "id": "keypad-4x4",
+  "name": "Keypad",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "r1",
+      "label": "R1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -8.89,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "r2",
+      "label": "R2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "r3",
+      "label": "R3",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "r4",
+      "label": "R4",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "c1",
+      "label": "C1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "label": "C2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "label": "C3",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "c4",
+      "label": "C4",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Parallax 4x4 Matrix Membrane Keypad #27899, https://www.parallax.com/product/4x4-matrix-membrane-keypad/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Maximum rating 35 mA at 12 V",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          8.89,
+          -38,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "keypad"
+}

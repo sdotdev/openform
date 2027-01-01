@@ -1,0 +1,51 @@
+{
+  "id": "thermistor-shape",
+  "name": "Temperature sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "thermistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "thermistor-code"
+        },
+        "revision": "50602ee51b2e7fe6b6768821643c19acb24f848526c535b10ea1c41cfde1b203"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Temperature sensor/view.bin",
+        "bytes": 19632,
+        "sha256": "015a5336eabc58fd7cf123f87ffc94305797ccd04abda85cebf9f7adc4269124"
+      },
+      {
+        "path": "cad/Temperature sensor/part.solids.json",
+        "bytes": 4086,
+        "sha256": "00f8b5b7ad14ff05b451f0a47b18cc5baea5607b9494058e8f405e55ffb09c7f"
+      },
+      {
+        "path": "cad/Temperature sensor/shape.json",
+        "bytes": 1384,
+        "sha256": "87d14c58f09e74ce1cd06c4191639963c8ef75d9472503d89166d36835c9dd1b"
+      },
+      {
+        "path": "cad/Temperature sensor/part.step",
+        "bytes": 45304,
+        "sha256": "43a228e438db380255a2704d7832ec0016c31097f3f6ae130824511690838dbe"
+      }
+    ]
+  }
+}

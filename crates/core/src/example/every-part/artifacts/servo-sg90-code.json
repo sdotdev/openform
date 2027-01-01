@@ -1,0 +1,29 @@
+{
+  "id": "servo-sg90-code",
+  "name": "Small servo, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "servo-sg90"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Small servo/Small servo.js",
+        "bytes": 1235,
+        "sha256": "eef8c6727afe99adb6912305e0802e5bfdd53e4020f0980f49cf456b22bf0a5d"
+      },
+      {
+        "path": "cad/Small servo/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
