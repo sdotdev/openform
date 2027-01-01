@@ -8,10 +8,13 @@ import type { Role } from "./activity";
 /** How fast a hand closes on where it is sent: what is left halves this many times a second. */
 const PACE = 10;
 
-export function Hand({ x, y, agent, words }: { x: number; y: number; agent: Role; words: string }) {
+/** `held` while it has hold of what it moves: it is then right on it, with no glide. */
+type Props = { x: number; y: number; held?: boolean | undefined; agent: Role; words: string };
+
+export function Hand({ x, y, held, agent, words }: Props) {
   const node = useRef<HTMLDivElement>(null);
-  const to = useRef({ x, y });
-  to.current = { x, y };
+  const to = useRef({ x, y, held });
+  to.current = { x, y, held };
   const still = useReducedMotion() ?? false;
 
   // It glides after where it is sent, at the same pace on any screen.
@@ -21,7 +24,7 @@ export function Hand({ x, y, agent, words }: { x: number; y: number; agent: Role
     let before = performance.now();
     let frame = 0;
     const step = (now: number) => {
-      const left = still ? 0 : 2 ** ((-PACE * Math.max(0, now - before)) / 1000);
+      const left = still || to.current.held ? 0 : 2 ** ((-PACE * Math.max(0, now - before)) / 1000);
       before = Math.max(before, now);
       at.x = to.current.x + (at.x - to.current.x) * left;
       at.y = to.current.y + (at.y - to.current.y) * left;

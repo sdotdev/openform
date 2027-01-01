@@ -234,6 +234,8 @@ export interface Hand {
   id: string;
   x: number;
   y: number;
+  /** It has hold of its piece. */
+  held?: boolean;
   /** The other end, for a hand that lays a wire. */
   to?: string;
 }
@@ -499,8 +501,14 @@ export class View {
       group.position.addScaledVector(up, far * (1 - eased));
       group.updateMatrixWorld();
       const on = new Box3().setFromObject(group).getCenter(new Vector3()).project(this.#camera);
-      // The cursor glides there on its own, ahead of the piece setting off.
-      hands.push({ hand, id, x: ((on.x + 1) / 2) * clientWidth, y: ((1 - on.y) / 2) * clientHeight });
+      // The cursor glides there ahead of the piece setting off, and then holds it.
+      hands.push({
+        hand,
+        id,
+        held: place > 0,
+        x: ((on.x + 1) / 2) * clientWidth,
+        y: ((1 - on.y) / 2) * clientHeight,
+      });
     }
     this.#string(now, new Set([...waiting, ...turns.map((t) => t.id)]), hands);
     this.#hands?.(hands);

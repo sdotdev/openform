@@ -9,13 +9,13 @@ export function Builders({ view, project }: { view: View; project: Project }) {
   useEffect(() => view.onHands(setHands), [view]);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {hands.map(({ hand, id, to, x, y }) => {
+      {hands.map(({ hand, id, to, held, x, y }) => {
         const name = (id: string) =>
           project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id)?.name ?? "a piece";
         return to ? (
           <Hand key={`wire-${hand}`} x={x} y={y} agent="electronics" words={`Wiring ${name(id)} to ${name(to)}`} />
         ) : (
-          <Hand key={`piece-${hand}`} x={x} y={y} agent="mechanical" words={`Placing ${name(id)}`} />
+          <Hand key={`piece-${hand}`} x={x} y={y} held={held} agent="mechanical" words={`Placing ${name(id)}`} />
         );
       })}
     </div>
