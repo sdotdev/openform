@@ -8,5 +8,57 @@
     "instance_id": "elbow-servo",
     "pin_id": "signal"
   },
-  "colour": "white"
+  "colour": "white",
+  "via": [
+    [
+      50,
+      10,
+      12
+    ],
+    [
+      12,
+      30,
+      12
+    ],
+    [
+      -4,
+      42,
+      12
+    ],
+    [
+      -4,
+      24,
+      20
+    ],
+    [
+      -4,
+      24,
+      42
+    ],
+    [
+      0,
+      26,
+      56
+    ],
+    [
+      0,
+      25,
+      70
+    ],
+    [
+      0,
+      25,
+      116
+    ]
+  ],
+  "via_on": [
+    null,
+    null,
+    null,
+    null,
+    "turntable",
+    "turntable",
+    "upper-arm",
+    "upper-arm"
+  ]
 }

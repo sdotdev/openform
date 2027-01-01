@@ -8,5 +8,75 @@
     "instance_id": "gripper-servo",
     "pin_id": "signal"
   },
-  "colour": "blue"
+  "colour": "blue",
+  "via": [
+    [
+      50,
+      10,
+      12
+    ],
+    [
+      12,
+      30,
+      12
+    ],
+    [
+      -2,
+      42,
+      12
+    ],
+    [
+      -2,
+      24,
+      20
+    ],
+    [
+      -2,
+      24,
+      42
+    ],
+    [
+      2,
+      26,
+      56
+    ],
+    [
+      2,
+      25,
+      70
+    ],
+    [
+      2,
+      25,
+      116
+    ],
+    [
+      2,
+      60,
+      122
+    ],
+    [
+      10,
+      60,
+      134
+    ],
+    [
+      55,
+      60,
+      134
+    ]
+  ],
+  "via_on": [
+    null,
+    null,
+    null,
+    null,
+    "turntable",
+    "turntable",
+    "upper-arm",
+    "upper-arm",
+    "upper-arm",
+    "forearm",
+    "forearm"
+  ]
 }

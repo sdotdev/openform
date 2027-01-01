@@ -8,5 +8,39 @@
     "instance_id": "shoulder-servo",
     "pin_id": "signal"
   },
-  "colour": "yellow"
+  "colour": "yellow",
+  "via": [
+    [
+      50,
+      10,
+      12
+    ],
+    [
+      12,
+      30,
+      12
+    ],
+    [
+      -4,
+      42,
+      12
+    ],
+    [
+      -4,
+      24,
+      20
+    ],
+    [
+      -4,
+      24,
+      42
+    ]
+  ],
+  "via_on": [
+    null,
+    null,
+    null,
+    null,
+    "turntable"
+  ]
 }

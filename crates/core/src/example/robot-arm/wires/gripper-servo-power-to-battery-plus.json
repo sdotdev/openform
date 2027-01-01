@@ -8,5 +8,63 @@
     "instance_id": "battery",
     "pin_id": "plus"
   },
-  "colour": "red"
+  "colour": "red",
+  "via": [
+    [
+      55,
+      60,
+      130
+    ],
+    [
+      10,
+      60,
+      130
+    ],
+    [
+      -2,
+      60,
+      122
+    ],
+    [
+      -2,
+      25,
+      116
+    ],
+    [
+      -2,
+      25,
+      70
+    ],
+    [
+      -2,
+      26,
+      56
+    ],
+    [
+      -6,
+      24,
+      42
+    ],
+    [
+      -6,
+      24,
+      20
+    ],
+    [
+      -6,
+      42,
+      12
+    ]
+  ],
+  "via_on": [
+    "forearm",
+    "forearm",
+    "upper-arm",
+    "upper-arm",
+    "upper-arm",
+    "turntable",
+    "turntable",
+    null,
+    null
+  ]
 }

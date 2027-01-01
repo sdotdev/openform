@@ -1,5 +1,5 @@
 import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
-import { add, type Frame, Mechanism, posesAt, putAt, turnBy } from "@openform/twin";
+import { add, type Frame, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import {
   ArrowDown as ArrowDownIcon,
@@ -292,7 +292,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           const pin = project.parts.find((p) => p.id === piece?.part_id)?.pins.find((p) => p.id === pin_id);
           return { id: instance_id, at: pin?.place?.state === "known" ? pin.place.at_mm : undefined };
         };
-        return { from: end(wire.from), to: end(wire.to), via: wire.via, colour: wireColour(wire.colour) };
+        return { from: end(wire.from), to: end(wire.to), via: wireWay(project, wire), colour: wireColour(wire.colour) };
       }),
     );
     // Not known at first: the same pieces can still have the tint of before.

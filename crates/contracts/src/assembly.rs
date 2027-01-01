@@ -214,6 +214,10 @@ pub struct Wire {
     /// pieces are. For the drawing only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<Vec<[f64; 3]>>,
+    /// For each point of `via` in turn, the piece it is tied to and moves with, or null where it
+    /// stays put. A wire along a moving part needs this. `via` then says where the points are as built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_on: Option<Vec<Option<InstanceId>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

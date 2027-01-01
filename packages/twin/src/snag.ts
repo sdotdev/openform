@@ -33,6 +33,20 @@ export function wirePath(a: Vector, b: Vector, via: readonly Vector[] | undefine
   });
 }
 
+/**
+ * The points a wire is given to go through. One that is tied to a piece is said in that piece's own
+ * space, so that it moves with the piece.
+ */
+export function wireWay(project: Pick<Project, "instances">, wire: Wire): { on?: InstanceId; at: Vector }[] {
+  return (wire.via ?? []).map((at, n) => {
+    const on = wire.via_on?.[n];
+    const place = on ? project.instances.find((i) => i.id === on)?.place : undefined;
+    if (!on || place?.state !== "known") return { at };
+    const [x, y, z, w] = place.turn;
+    return { on, at: turnBy([-x, -y, -z, w], minus(at, place.at_mm)) };
+  });
+}
+
 const length = (points: readonly Vector[]) =>
   points.slice(1).reduce((sum, p, n) => {
     const q = points[n] as Vector;
@@ -175,11 +189,15 @@ export class Snags {
       const pose = this.#mechanism.pose(id);
       return pose && add(pose.at, turnBy(pose.turn, at));
     });
-    return a && b && wirePath(a, b, wire.via, this.#up);
+    const via = wireWay(this.#project, wire).map(({ on, at }) => {
+      const pose = on && this.#mechanism.pose(on);
+      return pose ? add(pose.at, turnBy(pose.turn, at)) : at;
+    });
+    return a && b && wirePath(a, b, via, this.#up);
   }
 
   /** The moving pieces that hold neither end and that the wire runs through now. */
-  #hits({ ends }: Lead, path: Vector[]): InstanceId[] {
+  #hits({ wire, ends }: Lead, path: Vector[]): InstanceId[] {
     const points = along(path);
     // The box round the wire. Most solids are nowhere near it, so their points need not be tried.
     const least = [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k] as number)));
@@ -187,7 +205,8 @@ export class Snags {
     return this.#moving
       .filter(({ id, solids }) => {
         const pose = this.#mechanism.pose(id);
-        if (!pose || ends.some((e) => e.id === id)) return false;
+        // A piece that the wire ends on or is tied along is one it is meant to touch.
+        if (!pose || ends.some((e) => e.id === id) || wire.via_on?.includes(id)) return false;
         return solids.some(({ shape, box, low, high, reach, at, turn }) => {
           const centre = add(pose.at, turnBy(pose.turn, at));
           if (centre.some((c, k) => c + reach < (least[k] as number) || c - reach > (most[k] as number))) return false;

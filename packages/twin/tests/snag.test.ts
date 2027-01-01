@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { jumperCm, loadContact } from "../src/index.ts";
+import { jumperCm, loadContact, wireWay } from "../src/index.ts";
 import type { Mechanism } from "../src/motion.ts";
 import { Problems } from "../src/problems.ts";
 import { Snags } from "../src/snag.ts";
@@ -78,6 +78,24 @@ test("a wire to a turning arm is pulled, winds up, and is caught by what sweeps 
   at.shoulder = 0;
   snags.check(3);
   expect(problems.list().filter((p) => p.now)).toEqual([]);
+});
+
+test("a way point tied to a piece is said in that piece's own space", () => {
+  const half = Math.SQRT1_2;
+  const instances = [{ id: "neck", place: { state: "known", at_mm: [10, 0, 0], turn: [0, 0, half, half] } }];
+  const way = wireWay(
+    { instances } as never,
+    {
+      via: [
+        [10, 5, 0],
+        [1, 2, 3],
+      ],
+      via_on: ["neck", null],
+    } as never,
+  );
+  expect(way[0]!.on).toBe("neck");
+  expect(way[0]!.at.map((n) => Math.round(n) + 0)).toEqual([5, 0, 0]);
+  expect(way[1]).toEqual({ at: [1, 2, 3] });
 });
 
 test("a wire's jumper is the next length sold above its way with some to spare", () => {
