@@ -24,6 +24,7 @@ import { openView } from "../../transport";
 import { AgentCursor, useActivity, useCrewAt } from "./AgentCursor";
 import { AsciiGlow } from "./AsciiGlow";
 import { AGENTS } from "./activity";
+import { Laying } from "./Laying";
 import { TeamFaces } from "./TeamFaces";
 import { GROUPS, groupOf, shows, type ViewId, type Views } from "./views";
 
@@ -138,6 +139,7 @@ export function ProductViews({ views }: { views: Views }) {
       onWheelCapture={views.shown.touched}
     >
       <AgentCursor views={views} side={side} />
+      <Laying project={project} side={side} working={working} />
       {working && <AsciiGlow />}
       <div className="@container flex shrink-0 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap max-sm:overflow-x-auto px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
         <TabsList

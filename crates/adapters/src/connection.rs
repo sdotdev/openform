@@ -1687,6 +1687,7 @@ mod tests {
                 access: Access::AsSetUp,
                 resume: None,
                 every_change: true,
+                chats: false,
                 tools: None,
                 asks: None,
                 skills: None,

@@ -153,13 +153,16 @@ export function useMark(side: RefObject<HTMLElement | null>, shown: Shown, work:
           };
           // Reading, it goes along the lines. Else it sits on the box's corner, as a name
           // on a selection does: the middle of a view or a model is often empty room.
+          // The corner of the model is empty room, and the product stands in its middle.
           const at =
-            line === undefined
-              ? { x: framed.left + INSET * 2, y: framed.top + INSET * 2 }
-              : {
-                  x: visible.left + Math.min(visible.width / 2, 120),
-                  y: Math.min(Math.max(line, visible.top), visible.top + visible.height),
-                };
+            selector === '[data-show="model"]'
+              ? { x: framed.left + framed.width / 2, y: framed.top + framed.height / 2 }
+              : line === undefined
+                ? { x: framed.left + INSET * 2, y: framed.top + INSET * 2 }
+                : {
+                    x: visible.left + Math.min(visible.width / 2, 120),
+                    y: Math.min(Math.max(line, visible.top), visible.top + visible.height),
+                  };
           next = {
             of: `${step}|${selector}`,
             box: framed,

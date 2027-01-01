@@ -103,7 +103,7 @@ export function BriefPanel() {
       <Problem error={required.problem} />
       <ul>
         {requirements.map((r) => (
-          <Row key={r.id}>
+          <Row key={r.id} made={r.id}>
             <span className="min-w-0 flex-1 py-1.5">
               {r.text}
               {r.priority !== "must" && <span className="text-muted-foreground"> ({priority[r.priority]})</span>}

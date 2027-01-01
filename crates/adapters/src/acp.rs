@@ -184,7 +184,7 @@ pub struct Habits {
     /// What it adds to a title when it asks. It is only noise to the user.
     pub title_ends_at: Option<&'static str>,
     /// What openform sends it with every session, under `_meta`.
-    pub session: Option<fn() -> Json>,
+    pub session: Option<fn(chats: bool) -> Json>,
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
@@ -1038,7 +1038,7 @@ impl Acp {
         let servers: Vec<_> = tools.into_iter().collect();
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
         if let Some(session) = self.habits.session {
-            params["_meta"] = session();
+            params["_meta"] = session(self.open.chats);
         }
         if !self.can_resume && !self.can_load {
             // It can never give a session back, so this is a new one.

@@ -2271,6 +2271,31 @@ fn codex_shows_what_a_helper_does() {
     assert!(place.desk.work().join("child.txt").exists(), "{seen:#?}");
 }
 
+/// In a chat the lead has no tool that changes anything, and the agent that it sends does.
+#[test]
+#[ignore = "needs the real programs"]
+fn claude_in_a_chat_changes_nothing_itself() {
+    let place = Place::new(Provider::Claude);
+    let mut wanted = place.wanted(None);
+    wanted.chats = true;
+    let agent = place.desk.open(wanted);
+    let input = json!({ "description": "d", "prompt": "child-go", "subagent_type": "model" });
+    let steps = json!([{ "use": ["Agent", input] }, { "say": "Both done." }]);
+    let seen = answering(&place, &agent, &steps, |_| Decision::AllowOnce);
+    assert_eq!(
+        seen.end.as_ref().unwrap().outcome,
+        TurnOutcome::Completed,
+        "{seen:#?}"
+    );
+    assert!(place.desk.has("child.txt"), "{seen:#?}");
+    let offered = place.model.asked.lock().unwrap();
+    let lead = model::offered(&offered[0]);
+    assert!(lead.iter().any(|t| t == "Agent"), "{lead:?}");
+    for tool in ["Bash", "Edit", "Write"] {
+        assert!(!lead.iter().any(|t| t == tool), "{lead:?}");
+    }
+}
+
 /// Sending a helper asks nothing and does not end the lead.
 #[test]
 #[ignore = "needs the real programs"]

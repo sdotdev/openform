@@ -424,3 +424,35 @@ test("a design that leaves a part undrawn goes back to the agent by itself, twic
   expect(await prompts(page)).toHaveLength(2);
   await accessible(page);
 });
+
+// Agents at work in the model: pieces are put in and wires are laid there, by cursors, side by side.
+test("a design is built in the model while you watch, pieces and wires", async ({ page }) => {
+  const problems = await open(page);
+  await start(page);
+  await events(page, [["session.ready", { provider: "claude", resumed: false }, { turn_id: undefined }]]);
+  const sent = (call: string, label: string) =>
+    ["tool.started", { call, tool: "other", label, files: [] }, { turn_id: "t1" }] as [string, object, object];
+  await events(page, [
+    turn("t1", "A macropad"),
+    sent("a", "model: Draw the case"),
+    sent("b", "model: Draw the key"),
+    sent("c", "circuit: Wire the switch"),
+  ]);
+  await page.getByRole("tab", { name: "3D model" }).click();
+  // The view is loaded on first use. It has to see the agents at work before their design arrives.
+  await expect(page.locator('[data-show="model"] canvas')).toBeVisible({ timeout: 30_000 });
+  await events(
+    page,
+    reply(
+      "t1",
+      `Sending two modelling agents and a wiring agent.\n${PLAIN_DESIGN}\nThe macropad is drawn and wired. Nothing is tested yet.`,
+    ),
+  );
+  const model = page.locator('[data-show="model"] canvas');
+  await expect(model).toHaveAttribute("data-strung", /[1-9]/, { timeout: 30_000 });
+  await expect(page.getByTestId("agent-hand").filter({ hasText: "Wiring " }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("agent-hand")).toHaveCount(0, { timeout: 30_000 });
+  await expect(model).toHaveAttribute("data-wires", /[1-9]/);
+  await expect(page.getByRole("tab", { name: "3D model" })).toHaveAttribute("aria-selected", "true");
+  expect(problems).toEqual([]);
+});

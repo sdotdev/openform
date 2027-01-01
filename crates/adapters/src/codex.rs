@@ -45,7 +45,9 @@ enum Pending {
 }
 
 /// The names that a helper can go by, as openform's words to the lead give them.
-const HELPERS: [&str; 5] = ["research", "model", "circuit", "code", "build"];
+const HELPERS: [&str; 8] = [
+    "research", "brief", "model", "circuit", "code", "assembly", "brand", "test",
+];
 
 #[derive(Default)]
 struct Helper {

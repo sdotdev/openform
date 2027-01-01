@@ -36,6 +36,21 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
         include_str!("../skills/records.md"),
     ),
     (
+        "design-rules",
+        "How parts, shapes, places and joints are handed to openform. Read it before you design.",
+        include_str!("../skills/design-rules.md"),
+    ),
+    (
+        "brief-rules",
+        "How the Brief is written. Read it before you write one.",
+        include_str!("../skills/brief-rules.md"),
+    ),
+    (
+        "code-rules",
+        "What openform builds and runs for firmware and apps. Read it before you write code.",
+        include_str!("../skills/code-rules.md"),
+    ),
+    (
         "shapes",
         "How to write the code that openform makes a 3D shape from: part code or build123d.",
         include_str!("../skills/shapes.md"),
@@ -82,7 +97,7 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const TOOLS: [(&str, &str); 17] = [
+pub const TOOLS: [(&str, &str); 18] = [
     (
         "skill",
         "Reads a skill: how to do a kind of work, in openform or as the user wants it done.",
@@ -128,6 +143,10 @@ pub const TOOLS: [(&str, &str); 17] = [
         "Builds code as \"shape\" does and keeps it as a part's shape, so that it is in the 3D model. A part that is not there is made. The user can undo it.",
     ),
     (
+        "brief",
+        "Writes the Brief tab, whole, in the form of an openform brief block without its \"kind\". openform checks it and says what is wrong, and then nothing is changed.",
+    ),
+    (
         "design",
         "Adds to the design in one go, in the form of an openform design block without its \"kind\": summary, requirements, parts (with shapes and places), wires and joints. Joints and wires may name a part that is there, by id or name, without listing it. openform checks all of it at once and says what is wrong, and then nothing is added: repair it and call it again. The user can undo it.",
     ),
@@ -157,12 +176,13 @@ pub const TOOLS: [(&str, &str); 17] = [
 const KNOWN_PARTS: &str = include_str!("../known-parts.json");
 
 /// Those that openform's window answers, because the engines are there.
-const IN_THE_WINDOW: [&str; 10] = [
+const IN_THE_WINDOW: [&str; 11] = [
     "wiring",
     "fit",
     "verify",
     "shape",
     "save_shape",
+    "brief",
     "design",
     "move",
     "look",
@@ -171,13 +191,13 @@ const IN_THE_WINDOW: [&str; 10] = [
 ];
 
 /// The only ones that change the project.
-const SAVES: [&str; 3] = ["save_shape", "design", "move"];
+const SAVES: [&str; 4] = ["save_shape", "brief", "design", "move"];
 
 /// Far more than a project by hand holds, and little beside what a model can read.
 const MOST: usize = 60_000;
 
 pub(crate) fn instructions() -> String {
-    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\", \"verify\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\", \"design\" and \"move\" change the project; \"show\" changes only what the user has in view.".into()
+    "openform's tools for the project in this folder. Get to work at once; \"overview\" says what the project holds and what was decided. After you change project files, run \"check\", and then \"build\", \"wiring\", \"fit\", \"verify\" or \"run\" for what you changed, and repair what they find. For a 3D shape, read the skill \"shapes\": try it with \"shape\", keep it with \"save_shape\", and see the whole product with \"look\". Only \"save_shape\", \"brief\", \"design\" and \"move\" change the project; \"show\" changes only what the user has in view.".into()
 }
 
 /// The user's own ones, which can change while an agent is at work.
@@ -206,6 +226,8 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
             });
             let properties = if *name == "shape" {
                 json!({ "code": code, "language": language, "sizes": sizes, "cut": cut })
+            } else if *name == "brief" {
+                json!({ "brief": { "type": "object", "description": "The brief as the skill \"brief-rules\" shows it." } })
             } else if *name == "design" {
                 json!({ "design": { "type": "object", "description": "summary (text), parts (at least one), and any of requirements, wires, joints. A joint has piece {part, piece}, on, how, then along (x, y or z) or axis [x, y, z], at, lowest, highest, and follows {part, piece, ratio} for what gears or a link move with another." } })
             } else if *name == "save_shape" {
@@ -295,6 +317,7 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                         "skill" => vec!["name"],
                         "shape" | "save_shape" => vec!["code"],
                         "design" => vec!["design"],
+                        "brief" => vec!["brief"],
                         "move" => vec!["to"],
                         _ => vec![],
                     },

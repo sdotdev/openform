@@ -91,19 +91,23 @@ const writable = (session: Session) => {
   return opened?.access.mode === "read_write" ? opened : undefined;
 };
 
+/** What a brief block writes: the Brief, and the requirements that are not there yet. */
+export function briefRecords(block: Writeup, by: string, project: Pick<Project, "requirements">): ProjectRecord[] {
+  const { kind, requirements, ...rest } = block;
+  const value: Dossier = { ...rest, by };
+  return [
+    { record: "dossier", value },
+    ...newRequirements(requirements, project).map(
+      (r): ProjectRecord => ({ record: "requirement", value: { id: crypto.randomUUID(), ...r } }),
+    ),
+  ];
+}
+
 export function takeBrief(session: Session, block: Writeup, by: string, key: string): Promise<void> {
   return once(key, async () => {
-    const { kind, requirements, ...rest } = block;
-    const value: Dossier = { ...rest, by };
     let records: ProjectRecord[] = [];
     const refused = await written(session, () => {
-      const project = writable(session)?.project;
-      records = [
-        { record: "dossier", value },
-        ...newRequirements(requirements, project ?? { requirements: [] }).map(
-          (r): ProjectRecord => ({ record: "requirement", value: { id: crypto.randomUUID(), ...r } }),
-        ),
-      ];
+      records = briefRecords(block, by, writable(session)?.project ?? { requirements: [] });
       return records;
     });
     if (refused) return void problems.set(key, refused);

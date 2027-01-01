@@ -508,7 +508,7 @@ const Answer = memo(function Answer({
     if (handoff && item.kind === "tool")
       return (
         <div key={`t-${item.call}`} className="grid min-w-0 gap-1">
-          <AgentSaid from="Lead agent" words={handoff.task} />
+          <AgentSaid from="Chat agent" words={handoff.task} />
           {/* Why it did not work is told by the step itself. */}
           {item.outcome !== undefined && item.outcome !== "completed" && <ToolStep item={item} live={false} />}
         </div>

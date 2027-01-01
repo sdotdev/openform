@@ -1157,7 +1157,7 @@ test("the cursor goes where the agent works, and lets go when the user takes ove
   await events(page, [["tool.ended", { call: "w1", outcome: "completed", interrupted: false }, now()]]);
   await step("c1", "other", "openform_app: wiring", {});
   await expect(cursor).toContainText("Checked the wiring");
-  await selected("Circuit");
+  await selected("3D model");
 
   // A reply that is writing a design says what it is at, and opens where it goes.
   const design = '```openform\n{"kind":"design","parts":[{"id":"head","name":"Lamp head",';

@@ -43,6 +43,7 @@ import { preloadable } from "../preloadable";
 import { resultOf } from "../results/saved-runs";
 import { useRoles } from "../roles";
 import { AskBox } from "./AskBox";
+import { Builders } from "./Builders";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf, wireColour } from "./colours";
@@ -147,6 +148,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const [view, setView] = useState<View>();
   const [failed, setFailed] = useState(false);
   const working = useActivity() !== undefined;
+  // A design written in a reply is added just after the turn ends, and is watched too.
+  const worked = useRef(0);
+  if (working) worked.current = Date.now();
   const [lost, setLost] = useState(false);
   const [sizes, setSizes] = useState("");
   // Its figures, because every reading of the project gives a new list. A canvas
@@ -282,6 +286,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         const [solids, mesh] = [shapes[i.part_id], preview?.meshes[i.part_id] ?? meshes[i.part_id]];
         return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, ...look(i.part_id) }] : [];
       }),
+      Date.now() - worked.current < 15_000,
     );
     // Before a run, each piece sits where its record says.
     const recorded: Places = Object.fromEntries(
@@ -299,6 +304,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         };
         return { from: end(wire.from), to: end(wire.to), via: wireWay(project, wire), colour: wireColour(wire.colour) };
       }),
+      Date.now() - worked.current < 15_000,
     );
     // Not known at first: the same pieces can still have the tint of before.
     let touched: string | undefined;
@@ -682,6 +688,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 }}
               />
             )}
+            {view && !failed && !lost && <Builders view={view} project={project} />}
             {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
 
             {onBed && <PrintBed project={project} pieces={made} meshes={meshes} />}

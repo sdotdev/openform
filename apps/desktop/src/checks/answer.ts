@@ -15,6 +15,7 @@ import { planned } from "../guide/apply";
 import { read } from "../guide/blocks";
 import { againstSketch, formsOf } from "../guide/forms";
 import { stillMissing } from "../guide/gaps";
+import { briefRecords } from "../guide/take";
 import { withThere } from "../guide/there";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
@@ -177,6 +178,8 @@ export class Checks {
           return await this.#boxed(this.#scripts, (box) => this.#shape(question, question.cut, box, context.stop));
         case "save_shape":
           return await this.#boxed(this.#scripts, (box) => this.#save(question, box, context));
+        case "brief":
+          return await writeBrief(question.brief, context);
         case "design":
           return await this.#boxed(this.#scripts, (box) => this.#design(question.design, box, context));
         case "move":
@@ -905,4 +908,15 @@ function boxOf({ view }: Made): { min: Point; max: Point } {
     if (value > max[axis]) max[axis] = value;
   }
   return { min, max };
+}
+
+/** The Brief, checked and written in one call, as a brief block in a reply would be. */
+async function writeBrief(raw: Record<string, unknown>, { project, write, why_not }: Context): Promise<Reply> {
+  const nothing = (problem: string) => ({ problem, not_checked: ["The Brief was not changed."] });
+  if (!write) return nothing(why_not ?? "openform cannot save here.");
+  const block = read(JSON.stringify({ ...raw, kind: "brief" }));
+  if ("wrong" in block) return nothing(`${block.wrong}. Repair it and call "brief" again.`);
+  if (block.kind !== "brief") return nothing('"kind" has to be "brief".');
+  await write(briefRecords(block, "the agent", project));
+  return { answer: { written: true }, not_checked: ["It is in the Brief tab."] };
 }

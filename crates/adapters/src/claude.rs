@@ -108,7 +108,7 @@ pub(crate) fn refuses(says: &str, program: &Path) -> Option<(String, &'static st
     })
 }
 
-fn session() -> Json {
+fn session(chats: bool) -> Json {
     // Only these exist for the model, so there are no timers or skills, nor anything
     // that a later version adds. Its helpers run inside the turn, and their tools come
     // to openform with the id of the call that started them, and ask like its own.
@@ -133,44 +133,101 @@ fn session() -> Json {
                 .collect::<Vec<_>>(),
         },
     });
-    json!({ "claudeCode": { "options": {
+    let mut options = json!({
         "settingSources": [],
         "settings": settings,
         "allowDangerouslySkipPermissions": false,
         "strictMcpConfig": true,
         "tools": tools,
         "agents": team(),
-    }}})
+    });
+    if chats {
+        options["agent"] = "chat".into();
+    }
+    json!({ "claudeCode": { "options": options } })
 }
 
-/// The helpers that the lead can send. openform names each step by who took it.
+/// openform's tools that only read what the project holds.
+const LOOKS: &[&str] = &["skill", "known_parts", "overview", "check", "show"];
+
+/// The agent that talks with the user, and the one for each tab that it can send.
+/// openform names each step by who took it.
+///
+/// The chat's agent runs as the first of these, so it has no tool that makes or changes
+/// the product. What it does not carry, it cannot spend the user's tokens on.
 fn team() -> Json {
-    let agent = |description: &str, prompt: &str| {
-        let prompt = format!(
-            "You work inside openform, where a person designs a product with its software, in the project's folder. {prompt} Never stop at \"I can't\": use openform's tools, or write code and run it, and say what is untested. Never make up a figure or a result. Be quick: openform's tools are enough to check your work, so do not build checking scripts of your own, and stop once it does what was asked. Report back in a few short lines."
-        );
-        json!({ "description": description, "prompt": prompt })
+    let tools = |own: &[&str], built_in: &[&str]| -> Vec<String> {
+        let own = LOOKS.iter().chain(own);
+        let own = own.map(|tool| format!("mcp__{}__{tool}", crate::TOOLS_SERVER));
+        READS
+            .iter()
+            .chain(built_in)
+            .map(|&t| t.to_owned())
+            .chain(own)
+            .collect()
     };
+    let agent = |description: &str, prompt: &str, own: &[&str], built_in: &[&str]| {
+        let prompt = format!(
+            "You work inside openform, where a person designs a product with its software, in the project's folder. {prompt} Never stop at \"I can't\": use your tools, or write code and run it, and say what is untested. Never make up a figure or a result. Be quick: openform's tools are enough to check your work, so do not build checking scripts of your own, and stop once it does what was asked. Report back in a few short lines."
+        );
+        json!({ "description": description, "prompt": prompt, "tools": tools(own, built_in) })
+    };
+    const FILES: &[&str] = &["Bash", "PowerShell", "Edit", "Write"];
+    const WEB: &[&str] = &["WebFetch", "WebSearch"];
+    let chat: Vec<&str> = STEPS.iter().copied().chain(["Agent"]).collect();
     json!({
+        "chat": {
+            "description": "Talks with the user and sends the other agents.",
+            "prompt": "You are openform's chat agent. You are the coordinator: you talk with the user and send the agent of each tab to do its work, several of one agent at once where its work splits into parts that share no file, and you check what they bring back. Say one short line before you send them, and always end your answer with one or two lines on what came out. You have no tools that make or change the product, so never try to do that work yourself.",
+            "tools": tools(&["weight", "costs"], &chat),
+        },
         "research": agent(
             "Finds how others build a product before it is designed.",
             "Search the web for how others build this. Report the choices that change the design, with the one you recommend for each and why. Change no files.",
+            &[],
+            WEB,
+        ),
+        "brief": agent(
+            "The Brief tab: what the product is meant to be, and its requirements.",
+            "Read openform's skill \"brief-rules\" first. Write the Brief with the tool \"brief\", whole each time.",
+            &["brief"],
+            &[],
         ),
         "model": agent(
-            "Makes the 3D shapes, places and joints.",
-            "Make the shapes and places with \"shape\", \"save_shape\" and \"look\", to the contract you are given. Change parts, pieces and places only with \"save_shape\", never by editing their files. Leave the firmware folder alone.",
+            "The 3D model tab: parts, shapes, places, joints and materials.",
+            "Read openform's skill \"design-rules\" first. Add parts and joints with \"design\", make shapes with \"shape\" and \"save_shape\", and see them with \"look\", to the contract you are given. Edit files only to delete, rename or turn what is there, or for materials, and \"check\" after. Leave the firmware folder alone.",
+            &["design", "save_shape", "shape", "move", "look", "fit", "verify", "weight"],
+            FILES,
         ),
         "circuit": agent(
-            "Designs the wiring and checks it.",
-            "Join the parts' pins to the contract you are given, in the project's wires or a SKiDL script, and check them with \"wiring\". Never edit part or piece files. Leave shapes and firmware alone.",
+            "The Circuit tab: the wiring.",
+            "Read openform's skill \"circuits\" first. Join the parts' pins to the contract you are given, with \"design\", the project's wires or a SKiDL script, and check them with \"wiring\". Leave shapes and firmware alone.",
+            &["design", "wiring"],
+            FILES,
         ),
         "code": agent(
-            "Writes the firmware and software.",
-            "Write the code in the project's firmware folder and software, to the contract you are given, and compile it with openform's tool \"build\". Leave shapes and pieces alone.",
+            "The Code and files tab: firmware, apps and other software.",
+            "Read openform's skill \"code-rules\" first. Write the code to the contract you are given, and compile it with \"build\". Leave shapes, pieces and wires alone.",
+            &["build", "run"],
+            &["Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"],
         ),
-        "build": agent(
-            "Compiles and checks what the others made.",
-            "Compile with \"build\" and check with \"check\", \"wiring\", \"fit\", \"look\" and \"run\". Say each fault and whose it is: model or code. Change no files.",
+        "assembly": agent(
+            "The Build tab: the steps to put it together, what to buy and what it costs.",
+            "Read openform's skills \"guide\" and \"records\" first. Write the assembly steps and buying.json. Write a price only from a page you saw, with its link. Leave shapes, wires and firmware alone.",
+            &["look", "weight", "costs"],
+            &["Edit", "Write", "WebFetch", "WebSearch"],
+        ),
+        "brand": agent(
+            "The Brand tab: name, mark, colours and packaging.",
+            "Read openform's skill \"records\" first. Write the product's brand files. Leave the product itself alone.",
+            &["look"],
+            FILES,
+        ),
+        "test": agent(
+            "The Tests tab: compiles, runs and checks what the others made.",
+            "Check with \"build\", \"check\", \"wiring\", \"fit\", \"verify\", \"look\" and \"run\". Say each fault and which agent it belongs to. Change no files.",
+            &["build", "wiring", "fit", "verify", "look", "run", "weight"],
+            &[],
         ),
     })
 }
@@ -215,6 +272,38 @@ pub fn prepare(own: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chats_agent_cannot_make_or_change_the_product() {
+        let session = session(true);
+        let options = &session["claudeCode"]["options"];
+        assert_eq!(options["agent"], "chat");
+        assert!(super::session(false)["claudeCode"]["options"]["agent"].is_null());
+        let has = |agent: &str, tool: &str| {
+            let tools = options["agents"][agent]["tools"].as_array().unwrap();
+            let ours = format!("{}{tool}", crate::TOOLS_SERVER);
+            tools
+                .iter()
+                .any(|t| *t == tool || *t == format!("mcp__{ours}"))
+        };
+        for tool in [
+            "__design",
+            "__save_shape",
+            "__shape",
+            "__brief",
+            "__build",
+            "Edit",
+            "Write",
+            "Bash",
+        ] {
+            assert!(!has("chat", tool), "{tool}");
+        }
+        assert!(has("chat", "Agent") && has("model", "__design") && has("brief", "__brief"));
+        // Every helper that openform knows by name is there, and no other.
+        let mut named: Vec<_> = options["agents"].as_object().unwrap().keys().collect();
+        named.retain(|name| *name != "chat");
+        assert_eq!(named.len(), 8);
+    }
 
     #[test]
     fn only_a_claude_code_that_the_rules_were_tried_with_is_used() {

@@ -279,6 +279,7 @@ fn play(lines: &[Value]) -> Player {
             model: c["model"].as_str().map(str::to_owned),
             resume: c["session"].as_str().map(str::to_owned),
             every_change: true,
+            chats: false,
             tools: None,
             asks: None,
             skills: None,

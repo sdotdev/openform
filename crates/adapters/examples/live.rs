@@ -152,6 +152,7 @@ impl Setup {
                 access: self.access,
                 resume,
                 every_change: true,
+                chats: false,
                 tools: None,
                 asks: None,
                 skills: None,

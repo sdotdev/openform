@@ -46,6 +46,7 @@ import { DRAWN } from "./drawn";
 import { extent } from "./extent";
 import type { Control } from "./hands";
 import { splitMoving } from "./moving";
+import { Staging } from "./staging";
 import { clearest, wireWays } from "./wire-path";
 
 export interface Piece {
@@ -225,7 +226,28 @@ function spot() {
   return new CanvasTexture(canvas);
 }
 
+/** A wire by what it joins, to tell a new one from those already there. */
+const named = ({ from, to, colour }: Lead) => JSON.stringify([from, to, colour]);
+
+export interface Hand {
+  hand: number;
+  id: string;
+  x: number;
+  y: number;
+  /** It has hold of its piece. */
+  held?: boolean;
+  /** The other end, for a hand that lays a wire. */
+  to?: string;
+}
+
 export class View {
+  readonly #staging = new Staging();
+  /** New wires are laid like new pieces, each once what it joins stands there. */
+  readonly #stringing = new Staging();
+  readonly #unstrung = new Set<string>();
+  /** Pieces that the staging hid, to be shown again at their turn. */
+  readonly #hidden = new Set<string>();
+  #hands: ((hands: Hand[]) => void) | undefined;
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
@@ -383,10 +405,13 @@ export class View {
   }
 
   /** Gives the pieces to draw. The same ones again change nothing, so the view stays where the user turned it. */
-  show(pieces: readonly Piece[]) {
+  show(pieces: readonly Piece[], building = false) {
     // A piece that is drawn anew is another object, so the handles are put on again after this.
     this.#handles?.detach();
     if (pieces.length === this.#shown.length && pieces.every((p, at) => same(p, this.#shown[at]))) return;
+    // What is new or has another shape, to be put in while the user watches.
+    const old = new Map(this.#shown.map((p) => [p.id, looks(p)]));
+    const fresh = pieces.filter((p) => old.get(p.id) !== looks(p)).map((p) => p.id);
     const before = this.#drawn;
     this.#drawn = new Map();
     this.#clear();
@@ -437,7 +462,89 @@ export class View {
     // For tests: how often there was something else to draw.
     const { dataset } = this.#renderer.domElement;
     dataset.shown = String(Number(dataset.shown ?? 0) + 1);
+    if (building && fresh.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.#staging.add(fresh, performance.now());
+      // For tests: how many pieces were put in while the user watched.
+      dataset.built = String(Number(dataset.built ?? 0) + fresh.length);
+    }
     this.draw();
+  }
+
+  /** Where the hands that put new pieces in are, in pixels of the picture. */
+  onHands(told: (hands: Hand[]) => void) {
+    this.#hands = told;
+    return () => {
+      this.#hands = undefined;
+    };
+  }
+
+  /** Just before a drawing: hides what waits, and holds back what is on its way in. */
+  #stage(now: number) {
+    const { waiting, turns } = this.#staging.at(now);
+    const up = this.#camera.up.clone().normalize();
+    const far = this.#far * 0.18;
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    const hands: Hand[] = [];
+    for (const [id, group] of this.#pieces) {
+      const at = this.#places[id];
+      if (at) group.position.set(...at.at_mm);
+      if (this.#hidden.delete(id)) group.visible = true;
+      if (waiting.has(id) && group.visible) {
+        group.visible = false;
+        this.#hidden.add(id);
+      }
+    }
+    for (const { id, hand, place } of turns) {
+      const group = this.#pieces.get(id);
+      if (!group || !this.#places[id]) continue;
+      const eased = 1 - (1 - place) ** 3;
+      group.position.addScaledVector(up, far * (1 - eased));
+      group.updateMatrixWorld();
+      const on = new Box3().setFromObject(group).getCenter(new Vector3()).project(this.#camera);
+      // The cursor glides there ahead of the piece setting off, and then holds it.
+      hands.push({
+        hand,
+        id,
+        held: place > 0,
+        x: ((on.x + 1) / 2) * clientWidth,
+        y: ((1 - on.y) / 2) * clientHeight,
+      });
+    }
+    this.#string(now, new Set([...waiting, ...turns.map((t) => t.id)]), hands);
+    this.#hands?.(hands);
+    if (this.#staging.busy || this.#stringing.busy) requestAnimationFrame(() => this.draw());
+  }
+
+  /** Draws each new wire from one end to the other, at the same time as pieces elsewhere are put in. */
+  #string(now: number, placing: Set<string>, hands: Hand[]) {
+    const ready = this.#leads.filter(
+      (lead) => this.#unstrung.has(named(lead)) && !placing.has(lead.from.id) && !placing.has(lead.to.id),
+    );
+    // A wire has no tube while a piece at its end is still hidden, so they are laid again.
+    if (ready.length) this.#wireUp();
+    const made = new Set(this.#wires.children.map((mesh) => mesh.name));
+    const keys = ready.map(named).filter((key) => made.has(key));
+    for (const key of keys) this.#unstrung.delete(key);
+    if (keys.length) this.#stringing.add(keys, now);
+    const { waiting, turns } = this.#stringing.at(now);
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    for (const mesh of this.#wires.children as Mesh<TubeGeometry>[]) {
+      const turn = turns.find((t) => t.id === mesh.name);
+      mesh.visible = !this.#unstrung.has(mesh.name) && !waiting.has(mesh.name);
+      const { path, tubularSegments, radialSegments } = mesh.geometry.parameters;
+      const laid = turn ? Math.round(turn.place * tubularSegments) * radialSegments * 6 : Infinity;
+      mesh.geometry.setDrawRange(0, laid);
+      if (!turn) continue;
+      const on = path.getPointAt(turn.place).project(this.#camera);
+      const { from, to } = mesh.userData.lead as Lead;
+      hands.push({
+        hand: turn.hand,
+        id: from.id,
+        to: to.id,
+        x: ((on.x + 1) / 2) * clientWidth,
+        y: ((1 - on.y) / 2) * clientHeight,
+      });
+    }
   }
 
   #forget(drawn: Map<unknown, Drawn[]>) {
@@ -509,8 +616,16 @@ export class View {
   }
 
   /** Gives the wires to draw between the pieces. */
-  wire(leads: readonly Lead[]) {
+  wire(leads: readonly Lead[], building = false) {
+    const old = new Set(this.#leads.map(named));
+    const fresh = leads.map(named).filter((key) => !old.has(key));
     this.#leads = leads;
+    if (building && fresh.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const key of fresh) this.#unstrung.add(key);
+      // For tests: how many wires were laid while the user watched.
+      const { dataset } = this.#renderer.domElement;
+      dataset.strung = String(Number(dataset.strung ?? 0) + fresh.length);
+    }
     this.#wireUp();
     this.draw();
   }
@@ -586,7 +701,10 @@ export class View {
         this.#cores.set(colour, material);
       }
       material.clippingPlanes = this.#cut.planes;
-      this.#wires.add(new Mesh(new TubeGeometry(path, 24 * path.curves.length, WIRE_MM, 8), material));
+      const mesh = new Mesh(new TubeGeometry(path, 24 * path.curves.length, WIRE_MM, 8), material);
+      mesh.name = named(this.#leads[n]!);
+      mesh.userData.lead = this.#leads[n];
+      this.#wires.add(mesh);
     }
     // For tests: how many wires are in the picture.
     this.#renderer.domElement.dataset.wires = String(this.#wires.children.length);
@@ -1178,6 +1296,9 @@ export class View {
         label.toggleAttribute("hidden", !line.visible);
       }
       this.#shine();
+      if (this.#staging.busy || this.#hidden.size || this.#stringing.busy || this.#unstrung.size) {
+        this.#stage(time);
+      }
       this.#renderer.render(this.#scene, this.#camera);
       if (this.#whole) window.dispatchEvent(new Event(DRAWN));
       const { clientWidth, clientHeight } = this.#renderer.domElement;
@@ -1296,6 +1417,7 @@ export class View {
   }
 
   #clear() {
+    this.#hidden.clear();
     this.#handles?.detach();
     this.glow(new Map());
     for (const group of this.#pieces.values()) this.#scene.remove(group);
@@ -1315,6 +1437,9 @@ export class View {
   }
 
   dispose() {
+    this.#staging.clear();
+    this.#stringing.clear();
+    this.#unstrung.clear();
     cancelAnimationFrame(this.#arriving);
     this.#arrows = undefined;
     this.#handles?.dispose();

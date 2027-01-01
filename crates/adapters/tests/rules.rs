@@ -37,6 +37,7 @@ fn open() -> Open {
         access: Access::Key,
         resume: None,
         every_change: true,
+        chats: false,
         tools: None,
         asks: None,
         skills: None,
@@ -353,6 +354,7 @@ fn codex_must_confirm_that_it_asks_a_person_and_stays_in_its_sandbox() {
         let open = || Open {
             resume: resume.clone(),
             every_change: true,
+            chats: false,
             tools: None,
             asks: None,
             skills: None,
@@ -2733,6 +2735,7 @@ fn a_plan_is_not_used_with_another_service() {
                 access,
                 resume,
                 every_change: true,
+                chats: false,
                 tools: None,
                 asks: None,
                 skills: None,
