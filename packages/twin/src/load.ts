@@ -98,7 +98,25 @@ export class Loads {
   /** Motors whose load nobody can work out. */
   readonly #unknown = new Set<InstanceId>();
 
-  constructor(project: Project, mechanism: Mechanism, weights: Weights, up: Vector, limits: Set<string>) {
+  /** Joints that nothing drives. Each is kept under a name of its own, as if it had a motor. */
+  readonly #free: JointId[] = [];
+  readonly #lines: (joint: JointId) => number;
+
+  /** Weights that a test has put on pieces, in kg. */
+  readonly added: ReadonlyMap<InstanceId, number>;
+
+  constructor(
+    project: Project,
+    mechanism: Mechanism,
+    weights: Weights,
+    up: Vector,
+    limits: Set<string>,
+    /** What it takes to hold a joint against the lines, as `Physics.hold` says. */
+    lines: (joint: JointId) => number = () => 0,
+    added: ReadonlyMap<InstanceId, number> = new Map(),
+  ) {
+    this.added = added;
+    this.#lines = lines;
     this.#mechanism = mechanism;
     this.#down = scale(up, -GRAVITY_MM);
     const parts = new Map(project.parts.map((p) => [p.id, p]));
@@ -106,13 +124,31 @@ export class Loads {
     const carriedBy = new Map<JointId, typeof project.instances>();
     for (const piece of project.instances) {
       for (const joint of mechanism.chain(piece.id)) {
-        if (joint.driven_by) carriedBy.set(joint.id, [...(carriedBy.get(joint.id) ?? []), piece]);
+        carriedBy.set(joint.id, [...(carriedBy.get(joint.id) ?? []), piece]);
       }
     }
+    const all = new Map([...mechanism.joints].map((j) => [j.id, j]));
+    /** Its own motor, or through its gears that of the joint it follows. */
+    const driving = (joint: Joint): Drive | undefined => {
+      if (joint.driven_by) return joint.driven_by;
+      const [lead, ratio] = mechanism.lead(joint.id);
+      const drive = lead === joint.id ? undefined : all.get(lead)?.driven_by;
+      return drive && { ...drive, ratio: drive.ratio * ratio };
+    };
     const placed = new Set(mechanism.placed());
     for (const joint of mechanism.joints) {
-      const drive = joint.driven_by;
-      if (!drive) continue;
+      const [lead, geared] = mechanism.lead(joint.id);
+      let drive = driving(joint);
+      if (!drive) {
+        // Nothing drives it. Its weight and the lines do what they will with it.
+        if (lead === joint.id) this.#free.push(joint.id);
+        drive = {
+          motor: `joint ${lead}`,
+          ratio: geared,
+          offset: 0,
+          efficiency: { state: "unknown", reason: "It has no motor." },
+        };
+      }
       const motor = nameOf.get(drive.motor) ?? drive.motor;
       const carried: Carried[] = [];
       for (const { id, name, part_id } of carriedBy.get(joint.id) ?? []) {
@@ -120,6 +156,7 @@ export class Loads {
         const weight = weights[part_id] ?? (mass?.from === "supplied" ? mass : undefined);
         carried.push({ id, name, weight });
         const kg = known(weight?.mass);
+        const free = !driving(joint);
         const missing =
           kg === undefined
             ? `the mass of ${name}`
@@ -130,6 +167,7 @@ export class Loads {
                 : undefined;
         if (missing !== undefined) {
           this.#unknown.add(drive.motor);
+          if (free) continue;
           limits.add(
             `What ${motor} has to move is not known, because nobody knows ${missing}. It moves here as if nothing were attached, and neither its current nor whether it stalls is checked.`,
           );
@@ -139,6 +177,11 @@ export class Loads {
       }
       const { moves } = joint;
       if (moves.motion === "fixed") continue;
+      const motorless = drive.motor === `joint ${lead}`;
+      if (motorless) {
+        this.#driven.set(drive.motor, [...(this.#driven.get(drive.motor) ?? []), { joint, drive, carried }]);
+        continue;
+      }
       if (known(moves.friction) === undefined) {
         limits.add(
           `The friction of ${joint.name} is not known, so ${motor} may need more strength than the twin says.`,
@@ -152,6 +195,14 @@ export class Loads {
         );
       }
       this.#driven.set(drive.motor, [...(this.#driven.get(drive.motor) ?? []), { joint, drive, carried }]);
+    }
+  }
+
+  /** The load on each joint that nothing drives. */
+  *free(): Generator<[JointId, Load]> {
+    for (const joint of this.#free) {
+      const load = this.on(`joint ${joint}`);
+      if (load) yield [joint, load];
     }
   }
 
@@ -182,10 +233,11 @@ export class Loads {
       if (friction === undefined || known(moves.to_start) === undefined || efficiency === undefined) load.sure = false;
       // What gets lost on the way must be pushed too.
       const loss = 1 / (efficiency ?? 1);
-      let hold = 0;
+      // The lines pull on the joint that leads, which already counts what follows it.
+      let hold = this.#mechanism.lead(joint.id)[0] === joint.id ? this.#lines(joint.id) * drive.ratio : 0;
       const heavier: Both = [0, 0];
       for (const piece of carried) {
-        const kg = known(piece.weight?.mass) ?? 0;
+        const kg = (known(piece.weight?.mass) ?? 0) + (this.added.get(piece.id) ?? 0);
         const pose = this.#mechanism.pose(piece.id);
         if (kg === 0 || !pose || piece.weight?.centre_of_gravity.state !== "known") continue;
         const at = add(pose.at, turnBy(pose.turn, piece.weight.centre_of_gravity.at_mm));

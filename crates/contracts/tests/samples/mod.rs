@@ -1001,6 +1001,7 @@ pub fn project() -> Project {
                     reason: "Not placed yet".into(),
                 },
                 held: false,
+                strung: None,
             },
             Instance {
                 id: id("shoulder"),
@@ -1011,6 +1012,7 @@ pub fn project() -> Project {
                     turn: [0.0, 0.0, 0.0, 1.0],
                 },
                 held: true,
+                strung: None,
             },
             Instance {
                 id: id("wrist"),
@@ -1021,6 +1023,7 @@ pub fn project() -> Project {
                     turn: [0.0, 0.0, 0.0, 1.0],
                 },
                 held: false,
+                strung: None,
             },
         ],
         joints: vec![

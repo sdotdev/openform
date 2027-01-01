@@ -248,6 +248,18 @@ export const JOINT: Record<Motion["motion"], Text> = {
 };
 
 export const PROBLEM: Record<ProblemKind, Text> = {
+  snapped: {
+    text: "Everything that stretches has a pull at which it breaks. A longer one, or a thicker one, takes more.",
+    checked: "openform",
+  },
+  tips: {
+    text: "Something stays standing while the centre of its weight is over its foot. Past the edge, gravity turns it over.",
+    checked: "openform",
+  },
+  overloaded: {
+    text: "Weight far from where a part is held bends it there. A thicker part takes far more: twice as thick, four times.",
+    checked: "openform",
+  },
   missing_ground: {
     text: "A voltage is always the difference between two points. Without a shared ground, two parts count from different points.",
     checked: "voltage",

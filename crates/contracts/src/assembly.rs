@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::id::{InstanceId, JointId, PartId, PinId, WireId};
 use crate::kinds::Point;
 use crate::material::Location;
+use crate::simulation::JointAt;
 use crate::value::{BadValue, Quantity, Unit};
 
 /// One real piece of a part. A product with three servos has one servo part and
@@ -23,6 +24,40 @@ pub struct Instance {
     /// Held still by something outside the product, such as a base on a desk. A
     /// piece that no chain of joints ties to a held one is loose.
     pub held: bool,
+    /// Only for a rubber band, a string or a spring: what it runs between. Its
+    /// `place` is then not used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub strung: Option<Strung>,
+}
+
+/// A line that runs from piece to piece and pulls its ends together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
+pub struct Strung {
+    /// At least two. The first and last are its ends, and those between are what
+    /// it runs over, such as a pulley, or what rests in it, such as a ball.
+    pub path: Vec<Tie>,
+    /// A motor's joint that winds it up, as a spool does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub winds: Option<Winds>,
+    /// The last end lets go when this joint gets to this position, as a trigger does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lets_go: Option<JointAt>,
+}
+
+/// A spot on a piece, in that piece's part's own space.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Tie {
+    pub instance_id: InstanceId,
+    pub at_mm: Point,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Winds {
+    pub joint_id: JointId,
+    /// Of the spool. The line gets this much times the angle in radians shorter.
+    pub radius_mm: f64,
 }
 
 /// A piece can be wired before anyone knows where it goes.

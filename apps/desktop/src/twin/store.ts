@@ -2,6 +2,7 @@
 // while the user moves between them, and pauses when none of them is on screen.
 
 import type { InstanceId, Project, Simulation, WebMethod } from "@openform/contracts";
+import { figureOf, weighParts } from "@openform/materials";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
@@ -250,7 +251,9 @@ export class TwinStore {
       const { frame } = this.#state;
       const again = frame && !this.#finished(frame) ? frame.seconds : 0;
       this.#until = again;
-      client.open({ project, simulation, firmware, shapes, closeness });
+      const weights = weighParts(project);
+      const strengths = strengthsOf(project);
+      client.open({ project, simulation, firmware, shapes, closeness, weights, strengths });
       for (let left = again; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
       if (again === 0) this.#set({ frame: undefined });
       return client;
@@ -379,3 +382,14 @@ export class TwinStore {
 }
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The tensile strength of each made part's material, in MPa. Missing where nobody measured it. */
+function strengthsOf(project: Project): Record<string, number> {
+  return Object.fromEntries(
+    project.parts.flatMap(({ id, mass }) => {
+      const material = mass.from === "calculated" && project.materials.find((m) => m.id === mass.material_id);
+      const strength = material && figureOf(material, "tensile_strength");
+      return strength && strength.state === "known" ? [[id, strength.number]] : [];
+    }),
+  );
+}

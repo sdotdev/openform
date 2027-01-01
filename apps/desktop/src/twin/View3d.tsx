@@ -1,5 +1,5 @@
 import type { JointAt, JointId, Project, Show } from "@openform/contracts";
-import { Mechanism, posesAt, putAt } from "@openform/twin";
+import { add, type Frame, Mechanism, posesAt, putAt, turnBy } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import {
   ArrowDown as ArrowDownIcon,
@@ -326,6 +326,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       );
       view.glow(lights);
       view.arena(frame?.arena_mm);
+      view.strings(strung(project, frame?.lines, recorded));
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
       touched = ids.join(" ");
@@ -1046,4 +1047,22 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       </div>
     </div>
   );
+}
+
+/** A rubber band's tan, a string's off-white and a spring's steel. */
+const LINE_COLOURS: Record<string, number> = { "rubber-band": 0xc98f4e, string: 0xd9d4c7, spring: 0x9aa3af };
+
+/** The way each band, string and spring runs: as the run has it, and before a run between the recorded places. */
+function strung(project: Project, now: Frame["lines"], places: Places) {
+  return project.instances.flatMap(({ id, part_id, strung: line }) => {
+    if (!line) return [];
+    const kind = project.parts.find((p) => p.id === part_id)?.twin_model ?? "";
+    const points =
+      now?.[id]?.points ??
+      line.path.flatMap(({ instance_id, at_mm }) => {
+        const place = places[instance_id];
+        return place ? [add(place.at_mm, turnBy(place.turn, at_mm))] : [];
+      });
+    return [{ points, colour: LINE_COLOURS[kind] ?? 0x9aa3af }];
+  });
 }

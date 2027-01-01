@@ -131,6 +131,8 @@ pub enum Input {
         /// From 0 to 1 of its whole turn.
         share: f64,
     },
+    /// A test weight is put on a piece, or taken off with 0. It stays until the next.
+    Weigh { instance_id: InstanceId, grams: f64 },
     /// Someone moves it by hand.
     MoveJoint { joint: JointAt },
     /// Text that arrives at a board from the computer.
@@ -181,6 +183,11 @@ impl Simulation {
                 });
             }
             before = *at_seconds;
+            if let Input::Weigh { grams, .. } = input
+                && !(grams.is_finite() && *grams >= 0.0)
+            {
+                return Err(BadValue::NotANumber(*grams));
+            }
             if let Input::Dial { share, .. } = input
                 && !(0.0..=1.0).contains(share)
             {
@@ -226,6 +233,7 @@ impl Simulation {
             Input::Press { instance_id, .. }
             | Input::LetGo { instance_id, .. }
             | Input::Dial { instance_id, .. }
+            | Input::Weigh { instance_id, .. }
             | Input::Serial { instance_id, .. }
             | Input::JoinWifi { instance_id, .. }
             | Input::WebRequest { instance_id, .. } => Some(instance_id),

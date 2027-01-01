@@ -44,10 +44,6 @@ export class Mechanism {
       const [low, high] = ratio > 0 ? [lowest, highest] : [highest, lowest];
       if (low !== undefined) moving.lowest = Math.max(moving.lowest ?? Number.NEGATIVE_INFINITY, low / ratio);
       if (high !== undefined) moving.highest = Math.min(moving.highest ?? Number.POSITIVE_INFINITY, high / ratio);
-      if (moving.joint.driven_by) {
-        // shortcut: gears pass motion only. Pass torques too when a check needs them.
-        limits.add(`What ${joint.name} carries is not counted as load on the motor of ${moving.joint.name}.`);
-      }
     }
     for (const moving of this.#joints.values()) moving.position = clamp(moving, 0);
     // A position given for a geared joint counts only when none is given for the one that it follows.
@@ -69,6 +65,12 @@ export class Mechanism {
     return [at, ratio];
   }
 
+  /** Every joint, the fixed ones too. */
+  get all(): Iterable<Joint> {
+    return this.#carrier.values();
+  }
+
+  /** Those that move. */
   get joints(): Iterable<Joint> {
     return [...this.#joints.values()].map((m) => m.joint);
   }
