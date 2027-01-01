@@ -28,26 +28,27 @@ openform is a free, open source desktop app for making a physical product by tal
 
 1. **Say what you want**, by typing or talking. Attach sketches, datasheets or CAD files.
 2. **Answer a few questions** when a choice changes the design. Each comes with a recommendation.
-3. **Watch it being made.** The 3D model, wiring and code change beside the chat.
+3. **Watch it being made.** The 3D model, wiring and code change beside the chat, and you see each agent's work arrive.
 4. **Try it.** The program runs in a simulation that moves the joints, lights the lights and reports clashes and wiring faults.
-5. **Build it.** Follow picture steps, buy the parts and print the pieces.
+5. **Build it.** Follow picture steps to a finished product, buy the parts and print the pieces. Trying the circuit on a breadboard first is optional.
 6. **Sell it, if you want to.** Make a logo, box and label, and see what is still yours to check.
 
-Not sure what to make? The first screen has example projects you can open and change.
+Not sure what to make? The first screen has an example robot arm, and Settings has more projects to load and change.
 
 ## What you get
 
 | | |
 | --- | --- |
 | ![The 3D model of the desk arm, with sizes and a joint](docs/assets/model.webp) | ![The team map: a lead and the agents under it](docs/assets/team.webp) |
-| **3D model.** Real shapes with sizes, joints, materials and weight. Drag a joint to move it. Export STEP, 3MF, STL or GLB. | **A team.** With Claude Code or Codex a lead can hand work to helpers, and you see each one's steps. |
+| **3D model.** Real shapes with sizes, joints, materials and weight. Drag a joint to move it. Export STEP, 3MF, STL or GLB. | **A team.** With Claude Code or Codex a lead can hand work to helpers, and you see each one's steps. With Claude Code there is one agent for each tab. |
 | ![The brief of the desk arm with a picture of the product](docs/assets/brief.webp) | ![The firmware of the desk arm in the code view](docs/assets/code.webp) |
 | **Brief and tests.** What the product must do, and whether each requirement passed, failed or was not tested. | **Code and files.** An editor on your project folder. Your project is ordinary files. |
 
-- **Circuit.** Draw the wiring or have the AI write it. openform checks it for faults, such as a supply that is asked for too much current.
+- **Circuit.** Draw the wiring or have the AI write it. openform checks it for faults, such as a supply that is asked for too much current. The wires are also laid in the 3D model.
 - **Simulation.** Your unchanged program runs on a simulated Arduino Uno, ESP32-S3, ESP32-C3 or Raspberry Pi Pico. A Wi-Fi page the board serves can be used from a simulated phone.
 - **Parts.** Boards, screens, sensors, motors, lights, batteries and screws that openform already knows, and new ones the AI writes up from a datasheet.
-- **Build and buy.** Step-by-step assembly pictures, a parts list, prices you accept, and a file of notes for whoever makes it.
+- **Build and buy.** Step-by-step assembly pictures, a parts list, a view of the print bed, prices you accept, and a file of notes for whoever makes it.
+- **Safety and legal check.** It reads your design, with UK and EU rules in mind, and lists what applies and what is plainly missing. It cannot pass a product.
 - **Talk.** Dictate, or hold a voice call. Speech is turned into text on your computer.
 
 The [guide](docs/user/guide.md) covers each of these.
