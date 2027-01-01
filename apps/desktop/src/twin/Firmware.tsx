@@ -26,11 +26,13 @@ export function boardOf({ instances, parts }: Project) {
   if (holds("nano-v3")) return { ...uno, name: "Arduino Nano", a: "an Arduino Nano" };
   if (holds("mega2560")) return { ...uno, name: "Arduino Mega 2560", a: "an Arduino Mega 2560" };
   if (holds("esp32-s3")) return { name: "ESP32-S3", engine: "esp32-s3", a: "an ESP32-S3" };
-  return holds("esp32-c3") ? { name: "ESP32-C3", engine: "esp32-c3", a: "an ESP32-C3" } : uno;
+  if (holds("esp32-c3")) return { name: "ESP32-C3", engine: "esp32-c3", a: "an ESP32-C3" };
+  return holds("pico") ? { name: "Raspberry Pi Pico", engine: "pico", a: "a Raspberry Pi Pico" } : uno;
 }
 
 /** Where to press to run what was just built. */
 function nextStep(project: Project, simulation: Simulation | undefined) {
+  if (boardOf(project).engine === "pico") return "openform cannot simulate a Raspberry Pi Pico or write to it yet.";
   if (simulation) {
     return withNewest(project, simulation)
       ? "To run it, press “Use the newest version” above, and then Start."

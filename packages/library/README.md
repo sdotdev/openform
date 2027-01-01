@@ -1,6 +1,6 @@
 # Known parts
 
-The parts that openform knows. Fifteen are electronic, known well enough to wire and draw: five boards (Arduino Uno, Nano and Mega 2560, ESP32-S3, ESP32-C3), a push button, a key switch, two knobs, a red LED, three screens, a small servo and a resistor. Fourteen more are hardware: M2, M2.5 and M3 screws, nuts, washers and inserts. The decision is [0044](../../docs/decisions/0044-known-parts.md).
+The parts that openform knows. Sixteen are electronic, known well enough to wire and draw: six boards (Arduino Uno, Nano and Mega 2560, ESP32-S3, ESP32-C3, Raspberry Pi Pico), a push button, a key switch, two knobs, a red LED, three screens, a small servo and a resistor. Fourteen more are hardware: M2, M2.5 and M3 screws, nuts, washers and inserts. The decision is [0044](../../docs/decisions/0044-known-parts.md).
 
 | To | Use |
 | --- | --- |

@@ -295,7 +295,7 @@ pub enum Command {
     },
 
     /// Builds the sketch in the project's `firmware` folder for its board, an
-    /// Arduino Uno, Nano or Mega 2560 or an ESP32-S3, and saves the firmware as a result. It
+    /// Arduino Uno, Nano or Mega 2560, an ESP32-S3 or a Raspberry Pi Pico, and saves the firmware as a result. It
     /// takes some seconds, or a minute for an ESP32-S3. Without the
     /// compiler it is refused, and the engines then say that it is wanted.
     BuildFirmware {

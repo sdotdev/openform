@@ -1,0 +1,12 @@
+Programs and libraries in this engine, and where their source is.
+
+GCC 16.1.0 (GPL-3.0 with the runtime library exception), GNU binutils (GPL-3.0) and
+newlib (its notices are in COPYING.NEWLIB.txt), as built by pico-quick-toolchain 5.0.0:
+  https://github.com/earlephilhower/pico-quick-toolchain/tree/5.0.0
+  https://ftp.gnu.org/gnu/gcc/  https://ftp.gnu.org/gnu/binutils/  https://sourceware.org/newlib/
+Arduino-Pico 6.5.0 with Wire, SPI, EEPROM, SoftwareSerial and Servo (LGPL-2.1 or later):
+  https://github.com/earlephilhower/arduino-pico/tree/6.5.0
+Raspberry Pi Pico SDK (BSD-3-Clause), TinyUSB (MIT), lwIP (modified BSD): their licence
+texts are beside this file.
+
+These are downloaded from their makers' releases. openform does not send them on.

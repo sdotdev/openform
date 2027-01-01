@@ -10,6 +10,7 @@ afterAll(() => client.close());
 const SIZES: Record<string, { size: [number, number, number]; floor: number }> = {
   "arduino-uno-r3": { size: [68.58 + 6.35, 53.34, 12.6], floor: 0 },
   "arduino-nano": { size: [18.04, 43.44 + 2.54, 4.3 + 8.5], floor: -8.5 },
+  "raspberry-pi-pico": { size: [52.3, 21, 3.8], floor: 0 },
   "arduino-mega-2560": { size: [101.6 + 6.35, 53.34, 12.6], floor: 0 },
   "esp32-s3-devkitc-1": { size: [25.4, 68.9 + 0.8, 4.7 + 8.5], floor: -8.5 },
   "esp32-c3-devkitm-1": { size: [25.4, 44.3 + 0.8, 4 + 8.5], floor: -8.5 },

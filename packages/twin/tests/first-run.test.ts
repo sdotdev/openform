@@ -210,6 +210,13 @@ describe("a design that lacks something", () => {
     );
   });
 
+  it("says of a board that it builds for and cannot run that it cannot yet", () => {
+    const pico = b.part("Pico", "pico", [b.pin("gp0", "input_or_output")]);
+    expect(missing(design({ pieces: { "main board": pico } }, []))).toMatchObject([
+      { what: "board", text: "openform can build the program for main board, but cannot simulate that board yet." },
+    ]);
+  });
+
   it("tells a program that nobody wrote from one that is not built, or not one .hex file", () => {
     expect(missing(design(knob, []))).toMatchObject([
       { what: "firmware", text: "There is no program for uno yet, so it would do nothing." },

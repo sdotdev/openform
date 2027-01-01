@@ -811,3 +811,41 @@ fn the_real_esp32_compiler_builds_a_keyboard() {
     ask(&bench.core, Command::ChangeProject { project_id, edits }).unwrap();
     assert!(out_of_date());
 }
+
+#[test]
+#[ignore = "downloads about 250 MB from github.com"]
+fn the_real_pico_compiler_builds_a_sketch() {
+    let bench = Bench::new();
+    bench.hold("pico");
+    bench.sketch(&[(
+        "main.ino",
+        "#include <Servo.h>\n#include <Wire.h>\n#include <SPI.h>\n#include <EEPROM.h>\n\
+         #include <SoftwareSerial.h>\n#include <vector>\nServo s;\n\
+         void setup() { Serial.begin(115200); Serial1.begin(9600); pinMode(LED_BUILTIN, OUTPUT);\n\
+         s.attach(2); Wire.begin(); SPI.begin(); EEPROM.begin(256); }\n\
+         void loop() { std::vector<float> v{analogRead(A0) * 1.5f}; digitalWriteFast(25, !digitalReadFast(25));\n\
+         tone(3, 440); delayMicroseconds(5); Serial.printf(\"%f %d\\n\", v[0], rp2040.f_cpu() / 7);\n\
+         analogWrite(4, 100); shiftOut(5, 6, MSBFIRST, 1); s.write(90); delay(500); }\n",
+    )]);
+    let engine_id = "pico".to_owned();
+    ask(&bench.core, Command::InstallEngine { engine_id }).unwrap();
+    while bench.state_of("pico") == EngineState::Downloading {
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(bench.state_of("pico"), EngineState::Installed);
+    let begun = std::time::Instant::now();
+    let built = bench.build().unwrap();
+    let _ = std::io::stdout()
+        .write_all(format!("a build took {:.1?}: {built:?}\n", begun.elapsed()).as_bytes());
+    assert_eq!(built.mistakes, []);
+    assert_eq!((built.flash_most, built.ram_most), (2_093_056, 262_144));
+    assert!(built.flash_bytes > 20_000 && built.ram_bytes > 1_000);
+
+    bench.sketch(&[("main.ino", "void setup() {}\nvoid loop() {\n  nope();\n}\n")]);
+    let wrong = bench.refused();
+    assert_eq!(
+        (wrong.file.as_deref(), wrong.line),
+        (Some("firmware/main.ino"), Some(3)),
+        "{wrong:?}"
+    );
+}
