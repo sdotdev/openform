@@ -36,4 +36,11 @@ describe("a wire with no way of its own", () => {
     const way = ways[clearest(ways, under, b, pieces)]!;
     expect(way.some((p) => Math.abs(p.x) > 5 || Math.abs(p.y) > 5)).toBe(true);
   });
+
+  it("goes no higher than what is between its ends, whatever stands taller elsewhere", () => {
+    const pieces = [left, right, block([10, 30, 20], [30, 0, 10]), block([10, 10, 200], [0, 100, 100])];
+    const ways = wireWays(a, b, up, pieces);
+    const way = ways[clearest(ways, a, b, pieces)]!;
+    expect(Math.max(...way.map((p) => p.z))).toBeLessThan(30);
+  });
 });

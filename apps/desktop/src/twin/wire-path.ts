@@ -1,5 +1,5 @@
 // A wire that is given no way of its own arcs from pin to pin. Where that arc would go through a part, it
-// is led out of the parts at its two ends, over the top of everything and down again. Found by rays against
+// is led out of the parts at its two ends, across over what is between them and down again, no higher than it has to. Found by rays against
 // what is drawn, so a hollow case is a wall and what is inside it is not.
 import { Box3, type Object3D, Raycaster, Vector3 } from "three";
 
@@ -16,39 +16,42 @@ export interface End {
 /** The way from one pin to the other, as the points to run straight through. The first is the plain arc. */
 export function wireWays(a: End, b: End, up: Vector3, pieces: Iterable<Object3D>): Vector3[][] {
   const height = (p: Vector3) => p.dot(up);
-  let top = Math.max(height(a.pin), height(b.pin));
+  const lowest = Math.max(height(a.pin), height(b.pin)) + CLEAR;
   const box = new Box3();
+  // The heights to try going across at: over the pins, and over the top of each thing that is higher.
+  const levels = new Set([lowest]);
   for (const piece of pieces) {
     box.setFromObject(piece);
     // The highest corner along `up`.
-    top = Math.max(
-      top,
+    const top =
       up.x * (up.x > 0 ? box.max.x : box.min.x) +
-        up.y * (up.y > 0 ? box.max.y : box.min.y) +
-        up.z * (up.z > 0 ? box.max.z : box.min.z),
-    );
+      up.y * (up.y > 0 ? box.max.y : box.min.y) +
+      up.z * (up.z > 0 ? box.max.z : box.min.z) +
+      CLEAR;
+    if (top > lowest) levels.add(Math.round(top));
   }
-  top += CLEAR;
   const side = new Vector3().crossVectors(up, Math.abs(up.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0));
   side.normalize();
   const other = new Vector3().crossVectors(up, side);
   const sides = [side, side.clone().negate(), other, other.clone().negate()];
-  const raise = (p: Vector3) => p.clone().addScaledVector(up, top - height(p));
+  const raise = (p: Vector3, top: number) => p.clone().addScaledVector(up, top - height(p));
   // From a pin to the top: straight up, or first sideways out of its own part.
-  const climbs = ({ pin, piece }: End) => {
+  const climbs = ({ pin, piece }: End, top: number) => {
     box.setFromObject(piece);
     return [
-      [raise(pin)],
+      [raise(pin, top)],
       ...sides.map((way) => {
         const face = way.x * (way.x > 0 ? box.max.x : box.min.x) + way.y * (way.y > 0 ? box.max.y : box.min.y);
         const out = face + way.z * (way.z > 0 ? box.max.z : box.min.z) - way.dot(pin) + CLEAR;
         const beside = pin.clone().addScaledVector(way, out);
-        return [beside, raise(beside)];
+        return [beside, raise(beside, top)];
       }),
     ];
   };
-  const down = climbs(b);
-  const over = climbs(a).flatMap((from) => down.map((to) => [a.pin, ...from, ...[...to].reverse(), b.pin]));
+  const over = [...levels].flatMap((top) => {
+    const down = climbs(b, top);
+    return climbs(a, top).flatMap((from) => down.map((to) => [a.pin, ...from, ...[...to].reverse(), b.pin]));
+  });
   const long = (points: Vector3[]) => points.reduce((sum, p, n) => sum + (n ? p.distanceTo(points[n - 1]!) : 0), 0);
   over.sort((p, q) => long(p) - long(q));
   const lift = up.clone().multiplyScalar(4 + a.pin.distanceTo(b.pin) * 0.15);
