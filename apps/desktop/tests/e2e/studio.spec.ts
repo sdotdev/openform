@@ -284,7 +284,7 @@ test("pieces are moved apart in the picture alone, and not while a run has them"
   await expect(page.getByText("The pieces are not moved apart now", { exact: false })).toBeVisible();
   await expect(canvas(page)).toHaveAttribute("data-apart", "0");
   await expect(page.getByText("This is not how they go together.", { exact: false })).toHaveCount(0);
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator("#run-bar").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(canvas(page)).toHaveAttribute("data-apart", "1");
   expect(problems).toEqual([]);
 });

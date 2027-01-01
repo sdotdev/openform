@@ -49,11 +49,13 @@ This is an example that came with openform.`,
     code: `// The stand, hollow and open at the back for the electronics. All sizes are in mm, z is
 // up, the cat looks towards x.
 function main(cad) {
-  // A hole in its top under the cat, for the servo's wires.
+  // Holes in its top for wires: the servo's, under the cat, and those of the button and the light.
   const stand = cad
     .makeBox([-75, -68, 0], [68, 68, 36])
     .cut(cad.makeBox([-75, -63, 4], [63, 63, 32]))
-    .cut(cad.makeBox([-26, 2, 30], [-16, 13, 37]));
+    .cut(cad.makeBox([-26, 2, 30], [-16, 13, 37]))
+    .cut(cad.makeBox([50, 50.5, 30], [54, 53.5, 37]))
+    .cut(cad.makeBox([50, -53.5, 30], [54, -50.5, 37]));
   return [{ shape: stand, name: "Stand", colour: "#a81e28" }];
 }
 `,
@@ -239,10 +241,10 @@ function main(cad) {
     ["battery.minus", "board.gnd-1", "black"],
     tied("board.d9", "paw-servo.signal", "orange", down(10).reverse()),
     ["board.d6", "resistor.a", "yellow"],
-    ["resistor.b", "light.plus", "white"],
-    ["light.minus", "board.gnd-2", "black"],
-    ["board.d2", "button.a1", "green"],
-    ["button.b1", "board.gnd-3", "black"],
+    tied("resistor.b", "light.plus", "white", [[[52, -52, 26]]]),
+    tied("light.minus", "board.gnd-2", "black", [[[52, -52, 26]]]),
+    tied("board.d2", "button.a1", "green", [[[52, 52, 26]]]),
+    tied("button.b1", "board.gnd-3", "black", [[[52, 52, 26]]]),
   ],
   sketch: `// The paw beckons by itself, and the light blinks with it. The button stops it and sets
 // it going again.

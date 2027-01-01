@@ -1,0 +1,27 @@
+// A holder for four AA batteries: an open black tray with the cells lying in it, each turned the other way. In mm.
+function draw(cad) {
+  const tray = cad
+    .makeBox([-31.5, -29.0, 0], [31.5, 29.0, 16])
+    .cut(cad.makeBox([-26.5, -27.5, 2], [26.5, 27.5, 16]));
+  const rows = [-21.0, -7.0, 7.0, 21.0];
+  const rod = (r, long, x, y) => cad.makeCylinder(r, long, [x, y, 9], [1, 0, 0]);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const cells = join(rows.map((y) => rod(7, 50, -25.0, y)));
+  // The button on the plus end, and the spring the minus end rests on.
+  const tips = join(rows.map((y, n) => rod(2.8, 1.5, n % 2 ? -26.5 : 25.0, y)));
+  const bands = join(rows.map((y, n) => rod(7.1, 5, n % 2 ? -22.0 : 17.0, y)));
+  return [
+    { shape: tray, name: "Holder", colour: "#1b1c20" },
+    { shape: cells.cut(bands), name: "Cells", colour: "#2a62c9" },
+    { shape: bands, name: "Plus marks", colour: "#e9e7df" },
+    { shape: tips, name: "Terminals", colour: "#c9ccd2" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

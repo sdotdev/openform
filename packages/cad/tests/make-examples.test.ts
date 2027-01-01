@@ -211,7 +211,12 @@ async function write(made: Definition, client: CadClient) {
     });
     const filled = page
       .replaceAll("{{name}}", made.name)
-      .replace("{{sticks}}", sticks.length ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>` : "")
+      .replace(
+        "{{sticks}}",
+        sticks.length
+          ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>\n  <p>Keys: W A S D, the arrows and Space.</p>`
+          : "",
+      )
       .replace("{{buttons}}", buttons.join("\n    "));
     put("app/index.html", filled);
   }

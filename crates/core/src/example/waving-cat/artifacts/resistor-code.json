@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Resistor/Resistor.js",
-        "bytes": 505,
-        "sha256": "65751be285756ea94fdca253a11aa1428977227d1b20b9431076a99e18cf62af"
+        "bytes": 898,
+        "sha256": "5c700ff6d5e5f61c702c6f506fc2a3e3cfe761af13cefdaa4c3db8332be00065"
       },
       {
         "path": "cad/Resistor/source.json",

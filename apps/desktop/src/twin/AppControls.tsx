@@ -69,10 +69,12 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
         if (held.current.keys.delete(name)) move();
         return;
       }
-      // Keys typed into a box or used by a control, or while the model is not on screen, are theirs.
       const to = e.target as HTMLElement;
       if (e.ctrlKey || e.metaKey || e.altKey || !pad.current?.checkVisibility()) return;
-      if (to.isContentEditable || to.closest("input, textarea, select, [role=slider], [role=tab], [role=menu]")) return;
+      // Keys typed into a box are text. Arrows are also how a keyboard user moves along what they are on.
+      if (to.isContentEditable || to.closest("input, textarea, select, [role=slider], [role=menu]")) return;
+      if (name.startsWith("arrow") && to.matches(":focus-visible")) return;
+      e.stopPropagation();
       e.preventDefault();
       held.current.keys.add(name);
       move();
@@ -80,11 +82,12 @@ function Joystick({ stick, send }: { stick: Stick; send: (text: string) => void 
     const down = (e: KeyboardEvent) => key(e, true);
     const up = (e: KeyboardEvent) => key(e, false);
     const away = () => letGo();
-    addEventListener("keydown", down);
+    // Before the views' own keys.
+    addEventListener("keydown", down, true);
     addEventListener("keyup", up);
     addEventListener("blur", away);
     return () => {
-      removeEventListener("keydown", down);
+      removeEventListener("keydown", down, true);
       removeEventListener("keyup", up);
       removeEventListener("blur", away);
     };
@@ -175,15 +178,27 @@ export function AppControls({ store }: { store: TwinStore }) {
     if (ready) begin();
   }, [ready]);
 
-  if (!ready) return null;
   const send = (text: string) => {
     queue.current = queue.current.then(async () => {
       store.setLive(true);
       if (!store.getState().pace?.running) await store.start({ unsaved: true });
-      store.say(board, text);
+      store.say(board as string, text);
       setSent(text);
     });
   };
+  // Space is the press of the stick, as on the page itself. On a button, Space presses that button.
+  const press = useEffectEvent((e: KeyboardEvent) => {
+    const p = controls.find((c) => c.send === "p");
+    if (e.key !== " " || e.repeat || e.target !== document.body || sticks.length === 0 || !p) return;
+    e.preventDefault();
+    send(p.send);
+  });
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => press(e);
+    addEventListener("keydown", down);
+    return () => removeEventListener("keydown", down);
+  }, []);
+  if (!ready) return null;
   // Letting go of a stick must not start a run that was stopped.
   const steer = (text: string) => {
     if (!store.getState().pace?.running && sticks.some((s) => s.rest.split(" ").includes(text))) return;

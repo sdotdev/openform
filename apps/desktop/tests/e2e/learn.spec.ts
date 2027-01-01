@@ -392,7 +392,7 @@ test("a fix is shown when it is asked for, also when nothing has run since", asy
   await open(page);
   await step(page);
   await doItYourself(page);
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator("#run-bar").getByRole("button", { name: "Stop", exact: true }).click();
   await yourself(page).getByRole("button", { name: "Show me a fix" }).click();
   await expect(yourself(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Changes for the clash" })).toContainText(
