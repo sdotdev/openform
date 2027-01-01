@@ -1511,7 +1511,11 @@ key?: string, } | { "input": "let_go", instance_id: InstanceId, key?: string, } 
 /**
  * From 0 to 1 of its whole turn.
  */
-share: number, } | { "input": "weigh", instance_id: InstanceId, grams: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, } | { "input": "join_wifi", instance_id: InstanceId, password: string, } | { "input": "web_request", instance_id: InstanceId, method: WebMethod, 
+share: number, 
+/**
+ * Which of a joystick's two directions. Without it, both.
+ */
+axis?: StickAxis, } | { "input": "weigh", instance_id: InstanceId, grams: number, } | { "input": "move_joint", joint: JointAt, } | { "input": "serial", instance_id: InstanceId, text: string, } | { "input": "join_wifi", instance_id: InstanceId, password: string, } | { "input": "web_request", instance_id: InstanceId, method: WebMethod, 
 /**
  * The address after the board's own, such as `/led?on=1`.
  */
@@ -2957,6 +2961,8 @@ check?: string, };
 export type StepPart = { part_id: PartId, count: number, };
 
 export type StepState = "later" | "now" | "done";
+
+export type StickAxis = "x" | "y";
 
 export type StoredFile = { 
 /**

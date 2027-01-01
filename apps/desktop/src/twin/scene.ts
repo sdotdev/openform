@@ -16,6 +16,7 @@ import {
   CurvePath,
   DirectionalLight,
   EdgesGeometry,
+  Euler,
   GridHelper,
   Group,
   Line,
@@ -43,8 +44,12 @@ import { Arrows, type Missing, type Target } from "../learn/arrows";
 import { Cut } from "./cut";
 import { DRAWN } from "./drawn";
 import { extent } from "./extent";
+import type { Control } from "./hands";
+import { splitMoving } from "./moving";
 
 export interface Piece {
+  /** What a person works on it, if anything: that solid of its shape is drawn apart, to move it. */
+  control?: Control | undefined;
   id: string;
   solids: Solid[];
   /** Its true surface as triangles, drawn in place of the solids. */
@@ -140,7 +145,13 @@ function surface({ positions, normals, triangles, colours }: Mesh3d): BufferGeom
 interface Drawn {
   surface: BufferGeometry;
   edges: BufferGeometry;
+  /** For what a person works: where it turns. */
+  pivot?: [number, number, number];
 }
+
+/** How far a stick tilts from one end to the other. */
+const STICK_TILT = 0.75;
+const UP_OF_PART = new Vector3(0, 0, 1);
 
 /** What a piece looks like. Copies of one part have the same object here. */
 const looks = ({ mesh, solids }: Piece): Mesh3d | Solid[] => mesh ?? solids;
@@ -150,7 +161,12 @@ const AXES = { width: "x", height: "y", depth: "z" } as const;
 const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one);
 
 const same = (a: Piece, b: Piece | undefined) =>
-  a.id === b?.id && a.colour === b.colour && a.tone === b.tone && a.bought === b.bought && looks(a) === looks(b);
+  a.id === b?.id &&
+  a.control === b.control &&
+  a.colour === b.colour &&
+  a.tone === b.tone &&
+  a.bought === b.bought &&
+  looks(a) === looks(b);
 
 /** One showing of pieces going in: how long they travel, and how long they then stay, in ms. */
 const ARRIVING = 1400;
@@ -364,10 +380,19 @@ export class View {
       const drawn =
         this.#drawn.get(look) ??
         before.get(look) ??
-        (mesh ? [surface(mesh)] : solids.map(geometry)).map((s) => ({
-          surface: s,
-          edges: new EdgesGeometry(s, SHARP),
-        }));
+        ((): Drawn[] => {
+          const split = piece.control && mesh ? splitMoving(mesh) : undefined;
+          const surfaces = split
+            ? [surface(split.still), surface(split.moving)]
+            : mesh
+              ? [surface(mesh)]
+              : solids.map(geometry);
+          return surfaces.map((s, n) => ({
+            surface: s,
+            edges: new EdgesGeometry(s, SHARP),
+            ...(split && n === 1 && { pivot: split.pivot }),
+          }));
+        })();
       this.#drawn.set(look, drawn);
       before.delete(look);
       const group = new Group();
@@ -377,8 +402,11 @@ export class View {
         c.colour ? this.#colour(Number.parseInt(c.colour.slice(1), 16)) : material,
       );
       group.userData.material = own ?? material;
-      for (const { surface, edges } of drawn) {
-        group.add(new Mesh(surface, group.userData.material), new LineSegments(edges, this.#edge));
+      group.userData.control = piece.control;
+      for (const { surface, edges, pivot } of drawn) {
+        const both = [new Mesh(surface, group.userData.material), new LineSegments(edges, this.#edge)];
+        if (pivot) for (const one of both) one.userData.pivot = new Vector3(...pivot);
+        group.add(...both);
       }
       group.visible = false;
       this.#pieces.set(id, group);
@@ -410,6 +438,56 @@ export class View {
     made.clippingPlanes = this.#cut.planes;
     this.#thin(made);
     return made;
+  }
+
+  /** Tilts, presses, slides or turns what a person works on each part, as the run has it. */
+  work(readings: Frame["readings"] | undefined) {
+    const seen: string[] = [];
+    for (const [id, group] of this.#pieces) {
+      const control = group.userData.control as Control | undefined;
+      if (!control) continue;
+      const turn = new Quaternion();
+      const by = new Vector3();
+      const reading = readings?.[id as keyof object] as Frame["readings"][keyof Frame["readings"]] | undefined;
+      if (reading?.kind === "joystick") {
+        turn.setFromEuler(new Euler(-(reading.y - 0.5) * STICK_TILT, (reading.x - 0.5) * STICK_TILT, 0));
+        if (reading.pressed) by.z = -1;
+      } else if (reading?.kind === "switch" && reading.closed) {
+        if (control === "slide") by.x = 2;
+        else by.z = control === "key" ? -2 : -0.5;
+      } else if (reading?.kind === "dial") {
+        // 270° from end to end, as a knob of this kind turns.
+        turn.setFromAxisAngle(UP_OF_PART, (0.5 - reading.share) * 1.5 * Math.PI);
+      } else if (reading?.kind === "endless_knob") {
+        turn.setFromAxisAngle(UP_OF_PART, -reading.turns * 2 * Math.PI);
+        if (reading.pressed) by.z = -0.5;
+      }
+      for (const child of group.children) {
+        const pivot = child.userData.pivot as Vector3 | undefined;
+        if (!pivot) continue;
+        child.quaternion.copy(turn);
+        child.position.copy(pivot).sub(pivot.clone().applyQuaternion(turn)).add(by);
+        if (child instanceof Mesh) {
+          seen.push(`${id}:${[...turn.toArray().slice(0, 3), ...by.toArray()].map((n) => n.toFixed(2)).join(",")}`);
+        }
+      }
+    }
+    // For tests: how each thing that a person works stands.
+    this.#renderer.domElement.dataset.worked = seen.join(" ");
+    this.draw();
+  }
+
+  /** The part's own x and y as they lie on the screen, each a step of one pixel long. */
+  axes(id: string): { x: [number, number]; y: [number, number] } {
+    const group = this.#pieces.get(id);
+    const way = (x: number, y: number, fallback: [number, number]): [number, number] => {
+      if (!group) return fallback;
+      const from = this.sight(group.localToWorld(new Vector3()).toArray(), [0, 0, 1]);
+      const to = this.sight(group.localToWorld(new Vector3(10 * x, 10 * y, 0)).toArray(), [0, 0, 1]);
+      const long = Math.hypot(to.x - from.x, to.y - from.y);
+      return long > 0.5 ? [(to.x - from.x) / long, (to.y - from.y) / long] : fallback;
+    };
+    return { x: way(1, 0, [1, 0]), y: way(0, 1, [0, -1]) };
   }
 
   /** Gives the wires to draw between the pieces. */

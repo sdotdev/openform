@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "jaw-2-code"
         },
-        "revision": "60b767bc1d19ac469b0e04e77a8010ef6137cb274b632b68c61317c08b235858"
+        "revision": "c82d094aa4467ed7870086896fd1579af20fd3ee7c86208462e309b4c5ba0468"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Lower jaw/view.bin",
-        "bytes": 1104,
-        "sha256": "f33c789b0441b9abeeddee6ff131f42f9f3078b7419e83dfa2d65de24902da37"
+        "bytes": 11136,
+        "sha256": "65c13f65ee0bce660d892ca333f3593601a3872dcda54a163d8a228e6746cca0"
       },
       {
         "path": "cad/Lower jaw/part.solids.json",
-        "bytes": 335,
-        "sha256": "7450896fcfbe5b4306f2e146be2d7b8e2dee838518e8057ffe545a4a54ffd843"
+        "bytes": 12822,
+        "sha256": "9488806e46e30470e685d6db87748b2ccec3860d25d04a6b290c4f699899f68d"
       },
       {
         "path": "cad/Lower jaw/shape.json",
-        "bytes": 1201,
-        "sha256": "e4dd68a6898ad8d15e512242cec34fc897c3947374792b12b272e1419c8882b4"
+        "bytes": 1275,
+        "sha256": "864bd97cd003583f72e63e7fb87c79573a1bae36d018c76a2c7279321ac07da0"
       },
       {
         "path": "cad/Lower jaw/part.step",
-        "bytes": 22754,
-        "sha256": "3a195e717c626a3a002ce2dfdd6b596f5ef28d816f8aa729065c22e8d5409e60"
+        "bytes": 230851,
+        "sha256": "bbee8e1a6350f7fa514e84dd60344ba339619611a958e9618c4bbed635ae9932"
       }
     ]
   }

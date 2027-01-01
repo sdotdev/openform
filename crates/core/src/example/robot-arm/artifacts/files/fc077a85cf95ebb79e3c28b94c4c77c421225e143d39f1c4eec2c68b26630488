@@ -1,6 +1,0 @@
-// The jaw that is geared to the upper one. All sizes are in mm.
-function main(cad) {
-  const bar = cad.makeBox([66, 94, 117], [110, 100, 121]);
-  const tip = cad.makeBox([103, 89, 117], [110, 100, 121]);
-  return [{ shape: bar.fuse(tip), name: "Lower jaw", colour: "#f08a24" }];
-}

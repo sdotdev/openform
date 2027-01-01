@@ -1,4 +1,4 @@
-import type { JointAt, JointId, Project, Show } from "@openform/contracts";
+import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
 import { add, type Frame, Mechanism, posesAt, putAt, turnBy } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import {
@@ -45,6 +45,7 @@ import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf, wireColour } from "./colours";
 import { freshText, useFresh } from "./fresh";
+import { controlOf, grab } from "./hands";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { lookingAt } from "./looking";
 import { keepPicture } from "./picture";
@@ -267,6 +268,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         colour: part && colourOf(project, part),
         tone: at,
         bought: part?.twin_model !== undefined || !!part?.settings.bought,
+        control: part && controlOf(project, project.instances.find((i) => i.part_id === partId)?.id ?? ""),
       };
     };
     view.show(
@@ -302,6 +304,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       const seconds = frame?.seconds ?? 0;
       const again = !frame || seconds < last;
       last = seconds;
+      view.work(preview || tried ? undefined : frame?.readings);
       if (preview) {
         view.place({ ...recorded, ...preview.places }, false, true);
         view.glow(new Map());
@@ -387,6 +390,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   const picked = instances.find((i) => i.id === pickedId);
   const pair = under?.pair;
   const pressed = useRef<{ x: number; y: number }>(undefined);
+  /** A stick, button or knob of the run that the mouse has hold of, and where it took it. */
+  const held_by = useRef<{ x: number; y: number; part: ReturnType<typeof grab> }>(undefined);
   const [looking, look] = useKept("look into the model", WHOLE);
   const [cut, setCut] = useState<CutAt>();
   // A reset puts them back at 0 s.
@@ -563,12 +568,27 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
                 const { left, top } = e.currentTarget.getBoundingClientRect();
                 const [x, y] = [e.clientX - left, e.clientY - top];
+                // In a run, what a person works is taken hold of. With Alt the view turns.
+                const worked = e.button === 0 && !e.altKey && playing && !preview ? view?.at(x, y) : undefined;
+                const control = worked ? controlOf(project, worked) : undefined;
+                if (view && worked && control) {
+                  pressed.current = undefined;
+                  const reading = store.getState().frame?.readings[worked as keyof object];
+                  const part = grab(store, control, worked as InstanceId, reading, view.axes(worked));
+                  held_by.current = { x, y, part };
+                  return;
+                }
                 // With Alt the view turns, also over a piece that could be dragged.
                 const range = e.button === 0 && !e.altKey ? jointAt(x, y) : undefined;
                 const at = pose.find((p) => p.joint_id === range?.joint.id)?.position ?? 0;
                 drag.current = range && { joint: range.joint.id, x, y, to: at };
               }}
               onPointerUp={(e) => {
+                if (held_by.current) {
+                  held_by.current.part.end();
+                  held_by.current = undefined;
+                  return;
+                }
                 const from = pressed.current;
                 pressed.current = undefined;
                 if (drag.current) {
@@ -583,12 +603,20 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 if (id && mode === "general" && !playing && !preview) setAsked({ id, x, y });
               }}
               onPointerCancel={() => {
+                held_by.current?.part.end(true);
+                held_by.current = undefined;
                 pressed.current = undefined;
                 drag.current = undefined;
               }}
               onPointerMove={(e) => {
                 // A handle that is dragged must not turn the view as well.
                 if (view?.holding()) return;
+                const worked = held_by.current;
+                if (worked) {
+                  const { left, top } = e.currentTarget.getBoundingClientRect();
+                  worked.part.move(e.clientX - left - worked.x, e.clientY - top - worked.y);
+                  return;
+                }
                 const from = pressed.current;
                 if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) pressed.current = undefined;
                 const held = drag.current;

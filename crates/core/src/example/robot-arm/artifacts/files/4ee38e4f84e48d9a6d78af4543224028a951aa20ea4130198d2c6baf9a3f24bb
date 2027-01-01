@@ -1,0 +1,22 @@
+// The servo turns it: its gear sits on the shaft. All sizes are in mm.
+function main(cad) {
+  const at = (r, deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+  // The two gears are half a tooth apart, so that the teeth of one go between those of the other.
+  const teeth = [...Array(12).keys()].flatMap((n) => {
+    const deg = n * 30 + 0;
+    return [at(4.75, deg - 8), at(7, deg - 3), at(7, deg + 3), at(4.75, deg + 8)];
+  });
+  const outline = teeth.slice(1).reduce((pen, point) => pen.lineTo(point), cad.draw(teeth[0]));
+  // Drawn flat, then stood up: it turns about an axis along y.
+  const gear = outline
+    .close()
+    .sketchOnPlane("XY")
+    .extrude(4)
+    .rotate(90, [0, 0, 0], [1, 0, 0])
+    .translate([70, 89, 122]);
+  const bar = cad.makeBox([70, 85, 120.5], [110, 89, 123.5]);
+  const tip = cad.makeBox([103, 85, 116.25], [110, 89, 122]);
+  // A hole for the servo's shaft. It has eight sides, as a round one is slow to simulate.
+  const hole = cad.drawPolysides(2.706, 8).sketchOnPlane("XY").extrude(3.5).rotate(90, [0, 0, 0], [1, 0, 0]).translate([70, 87.5, 122]);
+  return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "Upper jaw", colour: "#f08a24" }];
+}

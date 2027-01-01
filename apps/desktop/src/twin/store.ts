@@ -1,10 +1,11 @@
 // The one twin of the open project. It outlives the panels, so that a run goes on
 // while the user moves between them, and pauses when none of them is on screen.
 
-import type { InstanceId, Project, Simulation, WebMethod } from "@openform/contracts";
+import type { Input, InstanceId, Project, Simulation, WebMethod } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
+import { controlOf } from "./hands";
 import { physical } from "./physical";
 import type { Read, TwinSupply } from "./supply";
 
@@ -100,7 +101,7 @@ export class TwinStore {
   /** The agent played this run, so its end is not saved as the user's result. */
   #unsaved = false;
   get unsaved() {
-    return this.#unsaved && (this.#state.frame?.seconds ?? 0) > 0;
+    return (this.#unsaved || this.#done.length > 0) && (this.#state.frame?.seconds ?? 0) > 0;
   }
   /** Counts Pause and Reset, which also call off a start that is still waiting. */
   #stops = 0;
@@ -108,6 +109,13 @@ export class TwinStore {
   #stepped = 0;
   /** Something outside talks to the run, so it goes on until it is stopped. */
   #live = false;
+  /** What a person did to parts, until there is a worker to give it to. */
+  #hands: Input[] = [];
+  /**
+   * What was done to parts in this run, and when, so that a worker opened anew does it again.
+   * A run with any of it is no longer the one that the simulation's checks are about.
+   */
+  #done: { at: number; input: Input }[] = [];
   /** Start was pressed, and nothing has run yet. */
   #asked = false;
 
@@ -182,6 +190,7 @@ export class TwinStore {
     this.#generation += 1;
     this.#stepped = 0;
     this.#asked = false;
+    this.#done = [];
     this.#end();
   }
 
@@ -198,7 +207,13 @@ export class TwinStore {
     clearTimeout(this.#idle);
     userRuns(this, running);
     if (running) return;
-    if (this.#finished(frame) && !frame.phone) this.#end();
+    // With a part that a person works, it stays a while: to open it again means running it all again.
+    const project = this.#project;
+    const worked =
+      this.#done.length > 0 ||
+      this.#hands.length > 0 ||
+      project?.instances?.some((i) => controlOf(project, i.id) === "stick");
+    if (this.#finished(frame) && !frame.phone && !worked) this.#end();
     else this.#idle = setTimeout(() => this.#end(), IDLE_MS);
   }
 
@@ -208,7 +223,7 @@ export class TwinStore {
   }
 
   /** The client of an open run, opening one first if there is none. */
-  async #open(): Promise<TwinClient | undefined> {
+  async #open(atItsEnd = false): Promise<TwinClient | undefined> {
     if (this.#client) return this.#client;
     const project = this.#project;
     const { simulation } = this.#state;
@@ -234,7 +249,7 @@ export class TwinStore {
           if (soon) {
             this.#state = { ...this.#state, frame, pace };
             for (const listener of this.#frames) listener();
-          } else if (!pace.running && this.#finished(frame) && !this.#unsaved) {
+          } else if (!pace.running && this.#finished(frame) && !this.#unsaved && !this.#done.length) {
             this.#set({ frame, pace, ended: { project, simulation, frame, tested } });
           } else this.#set({ frame, pace });
           this.#rest(frame, pace.running);
@@ -249,10 +264,20 @@ export class TwinStore {
       // A run whose worker ended goes on from the same moment, by running up to
       // it again. The same run gives the same result every time.
       const { frame } = this.#state;
-      const again = frame && !this.#finished(frame) ? frame.seconds : 0;
+      const again = frame && (atItsEnd || !this.#finished(frame)) ? frame.seconds : 0;
       this.#until = again;
       client.open({ project, simulation, firmware, shapes, closeness, ...physical(project) });
-      for (let left = again; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
+      if (again === 0) this.#done = [];
+      let from = 0;
+      const runTo = (to: number) => {
+        for (let left = to - from; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
+        from = to;
+      };
+      for (const { at, input } of this.#done) {
+        runTo(at);
+        client.give(input);
+      }
+      runTo(again);
       if (again === 0) this.#set({ frame: undefined });
       return client;
     } catch (error) {
@@ -278,7 +303,10 @@ export class TwinStore {
     clearTimeout(this.#idle);
     // A run that reached its end starts again from the beginning.
     // With a phone on the board there is no end: it goes on where it is.
-    if (this.#finished(frame) && !frame?.phone) client.reset();
+    if (this.#finished(frame) && !frame?.phone) {
+      this.#done = [];
+      client.reset();
+    }
     // Nothing may run unseen, so a run asked for just before leaving waits.
     if (this.#watchers > 0) client.run(speed, this.#live || frame?.phone ? "stopped" : "its_end");
   }
@@ -299,6 +327,23 @@ export class TwinStore {
     this.#client?.give({ ...input, instance_id });
     // The board only answers while it runs.
     if (!this.#state.pace?.running) void this.start();
+  }
+
+  /**
+   * What a person does to a part: a stick pushed, a button held, a knob turned. Only in a run that
+   * was started, which then goes on past its end until it is paused, as the part may be held.
+   */
+  async act(input: Input) {
+    if (!this.#state.frame) return;
+    // While a worker is opened, the first of these calls holds all that follow.
+    if (this.#hands.push(input) > 1) return;
+    const client = await this.#open(true);
+    for (const held of this.#hands.splice(0)) {
+      if (!client) continue;
+      this.#done.push({ at: this.#state.frame?.seconds ?? 0, input: held });
+      client.give(held);
+    }
+    if (this.#watchers > 0) client?.run(this.#state.speed, "stopped");
   }
 
   pause() {
@@ -348,6 +393,7 @@ export class TwinStore {
     this.#stops += 1;
     this.#stepped = 0;
     this.#until = 0;
+    this.#done = [];
     // With no worker there is nothing to reset but what is on screen.
     this.#set(this.#client ? { error: undefined, earlier: undefined } : { ...empty });
     this.#client?.reset();

@@ -1,6 +1,6 @@
 {
   "id": "press",
-  "name": "Press the button and watch it pick up",
+  "name": "Steer it with the sticks, then press the button",
   "boards": [
     {
       "instance_id": "board",
@@ -37,17 +37,125 @@
     {
       "at_seconds": 0.5,
       "input": {
+        "input": "dial",
+        "instance_id": "stick-right",
+        "axis": "x",
+        "share": 1
+      }
+    },
+    {
+      "at_seconds": 1.1,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-right",
+        "axis": "x",
+        "share": 0.5
+      }
+    },
+    {
+      "at_seconds": 1.3,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-left",
+        "axis": "x",
+        "share": 1
+      }
+    },
+    {
+      "at_seconds": 2.2,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-left",
+        "axis": "x",
+        "share": 0.5
+      }
+    },
+    {
+      "at_seconds": 2.4,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-left",
+        "axis": "y",
+        "share": 1
+      }
+    },
+    {
+      "at_seconds": 3,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-left",
+        "axis": "y",
+        "share": 0.5
+      }
+    },
+    {
+      "at_seconds": 3.3,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-right",
+        "axis": "y",
+        "share": 0
+      }
+    },
+    {
+      "at_seconds": 3.9,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-right",
+        "axis": "y",
+        "share": 0.5
+      }
+    },
+    {
+      "at_seconds": 4.1,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-right",
+        "axis": "y",
+        "share": 1
+      }
+    },
+    {
+      "at_seconds": 4.7,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-right",
+        "axis": "y",
+        "share": 0.5
+      }
+    },
+    {
+      "at_seconds": 4.9,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-left",
+        "axis": "x",
+        "share": 0
+      }
+    },
+    {
+      "at_seconds": 5.8,
+      "input": {
+        "input": "dial",
+        "instance_id": "stick-left",
+        "axis": "x",
+        "share": 0.5
+      }
+    },
+    {
+      "at_seconds": 6.1,
+      "input": {
         "input": "press",
         "instance_id": "button"
       }
     },
     {
-      "at_seconds": 0.8,
+      "at_seconds": 6.4,
       "input": {
         "input": "let_go",
         "instance_id": "button"
       }
     }
   ],
-  "seconds": 4
+  "seconds": 9
 }

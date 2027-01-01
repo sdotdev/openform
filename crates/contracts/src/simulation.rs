@@ -110,6 +110,13 @@ pub struct TimedInput {
     pub input: Input,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum StickAxis {
+    X,
+    Y,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "input", rename_all = "snake_case")]
 pub enum Input {
@@ -130,6 +137,10 @@ pub enum Input {
         instance_id: InstanceId,
         /// From 0 to 1 of its whole turn.
         share: f64,
+        /// Which of a joystick's two directions. Without it, both.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        axis: Option<StickAxis>,
     },
     /// A test weight is put on a piece, or taken off with 0. It stays until the next.
     Weigh { instance_id: InstanceId, grams: f64 },

@@ -301,7 +301,31 @@ const stick: Known = {
       settings: { resistance: measured(is(10_000, "ohm", JOY)) },
     },
   ),
-  ...boxed([34, 26, 18], row(5), -11, STICK),
+  sizes: { from: [STICK], estimates: "All of it: no drawing gives the sizes." },
+  box_mm: { min: [-17, -13, -6], max: [17, 13, 18] },
+  shape: `// A joystick module as KY-023, drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
+function main(cad) {
+  const board = [-5.08, -2.54, 0, 2.54, 5.08].reduce(
+    (all, x) => all.fuse(cad.makeBox([x - 0.3, -11.3, -6], [x + 0.3, -10.7, 0.5])),
+    cad.makeBox([-17, -13, 0], [17, 13, 1.6]),
+  );
+  // The housing with the two knobs, one on each of two sides.
+  const housing = cad
+    .makeBox([-8, -8, 1.6], [8, 8, 10])
+    .fuse(cad.makeBox([-12, -4, 1.6], [-8, 4, 8]))
+    .fuse(cad.makeBox([-4, 8, 1.6], [4, 12, 8]))
+    .fuse(cad.makeCylinder(7, 1.5, [0, 0, 10]));
+  // The stick is a solid of its own: what moves is drawn as one.
+  const stick = cad
+    .makeCylinder(2.5, 4, [0, 0, 11.6])
+    .fuse(cad.makeCylinder(8, 2.4, [0, 0, 15.6]));
+  return [
+    { shape: board, name: "Board", colour: "#1f4e9c" },
+    { shape: housing, name: "Housing", colour: "#9aa0a8" },
+    { shape: stick, name: "Stick", colour: "#16171b" },
+  ];
+}
+`,
 };
 
 const slide: Known = {
@@ -321,7 +345,19 @@ const slide: Known = {
     ]),
     { twin_model: "slide-switch" },
   ),
-  ...boxed([8.6, 4.3, 7], row(3), 0, SLIDE),
+  sizes: { from: [SLIDE], estimates: "All of it: no drawing gives the sizes." },
+  box_mm: { min: [-4.3, -2.15, -6], max: [4.3, 2.15, 7] },
+  shape: `// A small slide switch, drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
+function main(cad) {
+  const body = [-2.54, 0, 2.54].reduce(
+    (all, x) => all.fuse(cad.makeBox([x - 0.3, -0.3, -6], [x + 0.3, 0.3, 0.5])),
+    cad.makeBox([-4.3, -2.15, 0], [4.3, 2.15, 3.5]),
+  );
+  // The lever is a solid of its own, drawn towards the side it is off at.
+  const lever = cad.makeBox([-2, -1, 3.5], [0, 1, 7]);
+  return [{ shape: body, name: "Slide switch" }, { shape: lever, name: "Lever" }];
+}
+`,
 };
 
 const tilt: Known = {

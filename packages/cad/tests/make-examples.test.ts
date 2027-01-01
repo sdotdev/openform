@@ -58,8 +58,8 @@ export type Definition = {
   // via: the points a wire is led through, to keep it clear of what moves.
   wires: [from: string, to: string, colour: string, via?: Point[]][];
   sketch: string;
-  // press is left out by one that goes by itself.
-  run: { name: string; press?: string; seconds: number };
+  // One thing is pressed, or the inputs are given one by one, or neither: it goes by itself.
+  run: { name: string; seconds: number; press?: string; inputs?: unknown[] };
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
   app?: [label: string, send: string][];
 };
@@ -352,12 +352,14 @@ async function write(made: Definition, client: CadClient) {
       ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.range?.[0] ?? 0 })),
     ],
     contact: "is_reported",
-    inputs: made.run.press
-      ? [
-          { at_seconds: 0.5, input: { input: "press", instance_id: made.run.press } },
-          { at_seconds: 0.8, input: { input: "let_go", instance_id: made.run.press } },
-        ]
-      : [],
+    inputs:
+      made.run.inputs ??
+      (made.run.press
+        ? [
+            { at_seconds: 0.5, input: { input: "press", instance_id: made.run.press } },
+            { at_seconds: 0.8, input: { input: "let_go", instance_id: made.run.press } },
+          ]
+        : []),
     seconds: made.run.seconds,
   });
   const list = files.sort().map((f) => `    "${f}",`);

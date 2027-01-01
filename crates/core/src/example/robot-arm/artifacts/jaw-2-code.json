@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Lower jaw/Lower jaw.js",
-        "bytes": 282,
-        "sha256": "fc077a85cf95ebb79e3c28b94c4c77c421225e143d39f1c4eec2c68b26630488"
+        "bytes": 1254,
+        "sha256": "a226e7db360a97a3396058133fe77ba15c214071731101fcb5d12cbf367362d7"
       },
       {
         "path": "cad/Lower jaw/source.json",

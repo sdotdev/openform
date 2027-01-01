@@ -5,6 +5,47 @@ import type { Definition } from "../tests/make-examples.test.ts";
 // A servo's shaft, which its shape has along z, turned to point along y.
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
+// The code for a rod of eight sides along y, r from its middle to each side.
+const eight = (r: number, z: number, from: number, to: number) =>
+  `cad.drawPolysides(${(r / Math.cos(Math.PI / 8)).toFixed(3)}, 8).sketchOnPlane("XY").extrude(${to - from}).rotate(90, [0, 0, 0], [1, 0, 0]).translate([70, ${to}, ${z}])`;
+
+// A finger on a gear of 12 teeth, module 1. The two gears mesh, so that one servo closes both
+// fingers towards the middle, at z = 116. toMiddle is -1 for the upper one and 1 for the lower.
+const jaw = (name: string, how: string, pivot: number, toMiddle: 1 | -1) =>
+  `// ${how} All sizes are in mm.
+function main(cad) {
+  const at = (r, deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+  // The two gears are half a tooth apart, so that the teeth of one go between those of the other.
+  const teeth = [...Array(12).keys()].flatMap((n) => {
+    const deg = n * 30 + ${toMiddle === 1 ? 15 : 0};
+    return [at(4.75, deg - 8), at(7, deg - 3), at(7, deg + 3), at(4.75, deg + 8)];
+  });
+  const outline = teeth.slice(1).reduce((pen, point) => pen.lineTo(point), cad.draw(teeth[0]));
+  // Drawn flat, then stood up: it turns about an axis along y.
+  const gear = outline
+    .close()
+    .sketchOnPlane("XY")
+    .extrude(4)
+    .rotate(90, [0, 0, 0], [1, 0, 0])
+    .translate([70, 89, ${pivot}]);
+  const bar = cad.makeBox([70, 85, ${pivot - 1.5}], [110, 89, ${pivot + 1.5}]);
+  const tip = cad.makeBox([103, 85, ${toMiddle === -1 ? 116.25 : 110}], [110, 89, ${toMiddle === -1 ? 122 : 115.75}]);
+  // A hole for the ${toMiddle === -1 ? "servo's shaft" : "pin, with room to turn"}. It has eight sides, as a round one is slow to simulate.
+  const hole = ${eight(toMiddle === -1 ? 2.5 : 1.7, pivot, 84, toMiddle === -1 ? 87.5 : 91)};
+  return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "${name}", colour: "#f08a24" }];
+}
+`;
+
+// A stick pushed to one end for a while, and let go: its spring takes it back to the middle.
+const push = (at: number, stick: string, axis: "x" | "y", share: number, held: number) =>
+  [
+    [at, share],
+    [Number((at + held).toFixed(3)), 0.5],
+  ].map(([at_seconds, to]) => ({
+    at_seconds: at_seconds as number,
+    input: { input: "dial" as const, instance_id: stick, axis, share: to as number },
+  }));
+
 export const robotArm: Definition = {
   key: "robot-arm",
   name: "Robot arm",
@@ -16,7 +57,7 @@ export const robotArm: Definition = {
 
 A small robot arm with a waist, a shoulder, an elbow and a gripper. Steer it with its hand remote, or press the button and it reaches down and closes its jaws.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno: the remote's sticks are pushed and the arm follows. In the run, drag a stick or hold the button yourself.
 2. Ask for a change, such as a longer forearm or a different grip.
 
 ## How you work it
@@ -49,7 +90,9 @@ function main(cad) {
       name: "Hand remote",
       code: `// A flat hand-held plate for the two joysticks, on a cable to the Uno. All sizes are in mm.
 function main(cad) {
-  const plate = cad.makeBox([-55, -150, 0], [55, -105, 4]);
+  let plate = cad.makeBox([-55, -150, 0], [55, -105, 8]);
+  // A slot under each joystick for its legs.
+  for (const x of [-28, 28]) plate = plate.cut(cad.makeBox([x - 6, -139, 1], [x + 6, -137, 9]));
   return [{ shape: plate, name: "Hand remote", colour: "#2f55b8" }];
 }
 `,
@@ -59,7 +102,7 @@ function main(cad) {
       name: "Turntable",
       code: `// The plate on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
 function main(cad) {
-  const disc = cad.makeBox([-22, -22, 35], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
+  const disc = cad.makeBox([-22, -22, 33.5], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
   const seat = cad.makeBox([-21.2, -14, 38], [10.8, 4, 51.8]);
   return [{ shape: disc.fuse(seat), name: "Turntable", colour: "#2f55b8" }];
 }
@@ -70,7 +113,7 @@ function main(cad) {
       name: "Upper arm",
       code: `// From the shoulder's shaft up to the elbow. All sizes are in mm.
 function main(cad) {
-  const bar = cad.makeBox([-7, 17, 51], [7, 22, 129]);
+  const bar = cad.makeBox([-7, 15.5, 51], [7, 22, 129]);
   return [{ shape: bar, name: "Upper arm", colour: "#e8eaee" }];
 }
 `,
@@ -78,34 +121,29 @@ function main(cad) {
     {
       id: "forearm",
       name: "Forearm",
-      code: `// From the elbow's shaft forward to the gripper. All sizes are in mm.
+      code: `// From the elbow's shaft forward to the gripper, with the pin that the lower jaw turns on.
+// All sizes are in mm.
 function main(cad) {
-  const bar = cad.makeBox([-7, 53, 116], [76, 58, 128]);
-  return [{ shape: bar, name: "Forearm", colour: "#e8eaee" }];
+  const bar = cad.makeBox([-7, 51.5, 116], [76, 58, 128]);
+  const drop = cad.makeBox([64, 53, 106], [76, 58, 116]);
+  const rail = cad.makeBox([64, 58, 106], [76, 83, 115.8]);  // the servo lies on it
+  const plate = cad.makeBox([64, 83, 104], [76, 84.5, 113]);
+  const pin = ${eight(1.5, 110, 84.5, 89.2)};
+  // Its head keeps the jaw on.
+  const head = ${eight(2.6, 110, 89.2, 90.5)};
+  return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin).fuse(head), name: "Forearm", colour: "#e8eaee" }];
 }
 `,
     },
     {
       id: "jaw-1",
       name: "Upper jaw",
-      code: `// The jaw on the gripper servo's shaft. All sizes are in mm.
-function main(cad) {
-  const bar = cad.makeBox([66, 89, 123], [110, 93, 127]);
-  const tip = cad.makeBox([103, 89, 123], [110, 100, 127]);
-  return [{ shape: bar.fuse(tip), name: "Upper jaw", colour: "#f08a24" }];
-}
-`,
+      code: jaw("Upper jaw", "The servo turns it: its gear sits on the shaft.", 122, -1),
     },
     {
       id: "jaw-2",
       name: "Lower jaw",
-      code: `// The jaw that is geared to the upper one. All sizes are in mm.
-function main(cad) {
-  const bar = cad.makeBox([66, 94, 117], [110, 100, 121]);
-  const tip = cad.makeBox([103, 89, 117], [110, 100, 121]);
-  return [{ shape: bar.fuse(tip), name: "Lower jaw", colour: "#f08a24" }];
-}
-`,
+      code: jaw("Lower jaw", "The gear of the upper jaw turns it the other way, on a pin of the forearm.", 110, 1),
     },
   ],
   pieces: [
@@ -116,8 +154,8 @@ function main(cad) {
     ["gripper-servo", "servo-sg90", "Gripper servo", [70, 58, 122], SHAFT_ALONG_Y],
     ["battery", "battery-4aa-nimh", "Batteries for the servos", [-50, 36, 4]],
     ["button", "push-button", "Pick up button", [70, 40, 7.5]],
-    ["stick-left", "joystick", "Left stick", [-28, -127, 4]],
-    ["stick-right", "joystick", "Right stick", [28, -127, 4]],
+    ["stick-left", "joystick", "Left stick", [-28, -127, 8]],
+    ["stick-right", "joystick", "Right stick", [28, -127, 8]],
   ],
   on: {
     "shoulder-servo": "turntable",
@@ -160,7 +198,7 @@ function main(cad) {
       name: "Gripper",
       motor: "gripper-servo",
       child: "jaw-1",
-      about: [70, 91, 122],
+      about: [70, 87, 122],
       axis: [0, -1, 0],
       range: [0, 30],
     },
@@ -169,7 +207,7 @@ function main(cad) {
       name: "Lower jaw",
       follows: ["grip", 1],
       child: "jaw-2",
-      about: [70, 97, 122],
+      about: [70, 87, 110],
       axis: [0, 1, 0],
       range: [0, 30],
     },
@@ -273,7 +311,22 @@ void loop() {
   delay(20);
 }
 `,
-  run: { name: "Press the button and watch it pick up", press: "button", seconds: 4 },
+  // The remote's sticks are pushed, each let go again, and then the button: what moves the arm is seen.
+  run: {
+    name: "Steer it with the sticks, then press the button",
+    inputs: [
+      // The elbow goes first: turned or leant with a straight arm, the gripper's wire is pulled tight.
+      ...push(0.5, "stick-right", "x", 1, 0.6),
+      ...push(1.3, "stick-left", "x", 1, 0.9),
+      ...push(2.4, "stick-left", "y", 1, 0.6),
+      ...push(3.3, "stick-right", "y", 0, 0.6),
+      ...push(4.1, "stick-right", "y", 1, 0.6),
+      ...push(4.9, "stick-left", "x", 0, 0.9),
+      { at_seconds: 6.1, input: { input: "press", instance_id: "button" } },
+      { at_seconds: 6.4, input: { input: "let_go", instance_id: "button" } },
+    ],
+    seconds: 9,
+  },
   app: [
     ["Turn left", "l"],
     ["Turn right", "r"],

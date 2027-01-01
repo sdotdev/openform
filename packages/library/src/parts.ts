@@ -57,7 +57,7 @@ const button: Known = {
   shape: `// A push button of 6 by 6 mm, Omron B3F-1000, drawn simply. All sizes are in mm and the
 // maker's. It lies on z = 0, with its legs below.
 function main(cad) {
-  let button = cad.makeBox([-3, -3, 0], [3, 3, 3.4]).fuse(cad.makeCylinder(1.75, 4.3));
+  let button = cad.makeBox([-3, -3, 0], [3, 3, 3.4]);
   for (const x of [-3.25, 3.25]) {
     for (const y of [-2.25, 2.25]) {
       // Out of the side and down.
@@ -66,7 +66,9 @@ function main(cad) {
         .fuse(cad.makeBox([x - 0.15, y - 0.35, -3.5], [x + 0.15, y + 0.35, 0.6]));
     }
   }
-  return button;
+  // The cap is a solid of its own: what moves is drawn as one.
+  const cap = cad.makeCylinder(1.75, 0.9, [0, 0, 3.4]);
+  return [{ shape: button, name: "Push button" }, { shape: cap, name: "Cap" }];
 }
 `,
 };
@@ -109,15 +111,14 @@ function main(cad) {
     .extrude(5)
     .fuse(square(15.6, 5).extrude(1))
     .fuse(square(14, 6).loftWith(square(10, 11.6)))
-    .fuse(cad.makeBox([-2, -0.6, 11], [2, 0.6, 15.2]))
-    .fuse(cad.makeBox([-0.6, -2, 11], [0.6, 2, 15.2]))
     .fuse(cad.makeCylinder(2, 3.8, [0, 0, -3.3]));
   for (const [x, y] of [[-3.81, 2.54], [2.54, 5.08]]) {
     key = key.fuse(cad.makeBox([x - 0.5, y - 0.2, -3.3], [x + 0.5, y + 0.2, 0.5]));
   }
   // The two pins that hold it on the circuit board.
   for (const x of [-5.08, 5.08]) key = key.fuse(cad.makeCylinder(0.8, 3.8, [x, 0, -3.3]));
-  return key;
+  const stem = cad.makeBox([-2, -0.6, 11.6], [2, 0.6, 15.2]).fuse(cad.makeBox([-0.6, -2, 11.6], [0.6, 2, 15.2]));
+  return [{ shape: key, name: "Key switch" }, { shape: stem, name: "Stem" }];
 }
 `,
 };
@@ -251,13 +252,15 @@ const knob: Known = {
   shape: `// A knob, Bourns PTV09A, drawn simply. All sizes are in mm. It lies on z = 0 with its pins
 // below. The case of 10 by 11, 6.8 high, and a shaft that ends 20 up are the maker's.
 function main(cad) {
-  let knob = cad.makeBox([-5, -5.5, 0], [5, 5.5, 6.8]).fuse(cad.makeCylinder(3, 20));
+  let knob = cad.makeBox([-5, -5.5, 0], [5, 5.5, 6.8]);
   for (const x of [-2.5, 0, 2.5]) {
     knob = knob
       .fuse(cad.makeBox([x - 0.4, -7.2, 0.3], [x + 0.4, -5, 0.7]))
       .fuse(cad.makeBox([x - 0.4, -7.2, -3.5], [x + 0.4, -6.8, 0.7]));
   }
-  return knob;
+  // A flat on the shaft shows how far it is turned.
+  const shaft = cad.makeCylinder(3, 13.2, [0, 0, 6.8]).cut(cad.makeBox([-4, -4, 13], [4, -1.5, 21]));
+  return [{ shape: knob, name: "Knob" }, { shape: shaft, name: "Shaft" }];
 }
 `,
 };
@@ -310,8 +313,7 @@ const endless: Known = {
 function main(cad) {
   let knob = cad
     .makeBox([-6.25, -6.7, 0], [6.25, 6.7, 6.5])
-    .fuse(cad.makeCylinder(3.5, 5.5, [0, 0, 6]))
-    .fuse(cad.makeCylinder(3, 15.5, [0, 0, 6]).cut(cad.makeBox([-4, -4, 14.5], [4, -1.5, 22])));
+    .fuse(cad.makeCylinder(3.5, 5.5, [0, 0, 6]));
   for (const [x, y] of [[-2.5, -7.5], [0, -7.5], [2.5, -7.5], [-2.5, 7], [2.5, 7]]) {
     const out = Math.sign(y);
     knob = knob
@@ -322,7 +324,8 @@ function main(cad) {
   for (const side of [-1, 1]) {
     knob = knob.fuse(cad.makeBox([Math.min(side * 6, side * 7), -1.25, -2.5], [Math.max(side * 6, side * 7), 1.25, 3]));
   }
-  return knob;
+  const shaft = cad.makeCylinder(3, 10, [0, 0, 11.5]).cut(cad.makeBox([-4, -4, 14.5], [4, -1.5, 22]));
+  return [{ shape: knob, name: "Endless knob" }, { shape: shaft, name: "Shaft" }];
 }
 `,
 };

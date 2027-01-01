@@ -1,0 +1,22 @@
+// The gear of the upper jaw turns it the other way, on a pin of the forearm. All sizes are in mm.
+function main(cad) {
+  const at = (r, deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+  // The two gears are half a tooth apart, so that the teeth of one go between those of the other.
+  const teeth = [...Array(12).keys()].flatMap((n) => {
+    const deg = n * 30 + 15;
+    return [at(4.75, deg - 8), at(7, deg - 3), at(7, deg + 3), at(4.75, deg + 8)];
+  });
+  const outline = teeth.slice(1).reduce((pen, point) => pen.lineTo(point), cad.draw(teeth[0]));
+  // Drawn flat, then stood up: it turns about an axis along y.
+  const gear = outline
+    .close()
+    .sketchOnPlane("XY")
+    .extrude(4)
+    .rotate(90, [0, 0, 0], [1, 0, 0])
+    .translate([70, 89, 110]);
+  const bar = cad.makeBox([70, 85, 108.5], [110, 89, 111.5]);
+  const tip = cad.makeBox([103, 85, 110], [110, 89, 115.75]);
+  // A hole for the pin, with room to turn. It has eight sides, as a round one is slow to simulate.
+  const hole = cad.drawPolysides(1.840, 8).sketchOnPlane("XY").extrude(7).rotate(90, [0, 0, 0], [1, 0, 0]).translate([70, 91, 110]);
+  return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "Lower jaw", colour: "#f08a24" }];
+}

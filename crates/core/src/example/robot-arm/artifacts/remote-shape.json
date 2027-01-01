@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "remote-code"
         },
-        "revision": "6baf6752cb710a4cf662cc1af8b6100da007572cbcf38047b2a9231b233fd088"
+        "revision": "73c420341e51dfaa775b7144c0d13bf2a952d6a3c0754d911711fddcd3dd01ec"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Hand remote/view.bin",
-        "bytes": 720,
-        "sha256": "371c618c3f7f1b4deae5f791bdf79ff14ee4c522621c963d9ee8f5bea53eabe2"
+        "bytes": 2256,
+        "sha256": "8c3ea7b39ade859ee85d019ccdb0a30223565d62896e39df45bb16dc04450279"
       },
       {
         "path": "cad/Hand remote/part.solids.json",
-        "bytes": 192,
-        "sha256": "495b7db384091d841676542c3597508ede249bc7129328081177016863898903"
+        "bytes": 1117,
+        "sha256": "bb81db74f3b38ec04e63a1e964dbcd7b4101ec0270bc13d32562b15418662da2"
       },
       {
         "path": "cad/Hand remote/shape.json",
-        "bytes": 1155,
-        "sha256": "ef8de7684aa01acf5097c87a05c08b4570c5200611b2d24856b3149b3afbd172"
+        "bytes": 1220,
+        "sha256": "f6b9f18ddf958be1ed8fd9125329d8a2e62a8cc18c7cedf9d08bc51a6b604abc"
       },
       {
         "path": "cad/Hand remote/part.step",
-        "bytes": 15916,
-        "sha256": "5d0d518b014c4ec568b9e0306163d92ebe040913bc2201f53a96b0add0fb5eaa"
+        "bytes": 44548,
+        "sha256": "9614ccef1f474c8824d94fd0b2b6cb2dc2a80c810928af18d2eaf788e443cc1a"
       }
     ]
   }

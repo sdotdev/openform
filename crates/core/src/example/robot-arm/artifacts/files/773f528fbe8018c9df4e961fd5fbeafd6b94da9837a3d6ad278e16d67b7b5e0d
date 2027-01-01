@@ -1,5 +1,0 @@
-// From the elbow's shaft forward to the gripper. All sizes are in mm.
-function main(cad) {
-  const bar = cad.makeBox([-7, 53, 116], [76, 58, 128]);
-  return [{ shape: bar, name: "Forearm", colour: "#e8eaee" }];
-}

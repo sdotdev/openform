@@ -77,16 +77,26 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   resistor: { size: [10.16 + 0.64, 2.29, 2.29 + 3.5], floor: -3.5 },
 };
 
+// What moves when a person works the part is a solid of its own, so that the view can move it.
+const SOLIDS: Record<string, number> = {
+  "push-button": 2,
+  "key-switch-mx": 2,
+  "knob-10k": 2,
+  "knob-endless": 2,
+  "slide-switch": 2,
+  joystick: 3,
+};
+
 test("every entry has a size to be checked against", () => {
   expect(Object.keys(SIZES).sort()).toEqual(LIBRARY.map((k) => k.id).sort());
 });
 
 test.each(LIBRARY.map((k) => [k.id, k] as const))(
-  "%s is one solid piece with the size of the maker's drawing, and its pins are on it",
+  "%s is drawn whole, with the size of the maker's drawing, and its pins are on it",
   async (id, { shape, figures, box_mm }) => {
     const { step } = await client.run({ job: "build", code: shape, date: "2026-12-28" });
     const opened = await client.run({ job: "open", bytes: step });
-    expect(opened.bodies).toHaveLength(1);
+    expect(opened.bodies).toHaveLength(SOLIDS[id] ?? 1);
     const made = await client.run({ job: "make", bytes: step, date: "2026-12-28" });
     const along = (axis: number) => made.view.positions.filter((_, n) => n % 3 === axis);
     const min = [0, 1, 2].map((axis) => Math.min(...along(axis)));

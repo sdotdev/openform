@@ -101,15 +101,23 @@ it("the flower opens all four petals and its app closes them", () => {
   expect(twin.frame().joints.bloom?.position).toBeCloseTo(0, 0);
 });
 
-it("the robot arm reaches and grips, touches nothing and its app turns a joint back", () => {
+it("the robot arm follows its sticks, picks up, touches nothing and its app turns a joint back", () => {
   const made = setup("robot-arm");
   const twin = new Twin(made);
-  for (let at = 0.5; at <= 4; at += 0.5) {
+  const seen: Record<string, number[]> = {};
+  for (let at = 0.5; at <= made.simulation.seconds; at += 0.1) {
     twin.runTo(at);
     const frame = twin.frame();
+    for (const [id, joint] of Object.entries(frame.joints)) seen[id] = [...(seen[id] ?? []), joint.position];
     expect(clashes(made.project, frame)).toEqual([]);
     expect(frame.problems).toEqual([]);
   }
+  // Each push moved its joint, out and for the waist and the jaws back again.
+  for (const id of ["waist", "shoulder", "elbow", "grip"]) {
+    expect(Math.max(...(seen[id] ?? [])), id).toBeGreaterThan(20);
+    expect(Math.min(...(seen[id] ?? [])), id).toBeLessThan(5);
+  }
+  // The button, pressed last, ends in the pose that picks up.
   for (const [id, deg] of [
     ["waist", 45],
     ["shoulder", 35],
@@ -118,9 +126,9 @@ it("the robot arm reaches and grips, touches nothing and its app turns a joint b
   ] as const)
     expect(twin.frame().joints[id]?.position).toBeCloseTo(deg, 0);
   twin.give({ input: "serial", instance_id: "board", text: "l" });
-  twin.runTo(5);
+  twin.runTo(made.simulation.seconds + 1);
   expect(twin.frame().joints.waist?.position).toBeCloseTo(35, 0);
-});
+}, 60_000);
 
 it("the lucky cat waves by itself, touches nothing and its app stops it", () => {
   const made = setup("waving-cat");
