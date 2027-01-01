@@ -16,15 +16,23 @@
       "position": 0
     },
     {
-      "joint_id": "bloom-2",
+      "joint_id": "rise",
       "position": 0
     },
     {
-      "joint_id": "bloom-3",
+      "joint_id": "petal-1-turn",
       "position": 0
     },
     {
-      "joint_id": "bloom-4",
+      "joint_id": "petal-2-turn",
+      "position": 0
+    },
+    {
+      "joint_id": "petal-3-turn",
+      "position": 0
+    },
+    {
+      "joint_id": "petal-4-turn",
       "position": 0
     }
   ],

@@ -1,0 +1,51 @@
+{
+  "id": "gold-shape",
+  "name": "Coin and bell, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "gold"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "gold-code"
+        },
+        "revision": "b4acab313bd1fa02a7fbb80f7d982bfc3637bc529a63963625c2b6478fd85f51"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Coin and bell/view.bin",
+        "bytes": 47592,
+        "sha256": "dd6a4fb94caadae87aeb6d31028e83427db5ae471b5e553ed82986721c3678ed"
+      },
+      {
+        "path": "cad/Coin and bell/part.solids.json",
+        "bytes": 254914,
+        "sha256": "fc0daeb6e04d3dd50cb869f931fe9849c10191d219eae322e47421b12b61e541"
+      },
+      {
+        "path": "cad/Coin and bell/shape.json",
+        "bytes": 1293,
+        "sha256": "a257ab130fc0d28b71fecbc683c43c0414193d4ad9530f35c1871bd14846d015"
+      },
+      {
+        "path": "cad/Coin and bell/part.step",
+        "bytes": 7814,
+        "sha256": "34d184ee977733d2840c8ba7c9a8289b2f7e6640b315edd91aa567469fa29f09"
+      }
+    ]
+  }
+}

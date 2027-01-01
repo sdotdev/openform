@@ -12,8 +12,8 @@
     "files": [
       {
         "path": "firmware/rocket.ino",
-        "bytes": 1181,
-        "sha256": "24daaebffe29f561d4585811f8b0f76b27ecfc6a95cb188422f7b9a36d5c80ec"
+        "bytes": 1185,
+        "sha256": "0ec19979192ddd077f966f05cde5c8ccb156d0d534080d5c0cf8384e3dc5fc4e"
       }
     ]
   }

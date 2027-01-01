@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Put four AA cells in the holder, then power the Uno from a USB charger. The cat waves.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "12-sketch"
+  ]
+}

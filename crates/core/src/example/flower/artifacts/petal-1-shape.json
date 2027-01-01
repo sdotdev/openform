@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "petal-1-code"
         },
-        "revision": "88e550fcf70752a45e1c76a9391eb42a96895363e18beeff17ced5d12d8452a5"
+        "revision": "54fe45b60853cdf6655afcff1e7be2c7679deea04bfaffb1368f9a5f869661aa"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Petal 1/view.bin",
-        "bytes": 2256,
-        "sha256": "48bbe853dd101203c4c18da2366a743abacc243c4aa47c38978c748d67a96460"
+        "bytes": 16560,
+        "sha256": "4492fe34878cfe6bf4b1fbf4581581874e93cfafb4e050459353d9553ab60a2b"
       },
       {
         "path": "cad/Petal 1/part.solids.json",
-        "bytes": 434,
-        "sha256": "2e6227f2e870b929151961ac467d6b458fbed65f284e21a50fb7817529e40052"
+        "bytes": 22431,
+        "sha256": "4adb9ec6445f541bf643fdba4622bed09da07e83a4e03538b9ff48759360f14c"
       },
       {
         "path": "cad/Petal 1/shape.json",
-        "bytes": 1186,
-        "sha256": "67feadb79ba746b935bf19f1c78518069737b2959b9307d52d2c00d1c81cc486"
+        "bytes": 1400,
+        "sha256": "3d54e711db8d9a095343368a6950c89b2405c4b60bc04c7528b2c938f532983e"
       },
       {
         "path": "cad/Petal 1/part.step",
-        "bytes": 42628,
-        "sha256": "60b445f044cf917d3cce861f8244f805dbbd37dcec02b6f9640ee57db4694b6c"
+        "bytes": 149826,
+        "sha256": "8eee2b08124ec604cddfbf6ba89a22306a08f192fdc532d8c7df2cd7b13e8ffb"
       }
     ]
   }

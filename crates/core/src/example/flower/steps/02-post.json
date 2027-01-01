@@ -1,0 +1,11 @@
+{
+  "title": "Fit the post",
+  "instruction": "Print the post and fit it on the pot and stem.",
+  "pieces": [
+    "post"
+  ],
+  "wires": [],
+  "after": [
+    "01-chassis"
+  ]
+}

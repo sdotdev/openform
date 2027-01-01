@@ -685,13 +685,10 @@ export class View {
   #lay(box: Box3) {
     this.#removeFloor();
     this.#under = box.clone();
-    const size = box.getSize(new Vector3()).length();
-    const floor = new GridHelper(
-      Math.ceil(size / 50) * 100,
-      Math.ceil(size / 50) * 10,
-      this.#measure.color,
-      this.#measure.color,
-    );
+    const span = this.#span(box);
+    // Coarser squares once it is wide, or the lines run together.
+    const floor = new GridHelper(span, span / (span > 4000 ? 100 : 10), this.#measure.color, this.#measure.color);
+    floor.userData.span = span;
     floor.material.transparent = true;
     floor.material.opacity = 0.2;
     const up = this.#camera.up;
@@ -699,11 +696,19 @@ export class View {
     for (const x of [box.min.x, box.max.x])
       for (const y of [box.min.y, box.max.y])
         for (const z of [box.min.z, box.max.z]) lowest = Math.min(lowest, x * up.x + y * up.y + z * up.z);
-    const centre = box.getCenter(new Vector3());
+    // Under the walls if there are any, which stand around where the product started.
+    const centre = this.#walls ? new Vector3() : box.getCenter(new Vector3());
     floor.position.copy(centre).addScaledVector(up, lowest - centre.dot(up));
     floor.quaternion.copy(this.#upright);
     this.#floor = floor;
     this.#scene.add(floor);
+  }
+
+  /** How wide the floor is: past the product, the walls and what a step back brings into sight. Doubles, so that it is seldom laid again. */
+  #span(box: Box3) {
+    const base = Math.ceil(box.getSize(new Vector3()).length() / 50) * 100 || 100;
+    const need = Math.max(base, this.#far * 6, Number(this.#walls?.userData.half ?? 0) * 2);
+    return base * 2 ** Math.ceil(Math.log2(need / base));
   }
 
   /** The walls of the floor that a product with wheels drives on, around where it started. */
@@ -724,6 +729,7 @@ export class View {
       this.#walls.quaternion.copy(this.#upright);
       this.#scene.add(this.#walls);
     }
+    if (this.#under && this.#floor) this.#lay(this.#under);
     this.draw();
   }
 
@@ -1094,6 +1100,7 @@ export class View {
         .multiplyScalar(this.#far * narrow(this.#camera))
         .add(this.#centre);
       this.#camera.lookAt(this.#centre);
+      if (this.#floor && this.#under && this.#floor.userData.span !== this.#span(this.#under)) this.#lay(this.#under);
       // Arrows and measures would cross. The sizes are also given in words.
       for (const { line, label } of this.#dimensions) {
         line.visible = !this.#arrows;

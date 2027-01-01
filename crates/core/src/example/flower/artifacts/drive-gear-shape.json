@@ -1,0 +1,51 @@
+{
+  "id": "drive-gear-shape",
+  "name": "Drive gear, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "drive-gear"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "drive-gear-code"
+        },
+        "revision": "e96724cd063f46ea1fead3deeba5ee1931608bcc34e4be44b21862889e7a0c2b"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Drive gear/view.bin",
+        "bytes": 18336,
+        "sha256": "38e083d7a1e5b5e6c7ff1742f6352cb4a4c8fdec6fa289b9cb7a21e866221c6a"
+      },
+      {
+        "path": "cad/Drive gear/part.solids.json",
+        "bytes": 26253,
+        "sha256": "ed45d255f023de6b42da975be19a1cced9674f451b8ad586d6df0e2681286eb7"
+      },
+      {
+        "path": "cad/Drive gear/shape.json",
+        "bytes": 1295,
+        "sha256": "1e227b2cffb8f535f7a7a6c0f60ca9244279dc2e362cc2c720994657e49694f2"
+      },
+      {
+        "path": "cad/Drive gear/part.step",
+        "bytes": 242326,
+        "sha256": "d2e0affff50501c79a28acefd042b2a2e58b98c1cc4eb3c065c890dbf052ba00"
+      }
+    ]
+  }
+}

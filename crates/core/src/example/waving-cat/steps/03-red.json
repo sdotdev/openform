@@ -1,0 +1,11 @@
+{
+  "title": "Fit the collar and coin mark",
+  "instruction": "Print the collar and coin mark and fit it on the stand.",
+  "pieces": [
+    "red"
+  ],
+  "wires": [],
+  "after": [
+    "02-cat"
+  ]
+}

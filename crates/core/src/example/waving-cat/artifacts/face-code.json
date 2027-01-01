@@ -1,0 +1,29 @@
+{
+  "id": "face-code",
+  "name": "Eyes and whiskers, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "face"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Eyes and whiskers/Eyes and whiskers.js",
+        "bytes": 536,
+        "sha256": "b3b0b02f7af85a81de60ca6b812731e2a3dba4779700f0aeff3c4ba11cdfb5fb"
+      },
+      {
+        "path": "cad/Eyes and whiskers/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

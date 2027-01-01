@@ -1,0 +1,10 @@
+// The nose and the insides of the ears. All sizes are in mm.
+function main(cad) {
+  const inner = (side) =>
+    cad
+      .draw([side * 15, 152]).lineTo([side * 28, 147]).lineTo([side * 27, 167]).close()
+      .sketchOnPlane("YZ", 6)
+      .extrude(1.5);
+  const nose = cad.makeSphere(3.2).translate([33.5, 0, 125]);
+  return [{ shape: inner(1).fuse(inner(-1)).fuse(nose), name: "Nose and ears", colour: "#ee8ea0" }];
+}

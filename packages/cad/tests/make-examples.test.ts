@@ -14,6 +14,7 @@ import { lamp } from "../examples/desk-lamp.ts";
 import { flower } from "../examples/flower.ts";
 import { robotArm } from "../examples/robot-arm.ts";
 import { rocket } from "../examples/rocket.ts";
+import { cat } from "../examples/waving-cat.ts";
 import { CadClient } from "../src/index.ts";
 import { thread } from "./thread.ts";
 
@@ -28,7 +29,8 @@ export type Definition = {
   brief: string;
   chassis: { name: string; code: string };
   pieces: [id: string, entry: string, name: string, at: Point, turn?: Turn][];
-  wheels?: { id: string; motor: string; wheel: string; about: Point }[];
+  // mirrored: its motor faces the other way, and turns the wheel backwards for the same voltage.
+  wheels?: { id: string; motor: string; wheel: string; about: Point; mirrored?: boolean }[];
   // Parts made from code besides the chassis, drawn where they stand.
   custom?: { id: string; name: string; code: string }[];
   // Joints a servo turns, and joints geared to one of those. range is from how the child is
@@ -43,7 +45,8 @@ export type Definition = {
     child: string;
     about: Point;
     axis: Point;
-    range: [number, number];
+    // Left out for a wheel, which goes round and round.
+    range?: [number, number];
   }[];
   // Custom parts that rest on the desk by themselves, such as a remote on its cable.
   loose?: string[];
@@ -55,7 +58,7 @@ export type Definition = {
   // via: the points a wire is led through, to keep it clear of what moves.
   wires: [from: string, to: string, colour: string, via?: Point[]][];
   sketch: string;
-  // Either one thing is pressed, or the inputs are given one by one.
+  // One thing is pressed, or the inputs are given one by one, or neither: it goes by itself.
   run: { name: string; seconds: number; press?: string; inputs?: unknown[] };
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
   app?: [label: string, send: string][];
@@ -287,7 +290,7 @@ async function write(made: Definition, client: CadClient) {
     about_mm: Point,
     axis: Point,
     range?: [number, number],
-    more: { follows?: [string, number]; slides?: boolean } = {},
+    more: { follows?: [string, number]; slides?: boolean; mirrored?: boolean } = {},
   ) =>
     put(`joints/${id}.json`, {
       id,
@@ -305,12 +308,12 @@ async function write(made: Definition, client: CadClient) {
             friction: nobody,
             to_start: nobody,
           },
-      ...(motor && { driven_by: { motor, ratio: 1, offset: 0, efficiency } }),
+      ...(motor && { driven_by: { motor, ratio: more.mirrored ? -1 : 1, offset: 0, efficiency } }),
       ...(more.follows && { follows: { joint: more.follows[0], ratio: more.follows[1] } }),
     });
   for (const w of made.wheels ?? []) {
     const name = `${w.id[0]?.toUpperCase()}${w.id.slice(1)} axle`;
-    joint(`${w.id}-axle`, name, w.motor, w.wheel, w.about, [0, 1, 0]);
+    joint(`${w.id}-axle`, name, w.motor, w.wheel, w.about, [0, 1, 0], undefined, w);
   }
   for (const t of made.turns ?? []) joint(t.id, t.name, t.motor, t.child, t.about, t.axis, t.range, t);
   for (const [a, b, colour, via] of made.wires) {
@@ -346,13 +349,17 @@ async function write(made: Definition, client: CadClient) {
     boards: [{ instance_id: "board", firmware: { artifact_id: "firmware", version: 1 } }],
     start: [
       ...(made.wheels ?? []).map((w) => ({ joint_id: `${w.id}-axle`, position: 0 })),
-      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.range[0] })),
+      ...(made.turns ?? []).map((t) => ({ joint_id: t.id, position: t.range?.[0] ?? 0 })),
     ],
     contact: "is_reported",
-    inputs: made.run.inputs ?? [
-      { at_seconds: 0.5, input: { input: "press", instance_id: made.run.press } },
-      { at_seconds: 0.8, input: { input: "let_go", instance_id: made.run.press } },
-    ],
+    inputs:
+      made.run.inputs ??
+      (made.run.press
+        ? [
+            { at_seconds: 0.5, input: { input: "press", instance_id: made.run.press } },
+            { at_seconds: 0.8, input: { input: "let_go", instance_id: made.run.press } },
+          ]
+        : []),
     seconds: made.run.seconds,
   });
   const list = files.sort().map((f) => `    "${f}",`);
@@ -367,7 +374,7 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [car, lamp, rocket, flower, robotArm].filter(
+      for (const made of [cat, car, lamp, rocket, flower, robotArm].filter(
         (m) => !process.env.ONLY || m.key === process.env.ONLY,
       ))
         await write(made, client);

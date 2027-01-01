@@ -1,6 +1,6 @@
 # Car
 
-A small car that drives itself. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
+A small car that drives itself. Two motors turn the back wheels, and the front wheels roll freely on their axle. Press the button and it sets off. When the sensor on its nose sees something closer than 25 cm, it beeps, backs up and turns away.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno and the car drives on a walled floor.
 2. Ask for a change, such as a faster speed or a different turn.

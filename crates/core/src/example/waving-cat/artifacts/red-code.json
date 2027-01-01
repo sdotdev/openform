@@ -1,0 +1,29 @@
+{
+  "id": "red-code",
+  "name": "Collar and coin mark, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "red"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Collar and coin mark/Collar and coin mark.js",
+        "bytes": 331,
+        "sha256": "143a76c25934c8c57e4d78717b215ddeef1108f40419198510e1482c75d692ad"
+      },
+      {
+        "path": "cad/Collar and coin mark/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

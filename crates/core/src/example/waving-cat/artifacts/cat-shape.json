@@ -1,0 +1,51 @@
+{
+  "id": "cat-shape",
+  "name": "Cat, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cat"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cat-code"
+        },
+        "revision": "7cebabc55b2eb15f36110126086128183689ad0c92d9dfac0d16b648688139be"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Cat/view.bin",
+        "bytes": 388368,
+        "sha256": "3e16533716da7937f3d02ee6a1e5b87f7c16cb83656e95a753b592b518c0fee1"
+      },
+      {
+        "path": "cad/Cat/part.solids.json",
+        "bytes": 373646,
+        "sha256": "65e435d833e1231581d429f7b5d3695d0dda0b0c871b387ab2ceeffaa8a4f2eb"
+      },
+      {
+        "path": "cad/Cat/shape.json",
+        "bytes": 1475,
+        "sha256": "eb81c8eba89d995a8e0611a251fcbf5762dcc2c8ec751a340765825778104144"
+      },
+      {
+        "path": "cad/Cat/part.step",
+        "bytes": 387685,
+        "sha256": "a0cd83c62eafb5e8225405927405cd9583e3582ea639e524ffce2d488c990367"
+      }
+    ]
+  }
+}

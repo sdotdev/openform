@@ -12,8 +12,8 @@
     "files": [
       {
         "path": "firmware/flower.ino",
-        "bytes": 1063,
-        "sha256": "737e3db0f23e26fdb1c04ab6446b19e864c6239def0bb32e570b3f331ea0419b"
+        "bytes": 1064,
+        "sha256": "a12ab3f34a8c70604e8e1740fe7773f76cec1a43bbee842c71bd7347a4d62a4f"
       }
     ]
   }

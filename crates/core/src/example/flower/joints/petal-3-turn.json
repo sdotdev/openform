@@ -1,0 +1,53 @@
+{
+  "id": "petal-3-turn",
+  "name": "Petal 3",
+  "parent": "chassis",
+  "child": "petal-3",
+  "moves": {
+    "motion": "turns",
+    "about_mm": [
+      -30,
+      0,
+      80
+    ],
+    "axis": [
+      0,
+      -1,
+      0
+    ],
+    "lowest": {
+      "state": "known",
+      "number": 0,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "highest": {
+      "state": "known",
+      "number": 65,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "friction": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "to_start": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "follows": {
+    "joint": "rise",
+    "ratio": 3.580986219567645
+  }
+}

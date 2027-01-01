@@ -1,6 +1,6 @@
 {
-  "tagline": "A cat that waves while you hold a button",
-  "summary": "A lucky cat on a red base. An Arduino Uno waves its paw with one servo and lights a red lamp.",
+  "tagline": "Beckons good luck your way",
+  "summary": "A lucky cat like the ones in shop windows: white with a red collar and a gold bell and coin, its left paw raised. An Arduino Uno makes the paw beckon with a servo, and a red light blinks with it.",
   "concepts": [],
   "areas": [],
   "constraints": [],

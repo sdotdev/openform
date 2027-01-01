@@ -1,11 +1,22 @@
-// The flower of "Surprise me": one servo opens four geared petals round a light in the
-// middle. z is up. Sizes are in mm.
+// The flower of "Surprise me": a servo's gear lifts a toothed post, and the post turns
+// the gear at the foot of each of four petals. The light stands beside the post. z is up.
+// Sizes are in mm.
+
 import type { Definition } from "../tests/make-examples.test.ts";
+import { along, drawing, gear, rack } from "./gears.ts";
 
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 // The petals' hinges are this far from the middle, and this high.
 const OUT = 30;
 const HIGH = 80;
+// Each gear has 16 teeth of module 2, 16 mm to its pitch circle, so that the post goes
+// this far for each degree that the drive gear and the petals turn.
+const MODULE = 2;
+const PITCH = 16;
+const MM_PER_DEGREE = (PITCH * Math.PI) / 180;
+const TRAVEL = 65 * MM_PER_DEGREE;
+// The drive gear's axle, under the head.
+const DRIVE: [number, number] = [-PITCH, 32];
 
 // Each petal stands on the side that (x, y) points to, hinged along the tangent there.
 const sides: [x: number, y: number][] = [
@@ -15,33 +26,89 @@ const sides: [x: number, y: number][] = [
   [0, -1],
 ];
 
-const petal = ([x, y]: [number, number]) => {
-  // A box as wide as half across the tangent, from z low to z high.
-  const box = (half: number, low: number, high: number) => {
-    const at = (w: number, t: number) => [x * (OUT + t) - y * w, y * (OUT + t) + x * w];
-    const [a, b] = [at(-half, -1), at(half, 1)];
-    return `cad.makeBox([${Math.min(a[0]!, b[0]!)}, ${Math.min(a[1]!, b[1]!)}, ${low}], [${Math.max(a[0]!, b[0]!)}, ${Math.max(a[1]!, b[1]!)}, ${high}])`;
-  };
-  return `// One petal: a narrow neck on the hinge and a wide blade above it. All sizes are in mm.
+// A box given by its distance out from the middle and across from a side's middle line.
+const box = ([x, y]: [number, number], [t0, t1]: number[], [w0, w1]: number[], [z0, z1]: number[]) => {
+  const at = (t: number, w: number) => [x * t - y * w, y * t + x * w];
+  const [a, b] = [at(t0!, w0!), at(t1!, w1!)];
+  return `cad.makeBox([${Math.min(a[0]!, b[0]!)}, ${Math.min(a[1]!, b[1]!)}, ${z0}], [${Math.max(a[0]!, b[0]!)}, ${Math.max(a[1]!, b[1]!)}, ${z1}])`;
+};
+// A round pin along a side's tangent, from w0 to w1 across, at the hinge.
+const pin = ([x, y]: [number, number], r: number, w0: number, w1: number) =>
+  `cad.makeCylinder(${r}, ${w1 - w0}, [${x * OUT - y * w0}, ${y * OUT + x * w0}, ${HIGH}], [${-y}, ${x}, 0])`;
+
+// A drawing in the upright plane through a side's middle line: points are [out, up].
+const upright = ([x, y]: [number, number], points: [number, number][], half: number) =>
+  `${drawing(points.map(([t, z]) => [x ? t * x : t * y, z]))}.sketchOnPlane("${x ? "XZ" : "YZ"}", ${-half}).extrude(${2 * half})`;
+
+// The petal's gear has its teeth towards the middle, where the post is, and below, which
+// come round to it as the petal opens.
+const sector = gear(MODULE, 16, [157.5, 180, 202.5, 225, 247.5, 270]).map(([t, z]): [number, number] => [
+  t + OUT,
+  z + HIGH,
+]);
+
+const petal = (
+  side: [number, number],
+) => `// One petal: its blade, the axle that it hinges on and the gear that turns it. All sizes
+// are in mm.
 function main(cad) {
-  const shape = ${box(8, HIGH, HIGH + 14)}
-    .fuse(${box(18, HIGH + 14, HIGH + 44)})
-    .fuse(${box(11, HIGH + 44, HIGH + 54)});
+  const shape = ${upright(side, sector, 3)}
+    .fuse(${pin(side, 1.9, -13, 13)})
+    .fuse(${box(side, [OUT - 1, OUT + 1], [-7, 7], [HIGH, HIGH + 16])})
+    .fuse(${box(side, [OUT - 1, OUT + 1], [-18, 18], [HIGH + 14, HIGH + 44])})
+    .fuse(${box(side, [OUT - 1, OUT + 1], [-11, 11], [HIGH + 44, HIGH + 54])});
   return [{ shape, name: "Petal", colour: "#e8578c" }];
 }
 `;
-};
+
+// The two lugs that hold each petal's axle.
+const lugs = sides
+  .flatMap((side) =>
+    [-1, 1].map(
+      (s) =>
+        `  head = head.fuse(${box(side, [OUT - 3, OUT + 3], [s * 9.2, s * 12.4], [55, HIGH + 4])}.cut(${pin(side, 2.2, s > 0 ? 8 : -14, s > 0 ? 14 : -8)}));`,
+    ),
+  )
+  .join("\n");
+
+// Where the teeth of the post's four faces and of the rod under it are.
+const faceTeeth = along(MODULE, HIGH, 56.2, 88);
+// From the head's top, where it rests, up.
+const face = rack(MODULE, faceTeeth, 56.2, 88, 3).map(([x, z]): [number, number] => [OUT - PITCH - x, z]);
+const faces = sides.map((side) => `.fuse(${upright(side, face, 3)})`).join("\n    ");
+const rod = rack(MODULE, along(MODULE, DRIVE[1], 11, 59), 11, 59, 6);
+
+const post = `// The post that slides: teeth on four sides for the petals' gears, and a rack down
+// through the head for the drive gear. All sizes are in mm.
+function main(cad) {
+  const sleeve = cad
+    .makeBox([-11.5, -11.5, 56.2], [11.5, 11.5, 88])
+    ${faces}
+    .cut(cad.makeBox([-8, -8, 59], [8, 8, 88]));
+  const rod = ${drawing(rod)}.sketchOnPlane("XZ", -4).extrude(8);
+  return [{ shape: sleeve.fuse(rod), name: "Post", colour: "#d9a12b" }];
+}
+`;
+
+const drive = `// The gear on the servo's shaft, which lifts the post. All sizes are in mm.
+function main(cad) {
+  const disc = ${drawing(gear(MODULE, 16).map(([x, z]) => [x + DRIVE[0], z + DRIVE[1]]))}.sketchOnPlane("XZ", -3).extrude(8);
+  // The end of the servo's shaft, which the gear is pressed onto.
+  const bore = cad.makeCylinder(2.5, 2, [${DRIVE[0]}, -5, ${DRIVE[1]}], [0, 1, 0]);
+  return [{ shape: disc.cut(bore), name: "Gear", colour: "#d9a12b" }];
+}
+`;
 
 export const flower: Definition = {
   key: "flower",
   name: "Flower",
   tagline: "Opens its petals and glows",
   summary:
-    "A flower with four petals and a light in the middle. Press its button and an Arduino Uno opens the petals with one servo, geared so that they move together.",
+    "A flower with four petals and a light in the middle. Press its button and an Arduino Uno opens the petals with one servo: its gear lifts a toothed post, and the post turns a gear at the foot of each petal.",
   brand: { tagline: "Blooms when asked", shape: "circle", letters: "FL", ink: "#8a1f52", paper: "#fdf1f5" },
   brief: `# Flower
 
-A flower that blooms. Press the button and its four petals open and the light in the middle comes on. Press it again and it closes. One servo turns the first petal, and the other three are geared to it.
+A flower that blooms. Press the button and its four petals open and the light in the middle comes on. Press it again and it closes. One servo turns a gear that lifts the post in the middle, and the teeth on the four sides of the post turn the gear at the foot of each petal.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
 2. Ask for a change, such as more petals or a slower bloom.
@@ -61,41 +128,65 @@ This is an example that came with openform.`,
   use: "Put four AA cells in the holder, power the Uno from a USB charger, then press the bloom button.",
   chassis: {
     name: "Pot and stem",
-    code: `// The base, the stem and the head that holds the petals' hinges and the servo. All sizes
-// are in mm, z is up.
+    code: `// The base, the stem that guides the post, the block of the servo and the head with the
+// lugs that hold the petals' axles. All sizes are in mm, z is up.
 function main(cad) {
   const plate = cad.makeBox([-72, -80, 0], [92, 70, 4]);
-  const stem = cad.makeCylinder(8, 66, [0, 0, 4]);
-  let head = cad.makeCylinder(34, 3.8, [0, 0, 70]).fuse(cad.makeBox([8, -34, 70], [42, -4, 73.8]));
-  for (const [x, y] of [[0, 30], [-30, 0], [0, -30]]) {
-    head = head.fuse(cad.makeBox([x - 3, y - 3, 73.8], [x + 3, y + 3, 78.5]));
-  }
-  const middle = cad.makeCylinder(5, 8.2, [0, 0, 73.8]);
+  const stem = cad.makeBox([6.3, -8, 4], [15, 8, 52]);
+  const block = cad.makeBox([-37, -30, 4], [-7, -10, 25.8]);
+  let head = cad.makeCylinder(37, 4, [0, 0, 52]).cut(cad.makeBox([-3, -4.3, 52], [6.3, 4.3, 56]));
+${lugs}
   return [
-    { shape: plate, name: "Base", colour: "#a5552f" },
-    { shape: stem.fuse(head).fuse(middle), name: "Stem", colour: "#3f8a45" },
+    { shape: plate.fuse(block), name: "Base", colour: "#a5552f" },
+    { shape: stem.fuse(head), name: "Stem", colour: "#3f8a45" },
   ];
 }
 `,
   },
-  custom: sides.map((side, i) => ({ id: `petal-${i + 1}`, name: `Petal ${i + 1}`, code: petal(side) })),
+  custom: [
+    { id: "drive-gear", name: "Drive gear", code: drive },
+    { id: "post", name: "Post", code: post },
+    ...sides.map((side, i) => ({ id: `petal-${i + 1}`, name: `Petal ${i + 1}`, code: petal(side) })),
+  ],
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [22, -68, 4]],
-    ["bloom-servo", "servo-sg90", "Petal servo", [OUT, -33, HIGH], SHAFT_ALONG_Y],
-    ["light", "led-white-5mm", "Light", [0, 0, 83]],
+    ["bloom-servo", "servo-sg90", "Petal servo", [DRIVE[0], -32.5, DRIVE[1]], SHAFT_ALONG_Y],
+    ["light", "led-white-5mm", "Light", [15.5, 15.5, 78]],
     ["resistor", "resistor", "Resistor", [20, 24, 4]],
     ["battery", "battery-4aa-nimh", "Batteries for the servo", [-36, 34, 4]],
     ["button", "push-button", "Bloom button", [55, 30, 7.5]],
   ],
-  turns: sides.map(([x, y], i) => ({
-    id: i === 0 ? "bloom" : `bloom-${i + 1}`,
-    name: `Petal ${i + 1}`,
-    ...(i === 0 ? { motor: "bloom-servo" } : { follows: ["bloom", 1] as [string, number] }),
-    child: `petal-${i + 1}`,
-    about: [x * OUT, y * OUT, HIGH] as [number, number, number],
-    axis: [-y, x, 0] as [number, number, number],
-    range: [0, 65] as [number, number],
-  })),
+  turns: [
+    {
+      id: "bloom",
+      name: "Drive gear",
+      motor: "bloom-servo",
+      child: "drive-gear",
+      about: [DRIVE[0], 0, DRIVE[1]],
+      // So that the side that meets the rack moves up.
+      axis: [0, -1, 0],
+      range: [0, 65],
+    },
+    {
+      id: "rise",
+      name: "Post",
+      follows: ["bloom", MM_PER_DEGREE],
+      slides: true,
+      child: "post",
+      about: [0, 0, 0],
+      axis: [0, 0, 1],
+      range: [0, TRAVEL],
+    },
+    ...sides.map(([x, y], i) => ({
+      id: `petal-${i + 1}-turn`,
+      name: `Petal ${i + 1}`,
+      follows: ["rise", 1 / MM_PER_DEGREE] as [string, number],
+      child: `petal-${i + 1}`,
+      about: [x * OUT, y * OUT, HIGH] as [number, number, number],
+      axis: [-y, x, 0] as [number, number, number],
+      range: [0, 65] as [number, number],
+    })),
+  ],
   places: {
     battery: { plus: [31.5, 8, 8], minus: [31.5, -8, 8] },
     "bloom-servo": { ground: [-21.2, -2, 4], power: [-21.2, 0, 4], signal: [-21.2, 2, 4] },
@@ -111,8 +202,8 @@ function main(cad) {
     ["board.d2", "button.a1", "green"],
     ["button.b1", "board.gnd-3", "black"],
   ],
-  sketch: `// Press the button to open or close the flower. The servo turns one petal and the
-// others are geared to it. The light in the middle shows while it is open.
+  sketch: `// Press the button to open or close the flower. The servo lifts the post, whose teeth
+// turn all four petals. The light in the middle shows while it is open.
 #include <Servo.h>
 
 const int BUTTON = 2, LIGHT = 6, BLOOM = 9;

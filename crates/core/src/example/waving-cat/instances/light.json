@@ -1,0 +1,20 @@
+{
+  "id": "light",
+  "part_id": "light",
+  "name": "Lucky light",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      52,
+      -52,
+      41
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

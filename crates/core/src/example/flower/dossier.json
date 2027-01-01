@@ -1,6 +1,6 @@
 {
   "tagline": "Opens its petals and glows",
-  "summary": "A flower with four petals and a light in the middle. Press its button and an Arduino Uno opens the petals with one servo, geared so that they move together.",
+  "summary": "A flower with four petals and a light in the middle. Press its button and an Arduino Uno opens the petals with one servo: its gear lifts a toothed post, and the post turns a gear at the foot of each petal.",
   "concepts": [],
   "areas": [],
   "constraints": [],

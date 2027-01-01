@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Snap in the 9 V battery and four AA cells, unplug the USB cable, set the car on the floor and press the go button.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "13-sketch"
+  ]
+}

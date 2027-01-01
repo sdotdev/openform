@@ -1,7 +1,0 @@
-// One petal: a narrow neck on the hinge and a wide blade above it. All sizes are in mm.
-function main(cad) {
-  const shape = cad.makeBox([29, -8, 80], [31, 8, 94])
-    .fuse(cad.makeBox([29, -18, 94], [31, 18, 124]))
-    .fuse(cad.makeBox([29, -11, 124], [31, 11, 134]));
-  return [{ shape, name: "Petal", colour: "#e8578c" }];
-}

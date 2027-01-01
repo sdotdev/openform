@@ -1,0 +1,9 @@
+{
+  "id": "gold-on-chassis",
+  "name": "Coin and bell on chassis",
+  "parent": "chassis",
+  "child": "gold",
+  "moves": {
+    "motion": "fixed"
+  }
+}
