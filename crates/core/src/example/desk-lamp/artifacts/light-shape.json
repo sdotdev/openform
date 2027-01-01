@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "light-code"
         },
-        "revision": "81de2a52e3224122d5878f58d31bb7538b285a409a967b5e0f89200530b31485"
+        "revision": "3ef76751e10f37e2123002fc34598e7c0f909cb131b100a1727301daab885d62"
       }
     ],
     "tool": {
@@ -28,8 +28,8 @@
     "files": [
       {
         "path": "cad/White LED/view.bin",
-        "bytes": 24444,
-        "sha256": "3c9b7ccac6e8404b8fcb62312da766bc9ba8193d48bb7914d2a585a5404d07ee"
+        "bytes": 24348,
+        "sha256": "5e8617fac8eeaa2af35cb28030ceda63750f6f64da274c465f8e5cd9d5c73f0c"
       },
       {
         "path": "cad/White LED/part.solids.json",
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/White LED/shape.json",
-        "bytes": 1307,
-        "sha256": "b241544fd3845075895ad8ac5b05c089a0d6c6b4bc0d14a566e1300c5152a61f"
+        "bytes": 1330,
+        "sha256": "d884981478d29e50f7edb86a5e5bfc99ecf4fa001a6cf2a33e4fa7222ea308b5"
       },
       {
         "path": "cad/White LED/part.step",
-        "bytes": 39851,
-        "sha256": "8fd0b7ac210a4f3ae4d89814e86bd16299cc9ccb78b86b434b408704252184ea"
+        "bytes": 40950,
+        "sha256": "40f266e8424a851b7e806c7712cf3ffb7c0ca6109723b61990f09774a3a9520f"
       }
     ]
   }

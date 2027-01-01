@@ -17,6 +17,7 @@ import { rocket } from "../examples/rocket.ts";
 import { cat } from "../examples/waving-cat.ts";
 import { CadClient } from "../src/index.ts";
 import { thread } from "./thread.ts";
+import { routeWires } from "./wire-routes.ts";
 
 type Point = [number, number, number];
 type Turn = [number, number, number, number];
@@ -328,6 +329,7 @@ async function write(made: Definition, client: CadClient) {
       ...(viaOn && { via_on: viaOn }),
     });
   }
+  routeWires(folder);
 
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);
 
