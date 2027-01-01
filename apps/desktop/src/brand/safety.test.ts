@@ -25,7 +25,10 @@ describe("the safety check", () => {
   });
 
   it("knows that a charger is there", () => {
-    expect(titles(project("", "LiPo cell", "TP4056 charger"))).toEqual(["Lithium battery"]);
+    expect(titles(project("", "Protected LiPo cell", "TP4056 charger"))).toEqual(["Lithium battery"]);
+    expect(titles(project("", "LiPo cell", "Protective cover"))).toContain(
+      "Lithium cell with no protection or charger",
+    );
   });
 
   it("says nothing about a thing with nothing in it", () => {
