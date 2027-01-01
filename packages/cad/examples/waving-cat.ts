@@ -55,7 +55,7 @@ This is an example that came with openform.`,
     resistor: "Turn the stand to its open back. Lay the soldered resistor inside and tape it down.",
     board:
       "Turn the stand round: its back is open. Slide the Uno in, USB socket towards the opening, and the battery holder beside it. Tape both down.",
-    cat: "Print the cat in gold, its other colours in the same print or painted on, and glue it on the stand over the square hole, facing away from the open back.",
+    cat: "Glue the gold cat on the stand over the square hole, facing away from the open back.",
   },
   finish:
     "Turn the stand to its open back and push the spare wire in, clear of the Uno. Then turn the cat to face you. The back stays open for the USB cable and cells.",
@@ -241,7 +241,7 @@ function main(cad) {
   with: {
     cat: {
       pieces: ["red", "gold", "pink", "face"],
-      says: "Print the cat in gold and set it on the stand. Its collar, bell, coin writing, nose, mouth and face are other colours of the same print: a multi-colour printer does them, or paint them on.",
+      says: "Set the gold cat on the stand. Its collar, bell, coin writing, nose, mouth and face are other colours of the same print: a multi-colour printer does them, or paint them on.",
     },
   },
   // What is glued or screwed to the cat, not to the stand.

@@ -71,11 +71,22 @@ function stand({ positions, triangles }: Shape, way: Quat) {
     if (Math.max(a[2], b[2], c[2]) <= min[2] + 0.3) flat += length / 2;
     else overhang += length / 2;
   }
-  return { min, max, overhang, flat };
+  // The narrower side of the box around what touches the bed.
+  const foot = points.filter((p) => p[2] <= min[2] + 0.3);
+  const narrow = Math.min(
+    ...[0, 1].map((k) => {
+      const all = foot.map((p) => p[k] as number);
+      return Math.max(...all) - Math.min(...all);
+    }),
+  );
+  return { min, max, overhang, flat, narrow };
 }
 
 /** Support under this much area more is worth a lower, sturdier print: the underside of a pin or two. */
 const SLIGHT_MM2 = 150;
+
+/** Taller than this many times the narrower side of what it stands on, a print tips over. */
+const TIPPY = 4;
 
 /** How it lies best: on a broad face, with little to support, then the lowest, then the most on the bed. */
 export function lay(shape: Shape) {
@@ -84,10 +95,13 @@ export function lay(shape: Shape) {
   );
   // A plate stood on its edge saves the support under its pegs, and falls over in the print. Slicers'
   // auto orient weighs the area on the bed against the support, as OrcaSlicer's does, so that comes first.
-  const most = Math.max(...ways.map((w) => w.flat));
-  const broad = ways.filter((w) => w.flat >= most / 3);
-  const least = Math.min(...broad.map((w) => w.overhang));
   const tall = (w: (typeof ways)[number]) => w.max[2] - w.min[2];
+  // A thin edge can have more area on the bed than a rim does, and still not hold what stands on it.
+  const firm = ways.filter((w) => tall(w) <= TIPPY * w.narrow);
+  const standing = firm.length ? firm : ways;
+  const most = Math.max(...standing.map((w) => w.flat));
+  const broad = standing.filter((w) => w.flat >= most / 3);
+  const least = Math.min(...broad.map((w) => w.overhang));
   return broad.filter((w) => w.overhang <= least + SLIGHT_MM2).sort((a, b) => tall(a) - tall(b) || b.flat - a.flat)[0];
 }
 

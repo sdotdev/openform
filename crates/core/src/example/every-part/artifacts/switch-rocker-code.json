@@ -1,0 +1,29 @@
+{
+  "id": "switch-rocker-code",
+  "name": "Rocker switch, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "switch-rocker"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Rocker switch/Rocker switch.js",
+        "bytes": 621,
+        "sha256": "30751d5fc7171b217c7b6d8ea68df394b8287e8c451fae755c1961c35e0115e0"
+      },
+      {
+        "path": "cad/Rocker switch/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

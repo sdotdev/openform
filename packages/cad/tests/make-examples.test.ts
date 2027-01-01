@@ -159,7 +159,12 @@ function guide(made: Definition) {
   // just before the first piece that is wired to them, so that nothing lies about unused.
   const hub = (id: string) => id === "board" || id.startsWith("battery");
   const ends = (w: (typeof made.wires)[number]) => [w[0], w[1]].map((end) => end.split(".")[0] as string);
-  step("chassis", { ...recipe("print", { part: called("chassis") }), pieces: ["chassis"] });
+  // Every printed part is printed first, while nothing else is waiting for it.
+  const printed = [chassis, ...(made.custom ?? []).map((c) => c.name)].map(lower);
+  const first = made.custom?.length
+    ? recipe("print-all", { parts: printed.join(", ") })
+    : recipe("print", { part: called("chassis") });
+  step("chassis", { ...first, pieces: ["chassis"] });
   if (made.wires.length) {
     step("cut", { ...recipe("cut"), wires: made.wires.map(wireId) });
     step("strip", { ...recipe("strip"), wires: made.wires.map(wireId) });
@@ -237,7 +242,8 @@ function guide(made: Definition) {
               ? "pivot"
               : "glue";
     const words = { part: lower(item.name), on: made.loose?.includes(item.id) ? "table" : called(under(item.id)) };
-    const body = item.entry || !made.loose?.includes(item.id) ? recipe(kind, words) : recipe("print", words);
+    const out = { title: `Set out the ${words.part}`, instruction: `Set the ${words.part} on the table.` };
+    const body = item.entry || !made.loose?.includes(item.id) ? recipe(kind, words) : out;
     const own = made.fit?.[item.id] ?? made.last?.[item.id] ?? together?.says;
     const join = wires.some((w) => ends(w).some(plugs)) ? " Push in the plugs shown." : "";
     const said = own ?? body.instruction;

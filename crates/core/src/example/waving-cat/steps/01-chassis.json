@@ -1,7 +1,7 @@
 {
-  "title": "Print the stand",
-  "instruction": "Print the stand and set it on the table.",
-  "check": "No strings or loose bits are left in its holes.",
+  "title": "Print the parts",
+  "instruction": "Print these before you start: stand, cat, collar and coin writing, coin and bell, nose, mouth and ears, face, waving paw. Set them on the table.",
+  "check": "No strings or loose bits are left in their holes.",
   "pieces": [
     "chassis"
   ],

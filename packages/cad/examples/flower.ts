@@ -190,7 +190,7 @@ ${lugs}
   ],
   // The post goes in last of all: its teeth turn the petals and the drive gear as it slides down.
   last: {
-    post: "Print the post and slide it down through the middle of the head. As it goes, its teeth turn the petals and the drive gear with it.",
+    post: "Slide the post down through the middle of the head. As it goes, its teeth turn the petals and the drive gear with it.",
   },
   places: {
     battery: { plus: [31.5, 8, 8], minus: [31.5, -8, 8] },

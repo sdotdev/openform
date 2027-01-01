@@ -1,0 +1,23 @@
+// An infrared obstacle sensor module. All sizes are in mm. It hangs under z = 0 and looks along x.
+function draw(cad) {
+  const board = cad.makeBox([-16, -7, -1.6], [6, 7, 0]);
+  const eye = (y) => cad.makeCylinder(2.5, 8, [4, y, -4], [1, 0, 0]);
+  const trim = cad.makeBox([-7, -3.5, -6.5], [-1, 2.5, -1.6]);
+  let legs = cad.makeBox([-20, -3.4, -2.4], [-16, -2.6, -1.6]);
+  for (const y of [-0.4, 2.6]) legs = legs.fuse(cad.makeBox([-20, y, -2.4], [-16, y + 0.8, -1.6]));
+  return [
+    { shape: board, name: "Board", colour: "#1f57a8" },
+    { shape: eye(-3), name: "Emitter", colour: "#d9e4ee" },
+    { shape: eye(3), name: "Receiver", colour: "#17181c" },
+    { shape: trim, name: "Trimmer", colour: "#2f6fd0" },
+    { shape: legs, name: "Pins", colour: "#c9ccd2" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}
