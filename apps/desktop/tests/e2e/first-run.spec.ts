@@ -107,7 +107,7 @@ test("a design that cannot run says all that is missing, and the user can send i
   const problems = await open(page, { ...design([], esp), wires: [] }, { events: "live" });
   await expect(run(page)).toContainText("This design cannot run yet");
   await expect(run(page).getByRole("listitem")).toHaveText([
-    /openform can only simulate an Arduino Uno, an Arduino Nano, an ESP32-S3 or an ESP32-C3, and uno is not marked as one\. If it is one, say so in its part/,
+    /openform can only simulate an Arduino Uno, an Arduino Nano, an ESP32-S3, an ESP32-C3 or a Raspberry Pi Pico, and uno is not marked as one\. If it is one, say so in its part/,
   ]);
   // Before the first message the key is there all the same, and writes into the box.
   await expect(run(page).getByRole("button", { name: "Ask the agent for this" })).toBeVisible();
