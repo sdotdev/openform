@@ -1,6 +1,6 @@
 # Waving cat
 
-A lucky cat, the kind that waves in shop windows. It sits on a red stand with a gold coin, and beckons with its raised left paw. The button on the stand stops it and sets it going again.
+A gold lucky cat, the kind that waves in Chinese shops. It sits on a red stand holding a big coin, and swings its raised left paw down and up. The button on the stand stops it and sets it going again.
 
 1. Open **Model**. The cat starts waving by itself on a simulated Uno.
 2. Ask for a change, such as a new colour or a slower wave.

@@ -1,6 +1,6 @@
 {
   "id": "face-shape",
-  "name": "Face and patches, the shape",
+  "name": "Face, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "face-code"
         },
-        "revision": "6e889d9efc92ee13cf27acf8d945f206bf3c159c0f74b5e444430321f84be176"
+        "revision": "5441ee96427be278cff7bdeba9ba941120042a261d527f39a1e1d1802ddc598d"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Face and patches/view.bin",
-        "bytes": 103944,
-        "sha256": "66f27f04c9936ea64f627d8b850a2cbaf0f194ebbe12a4621052542c32d18699"
+        "path": "cad/Face/view.bin",
+        "bytes": 23256,
+        "sha256": "888ac323dc29e03ccd7753decf9dcb7f87904fa780efd894d5c0fd691eacc247"
       },
       {
-        "path": "cad/Face and patches/part.solids.json",
-        "bytes": 469073,
-        "sha256": "3980951d2d7f8200edca47b105e9d92ca6fb6a16f1a0739c3044d38d2f4ad210"
+        "path": "cad/Face/part.solids.json",
+        "bytes": 91755,
+        "sha256": "a64df7af8577a9e0f963a5ac515d3a9b2dc0247033777ac8b33c5203a8c8351a"
       },
       {
-        "path": "cad/Face and patches/shape.json",
-        "bytes": 1393,
-        "sha256": "2c636db8f9e2f46ab674ae72078aaf3fb0360dc341b63b69fabc1d9dc40716a1"
+        "path": "cad/Face/shape.json",
+        "bytes": 1255,
+        "sha256": "e7a8e3d210c8a00475ec22120a83acee5a49609b298507157f1f70c19e4c9eb3"
       },
       {
-        "path": "cad/Face and patches/part.step",
-        "bytes": 124007,
-        "sha256": "d1478b86332c35308238bb8639c5eec07a9ac46a68dfbcf22cd141a3edfab857"
+        "path": "cad/Face/part.step",
+        "bytes": 187746,
+        "sha256": "8dc52f0e14f85739c181bde7367049c2a2bbdc15ecf9856052003b0d7fed8228"
       }
     ]
   }

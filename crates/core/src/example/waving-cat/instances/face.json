@@ -1,7 +1,7 @@
 {
   "id": "face",
   "part_id": "face",
-  "name": "Face and patches",
+  "name": "Face",
   "place": {
     "state": "known",
     "at_mm": [

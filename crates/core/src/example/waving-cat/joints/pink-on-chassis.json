@@ -1,6 +1,6 @@
 {
   "id": "pink-on-chassis",
-  "name": "Nose and ears on chassis",
+  "name": "Nose, mouth and ears on chassis",
   "parent": "chassis",
   "child": "pink",
   "moves": {

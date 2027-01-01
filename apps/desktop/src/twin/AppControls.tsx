@@ -3,6 +3,7 @@ import { AppWindow as AppWindowIcon } from "@openform/ui/icons";
 import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { useProject } from "../context";
 import { OpenApp } from "../preview/Preview";
+import { visible } from "../sessions/visible";
 import type { TwinStore } from "./store";
 
 export type Control = { label: string; send: string };
@@ -21,7 +22,8 @@ export function AppControls({ store }: { store: TwinStore }) {
   const [controls, setControls] = useState<Control[]>([]);
   const id = opened.project.manifest.id;
   // The run that is chosen, which is the one that starts.
-  const { simulation, opening } = useSyncExternalStore(store.subscribe, store.getState);
+  const { simulation, opening, frame } = useSyncExternalStore(store.subscribe, store.getState);
+  const [sent, setSent] = useState<string>();
 
   useEffect(() => {
     let gone = false;
@@ -63,37 +65,40 @@ export function AppControls({ store }: { store: TwinStore }) {
     store.setLive(true);
     if (!store.getState().pace?.running) await store.start({ unsaved: true });
     store.say(board, text);
+    setSent(text);
   };
+  // The last whole line that the board wrote, which is how a press is seen to have arrived.
+  const heard = frame?.serial.text.split("\n").slice(0, -1).pop()?.trim();
   return (
     <div
       role="toolbar"
       aria-label="The product's app"
-      className="absolute bottom-full left-1/2 mb-2 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-2xl bg-card px-2 py-1"
+      className="absolute bottom-full left-1/2 mb-2 grid w-max min-w-72 max-w-full -translate-x-1/2 gap-2 rounded-2xl bg-card p-3 shadow-lg"
     >
-      <span className="px-1 text-xs text-muted-foreground">App</span>
-      {controls.map((c) => (
-        <Button
-          key={c.send}
-          variant="secondary"
-          size="sm"
-          className="rounded-full"
-          // A press while the run is opening would be lost.
-          disabled={opening}
-          onClick={() => void send(c.send)}
-        >
-          {c.label}
-        </Button>
-      ))}
+      <div className="flex items-center gap-2">
+        <AppWindowIcon aria-hidden className="size-4 text-primary" />
+        <span className="font-medium">{visible(opened.project.manifest.name)} app</span>
+        <span className="ml-auto max-w-40 truncate text-xs text-muted-foreground">
+          {heard ? `Board: ${visible(heard)}` : "Controls the simulation"}
+        </span>
+      </div>
+      <div className="flex flex-wrap justify-center gap-1">
+        {controls.map((c) => (
+          <Button
+            key={c.send}
+            variant={sent === c.send ? "default" : "secondary"}
+            className="flex-1 rounded-full"
+            // A press while the run is opening would be lost.
+            disabled={opening}
+            onClick={() => void send(c.send)}
+          >
+            {c.label}
+          </Button>
+        ))}
+      </div>
       {app && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="rounded-full"
-          aria-label="Open the app in its own window"
-          title="Open the app in its own window"
-          onClick={app.open}
-        >
-          <AppWindowIcon aria-hidden />
+        <Button variant="ghost" size="sm" className="justify-self-center rounded-full" onClick={app.open}>
+          Open the full app in a window
         </Button>
       )}
     </div>

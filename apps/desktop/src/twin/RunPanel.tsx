@@ -206,7 +206,9 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           Simulated time {seconds.toFixed(2)} of {simulation.seconds} s
         </span>
         <span aria-hidden="true" className="hidden shrink-0 text-xs text-muted-foreground tabular-nums @md:inline">
-          {seconds.toFixed(2)} / {simulation.seconds} s
+          {/* A run worked from the app goes on past its length. */}
+          {seconds.toFixed(2)}
+          {seconds > simulation.seconds + 1e-6 ? " s, live" : ` / ${simulation.seconds} s`}
         </span>
         <span data-testid="pace" className={behind || state.opening ? "text-xs text-status-warn" : "sr-only"}>
           {said}

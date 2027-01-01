@@ -4,10 +4,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rocket</title>
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { max-width: 24rem; margin: 3rem auto; padding: 0 1rem; }
-  button { font: inherit; padding: .6rem 1rem; margin: 0 .5rem .5rem 0; }
-  pre { white-space: pre-wrap; }
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; --card: light-dark(#fff, #161618); --fill: light-dark(#ececef, #26262a); }
+  body { max-width: 22rem; margin: 2rem auto; padding: 0 1rem; background: light-dark(#fafafa, #0b0b0c); }
+  main { background: var(--card); border-radius: 16px; padding: 1.5rem; }
+  h1 { margin: 0 0 1rem; font-size: 1.25rem; }
+  p { display: flex; flex-wrap: wrap; gap: .5rem; }
+  button { flex: 1 1 6rem; font: inherit; font-weight: 500; padding: .9rem 1rem; border: 0; border-radius: 999px; background: var(--fill); cursor: pointer; }
+  button:active:enabled, #connect { background: light-dark(#1e40af, #2b59c3); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  pre { white-space: pre-wrap; font: .8rem/1.5 system-ui, sans-serif; opacity: .65; min-height: 3em; margin: 1rem 0 0; }
 </style>
 <main>
   <h1>Rocket</h1>
@@ -15,11 +20,12 @@
   <p>
     <button type="button" data-send="L" disabled>Launch</button>
   </p>
-  <pre id="log" role="log" aria-live="polite">Plug the board in by USB, then press Connect.</pre>
+  <pre id="log" role="log" aria-live="polite">Press Connect to reach the board.</pre>
 </main>
 <script>
   const log = document.getElementById("log");
-  const say = (text) => (log.textContent = `${log.textContent}\n${text}`.split("\n").slice(-12).join("\n"));
+  const show = (text) => (log.textContent = text.split("\n").slice(-12).join("\n"));
+  const say = (text) => show(`${log.textContent.replace(/\n$/, "")}\n${text}`);
   const buttons = document.querySelectorAll("[data-send]");
   const join = document.getElementById("connect");
   async function connect(known) {
@@ -32,13 +38,14 @@
         button.disabled = false;
         button.onclick = () => writer.write(new TextEncoder().encode(button.dataset.send)).catch((e) => say(e.message));
       }
-      join.disabled = true;
-      say("Connected.");
+      join.hidden = true;
+      say("Connected.\n");
       const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        say(value.trim());
+        // Text comes in pieces that need not end where a line does.
+        show(log.textContent + value.replaceAll("\r", ""));
       }
     } catch (error) {
       say(error.message);

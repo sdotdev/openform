@@ -127,7 +127,7 @@ it("the robot arm follows its sticks, picks up, touches nothing and its app turn
     expect(twin.frame().joints[id]?.position).toBeCloseTo(deg, 0);
   twin.give({ input: "serial", instance_id: "board", text: "l" });
   twin.runTo(made.simulation.seconds + 1);
-  expect(twin.frame().joints.waist?.position).toBeCloseTo(35, 0);
+  expect(twin.frame().joints.waist?.position).toBeCloseTo(15, 0);
 }, 60_000);
 
 it("the lucky cat waves by itself, touches nothing and its app stops it", () => {

@@ -1,0 +1,41 @@
+// The paw beckons by itself, and the light blinks with it. The button stops it and sets
+// it going again.
+#include <Servo.h>
+
+const int BUTTON = 2, LIGHT = 6, PAW = 9;
+const int FORWARD = 55;
+
+Servo paw;
+bool waving = true;
+bool wasDown = false;
+int angle = 0;
+int way = 1;
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(LIGHT, OUTPUT);
+  Serial.begin(9600);
+  paw.write(angle);
+  paw.attach(PAW, 500, 2400);
+}
+
+void loop() {
+  bool down = digitalRead(BUTTON) == LOW;
+  bool was = waving;
+  if (down && !wasDown) waving = !waving;
+  wasDown = down;
+  // The app on the computer sends 1 to wave and 0 to stop.
+  int command = Serial.read();
+  if (command == '1') waving = true;
+  if (command == '0') waving = false;
+  if (waving != was) Serial.println(waving ? F("Waving") : F("Resting"));
+  // Resting, the paw goes back upright and stays there.
+  if (waving || angle > 0) {
+    if (angle >= FORWARD) way = -1;
+    if (angle <= 0) way = 1;
+    angle += way;
+    paw.write(angle);
+  }
+  digitalWrite(LIGHT, waving && way > 0);
+  delay(11);
+}
