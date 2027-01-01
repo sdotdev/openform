@@ -136,6 +136,7 @@ export function AppControls({ store }: { store: TwinStore }) {
   const [sticks, setSticks] = useState<Stick[]>([]);
   // Sent in the order they were made: a letting go that overtook its push would leave a joint running.
   const queue = useRef(Promise.resolve());
+  const waiting = useRef(0);
   const id = opened.project.manifest.id;
   // The run that is chosen, which is the one that starts.
   const { simulation, opening, frame } = useSyncExternalStore(store.subscribe, store.getState);
@@ -179,11 +180,13 @@ export function AppControls({ store }: { store: TwinStore }) {
   }, [ready]);
 
   const send = (text: string) => {
+    waiting.current += 1;
     queue.current = queue.current.then(async () => {
       store.setLive(true);
       if (!store.getState().pace?.running) await store.start({ unsaved: true });
       store.say(board as string, text);
       setSent(text);
+      waiting.current -= 1;
     });
   };
   // Space is the press of the stick, as on the page itself. On a button, Space presses that button.
@@ -199,9 +202,9 @@ export function AppControls({ store }: { store: TwinStore }) {
     return () => removeEventListener("keydown", down);
   }, []);
   if (!ready) return null;
-  // Letting go of a stick must not start a run that was stopped.
+  // Letting go of a stick must not start a run that was stopped, but must follow a push that is on its way.
   const steer = (text: string) => {
-    if (!store.getState().pace?.running && sticks.some((s) => s.rest.split(" ").includes(text))) return;
+    if (waiting.current === 0 && !store.getState().pace?.running && sticks.some((s) => s.rest.split(" ").includes(text))) return;
     send(text);
   };
   // The last whole line that the board wrote, which is how a press is seen to have arrived.
