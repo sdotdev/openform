@@ -61,7 +61,7 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures t
     return;
   }
   // A wheel is only rolled by its joint, and a battery only feeds wires. Neither has anything to run.
-  if (entry.id === "wheel-tt" || entry.id.startsWith("battery-4aa")) return;
+  if (entry.id === "wheel-tt" || entry.id.startsWith("battery-4aa") || entry.id.endsWith("x18650")) return;
   if (entry.id === "battery-9v" || entry.id === "breadboard-power") return;
   // openform builds for the Mega and the Pico, but has no simulation of them.
   if (entry.id === "arduino-mega-2560" || entry.id === "raspberry-pi-pico") return;

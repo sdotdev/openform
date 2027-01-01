@@ -6,6 +6,7 @@ import { loadContact, type Setup, Twin } from "../src/index.ts";
 import { Mechanism } from "../src/motion.ts";
 import { Problems } from "../src/problems.ts";
 import { Snags } from "../src/snag.ts";
+import { add, turnBy } from "../src/space.ts";
 import * as b from "./build.ts";
 
 beforeAll(loadContact);
@@ -42,6 +43,31 @@ function setup(key: string): Setup {
   };
 }
 
+// A part that is fixed or turns on another has to reach it: nothing hangs in the air.
+it.each(["car", "desk-arm", "desk-lamp", "flower", "robot-arm", "rocket", "waving-cat"])(
+  "every part of the %s touches what holds it",
+  (key) => {
+    const { project, shapes } = setup(key);
+    // The box round each convex piece of a part, where the part stands.
+    const boxes = (id: string) => {
+      const piece = project.instances.find((i) => i.id === id);
+      if (piece?.place.state !== "known") return [];
+      const { at_mm, turn } = piece.place;
+      return (shapes![piece.part_id] as { points_mm: [number, number, number][] }[]).map(({ points_mm }) => {
+        const points = points_mm.map((p) => add(at_mm, turnBy(turn, p)));
+        return [0, 1, 2].map((k) => [Math.min(...points.map((p) => p[k]!)), Math.max(...points.map((p) => p[k]!))]);
+      });
+    };
+    for (const { parent, child } of project.joints) {
+      const held = boxes(parent);
+      const gaps = boxes(child).flatMap((a) =>
+        held.map((b) => Math.max(0, ...[0, 1, 2].map((k) => Math.max(a[k]![0]! - b[k]![1]!, b[k]![0]! - a[k]![1]!)))),
+      );
+      expect(Math.min(...gaps), `${child} on ${parent}`).toBeLessThan(0.6);
+    }
+  },
+);
+
 it("the car drives, keeps off the walls and touches nothing", () => {
   const made = setup("car");
   const twin = new Twin(made);
@@ -75,7 +101,7 @@ it("the lamp bends over and lights up, and its app switches it off", () => {
 
 it.each([
   ["desk-lamp", { "neck-tilt": [0, 35] }],
-  ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 35], elbow: [0, 30] }],
+  ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 15, 35], elbow: [0, 15, 30], grip: [0, 30] }],
 ])("no wire of the %s is pulled tight or caught in any pose", (key, joints) => {
   const made = setup(key);
   const mechanism = new Mechanism(made.project, [], new Set());
@@ -122,34 +148,75 @@ it("the flower opens all four petals and its app closes them", () => {
   expect(twin.frame().joints.bloom?.position).toBeCloseTo(0, 0);
 });
 
-it("the robot arm follows its sticks, picks up, touches nothing and its app turns a joint back", () => {
+it("the robot arm follows its sticks and its app, picks up and touches nothing", () => {
   const made = setup("robot-arm");
   const twin = new Twin(made);
-  const seen: Record<string, number[]> = {};
-  for (let at = 0.5; at <= made.simulation.seconds; at += 0.1) {
-    twin.runTo(at);
-    const frame = twin.frame();
-    for (const [id, joint] of Object.entries(frame.joints)) seen[id] = [...(seen[id] ?? []), joint.position];
-    expect(clashes(made.project, frame)).toEqual([]);
-    expect(frame.problems).toEqual([]);
+  const angle = (id: string) => twin.frame().joints[id]?.position ?? Number.NaN;
+  const run = (seconds: number) => {
+    for (let left = seconds; left > 1e-9; left -= 0.1) {
+      twin.runTo(twin.seconds + 0.1);
+      const frame = twin.frame();
+      expect(clashes(made.project, frame)).toEqual([]);
+      expect(frame.problems).toEqual([]);
+    }
+  };
+  const push = (instance_id: string, axis: "x" | "y", share: number) =>
+    twin.give({ input: "dial", instance_id, axis, share });
+  const say = (text: string) => twin.give({ input: "serial", instance_id: "board", text });
+  // At rest it stands at its middle, so that every joint can go both ways.
+  run(1.5);
+  expect([angle("waist"), angle("shoulder"), angle("elbow"), angle("grip")].map(Math.round)).toEqual([45, 15, 15, 30]);
+  // A stick of the remote moves its joint, and letting it go leaves it there. The elbow goes first.
+  for (const [stick, axis, joint] of [
+    ["stick-right", "y", "elbow"],
+    ["stick-left", "x", "waist"],
+    ["stick-left", "y", "shoulder"],
+  ] as const) {
+    const before = angle(joint);
+    push(stick, axis, 1);
+    run(0.3);
+    push(stick, axis, 0.5);
+    run(0.3);
+    expect(angle(joint), joint).toBeGreaterThan(before + 8);
   }
-  // Each push moved its joint, out and for the waist and the jaws back again.
-  for (const id of ["waist", "shoulder", "elbow", "grip"]) {
-    expect(Math.max(...(seen[id] ?? [])), id).toBeGreaterThan(20);
-    expect(Math.min(...(seen[id] ?? [])), id).toBeLessThan(5);
-  }
-  // The button, pressed last, ends in the pose that picks up.
-  for (const [id, deg] of [
-    ["waist", 45],
-    ["shoulder", 35],
-    ["elbow", 30],
-    ["grip", 0],
-  ] as const)
-    expect(twin.frame().joints[id]?.position).toBeCloseTo(deg, 0);
-  twin.give({ input: "serial", instance_id: "board", text: "l" });
-  twin.runTo(made.simulation.seconds + 1);
-  expect(twin.frame().joints.waist?.position).toBeCloseTo(15, 0);
+  // The app's sticks say when they are pushed over and let go.
+  const waist = angle("waist");
+  say("l");
+  run(0.5);
+  say("x");
+  run(0.3);
+  const after = angle("waist");
+  expect(after).toBeLessThan(waist - 8);
+  run(0.3);
+  expect(angle("waist")).toBe(after);
+  say("o");
+  run(1);
+  say("w");
+  expect(angle("grip")).toBeCloseTo(0, 0);
+  say("c");
+  run(1);
+  say("w");
+  expect(angle("grip")).toBeCloseTo(30, 0);
+  // The button ends in the pose that picks up.
+  twin.give({ input: "press", instance_id: "button" });
+  run(0.3);
+  twin.give({ input: "let_go", instance_id: "button" });
+  run(2);
+  expect(["waist", "shoulder", "elbow", "grip"].map((id) => Math.round(angle(id)))).toEqual([75, 28, 30, 0]);
 }, 60_000);
+
+// Its weight has to stay over the waist, or its servo is strained and the base tips.
+it("the robot arm's weight stays over its base's middle", () => {
+  const made = setup("robot-arm");
+  const y = (id: string) => {
+    const piece = made.project.instances.find((i) => i.id === id);
+    return piece?.place.state === "known" ? piece.place.at_mm[1] : Number.NaN;
+  };
+  // The arm used to step out 87 mm to one side. Each part of it is now within 30 mm of the waist's axis.
+  for (const id of ["shoulder-servo", "elbow-servo", "gripper-servo", "battery"]) {
+    expect(Math.abs(y(id)), id).toBeLessThanOrEqual(30);
+  }
+});
 
 it("the lucky cat waves by itself, touches nothing and its app stops it", () => {
   const made = setup("waving-cat");

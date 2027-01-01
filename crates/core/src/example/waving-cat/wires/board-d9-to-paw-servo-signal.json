@@ -8,5 +8,27 @@
     "instance_id": "paw-servo",
     "pin_id": "signal"
   },
-  "colour": "orange"
+  "colour": "orange",
+  "via": [
+    [
+      -20.5,
+      10,
+      24
+    ],
+    [
+      -20.5,
+      10,
+      70
+    ],
+    [
+      -23,
+      10,
+      91
+    ]
+  ],
+  "via_on": [
+    null,
+    null,
+    null
+  ]
 }

@@ -5,6 +5,9 @@ import { type Tie, tied } from "./tied.ts";
 
 // A servo's shaft, which its shape has along z, turned to point along y.
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+// The elbow's servo points the other way, so that the forearm comes back to the other side of
+// the waist's axis and the arm's weight stays over the middle.
+const SHAFT_AGAINST_Y: [number, number, number, number] = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
 // The code for a rod of eight sides along y, r from its middle to each side.
 const eight = (r: number, z: number, from: number, to: number) =>
@@ -28,38 +31,30 @@ function main(cad) {
     .sketchOnPlane("XY")
     .extrude(4)
     .rotate(90, [0, 0, 0], [1, 0, 0])
-    .translate([70, 89, ${pivot}]);
-  const bar = cad.makeBox([70, 85, ${pivot - 1.5}], [110, 89, ${pivot + 1.5}]);
-  const tip = cad.makeBox([103, 85, ${toMiddle === -1 ? 116.25 : 110}], [110, 89, ${toMiddle === -1 ? 122 : 115.75}]);
+    .translate([70, 12, ${pivot}]);
+  const bar = cad.makeBox([70, 8, ${pivot - 1.5}], [110, 12, ${pivot + 1.5}]);
+  const tip = cad.makeBox([103, 8, ${toMiddle === -1 ? 116.25 : 110}], [110, 12, ${toMiddle === -1 ? 122 : 115.75}]);
   // A hole for the ${toMiddle === -1 ? "servo's shaft" : "pin, with room to turn"}. It has eight sides, as a round one is slow to simulate.
-  const hole = ${eight(toMiddle === -1 ? 2.5 : 1.7, pivot, 84, toMiddle === -1 ? 87.5 : 91)};
+  const hole = ${eight(toMiddle === -1 ? 2.5 : 1.7, pivot, 7, toMiddle === -1 ? 10.5 : 14)};
   return [{ shape: gear.fuse(bar).fuse(tip).cut(hole), name: "${name}", colour: "#f08a24" }];
 }
 `;
-
-// A stick pushed to one end for a while, and let go: its spring takes it back to the middle.
-const push = (at: number, stick: string, axis: "x" | "y", share: number, held: number) =>
-  [
-    [at, share],
-    [Number((at + held).toFixed(3)), 0.5],
-  ].map(([at_seconds, to]) => ({
-    at_seconds: at_seconds as number,
-    input: { input: "dial" as const, instance_id: stick, axis, share: to as number },
-  }));
 
 // Where the servos' wires run, from each servo back to the base. They cross each joint close to its axis, so that
 // turning it hardly pulls them, and are tied along the arm between. `x` sets them side by side.
 const acrossWaist = (x: number): Tie[] => [[[x - 4, 24, 42], "turntable"], [[x - 4, 24, 20]], [[x - 4, 42, 12]]];
 const fromElbow = (x: number): Tie[] => [
-  [[x, 25, 116], "upper-arm"],
-  [[x, 25, 70], "upper-arm"],
-  [[x, 26, 56], "turntable"],
+  [[x - 14, 20, 118], "upper-arm"],
+  [[x, 20, 70], "upper-arm"],
+  [[x, 22, 56], "turntable"],
   ...acrossWaist(x),
 ];
+// The gripper's crosses the elbow above its servo.
 const fromGripper = (x: number): Tie[] => [
-  [[55, 60, 132 + x], "forearm"],
-  [[10, 60, 132 + x], "forearm"],
-  [[x, 60, 122], "upper-arm"],
+  [[55, -17, 132 + x], "forearm"],
+  [[10, -17, 132 + x], "forearm"],
+  [[x, -8, 136], "upper-arm"],
+  [[x - 14, 20, 132], "upper-arm"],
   ...fromElbow(x),
 ];
 const fromBoard: Tie[] = [[[50, 10, 12]], [[12, 30, 12]]];
@@ -75,12 +70,12 @@ export const robotArm: Definition = {
 
 A small robot arm with a waist, a shoulder, an elbow and a gripper. Steer it with its hand remote, or press the button and it reaches down and closes its jaws.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno: the remote's sticks are pushed and the arm follows. In the run, drag a stick or hold the button yourself.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno. Steer with the app over the model: **W A S D** is the left stick, the **arrow keys** are the right one. Space picks up or lets go. You can also drag a stick on the remote or hold the button.
 2. Ask for a change, such as a longer forearm or a different grip.
 
 ## How you work it
 
-- **The hand remote:** two joysticks on a cable. The left one turns the waist and moves the shoulder, the right one the elbow and the gripper. Press the left stick to pick up or let go.
+- **The hand remote:** two joysticks on a cable. The left one turns the waist and moves the shoulder, the right one moves the elbow (up and down) and the gripper (left closes, right opens). Press the left stick to pick up or let go.
 - **The button on the base:** press to pick up, press again to let go.
 - On a computer: open \`app/index.html\` in Chrome or Edge, plug the Uno in by USB and press **Connect**. In openform, start the preview, open its window and choose **Simulated board** to try the page with no hardware.
 
@@ -96,7 +91,7 @@ This is an example that came with openform.`,
     name: "Base",
     code: `// The base, on which the waist's servo stands. All sizes are in mm, z is up.
 function main(cad) {
-  const plate = cad.makeBox([-80, -90, 0], [100, 70, 4]);
+  const plate = cad.makeBox([-90, -90, 0], [100, 70, 4]);
   return [{ shape: plate, name: "Base", colour: "#2c3242" }];
 }
 `,
@@ -121,7 +116,7 @@ function main(cad) {
       code: `// The plate on the waist servo's shaft, with the seat of the shoulder's servo. All sizes are in mm.
 function main(cad) {
   const disc = cad.makeBox([-22, -22, 33.5], [22, 22, 38]);  // flat sides: a turning round face is slow to simulate
-  const seat = cad.makeBox([-21.2, -14, 38], [10.8, 4, 51.8]);
+  const seat = cad.makeBox([-21.2, -19, 38], [10.8, -1, 51.8]);
   return [{ shape: disc.fuse(seat), name: "Turntable", colour: "#2f55b8" }];
 }
 `,
@@ -131,7 +126,7 @@ function main(cad) {
       name: "Upper arm",
       code: `// From the shoulder's shaft up to the elbow. All sizes are in mm.
 function main(cad) {
-  const bar = cad.makeBox([-7, 15.5, 51], [7, 22, 129]);
+  const bar = cad.makeBox([-7, 10.5, 51], [7, 17, 129]);
   return [{ shape: bar, name: "Upper arm", colour: "#e8eaee" }];
 }
 `,
@@ -142,13 +137,13 @@ function main(cad) {
       code: `// From the elbow's shaft forward to the gripper, with the pin that the lower jaw turns on.
 // All sizes are in mm.
 function main(cad) {
-  const bar = cad.makeBox([-7, 51.5, 116], [76, 58, 128]);
-  const drop = cad.makeBox([64, 53, 106], [76, 58, 116]);
-  const rail = cad.makeBox([64, 58, 106], [76, 83, 115.8]);  // the servo lies on it
-  const plate = cad.makeBox([64, 83, 104], [76, 84.5, 113]);
-  const pin = ${eight(1.5, 110, 84.5, 89.2)};
+  const bar = cad.makeBox([-7, -25.5, 116], [76, -19, 128]);
+  const drop = cad.makeBox([64, -24, 106], [76, -19, 116]);
+  const rail = cad.makeBox([64, -19, 106], [76, 6, 115.8]);  // the servo lies on it
+  const plate = cad.makeBox([64, 6, 104], [76, 7.5, 113]);
+  const pin = ${eight(1.5, 110, 7.5, 12.2)};
   // Its head keeps the jaw on.
-  const head = ${eight(2.6, 110, 89.2, 90.5)};
+  const head = ${eight(2.6, 110, 12.2, 13.5)};
   return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin).fuse(head), name: "Forearm", colour: "#e8eaee" }];
 }
 `,
@@ -167,11 +162,11 @@ function main(cad) {
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [30, -74, 4]],
     ["waist-servo", "servo-sg90", "Waist servo", [0, 0, 4]],
-    ["shoulder-servo", "servo-sg90", "Shoulder servo", [0, -14, 58], SHAFT_ALONG_Y],
-    ["elbow-servo", "servo-sg90", "Elbow servo", [0, 22, 122], SHAFT_ALONG_Y],
-    ["gripper-servo", "servo-sg90", "Gripper servo", [70, 58, 122], SHAFT_ALONG_Y],
-    ["battery", "battery-4aa-nimh", "Batteries for the servos", [-50, 36, 4]],
-    ["button", "push-button", "Pick up button", [70, 40, 7.5]],
+    ["shoulder-servo", "servo-sg90", "Shoulder servo", [0, -19, 58], SHAFT_ALONG_Y],
+    ["elbow-servo", "servo-sg90", "Elbow servo", [0, 10.5, 122], SHAFT_AGAINST_Y],
+    ["gripper-servo", "servo-sg90", "Gripper servo", [70, -19, 122], SHAFT_ALONG_Y],
+    ["battery", "battery-4aa-nimh", "Batteries for the servos", [-55, 0, 4]],
+    ["button", "push-button", "Pick up button", [80, -45, 7.5]],
     ["stick-left", "joystick", "Left stick", [-28, -127, 8]],
     ["stick-right", "joystick", "Right stick", [28, -127, 8]],
   ],
@@ -198,7 +193,7 @@ function main(cad) {
       name: "Shoulder",
       motor: "shoulder-servo",
       child: "upper-arm",
-      about: [0, 19, 58],
+      about: [0, 14, 58],
       axis: [0, 1, 0],
       range: [0, 35],
     },
@@ -207,7 +202,7 @@ function main(cad) {
       name: "Elbow",
       motor: "elbow-servo",
       child: "forearm",
-      about: [0, 55, 122],
+      about: [0, -22, 122],
       axis: [0, 1, 0],
       range: [0, 30],
     },
@@ -216,7 +211,7 @@ function main(cad) {
       name: "Gripper",
       motor: "gripper-servo",
       child: "jaw-1",
-      about: [70, 87, 122],
+      about: [70, 10, 122],
       axis: [0, -1, 0],
       range: [0, 30],
     },
@@ -225,7 +220,7 @@ function main(cad) {
       name: "Lower jaw",
       follows: ["grip", 1],
       child: "jaw-2",
-      about: [70, 87, 110],
+      about: [70, 10, 110],
       axis: [0, 1, 0],
       range: [0, 30],
     },
@@ -269,14 +264,16 @@ function main(cad) {
 
 const int BUTTON = 2;
 const int STICK_PRESS = 4;
-// Left stick: waist, shoulder. Right stick: elbow, gripper.
-const int STICKS[4] = {A0, A1, A2, A3};
+// Left stick: waist (x), shoulder (y). Right stick: gripper (x), elbow (y).
+const int STICKS[4] = {A0, A1, A3, A2};
 const int PINS[4] = {9, 10, 11, 5};
-const int MOST[4] = {90, 35, 30, 30};
+const int MOST[4] = {90, 28, 30, 30};
 
 Servo joints[4];
-int angle[4] = {0, 0, 0, 30};
-int want[4] = {0, 0, 0, 30};
+int angle[4] = {45, 15, 15, 30};
+int want[4] = {45, 15, 15, 30};
+// A stick of the app on the computer that is held over: -1, 0 or 1 for each joint.
+int held[4] = {0, 0, 0, 0};
 bool holding = false;
 bool wasDown = false;
 
@@ -298,28 +295,32 @@ void setup() {
 }
 
 void loop() {
+  // The app on the computer sends a letter when a stick is pushed over, and another when it is let
+  // go: l r for the waist, b f the shoulder, u d the elbow, o c the gripper, x y z w to let go.
+  // p is the stick's press.
+  bool pressed = false;
+  while (Serial.available() > 0) {
+    char command = Serial.read();
+    if (command == 'p') pressed = true;
+    for (int i = 0; i < 4; i++) {
+      if (command == "lbuo"[i]) held[i] = -1;
+      if (command == "rfdc"[i]) held[i] = 1;
+      if (command == "xyzw"[i]) held[i] = 0;
+    }
+  }
   bool down = digitalRead(BUTTON) == LOW || digitalRead(STICK_PRESS) == LOW;
-  if (down && !wasDown) {
+  if ((down && !wasDown) || pressed) {
     holding = !holding;
-    if (holding) aim(45, 35, 30, 0);
-    else aim(0, 0, 0, 30);
+    if (holding) aim(75, 28, 30, 0);
+    else aim(45, 15, 15, 30);
     Serial.println(holding ? F("Picking up") : F("Letting go"));
   }
   wasDown = down;
-  // The app on the computer sends one letter for each step of a joint.
-  int command = Serial.read();
-  const char letters[] = "lrbfudoc";
-  for (int i = 0; i < 8; i++) {
-    if (command == letters[i]) {
-      int joint = i / 2;
-      want[joint] = constrain(want[joint] + (i % 2 ? 30 : -30), 0, MOST[joint]);
-    }
-  }
   for (int i = 0; i < 4; i++) {
     // A stick pushed well off its middle moves its joint, a degree at a time.
     int push = analogRead(STICKS[i]);
-    if (push > 800) want[i] = min(want[i] + 1, MOST[i]);
-    if (push < 220) want[i] = max(want[i] - 1, 0);
+    if (push > 800 || held[i] > 0) want[i] = min(want[i] + 1, MOST[i]);
+    if (push < 220 || held[i] < 0) want[i] = max(want[i] - 1, 0);
   }
   for (int i = 0; i < 4; i++) {
     if (angle[i] < want[i]) angle[i]++;
@@ -329,30 +330,19 @@ void loop() {
   delay(20);
 }
 `,
-  // The remote's sticks are pushed, each let go again, and then the button: what moves the arm is seen.
-  run: {
-    name: "Steer it with the sticks, then press the button",
-    inputs: [
-      // The elbow goes first: turned or leant with a straight arm, the gripper's wire is pulled tight.
-      ...push(0.5, "stick-right", "x", 1, 0.6),
-      ...push(1.3, "stick-left", "x", 1, 0.9),
-      ...push(2.4, "stick-left", "y", 1, 0.6),
-      ...push(3.3, "stick-right", "y", 0, 0.6),
-      ...push(4.1, "stick-right", "y", 1, 0.6),
-      ...push(4.9, "stick-left", "x", 0, 0.9),
-      { at_seconds: 6.1, input: { input: "press", instance_id: "button" } },
-      { at_seconds: 6.4, input: { input: "let_go", instance_id: "button" } },
-    ],
-    seconds: 9,
-  },
-  app: [
-    ["Turn left", "l"],
-    ["Turn right", "r"],
-    ["Shoulder back", "b"],
-    ["Shoulder forward", "f"],
-    ["Elbow up", "u"],
-    ["Elbow down", "d"],
-    ["Close", "o"],
-    ["Open", "c"],
+  // Nothing is scripted: the arm waits to be steered, by its sticks or by its app.
+  run: { name: "Steer it", inputs: [], seconds: 9 },
+  sticks: [
+    { name: "Left stick", keys: "w a s d", up: "f", left: "r", down: "b", right: "l", rest: "y x" },
+    {
+      name: "Right stick",
+      keys: "ArrowUp ArrowLeft ArrowDown ArrowRight",
+      up: "u",
+      left: "o",
+      down: "d",
+      right: "c",
+      rest: "z w",
+    },
   ],
+  app: [["Pick up or let go", "p"]],
 };
