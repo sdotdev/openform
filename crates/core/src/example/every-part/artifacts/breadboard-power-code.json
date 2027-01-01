@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Breadboard power module/Breadboard power module.js",
-        "bytes": 294,
-        "sha256": "8e8d5593c83b99f6419b5138c61ec25338472b31e080f50dad1eefa0750ac0d3"
+        "bytes": 1336,
+        "sha256": "597d6b322e2748eb7cec391bde03eec85c44ec55b022f85d17dd9fb9ebb8eb5f"
       },
       {
         "path": "cad/Breadboard power module/source.json",

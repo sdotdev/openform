@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "led-matrix-max7219-code"
         },
-        "revision": "09efa0c35ce508eeab143b3a1a33eee79077ac8972225a51617c79fa4656d36c"
+        "revision": "0743b0dd917e16a6e15c03a357cc157d0425c67153f8d8bb8e83ba8afb1ee4e7"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Dot matrix/view.bin",
-        "bytes": 4560,
-        "sha256": "3aeb7148e1497fe36bc39217ce720b91fa5eae4bc5a8b1f830f5f20fecaf38bd"
+        "bytes": 395952,
+        "sha256": "82916d3b5035f3a467331ab500cb0d0c30092d72e4144cf58a4ff9649a0d6a00"
       },
       {
         "path": "cad/Dot matrix/part.solids.json",
-        "bytes": 2096,
-        "sha256": "a09fd6109137b5de4f05b8fd3960b623ebcc4073554a05018b56af1fb79ffb12"
+        "bytes": 177767,
+        "sha256": "2cdf8b4246c40f35b4937230ad90bb4489903a4b8cf419f356722be4797e9551"
       },
       {
         "path": "cad/Dot matrix/shape.json",
-        "bytes": 1239,
-        "sha256": "0687355884b0b6054b18ad03e044f46ca311961fb8df8df08ebaa3a0379402b3"
+        "bytes": 1559,
+        "sha256": "09210f9c1d8eb9f7a5b85a9e9437579aea5b2c330362313cc1de7fee628fc230"
       },
       {
         "path": "cad/Dot matrix/part.step",
-        "bytes": 89469,
-        "sha256": "53e0f9ef3de61a9ac9f508283d2a9f90753c5009efd57dac6968904d52b4b24f"
+        "bytes": 482011,
+        "sha256": "b8a43b93a5b3aec794dbb537e6ac51fec6bc2ebe2849bc85ae640482facfd6f9"
       }
     ]
   }

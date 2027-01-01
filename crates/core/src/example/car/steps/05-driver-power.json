@@ -1,0 +1,12 @@
+{
+  "title": "Wire the power into the driver",
+  "instruction": "The red wire from the switch goes into 12V and the battery case's black wire into GND.",
+  "more": "Loosen each screw terminal, push the bare wire in and tighten it.",
+  "wires": [
+    "battery-plus-to-driver-motor_power",
+    "battery-minus-to-driver-ground"
+  ],
+  "after": [
+    "04-driver"
+  ]
+}

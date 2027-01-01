@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "oled-128x64-code"
         },
-        "revision": "4932f8d07bbc7d125ec1d6d3bd244fbbb1eebf1d01410337b3d254d270c410fc"
+        "revision": "b6a13e5fa32f1cce7ff9924aed4a864e69fd81fb4789bfe24fd2e532d855cc54"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Small screen/view.bin",
-        "bytes": 33360,
-        "sha256": "c103bbccf8c3e4fdf8075cebff9966787f69ce617444d2d1735eb5dc878c9403"
+        "bytes": 33312,
+        "sha256": "d4dba261239c91c256f0ea4da256b1feaf4065da38dbd006f78048f195f5d0d6"
       },
       {
         "path": "cad/Small screen/part.solids.json",
-        "bytes": 42444,
-        "sha256": "91dbc989562332392f487e06aef5bd906d2849f632ab732f76f97c1586a716d1"
+        "bytes": 42604,
+        "sha256": "2a576b079709c029b0530b448a101ec3296186d775718e585a38378ece495501"
       },
       {
         "path": "cad/Small screen/shape.json",
-        "bytes": 1318,
-        "sha256": "6cc866691f21154e03df7dc2df1045a735eeda02116ea096a7d5465ac319041e"
+        "bytes": 1361,
+        "sha256": "7df61bee26986b8518d846d9eeafe7a2c8beb659bdb0405dffd990b0006e29c8"
       },
       {
         "path": "cad/Small screen/part.step",
-        "bytes": 74117,
-        "sha256": "183b36730cf9645a735c7adf744c913bd121b347cf87b2470f9d63c300bbad2e"
+        "bytes": 76028,
+        "sha256": "cfde1ff40869671d48e9115f5af44aa667a1c7fe49bf56a034aced1044ca680e"
       }
     ]
   }

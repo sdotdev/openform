@@ -1,5 +1,0 @@
-// A piezo buzzer of 11.9 mm, drawn simply. All sizes are in mm.
-function main(cad) {
-  const lead = (x) => cad.makeCylinder(0.3, 4, [x, 0, -4]);
-  return cad.makeCylinder(5.95, 6.53).cut(cad.makeCylinder(1.5, 2, [0, 0, 4.53])).fuse(lead(-2.5)).fuse(lead(2.5));
-}

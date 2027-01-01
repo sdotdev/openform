@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/NPN transistor/NPN transistor.js",
-        "bytes": 293,
-        "sha256": "3a1a5fce80d953bb519270bf71b0f2ab372de760ceadbc6456c15223418467e7"
+        "bytes": 949,
+        "sha256": "46c10816fbb56ff3b8644cc814c83ac2c189f2e437b65ec3a06bf0d88968fdcd"
       },
       {
         "path": "cad/NPN transistor/source.json",

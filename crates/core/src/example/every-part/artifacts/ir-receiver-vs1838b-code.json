@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Remote control receiver/Remote control receiver.js",
-        "bytes": 291,
-        "sha256": "1344da6c2cb0f6812f2684b42afa151effa012c38660f03faaf81fefc69a15e4"
+        "bytes": 990,
+        "sha256": "c1b61c72622e5b459d9c72c9ec3bad225ef0e208a4798adacbe8efe858132cae"
       },
       {
         "path": "cad/Remote control receiver/source.json",

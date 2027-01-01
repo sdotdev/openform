@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "clock-ds1307-code"
         },
-        "revision": "ff657e011a7a3a8cc05dd3570cf1cbbeff7d781ca4dcf0ca9d0874d8957cba3c"
+        "revision": "841d24ef89f01aee8eac8ccf722f71ce068b87ea9e35ac5e2af8a6e7cb5a4daa"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Clock/view.bin",
-        "bytes": 3792,
-        "sha256": "f5cbb76f8b4805dce7aaf783e3aae896cfd6972a63eabceb46b16d67a67d173b"
+        "bytes": 14160,
+        "sha256": "b40ce1a4fd7f73674ad99622431c4aaa68a85e3bd0a2fb73fb102504b5d154c5"
       },
       {
         "path": "cad/Clock/part.solids.json",
-        "bytes": 1713,
-        "sha256": "1750c2c692a81311b757d8eabfa605c1353d28fb4ee3522affd3ae45b2902588"
+        "bytes": 9693,
+        "sha256": "1e8862e7ba8e9a7f3897ca2af9300f2b4171955d4ad7b2904c6d937ff19c543a"
       },
       {
         "path": "cad/Clock/shape.json",
-        "bytes": 1239,
-        "sha256": "9404a3b123126d8ced1da022b28a2bce575719b4b4aa14e2860f46115e1a6f32"
+        "bytes": 1328,
+        "sha256": "a5805aa05010790f8c16f17f24b68a160075f79921125dd4426b4d6a86d48dd8"
       },
       {
         "path": "cad/Clock/part.step",
-        "bytes": 74495,
-        "sha256": "1d8825054400d302005902881c4db8657f1c5373b446dac433d0ddfbbc63217b"
+        "bytes": 173936,
+        "sha256": "09438cd97f22180f39967e725e2fa641059c68ef172aa34ff4938cacbef0a831"
       }
     ]
   }

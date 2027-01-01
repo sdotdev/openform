@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "shift-register-74hc595-code"
         },
-        "revision": "f21b3037cfadaede0a75300f6430436100dd870691f27539a3bbe214a7b05428"
+        "revision": "9f836ae482f19db2241a3a3674dfbadb311f5b482fa575fbd58be25bc2fe4e9a"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Shift register/view.bin",
-        "bytes": 19152,
-        "sha256": "f0b07e2acb7d9c387b624f8843f6c8c7c9f90d47abdddf65636a9722031e5631"
+        "bytes": 25872,
+        "sha256": "f8be2f69e07b14bff03a363bfc082638eff10a84bf3700ec60172b78d828c6b1"
       },
       {
         "path": "cad/Shift register/part.solids.json",
-        "bytes": 12539,
-        "sha256": "ba233770bb64154515c14bd17864b601173202915141490982e23a21223ab18b"
+        "bytes": 6357,
+        "sha256": "97f0917515d78c6104e89917a81f9728c4b597097ba1caa4d14c1225d9da19f2"
       },
       {
         "path": "cad/Shift register/shape.json",
-        "bytes": 1299,
-        "sha256": "8a20c1644a2cbdd121c22d04dd3bb83a4e0d7ffdbfad534e294a7dbafb401581"
+        "bytes": 1426,
+        "sha256": "ef479628819f7a74a49505259c11338e8aa649fe162a553223ffbfc64a1b26c6"
       },
       {
         "path": "cad/Shift register/part.step",
-        "bytes": 367082,
-        "sha256": "6b9dfedf5c8df71add40deb22d3a404c48c70e3cd13c609b4943631b8bf5ee67"
+        "bytes": 295923,
+        "sha256": "7454c3379878f72ed72ab4fafb3274d2d92e08d63e3f2904f9e9486b08a4f398"
       }
     ]
   }

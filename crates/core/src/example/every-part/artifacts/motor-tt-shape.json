@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "motor-tt-code"
         },
-        "revision": "d5ac8ab87a2cacf660496cf326b960d2454bbca29cd4aa209688e8509175818e"
+        "revision": "8b01e09ee6199fd08a1d15d5bba4589e5df3ea68e391f6b5b4895bc687ac3189"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Gear motor/view.bin",
-        "bytes": 7584,
-        "sha256": "055375b97c89662dbd828fc05ce5dbbc2847df07fe10374b82fd01ed83d1b570"
+        "bytes": 43104,
+        "sha256": "4a5795d6a68162dfdddc903bcb51b21ae72bf49a904c6689be6e44f18215eeba"
       },
       {
         "path": "cad/Gear motor/part.solids.json",
-        "bytes": 4132,
-        "sha256": "93c1347db81c465e07a72c789162d9ec92f4ec599ef884faaeb0211bfa83493f"
+        "bytes": 67412,
+        "sha256": "9461fa53d04a99652dcf9a6cb6ddbb3b620b8121ff045b0ccfd31a3ee8d6ece2"
       },
       {
         "path": "cad/Gear motor/shape.json",
-        "bytes": 1236,
-        "sha256": "9ec8af7ba7ad8635c047fa3de5b875237679f2f42ca31b632db3f8f53e4a0055"
+        "bytes": 1359,
+        "sha256": "36548f985a9714adcf6aa70b7f23e78fc0a9e6b2945a0d56c1f362b3d2758640"
       },
       {
         "path": "cad/Gear motor/part.step",
-        "bytes": 33965,
-        "sha256": "1be7b9c95c5830189805a157bf2f2a07d205ba009f939e4ec31e0da9301109aa"
+        "bytes": 129568,
+        "sha256": "d03509ceb0b3f1d91792745696507c0e918a10e2a03e1494a5a3f0816969f4d4"
       }
     ]
   }

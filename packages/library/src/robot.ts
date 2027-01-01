@@ -67,12 +67,27 @@ const gearMotor: Known = {
   sizes: { from: [TT], estimates: "The case is drawn as a plain block, and the shaft on one side only." },
   shaft: { at_mm: [0, 9.4, 11], axis: [0, 1, 0] },
   box_mm: { min: [-11, -9.4, 0], max: [59, 18, 22.5] },
-  shape: `// A TT gear motor, drawn simply. All sizes are in mm. Its shaft is on the line x = 0, z = 11, along y.
+  shape: `// A TT gear motor: the yellow gearbox, the silver can with its white end and two solder tabs.
+// All sizes are in mm. Its shaft is on the line x = 0, z = 11, along y.
 function main(cad) {
-  const gears = cad.makeBox([-11, -9.4, 0], [26, 9.4, 22.5]);
-  const can = cad.makeBox([25, -9, 1.5], [59, 9, 21]);
-  const shaft = cad.makeCylinder(2.7, 9, [0, 9, 11], [0, 1, 0]);
-  return gears.fuse(can).fuse(shaft);
+  const box = (a, b) => cad.makeBox(a, b);
+  const rod = (r, long, at, way) => cad.makeCylinder(r, long, at, way);
+  // The gearbox, with a round nose past the shaft and two screw holes through it.
+  let gears = box([-4, -9.4, 0], [26, 9.4, 22.5]).fuse(box([-11, -9.4, 3], [-4, 9.4, 19.5]));
+  for (const z of [3, 19.5]) gears = gears.fuse(rod(3, 18.8, [-8, -9.4, z], [0, 1, 0]));
+  for (const x of [20]) for (const z of [3, 19.5]) gears = gears.cut(rod(1.5, 18.8, [x, -9.4, z], [0, 1, 0]));
+  // The round can with two flat sides.
+  const can = rod(10, 27, [26, 0, 11.25], [1, 0, 0]).intersect(box([26, -7.5, 1], [53, 7.5, 21.5]));
+  const end = rod(8, 4, [53, 0, 11.25], [1, 0, 0]).intersect(box([53, -7.5, 1], [57, 7.5, 21.5]));
+  const tabs = box([57, -6.4, 10], [59, -5.6, 12.5]).fuse(box([57, 5.6, 10], [59, 6.4, 12.5]));
+  const shaft = rod(2.7, 9, [0, 9, 11], [0, 1, 0]).cut(box([-3, 12, 12.9], [3, 18, 14]));
+  return [
+    { shape: gears, name: "Gearbox", colour: "#f2c230" },
+    { shape: can, name: "Motor can", colour: "#b9bec6" },
+    { shape: end, name: "End cap", colour: "#e9e7df" },
+    { shape: tabs, name: "Solder tabs", colour: "#c07a3e" },
+    { shape: shaft, name: "Shaft", colour: "#e9e7df" },
+  ];
 }
 `,
 };
@@ -105,10 +120,10 @@ function main(cad) {
   const disc = (r, y, deep) => cad.makeCylinder(r, deep, [0, y, 0], [0, 1, 0]);
   const dish = (y) => disc(23, y, 9).cut(disc(7, y, 9));
   const tyre = disc(31.5, -14.5, 29).cut(disc(23, -14.5, 29));
-  // Three holes through the hub, so that the wheel is seen to turn.
+  // Three openings through the hub leave three spokes, so that the wheel is seen to turn.
   const holes = [0, 120, 240].reduce(
     (hub, deg) =>
-      hub.cut(cad.makeCylinder(5, 29, [15 * Math.cos((deg * Math.PI) / 180), -14.5, 15 * Math.sin((deg * Math.PI) / 180)], [0, 1, 0])),
+      hub.cut(cad.makeCylinder(7.5, 29, [14.5 * Math.cos((deg * Math.PI) / 180), -14.5, 14.5 * Math.sin((deg * Math.PI) / 180)], [0, 1, 0])),
     disc(23, -14.5, 29).cut(dish(-14.5)).cut(dish(5.5)).cut(disc(2.7, -14.5, 29)),
   );
   return [
@@ -167,9 +182,37 @@ const driverBoard: Known = {
   },
   sizes: { from: [L298], estimates: "The module around the chip, drawn as a board with its heat sink." },
   box_mm: { min: [-21.5, -21.5, 0], max: [21.5, 21.5, 27] },
-  shape: `// An L298N motor driver module, drawn simply. All sizes are in mm.
+  shape: `// An L298N motor driver module: red board, black heat sink with fins, blue screw terminals
+// (motor A left, motor B right, power at the front) and the row of control pins. In mm.
 function main(cad) {
-  return cad.makeBox([-21.5, -21.5, 0], [21.5, 21.5, 1.6]).fuse(cad.makeBox([-12, -2, 1.6], [12, 14, 27]));
+  const box = (a, b) => cad.makeBox(a, b);
+  const board = [[-18.5, -18.5], [18.5, -18.5], [-18.5, 18.5], [18.5, 18.5]].reduce(
+    (b, [x, y]) => b.cut(cad.makeCylinder(1.6, 1.6, [x, y, 0])),
+    box([-21.5, -21.5, 0], [21.5, 21.5, 1.6]),
+  );
+  let sink = box([-12, 8, 1.6], [12, 14, 27]);
+  for (const x of [-12, -8.4, -4.8, -1.2, 2.4, 6, 9.6]) sink = sink.fuse(box([x, 14, 1.6], [x + 2.4, 20, 27]));
+  const chip = box([-10, 4.5, 1.6], [10, 8, 18]);
+  const terminal = (x1, x2, y1, y2) => box([x1, y1, 1.6], [x2, y2, 11.6]);
+  const screw = (x, y) => cad.makeCylinder(1.7, 1, [x, y, 11.6]);
+  const terminals = terminal(-21.5, -13.5, -5, 5).fuse(terminal(13.5, 21.5, -5, 5)).fuse(terminal(-17, -2, -21.5, -13.5));
+  let screws = screw(-17.5, -2.5);
+  for (const [x, y] of [[-17.5, 2.5], [17.5, -2.5], [17.5, 2.5], [-14.5, -17.5], [-9.5, -17.5], [-4.5, -17.5]])
+    screws = screws.fuse(screw(x, y));
+  const header = box([1, -19.5, 1.6], [17, -17, 4.1]);
+  let pins = box([2.2, -18.6, 4.1], [2.8, -18, 10]);
+  for (let n = 1; n < 6; n++) pins = pins.fuse(box([2.2 + n * 2.54, -18.6, 4.1], [2.8 + n * 2.54, -18, 10]));
+  const cap = (x) => cad.makeCylinder(3.5, 9, [x, -5, 1.6]);
+  return [
+    { shape: board, name: "Board", colour: "#b3202c" },
+    { shape: sink, name: "Heat sink", colour: "#1b1c20" },
+    { shape: chip, name: "L298 chip", colour: "#3a3d44" },
+    { shape: terminals, name: "Screw terminals", colour: "#1f5fc4" },
+    { shape: screws, name: "Screws", colour: "#c9ccd2" },
+    { shape: header, name: "Pin header", colour: "#17181c" },
+    { shape: pins, name: "Pins", colour: "#d8b24a" },
+    { shape: cap(-8).fuse(cap(8)), name: "Capacitors", colour: "#8d949e" },
+  ];
 }
 `,
 };
@@ -245,15 +288,25 @@ const metalServo: Known = {
   sizes: { from: [MG90S], estimates: "Drawn as the SG90 is, a little taller." },
   shaft: { at_mm: [0, 0, 32], axis: [0, 0, 1] },
   box_mm: { min: [-21.2, -6.2, 0], max: [10.8, 6.2, 32] },
-  shape: `// A small servo with metal gears, MG90S, drawn simply. All sizes are in mm. Its shaft is on x = 0, y = 0.
+  shape: `// A small servo, MG90S. It stands on z = 0 with its shaft up, on the line x = 0, y = 0. In mm.
 function main(cad) {
-  const servo = cad
+  const hole = (x) => cad.makeCylinder(1, 5, [x, 0, 15.5]);
+  const body = cad
     .makeBox([-16.6, -6.2, 0], [6.2, 6.2, 24])
-    .fuse(cad.makeBox([-21.2, -6.2, 17], [10.8, 6.2, 19.5]))
-    .fuse(cad.makeCylinder(6.2, 29))
-    .fuse(cad.makeCylinder(2.4, 32));
-  const hole = (x) => cad.makeCylinder(1, 5, [x, 0, 16]);
-  return servo.cut(hole(-18.9)).cut(hole(8.5));
+    .fuse(cad.makeBox([-21.2, -6.2, 17], [10.8, 6.2, 19.5]).cut(hole(-18.9)).cut(hole(8.5)))
+    .fuse(cad.makeCylinder(6.2, 29));
+  const spline = cad.makeCylinder(2.4, 3.0, [0, 0, 29]);
+  const label = cad.makeBox([-15, -6.25, 3], [4, -6.1, 14]);
+  // The three wires leave the side near the bottom, in one flat cable.
+  const lead = (y) => cad.makeBox([-19.5, y, 3], [-16.6, y + 1.1, 4.4]);
+  return [
+    { shape: body, name: "Case", colour: "#2a2f3a" },
+    { shape: spline, name: "Spline", colour: "#d8b24a" },
+    { shape: label, name: "Label", colour: "#e9e7df" },
+    { shape: lead(-1.8), name: "Brown wire", colour: "#7a4a2a" },
+    { shape: lead(-0.6), name: "Red wire", colour: "#d2262f" },
+    { shape: lead(0.6), name: "Orange wire", colour: "#e8862a" },
+  ];
 }
 `,
 };
@@ -295,11 +348,21 @@ const sonar: Known = {
     settings: {},
   },
   sizes: { from: [SR04], estimates: "Where its two cans are on the board." },
-  box_mm: { min: [-1.6, -22.5, 0], max: [13, 22.5, 20] },
-  shape: `// An HC-SR04, standing, drawn simply. All sizes are in mm. It looks along x.
+  box_mm: { min: [-1.6, -22.5, 0], max: [12, 22.5, 20] },
+  shape: `// An HC-SR04, standing: blue board, two metal cans with their dark mesh, and four pins. It looks along x.
 function main(cad) {
-  const can = (y) => cad.makeCylinder(8, 13, [0, y, 10], [1, 0, 0]);
-  return cad.makeBox([-1.6, -22.5, 0], [0, 22.5, 20]).fuse(can(-13)).fuse(can(13));
+  const disc = (r, deep, x, y) => cad.makeCylinder(r, deep, [x, y, 11], [1, 0, 0]);
+  const can = (y) => disc(8.5, 12, 0, y).cut(disc(6.5, 3, 9, y));
+  const mesh = (y) => disc(6.5, 2, 9, y);
+  let pins = cad.makeBox([-1.2, -4.1, 0], [-0.6, -3.5, 3]);
+  for (let n = 1; n < 4; n++) pins = pins.fuse(cad.makeBox([-1.2, -4.1 + n * 2.54, 0], [-0.6, -3.5 + n * 2.54, 3]));
+  return [
+    { shape: cad.makeBox([-1.6, -22.5, 0], [0, 22.5, 20]), name: "Board", colour: "#1f57a8" },
+    { shape: can(-13).fuse(can(13)), name: "Cans", colour: "#c9ccd2" },
+    { shape: mesh(-13).fuse(mesh(13)), name: "Mesh", colour: "#2b2d33" },
+    { shape: cad.makeBox([0, -3.5, 16], [2, 3.5, 19]), name: "Crystal", colour: "#c9ccd2" },
+    { shape: pins, name: "Pins", colour: "#d8b24a" },
+  ];
 }
 `,
 };
@@ -340,10 +403,14 @@ const buzzer: Known = {
   },
   sizes: { from: [BUZZ], estimates: "The hole that the sound comes out of, and the leads." },
   box_mm: { min: [-5.95, -5.95, -4], max: [5.95, 5.95, 6.53] },
-  shape: `// A piezo buzzer of 11.9 mm, drawn simply. All sizes are in mm.
+  shape: `// A piezo buzzer of 11.9 mm: a black can with its sound hole and two leads. In mm.
 function main(cad) {
   const lead = (x) => cad.makeCylinder(0.3, 4, [x, 0, -4]);
-  return cad.makeCylinder(5.95, 6.53).cut(cad.makeCylinder(1.5, 2, [0, 0, 4.53])).fuse(lead(-2.5)).fuse(lead(2.5));
+  const can = cad.makeCylinder(5.95, 6.53).cut(cad.makeCylinder(1.5, 2, [0, 0, 4.53]));
+  return [
+    { shape: can, name: "Buzzer", colour: "#1b1c20" },
+    { shape: lead(-2.5).fuse(lead(2.5)), name: "Leads", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -368,12 +435,25 @@ const battery: Known = {
     settings: {},
   },
   sizes: { from: [AA], estimates: "All of it." },
-  box_mm: { min: [-31.5, -29, 0], max: [31.5, 29, 17] },
-  shape: `// A holder for four AA batteries, drawn simply. All sizes are in mm.
+  box_mm: { min: [-31.5, -29, 0], max: [31.5, 29, 16.1] },
+  shape: `// A holder for four AA batteries: an open black tray with the cells lying in it, each turned the other way. In mm.
 function main(cad) {
-  const cell = (y) => cad.makeCylinder(7, 50, [-25, y, 10], [1, 0, 0]);
-  const box = cad.makeBox([-31.5, -29, 0], [31.5, 29, 16]).cut(cad.makeBox([-27, -28, 6], [27, 28, 16]));
-  return [-21, -7, 7, 21].reduce((all, y) => all.fuse(cell(y)), box);
+  const tray = cad
+    .makeBox([-31.5, -29.0, 0], [31.5, 29.0, 16])
+    .cut(cad.makeBox([-26.5, -27.5, 2], [26.5, 27.5, 16]));
+  const rows = [-21.0, -7.0, 7.0, 21.0];
+  const rod = (r, long, x, y) => cad.makeCylinder(r, long, [x, y, 9], [1, 0, 0]);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const cells = join(rows.map((y) => rod(7, 50, -25.0, y)));
+  // The button on the plus end, and the spring the minus end rests on.
+  const tips = join(rows.map((y, n) => rod(2.8, 1.5, n % 2 ? -26.5 : 25.0, y)));
+  const bands = join(rows.map((y, n) => rod(7.1, 5, n % 2 ? -22.0 : 17.0, y)));
+  return [
+    { shape: tray, name: "Holder", colour: "#1b1c20" },
+    { shape: cells.cut(bands), name: "Cells", colour: "#2a62c9" },
+    { shape: bands, name: "Plus marks", colour: "#e9e7df" },
+    { shape: tips, name: "Terminals", colour: "#c9ccd2" },
+  ];
 }
 `,
 };
@@ -397,4 +477,100 @@ const nimh: Known = {
   },
 };
 
-export const robot: Known[] = [gearMotor, metalServo, wheel, driverBoard, sonar, buzzer, battery, nimh];
+const HOLDER_18650 = maker(
+  "Seeed 106990288, holder for 3 × 18650",
+  "https://files.seeedstudio.com/Bazaar/product_pdf/106990288.pdf",
+);
+const CELLS_18650 = estimate("Three 18650 lithium cells in series: 3.7 V each, and holder leads good for about 3 A.");
+
+const lithium: Known = {
+  ...battery,
+  id: "battery-3x18650",
+  name: "18650 battery holder",
+  about: "Three rechargeable 18650 cells in an open holder, about 11.1 V. The usual power of a motor kit car.",
+  words: ["battery", "batteries", "18650", "lithium", "li-ion", "power", "supply", "car"],
+  product: "Holder for 3 × 18650",
+  notes: ["Charge the cells in a charger made for them, never in the car.", "Join its minus to the board's ground."],
+  figures: {
+    ...battery.figures,
+    settings: { library: { kind: "word", value: "battery-3x18650" } },
+    mass: weighs(is(0.165, "kg", CELLS_18650)),
+    pins: [
+      pin("plus", "+", "source", is(11.1, "V", CELLS_18650), is(3, "A", CELLS_18650), ON_A_LEAD),
+      ground("minus", "-", ON_A_LEAD),
+    ],
+  },
+  sizes: { from: [HOLDER_18650], estimates: "The cells in it." },
+  box_mm: { min: [-39, -31, 0], max: [39, 31, 20.7] },
+  shape: `// A holder for three 18650 cells: an open black tray with the cells lying in it, each turned the other way. In mm.
+function main(cad) {
+  const tray = cad
+    .makeBox([-39, -31, 0], [39, 31, 16])
+    .cut(cad.makeBox([-34, -29.5, 2], [34, 29.5, 16]));
+  const rows = [-19.4, 0.0, 19.4];
+  const rod = (r, long, x, y) => cad.makeCylinder(r, long, [x, y, 11.3], [1, 0, 0]);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const cells = join(rows.map((y) => rod(9.3, 65, -32.5, y)));
+  // The button on the plus end, and the spring the minus end rests on.
+  const tips = join(rows.map((y, n) => rod(3.7, 1.5, n % 2 ? -34.0 : 32.5, y)));
+  const bands = join(rows.map((y, n) => rod(9.4, 5, n % 2 ? -29.5 : 24.5, y)));
+  return [
+    { shape: tray, name: "Holder", colour: "#1b1c20" },
+    { shape: cells.cut(bands), name: "Cells", colour: "#7d4fb8" },
+    { shape: bands, name: "Plus marks", colour: "#e9e7df" },
+    { shape: tips, name: "Terminals", colour: "#c9ccd2" },
+  ];
+}
+`,
+};
+
+const lithium2: Known = {
+  ...lithium,
+  id: "battery-2x18650",
+  name: "18650 holder for two",
+  about: "Two rechargeable 18650 cells in an open holder, about 7.4 V. Enough for a small motor kit car.",
+  product: "Holder for 2 × 18650",
+  figures: {
+    ...lithium.figures,
+    settings: { library: { kind: "word", value: "battery-2x18650" } },
+    mass: weighs(is(0.11, "kg", CELLS_18650)),
+    pins: [
+      pin("plus", "+", "source", is(7.4, "V", CELLS_18650), is(3, "A", CELLS_18650), ON_A_LEAD),
+      ground("minus", "-", ON_A_LEAD),
+    ],
+  },
+  box_mm: { min: [-39, -21, 0], max: [39, 21, 20.7] },
+  shape: `// A holder for two 18650 cells: an open black tray with the cells lying in it, each turned the other way. In mm.
+function main(cad) {
+  const tray = cad
+    .makeBox([-39, -21, 0], [39, 21, 16])
+    .cut(cad.makeBox([-34, -19.5, 2], [34, 19.5, 16]));
+  const rows = [-9.7, 9.7];
+  const rod = (r, long, x, y) => cad.makeCylinder(r, long, [x, y, 11.3], [1, 0, 0]);
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const cells = join(rows.map((y) => rod(9.3, 65, -32.5, y)));
+  // The button on the plus end, and the spring the minus end rests on.
+  const tips = join(rows.map((y, n) => rod(3.7, 1.5, n % 2 ? -34.0 : 32.5, y)));
+  const bands = join(rows.map((y, n) => rod(9.4, 5, n % 2 ? -29.5 : 24.5, y)));
+  return [
+    { shape: tray, name: "Holder", colour: "#1b1c20" },
+    { shape: cells.cut(bands), name: "Cells", colour: "#7d4fb8" },
+    { shape: bands, name: "Plus marks", colour: "#e9e7df" },
+    { shape: tips, name: "Terminals", colour: "#c9ccd2" },
+  ];
+}
+`,
+};
+
+export const robot: Known[] = [
+  gearMotor,
+  metalServo,
+  wheel,
+  driverBoard,
+  sonar,
+  buzzer,
+  battery,
+  nimh,
+  lithium2,
+  lithium,
+];

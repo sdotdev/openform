@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "breadboard-power-code"
         },
-        "revision": "943976cacc3a748a09c228b4251e027e592457e72555ce22465b4f314e32ac04"
+        "revision": "0ce0dda89b61ecfe4c02e8da267acb66b72ea63b4476762c6a20739d315418f8"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Breadboard power module/view.bin",
-        "bytes": 3024,
-        "sha256": "a877f37167a148c7cb4aae9043ff5b3048b708089f6bdada9eec247bf7d9feb0"
+        "bytes": 23856,
+        "sha256": "15551eca7af36058b477ce0d4a68f3c18a76dd460e6d98c9a1605fd29758a0e9"
       },
       {
         "path": "cad/Breadboard power module/part.solids.json",
-        "bytes": 1369,
-        "sha256": "430aec83897b1d135dcb0b57bd84433fd4e28ba8b9b673220d28f15cd8aa3265"
+        "bytes": 10071,
+        "sha256": "f6668214b8b470f654f55c3cb08bbbd01c9bc7ae3e8660d1dca1dbed8eb6025e"
       },
       {
         "path": "cad/Breadboard power module/shape.json",
-        "bytes": 1218,
-        "sha256": "3697dfb17e6f73b234e4fd9b559859bfdfc49295fb5914d5e3c855235abc9903"
+        "bytes": 1365,
+        "sha256": "0e1f1d16ca1f3e8b68f283d932448500a2e842920496e4d20b8d06353cb99389"
       },
       {
         "path": "cad/Breadboard power module/part.step",
-        "bytes": 59481,
-        "sha256": "b0b39aa5f0725157c23cadb77b964bcb071c3198f94940ca5a42a63076a6e07a"
+        "bytes": 256739,
+        "sha256": "c09ac63e805124ed5895ae322ac9849fa2b3958c5fda679e88cfa8208733152a"
       }
     ]
   }

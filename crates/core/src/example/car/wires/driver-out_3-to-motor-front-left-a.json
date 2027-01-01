@@ -1,0 +1,34 @@
+{
+  "id": "driver-out_3-to-motor-front-left-a",
+  "from": {
+    "instance_id": "driver",
+    "pin_id": "out_3"
+  },
+  "to": {
+    "instance_id": "motor-front-left",
+    "pin_id": "a"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -2.5,
+      25,
+      61
+    ],
+    [
+      24.5,
+      25,
+      61
+    ],
+    [
+      24.5,
+      25,
+      40
+    ],
+    [
+      0,
+      22,
+      38
+    ]
+  ]
+}

@@ -14,7 +14,7 @@
           "from": "artifact",
           "artifact_id": "sketch"
         },
-        "revision": "1d932e56db4732b555b2ad918c1b2671880f5ec119de140461b7bac29e3833fa"
+        "revision": "b7249ae7ee7beee390e4db55780c042666d9a35cd38fffba935d15c36b36a610"
       }
     ],
     "tool": {
@@ -24,8 +24,8 @@
     "files": [
       {
         "path": "firmware/robot-arm.hex",
-        "bytes": 11010,
-        "sha256": "4aae24b0d6c954e4191a45388f116ae62f26e1547877013056ba7aa4a2b0c0d1"
+        "bytes": 10883,
+        "sha256": "1bcb9f182a4aba1be7ff50e2591cb30a70fba12720e6fbfb761ccf18eb0d0e7e"
       }
     ]
   }

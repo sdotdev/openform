@@ -1,11 +1,21 @@
 # openform docs
 
-For what the app does, see the [README](../README.md). For how the code is laid out, see [architecture.md](architecture.md).
+Start with the [README](../README.md).
 
-## Current
+## Using openform
 
 | File | What it holds |
 | --- | --- |
+| [user/getting-started.md](user/getting-started.md) | Install, connect an AI and make a first product. |
+| [user/guide.md](user/guide.md) | Each part of the app. |
+| [user/ai-and-safety.md](user/ai-and-safety.md) | Which AI, and what it may do on your computer. |
+| [user/limits.md](user/limits.md) | What it can't do yet. |
+
+## Working on openform
+
+| File | What it holds |
+| --- | --- |
+| [CONTRIBUTING](../CONTRIBUTING.md) | Setup, commands and pull requests. |
 | [architecture.md](architecture.md) | How the code is laid out. |
 | [openform-ui-handoff/UI-RULES.md](openform-ui-handoff/UI-RULES.md) | Rules for every UI change. |
 | [packaging](../packaging/README.md) | Installers, updates and releases. |

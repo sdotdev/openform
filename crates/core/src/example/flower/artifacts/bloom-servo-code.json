@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Small servo/Small servo.js",
-        "bytes": 617,
-        "sha256": "cf4b2b351be1aef1aeaf3f173c8823e25efbe52f9c1771061755cda35804a4c4"
+        "bytes": 1235,
+        "sha256": "eef8c6727afe99adb6912305e0802e5bfdd53e4020f0980f49cf456b22bf0a5d"
       },
       {
         "path": "cad/Small servo/source.json",

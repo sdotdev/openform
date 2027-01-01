@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Tilt and motion chip/Tilt and motion chip.js",
-        "bytes": 302,
-        "sha256": "b8ac76a30858e0b6cc9577b47b05af6da387769f4c537de129e9128885b2b88d"
+        "bytes": 1056,
+        "sha256": "ea594d1d3732fcc50bf491028ff5c9f1665e90d4eab81a16a4a52a024140a5d7"
       },
       {
         "path": "cad/Tilt and motion chip/source.json",

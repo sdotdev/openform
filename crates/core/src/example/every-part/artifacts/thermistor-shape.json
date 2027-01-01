@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "thermistor-code"
         },
-        "revision": "2f95a026973e3c42cd6b1dda458786c595127c4e89d71e4ec032b5b4b4b6cfb7"
+        "revision": "50602ee51b2e7fe6b6768821643c19acb24f848526c535b10ea1c41cfde1b203"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Temperature sensor/view.bin",
-        "bytes": 2256,
-        "sha256": "c0fb67351dbea20e82b0afcc753024ddc4e03076feeb0b361e5178169319e251"
+        "bytes": 19632,
+        "sha256": "015a5336eabc58fd7cf123f87ffc94305797ccd04abda85cebf9f7adc4269124"
       },
       {
         "path": "cad/Temperature sensor/part.solids.json",
-        "bytes": 1203,
-        "sha256": "e9d0e7d4cfbff7f7dc8babcfe4f2359413ec710269bf2557471dcf084f336b9c"
+        "bytes": 4086,
+        "sha256": "00f8b5b7ad14ff05b451f0a47b18cc5baea5607b9494058e8f405e55ffb09c7f"
       },
       {
         "path": "cad/Temperature sensor/shape.json",
-        "bytes": 1287,
-        "sha256": "34809cc792b12521e381f1c54a38ad4a0e132ae7d1dd94e6f7caf3927e138135"
+        "bytes": 1384,
+        "sha256": "87d14c58f09e74ce1cd06c4191639963c8ef75d9472503d89166d36835c9dd1b"
       },
       {
         "path": "cad/Temperature sensor/part.step",
-        "bytes": 44518,
-        "sha256": "3fed88214dcda9843e2991b21fd74e62885eab43d871f8090a6303c6ecb75b17"
+        "bytes": 45304,
+        "sha256": "43a228e438db380255a2704d7832ec0016c31097f3f6ae130824511690838dbe"
       }
     ]
   }

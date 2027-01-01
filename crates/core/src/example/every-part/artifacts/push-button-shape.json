@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "push-button-code"
         },
-        "revision": "81d659eb27d2c90e610c4069df8d17d5fc06029c4c0ebc078783460e80203e0a"
+        "revision": "6ecbf31460bc1b2757cab447486930bb698bdd2c4fac848ef51f29c2d19fecd5"
       }
     ],
     "tool": {
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Push button/shape.json",
-        "bytes": 1290,
-        "sha256": "9532417b358b955fdbd013764dbce469f52967a1e5c9a067307bbc448269edf7"
+        "bytes": 1332,
+        "sha256": "e685d12afc34d458f0b273ff3a57d8231f55e6eadc25fbc663e481a34e7bbc98"
       },
       {
         "path": "cad/Push button/part.step",
-        "bytes": 108118,
-        "sha256": "7adaf62b547741a1ea15cfb14ffa977405b455d8d172da3f59c784c93d01a862"
+        "bytes": 108430,
+        "sha256": "95048eb897b7e73048083e7cb14045d8138aae3510829aad4cf5f56f1e9f62c9"
       }
     ]
   }

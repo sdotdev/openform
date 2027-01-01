@@ -1,6 +1,6 @@
 {
   "id": "battery-shape",
-  "name": "Rechargeable battery holder, the shape",
+  "name": "18650 holder for two, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "battery-code"
         },
-        "revision": "843e8bfef52717be12228c2bc9803309aad63c30b18a824f70c3175a8ea739c1"
+        "revision": "a15f05c1206db8344a62072af112e12b62454e49904407e2cc61cd6caf7d3d06"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Rechargeable battery holder/view.bin",
-        "bytes": 20688,
-        "sha256": "da4cbc0f4e84d2339588be1a168220f5c7972e5f09c2df4afb18e68061fdb007"
+        "path": "cad/18650 holder for two/view.bin",
+        "bytes": 51504,
+        "sha256": "67129ca3db2cdb2d41e28e5d8d6e9974b568c692bc6cfb15ff13b09d24d84060"
       },
       {
-        "path": "cad/Rechargeable battery holder/part.solids.json",
-        "bytes": 15376,
-        "sha256": "91b3c838d5e7db927fa925e3b2f5d2881b0eee6c2930b6d84fe547920a8d961b"
+        "path": "cad/18650 holder for two/part.solids.json",
+        "bytes": 47865,
+        "sha256": "a01c733a3865b4c63df9914a59380d940b98aa9772640a8db7098dc117565d70"
       },
       {
-        "path": "cad/Rechargeable battery holder/shape.json",
-        "bytes": 1252,
-        "sha256": "ff2ff4b7e80b124e5a0aa16f2d641f66a60c006b21f0fd556765ef6d35714481"
+        "path": "cad/18650 holder for two/shape.json",
+        "bytes": 1376,
+        "sha256": "74bb14d6f6d83b26df78c054feb30bf00b604fe9cc4d0972c87467e8d46b1014"
       },
       {
-        "path": "cad/Rechargeable battery holder/part.step",
-        "bytes": 94442,
-        "sha256": "a6937bdb7d0e60e64c781ef731c0d77e190ccee069a3557eb8eea4d1245f895a"
+        "path": "cad/18650 holder for two/part.step",
+        "bytes": 91523,
+        "sha256": "071f6067ebb2a306cc89dfd4e4a591b43f2ef184661fcb8d04e7a93e8bb20ea4"
       }
     ]
   }

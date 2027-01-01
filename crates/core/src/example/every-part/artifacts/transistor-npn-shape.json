@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "transistor-npn-code"
         },
-        "revision": "83c985b849afbc689ced8f4307f9bead5aa8ef91c9d30b5f3bec21cef4f450a1"
+        "revision": "ca2ce7c946635aeb0595b1e30d1208aa8e25a4678d9c1ad50fdcc02ee2471f2b"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/NPN transistor/view.bin",
-        "bytes": 3024,
-        "sha256": "2fb318b91306e6b4f6179aacb81f2d73e20c0a94168c031ad4cd71d0cbb0a9dc"
+        "bytes": 6432,
+        "sha256": "cb5b499ae54b340b75ca6b57ad99637e4f32aa5504394af4fe123b6778b0569a"
       },
       {
         "path": "cad/NPN transistor/part.solids.json",
-        "bytes": 1662,
-        "sha256": "4dbf13f680020b0637e01726a0fa3363355480b4fe8d1ec41381f928abe223d4"
+        "bytes": 3520,
+        "sha256": "1c64066205aca6b2a25ccd0e7f718d5369db30d4deffd3a702c6de4ea24a9d5c"
       },
       {
         "path": "cad/NPN transistor/shape.json",
-        "bytes": 1319,
-        "sha256": "272edfd340c4d9c48f264534254e5dba66c60fabddbffa5b0f19384888c9c5bb"
+        "bytes": 1399,
+        "sha256": "82dc2014b851b34e9e4253d4c1fea38c729e21111da1232463ddb3ee65d8ea3a"
       },
       {
         "path": "cad/NPN transistor/part.step",
-        "bytes": 59350,
-        "sha256": "f704b7bd11002158fc90ff14b5c4138d8fd0b7f76b0be47ece6115bc26e43b21"
+        "bytes": 84682,
+        "sha256": "38bf7df85a15093e47ef7fde2c2d90e58feda6e166e344c21987a4707d651055"
       }
     ]
   }

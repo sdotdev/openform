@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "motion-hc-sr501-code"
         },
-        "revision": "116ff41a79f6f4f8f0fe934c3e7ac79fe7ea2452bbf590ca678a681b1e60f51a"
+        "revision": "ffcd1f794fea8a7ee53c3d6c882f90173f8586ad6704185d00330f8419c38554"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Motion sensor/view.bin",
-        "bytes": 3024,
-        "sha256": "1f1e249f4e771e6ce7b7d301f57013d39bd360ae6e1e6ae12e8638a9735e132b"
+        "bytes": 29520,
+        "sha256": "c23c44e5d102ec88356ab0b898287aa5259b1e5853349f617fa7d9d229fd0ff3"
       },
       {
         "path": "cad/Motion sensor/part.solids.json",
-        "bytes": 1345,
-        "sha256": "a96f590419aef4ba63267fec5a0e101fede71cfef486a409a8680e03d04d87a9"
+        "bytes": 28651,
+        "sha256": "4a12bb94dea7ffd9cc7210199c3b84de0eeaeac92d07e2f9de5e26818716a02b"
       },
       {
         "path": "cad/Motion sensor/shape.json",
-        "bytes": 1234,
-        "sha256": "fb15826096f41d4afdeaa2f01b60784f92d3c74940f3d3fefc2ff29215decf1e"
+        "bytes": 1322,
+        "sha256": "8c90879ec38eeb47ac5e47381d25501df089a7fa95894f13e83cf1d7eaaaf756"
       },
       {
         "path": "cad/Motion sensor/part.step",
-        "bytes": 59422,
-        "sha256": "2a6f880b16959f69b673470bd6034ec6f926f58eaf7b14464b286c093ada7bbe"
+        "bytes": 123848,
+        "sha256": "a8138db7fbf11ad74b0f500a26a446eb35320e0b243f19b83cdd3cd27ebe6439"
       }
     ]
   }

@@ -1,0 +1,29 @@
+{
+  "id": "battery-2x18650-code",
+  "name": "18650 holder for two, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-2x18650"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/18650 holder for two/18650 holder for two.js",
+        "bytes": 1186,
+        "sha256": "1f7b93cf12e7c989872c9230d6aba416df7b15d2bf3c0faf11e2c155668c0294"
+      },
+      {
+        "path": "cad/18650 holder for two/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -5,7 +5,7 @@ import {
   LocateFixed as LocateFixedIcon,
   Pause as PauseIcon,
   Play as PlayIcon,
-  RotateCcw as RotateCcwIcon,
+  Square as SquareIcon,
   StepForward as StepForwardIcon,
   TriangleAlert as TriangleAlertIcon,
   X as XIcon,
@@ -192,12 +192,12 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           variant="ghost"
           size="icon-sm"
           className="rounded-full"
-          aria-label="Reset"
-          title="Reset"
+          aria-label="Stop"
+          title="Stop: back to how it started"
           onClick={() => store.reset()}
           disabled={!frame}
         >
-          <RotateCcwIcon aria-hidden />
+          <SquareIcon aria-hidden className="fill-current" />
         </Button>
         <div className="min-w-0 flex-1">
           <Timeline seconds={seconds} length={simulation.seconds} began={problems.map((p) => p.first_seconds)} />

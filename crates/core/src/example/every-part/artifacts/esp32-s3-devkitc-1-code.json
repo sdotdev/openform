@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/ESP32-S3 board/ESP32-S3 board.js",
-        "bytes": 1070,
-        "sha256": "03d108a36fc45214306429684f92cffa837c4f6f171d57e1573a0296f37c3678"
+        "bytes": 1692,
+        "sha256": "d72f6d0cd87e0e53b42b64b64693bfaa85ad80b7e5f8421f5e1768ceefd49f38"
       },
       {
         "path": "cad/ESP32-S3 board/source.json",

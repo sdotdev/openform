@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "knob-endless-code"
         },
-        "revision": "aefa79d18e9e4528a36fa733868ff9ef7471d4d1a81e78f0a83932876a46ee7a"
+        "revision": "2ffe5ec38fcb8b183b5238c9cea75c7e1e9d1a3996f90b26e0154e9f2c56b6d5"
       }
     ],
     "tool": {
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Endless knob/shape.json",
-        "bytes": 1259,
-        "sha256": "2a7946c3455fba9a7ebf21fea1e0c777bf141f59581bc5bbd6199bcdb75f15a6"
+        "bytes": 1301,
+        "sha256": "28f8bc5868af8ab4f9b186bd23431a580808b28f91fd6f19fa4185ff86de6cbc"
       },
       {
         "path": "cad/Endless knob/part.step",
-        "bytes": 186774,
-        "sha256": "b9cb127e6617d682fb393391ca5acc5f0661b4e43523e35e71b812e545a585cc"
+        "bytes": 187086,
+        "sha256": "0de28b17826075c7048fa130679b51f0bb6c32b804fa1192fa0d28b8c1954823"
       }
     ]
   }

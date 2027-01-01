@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "tilt-switch-code"
         },
-        "revision": "1b9cabebdcfbdc94b61ad0b35f88365ee240e105be844ed30d74db5c7e65fc43"
+        "revision": "88655deaa3581312b4df7d1b3523786718db64e884e0e923cde952f11eb8a214"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Tilt switch/view.bin",
-        "bytes": 2256,
-        "sha256": "56a901b88c3d24a2ca1b9054be608390a7a410ab56478e84d615dd4174f46965"
+        "bytes": 15072,
+        "sha256": "16bf2f6bebaf8e5cf7d0349c9b6e8c9797f3d9d803cc276d7fac9aa112f7d836"
       },
       {
         "path": "cad/Tilt switch/part.solids.json",
-        "bytes": 975,
-        "sha256": "37654568e008718f46767afd43768ec16e820cb325d1ee7deb4581096a3007a0"
+        "bytes": 7329,
+        "sha256": "2fdb995dda481483544e4362bd2baa1d492295c17f991bb3bb2cf8bb78842c85"
       },
       {
         "path": "cad/Tilt switch/shape.json",
-        "bytes": 1227,
-        "sha256": "789436bee2a25b5ba327a4f586b6ec0dadeefa99d767a00f35be2b38d6061b0c"
+        "bytes": 1346,
+        "sha256": "f8934304f22509fee6cd07d7f3fe79729aad145c83b037c083f69a0538f72bcb"
       },
       {
         "path": "cad/Tilt switch/part.step",
-        "bytes": 44435,
-        "sha256": "8eb86a0280c11312b93c783cd71db239176b782db3d88b179f54f924ddc4d60c"
+        "bytes": 71233,
+        "sha256": "af1509f81513a891055c3e0cc60d465ffa9ac84de63278713113dc605d1641d1"
       }
     ]
   }

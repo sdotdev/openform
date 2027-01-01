@@ -1,12 +1,12 @@
 {
   "id": "front-left-axle",
-  "name": "Front left axle",
-  "parent": "chassis",
+  "name": "Front-left axle",
+  "parent": "motor-front-left",
   "child": "wheel-front-left",
   "moves": {
     "motion": "turns",
     "about_mm": [
-      95,
+      70,
       61,
       31.5
     ],
@@ -30,6 +30,22 @@
     "to_start": {
       "state": "unknown",
       "reason": "Not measured yet."
+    }
+  },
+  "driven_by": {
+    "motor": "motor-front-left",
+    "ratio": 1,
+    "offset": 0,
+    "efficiency": {
+      "state": "known",
+      "number": 1,
+      "unit": "1",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
     }
   }
 }

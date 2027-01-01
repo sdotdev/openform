@@ -1,9 +1,0 @@
-{
-  "id": "red-on-chassis",
-  "name": "Collar and coin writing on chassis",
-  "parent": "chassis",
-  "child": "red",
-  "moves": {
-    "motion": "fixed"
-  }
-}

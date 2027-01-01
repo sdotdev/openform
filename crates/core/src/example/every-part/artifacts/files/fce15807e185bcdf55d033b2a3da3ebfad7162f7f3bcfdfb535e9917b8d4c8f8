@@ -1,0 +1,17 @@
+// A 9 V block, Energizer 522: black case, copper top and the two snaps. In mm, the maker's sizes.
+function draw(cad) {
+  const snap = (x) => cad.makeCylinder(2.9, 2.1, [x, 0, 46.4]);
+  return [
+    { shape: cad.makeBox([-13.25, -8.75, 0], [13.25, 8.75, 36]), name: "Case", colour: "#1b1c20" },
+    { shape: cad.makeBox([-13.25, -8.75, 36], [13.25, 8.75, 46.4]), name: "Top", colour: "#b8722f" },
+    { shape: snap(-6.35).fuse(snap(6.35)), name: "Snaps", colour: "#c9ccd2" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

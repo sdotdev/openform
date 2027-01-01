@@ -53,15 +53,15 @@ const serious = (project: Project) => checkWires(project).problems.map((p) => p.
 test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures that its model reads", (_, entry) => {
   const part = recordOf(entry, "one", entry.name);
   const has = part.pins.map((p) => p.id);
-  // Screws and nuts do nothing in a run.
-  if (entry.kind === "hardware") return;
+  // Screws, nuts and other pieces with no pins do nothing in a run.
+  if (entry.kind === "hardware" || !has.length) return;
   const board = BOARDS.get(entry.figures.twin_model ?? "");
   if (board) {
     for (const pin of part.pins.filter((p) => p.role === "input_or_output")) expect(board.pins).toContain(pin.id);
     return;
   }
   // A wheel is only rolled by its joint, and a battery only feeds wires. Neither has anything to run.
-  if (entry.id === "wheel-tt" || entry.id.startsWith("battery-4aa")) return;
+  if (entry.id === "wheel-tt" || entry.id.startsWith("battery-4aa") || entry.id.endsWith("x18650")) return;
   if (entry.id === "battery-9v" || entry.id === "breadboard-power") return;
   // openform builds for the Mega and the Pico, but has no simulation of them.
   if (entry.id === "arduino-mega-2560" || entry.id === "raspberry-pi-pico") return;

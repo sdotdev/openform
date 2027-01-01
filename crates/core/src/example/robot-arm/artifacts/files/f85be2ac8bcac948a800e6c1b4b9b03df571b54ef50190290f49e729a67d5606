@@ -1,0 +1,71 @@
+// Steer with the two joysticks of the remote, or press the button (or the left stick)
+// to reach down and pick up, or to stand up and let go. Four servos turn the waist, the shoulder, the elbow and the gripper, a degree at a time.
+#include <Servo.h>
+
+const int BUTTON = 2;
+const int STICK_PRESS = 4;
+// Left stick: waist (x), shoulder (y). Right stick: gripper (x), elbow (y).
+const int STICKS[4] = {A0, A1, A3, A2};
+const int PINS[4] = {9, 10, 11, 5};
+const int MOST[4] = {90, 28, 30, 30};
+
+Servo joints[4];
+int angle[4] = {45, 15, 15, 30};
+int want[4] = {45, 15, 15, 30};
+// A stick of the app on the computer that is held over: -1, 0 or 1 for each joint.
+int held[4] = {0, 0, 0, 0};
+bool holding = false;
+bool wasDown = false;
+
+void aim(int waist, int shoulder, int elbow, int grip) {
+  want[0] = waist;
+  want[1] = shoulder;
+  want[2] = elbow;
+  want[3] = grip;
+}
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(STICK_PRESS, INPUT_PULLUP);
+  Serial.begin(9600);
+  for (int i = 0; i < 4; i++) {
+    joints[i].write(angle[i]);
+    joints[i].attach(PINS[i], 500, 2400);
+  }
+}
+
+void loop() {
+  // The app on the computer sends a letter when a stick is pushed over, and another when it is let
+  // go: l r for the waist, b f the shoulder, u d the elbow, o c the gripper, x y z w to let go.
+  // p is the stick's press.
+  bool pressed = false;
+  while (Serial.available() > 0) {
+    char command = Serial.read();
+    if (command == 'p') pressed = true;
+    for (int i = 0; i < 4; i++) {
+      if (command == "lbuo"[i]) held[i] = -1;
+      if (command == "rfdc"[i]) held[i] = 1;
+      if (command == "xyzw"[i]) held[i] = 0;
+    }
+  }
+  bool down = digitalRead(BUTTON) == LOW || digitalRead(STICK_PRESS) == LOW;
+  if ((down && !wasDown) || pressed) {
+    holding = !holding;
+    if (holding) aim(75, 28, 30, 0);
+    else aim(45, 15, 15, 30);
+    Serial.println(holding ? F("Picking up") : F("Letting go"));
+  }
+  wasDown = down;
+  for (int i = 0; i < 4; i++) {
+    // A stick pushed well off its middle moves its joint, a degree at a time.
+    int push = analogRead(STICKS[i]);
+    if (push > 800 || held[i] > 0) want[i] = min(want[i] + 1, MOST[i]);
+    if (push < 220 || held[i] < 0) want[i] = max(want[i] - 1, 0);
+  }
+  for (int i = 0; i < 4; i++) {
+    if (angle[i] < want[i]) angle[i]++;
+    if (angle[i] > want[i]) angle[i]--;
+    joints[i].write(angle[i]);
+  }
+  delay(20);
+}

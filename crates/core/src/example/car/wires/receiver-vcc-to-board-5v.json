@@ -1,0 +1,12 @@
+{
+  "id": "receiver-vcc-to-board-5v",
+  "from": {
+    "instance_id": "receiver",
+    "pin_id": "vcc"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red"
+}

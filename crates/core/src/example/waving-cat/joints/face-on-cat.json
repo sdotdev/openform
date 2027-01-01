@@ -1,0 +1,9 @@
+{
+  "id": "face-on-cat",
+  "name": "Face on cat",
+  "parent": "cat",
+  "child": "face",
+  "moves": {
+    "motion": "fixed"
+  }
+}

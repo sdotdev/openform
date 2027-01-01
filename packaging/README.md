@@ -1,7 +1,8 @@
 # Packaging
 
-How openform's installers are built and checked. Everything here makes
-**unsigned development builds**. Nothing is published or released.
+How openform's installers are built, checked and updated. The installers are not
+code signed. No release has been made yet; see [Updating](#updating) for releases
+and the testing channel.
 
 | File | What it does |
 | --- | --- |

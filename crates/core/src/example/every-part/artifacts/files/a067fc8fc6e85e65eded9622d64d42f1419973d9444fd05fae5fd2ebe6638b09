@@ -1,0 +1,23 @@
+// A 28BYJ-48 stepper with its driver board behind it. All sizes are in mm. The shaft stands up on x = 0, y = 0.
+function draw(cad) {
+  const body = cad.makeCylinder(14, 19, [0, -8, 0], [0, 0, 1]);
+  const shaft = cad.makeCylinder(2.5, 10, [0, 0, 19], [0, 0, 1]);
+  const board = cad.makeBox([-17.5, 5, 0], [17.5, 36, 2]);
+  const pins = [-6.35, -3.81, -1.27, 1.27, 3.81, 6.35]
+    .map((x) => cad.makeBox([x - 0.3, 19.7, -6], [x + 0.3, 20.3, 0]))
+    .reduce((a, b) => a.fuse(b));
+  return [
+    { shape: body, name: "Motor", colour: "#c9ccd2" },
+    { shape: shaft, name: "Shaft", colour: "#d8b24a" },
+    { shape: board, name: "Driver board", colour: "#1d7a46" },
+    { shape: pins, name: "Pins", colour: "#d8b24a" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Temperature sensor/Temperature sensor.js",
-        "bytes": 289,
-        "sha256": "0770f40453e5ea992b5d9fc678301cbd356bb7af15e80450bb5e2bbf5d272c27"
+        "bytes": 842,
+        "sha256": "dcc83722489df1ad0986f85bfc349dce8d689f5e80d33d8114735ddfc0a3bdc9"
       },
       {
         "path": "cad/Temperature sensor/source.json",

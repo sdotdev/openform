@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "esp32-c3-devkitm-1-code"
         },
-        "revision": "ab062fb73c114b02b8f3faccf059153c470dc8baeb19fb1aa5332ba7c90f1a64"
+        "revision": "9eb11996b1d849db4b2f1628b70b53c8891cdd0be34fbbcceb166731d4e302af"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/ESP32-C3 board/view.bin",
-        "bytes": 27312,
-        "sha256": "e418d8d19d748921ccb11327a66a906f940f64ee5f08f0c7a83b9cbdf3c5a129"
+        "bytes": 25200,
+        "sha256": "b0a90231c843294bf9bb7c4c5417dfb36f6d188a0d5593dd59a6e11bcfa5d20e"
       },
       {
         "path": "cad/ESP32-C3 board/part.solids.json",
         "bytes": 13210,
-        "sha256": "e162c0d81c7134dc1729cb3e9637b760de1e9d1c50e8b7665dcce09493fadd05"
+        "sha256": "83f3e8a6e8ff26ea00cf2dba0ca44d0fb0b571a639b2b631d5453b4236dec917"
       },
       {
         "path": "cad/ESP32-C3 board/shape.json",
-        "bytes": 1269,
-        "sha256": "a7d46ce98cb6eb6dc951bbb5fbd8df3379cb9eb506b079db3a9ded722d3e11dc"
+        "bytes": 1477,
+        "sha256": "58c516d0bb64f99b66e372f193cce98a327376ea79443bce70770988591f2637"
       },
       {
         "path": "cad/ESP32-C3 board/part.step",
-        "bytes": 518670,
-        "sha256": "29fe7269efa972408f13abb122ddf65bbd9975c69c52c4541cdf5b85e98f51e3"
+        "bytes": 536296,
+        "sha256": "5a2b3cf723b5476fe1a1c52c53e732a475d03c35ee16c328579e5efd40adc39f"
       }
     ]
   }

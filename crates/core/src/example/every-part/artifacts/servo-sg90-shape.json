@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "servo-sg90-code"
         },
-        "revision": "590979b33faf1fc92d0d6d7ef7fe13b014ad23355a2ef202041be761c2009a72"
+        "revision": "ededc79f2373fff8b09ac4f23fd839bface318e431b764e6c4f048a698136020"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Small servo/view.bin",
-        "bytes": 26952,
-        "sha256": "0bc9a3f232d0afdd9f2a3fde63acff2b1826675bb502b7b3784f1b5701a13dac"
+        "bytes": 30552,
+        "sha256": "fc4bfb6338bf2dc61c024ab90ead060c5fdbc7bb68275e72ad4a255f1f6e759f"
       },
       {
         "path": "cad/Small servo/part.solids.json",
-        "bytes": 31045,
-        "sha256": "26065840a7cc72aa377251bafb596e56849c7ff1f16fbffbc7fce2b819fd3c22"
+        "bytes": 32380,
+        "sha256": "88a4f44c1582f349b16f37fe5aa29853c11e18cfb4c440a44cf467368e1db61b"
       },
       {
         "path": "cad/Small servo/shape.json",
-        "bytes": 1294,
-        "sha256": "26db334e838b756e0d2f83bf8bc237dde817c9fbd59590650fe8f5c685cd64d4"
+        "bytes": 1469,
+        "sha256": "3cb125108ad2c836d5081e55b06ecb4bd836c644ffeaf9bb3c35600382bdcf7b"
       },
       {
         "path": "cad/Small servo/part.step",
-        "bytes": 64737,
-        "sha256": "3f419667e414428663b895bc60d9f0ce4a7cfd46608a133cb5ef560590637bd5"
+        "bytes": 146381,
+        "sha256": "86ea0a06918f1c5b5ba04d01ea2a918b451793cd15df273e120cb615ca87f29a"
       }
     ]
   }

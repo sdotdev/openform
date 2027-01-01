@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "lcd-16x2-i2c-code"
         },
-        "revision": "67b2eec874c62762e3ae90c333d3d91ec65b737432f66f455bed8d2bc8f02780"
+        "revision": "d9907e776def54e71ddf0af89d9fe4644af60c1f6c83446b4d19dde460b1f398"
       }
     ],
     "tool": {
@@ -28,8 +28,8 @@
     "files": [
       {
         "path": "cad/Letter screen/view.bin",
-        "bytes": 3024,
-        "sha256": "718ed8e0894219d2f0215bc19a0f89b854f8acf17cd67d0ddbeb5743cc50b72e"
+        "bytes": 2976,
+        "sha256": "a4761dfa12d262301dbc46850f3057338fc6bc31c1326b0ec04fae5cfdeb6ef4"
       },
       {
         "path": "cad/Letter screen/part.solids.json",
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Letter screen/shape.json",
-        "bytes": 1228,
-        "sha256": "bf8d7c20402124bb7c86a844ee1769369cfe7d7d55e03a801a6926673e8239ce"
+        "bytes": 1251,
+        "sha256": "f3dc8d81cc512c5cb459cfecdb2dd817debd7026897b63ac50048bf00d334158"
       },
       {
         "path": "cad/Letter screen/part.step",
-        "bytes": 59450,
-        "sha256": "af37190a313061366a100b45e60626ca21dbf92530a9c833ca4ef6a7041ab734"
+        "bytes": 61337,
+        "sha256": "beeb88c7bbc957dc00b4db502320840a4a326d51cdf421417429e2558c915f7d"
       }
     ]
   }

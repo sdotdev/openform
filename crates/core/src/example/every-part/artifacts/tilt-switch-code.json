@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Tilt switch/Tilt switch.js",
-        "bytes": 286,
-        "sha256": "05f83fd0e1e5552c27bbff954812ca77a70f257e98db56b643f96add7de8b890"
+        "bytes": 839,
+        "sha256": "ae8a3126d4ca8b0aa966c090fe80b6bd80991954956f1a5fd8fc6cec16d28ba5"
       },
       {
         "path": "cad/Tilt switch/source.json",

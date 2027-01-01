@@ -1,0 +1,20 @@
+{
+  "id": "bracket-rear-left",
+  "part_id": "bracket",
+  "name": "Rear left bracket",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -62,
+      25.6,
+      43
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

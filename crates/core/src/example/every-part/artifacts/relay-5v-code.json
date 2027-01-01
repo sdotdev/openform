@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Relay/Relay.js",
-        "bytes": 316,
-        "sha256": "3d73e906c94d6fbb2f9552a027bb1bb2fa8734f36327c951b3336d34faf25630"
+        "bytes": 1307,
+        "sha256": "eaebb62a7a38df79193dd4fdd384ea0916b66a100deb3b2e2844a5236995a524"
       },
       {
         "path": "cad/Relay/source.json",

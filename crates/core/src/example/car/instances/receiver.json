@@ -1,0 +1,20 @@
+{
+  "id": "receiver",
+  "part_id": "receiver",
+  "name": "Remote receiver",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      92,
+      0,
+      52
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

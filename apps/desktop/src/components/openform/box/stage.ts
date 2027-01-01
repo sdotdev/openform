@@ -552,7 +552,7 @@ export const EXAMPLES = [
   { key: "waving-cat", drawing: "cat", said: "A waving cat!", is: "The example cat that waves." },
   { key: "desk-lamp", drawing: "lamp", said: "A desk lamp!", is: "The example lamp that looks up." },
   { key: "rocket", drawing: "rocket", said: "A rocket!", is: "The example rocket that lifts off." },
-  { key: "car", drawing: "car", said: "A little car!", is: "The example car that drives by itself." },
+  { key: "car", drawing: "car", said: "A little car!", is: "The example car that you drive." },
   { key: "flower", drawing: "plant", said: "A plant!", is: "The example flower that looks up to the sun." },
 ] as const;
 export type Example = (typeof EXAMPLES)[number];

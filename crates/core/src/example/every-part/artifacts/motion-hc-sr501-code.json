@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Motion sensor/Motion sensor.js",
-        "bytes": 288,
-        "sha256": "966735a68817ea5e17ce4a3f6a239fceb9c2ce7f10d5c767409effcf9e39bddb"
+        "bytes": 1000,
+        "sha256": "394e892d21a0177240c8c773f224acf446f59d170f89607b58a93f8f76a71e1e"
       },
       {
         "path": "cad/Motion sensor/source.json",

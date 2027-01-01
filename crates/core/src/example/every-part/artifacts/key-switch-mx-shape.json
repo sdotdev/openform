@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "key-switch-mx-code"
         },
-        "revision": "416015ba4fbaa68e58500ac6bbc416adf11dc3397d7eedb41f8c826ac8ea35a4"
+        "revision": "bdd5b0b04c55bfe119c2819eeaff4957437c501570f3d129f0b3dee7d6fc7cfb"
       }
     ],
     "tool": {
@@ -29,7 +29,7 @@
       {
         "path": "cad/Key switch/view.bin",
         "bytes": 26064,
-        "sha256": "ae042d6722bcdde7b1ce1cfc0fb10f19a370b42a69c09e9445e0002ca736e74f"
+        "sha256": "9a59a9be95b8cc08a5514de457782a505d6b4f0d7c6974bd9126f9e00d3f50e9"
       },
       {
         "path": "cad/Key switch/part.solids.json",
@@ -38,13 +38,13 @@
       },
       {
         "path": "cad/Key switch/shape.json",
-        "bytes": 1320,
-        "sha256": "ee7f01da06d9d36b35d4b4966a83db36b4ccf655aab7981b3df1227708b0a761"
+        "bytes": 1362,
+        "sha256": "1dd141f4b65870e7929b3579f1aaf4ef862896e33451861f945aa7d1e8b5b444"
       },
       {
         "path": "cad/Key switch/part.step",
-        "bytes": 131550,
-        "sha256": "8dc1c1bb134b26210e306a1bd0407fe97367cc32185e39fa831a740309dc619a"
+        "bytes": 131862,
+        "sha256": "d1d89f4afb47bd4677115ecfe72b01963b7e58f7ba5c34c117b0a3077ecd584d"
       }
     ]
   }
