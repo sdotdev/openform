@@ -1,6 +1,0 @@
-// The base of the lamp, with a block that holds the neck's servo. All sizes are in mm, z is up.
-function main(cad) {
-  const plate = cad.makeBox([-58, -80, 0], [105, 52, 4]);
-  const block = cad.makeBox([-21.2, -14, 4], [10.8, 4, 23.8]);
-  return plate.fuse(block);
-}

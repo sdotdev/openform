@@ -1,0 +1,13 @@
+{
+  "title": "Fit the resistor",
+  "instruction": "Take the resistor and fit it on the base. Connect the wire shown.",
+  "pieces": [
+    "resistor"
+  ],
+  "wires": [
+    "board-d6-to-resistor-a"
+  ],
+  "after": [
+    "02-neck-servo"
+  ]
+}

@@ -5,6 +5,8 @@ import { leastBlocked, reachOf, wayIn, waysIn } from "../src/way-in.ts";
 
 // What goes in in a way that a straight line through boxes cannot show.
 const BY_HAND: Record<string, string> = {
+  "desk-lamp neck": "the post with its pin is bent back a little and springs in",
+  "robot-arm upper-arm": "the post with its pin is bent back a little and springs in",
   "flower post": "its teeth turn the petals and the drive gear as it slides down",
   "flower drive-gear": "the batteries only rest on the base and are moved aside",
   "waving-cat paw-servo": "it slides into its pocket from the side; the cat's convex parts fill the pocket a little",

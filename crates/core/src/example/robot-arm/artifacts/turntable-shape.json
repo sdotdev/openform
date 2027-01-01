@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "turntable-code"
         },
-        "revision": "26b2d83c29476e1dbe83e542de566c142eff4479b9184e6966ed32b9ca2fcef6"
+        "revision": "0d22e317a07b18d990d4539db799c01723e9adacda8e9481f140d8d74a22a8da"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Turntable/view.bin",
-        "bytes": 1488,
-        "sha256": "615805cfd1c8604478930456582d8f929129be9210700a6b5c2c7d0f9f440c8a"
+        "bytes": 3792,
+        "sha256": "89601975376531639e99454e72b597b95c32350f64b8561de68122f5d877fbe0"
       },
       {
         "path": "cad/Turntable/part.solids.json",
-        "bytes": 511,
-        "sha256": "3700e4152cbef83a5f6f7d271bcf814702899e68c97fc7629c004cf86e59e29e"
+        "bytes": 1373,
+        "sha256": "7b6ba4df92cb810bce688d8d39185576401563bde9340daf143d03e33702175d"
       },
       {
         "path": "cad/Turntable/shape.json",
-        "bytes": 1240,
-        "sha256": "db2fafc4098bbc9cbc912f8a888c9a31d3a0fa60ae38879ddfe626137e27158b"
+        "bytes": 1226,
+        "sha256": "7ff87f37f0b1f01fc262a81d05d5ce46e263eacf811b7eee275f50da17d920dd"
       },
       {
         "path": "cad/Turntable/part.step",
-        "bytes": 29683,
-        "sha256": "000bd337067cc0ba1a6105926d71c437695396252a86161dfd0f6511fafea2e5"
+        "bytes": 74705,
+        "sha256": "82591c05f6f25fa1cdad5494634a47be5cdd79ba3f46a13a79d2757af7d3db66"
       }
     ]
   }

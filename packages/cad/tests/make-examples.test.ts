@@ -68,7 +68,17 @@ export type Definition = {
   app?: [label: string, send: string][];
   // Joysticks of that page, worked by the mouse or by four keys (up, left, down, right). Each
   // sends a letter when pushed over, and one of `rest` (up and down, then sideways) when let go.
-  sticks?: { name: string; keys: string; up: string; left: string; down: string; right: string; rest: string }[];
+  // `does` says what its keys move.
+  sticks?: {
+    name: string;
+    keys: string;
+    up: string;
+    left: string;
+    down: string;
+    right: string;
+    rest: string;
+    does: string;
+  }[];
 };
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -226,7 +236,7 @@ async function write(made: Definition, client: CadClient) {
       .replace(
         "{{sticks}}",
         sticks.length
-          ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>\n  <p>Keys: W A S D, the arrows and Space.</p>`
+          ? `<div class="sticks">\n    ${sticks.join("\n    ")}\n  </div>\n  <p>${made.sticks?.map((s) => s.does).join(". ")}. Space picks up or lets go.</p>`
           : "",
       )
       .replace("{{buttons}}", buttons.join("\n    "));
