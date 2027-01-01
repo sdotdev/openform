@@ -304,6 +304,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         };
         return { from: end(wire.from), to: end(wire.to), via: wireWay(project, wire), colour: wireColour(wire.colour) };
       }),
+      Date.now() - worked.current < 15_000,
     );
     // Not known at first: the same pieces can still have the tint of before.
     let touched: string | undefined;

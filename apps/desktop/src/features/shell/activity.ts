@@ -102,7 +102,6 @@ type Place = Pick<Activity, "view" | "part" | "file" | "on" | "read" | "open">;
 
 /** All of a view. */
 const all = (view: ViewId): Place => ({ view, on: [`#panel-${view}`] });
-const DRAWING = '[data-show="drawing"]';
 const MODEL = '[data-show="model"]';
 
 /** openform's own tools, as the AI programs name them: the words while it runs and after. */
@@ -121,7 +120,7 @@ const OWN: Record<string, [string, string, Place]> = {
   wiring: [
     "Checking the wiring",
     "Checked the wiring",
-    { view: "wiring", part: "drawing", on: [DRAWING], read: true, open: true },
+    { view: "view3d", part: "model", on: [MODEL], read: true, open: true },
   ],
   fit: ["Checking how the pieces fit", "Checked the fit", { view: "view3d", part: "model", on: [MODEL], open: true }],
   shape: ["Trying a shape", "Tried a shape", { view: "view3d", part: "model", on: [MODEL], open: true }],
@@ -139,10 +138,8 @@ const aside = (path: string) =>
 
 /** Where the records and files of a project are seen. */
 function placeOf(path: string): Place {
-  const wire = /^wires\/([^/]+)\.json$/.exec(path)?.[1];
-  if (/^wires\//.test(path))
-    return { view: "wiring", part: "drawing", on: [...(wire ? [`[data-wire=${quoted(wire)}]`] : []), DRAWING] };
-  if (/^(parts|instances)\//.test(path)) return { view: "view3d", part: "model", file: path, on: [MODEL] };
+  // Wires are laid in the model, beside the pieces they join.
+  if (/^(wires|parts|instances)\//.test(path)) return { view: "view3d", part: "model", file: path, on: [MODEL] };
   if (/^materials\//.test(path)) return all("materials");
   if (/^requirements\/|^dossier\.json$|^brief\.md$/.test(path)) return all("brief");
   if (path === "buying.json") return all("buy");
@@ -233,12 +230,12 @@ function drafting(reply: string): Omit<Activity, "key"> | undefined {
   const kind = /"kind"\s*:\s*"(\w+)"/.exec(block)?.[1];
   if (kind === "brief") return { words: "Writing the Brief", ...all("brief") };
   if (kind === "questions") return { words: "Writing questions for you" };
-  if (kind === "circuit") return { words: "Drawing up the wires", view: "wiring", on: [DRAWING], open: true };
+  if (kind === "circuit") return { words: "Drawing up the wires", view: "view3d", on: [MODEL], open: true };
   if (kind === "fix") return { words: "Working out a change" };
   if (kind !== "design") return undefined;
   const parts = block.indexOf('"parts"');
   const wires = block.indexOf('"wires"');
-  if (wires >= 0 && wires > parts) return { words: "Drawing up the wires", view: "wiring", on: [DRAWING], open: true };
+  if (wires >= 0 && wires > parts) return { words: "Drawing up the wires", view: "view3d", on: [MODEL], open: true };
   const named =
     parts < 0 ? undefined : [...block.slice(parts).matchAll(/"name"\s*:\s*"((?:[^"\\\n]){1,40})"/g)].at(-1)?.[1];
   return { words: named ? `Designing: ${visible(named)}` : "Designing", view: "view3d", on: [MODEL], open: true };

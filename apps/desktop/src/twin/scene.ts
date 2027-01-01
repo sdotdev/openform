@@ -226,15 +226,23 @@ function spot() {
   return new CanvasTexture(canvas);
 }
 
+/** A wire by what it joins, to tell a new one from those already there. */
+const named = ({ from, to, colour }: Lead) => JSON.stringify([from, to, colour]);
+
 export interface Hand {
   hand: number;
   id: string;
   x: number;
   y: number;
+  /** The other end, for a hand that lays a wire. */
+  to?: string;
 }
 
 export class View {
   readonly #staging = new Staging();
+  /** New wires are laid like new pieces, each once what it joins stands there. */
+  readonly #stringing = new Staging();
+  readonly #unstrung = new Set<string>();
   /** Pieces that the staging hid, to be shown again at their turn. */
   readonly #hidden = new Set<string>();
   #hands: ((hands: Hand[]) => void) | undefined;
@@ -502,10 +510,42 @@ export class View {
         y: y + away * clientHeight * 0.35,
       });
     }
-    // Wires are laid once what they join stands there.
-    this.#wires.visible = !this.#staging.busy;
+    this.#string(now, new Set([...waiting, ...turns.map((t) => t.id)]), hands);
     this.#hands?.(hands);
-    if (this.#staging.busy) requestAnimationFrame(() => this.draw());
+    if (this.#staging.busy || this.#stringing.busy) requestAnimationFrame(() => this.draw());
+  }
+
+  /** Draws each new wire from one end to the other, at the same time as pieces elsewhere are put in. */
+  #string(now: number, placing: Set<string>, hands: Hand[]) {
+    const ready = this.#leads.filter(
+      (lead) => this.#unstrung.has(named(lead)) && !placing.has(lead.from.id) && !placing.has(lead.to.id),
+    );
+    // A wire has no tube while a piece at its end is still hidden, so they are laid again.
+    if (ready.length) this.#wireUp();
+    const made = new Set(this.#wires.children.map((mesh) => mesh.name));
+    const keys = ready.map(named).filter((key) => made.has(key));
+    for (const key of keys) this.#unstrung.delete(key);
+    if (keys.length) this.#stringing.add(keys, now);
+    const { waiting, turns } = this.#stringing.at(now);
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    for (const mesh of this.#wires.children as Mesh<TubeGeometry>[]) {
+      const turn = turns.find((t) => t.id === mesh.name);
+      mesh.visible = !this.#unstrung.has(mesh.name) && !waiting.has(mesh.name);
+      const { path, tubularSegments, radialSegments } = mesh.geometry.parameters;
+      const laid = turn ? Math.round(turn.place * tubularSegments) * radialSegments * 6 : Infinity;
+      mesh.geometry.setDrawRange(0, laid);
+      if (!turn) continue;
+      const on = path.getPointAt(turn.place).project(this.#camera);
+      const { from, to } = mesh.userData.lead as Lead;
+      const away = (1 - turn.travel) ** 2;
+      hands.push({
+        hand: turn.hand,
+        id: from.id,
+        to: to.id,
+        x: ((on.x + 1) / 2) * clientWidth - away * clientWidth * 0.25,
+        y: ((1 - on.y) / 2) * clientHeight + away * clientHeight * 0.35,
+      });
+    }
   }
 
   #forget(drawn: Map<unknown, Drawn[]>) {
@@ -577,8 +617,16 @@ export class View {
   }
 
   /** Gives the wires to draw between the pieces. */
-  wire(leads: readonly Lead[]) {
+  wire(leads: readonly Lead[], building = false) {
+    const old = new Set(this.#leads.map(named));
+    const fresh = leads.map(named).filter((key) => !old.has(key));
     this.#leads = leads;
+    if (building && fresh.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const key of fresh) this.#unstrung.add(key);
+      // For tests: how many wires were laid while the user watched.
+      const { dataset } = this.#renderer.domElement;
+      dataset.strung = String(Number(dataset.strung ?? 0) + fresh.length);
+    }
     this.#wireUp();
     this.draw();
   }
@@ -654,7 +702,10 @@ export class View {
         this.#cores.set(colour, material);
       }
       material.clippingPlanes = this.#cut.planes;
-      this.#wires.add(new Mesh(new TubeGeometry(path, 24 * path.curves.length, WIRE_MM, 8), material));
+      const mesh = new Mesh(new TubeGeometry(path, 24 * path.curves.length, WIRE_MM, 8), material);
+      mesh.name = named(this.#leads[n]!);
+      mesh.userData.lead = this.#leads[n];
+      this.#wires.add(mesh);
     }
     // For tests: how many wires are in the picture.
     this.#renderer.domElement.dataset.wires = String(this.#wires.children.length);
@@ -1229,7 +1280,9 @@ export class View {
         label.toggleAttribute("hidden", !line.visible);
       }
       this.#shine();
-      if (this.#staging.busy || this.#hidden.size) this.#stage(time);
+      if (this.#staging.busy || this.#hidden.size || this.#stringing.busy || this.#unstrung.size) {
+        this.#stage(time);
+      }
       this.#renderer.render(this.#scene, this.#camera);
       if (this.#whole) window.dispatchEvent(new Event(DRAWN));
       const { clientWidth, clientHeight } = this.#renderer.domElement;
@@ -1369,6 +1422,8 @@ export class View {
 
   dispose() {
     this.#staging.clear();
+    this.#stringing.clear();
+    this.#unstrung.clear();
     cancelAnimationFrame(this.#arriving);
     this.#arrows = undefined;
     this.#handles?.dispose();

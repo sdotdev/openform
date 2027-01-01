@@ -1,4 +1,4 @@
-// The cursors that put new pieces into the model, one to each piece on its way.
+// The cursors that put new pieces and wires into the model, one to each on its way.
 import type { Project } from "@openform/contracts";
 import { useEffect, useState } from "react";
 import { Hand } from "../features/shell/Hand";
@@ -9,9 +9,14 @@ export function Builders({ view, project }: { view: View; project: Project }) {
   useEffect(() => view.onHands(setHands), [view]);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {hands.map(({ hand, id, x, y }) => {
-        const part = project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id);
-        return <Hand key={hand} x={x} y={y} agent="mechanical" words={`Placing ${part?.name ?? "a piece"}`} />;
+      {hands.map(({ hand, id, to, x, y }) => {
+        const name = (id: string) =>
+          project.parts.find((p) => p.id === project.instances.find((i) => i.id === id)?.part_id)?.name ?? "a piece";
+        return to ? (
+          <Hand key={`wire-${hand}`} x={x} y={y} agent="electronics" words={`Wiring ${name(id)} to ${name(to)}`} />
+        ) : (
+          <Hand key={`piece-${hand}`} x={x} y={y} agent="mechanical" words={`Placing ${name(id)}`} />
+        );
       })}
     </div>
   );

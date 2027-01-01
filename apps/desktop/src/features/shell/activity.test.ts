@@ -41,7 +41,7 @@ describe("what the agent is doing", () => {
       open: true,
     });
     const wires = tool("Edit /x", { tool: "edit", outcome: "completed", files: ["wires/a.json"] });
-    expect(at([wires])).toMatchObject({ words: "Wrote a.json", view: "wiring" });
+    expect(at([wires])).toMatchObject({ words: "Wrote a.json", view: "view3d" });
     const both = `Delete ${label.slice(7)}, ${label}`;
     expect(at([tool(both, { tool: "edit" })])?.words).toBe("Writing lamp.ino");
   });
@@ -58,7 +58,7 @@ describe("what the agent is doing", () => {
 
   it("follows openform's own tools under every program's names", () => {
     for (const label of ["openform_app: wiring", "mcp__openform_app__wiring", "openform_app.wiring"])
-      expect(at([tool(label)])).toMatchObject({ words: "Checking the wiring", view: "wiring" });
+      expect(at([tool(label)])).toMatchObject({ words: "Checking the wiring", view: "view3d" });
   });
 
   it("stays with a step that still runs when one beside it is over", () => {
