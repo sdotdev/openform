@@ -8,5 +8,17 @@
     "instance_id": "board",
     "pin_id": "5v"
   },
-  "colour": "red"
+  "colour": "red",
+  "via": [
+    [
+      -46,
+      -33,
+      70
+    ],
+    [
+      20,
+      -33,
+      72
+    ]
+  ]
 }

@@ -1,0 +1,15 @@
+{
+  "title": "Wire the obstacle sensors",
+  "instruction": "Plug the left sensor's OUT into A0 and the right one's into A1, each with its VCC to V and GND to G.",
+  "wires": [
+    "eye-left-out-to-board-a0",
+    "eye-left-vcc-to-board-5v",
+    "eye-left-ground-to-board-gnd-1",
+    "eye-right-out-to-board-a1",
+    "eye-right-vcc-to-board-5v",
+    "eye-right-ground-to-board-gnd-2"
+  ],
+  "after": [
+    "11-receiver"
+  ]
+}

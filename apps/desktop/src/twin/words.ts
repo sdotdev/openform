@@ -5,6 +5,10 @@ export function readingText(reading: Reading): string {
   switch (reading.kind) {
     case "switch":
       return reading.closed ? "Pressed" : "Not pressed";
+    case "power":
+      return reading.closed ? "On" : "Off";
+    case "obstacle":
+      return reading.closed ? "Something ahead" : "Nothing ahead";
     case "light":
       if (reading.lit === "no") return "Off";
       if (reading.lit === "unknown") return "Not known whether it is lit";

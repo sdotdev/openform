@@ -1,0 +1,13 @@
+{
+  "title": "Screw on the servo and put the sensor on it",
+  "instruction": "Screw the servo upright at the front, its wires facing right. Push the bracket onto its shaft and screw the distance sensor to it, looking ahead.",
+  "more": "Turn the shaft to the middle of its travel before you push the bracket on, so that ahead is ahead.",
+  "pieces": [
+    "neck",
+    "sonar-bracket",
+    "sonar"
+  ],
+  "after": [
+    "13-converter"
+  ]
+}

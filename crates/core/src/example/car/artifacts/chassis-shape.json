@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "chassis-code"
         },
-        "revision": "1df59b488061781ee8a163f7f31c6ee83c9549dbf5372dee524fadb5c7d9463f"
+        "revision": "b36c6f382da9d206c67706414c09a6bf884ce262397f3a31e0cc981ce2332c90"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Chassis/view.bin",
-        "bytes": 152112,
-        "sha256": "b1d73ef0abbb146b5c55d75f0fb26810df9da393fc693dd75a2299e1d2ed083d"
+        "bytes": 154560,
+        "sha256": "3c89741a7d9e587a6790e2b0bef1749b86e9b6e8d817c3e11ede1e3f6fb758fe"
       },
       {
         "path": "cad/Chassis/part.solids.json",
-        "bytes": 98715,
-        "sha256": "9f4a590736936b9ea48c7a942942b5e0e712f4aa9b3e4ad38d31ef486f396a38"
+        "bytes": 95963,
+        "sha256": "c9861633cbabbb197d285fb37713d1a5fa82755fe34e08121bf9b4ec56711413"
       },
       {
         "path": "cad/Chassis/shape.json",
-        "bytes": 1227,
-        "sha256": "35cae6537361f7f3e4024fd98f79f53446aeb47d861d410805d908463b2259cc"
+        "bytes": 1354,
+        "sha256": "6005a440c43611c24f4826ae47cf76e96ccd6c94fda55f96c39832c266662a56"
       },
       {
         "path": "cad/Chassis/part.step",
-        "bytes": 195471,
-        "sha256": "7c0eacc4830194b37834488182dad87f109d8889607dd8bc428f3d3001ae7749"
+        "bytes": 237671,
+        "sha256": "3aba060d81f6af41f146f1c097cd563f132459c01f196a4a96caea19b6bb4019"
       }
     ]
   }

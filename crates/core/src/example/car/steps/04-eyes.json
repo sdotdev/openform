@@ -1,0 +1,12 @@
+{
+  "title": "Screw on the two obstacle sensors",
+  "instruction": "Screw the two obstacle sensors under the front, side by side, their lights facing ahead.",
+  "more": "Feed each one's jumpers up through the hole behind it.",
+  "pieces": [
+    "eye-left",
+    "eye-right"
+  ],
+  "after": [
+    "03-leads"
+  ]
+}

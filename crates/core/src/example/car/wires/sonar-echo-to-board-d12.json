@@ -1,0 +1,24 @@
+{
+  "id": "sonar-echo-to-board-d12",
+  "from": {
+    "instance_id": "sonar",
+    "pin_id": "echo"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "d12"
+  },
+  "colour": "yellow",
+  "via": [
+    [
+      94.6,
+      1.3,
+      73
+    ],
+    [
+      80,
+      1.3,
+      73
+    ]
+  ]
+}

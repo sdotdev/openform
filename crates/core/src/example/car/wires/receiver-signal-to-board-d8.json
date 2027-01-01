@@ -8,5 +8,17 @@
     "instance_id": "board",
     "pin_id": "d8"
   },
-  "colour": "yellow"
+  "colour": "yellow",
+  "via": [
+    [
+      -46,
+      -31,
+      70
+    ],
+    [
+      20,
+      -31,
+      72
+    ]
+  ]
 }

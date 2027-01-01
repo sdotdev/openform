@@ -1,0 +1,12 @@
+{
+  "id": "switch-out-to-converter-in_plus",
+  "from": {
+    "instance_id": "switch",
+    "pin_id": "out"
+  },
+  "to": {
+    "instance_id": "converter",
+    "pin_id": "in_plus"
+  },
+  "colour": "red"
+}

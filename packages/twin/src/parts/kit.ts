@@ -89,6 +89,27 @@ export const slideSwitch: PartModel = {
   },
 };
 
+/** The switch in a battery's lead. Its two pins are one wire to the check of the wiring, and open it cuts all power. */
+export const powerSwitch: PartModel = {
+  name: "power-switch",
+  pins: ["in", "out"],
+  settings: {},
+  currents: "It passes whatever the circuit gives it, with no resistance of its own.",
+  // shortcut: every supply of the product goes off with it, which is wrong once one has two batteries and one switch.
+  leavesOut: ["It cuts all power, also of a second supply or of a USB cable."],
+  start(around) {
+    let on = true;
+    return {
+      input(input) {
+        if (input.input !== "press" && input.input !== "let_go") return;
+        on = input.input === "press";
+        around.power(on);
+      },
+      read: () => ({ kind: "power", closed: on }),
+    };
+  },
+};
+
 /** Lights in one case that share their minus side, each run by the model of a single light. */
 export function lights(
   around: Surroundings,

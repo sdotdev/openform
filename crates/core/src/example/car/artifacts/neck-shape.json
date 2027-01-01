@@ -1,0 +1,51 @@
+{
+  "id": "neck-shape",
+  "name": "Small servo, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "neck"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "neck-code"
+        },
+        "revision": "ededc79f2373fff8b09ac4f23fd839bface318e431b764e6c4f048a698136020"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Small servo/view.bin",
+        "bytes": 30552,
+        "sha256": "fc4bfb6338bf2dc61c024ab90ead060c5fdbc7bb68275e72ad4a255f1f6e759f"
+      },
+      {
+        "path": "cad/Small servo/part.solids.json",
+        "bytes": 32380,
+        "sha256": "88a4f44c1582f349b16f37fe5aa29853c11e18cfb4c440a44cf467368e1db61b"
+      },
+      {
+        "path": "cad/Small servo/shape.json",
+        "bytes": 1469,
+        "sha256": "3cb125108ad2c836d5081e55b06ecb4bd836c644ffeaf9bb3c35600382bdcf7b"
+      },
+      {
+        "path": "cad/Small servo/part.step",
+        "bytes": 146381,
+        "sha256": "86ea0a06918f1c5b5ba04d01ea2a918b451793cd15df273e120cb615ca87f29a"
+      }
+    ]
+  }
+}

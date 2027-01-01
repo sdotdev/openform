@@ -1,0 +1,12 @@
+{
+  "title": "Power the Uno from the driver",
+  "instruction": "Join the driver's GND to a GND pin of the Uno, and its 5V to the Uno's 5V pin.",
+  "more": "Not VIN: that pin needs at least 7 V.",
+  "wires": [
+    "driver-ground-to-board-gnd-1",
+    "driver-power-to-board-5v"
+  ],
+  "after": [
+    "09-shield"
+  ]
+}

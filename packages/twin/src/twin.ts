@@ -244,6 +244,7 @@ export class Twin {
   readonly #printed = new Set<string>();
   /** Set once a person or a talk did something that the run does not say, so it is not the saved run any more. */
   #stepped_in = false;
+  #off = false;
 
   /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
   constructor({ project, simulation, firmware, shapes = {}, closeness = {}, weights = {}, strengths = {} }: Setup) {
@@ -583,6 +584,7 @@ export class Twin {
       return home.get(element);
     };
     const powered = wiring.powered(id);
+    const off = () => this.#off;
     // An output of a part may be set from inside, so each one is a source that starts switched off.
     for (const pin of piece.part.pins) if (pin.role === "output") this.#addSource(at(pin.id));
     const now = () => this.#clock();
@@ -593,7 +595,10 @@ export class Twin {
       get seconds() {
         return now();
       },
-      powered,
+      get powered() {
+        return off() ? false : powered;
+      },
+      power: (on) => this.#power(on),
       net,
       volts: (pin) => this.#volts(net(pin)),
       held: (pin) =>
@@ -652,6 +657,19 @@ export class Twin {
 
   #touch(net: number) {
     for (const island of this.#islandsOf.get(net) ?? []) this.#dirty.add(island);
+  }
+
+  /** A switch in the battery's lead cuts every supply, and the board starts afresh when it is back. */
+  #power(on: boolean) {
+    if (on !== this.#off) return;
+    this.#off = !on;
+    for (const [net, rail] of this.#wiring.rails) {
+      const source = this.#sources.get(`rail ${net}`);
+      if (source) source.volts = on ? rail.volts : 0;
+      this.#touch(net);
+    }
+    this.#chip?.power?.(on);
+    this.#settle();
   }
 
   #onDrive(pin: string) {

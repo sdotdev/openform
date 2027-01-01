@@ -1,0 +1,9 @@
+{
+  "id": "eye-right-on-chassis",
+  "name": "Right obstacle sensor on chassis",
+  "parent": "chassis",
+  "child": "eye-right",
+  "moves": {
+    "motion": "fixed"
+  }
+}

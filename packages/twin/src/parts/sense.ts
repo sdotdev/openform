@@ -62,6 +62,48 @@ export const distance: PartModel = {
   },
 };
 
+/** How near something has to be for an infrared obstacle sensor to see it, in mm. Its trimmer sets 20 to 300. */
+const OBSTACLE_MM = 150;
+/** How often it looks again, in seconds. */
+const LOOK = 0.02;
+
+export const obstacle: PartModel = {
+  name: "ir-obstacle",
+  pins: ["vcc", "out", "ground"],
+  outputs: ["out"],
+  settings: {},
+  currents: "It takes what its record says at worst. The wiring check adds that.",
+  leavesOut: [
+    "It sees the walls of the floor when the product has wheels, and otherwise a hand that a run puts there. Dark or shiny things, and lines on the floor, are not simulated.",
+  ],
+  start(around) {
+    let hand = false;
+    let low = false;
+    const look = () => {
+      const seen = around.wallAhead([1, 0, 0]);
+      low = around.powered === true && (hand || (seen !== undefined && seen < OBSTACLE_MM));
+      around.hold("out", low ? 0 : around.volts("vcc").volts);
+    };
+    if (!around.after) around.unsure(`${around.name} only follows what is in front of it on an Uno.`);
+    const again = () => {
+      look();
+      around.after?.(LOOK, again);
+    };
+    // At rest its output is high. It looks for the first time once the floor is there.
+    around.hold("out", around.volts("vcc").volts);
+    around.after?.(LOOK, again);
+    return {
+      changed: look,
+      input(input) {
+        if (input.input !== "press" && input.input !== "let_go") return;
+        hand = input.input === "press";
+        around.change(look);
+      },
+      read: () => ({ kind: "obstacle", closed: low }),
+    };
+  },
+};
+
 /** A passive piezo buzzer: it sounds at the rate at which its voltage goes up and down, as tone() makes it. */
 export const buzzer: PartModel = {
   name: "buzzer",

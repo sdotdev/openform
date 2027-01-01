@@ -152,6 +152,49 @@ function Clip({ x, y }: { x: number; y: number }) {
   );
 }
 
+/** Something with wheels is tried on the floor: its remote's 2 is held, and it drives off. */
+function Drive({ still }: { still: boolean }) {
+  return (
+    <>
+      <rect x={60} y={50} width={110} height={220} rx={20} fill={real("black")} />
+      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((key) => {
+        const x = 85 + ((key - 1) % 3) * 30;
+        const y = 90 + Math.floor((key - 1) / 3) * 40;
+        return (
+          <g key={key}>
+            <circle cx={x} cy={y} r={12} fill={key === 2 ? real("red") : real("grey")} />
+            <text x={x} y={y + 5} textAnchor="middle" fontSize={14} fill="#fff">
+              {key}
+            </text>
+          </g>
+        );
+      })}
+      <text x={115} y={300} textAnchor="middle" fontSize={20} fill="var(--foreground)">
+        Hold 2
+      </text>
+      <motion.g
+        animate={still ? {} : { x: [0, 120, 120] }}
+        transition={{ ...forever, times: [0, 0.85, 1] }}
+      >
+        {[250, 380].map((x) => (
+          <g key={x}>
+            <circle cx={x} cy={220} r={34} fill={real("black")} />
+            <circle cx={x} cy={220} r={13} fill={real("yellow")} />
+          </g>
+        ))}
+        <rect x={215} y={185} width={210} height={14} rx={4} fill={real("grey")} />
+        <rect x={250} y={150} width={90} height={35} rx={4} fill={real("black")} />
+        {/* The distance sensor at the front, on its servo. */}
+        <rect x={388} y={160} width={24} height={25} rx={3} fill={real("blue")} />
+        <rect x={394} y={122} width={16} height={38} rx={3} fill={real("blue")} />
+        <circle cx={412} cy={132} r={7} fill={real("solder")} />
+        <circle cx={412} cy={150} r={7} fill={real("solder")} />
+      </motion.g>
+      <path d="M 200 258 H 600" stroke="var(--foreground)" strokeWidth={3} strokeLinecap="round" />
+    </>
+  );
+}
+
 export function HandPicture({
   project,
   action,
@@ -167,6 +210,7 @@ export function HandPicture({
   const wires = own.length > 0 ? own : project.wires;
   const led = project.parts.find((p) => p.settings.colour?.kind === "word");
   const ledColour = led?.settings.colour?.kind === "word" ? real(led.settings.colour.value) : real("red");
+  const drives = project.parts.some((p) => p.settings.wheel_radius);
   const end =
     action.do === "solder" ? own.flatMap((w) => [w.from, w.to]).find((e) => e.instance_id === action.at) : undefined;
   return (
@@ -413,7 +457,8 @@ export function HandPicture({
             </>
           );
         })()}
-      {action.do === "test" && (
+      {action.do === "test" && drives && <Drive still={still} />}
+      {action.do === "test" && !drives && (
         <>
           <circle cx={180} cy={170} r={80} fill={real("black")} />
           <motion.circle

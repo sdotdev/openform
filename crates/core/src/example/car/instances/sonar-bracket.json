@@ -1,0 +1,20 @@
+{
+  "id": "sonar-bracket",
+  "part_id": "sonar-bracket",
+  "name": "Sensor bracket",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      91,
+      0,
+      75.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

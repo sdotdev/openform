@@ -1,0 +1,9 @@
+{
+  "id": "sonar-on-sonar-bracket",
+  "name": "Distance sensor on sonar-bracket",
+  "parent": "sonar-bracket",
+  "child": "sonar",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -13,6 +13,8 @@ export interface Surroundings {
   readonly seconds: number;
   /** Whether its ground and its supply are connected, with a voltage that it accepts. Unknown when that voltage is. */
   readonly powered: boolean | "unknown";
+  /** Takes every supply of the product away, or gives it back. */
+  power(on: boolean): void;
   net(pin: string): number;
   volts(pin: string): { state: NetState; volts?: number };
   /**
@@ -125,6 +127,8 @@ export type Reading =
   | { kind: "driver"; output: DriverOutput; second?: DriverOutput }
   /** What a distance sensor has in front of it. `by_hand` when a person set it. */
   | { kind: "distance"; cm: number; by_hand: boolean }
+  | { kind: "power"; closed: boolean }
+  | { kind: "obstacle"; closed: boolean }
   /** `hz` is 0 when it is quiet. */
   | { kind: "sound"; hz: number }
   /** What a part with its own code says about itself. */

@@ -1,0 +1,11 @@
+{
+  "title": "Screw down the Uno",
+  "instruction": "Screw the Uno down on its bosses at the front, its USB socket facing out to the side.",
+  "more": "Use nuts in the bosses.",
+  "pieces": [
+    "board"
+  ],
+  "after": [
+    "07-driver-motors"
+  ]
+}

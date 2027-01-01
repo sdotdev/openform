@@ -159,6 +159,11 @@ export const PART: Record<string, Text> = {
     text: "Says how far away something is, by timing the echo of a sound too high to hear.",
     checked: "openform",
   },
+  "ir-obstacle": {
+    text: "Shines light that you cannot see, and says when it comes back off something close.",
+    checked: "openform",
+  },
+  "power-switch": { text: "Cuts the power when it is off. Nothing runs until it is on again.", checked: "openform" },
   buzzer: { text: "Makes a beep at the note that the board plays on it.", checked: "openform" },
   "analog-sensor": {
     text: "A sensor whose signal is a share of its supply. The more it senses, the higher the voltage.",

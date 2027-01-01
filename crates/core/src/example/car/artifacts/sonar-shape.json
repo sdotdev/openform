@@ -1,0 +1,51 @@
+{
+  "id": "sonar-shape",
+  "name": "Distance sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "sonar"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sonar-code"
+        },
+        "revision": "5d07ed50b623ef9a3d54006614cf260a85429c58b3bfd5e55397f7b85f58d251"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Distance sensor/view.bin",
+        "bytes": 43776,
+        "sha256": "4847f035ffffffd2034cb9aef5e79fbcdb78d8d3a1debf01aa433e82ee11ee45"
+      },
+      {
+        "path": "cad/Distance sensor/part.solids.json",
+        "bytes": 55912,
+        "sha256": "fab815d9e09d486f3bcd6bb55c332ce7b7dd5388df658c49e0e2a45801a62778"
+      },
+      {
+        "path": "cad/Distance sensor/shape.json",
+        "bytes": 1382,
+        "sha256": "846beab992c47d0aa2e53c10019f168c02b809c8765e84ce565663e8d9efb490"
+      },
+      {
+        "path": "cad/Distance sensor/part.step",
+        "bytes": 178307,
+        "sha256": "528be2699a92dc168a2c854641595bb5dcaad64de1d659c2d193476f3986ef69"
+      }
+    ]
+  }
+}

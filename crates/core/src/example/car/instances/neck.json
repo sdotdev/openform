@@ -1,0 +1,20 @@
+{
+  "id": "neck",
+  "part_id": "neck",
+  "name": "Neck servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      91,
+      0,
+      46
+    ],
+    "turn": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+    ]
+  },
+  "held": false
+}

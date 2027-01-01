@@ -1,0 +1,12 @@
+{
+  "id": "converter-in_minus-to-battery-minus",
+  "from": {
+    "instance_id": "converter",
+    "pin_id": "in_minus"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "colour": "black"
+}

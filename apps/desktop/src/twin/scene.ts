@@ -469,7 +469,7 @@ export class View {
       if (reading?.kind === "joystick") {
         turn.setFromEuler(new Euler(-(reading.y - 0.5) * STICK_TILT, (reading.x - 0.5) * STICK_TILT, 0));
         if (reading.pressed) by.z = -1;
-      } else if (reading?.kind === "switch" && reading.closed) {
+      } else if ((reading?.kind === "switch" || reading?.kind === "power") && reading.closed) {
         if (control === "slide") by.x = 2;
         else by.z = control === "key" ? -2 : -0.5;
       } else if (reading?.kind === "dial") {

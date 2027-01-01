@@ -103,6 +103,39 @@ it("the car is driven from its app and its remote, steers, and touches nothing",
   expect(twin.frame().problems).toEqual([]);
 }, 120_000);
 
+it("the car drives itself away from walls, and its switch cuts the power", () => {
+  const made = setup("car");
+  const twin = new Twin(made);
+  const where = () => twin.frame().places.chassis!.at_mm;
+  const heading = () => {
+    const { turn } = twin.frame().places.chassis!;
+    return (2 * Math.atan2(turn[2], turn[3]) * 180) / Math.PI;
+  };
+  twin.give({ input: "serial", instance_id: "board", text: "A" });
+  let turned = 0;
+  for (let seconds = 1; seconds <= 20; seconds++) {
+    twin.runTo(seconds);
+    turned = Math.max(turned, Math.abs(heading()));
+    expect(Math.max(Math.abs(where()[0]), Math.abs(where()[1]))).toBeLessThan(745);
+  }
+  expect(turned).toBeGreaterThan(45);
+  expect(clashes(made.project, twin.frame())).toEqual([]);
+
+  twin.give({ input: "let_go", instance_id: "switch" });
+  twin.runTo(21);
+  const off = [...where()];
+  twin.runTo(23);
+  expect(where()[0]).toBeCloseTo(off[0]!, 0);
+  expect(twin.frame().readings.switch).toEqual({ kind: "power", closed: false });
+  // Switched on again, the program starts afresh, so it waits to be told.
+  twin.give({ input: "press", instance_id: "switch" });
+  twin.runTo(25);
+  expect(where()[0]).toBeCloseTo(off[0]!, 0);
+  twin.give({ input: "serial", instance_id: "board", text: "B" });
+  twin.runTo(26);
+  expect(Math.hypot(where()[0] - off[0]!, where()[1] - off[1]!)).toBeGreaterThan(50);
+}, 240_000);
+
 it("the lamp bends over and lights up, and its app switches it off", () => {
   const made = setup("desk-lamp");
   const twin = new Twin(made);
