@@ -9,11 +9,20 @@ export function photoOf(part: Part | undefined) {
   const id = part && entryOf(part)?.id;
   const size = id ? (sizes as Record<string, { yaw: number; tilt: number; box: number[] }>)[id] : undefined;
   const href = size && FILES[`./pictures/parts/${id}.png`];
+<<<<<<< HEAD
   // The pins that the library gives no place to are the ends of loose leads, wherever a project put them.
   const leads =
     (part &&
       entryOf(part)
         ?.figures.pins.filter((p) => p.place.state !== "known")
+=======
+  // Pins that the library says are on a loose lead, wherever a project put them. A terminal that a
+  // maker's drawing only leaves out is on the part, so a project's place for it counts.
+  const leads =
+    (part &&
+      entryOf(part)
+        ?.figures.pins.filter((p) => p.place.state !== "known" && p.place.reason.includes("loose lead"))
+>>>>>>> origin/claude/project-thread-a9v3rz
         .map((p) => p.id)) ||
     [];
   if (!size || !href) return undefined;
