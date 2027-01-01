@@ -74,16 +74,17 @@ function stand({ positions, triangles }: Shape, way: Quat) {
   return { min, max, overhang, flat };
 }
 
-/** How it lies best: the least to support, then the most on the bed, then the lowest. */
+/** Support under this much area more is worth a lower, sturdier print: the underside of a pin or two. */
+const SLIGHT_MM2 = 150;
+
+/** How it lies best: little to support, then the lowest, then the most on the bed. */
 export function lay(shape: Shape) {
   const ways = WAYS.map((turn) => ({ turn, ...stand(shape, turn) })).filter((w) =>
     [0, 1, 2].every((k) => (w.max[k] as number) - (w.min[k] as number) <= BED_MM),
   );
-  const best = ways.sort(
-    (a, b) =>
-      Math.round(a.overhang - b.overhang) || Math.round(b.flat - a.flat) || a.max[2] - a.min[2] - (b.max[2] - b.min[2]),
-  )[0];
-  return best;
+  const least = Math.min(...ways.map((w) => w.overhang));
+  const tall = (w: (typeof ways)[number]) => w.max[2] - w.min[2];
+  return ways.filter((w) => w.overhang <= least + SLIGHT_MM2).sort((a, b) => tall(a) - tall(b) || b.flat - a.flat)[0];
 }
 
 export interface Placed {

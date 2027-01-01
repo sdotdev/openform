@@ -87,9 +87,10 @@ export function PrintBed({
     const camera = new PerspectiveCamera(35, 1, 1, 20_000);
     camera.up.set(0, 0, 1);
     const far = Math.max(1, plates * 0.8);
-    camera.position.set(middle, BED_MM / 2 - 440 * far, 420 * far);
+    camera.position.set(middle, -440 * far, 420 * far);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(middle, BED_MM / 2, 0);
+    // Below the middle, so that the bed stands above what lies over the bottom of the view.
+    controls.target.set(middle, BED_MM / 4, 0);
     controls.update();
     // Drawn only when something changes, so that a still picture costs nothing.
     const draw = () => renderer.render(scene, camera);
@@ -120,10 +121,10 @@ export function PrintBed({
         aria-label={`The print bed with ${names(laid.placed.map((p) => p.id))}. Drag to turn it.`}
         className="size-full touch-none"
       />
-      <p className="pointer-events-none absolute right-2 bottom-2 left-2 rounded-lg bg-card px-2 py-1 text-xs text-muted-foreground">
+      <p className="pointer-events-none absolute top-32 left-2 max-w-72 rounded-lg bg-card px-2 py-1 text-xs text-muted-foreground">
         {failed
           ? "This computer could not draw the print bed."
-          : `${laid.placed.length} ${laid.placed.length === 1 ? "part" : "parts"} on ${laid.plates} ${laid.plates === 1 ? "plate" : "plates"} of ${BED_MM} × ${BED_MM} mm, each turned to need the least support.`}
+          : `${laid.placed.length} ${laid.placed.length === 1 ? "part" : "parts"} on ${laid.plates} ${laid.plates === 1 ? "plate" : "plates"} of ${BED_MM} × ${BED_MM} mm, each lying as low as it can without much support.`}
         {laid.too_big.length > 0 && ` Too large for this bed: ${names(laid.too_big)}.`}
       </p>
     </div>
