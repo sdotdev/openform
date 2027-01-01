@@ -1,0 +1,12 @@
+{
+  "id": "servo-power",
+  "from": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "to": {
+    "instance_id": "shoulder",
+    "pin_id": "power"
+  },
+  "colour": "red"
+}

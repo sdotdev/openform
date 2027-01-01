@@ -208,8 +208,9 @@ fn each_other_example_is_whole_and_takes_only_its_own_results() {
         for (path, bytes) in example.beside() {
             assert_eq!(std::fs::read(store.root().join(path)).unwrap(), bytes);
         }
-        // The table of parts is only looked at: it has no guide and no page of its own.
-        assert!(!example.beside().is_empty() || example.key == "every-part");
+        // The desk arm has no guide or page, and the table of parts is only looked at.
+        let bare = ["desk-arm-fixed", "every-part"];
+        assert!(!example.beside().is_empty() || bare.contains(&example.key));
         let gaps = crate::look::guide_gaps(store.root(), store.project()).unwrap();
         assert!(gaps.is_empty(), "{}: {gaps:?}", example.key);
         for shape in store.read_shapes().unwrap() {
@@ -233,6 +234,10 @@ fn each_other_example_is_whole_and_takes_only_its_own_results() {
 }
 
 fn stands_alone(example: &example::Example) -> bool {
+    // The mended desk arm lies over the desk arm, but brings the library's batteries.
+    if example.key == "desk-arm-fixed" {
+        return true;
+    }
     let manifest = format!("src/example/{}/openform.json", example.key);
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(manifest)

@@ -1,5 +1,5 @@
 // The examples of "Surprise me" that are products of their own: each does what it is for.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
 import { clashes } from "../src/clash.ts";
 import { loadContact, type Setup, Twin } from "../src/index.ts";
@@ -11,11 +11,21 @@ import * as b from "./build.ts";
 
 beforeAll(loadContact);
 
-function setup(key: string): Setup {
-  const root = new URL(`../../../crates/core/src/example/${key}/`, import.meta.url);
-  const read = (path: string) => JSON.parse(readFileSync(new URL(path, root), "utf8"));
-  const all = (folder: string) => readdirSync(new URL(folder, root)).map((file) => read(`${folder}/${file}`));
-  const bytes = (sha: string) => readFileSync(new URL(`artifacts/files/${sha}`, root), "utf8");
+// `under` is the folder that an example of only some files lies over.
+function setup(key: string, under?: string): Setup {
+  const roots = [key, ...(under ? [under] : [])].map(
+    (folder) => new URL(`../../../crates/core/src/example/${folder}/`, import.meta.url),
+  );
+  const found = (path: string) => roots.map((root) => new URL(path, root)).find((url) => existsSync(url))!;
+  const read = (path: string) => JSON.parse(readFileSync(found(path), "utf8"));
+  const all = (folder: string) => {
+    const names = roots.flatMap((root) => {
+      const url = new URL(folder, root);
+      return existsSync(url) ? readdirSync(url) : [];
+    });
+    return [...new Set(names)].map((file) => read(`${folder}/${file}`));
+  };
+  const bytes = (sha: string) => readFileSync(found(`artifacts/files/${sha}`), "utf8");
   const project = {
     manifest: read("openform.json"),
     parts: all("parts"),
@@ -67,6 +77,20 @@ it.each(["car", "desk-arm", "desk-lamp", "flower", "robot-arm", "rocket", "wavin
     }
   },
 );
+
+it("the desk arm turns all the way up with nothing wrong", () => {
+  const made = setup("desk-arm-fixed", "desk-arm");
+  const twin = new Twin(made);
+  let top = 0;
+  for (let at = 0.1; at <= made.simulation.seconds; at += 0.1) {
+    twin.runTo(at);
+    const frame = twin.frame();
+    top = Math.max(top, frame.joints["shoulder-turn"]?.position ?? 0);
+    expect(clashes(made.project, frame)).toEqual([]);
+    expect(frame.problems).toEqual([]);
+  }
+  expect(top).toBeGreaterThan(100);
+});
 
 it("the car is driven from its app and its remote, steers, and touches nothing", () => {
   const made = setup("car");

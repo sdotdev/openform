@@ -1,0 +1,12 @@
+{
+  "id": "battery-ground",
+  "from": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "to": {
+    "instance_id": "shoulder",
+    "pin_id": "ground"
+  },
+  "colour": "black"
+}
