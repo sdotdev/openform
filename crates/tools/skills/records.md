@@ -132,6 +132,7 @@ A part runs in openform only when `twin_model` names a simulation and its pins h
 | `nano-v3` (board) | `d0` to `d13`, `a0` to `a5` |
 | `esp32-s3` (board) | `io0` to `io21`, `io33` to `io48` |
 | `esp32-c3` (board) | `io0` to `io10`, `io18` to `io21` |
+| `pico` (board) | `gp0` to `gp22`, `gp26` to `gp28` |
 | `push-button` | `a1`, `a2`, `b1`, `b2`; `a1` and `a2` are one side |
 | `key-switch` | `a`, `b` |
 | `resistor` | `a`, `b` |

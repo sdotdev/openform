@@ -17,7 +17,7 @@ channel.port1.onmessage = () => {
 
 async function file(url: URL) {
   const answer = await fetch(url).catch(() => undefined);
-  if (!answer?.ok) throw new Error("The simulated ESP32 could not be read from the app. Install openform again.");
+  if (!answer?.ok) throw new Error("A simulated chip could not be read from the app. Install openform again.");
   return new Uint8Array(await answer.arrayBuffer());
 }
 
@@ -44,5 +44,6 @@ const take = serve({
     );
     return { chip, rom };
   },
+  pico: () => file(new URL("../esp32-s3/dist/rp2040-rom.bin", import.meta.url)),
 });
 scope.onmessage = ({ data }) => take(data);

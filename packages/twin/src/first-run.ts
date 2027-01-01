@@ -34,7 +34,9 @@ const DIAL_STEPS = 10;
 /** Long enough for a light that goes on and off each second to do so a few times. */
 const SHORTEST = 5;
 
-const EACH_BOARD = [...BOARDS.values()].map((board) => `an ${board.name}`);
+const EACH_BOARD = [...BOARDS.values()].map(
+  (board) => `${board.name.startsWith("Raspberry") ? "a" : "an"} ${board.name}`,
+);
 const ANY_BOARD = `${EACH_BOARD.slice(0, -1).join(", ")} or ${EACH_BOARD.at(-1)}`;
 
 const round = (seconds: number) => Number(seconds.toFixed(3));

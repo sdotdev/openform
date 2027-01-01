@@ -41,6 +41,7 @@ function twin(): WorkerLike {
       chip: twinFile("esp32-s3/dist/esp32-s3.wasm"),
       rom: twinFile("esp32-s3/dist/rom.elf"),
     }),
+    pico: async () => twinFile("esp32-s3/dist/rp2040-rom.bin"),
     send: (data) => open && worker.onmessage?.({ data }),
   });
   return worker;

@@ -4,6 +4,8 @@ import {
   ESP32_C3_NUMBERS,
   ESP32_S3_LEVELS,
   ESP32_S3_NUMBERS,
+  PICO_LEVELS,
+  PICO_NUMBERS,
   UNO_LEVELS,
   UNO_PLACES,
 } from "../board.ts";
@@ -129,10 +131,23 @@ export const BOARDS: ReadonlyMap<
       before: 0.5,
     },
   ],
+  [
+    "pico",
+    {
+      name: "Raspberry Pi Pico",
+      file: ".bin",
+      todo: "Build the sketch for the Raspberry Pi Pico. openform runs the built file, which ends in .bin.",
+      called: "gp0 to gp22 and gp26 to gp28",
+      pins: PICO_NUMBERS.map((n) => `gp${n}`),
+      mostVolts: PICO_LEVELS.mostVolts,
+      // Its USB serial port is a new device to the computer, which takes a moment to get to know it.
+      before: 0.5,
+    },
+  ],
 ]);
 
 /** Boards that openform builds programs for and cannot run yet. */
-export const NOT_RUN: ReadonlySet<string> = new Set(["mega2560", "pico"]);
+export const NOT_RUN: ReadonlySet<string> = new Set(["mega2560"]);
 
 export const boardOf = ({ twin_model }: Part) => BOARDS.get(twin_model ?? "");
 

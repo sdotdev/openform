@@ -12,6 +12,7 @@ export const PAGES = {
   uno: "https://docs.arduino.cc/hardware/uno-rev3/",
   esp32_s3: "https://documentation.espressif.com/esp32-s3_datasheet_en.pdf",
   esp32_c3: "https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+  pico: "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
   digital: `${ARDUINO}/microcontrollers/digital-pins/`,
   analog_out: `${ARDUINO}/microcontrollers/analog-output/`,
   spi: `${ARDUINO}/communication/spi/`,
@@ -107,6 +108,10 @@ export const PART: Record<string, Text> = {
   "esp32-c3": {
     text: "A small computer with fewer pins than the other ESP boards here, on a board or on its own. It runs one program, reads its input pins and sets its output pins. Its signals are weaker than those of an Uno, and a wire that gives more can break it.",
     checked: "esp32_c3",
+  },
+  pico: {
+    text: "A small board with its own small computer. It runs one program, reads its input pins and sets its output pins. Its signals are weaker than those of an Uno, and a wire that gives more can break it.",
+    checked: "pico",
   },
   "push-button": { text: "Joins two wires while it is pressed, and parts them when it is let go.", checked: "switch" },
   "key-switch": {

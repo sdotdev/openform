@@ -239,6 +239,12 @@ function chip() {
       licence: "Apache-2.0",
       texts: texts("rom-notice.txt", "dist/apache.txt", "rom-newlib.txt"),
     },
+    {
+      name: "RP2040 boot ROM",
+      version: "B1",
+      licence: "BSD-3-Clause AND GPL-2.0-only",
+      texts: [...texts("pico-rom-notice.txt"), ...read(join(root, "packaging/texts/gpl-2.0.txt"))],
+    },
   ];
 }
 
