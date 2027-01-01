@@ -1,0 +1,29 @@
+{
+  "id": "shield-code",
+  "name": "Sensor shield, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shield"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Sensor shield/Sensor shield.js",
+        "bytes": 1186,
+        "sha256": "1a4d334806f60f2031ce31293be446895d405a93f82ea0f44c518c56effb5705"
+      },
+      {
+        "path": "cad/Sensor shield/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

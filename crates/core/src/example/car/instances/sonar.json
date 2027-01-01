@@ -1,0 +1,20 @@
+{
+  "id": "sonar",
+  "part_id": "sonar",
+  "name": "Distance sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      95.6,
+      0,
+      77.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

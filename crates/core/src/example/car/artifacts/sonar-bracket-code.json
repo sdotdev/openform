@@ -1,0 +1,29 @@
+{
+  "id": "sonar-bracket-code",
+  "name": "Sensor bracket, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "sonar-bracket"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Sensor bracket/Sensor bracket.js",
+        "bytes": 572,
+        "sha256": "2f801686e7fc319b89f27ec4cd319e45b812748b781bb711af39054b346077eb"
+      },
+      {
+        "path": "cad/Sensor bracket/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

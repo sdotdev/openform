@@ -1,0 +1,9 @@
+{
+  "id": "eye-left-on-chassis",
+  "name": "Left obstacle sensor on chassis",
+  "parent": "chassis",
+  "child": "eye-left",
+  "moves": {
+    "motion": "fixed"
+  }
+}

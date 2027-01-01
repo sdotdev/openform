@@ -841,7 +841,9 @@ export function makeStage(
   const colour: Colour = (name) => getComputedStyle(host).getPropertyValue(name).trim();
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ alpha: true });
+    // The picture rests after a few seconds. Software graphics then lose a buffer that is not
+    // drawn again, and the box went blank, so the last picture is kept.
+    renderer = new THREE.WebGLRenderer({ alpha: true, preserveDrawingBuffer: true });
   } catch {
     return;
   }
@@ -940,6 +942,8 @@ export function makeStage(
     draw();
   });
   size.observe(host);
+  // A lost context comes back empty, and a resting picture is not drawn again by itself.
+  renderer.domElement.addEventListener("webglcontextrestored", draw);
   return {
     play: (to, done) => {
       end = to;

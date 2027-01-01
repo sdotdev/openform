@@ -1,0 +1,16 @@
+{
+  "title": "Fit the 5 V converter",
+  "instruction": "Before you join the servo, power the converter and turn its screw until it gives 5 V. Then fix it at the back and join IN+ to the switch's red, IN− to the battery's black and OUT− to a G on the shield.",
+  "more": "The servo can take more than the boards' 5 V gives, so it has a 5 V of its own.",
+  "pieces": [
+    "converter"
+  ],
+  "wires": [
+    "switch-out-to-converter-in_plus",
+    "converter-in_minus-to-battery-minus",
+    "converter-out_minus-to-board-gnd-3"
+  ],
+  "after": [
+    "10-eyes"
+  ]
+}

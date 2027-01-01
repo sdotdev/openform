@@ -1,8 +1,9 @@
 // What to see to before selling one. openform can tell only what the label holds.
 // The rest is the person's to do, and openform says so rather than judging it.
 
-import type { BrandFile } from "@openform/contracts";
+import type { BrandFile, Project } from "@openform/contracts";
 import { Button } from "@openform/ui";
+import { safety } from "./safety";
 
 const ON_LABEL = {
   maker: "Your name or trade name",
@@ -17,8 +18,33 @@ const YOURS = [
   "Put the UKCA mark (Great Britain) or CE mark (EU and Northern Ireland) on it only after that. openform does not draw them.",
   "Register for electrical waste (WEEE) and put the crossed-out bin on it.",
   "Give instructions and warnings in the buyer's language.",
-  "Check the rules for your country and your kind of product: toys, mains power, batteries and radio have more.",
+  "Check the rules for your country: the safety check above reads only your design, with UK and EU rules in mind.",
 ];
+
+/** What the design runs into, read from its parts and words. Shown with or without branding. */
+export function SafetyCheck({ project }: { project: Project }) {
+  const found = safety(project);
+  return (
+    <section aria-label="Safety and legal check" className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
+      <h3 className="font-medium">Safety and legal check</h3>
+      <ul className="flex flex-col gap-2 text-sm">
+        {found.map((f) => (
+          <li key={f.title} className={f.level === "stop" ? "rounded-md border-2 border-status-clash p-2" : ""}>
+            <p className="font-medium">
+              {f.level === "stop" ? "Fix this first: " : ""}
+              {f.title}
+            </p>
+            <p className="text-muted-foreground">{f.why}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        {found.length ? "Read from the design only. " : "Nothing found in the parts and words of the design. "}
+        It cannot pass a product as safe or legal: that takes tests of the real thing.
+      </p>
+    </section>
+  );
+}
 
 export function BeforeSelling({ file, ask }: { file: BrandFile; ask?: () => void }) {
   return (

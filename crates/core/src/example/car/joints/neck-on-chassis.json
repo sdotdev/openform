@@ -1,0 +1,9 @@
+{
+  "id": "neck-on-chassis",
+  "name": "Neck servo on chassis",
+  "parent": "chassis",
+  "child": "neck",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -26,6 +26,10 @@
     {
       "joint_id": "front-right-axle",
       "position": 0
+    },
+    {
+      "joint_id": "neck-turn",
+      "position": 0
     }
   ],
   "contact": "is_reported",

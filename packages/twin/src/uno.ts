@@ -157,9 +157,26 @@ export class Uno implements Chip {
     return this.#cpu.cycles / HZ;
   }
 
+  #off = false;
+
+  power(on: boolean) {
+    this.#off = !on;
+    const cpu = this.#cpu;
+    // The chip's registers go back to nought, so that every pin lets go, and the program starts again.
+    cpu.data.fill(0, 0x20, 0x100);
+    cpu.reset();
+    this.#waiting.length = 0;
+    this.#tellChanges(this.pins);
+  }
+
   runTo(seconds: number) {
     const end = Math.round(seconds * HZ);
     const cpu = this.#cpu;
+    // Without power no instruction runs, and time goes on.
+    while (this.#off && cpu.cycles < end) {
+      cpu.cycles = end;
+      cpu.tick();
+    }
     while (cpu.cycles < end) {
       avrInstruction(cpu);
       cpu.tick();

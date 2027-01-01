@@ -1,0 +1,51 @@
+{
+  "id": "shield-shape",
+  "name": "Sensor shield, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shield"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "shield-code"
+        },
+        "revision": "55aa45c044dd0354b7aa842f4e3853479b59c5116a20dcacaba4ff18543f973e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Sensor shield/view.bin",
+        "bytes": 5760,
+        "sha256": "892ad2b279f5d407d63d988a344dfd496ec03b834eeeb5eb1e1aea09a102e3b8"
+      },
+      {
+        "path": "cad/Sensor shield/part.solids.json",
+        "bytes": 2301,
+        "sha256": "b9491253a3cebdb43c684ab182392fd5b56cc45f03cfed7e2ebc2675a0bfc1df"
+      },
+      {
+        "path": "cad/Sensor shield/shape.json",
+        "bytes": 1383,
+        "sha256": "3c9cab7e4c23598ee1097ba109f0ecbb028b5432532454eb143bb1f44d69d13b"
+      },
+      {
+        "path": "cad/Sensor shield/part.step",
+        "bytes": 123269,
+        "sha256": "667a1678422aaa22ecbfc50c83cea4d88e7c8a65d42fa86d4f91e36ccaf1bcf6"
+      }
+    ]
+  }
+}

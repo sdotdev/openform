@@ -1,0 +1,15 @@
+// A bracket for an HC-SR04 on a servo. All sizes are in mm. It sits on the shaft at z = 0,
+// and the sensor's board stands against its upright, which faces x.
+function draw(cad) {
+  const foot = cad.makeBox([-5, -6, 0], [3, 6, 2]);
+  const back = cad.makeBox([1, -23, 0], [3, 23, 18]);
+  return [{ shape: foot.fuse(back), name: "Acrylic", colour: "#cfe3ea" }];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

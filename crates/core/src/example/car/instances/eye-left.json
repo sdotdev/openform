@@ -1,0 +1,20 @@
+{
+  "id": "eye-left",
+  "part_id": "eye",
+  "name": "Left obstacle sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      100,
+      9.5,
+      43
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

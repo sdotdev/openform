@@ -8,5 +8,17 @@
     "instance_id": "driver",
     "pin_id": "in_4"
   },
-  "colour": "white"
+  "colour": "white",
+  "via": [
+    [
+      31.3,
+      14.4,
+      67
+    ],
+    [
+      26.3,
+      14.4,
+      64.5
+    ]
+  ]
 }

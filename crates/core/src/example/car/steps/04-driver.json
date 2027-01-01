@@ -3,7 +3,6 @@
   "instruction": "Screw the empty battery case down at the back. Screw the driver down in front of it, its heatsink towards the batteries.",
   "more": "Right way up now. The case's 2 screws go through holes inside it, with nuts underneath. Drop a nut into each of the driver's four bosses first, with tweezers if it helps. Leave the two small caps on ENA and ENB.",
   "pieces": [
-    "battery",
     "driver"
   ],
   "wires": [

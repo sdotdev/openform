@@ -1,0 +1,9 @@
+{
+  "id": "converter-on-chassis",
+  "name": "5 V converter on chassis",
+  "parent": "chassis",
+  "child": "converter",
+  "moves": {
+    "motion": "fixed"
+  }
+}
