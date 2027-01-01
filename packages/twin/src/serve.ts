@@ -2,7 +2,7 @@
 
 import type { InstanceId } from "@openform/contracts";
 import { loadContact } from "./contact.ts";
-import { type ChipFiles, loadEsp32S3 } from "./esp32-s3.ts";
+import { type ChipFiles, type EspModel, isEspModel, loadEsp32 } from "./esp32-s3.ts";
 import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
 import { loadSandbox } from "./parts/made.ts";
 import { tryChange } from "./proposed.ts";
@@ -25,8 +25,8 @@ export interface Host {
   /** Calls back after about this many milliseconds. */
   later(work: () => void, ms: number): void;
   send(message: FromTwin): void;
-  /** The files of the simulated ESP32-S3. Asked for once, by the first design that has one. */
-  esp32s3(): Promise<ChipFiles>;
+  /** The files of a simulated ESP32. Asked for once, by the first design that has one. */
+  esp32(model: EspModel): Promise<ChipFiles>;
 }
 
 const NOT_FOR_US = "The twin got a message that it does not know.";
@@ -146,7 +146,9 @@ export function serve(host: Host): (message: ToTwin) => void {
       twin = undefined;
       await loadContact();
       if (setup.project.parts.some((part) => part.behaviour)) await loadSandbox();
-      if (setup.project.parts.some((part) => part.twin_model === "esp32-s3")) await loadEsp32S3(host.esp32s3);
+      for (const { twin_model: model } of setup.project.parts) {
+        if (isEspModel(model)) await loadEsp32(model, () => host.esp32(model));
+      }
       twin = new Twin(setup);
       host.send({ say: "ready" });
       show();

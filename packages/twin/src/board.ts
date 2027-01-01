@@ -14,6 +14,11 @@ export const ESP32_S3_NUMBERS: readonly number[] = Array.from({ length: 49 }, (_
   (n) => n <= 21 || n >= 33,
 );
 
+/** By number, those that the chip's package brings out for a board to use. 11 to 17 are for its own flash memory. */
+export const ESP32_C3_NUMBERS: readonly number[] = Array.from({ length: 22 }, (_, n) => n).filter(
+  (n) => n <= 10 || n >= 18,
+);
+
 /** ESP32-S3 datasheet, "DC characteristics (3.3 V, 25 °C)": a quarter and three quarters of the supply, and 45 kΩ. */
 export const ESP32_S3_LEVELS = {
   lowBelow: 0.825,
@@ -23,3 +28,6 @@ export const ESP32_S3_LEVELS = {
   pullDownOhms: 45_000,
   supply: 3.3,
 };
+
+/** The ESP32-C3 datasheet gives the same figures. */
+export const ESP32_C3_LEVELS = ESP32_S3_LEVELS;

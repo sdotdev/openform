@@ -153,7 +153,7 @@ function pretend(cost: number) {
       };
     },
     send: (message) => sent.push(message),
-    esp32s3: () => Promise.reject(new Error("Nobody needs it here.")),
+    esp32: () => Promise.reject(new Error("Nobody needs it here.")),
   };
   const take = serve(host);
   const settle = async () => {

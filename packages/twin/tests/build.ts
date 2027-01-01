@@ -103,6 +103,20 @@ export const esp = part("esp", "esp32-s3", [
   pin("gnd-1", "ground", is(0, "V")),
 ]);
 
+export const c3 = part("esp", "esp32-c3", [
+  ...[...Array.from({ length: 11 }, (_, n) => n), 18, 19, 20, 21].map((n) =>
+    pin(`io${n}`, "input_or_output", three, is(0.04, "A"), [
+      "pwm" as const,
+      "i2c_data" as const,
+      "i2c_clock" as const,
+      ...(n <= 4 ? ["analog_in" as const] : []),
+    ]),
+  ),
+  pin("3v3", "source", three, is(0.5, "A")),
+  pin("5v", "source", five, is(0.5, "A")),
+  pin("gnd-1", "ground", is(0, "V")),
+]);
+
 export const resistor = (ohms: number) =>
   part(`r${ohms}`, "resistor", [pin("a", "passive"), pin("b", "passive")], {
     settings: { resistance: measured(is(ohms, "ohm")) },
@@ -330,7 +344,7 @@ export function plan({
     }),
   };
   const board = Object.entries(pieces).find(
-    ([, p]) => ["uno-r3", "esp32-s3"].includes(p.twin_model ?? "") && hex !== undefined,
+    ([, p]) => ["uno-r3", "esp32-s3", "esp32-c3"].includes(p.twin_model ?? "") && hex !== undefined,
   )?.[0];
   const simulation: Simulation = {
     id: "test",

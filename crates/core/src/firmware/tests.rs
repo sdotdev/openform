@@ -666,6 +666,40 @@ void say(const char *words) { Serial.println(words); }
 "#;
 
 /// The same for an ESP32-S3, through a design that holds that board.
+/// The same for an ESP32-C3, with a library of the core.
+#[test]
+#[ignore = "downloads about 400 MB from dl.espressif.com"]
+fn the_real_esp32_c3_compiler_builds_a_sketch() {
+    let bench = Bench::new();
+    bench.hold("esp32-c3");
+    let engine_id = "esp32-c3".to_owned();
+    bench.sketch(&[(
+        "main.ino",
+        "#include <Wire.h>\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(3, OUTPUT);\n  Wire.begin(6, 7);\n  Serial.println(\"ready\");\n}\nvoid loop() {\n  digitalWrite(3, HIGH);\n  delay(100);\n  digitalWrite(3, LOW);\n  delay(100);\n}\n",
+    )]);
+    ask(&bench.core, Command::InstallEngine { engine_id }).unwrap();
+    while bench.state_of("esp32-c3") == EngineState::Downloading {
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(bench.state_of("esp32-c3"), EngineState::Installed);
+    let built = bench.build().unwrap();
+    assert_eq!(built.mistakes, []);
+    let read = Command::ReadResult {
+        project_id: bench.project.clone(),
+        result: built.saved.unwrap().result,
+        path: "firmware.bin".parse().unwrap(),
+    };
+    let Ok(Answer::File(Content::Base64(bin))) = ask(&bench.core, read) else {
+        panic!("no firmware");
+    };
+    let flash = BASE64_STANDARD.decode(bin).unwrap();
+    // The chip's number is in the header of the bootloader.
+    assert_eq!((flash[0], flash[12]), (0xe9, 5));
+    if let Ok(to) = std::env::var("OPENFORM_KEEP_FIRMWARE") {
+        fs::write(to, &flash).unwrap();
+    }
+}
+
 #[test]
 #[ignore = "downloads about 370 MB from dl.espressif.com"]
 fn the_real_esp32_compiler_builds_a_keyboard() {

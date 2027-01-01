@@ -4,15 +4,20 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
-description = "The ESP32-S3 of openform's twin: a thin layer over esp32sim"
+description = "The ESP32-S3 and ESP32-C3 of openform's twin: a thin layer over esp32sim"
 
 [workspace]
 
 # build.mjs fetches these at one pinned commit, and adds emulator.patch.
 [dependencies]
-esp32s3 = { path = "../../../.cache/esp32sim/esp32s3" }
+esp32s3 = { path = "../../../.cache/esp32sim/esp32s3", optional = true }
+esp32c3 = { path = "../../../.cache/esp32sim/esp32c3", optional = true }
 esp-soc = { path = "../../../.cache/esp32sim/esp-soc" }
 esp-periph = { path = "../../../.cache/esp32sim/esp-periph" }
+
+# One chip in each build.
+[features]
+default = ["esp32s3"]
 
 [lib]
 crate-type = ["cdylib"]

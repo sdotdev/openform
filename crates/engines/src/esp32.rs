@@ -1,4 +1,4 @@
-//! The ESP32-S3 compiler, from Espressif's own server: the toolchain, the
+//! The ESP32-S3 and ESP32-C3 compilers, from Espressif's own server: the toolchain, the
 //! Arduino core, the chip's prebuilt libraries and esptool, trimmed to what one
 //! build needs while they are unpacked. Trial 0.7 showed what can be left out.
 
@@ -19,6 +19,10 @@ pub const ESP32_LIBRARIES: &str = "core/libraries";
 pub const ESP32_SDK: &str = "sdk";
 pub const ESP32_BOOT_APP: &str = "core/boot_app0.bin";
 pub const ESP32_ESPTOOL: &str = "esptool/esptool";
+/// Where the ESP32-C3's differ. The rest is at the same places.
+pub const ESP32C3_TOOLCHAIN_LIBRARIES: &str = "gcc/riscv32-esp-elf/lib/rv32imc/ilp32/no-rtti";
+pub const ESP32C3_GCC_LIBRARIES: &str = "gcc/lib/gcc/riscv32-esp-elf/14.4.0/rv32imc/ilp32/no-rtti";
+pub const ESP32C3_VARIANT: &str = "core/variants/esp32c3";
 
 /// The flash and memory wiring that the build is made for.
 const MEMORY_TYPE: &str = "qio_qspi/";
@@ -102,15 +106,58 @@ fn program(rest: &str) -> Vec<String> {
     places.iter().map(|p| format!("gcc/{p}{exe}")).collect()
 }
 
+/// The same for the ESP32-C3. Windows has a copy where the others have a link,
+/// so here too each is taken under one name only.
+fn program_c3(rest: &str) -> Vec<String> {
+    let (rest, exe) = match rest.strip_suffix(".exe") {
+        Some(rest) => (rest, ".exe"),
+        None => (rest, ""),
+    };
+    let places: &[&str] = match rest {
+        "bin/riscv32-esp-elf-gcc-14.4.0" => &["bin/riscv32-esp-elf-gcc"],
+        "bin/riscv32-esp-elf-c++" => &["bin/riscv32-esp-elf-g++"],
+        "bin/riscv32-esp-elf-size" => &["bin/riscv32-esp-elf-size"],
+        "riscv32-esp-elf/bin/ar" => &["bin/riscv32-esp-elf-ar", "riscv32-esp-elf/bin/ar"],
+        // `bin/as` only picks an assembler by the chip, and this is its pick for the C3.
+        "riscv32-esp-elf/bin/as-xespv2p2" => &["riscv32-esp-elf/bin/as"],
+        "riscv32-esp-elf/bin/ld" => &["riscv32-esp-elf/bin/ld"],
+        "libexec/gcc/riscv32-esp-elf/14.4.0/cc1" => &["libexec/gcc/riscv32-esp-elf/14.4.0/cc1"],
+        "libexec/gcc/riscv32-esp-elf/14.4.0/cc1plus" => {
+            &["libexec/gcc/riscv32-esp-elf/14.4.0/cc1plus"]
+        }
+        "libexec/gcc/riscv32-esp-elf/14.4.0/collect2" => {
+            &["libexec/gcc/riscv32-esp-elf/14.4.0/collect2"]
+        }
+        _ => &[],
+    };
+    places.iter().map(|p| format!("gcc/{p}{exe}")).collect()
+}
+
+/// What the two toolchains differ in: the name of the compiler and the folder of the chip's libraries.
+const XTENSA: (&str, &str) = ("xtensa-esp-elf", "esp32s3");
+const RISCV: (&str, &str) = ("riscv32-esp-elf", "rv32imc/ilp32");
+
 fn toolchain(rest: &str) -> Vec<String> {
     let places = program(rest);
     if !places.is_empty() {
         return places;
     }
+    shared_toolchain(rest, XTENSA)
+}
+
+fn toolchain_c3(rest: &str) -> Vec<String> {
+    let places = program_c3(rest);
+    if !places.is_empty() {
+        return places;
+    }
+    shared_toolchain(rest, RISCV)
+}
+
+fn shared_toolchain(rest: &str, (arch, chip): (&str, &str)) -> Vec<String> {
     // Windows's programs need the libraries beside them.
     let library = (rest.starts_with("bin/") && rest.ends_with(".dll"))
         || rest == "lib/xtensa_esp32s3.so"
-        || rest.starts_with("libexec/gcc/xtensa-esp-elf/14.4.0/liblto_plugin.");
+        || rest.starts_with(&format!("libexec/gcc/{arch}/14.4.0/liblto_plugin."));
     if library {
         return vec![format!("gcc/{rest}")];
     }
@@ -125,13 +172,10 @@ fn toolchain(rest: &str) -> Vec<String> {
             .into_iter()
             .collect();
     }
-    // The S3's libraries. `libc.a` is a link to `libg.a` in some archives.
+    // The chip's libraries. `libc.a` is a link to `libg.a` in some archives.
+    let libraries = format!("{arch}/lib/{chip}");
     if let Some((folder, file)) = rest.rsplit_once('/')
-        && [
-            "xtensa-esp-elf/lib/esp32s3",
-            "xtensa-esp-elf/lib/esp32s3/no-rtti",
-        ]
-        .contains(&folder)
+        && (folder == libraries || folder == format!("{libraries}/no-rtti"))
     {
         return match file {
             "libc.a" => Vec::new(),
@@ -141,17 +185,16 @@ fn toolchain(rest: &str) -> Vec<String> {
         };
     }
     let other_chip = ["/esp32/", "/esp32s2/"].iter().any(|c| rest.contains(c));
-    let headers = rest.starts_with("xtensa-esp-elf/include/")
-        || rest.starts_with("lib/gcc/xtensa-esp-elf/14.4.0/include");
+    let own = format!("lib/gcc/{arch}/14.4.0/");
+    let headers =
+        rest.starts_with(&format!("{arch}/include/")) || rest.starts_with(&format!("{own}include"));
     // Start files and the linker's own lists, not the default chip's libraries.
-    let shared = rest.starts_with("xtensa-esp-elf/lib/ldscripts/")
-        || rest
-            .strip_prefix("lib/gcc/xtensa-esp-elf/14.4.0/")
-            .is_some_and(|file| {
-                // The compiler's own support code, without the one for coverage.
-                file.starts_with("crt")
-                    || (file.starts_with("esp32s3/") && !file.ends_with("libgcov.a"))
-            });
+    let shared = rest.starts_with(&format!("{arch}/lib/ldscripts/"))
+        || rest.strip_prefix(&own).is_some_and(|file| {
+            // The compiler's own support code, without the one for coverage.
+            file.starts_with("crt")
+                || (file.starts_with(&format!("{chip}/")) && !file.ends_with("libgcov.a"))
+        });
     ((headers || shared) && !other_chip)
         .then(|| format!("gcc/{rest}"))
         .into_iter()
@@ -178,6 +221,14 @@ fn sdk(rest: &str) -> Vec<String> {
 
 /// The Arduino core for this chip, and the libraries that come with it.
 fn core(rest: &str) -> Vec<String> {
+    core_for(rest, "variants/esp32s3/")
+}
+
+fn core_c3(rest: &str) -> Vec<String> {
+    core_for(rest, "variants/esp32c3/")
+}
+
+fn core_for(rest: &str, variant: &str) -> Vec<String> {
     if rest == "tools/partitions/boot_app0.bin" {
         return vec![ESP32_BOOT_APP.into()];
     }
@@ -187,7 +238,7 @@ fn core(rest: &str) -> Vec<String> {
                 && (file.starts_with("src/") || file == "library.properties")
         })
     });
-    let kept = library || rest.starts_with("cores/esp32/") || rest.starts_with("variants/esp32s3/");
+    let kept = library || rest.starts_with("cores/esp32/") || rest.starts_with(variant);
     kept.then(|| format!("core/{rest}")).into_iter().collect()
 }
 
@@ -197,6 +248,65 @@ fn esptool(rest: &str) -> Vec<String> {
         "LICENSE" => vec!["LICENSES/esptool-LICENSE.txt".into()],
         _ => Vec::new(),
     }
+}
+
+/// The compiler for ESP32-C3 sketches: the same core and esptool, with the
+/// compiler for its RISC-V processor and its own libraries.
+pub fn esp32c3(platform: Platform) -> Engine {
+    use Platform::{LinuxX64, MacosArm64, MacosX64, WindowsX64};
+    let gcc = match platform {
+        WindowsX64 => (
+            "x86_64-w64-mingw32.zip",
+            225_006_670,
+            "58abef7272bc54e1572cb46d903c796b0bb8745972165f0284163cf8bb58ce9d",
+            Format::Zip,
+        ),
+        MacosArm64 => (
+            "aarch64-apple-darwin.tar.gz",
+            179_484_653,
+            "27d341d5383630b124557fd5c4fc457fd046b953edea54d631bbd87027e2909f",
+            Format::TarGz,
+        ),
+        MacosX64 => (
+            "x86_64-apple-darwin.tar.gz",
+            187_344_998,
+            "f4a7e896e4c8bf3351abca8ded1f4fcf35ce71133b3aa7f1fd272f1eb83b1df9",
+            Format::TarGz,
+        ),
+        LinuxX64 => (
+            "x86_64-linux-gnu.tar.gz",
+            183_602_561,
+            "704a4b1e3c3c5c027105ed4846694d417ab32ea67e0d5a82350bb461662f1569",
+            Format::TarGz,
+        ),
+    };
+    let mut engine = esp32(platform);
+    engine.id = "esp32-c3".into();
+    engine.name = "ESP32-C3 compiler".into();
+    engine.version = format!("{CORE}-1");
+    // Only Linux's was measured. The others add the same to the S3's.
+    engine.installed_bytes = match platform {
+        WindowsX64 => 354_500_000,
+        MacosArm64 => 313_100_000,
+        MacosX64 => 315_600_000,
+        LinuxX64 => 332_300_000,
+    };
+    let [compiler, arduino, libraries, _] = &mut engine.parts[..] else {
+        unreachable!("the S3's engine has four parts");
+    };
+    compiler.url = format!(
+        "{SERVER}/crosstool-NG/releases/download/esp-{TOOLCHAIN}/riscv32-esp-elf-{TOOLCHAIN}-{}",
+        gcc.0
+    );
+    (compiler.bytes, compiler.sha256, compiler.format) = (gcc.1, gcc.2.into(), gcc.3);
+    compiler.keep = Keep::Places(toolchain_c3);
+    arduino.keep = Keep::Places(core_c3);
+    libraries.name = "ESP32-C3 libraries".into();
+    libraries.url =
+        format!("{SERVER}/arduino-esp32/releases/download/{CORE}/esp32c3-libs-{CORE}.zip");
+    libraries.bytes = 60_624_748;
+    libraries.sha256 = "77171dcbf0b1999f5d429a040f72a6c9f34e819d890c3236e2035fdfd2fd0973".into();
+    engine
 }
 
 /// The compiler for ESP32-S3 sketches.
@@ -379,6 +489,12 @@ mod tests {
         );
         let gcc = "lib/gcc/xtensa-esp-elf/14.4.0/esp32s3/no-rtti/libgcc.a";
         assert!(!toolchain(gcc).is_empty());
+        assert_eq!(
+            toolchain_c3("riscv32-esp-elf/lib/rv32imc/ilp32/no-rtti/libg.a"),
+            ["gcc/riscv32-esp-elf/lib/rv32imc/ilp32/no-rtti/libc.a"]
+        );
+        assert!(toolchain_c3("riscv32-esp-elf/lib/rv32imac/ilp32/libm.a").is_empty());
+        assert!(!core_c3("variants/esp32c3/pins_arduino.h").is_empty());
         assert_eq!(
             toolchain("bin/xtensa-esp-elf-c++.exe"),
             ["gcc/bin/xtensa-esp-elf-g++.exe"]

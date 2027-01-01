@@ -24,7 +24,8 @@ pub use download::{Progress, host_of, read};
 pub use error::Error;
 pub use esp32::{
     ESP32_BOOT_APP, ESP32_COMPILER, ESP32_CORE, ESP32_ESPTOOL, ESP32_GCC_LIBRARIES,
-    ESP32_LIBRARIES, ESP32_SDK, ESP32_TOOLCHAIN_LIBRARIES, ESP32_VARIANT, esp32, esp32_left_out,
+    ESP32_LIBRARIES, ESP32_SDK, ESP32_TOOLCHAIN_LIBRARIES, ESP32_VARIANT, ESP32C3_GCC_LIBRARIES,
+    ESP32C3_TOOLCHAIN_LIBRARIES, ESP32C3_VARIANT, esp32, esp32_left_out, esp32c3,
 };
 pub use store::{Engines, Installed, download_bytes, hosts, programs};
 pub use uno::{
