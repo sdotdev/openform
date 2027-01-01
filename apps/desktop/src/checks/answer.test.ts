@@ -342,7 +342,7 @@ describe("run", () => {
     expect(said.summary).toMatch(/^In the simulation: 1 clash and /);
     expect(said.parts_at_the_end).toContainEqual(expect.objectContaining({ kind: "servo", signal: "present" }));
     expect(reply.not_checked).toEqual(expect.arrayContaining([expect.stringContaining("This is a simulation")]));
-    expect(reply.not_checked.join(" ")).toContain("nothing bends or breaks");
+    expect(reply.not_checked.join(" ")).toContain("only a line can break");
     // The Uno has no shape in this project.
     expect(reply.not_checked.join(" ")).toContain("Button");
   });
