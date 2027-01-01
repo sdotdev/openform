@@ -1870,7 +1870,7 @@ export default function AIComposer({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-0.5 px-2 pt-1 pb-2">
+            <div className="flex items-center gap-0.5 px-2 pt-1 pb-2">
               {canAttach && (
               <label
                 className={cn(

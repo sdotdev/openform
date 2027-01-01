@@ -100,7 +100,7 @@ export function Joints({
   return (
     <details className="absolute bottom-2 left-2 max-h-[55%] w-60 overflow-auto rounded-xl bg-card p-2 text-xs" open>
       <summary className="cursor-pointer font-medium">Joints</summary>
-      <ul className="mt-1 grid gap-2">
+      <ul className="mt-1 grid grid-cols-1 gap-2">
         {ranges.map((range) => {
           const { joint, turns, lowest, highest, free, hits } = range;
           const at = pose.find((p) => p.joint_id === joint.id)?.position ?? 0;
@@ -108,7 +108,7 @@ export function Joints({
           const shown = `${Math.round(at)}${unit}`;
           const hit = hits[0];
           return (
-            <li key={joint.id} className="grid gap-0.5">
+            <li key={joint.id} className="grid grid-cols-1 gap-0.5">
               <div className="flex items-center gap-1">
                 <label htmlFor={`joint-${joint.id}`} className="min-w-0 flex-1 truncate">
                   {joint.name}
