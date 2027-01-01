@@ -40,7 +40,12 @@ export function safety(project: Project): Finding[] {
       "This can kill. Do not build or sell it as drawn: use a bought, certified plug-in adapter and keep your own circuit at low voltage, or have a qualified engineer design and test it. The Electrical Equipment (Safety) Regulations and the Low Voltage Directive apply from 50 V AC or 75 V DC.",
     );
   const lithium = has(/li-?po\b|li-?ion|lithium|18650|21700|14500/i);
-  if (lithium && !has(/protect|charg|tp4056|bms|power ?bank|boost module/i))
+  // A cell needs both: something that cuts it off, and something that charges it.
+  const guarded = has(
+    /\bbms\b|protected|protection (?:board|circuit|module|pcb)|(?:battery|cell) protection|power ?bank/i,
+  );
+  const charged = has(/\bcharg(?:er|ing)\b|tp4056|power ?bank/i);
+  if (lithium && !(guarded && charged))
     add(
       "stop",
       "Lithium cell with no protection or charger",

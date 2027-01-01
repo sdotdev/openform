@@ -8,6 +8,8 @@ describe("a claim that a program compiled", () => {
       "Done. It builds without errors!",
       "Firmware built successfully",
       "I checked it: it compiles cleanly.",
+      "The firmware compiles with no warnings.",
+      "The firmware compiled successfully under Arduino IDE.",
     ])
       expect(claimsCompiled(said), said).toBe(true);
   });

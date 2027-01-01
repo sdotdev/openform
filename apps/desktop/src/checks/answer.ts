@@ -341,7 +341,8 @@ export class Checks {
     const before = this.#make(asked, box, stop);
     const { built, made } = await before;
     const reply = await this.#shape(asked, cut, box, stop, before);
-    const called = (name ?? context.project.parts.find((p) => p.id === part_id)?.name ?? "").toLowerCase();
+    // As `keep` does it: a part named by its id keeps its own name.
+    const called = (context.project.parts.find((p) => p.id === part_id)?.name ?? name ?? "").toLowerCase();
     const others = new Set(context.project.parts.map((p) => p.name.toLowerCase()).filter((n) => n !== called));
     // Only this part is held to it now: forms of parts that are still to come are not missing yet.
     const sketches = sketchesOf(context.project).map((svg) =>
