@@ -1,8 +1,9 @@
 {
   "title": "Fit the turntable on the servo",
-  "instruction": "Press the turntable onto the shaft of the waist servo and screw it on through its middle. If it is loose, add a dot of glue.",
+  "instruction": "Press the turntable onto the shaft of the waist servo. Screw it on if it has a hole through its middle; if not, hold it with a dot of glue.",
   "tools": [
-    "Screwdriver"
+    "Screwdriver",
+    "Glue"
   ],
   "check": "It turns with the shaft.",
   "pieces": [

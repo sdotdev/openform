@@ -48,8 +48,8 @@
   },
   "shaft": {
     "title": "Fit the {part} on the servo",
-    "instruction": "Press the {part} onto the shaft of the {on} and screw it on through its middle. If it is loose, add a dot of glue.",
-    "tools": ["Screwdriver"],
+    "instruction": "Press the {part} onto the shaft of the {on}. Screw it on if it has a hole through its middle; if not, hold it with a dot of glue.",
+    "tools": ["Screwdriver", "Glue"],
     "check": "It turns with the shaft."
   },
   "pivot": {
