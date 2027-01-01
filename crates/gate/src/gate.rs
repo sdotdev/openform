@@ -274,6 +274,13 @@ impl Gate {
         self.by_hand(context, Wanted::device(title, &[device]))
     }
 
+    /// For the preview that the user just pressed Start for. Nobody is asked, also
+    /// where it runs the project's own config: the press is the yes. It is
+    /// recorded like any other.
+    pub fn preview_by_hand(&self, context: &Context, wanted: Wanted) -> Result<Permit, Refused> {
+        self.by_hand(context, wanted)
+    }
+
     /// For building with an engine, at the user's own press. The yes to its
     /// download said that its programs are run later. This is recorded once for
     /// one piece of work, and allows only programs that are inside that folder.

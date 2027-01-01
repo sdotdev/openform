@@ -134,25 +134,14 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
 /** Opens the project's own app on the simulated board. Undefined when it has none. */
 export const OpenApp = createContext<{ open: () => void } | undefined>(undefined);
 
-/** Starts the preview, and brings the chat forward when openform has to ask about it first. */
-async function startAsking(preview: Preview) {
-  const then = await preview.start();
-  if (then?.state.state !== "asking") return then;
-  // The question is in the chat, and its Deny takes the focus.
-  preview.show(false);
-  preview.showChat();
-  setTimeout(() => document.getElementById("panel-session")?.focus());
-  return then;
-}
-
 export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>) {
   const [wanted, setWanted] = useState(false);
   const state = preview.now?.state.state;
   const latest = useRef({ preview, link });
   latest.current = { preview, link };
   useEffect(() => {
-    // A no to the question, or a preview that failed, ends the wish.
-    if (!wanted || state === "asking" || state === "starting") return;
+    // A preview that failed ends the wish.
+    if (!wanted || state === "starting") return;
     setWanted(false);
     if (state !== "on") return;
     latest.current.link.connect({ kind: "simulation" });
@@ -162,7 +151,7 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
   return useMemo(() => {
     if (!available) return undefined;
     const open = async () => {
-      if (latest.current.preview.now?.state.state !== "on") await startAsking(latest.current.preview);
+      if (latest.current.preview.now?.state.state !== "on") await latest.current.preview.start();
       setWanted(true);
     };
     return { open: () => void open() };
@@ -171,7 +160,6 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
 
 const says = {
   off: "Not running.",
-  asking: "openform is asking you first. Answer the question in the chat.",
   starting: "Starting…",
   on: "Running, on this computer only.",
   stopping: "Stopping…",
@@ -182,7 +170,7 @@ export function PreviewButton({ preview, link }: { preview: Preview; link: Retur
   // One that runs can always be stopped, also when Vite has gone from the project since.
   if (!now || (!now.available && now.state.state === "off")) return null;
   const { state } = now;
-  const start = () => startAsking(preview);
+  const start = () => preview.start();
   const point = async () => {
     const then = await preview.pick(true);
     if (!then?.picking) return;

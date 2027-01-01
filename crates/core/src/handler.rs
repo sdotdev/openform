@@ -343,7 +343,7 @@ impl Core {
         if let Some(crews) = self.crews.get() {
             crews.close_all();
         }
-        self.previews.close(self.gate());
+        self.previews.close();
         hold(&self.board).leave();
         self.agents.close();
         self.engines.stop();
@@ -523,7 +523,7 @@ impl Core {
         };
         let writes = |store: &ProjectStore| *store.access() == Access::ReadWrite;
         if project.store.keep_the_lock().is_err() || !writes(&project.store) {
-            self.previews.stop(self.gate(), id);
+            self.previews.stop(id);
             self.taken_over.store(true, Ordering::Release);
             return false;
         }
@@ -1239,7 +1239,7 @@ impl Core {
             }
             Command::StopPreview { project_id } => {
                 self.is_open(&project_id)?;
-                self.previews.stop(self.gate(), &project_id);
+                self.previews.stop(&project_id);
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
             }
@@ -2231,7 +2231,7 @@ impl Core {
         let project = all.get_mut(id).ok_or_else(not_open)?;
         let kept = project.store.keep_the_lock().is_ok();
         if !kept || *project.store.access() != Access::ReadWrite {
-            self.previews.stop(self.gate(), id);
+            self.previews.stop(id);
         }
         Ok(())
     }
@@ -2279,7 +2279,7 @@ impl Core {
 
     /// Ends everything that works in the project's folder or runs its code.
     fn end_work(&self, id: &ProjectId) {
-        self.previews.stop(self.gate(), id);
+        self.previews.stop(id);
         hold(&self.board).leave_of(id.as_str());
         self.agents.close_project(id);
     }

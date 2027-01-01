@@ -76,12 +76,11 @@ test("start, open its window and stop, by keyboard", async ({ page }) => {
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(violations).toEqual([]);
-  // Starting asks, and the question is in the chat.
+  // The press is the yes, so nothing is asked and the view stays.
   await dialog(page).getByRole("button", { name: "Start the preview" }).press("Enter");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(dialog(page).getByRole("status")).toHaveText("Starting…");
 
   await set(page, { state: "on", url: "http://127.0.0.1:5173/" });
-  await button(page).press("Enter");
   await dialog(page).getByRole("button", { name: "Open its window" }).press("Enter");
   // The page names the project, never an address.
   await expect.poll(() => sent(page, "open_preview")).toHaveLength(1);

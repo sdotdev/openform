@@ -250,6 +250,8 @@ pub struct Agents {
     pub(crate) asks: Asks,
     live: Mutex<HashMap<SessionId, Arc<Live>>>,
     setups: Arc<Setups>,
+    /// Whether the connected programs were looked at again since openform started.
+    reconnected: AtomicBool,
     others: Others,
     /// Held while a choice changes, and from reading one until what it allows is
     /// among `live` or `setups`. So a change misses nothing that it should end.
@@ -305,6 +307,7 @@ impl Agents {
             engines,
             live: Mutex::default(),
             setups: Arc::default(),
+            reconnected: AtomicBool::new(false),
             choosing: Mutex::default(),
             histories,
             source,
@@ -888,13 +891,32 @@ impl Agents {
         self.gate.forget_agent(provider.title());
     }
 
-    /// What there is to connect, for the setup screens. It starts nothing.
+    /// What there is to connect, for the setup screens. The first reading also
+    /// begins to look again at every program that was connected.
     pub fn connections(&self) -> Result<Vec<ConnectionSetup>, CommandError> {
         let all = choices::all(&self.choices(), self.others.all()?)?;
+        if !self.reconnected.swap(true, Ordering::Relaxed) {
+            self.reconnect(all.iter().filter(|(_, choice)| choice.on));
+        }
         Ok(all
             .into_iter()
             .map(|(provider, choice)| self.connection(provider, choice))
             .collect())
+    }
+
+    /// Starts each connected program as Connect does, without a test request, so
+    /// that what is shown is what is true now. Connecting it was the user's yes
+    /// to this. Who wants to be asked at every start is not asked out of the blue.
+    fn reconnect<'a>(&self, on: impl Iterator<Item = &'a (Provider, ConnectionChoice)>) {
+        if self.folder.join(EVERY_CHANGE).exists() {
+            return;
+        }
+        for (provider, _) in on {
+            if self.books.models.worked(provider.name()) {
+                // One that cannot begin is shown as it was found.
+                let _ = self.begin_check(*provider, false, true);
+            }
+        }
     }
 
     /// What was found or heard of it no longer holds.
@@ -988,11 +1010,22 @@ impl Agents {
     /// Begins to find out whether it works, and returns at once.
     pub fn check(&self, provider: &str, ask_ai: bool) -> Result<(), CommandError> {
         let provider = self.known(provider)?;
+        self.begin_check(provider, ask_ai, false)
+    }
+
+    /// `again` is for a look that the user did not press for. When that fails, the
+    /// program stays connected, so that the next start of openform tries again.
+    fn begin_check(
+        &self,
+        provider: Provider,
+        ask_ai: bool,
+        again: bool,
+    ) -> Result<(), CommandError> {
         let _choosing = hold(&self.choosing);
         let access = choices::access(&self.choices(), provider, false)?;
         let (start, engines) = self.trial("check", provider, access)?;
         let models = self.books.models.clone();
-        let work = move |work: &setups::Work| looked(start, ask_ai, &models, work);
+        let work = move |work: &setups::Work| looked(start, ask_ai, again, &models, work);
         self.begin(provider, ConnectionWork::Checking, engines, work)
     }
 
@@ -1040,7 +1073,7 @@ impl Agents {
                 &start.launcher,
                 work,
             ) {
-                Ok(()) => looked(start, false, &models, work),
+                Ok(()) => looked(start, false, false, &models, work),
                 Err(says) => Checked {
                     state: ConnectionState::NotChecked,
                     says: Some(says),
@@ -1474,7 +1507,13 @@ impl Agents {
 }
 
 /// With one short prompt to its AI when `ask_ai`.
-fn looked(start: Start, ask_ai: bool, models: &models::Models, work: &setups::Work) -> Checked {
+fn looked(
+    start: Start,
+    ask_ai: bool,
+    again: bool,
+    models: &models::Models,
+    work: &setups::Work,
+) -> Checked {
     let patience = ask_ai.then_some(Duration::from_secs(60));
     let opened = |agent: &Arc<Connection>| {
         let agent = Arc::downgrade(agent);
@@ -1490,13 +1529,13 @@ fn looked(start: Start, ask_ai: bool, models: &models::Models, work: &setups::Wo
         models.note(listed);
     }
     let checked: Checked = found.into();
-    models.keep_worked(
-        provider,
-        matches!(
-            checked.state,
-            ConnectionState::Ready | ConnectionState::Limited
-        ),
+    let worked = matches!(
+        checked.state,
+        ConnectionState::Ready | ConnectionState::Limited
     );
+    if worked || !again {
+        models.keep_worked(provider, worked);
+    }
     checked
 }
 

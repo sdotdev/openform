@@ -11,6 +11,10 @@ import { exactOf, inOrder, leftOpen, pairText, summary, toCompare } from "../cad
 import { today } from "../cad/store";
 import { ends, hitText, swing } from "../cad/swing";
 import { contactDoubt } from "../cad/words";
+import { planned } from "../guide/apply";
+import { read } from "../guide/blocks";
+import { stillMissing } from "../guide/gaps";
+import { withThere } from "../guide/there";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
@@ -168,6 +172,8 @@ export class Checks {
           return await this.#boxed(this.#scripts, (box) => this.#shape(question, question.cut, box, context.stop));
         case "save_shape":
           return await this.#boxed(this.#scripts, (box) => this.#save(question, box, context));
+        case "design":
+          return await this.#boxed(this.#scripts, (box) => this.#design(question.design, box, context));
         case "move":
           return await move(question, context);
         case "look":
@@ -367,6 +373,50 @@ export class Checks {
         ...reply.not_checked.filter((text) => !text.startsWith("Nothing was saved")),
         'It is saved. Look at the whole product with "look", and check that it stands clear with "fit". The user can take it out with "Undo these changes" under your answer.',
       ],
+    };
+  }
+
+  /**
+   * A design, checked and added in one call, so that what is wrong with it is heard
+   * while the agent is still at work. Nothing is written unless all of it can be.
+   */
+  async #design(raw: Record<string, unknown>, box: Scripts, context: Context): Promise<Reply> {
+    const { project, write, keep, why_not, stop } = context;
+    const nothing = (problem: string) => ({ problem, not_checked: ["Nothing was added."] });
+    if (!write || !keep) return nothing(why_not ?? "openform cannot save here.");
+    const block = read(JSON.stringify({ kind: "design", ...withThere(raw, project) }));
+    if ("wrong" in block) return nothing(`${block.wrong}. Repair it and call "design" again.`);
+    if (block.kind !== "design") return nothing('"kind" has to be "design".');
+    const plan = planned(block, "the agent", project, () => crypto.randomUUID());
+    const made = [];
+    const failed: string[] = [];
+    for (const shape of plan.shapes) {
+      const asked: PartCode = { code: shape.code, language: shape.language ?? "part code" };
+      try {
+        made.push({ shape, asked, ...(await this.#make(asked, box, stop)) });
+      } catch (error) {
+        failed.push(`${shape.name}: ${said(error)}`);
+      }
+    }
+    if (failed.length) return nothing(`These shapes could not be made. ${failed.join("; ")}`);
+    stop.throwIfAborted();
+    if (plan.records.length) await write(plan.records);
+    for (const { shape, asked, built, made: shaped } of made) {
+      await keep({ part_id: shape.partId, code: asked, made: shaped, built, stop });
+    }
+    // Not what is there already and drawn, such as a part that a joint only names.
+    const gaps = stillMissing(block, project);
+    const not_drawn = [...gaps.noShape, ...gaps.noPlace];
+    const count = (record: string) =>
+      plan.records.filter((r) => r.record === record).length - plan.before.filter((r) => r.record === record).length;
+    return {
+      answer: {
+        added: { parts: count("part"), pieces: count("instance"), wires: count("wire"), joints: count("joint") },
+        changed: plan.before.length,
+        shapes_saved: made.length,
+        ...(not_drawn.length && { not_drawn }),
+      },
+      not_checked: ['It is saved. Look at it with "look", and check that it holds and stands clear with "verify".'],
     };
   }
 
