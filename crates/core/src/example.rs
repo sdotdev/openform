@@ -45,6 +45,12 @@ pub const ALL: &[Example] = &[
         name: "Desk arm",
         over: &[],
     },
+    // The desk arm with nothing wrong in it. The one above is kept broken for the tests.
+    Example {
+        key: "desk-arm-fixed",
+        name: "Desk arm",
+        over: include!("example_desk-arm-fixed.rs"),
+    },
     Example {
         key: "waving-cat",
         name: "Waving cat",
