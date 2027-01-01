@@ -58,3 +58,22 @@ describe("laying parts on the bed", () => {
     expect(arrange([{ id: "long", shape: box(400, 300, 10) }]).too_big).toEqual(["long"]);
   });
 });
+
+/** Two shapes as one. */
+function both(a: ReturnType<typeof box>, b: ReturnType<typeof box>) {
+  const first = a.positions.length / 3;
+  return {
+    positions: [...a.positions, ...b.positions],
+    triangles: [...a.triangles, ...b.triangles.map((i) => i + first)],
+  };
+}
+const moved = (s: ReturnType<typeof box>, by: number[]) => ({
+  ...s,
+  positions: s.positions.map((v, i) => v + (by[i % 3] as number)),
+});
+
+it("keeps a hollow base flat, and does not stand it on its edge to save the support inside", () => {
+  const wall = () => box(120, 20, 8);
+  const base = both(both(moved(box(120, 100, 4), [0, 0, 8]), wall()), moved(wall(), [0, 80, 0]));
+  expect(arrange([{ id: "base", shape: base }]).placed[0]?.size_mm[2]).toBeCloseTo(12);
+});

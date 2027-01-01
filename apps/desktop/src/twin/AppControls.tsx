@@ -307,7 +307,7 @@ export function AppControls({ store }: { store: TwinStore }) {
     <div
       role="toolbar"
       aria-label="The product's app"
-      className="absolute bottom-full left-1/2 mb-2 grid w-max min-w-72 max-w-full -translate-x-1/2 gap-2 rounded-2xl bg-card p-3 shadow-lg"
+      className="absolute bottom-full left-1/2 mb-2 grid w-max min-w-72 max-w-full -translate-x-1/2 gap-2 rounded-2xl bg-card p-3 shadow-lg [body:has([data-prints])_&]:hidden"
     >
       <div className="flex items-center gap-2">
         <AppWindowIcon aria-hidden className="size-4 text-primary" />

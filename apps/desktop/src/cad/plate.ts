@@ -77,14 +77,18 @@ function stand({ positions, triangles }: Shape, way: Quat) {
 /** Support under this much area more is worth a lower, sturdier print: the underside of a pin or two. */
 const SLIGHT_MM2 = 150;
 
-/** How it lies best: little to support, then the lowest, then the most on the bed. */
+/** How it lies best: on a broad face, with little to support, then the lowest, then the most on the bed. */
 export function lay(shape: Shape) {
   const ways = WAYS.map((turn) => ({ turn, ...stand(shape, turn) })).filter((w) =>
     [0, 1, 2].every((k) => (w.max[k] as number) - (w.min[k] as number) <= BED_MM),
   );
-  const least = Math.min(...ways.map((w) => w.overhang));
+  // A plate stood on its edge saves the support under its pegs, and falls over in the print. Slicers'
+  // auto orient weighs the area on the bed against the support, as OrcaSlicer's does, so that comes first.
+  const most = Math.max(...ways.map((w) => w.flat));
+  const broad = ways.filter((w) => w.flat >= most / 3);
+  const least = Math.min(...broad.map((w) => w.overhang));
   const tall = (w: (typeof ways)[number]) => w.max[2] - w.min[2];
-  return ways.filter((w) => w.overhang <= least + SLIGHT_MM2).sort((a, b) => tall(a) - tall(b) || b.flat - a.flat)[0];
+  return broad.filter((w) => w.overhang <= least + SLIGHT_MM2).sort((a, b) => tall(a) - tall(b) || b.flat - a.flat)[0];
 }
 
 export interface Placed {
