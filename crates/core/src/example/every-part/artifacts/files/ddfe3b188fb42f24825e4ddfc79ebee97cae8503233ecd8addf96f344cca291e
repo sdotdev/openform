@@ -1,0 +1,21 @@
+// A light of 5 mm, Kingbright WP7113, drawn simply. All sizes are in mm and the maker's. The
+// rim lies on z = 0, with the legs below. The long one is plus. They are cut to 22 and 20.5.
+function draw(cad) {
+  let light = cad
+    .makeCylinder(2.95, 1)
+    .fuse(cad.makeCylinder(2.5, 6.1))
+    .fuse(cad.makeSphere(2.5).translate([0, 0, 6.1]));
+  const [plus, minus] = [[1.27, 22], [-1.27, 20.5]].map(([x, long]) => cad.makeBox([x - 0.25, -0.25, -long], [x + 0.25, 0.25, 0]));
+  return [
+    { shape: light, name: "Lens", colour: "#2a62c9" },
+    { shape: plus.fuse(minus), name: "Legs", colour: "#c9ccd2" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

@@ -1,0 +1,1802 @@
+{
+  "id": "raspberry-pi-pico",
+  "name": "Raspberry Pi Pico",
+  "count": 1,
+  "twin_model": "pico",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.003,
+      "unit": "kg",
+      "evidence": {
+        "source": "The Pico's datasheet gives no mass. It is about that of other boards of its size.",
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "gp0",
+      "label": "GP0",
+      "role": "input_or_output",
+      "can": [
+        "serial_send",
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.37,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 1",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp1",
+      "label": "GP1",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive",
+        "spi_select",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.91,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 2",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp2",
+      "label": "GP2",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          8.99,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 4",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp3",
+      "label": "GP3",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          11.53,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 5",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp4",
+      "label": "GP4",
+      "role": "input_or_output",
+      "can": [
+        "serial_send",
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          14.07,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 6",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp5",
+      "label": "GP5",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive",
+        "spi_select",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          16.61,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 7",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp6",
+      "label": "GP6",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          21.69,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 9",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp7",
+      "label": "GP7",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.23,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 10",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp8",
+      "label": "GP8",
+      "role": "input_or_output",
+      "can": [
+        "serial_send",
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          26.77,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 11",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp9",
+      "label": "GP9",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive",
+        "spi_select",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          29.31,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 12",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp10",
+      "label": "GP10",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          34.39,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 14",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp11",
+      "label": "GP11",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          36.93,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 15",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp12",
+      "label": "GP12",
+      "role": "input_or_output",
+      "can": [
+        "serial_send",
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          39.47,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 16",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp13",
+      "label": "GP13",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive",
+        "spi_select",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          42.01,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 17",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp14",
+      "label": "GP14",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          47.09,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 19",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp15",
+      "label": "GP15",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          49.63,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 20",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp16",
+      "label": "GP16",
+      "role": "input_or_output",
+      "can": [
+        "serial_send",
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          49.63,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 21",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp17",
+      "label": "GP17",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive",
+        "spi_select",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          47.09,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 22",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp18",
+      "label": "GP18",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          42.01,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 24",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp19",
+      "label": "GP19",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          39.47,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 25",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp20",
+      "label": "GP20",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          36.93,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp21",
+      "label": "GP21",
+      "role": "input_or_output",
+      "can": [
+        "spi_select",
+        "i2c_clock",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          34.39,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 27",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp22",
+      "label": "GP22",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          29.31,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 29",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp26",
+      "label": "GP26",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock",
+        "i2c_data",
+        "pwm",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          24.23,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 31",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp27",
+      "label": "GP27",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_clock",
+        "pwm",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          21.69,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 32",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gp28",
+      "label": "GP28",
+      "role": "input_or_output",
+      "can": [
+        "spi_data",
+        "i2c_data",
+        "pwm",
+        "interrupt",
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "drive strength 2 mA, 4 mA, 8 mA or 12 mA",
+          "conditions": "The strongest drive that can be set. A pin starts at 4 mA.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          16.61,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 34",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vbus",
+      "label": "VBUS",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VBUS is the micro-USB input voltage, 5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.37,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 40",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "3v3",
+      "label": "3V3",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "3.3 V for the RP2040 and its GPIO",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.3,
+        "unit": "A",
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "keep the load on this pin less than 300 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          11.53,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 36",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vsys",
+      "label": "VSYS",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 1.8,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "the allowed range 1.8 V to 5.5 V",
+          "conditions": "5 is what USB gives.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.91,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 39",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-1",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.45,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 3",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-2",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          19.15,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 8",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-3",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          31.85,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 13",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-4",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          44.55,
+          1.61,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 18",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-5",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          44.55,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 23",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-6",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          31.85,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 28",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-7",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.45,
+          19.39,
+          1
+        ],
+        "evidence": {
+          "source": "Raspberry Pi Pico datasheet, 2.1 pinout and 3 mechanical specification, https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "pin 38",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [
+    [
+      "gnd-1",
+      "gnd-2",
+      "gnd-3",
+      "gnd-4",
+      "gnd-5",
+      "gnd-6",
+      "gnd-7"
+    ]
+  ],
+  "shared_limits": [
+    {
+      "name": "All pins of the chip",
+      "pins": [
+        "gp0",
+        "gp1",
+        "gp2",
+        "gp3",
+        "gp4",
+        "gp5",
+        "gp6",
+        "gp7",
+        "gp8",
+        "gp9",
+        "gp10",
+        "gp11",
+        "gp12",
+        "gp13",
+        "gp14",
+        "gp15",
+        "gp16",
+        "gp17",
+        "gp18",
+        "gp19",
+        "gp20",
+        "gp21",
+        "gp22",
+        "gp26",
+        "gp27",
+        "gp28"
+      ],
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "RP2040 datasheet, electrical specifications and GPIO drive strength, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "IIOVDD_MAX 50 mA, IIOVSS_MAX 50 mA",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "settings": {}
+}

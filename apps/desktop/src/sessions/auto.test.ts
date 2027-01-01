@@ -6,6 +6,7 @@ const one = (provider: string, state: ConnectionState, pays?: Pays, on = true): 
   provider,
   title: provider,
   state,
+  connected: true,
   gets: [],
   choice: { on, ...(pays && { pays }), accepts_plan_risk: false, crew_on_plan: false },
   facts: {

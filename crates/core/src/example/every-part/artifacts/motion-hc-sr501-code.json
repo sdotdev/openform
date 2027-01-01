@@ -1,0 +1,29 @@
+{
+  "id": "motion-hc-sr501-code",
+  "name": "Motion sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "motion-hc-sr501"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Motion sensor/Motion sensor.js",
+        "bytes": 1000,
+        "sha256": "394e892d21a0177240c8c773f224acf446f59d170f89607b58a93f8f76a71e1e"
+      },
+      {
+        "path": "cad/Motion sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

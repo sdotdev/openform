@@ -14,6 +14,7 @@ export const connection = ({ choice, facts, ...some }: Some = {}): ConnectionSet
   provider: "codex",
   title: "Codex",
   state: choice?.on === false ? "off" : "not_checked",
+  connected: true,
   gets: [],
   ...some,
   choice: { on: true, accepts_plan_risk: false, crew_on_plan: false, ...choice },

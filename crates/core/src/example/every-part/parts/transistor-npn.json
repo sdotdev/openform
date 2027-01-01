@@ -1,0 +1,134 @@
+{
+  "id": "transistor-npn",
+  "name": "NPN transistor",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "emitter",
+      "label": "E",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.6,
+        "unit": "A",
+        "evidence": {
+          "source": "onsemi PN2222 datasheet, https://www.onsemi.com/download/data-sheet/pdf/pn2222-d.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "IC Collector Current 600 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.54,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "base",
+      "label": "B",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.6,
+        "unit": "A",
+        "evidence": {
+          "source": "onsemi PN2222 datasheet, https://www.onsemi.com/download/data-sheet/pdf/pn2222-d.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "IC Collector Current 600 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "collector",
+      "label": "C",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.6,
+        "unit": "A",
+        "evidence": {
+          "source": "onsemi PN2222 datasheet, https://www.onsemi.com/download/data-sheet/pdf/pn2222-d.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "IC Collector Current 600 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.54,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "npn"
+}

@@ -1,0 +1,340 @@
+{
+  "id": "card-reader-rc522",
+  "name": "Card reader",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "select",
+      "label": "SDA",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Kits join these to a 5 V board, which the chip's sheet does not allow.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -8.89,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "label": "SCK",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Kits join these to a 5 V board, which the chip's sheet does not allow.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "label": "MOSI",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Kits join these to a 5 V board, which the chip's sheet does not allow.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "reply",
+      "label": "MISO",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 2.5,
+          "high": 3.6
+        },
+        "evidence": {
+          "source": "NXP MFRC522 datasheet, https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Supply 2.5 to 3.6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.004,
+        "unit": "A",
+        "evidence": {
+          "source": "NXP MFRC522 datasheet, https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "IOH 4 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "irq",
+      "label": "IRQ",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "reset",
+      "label": "RST",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Kits join these to a 5 V board, which the chip's sheet does not allow.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "power",
+      "label": "3.3V",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 2.5,
+          "high": 3.6
+        },
+        "evidence": {
+          "source": "NXP MFRC522 datasheet, https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Supply 2.5 to 3.6 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Module sellers give 13 to 26 mA.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          8.89,
+          -18,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "card-reader"
+}

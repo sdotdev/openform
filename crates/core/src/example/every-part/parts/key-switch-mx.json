@@ -1,0 +1,100 @@
+{
+  "id": "key-switch-mx",
+  "name": "Key switch",
+  "count": 1,
+  "twin_model": "key-switch",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "a",
+      "label": "1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Cherry MX1A-Lxxx datasheet, 17 December 2015, https://www.farnell.com/datasheets/2301173.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Switching current: 10 mA AC/DC max., switching voltage 12 V max.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          2.54,
+          0
+        ],
+        "evidence": {
+          "source": "Cherry key modules, June 2002, page 6, https://www.farnell.com/datasheets/16916.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "layout of the board, on a grid of 1.27",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b",
+      "label": "2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.01,
+        "unit": "A",
+        "evidence": {
+          "source": "Cherry MX1A-Lxxx datasheet, 17 December 2015, https://www.farnell.com/datasheets/2301173.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Switching current: 10 mA AC/DC max., switching voltage 12 V max.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.54,
+          5.08,
+          0
+        ],
+        "evidence": {
+          "source": "Cherry key modules, June 2002, page 6, https://www.farnell.com/datasheets/16916.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "layout of the board, on a grid of 1.27",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

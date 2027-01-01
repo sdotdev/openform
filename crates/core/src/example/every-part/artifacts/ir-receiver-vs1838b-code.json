@@ -1,0 +1,29 @@
+{
+  "id": "ir-receiver-vs1838b-code",
+  "name": "Remote control receiver, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "ir-receiver-vs1838b"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Remote control receiver/Remote control receiver.js",
+        "bytes": 990,
+        "sha256": "c1b61c72622e5b459d9c72c9ec3bad225ef0e208a4798adacbe8efe858132cae"
+      },
+      {
+        "path": "cad/Remote control receiver/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+// All sizes are in mm. It lies on z = 0, with its legs below.
+function draw(cad) {
+  const pieces = [["Disc","#d9703a",[0,0,0.6],2.15,2.2],["Track","#e9e7df",[-1.5,-1.3499999999999999,2.8],[1.5,-1.05,3]],["Track","#e9e7df",[-1.5,-0.55,2.8],[1.5,-0.25,3]],["Track","#e9e7df",[-1.5,0.25,2.8],[1.5,0.55,3]],["Track","#e9e7df",[-1.5,1.05,2.8],[1.5,1.3499999999999999,3]],["Legs","#c9ccd2",[-1.57,-0.3,-6],[-0.97,0.3,0.5]],["Legs","#c9ccd2",[0.97,-0.3,-6],[1.57,0.3,0.5]]];
+  const made = new Map();
+  for (const [name, colour, at, to, long, along] of pieces) {
+    const one = Array.isArray(to) ? cad.makeBox(at, to) : cad.makeCylinder(to, long, at, along ? [0, 1, 0] : [0, 0, 1]);
+    const body = made.get(name);
+    made.set(name, { shape: body ? body.shape.fuse(one) : one, name, colour });
+  }
+  return [...made.values()];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

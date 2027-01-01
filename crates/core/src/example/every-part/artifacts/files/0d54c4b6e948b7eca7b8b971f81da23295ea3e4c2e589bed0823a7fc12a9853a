@@ -1,0 +1,36 @@
+// An Arduino Nano, drawn simply. All sizes are in mm. The board lies on z = 0 with its pins
+// below, and y goes along it from the end with the cable. The outline and the places of the
+// pins are figures of KiCad's footprint of the board. The heights are usual ones.
+const THICK = 1.6;
+
+function draw(cad) {
+  let board = cad.makeBox([0, 0, 0], [18.04, 43.44, THICK]);
+  // The USB socket.
+  const usb = cad.makeBox([5.1, -2.54, THICK], [12.9, 7.9, THICK + 2.7]);
+  const chip = cad.makeBox([5.5, 18, THICK], [12.5, 25, THICK + 1.2]);
+  const plastic = [];
+  const metal = [];
+  for (const x of [1.4, 16.64]) {
+    plastic.push(cad.makeBox([x - 1.27, 2.67, -2.5], [x + 1.27, 40.77, 0]));
+    for (let n = 0; n < 15; n++) {
+      const y = 3.94 + 2.54 * n;
+      metal.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+    }
+  }
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  return [
+    { shape: board, name: "Board", colour: "#1f57a8" },
+    { shape: usb, name: "USB socket", colour: "#c9ccd2" },
+    { shape: chip, name: "Chip", colour: "#2b2d33" },
+    { shape: join(plastic), name: "Headers", colour: "#17181c" },
+    { shape: join(metal), name: "Pins", colour: "#d8b24a" },
+  ];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

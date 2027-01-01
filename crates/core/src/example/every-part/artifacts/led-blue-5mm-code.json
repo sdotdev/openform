@@ -1,0 +1,29 @@
+{
+  "id": "led-blue-5mm-code",
+  "name": "Blue LED, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-blue-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Blue LED/Blue LED.js",
+        "bytes": 825,
+        "sha256": "ddfe3b188fb42f24825e4ddfc79ebee97cae8503233ecd8addf96f344cca291e"
+      },
+      {
+        "path": "cad/Blue LED/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

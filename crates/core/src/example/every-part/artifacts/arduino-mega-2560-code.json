@@ -1,0 +1,29 @@
+{
+  "id": "arduino-mega-2560-code",
+  "name": "Arduino Mega 2560, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arduino-mega-2560"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Arduino Mega 2560/Arduino Mega 2560.js",
+        "bytes": 1645,
+        "sha256": "ba6f9833015483968d5ff724a69dcc302fe36beef4f1c948b35210d3c36785df"
+      },
+      {
+        "path": "cad/Arduino Mega 2560/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

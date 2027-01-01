@@ -1,0 +1,29 @@
+{
+  "id": "push-button-code",
+  "name": "Push button, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "push-button"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Push button/Push button.js",
+        "bytes": 990,
+        "sha256": "f11610f87763348c5d094df13ad6875b3e2c71bcf569c3b37ee8bf8befa4fd11"
+      },
+      {
+        "path": "cad/Push button/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

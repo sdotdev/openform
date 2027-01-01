@@ -1,0 +1,29 @@
+{
+  "id": "battery-4aa-nimh-code",
+  "name": "Rechargeable battery holder, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-4aa-nimh"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Rechargeable battery holder/Rechargeable battery holder.js",
+        "bytes": 1208,
+        "sha256": "e431b90dbbd63ad2bc56965d6cd3502b288e0a1970910dd2a4160e107a4b2199"
+      },
+      {
+        "path": "cad/Rechargeable battery holder/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

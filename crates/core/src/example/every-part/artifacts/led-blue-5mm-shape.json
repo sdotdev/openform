@@ -1,0 +1,51 @@
+{
+  "id": "led-blue-5mm-shape",
+  "name": "Blue LED, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-blue-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "led-blue-5mm-code"
+        },
+        "revision": "7e8a03e746adb0baca136f7554385211345b5b2de719d52e43dd45d0ba0b3670"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Blue LED/view.bin",
+        "bytes": 24348,
+        "sha256": "5e8617fac8eeaa2af35cb28030ceda63750f6f64da274c465f8e5cd9d5c73f0c"
+      },
+      {
+        "path": "cad/Blue LED/part.solids.json",
+        "bytes": 58798,
+        "sha256": "c2993190ac50055ee75472aed90d0b1527b5610877c6aafa0776d030478811c1"
+      },
+      {
+        "path": "cad/Blue LED/shape.json",
+        "bytes": 1330,
+        "sha256": "8c87b220ee871d7c099fdb27c20a2d3e3893ef910b9a2cfed66e38d7d128bd52"
+      },
+      {
+        "path": "cad/Blue LED/part.step",
+        "bytes": 40950,
+        "sha256": "e413c88eb04c193f02e9a2498b415f2fc94552e8ab9574f5d96d42c1f4a46cbc"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "joystick",
+  "part_id": "joystick",
+  "name": "Joystick",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      223.22,
+      -446.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

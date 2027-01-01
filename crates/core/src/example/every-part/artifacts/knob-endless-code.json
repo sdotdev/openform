@@ -1,0 +1,29 @@
+{
+  "id": "knob-endless-code",
+  "name": "Endless knob, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "knob-endless"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Endless knob/Endless knob.js",
+        "bytes": 1404,
+        "sha256": "bb3eb9bd5a83c7cb1cf57aeef67ee2465ef1c39171c2c72971b0a427cfcfb62d"
+      },
+      {
+        "path": "cad/Endless knob/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { arrange, BED_MM, turned } from "./plate";
+
+/** A box from zero to the sizes, as triangles that look outwards. */
+function box(x: number, y: number, z: number) {
+  const positions = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [i & 1 ? x : 0, i & 2 ? y : 0, i & 4 ? z : 0]);
+  // biome-ignore format: one face a line.
+  const triangles = [
+    0, 2, 3, 0, 3, 1,
+    4, 5, 7, 4, 7, 6,
+    0, 1, 5, 0, 5, 4,
+    2, 6, 7, 2, 7, 3,
+    0, 4, 6, 0, 6, 2,
+    1, 3, 7, 1, 7, 5,
+  ];
+  return { positions, triangles };
+}
+
+/** Where a placed box ends up on its plate. */
+const spot = ({ at_mm, turn }: { at_mm: number[]; turn: [number, number, number, number] }, positions: number[]) => {
+  const points = Array.from({ length: positions.length / 3 }, (_, i) =>
+    turned([positions[3 * i] as number, positions[3 * i + 1] as number, positions[3 * i + 2] as number], turn).map(
+      (v, k) => v + (at_mm[k] as number),
+    ),
+  );
+  return [0, 1, 2].map((k) => {
+    const all = points.map((p) => p[k] as number);
+    return [Math.min(...all), Math.max(...all)] as [number, number];
+  });
+};
+
+describe("laying parts on the bed", () => {
+  it("lays them flat, on the bed, apart from each other and on more plates when one is full", () => {
+    const shapes = [box(5, 60, 200), box(150, 150, 10), box(150, 150, 10), box(40, 20, 10)];
+    const { placed, plates, too_big } = arrange(shapes.map((shape, i) => ({ id: String(i), shape })));
+    expect(too_big).toEqual([]);
+    expect(plates).toBe(2);
+    const spots = placed.map((p) => ({ plate: p.plate, at: spot(p, shapes[Number(p.id)]?.positions ?? []) }));
+    for (const { at } of spots) {
+      expect(at[2]?.[0]).toBeCloseTo(0);
+      for (const k of [0, 1]) {
+        expect(at[k]?.[0]).toBeGreaterThanOrEqual(-1e-6);
+        expect(at[k]?.[1]).toBeLessThanOrEqual(BED_MM + 1e-6);
+      }
+    }
+    // The tall thin one lies on its broad side.
+    expect(spot(placed.find((p) => p.id === "0") as never, shapes[0]?.positions ?? [])[2]?.[1]).toBeCloseTo(5);
+    for (const [i, a] of spots.entries())
+      for (const b of spots.slice(i + 1)) {
+        const apart = [0, 1].some(
+          (k) => (a.at[k]?.[1] ?? 0) < (b.at[k]?.[0] ?? 0) || (b.at[k]?.[1] ?? 0) < (a.at[k]?.[0] ?? 0),
+        );
+        expect(a.plate !== b.plate || apart).toBe(true);
+      }
+  });
+
+  it("says which part does not fit", () => {
+    expect(arrange([{ id: "long", shape: box(400, 300, 10) }]).too_big).toEqual(["long"]);
+  });
+});

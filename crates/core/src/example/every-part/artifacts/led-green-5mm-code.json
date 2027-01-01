@@ -1,0 +1,29 @@
+{
+  "id": "led-green-5mm-code",
+  "name": "Green LED, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-green-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Green LED/Green LED.js",
+        "bytes": 825,
+        "sha256": "2be2f796bbc777a8c055678e6dd843e0fba5e65bbc0b56b2acccf45fdc559e13"
+      },
+      {
+        "path": "cad/Green LED/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

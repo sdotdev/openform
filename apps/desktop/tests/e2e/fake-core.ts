@@ -865,7 +865,14 @@ export async function fakeCore(page: Page, core: Core = {}) {
                 next_step: "Read again.",
               });
             const facts = { ...ai.list[0]?.facts, asks_who_pays: false, can_sign_in: false, can_sign_out: false };
-            const one = { ...ai.list[0], provider: told.provider, title: told.name, state: "not_checked", facts };
+            const one = {
+              ...ai.list[0],
+              provider: told.provider,
+              title: told.name,
+              state: "not_checked",
+              connected: false,
+              facts,
+            };
             ai.list.push(one as (typeof ai.list)[number]);
             return done({ answer: "done" });
           }
@@ -898,6 +905,7 @@ export async function fakeCore(page: Page, core: Core = {}) {
               delete one.check;
             } else {
               one.state = "ready";
+              one.connected = true;
               one.check = {
                 at: "2026-12-27T14:00:00Z",
                 tested: true,

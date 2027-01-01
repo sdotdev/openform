@@ -1,0 +1,333 @@
+{
+  "id": "stepper-28byj-48",
+  "name": "Stepper motor",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "in1",
+      "label": "IN1",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.4,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "It drives a ULN2003 on the module.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          20,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "in2",
+      "label": "IN2",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.4,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "It drives a ULN2003 on the module.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          20,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "in3",
+      "label": "IN3",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.4,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "It drives a ULN2003 on the module.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          20,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "in4",
+      "label": "IN4",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.4,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "It drives a ULN2003 on the module.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          20,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vcc",
+      "label": "+",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 4.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Kiatronics 28BYJ-48 5 V stepper motor sheet, https://www.mouser.com/datasheet/2/758/stepd-01-data-sheet-1143075.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Rated voltage 5 VDC",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.24,
+        "unit": "A",
+        "evidence": {
+          "source": "Two coils of 50 Ω on 5 V, and the board's lights.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          20,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "−",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          20,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "stepper",
+  "actuator": {
+    "moves": "turns",
+    "control": {
+      "control": "voltage"
+    },
+    "ratings": [
+      {
+        "volts": {
+          "state": "known",
+          "number": 5,
+          "unit": "V",
+          "evidence": {
+            "source": "Kiatronics 28BYJ-48 5 V stepper motor sheet, https://www.mouser.com/datasheet/2/758/stepd-01-data-sheet-1143075.pdf",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "Rated voltage 5 VDC",
+            "date": "2026-12-28"
+          }
+        },
+        "stall_strength": {
+          "state": "known",
+          "number": 34.3,
+          "unit": "N*mm",
+          "evidence": {
+            "source": "Kiatronics 28BYJ-48 5 V stepper motor sheet, https://www.mouser.com/datasheet/2/758/stepd-01-data-sheet-1143075.pdf",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "In-traction torque > 34.3 mN·m",
+            "date": "2026-12-28"
+          }
+        },
+        "free_speed": {
+          "state": "known",
+          "number": 90,
+          "unit": "deg/s",
+          "evidence": {
+            "source": "Kiatronics 28BYJ-48 5 V stepper motor sheet, https://www.mouser.com/datasheet/2/758/stepd-01-data-sheet-1143075.pdf",
+            "supplied_by": "manufacturer",
+            "obtained": "datasheet",
+            "as_printed": "15 RPM",
+            "date": "2026-12-28"
+          }
+        },
+        "free_amps": {
+          "state": "unknown",
+          "reason": "The maker's document does not give it."
+        },
+        "stall_amps": {
+          "state": "known",
+          "number": 0.24,
+          "unit": "A",
+          "evidence": {
+            "source": "Two coils of 50 Ω on 5 V, and the board's lights.",
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "date": "2026-12-28"
+          }
+        },
+        "idle_amps": {
+          "state": "unknown",
+          "reason": "The maker's document does not give it."
+        }
+      }
+    ],
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  }
+}

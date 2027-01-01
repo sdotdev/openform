@@ -1,0 +1,29 @@
+{
+  "id": "slide-switch-code",
+  "name": "Slide switch, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "slide-switch"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Slide switch/Slide switch.js",
+        "bytes": 514,
+        "sha256": "8dc8644d53024b6c930774226d9982d41aafc17c348cf2b25979a444627af6f1"
+      },
+      {
+        "path": "cad/Slide switch/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

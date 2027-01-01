@@ -1,0 +1,20 @@
+{
+  "id": "motor-tt",
+  "part_id": "motor-tt",
+  "name": "Gear motor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      177.8,
+      -159.7,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

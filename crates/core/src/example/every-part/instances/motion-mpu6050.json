@@ -1,0 +1,20 @@
+{
+  "id": "motion-mpu6050",
+  "part_id": "motion-mpu6050",
+  "name": "Tilt and motion chip",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      311.5,
+      -278.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

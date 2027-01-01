@@ -208,7 +208,8 @@ fn each_other_example_is_whole_and_takes_only_its_own_results() {
         for (path, bytes) in example.beside() {
             assert_eq!(std::fs::read(store.root().join(path)).unwrap(), bytes);
         }
-        assert!(!example.beside().is_empty(), "{}", example.key);
+        // The table of parts is only looked at: it has no guide and no page of its own.
+        assert!(!example.beside().is_empty() || example.key == "every-part");
         let gaps = crate::look::guide_gaps(store.root(), store.project()).unwrap();
         assert!(gaps.is_empty(), "{}: {gaps:?}", example.key);
         for shape in store.read_shapes().unwrap() {

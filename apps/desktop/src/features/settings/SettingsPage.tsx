@@ -6,6 +6,7 @@ import { Switch } from "@openform/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import {
   ArrowLeft as ArrowLeftIcon,
+  Blocks as BlocksIcon,
   Cpu as CpuIcon,
   HardDriveDownload as HardDriveDownloadIcon,
   History as HistoryIcon,
@@ -29,13 +30,14 @@ import { updateCheck, updateInstall } from "../../transport";
 import type { PickFolder } from "../../Welcome";
 import { app, resize, useZoom } from "../shell/desktop";
 import type { Views } from "../shell/views";
+import { Examples } from "./Examples";
 
 const Connections = preloadable(async () => (await import("../../connections/Connections")).default);
 const InGit = preloadable(async () => (await import("../../git/InGit")).default);
 const Storage = preloadable(async () => (await import("../../engines/Storage")).default);
 const YourSkills = preloadable(async () => (await import("../../skills/YourSkills")).default);
 
-export type Part = "ai" | "skills" | "appearance" | "storage" | "history" | "about";
+export type Part = "ai" | "skills" | "appearance" | "storage" | "examples" | "history" | "about";
 
 // The parts in their groups. The last words of each are what the search finds it by.
 const PARTS = [
@@ -47,6 +49,7 @@ const PARTS = [
     ["appearance", "Appearance", PaletteIcon, "theme dark light system layout"],
     ["storage", "Engines and storage", HardDriveDownloadIcon, "downloads caches remove disk"],
   ],
+  [["examples", "Example projects", BlocksIcon, "default demo load sample car robot cat every part"]],
   [["history", "Project history", HistoryIcon, "git versions commit keep repository"]],
   [["about", "About", InfoIcon, "version licences project format"]],
 ] as const;
@@ -68,6 +71,7 @@ export function SettingsPage({
   onBatch,
   project,
   pickFolder,
+  onExample,
 }: {
   part: Part;
   onPart: (part: Part) => void;
@@ -81,6 +85,8 @@ export function SettingsPage({
   /** The open project, and how to put what is typed in it on the disk. */
   project: { id: string; save: () => Promise<boolean> } | undefined;
   pickFolder: PickFolder;
+  /** Makes a copy of one of the projects that come with openform, and opens it. */
+  onExample: (key: string) => void;
 }) {
   /** Some parts are there only with an engine manager, or with a project open. */
   const there = (id: Part) => (id !== "storage" || engines.runs) && (id !== "history" || project !== undefined);
@@ -238,6 +244,12 @@ export function SettingsPage({
                 </Button>
               </Row>
             </Rows>
+          </TabsContent>
+          <TabsContent value="examples">
+            <Title note="Each loads as a new copy in your projects folder, so nothing you changed is written over.">
+              Example projects
+            </Title>
+            <Examples onLoad={onExample} />
           </TabsContent>
           <TabsContent value="storage">
             {engines.runs && (

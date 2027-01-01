@@ -1,0 +1,117 @@
+{
+  "id": "thermistor",
+  "name": "Temperature sensor",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "a",
+      "label": "1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b",
+      "label": "2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "library": {
+      "kind": "word",
+      "value": "thermistor"
+    },
+    "at_rest": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 31770,
+        "unit": "ohm",
+        "evidence": {
+          "source": "Resistance table of a 10 kΩ, B 3950 thermistor, https://cdn-shop.adafruit.com/datasheets/103_3950_lookuptable.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "0 °C: 31.77 kΩ",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "at_full": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 3592,
+        "unit": "ohm",
+        "evidence": {
+          "source": "Resistance table of a 10 kΩ, B 3950 thermistor, https://cdn-shop.adafruit.com/datasheets/103_3950_lookuptable.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "50 °C: 3.592 kΩ",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  },
+  "twin_model": "sensor-resistor"
+}
