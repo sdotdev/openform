@@ -14,7 +14,7 @@ import { contactDoubt } from "../cad/words";
 import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
-import { apart, assembled, meshReader } from "./assembled";
+import { adrift, assembled, meshReader } from "./assembled";
 import { balance } from "./balance";
 import type { Cut } from "./picture";
 import type { picture } from "./picture-client";
@@ -398,7 +398,7 @@ export class Checks {
           Math.min(...all.pieces.map((p) => p.box_mm.min[n] as number)),
       ),
     );
-    const floating = apart(all.pieces);
+    const floating = adrift(all.pieces, new Set(project.instances.filter((i) => i.held).map((i) => i.id)));
     // Its boxes have z up, and comeApart only measures between them.
     const broken = comeApart(project, (piece) => all.pieces.find((p) => p.id === piece.id)?.box_mm);
     return {
@@ -407,7 +407,7 @@ export class Checks {
         size_mm: size,
         pieces: pieces.kept,
         ...(pieces.left && { pieces_left_out: pieces.left }),
-        ...(floating.length && { apart_from_all_others: within(floating, MOST / 10).kept }),
+        ...(floating.length && { float_in_the_air: within(floating, MOST / 10).kept }),
         ...(broken.length && { joints_come_apart: within(broken, MOST / 10).kept }),
         ...(all.not_drawn.length && { not_drawn: within(all.not_drawn, MOST / 10).kept }),
       },
@@ -575,6 +575,7 @@ export class Checks {
       const mesh = await meshOf(part.id);
       if (mesh) meshes[part.id] = mesh;
     }
+    failures.push(...mechanics(project, meshes));
     const stands = balance(project, meshes);
     failures.push(...stands.failures);
     warnings.push(...stands.warnings);
@@ -743,6 +744,42 @@ function wiring(project: Project): Reply {
 }
 
 /** openform never opens a project with such a wire, but an agent can ask before that. */
+/** What a real motor and real parts cannot do, however the records are written. */
+function mechanics(project: Project, meshes: Record<string, Mesh>) {
+  const piece = (id: string) => project.instances.find((i) => i.id === id);
+  const boxes = (id: string) => {
+    const { place, part_id } = piece(id) ?? {};
+    const positions = part_id ? meshes[part_id]?.positions : undefined;
+    if (place?.state !== "known" || !positions) return undefined;
+    const end = (pick: (...n: number[]) => number) =>
+      [0, 1, 2].map((a) => positions.reduce((m, n, at) => (at % 3 === a ? pick(m, n) : m), pick())) as Vector;
+    return boxAt({ min: end(Math.min), max: end(Math.max) }, { at: place.at_mm, turn: place.turn });
+  };
+  const said: string[] = [];
+  const held = new Set(project.instances.filter((i) => i.held).map((i) => i.id));
+  const pieces = project.instances.flatMap(({ id, name }) => {
+    const box = boxes(id);
+    return box ? [{ id, name, part_id: "", box_mm: box }] : [];
+  });
+  for (const { piece: name, nearest, gap_mm } of adrift(pieces, held))
+    said.push(
+      `${name} floats in the air: nothing that it touches stands on anything. ${nearest} is ${gap_mm} mm away.`,
+    );
+  // A fixed joint that does not touch is already said from the solids.
+  const moving = { ...project, joints: project.joints.filter((j) => j.moves.motion !== "fixed") };
+  for (const { piece: name, joined_to, gap_mm } of comeApart(moving, (i) => boxes(i.id)))
+    said.push(`${name} is joined to ${joined_to} but stands ${gap_mm} mm from it, so nothing carries it.`);
+  const driven = new Map<string, string[]>();
+  for (const { name, driven_by } of project.joints)
+    if (driven_by) driven.set(driven_by.motor, [...(driven.get(driven_by.motor) ?? []), name]);
+  for (const [motor, joints] of driven)
+    if (joints.length > 1)
+      said.push(
+        `${piece(motor)?.name ?? motor} drives ${joints.join(" and ")}, but a motor has one shaft. Drive one joint and give the others "follows", with gears or a link that joins them.`,
+      );
+  return said;
+}
+
 function looseEnds({ wires, instances, parts }: Project) {
   return wires.flatMap((wire) =>
     [wire.from, wire.to].flatMap(({ instance_id, pin_id }) => {
