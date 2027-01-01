@@ -319,6 +319,12 @@ function hold(
   }
   const change = changeOf(now, piece, draft);
   if ("wrong" in change) throw new Error(change.wrong);
+  // A design only writes. Said aloud, so that whoever asked can take the file out.
+  if (old && change.gone.length) {
+    throw new Error(
+      `${piece.name} is held by a joint. To set it free, delete joints/${old.id}.json, then run "check".`,
+    );
+  }
   for (const record of change.write) {
     if (record.record === "instance") {
       const held = records.findIndex((r) => r.record === "instance" && r.value.id === record.value.id);
@@ -345,8 +351,13 @@ function hold(
     }
     // Said again as it was, it is not written again.
     if (old && JSON.stringify(record.value) === JSON.stringify(old)) continue;
-    if (old) before.push({ record: "joint", value: old });
-    records.push(record);
+    // A piece that moved has its joint here already, shifted along: one record for each.
+    const written = records.findIndex((r) => r.record === "joint" && r.value.id === record.value.id);
+    if (written >= 0) records[written] = record;
+    else {
+      if (old) before.push({ record: "joint", value: old });
+      records.push(record);
+    }
   }
 }
 

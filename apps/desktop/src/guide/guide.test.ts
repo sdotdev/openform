@@ -504,6 +504,22 @@ describe("a design that is applied again", () => {
     expect(planned(bare, "Codex", shaped, counter()).records.map((r) => r.record)).toContain("instance");
   });
 
+  test("changes the joint of a part that it moves, and says how to set one free", () => {
+    const joint = (more: object) =>
+      ({
+        ...design,
+        parts: design.parts.map((p) => (p.id === "switch" ? { ...p, move: true, at: [[1, 2, 3]] as const } : p)),
+        joints: [{ piece: { part: "switch", piece: 1 }, on: { part: "case", piece: 1 }, how: "fixed", ...more }],
+      }) as unknown as typeof design;
+    const turns = { how: "turns", along: "x", at: [1, 2, 3] };
+    const held = after(shaped, planned(joint(turns), "Codex", shaped, counter()));
+    // Moved along with its joint: still one record for it, and the old one to undo to.
+    const again = planned(joint({ ...turns, along: "z", at: [4, 5, 6] }), "Codex", held, counter());
+    const names = (list: typeof again.records) => list.filter((r) => r.record === "joint").length;
+    expect([names(again.records), names(again.before)]).toEqual([1, 1]);
+    expect(() => planned(joint({ on: "outside" }), "Codex", held, counter())).toThrow("delete joints/");
+  });
+
   test("adds a second one of a part when that is asked for", () => {
     const plan = planned(design, "Codex", shaped, () => crypto.randomUUID(), new Set(["switch"]));
     expect(plan.records.flatMap((r) => (r.record === "part" ? [r.value.name] : []))).toEqual(["Key switch 2"]);
