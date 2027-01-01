@@ -753,6 +753,32 @@ impl Project {
             instance.place.check().map_err(bad(&instance.name))?;
             self.part_of(&instance.id, &instance.name)?;
         }
+        for instance in &self.instances {
+            let Some(strung) = &instance.strung else {
+                continue;
+            };
+            let bad_line = || BadProject::BadLine(instance.name.clone());
+            if strung.path.len() < 2 {
+                return Err(bad_line());
+            }
+            for tie in &strung.path {
+                let piece = self.instances.iter().find(|i| i.id == tie.instance_id);
+                let tied = piece.is_some_and(|i| i.strung.is_none());
+                if !tied || !tie.at_mm.iter().all(|n| n.is_finite()) {
+                    return Err(bad_line());
+                }
+            }
+            let joint = |id| self.joints.iter().any(|j| &j.id == id);
+            if strung.winds.as_ref().is_some_and(|w| {
+                !joint(&w.joint_id) || !(w.radius_mm > 0.0 && w.radius_mm.is_finite())
+            }) || strung
+                .lets_go
+                .as_ref()
+                .is_some_and(|at| !joint(&at.joint_id) || !at.position.is_finite())
+            {
+                return Err(bad_line());
+            }
+        }
         let mut parents = BTreeMap::new();
         for joint in &self.joints {
             joint.check().map_err(bad(&joint.name))?;
@@ -924,6 +950,10 @@ pub enum BadProject {
     },
     #[error("the product uses none of \"{0}\". Remove the part, or say how many there are")]
     NoPieces(String),
+    #[error(
+        "\"{0}\" is strung wrongly: \"path\" needs two or more spots on pieces that are not strung themselves, and \"winds\" and \"lets_go\" need a joint of the project, with a radius above zero"
+    )]
+    BadLine(String),
     #[error("{item}: {why}")]
     Value {
         item: String,

@@ -362,7 +362,7 @@ describe("another size of a part", () => {
     expect(trySize(from, small).why_not ?? "").not.toContain("stalls");
     const fix = trySize(from, heavy);
     expect(fix.works).toBe(false);
-    expect(fix.why_not).toContain("stalls");
+    expect(fix.why_not).toMatch(/stalls|tip over/);
   });
 
   it("sees a part grow into one that it is joined to, and not one that was in it before", () => {

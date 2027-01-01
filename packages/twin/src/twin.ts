@@ -7,15 +7,19 @@ import { type Closeness, Contacts, type Shapes, type Touch } from "./contact.ts"
 import { ARENA_MM, Vehicle } from "./drive.ts";
 import { Esp32, isEspModel } from "./esp32-s3.ts";
 import { checkFigures } from "./figures.ts";
-import { type Load, Loads, PER_DEGREE, type Weights } from "./load.ts";
+import { lineKind, linesOf } from "./lines.ts";
+import { type Load, Loads, nextSpeed, PER_DEGREE, type Weights } from "./load.ts";
+import { adrift, Loose, loosePieces } from "./loose.ts";
 import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
 import type { PhoneNow } from "./phone.ts";
+import { type LineNow, Physics } from "./physics.ts";
 import { Pico } from "./pico.ts";
 import { type Problem, Problems } from "./problems.ts";
 import { Snags } from "./snag.ts";
-import { add, after as placedAfter, type Turn, turnBy, type Vector } from "./space.ts";
+import { add, type Pose, after as placedAfter, type Turn, turnBy, type Vector } from "./space.ts";
+import { type Bending, type Standing, Structure } from "./structure.ts";
 import { Uno } from "./uno.ts";
 import type { UsbNow } from "./usb.ts";
 import { inAmps, inStrength, inVolts, known, pinKey, range } from "./values.ts";
@@ -54,6 +58,8 @@ export interface Setup {
    * the run says that the part's contacts are not sure.
    */
   closeness?: Record<PartId, Closeness>;
+  /** The tensile strength of each part's material in MPa, by part id. */
+  strengths?: Record<PartId, number>;
   /** What each part weighs, by part id. Without it, only the figures that a user supplied in the record count. */
   weights?: Weights;
 }
@@ -116,6 +122,14 @@ export interface Frame {
   /** How a product that drives has moved from where it started. The places already have it. */
   driven?: { at: Vector; turn: Turn };
   readings: Record<InstanceId, Reading>;
+  /** Rubber bands, strings and springs. */
+  lines?: Record<InstanceId, LineNow>;
+  /** Loose pieces: how far each has gone, and how much of that is up. */
+  fallen?: Record<InstanceId, { moved_mm: number; rose_mm: number }>;
+  /** Whether it stays on its foot, when its weights and shapes are known. */
+  standing?: Standing;
+  /** What bends each made part where it is joined. */
+  bending?: Record<JointId, Bending>;
   /** What the board printed. Only the end is kept, and `dropped` counts the letters before it. */
   serial: { text: string; dropped: number };
   /** What a computer on the board's USB cable got from it, once the board is a USB device such as a keyboard. */
@@ -139,7 +153,7 @@ export interface Frame {
 
 const ALWAYS_LEFT_OUT = [
   "Each motor feels the weight, friction and inertia of what it moves. What pieces do to each other when they touch, and the jolts that one joint gives another, are left out.",
-  "Loose pieces do not fall, a joint without a motor stays where a hand puts it, and nothing bends or breaks.",
+  "A loose piece falls, is pushed by the others and pushes nothing back. A piece that a wire or a joint holds does not fall, and only a line can break.",
   "Two pieces that never move against each other are not compared, so one that stands inside the other is not noticed.",
   "The board gets its power over USB.",
   "A wire is taken to be cut 15% longer than its way as built, and not to sag or be pushed aside.",
@@ -169,6 +183,12 @@ export class Twin {
   readonly #contacts: Contacts;
   readonly #loads: Loads;
   readonly #snags: Snags;
+  readonly #physics: Physics;
+  readonly #structure: Structure;
+  readonly #fallers: InstanceId[];
+  readonly #loose: Loose | undefined;
+  /** How fast each joint that nothing drives swings, in degrees or mm each second. */
+  readonly #swinging = new Map<JointId, number>();
   /** When the wires were last looked at. */
   #snagged = 0;
   readonly #estimates: string[];
@@ -220,7 +240,7 @@ export class Twin {
   #stepped_in = false;
 
   /** Call `loadContact` once before the first. It throws with a plain message when the run cannot start. */
-  constructor({ project, simulation, firmware, shapes = {}, closeness = {}, weights = {} }: Setup) {
+  constructor({ project, simulation, firmware, shapes = {}, closeness = {}, weights = {}, strengths = {} }: Setup) {
     this.#project = project;
     this.#simulation = simulation;
     this.#ahead = [...simulation.inputs];
@@ -273,7 +293,7 @@ export class Twin {
     const elements: Parameters<typeof islands>[0][number][] = [];
     const starting: { id: InstanceId; run: PartRun }[] = [];
     for (const { instance, part } of wiring.pieces.values()) {
-      const model = instance.id === this.#board ? undefined : modelOf(part);
+      const model = instance.id === this.#board || lineKind(part) ? undefined : modelOf(part);
       if (!model) continue;
       const run = model.start(this.#surroundings(instance.id, elements));
       starting.push({ id: instance.id, run });
@@ -316,9 +336,51 @@ export class Twin {
         "Its wheels never slip, and it drives through the walls of its floor. The weight of the whole product is not counted as load on the motors of its wheels.",
       );
     }
-    this.#loads = new Loads(project, this.#mechanism, weights, up, this.#limits);
+    const lines = linesOf(project, this.#mechanism, weights, this.#limits);
+    this.#fallers = loosePieces(project, shapes);
+    const floating = adrift(project);
+    if (floating.length) {
+      this.#problems.begin(
+        0,
+        "unsupported",
+        `${floating.map((id) => this.#names.get(id)).join(", ")} ${floating.length > 1 ? "are" : "is"} joined to nothing that is held, so ${floating.length > 1 ? "they float" : "it floats"} here and would fall on a desk. Join ${floating.length > 1 ? "them" : "it"} to the rest.`,
+      );
+    }
+    this.#loose =
+      this.#fallers.length || lines.some((l) => l.letsGo)
+        ? new Loose(project, this.#mechanism, shapes, weights, this.#fallers, up, this.#limits)
+        : undefined;
+    this.#physics = new Physics(this.#mechanism, lines, this.#loose, (id) => this.#where(id), this.#problems);
+    this.#structure = new Structure(
+      project,
+      this.#mechanism,
+      // In the product's own space: a product that drives takes its foot with it.
+      (id) => this.#mechanism.pose(id),
+      shapes,
+      weights,
+      strengths,
+      new Set(this.#fallers),
+      up,
+      this.#problems,
+      this.#limits,
+    );
+    this.#loads = new Loads(
+      project,
+      this.#mechanism,
+      weights,
+      up,
+      this.#limits,
+      (joint) => this.#physics.hold(joint),
+      this.#structure.added,
+    );
     this.#snags = new Snags(project, this.#mechanism, shapes, this.#problems, up);
-    const listed = [...wiring.pieces.values()].map(({ instance, part }) => ({
+    this.#structure.pulls = () => this.#physics.pulls();
+    // Loose pieces are moved by the physics, so contact leaves them to it.
+    const fallers = new Set(this.#fallers);
+    const standing = [...wiring.pieces.values()].filter(
+      ({ instance }) => !fallers.has(instance.id) && !instance.strung,
+    );
+    const listed = standing.map(({ instance, part }) => ({
       id: instance.id,
       name: instance.name,
       part: part.id,
@@ -358,6 +420,7 @@ export class Twin {
 
   /** Lets go of the sandboxes of parts with their own code. The twin is not used after it. */
   close() {
+    this.#physics.free();
     for (const { run } of this.#parts) run.close?.();
   }
 
@@ -389,7 +452,11 @@ export class Twin {
       const name = this.#names.get(check.instance_id ?? "");
       const gone = this.#printed.has(check.contains ?? "") ? check.contains : "";
       const printed = `${gone}\n${this.#serial.text}`;
-      this.#seen.push(checked(check, check.instance_id ? part?.run.read() : undefined, printed, name));
+      const id = check.instance_id ?? "";
+      // A band, a string or a loose piece is read where it is, as a part with no pins.
+      const reading =
+        part?.run.read() ?? ((this.#physics.frame()[id] ?? this.#loose?.travelled(id)) as Reading | undefined);
+      this.#seen.push(checked(check, check.instance_id ? reading : undefined, printed, name));
     }
   }
 
@@ -409,6 +476,10 @@ export class Twin {
       if (!phone) throw new Error("Only a board with a radio has a phone to use it with.");
       if (input.input === "join_wifi") phone.join(input.password);
       else phone.open(input.method, input.path, input.body);
+    } else if (input.input === "weigh") {
+      this.#structure.added.set(input.instance_id, input.grams / 1000);
+      this.#loose?.weigh(input.instance_id, input.grams / 1000);
+      this.#structure.check(this.#now);
     } else if (input.input === "move_joint") {
       this.#moveByHand(input.joint.joint_id, input.joint.position);
     } else {
@@ -437,9 +508,8 @@ export class Twin {
   frame(): Frame {
     const places: Frame["places"] = {};
     for (const id of this.#mechanism.placed()) {
-      const pose = this.#mechanism.pose(id);
-      if (!pose) continue;
-      const now = this.#vehicle.drives ? placedAfter(this.#vehicle.pose, pose) : pose;
+      const now = this.#where(id);
+      if (!now) continue;
       places[id] = { at_mm: now.at, turn: now.turn };
     }
     const joints: Frame["joints"] = {};
@@ -455,6 +525,10 @@ export class Twin {
       moving: this.#now - this.#lastMove < LASTING_SECONDS,
       places,
       joints,
+      lines: this.#physics.frame(),
+      ...(this.#structure.standing && { standing: this.#structure.standing }),
+      bending: { ...this.#structure.bending },
+      fallen: Object.fromEntries(this.#fallers.map((id) => [id, this.#loose!.travelled(id)!])),
       ...(this.#vehicle.drives && { arena_mm: ARENA_MM, driven: this.#vehicle.pose }),
       readings: Object.fromEntries(this.#parts.map(({ id, run }) => [id, run.read()])),
       serial: { ...this.#serial },
@@ -920,15 +994,49 @@ export class Twin {
 
   // Time and motion ----------------------------------------------------------
 
+  /** Where a piece is now, in the product's space. */
+  #where(id: InstanceId): Pose | undefined {
+    const fallen = this.#loose?.pose(id);
+    if (fallen) return fallen;
+    const pose = this.#mechanism.pose(id);
+    return pose && this.#vehicle.drives ? placedAfter(this.#vehicle.pose, pose) : pose;
+  }
+
+  /** What nothing drives swings under its weight and the pull of any line. */
+  #swing(seconds: number) {
+    for (const [joint, load] of this.#loads.free()) {
+      if (!load.inertiaKnown || load.inertia <= 0) continue;
+      const speed = nextSpeed({
+        speed: this.#swinging.get(joint) ?? 0,
+        seconds,
+        push: 0,
+        // The air and the bearing take a little, so that it comes to rest.
+        drag: load.inertia,
+        load,
+      });
+      const before = this.#mechanism.position(joint);
+      const reached = speed ? this.#moveJoint(joint, before + speed * seconds) : before;
+      const stopped = Math.abs(reached - before - speed * seconds) > 1e-9;
+      this.#swinging.set(joint, stopped ? 0 : speed);
+      if (reached !== before) this.#lastMove = this.#now;
+    }
+  }
+
   #tick() {
     this.#ticks++;
     this.#chip?.tick();
     const length = 1 / TICKS_PER_SECOND;
+    this.#physics.snap(this.#now);
     for (const part of this.#parts) {
       part.run.tick?.(length);
       if (part.run.motor) this.#moveMotor(part.id, part.run.motor, part.drives, length);
     }
+    this.#swing(length);
     if (this.#vehicle.drives && this.#vehicle.step()) this.#lastMove = this.#now;
+    const moved = this.#vehicle.drives ? (pose: Pose) => placedAfter(this.#vehicle.pose, pose) : undefined;
+    if (this.#physics.step(length, moved)) this.#lastMove = this.#now;
+    // Weight is looked at ten times a second, and once at the start.
+    if (this.#ticks % 100 === 1) this.#structure.check(this.#now);
     this.#settle();
     if (this.#ticks % 10 === 0) this.#checkInputs();
     // A wire is looked at 50 times a second, and only when something has moved.
@@ -1042,7 +1150,8 @@ export class Twin {
   #moveJoint(joint: JointId, wanted: number): number {
     const mechanism = this.#mechanism;
     const before = mechanism.position(joint);
-    const allowed = mechanism.within(joint, wanted);
+    // A figure that has run away must not spread to every piece.
+    const allowed = mechanism.within(joint, Number.isNaN(wanted) ? before : wanted);
     const blockers = this.#contacts.move(joint, allowed, this.#now);
     const reached = mechanism.position(joint);
     if (reached !== before) this.#lastMove = this.#now;
@@ -1060,6 +1169,7 @@ export class Twin {
       );
       return;
     }
+    this.#swinging.delete(id);
     this.#moveJoint(id, position);
   }
 

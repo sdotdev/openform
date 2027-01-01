@@ -172,6 +172,17 @@ A part with a `wheel_radius` setting (mm) on a joint that a motor turns is a whe
 | `ssd1306` | `data`, `clock`, `power`, `ground` |
 | `st7789` | `data`, `clock`, `command`, `reset`, `power`, `ground` |
 
+## Physics: what is simulated, and what you must design for
+
+A run is physical. Build every mechanism so that it would work on a desk: nothing floats, and whatever moves something touches it through a joint, a gear, a band or a string.
+
+- Weight: a motor must hold what it moves (a stall is reported). A product whose weight is outside what it stands on tips, and a printed part bent past its material's strength breaks. Give every part a mass.
+- Falling: a piece that is not `held`, has no joint and no wire falls, and can be pushed or launched, such as a ball. Everything that should stay put needs a joint.
+- A joint with no motor swings under gravity and lines, between its limits.
+- Gears, belts and racks: a joint with `follows` and `ratio`, which also passes the load to the motor. Model the teeth or pulleys that do it.
+- Rubber bands, strings and springs: a part with `twin_model` `rubber-band`, `string` or `spring`, no pins, and the settings `stiffness` (N/mm), `free_length` (mm) and `breaks_at` (N), each measured. Its instance has `strung`: `path`, two or more `{"instance_id", "at_mm"}` spots (`at_mm` in that part's own space) that it runs through, such as over pulleys; `winds` `{"joint_id", "radius_mm"}` when a motor reels it in (a winch or lift); `lets_go` `{"joint_id", "position"}` when a trigger frees its last end, which fires a band. A spot in the middle on a loose piece launches that piece, as a slingshot does.
+- Test it: a run input `{"input":"weigh","instance_id":…,"grams":…}` puts a weight on a piece. A run's checks can read `tension_n` and `flew_mm` of a line, and `moved_mm` and `rose_mm` of a loose piece.
+
 ## Where things stand
 
 A piece that has a place, `instances/uno-1.json`. `at_mm` is in mm and `turn` is a quaternion `[x, y, z, w]`. Which way is up is in `openform.json`. `held` is true for what something outside the product holds still, such as a base on a desk.
