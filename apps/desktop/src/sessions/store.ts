@@ -27,7 +27,7 @@ import {
 } from "@openform/contracts";
 import { partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
-import { asked, briefed, expanded } from "../guide/briefing";
+import { asked, briefed, carries, expanded } from "../guide/briefing";
 import { keep, read } from "../own";
 import { type Role, setRole } from "../roles";
 import type { Ask } from "../session";
@@ -492,7 +492,7 @@ export class SessionStore {
     const text = expanded(draft);
     const args = { project_id: this.projectId, session_id: id };
     this.#set({ busy: true, problem: undefined });
-    // openform's words go with the first request after every opening, however the session was opened.
+    // openform's words go with the first request after an opening, unless a session that goes on has these already.
     const told = this.#state.sessions.find((s) => s.id === id)?.told;
     const sent = await this.#send({
       command: "prompt",
@@ -702,7 +702,18 @@ export class SessionStore {
             provider: e.payload.provider,
             model: e.payload.model,
             trouble: undefined,
-            told: false,
+            // A session that goes on still holds the words it was given, so the same ones are not paid for twice.
+            // Only turns since it last began anew count.
+            told:
+              e.payload.resumed &&
+              s.turns
+                .slice(s.turns.findLastIndex((t) => t.forgotten) + 1)
+                // A request is recorded before the agent takes it, so only one it answered counts.
+                .some(
+                  (t) =>
+                    carries(t.prompt) &&
+                    (t.ended?.outcome === "completed" || t.items.some((i) => i.kind === "reply" || i.kind === "tool")),
+                ),
             turns: e.payload.resumed
               ? s.turns
               : s.turns.map((t, at) =>
