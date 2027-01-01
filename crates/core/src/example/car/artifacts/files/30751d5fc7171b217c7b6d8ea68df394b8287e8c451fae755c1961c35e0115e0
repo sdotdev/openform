@@ -1,0 +1,15 @@
+// A small rocker switch. All sizes are in mm. Its face rests on z = 0 and its body is below.
+function draw(cad) {
+  const body = cad.makeBox([-5.8, -3.8, -8], [5.8, 3.8, 0]);
+  const face = cad.makeBox([-7, -5, 0], [7, 5, 1.5]);
+  const rocker = cad.makeBox([-5, -3, 1.5], [5, 3, 4]);
+  return [{ shape: body.fuse(face), name: "Case", colour: "#1f2023" }, { shape: rocker, name: "Rocker", colour: "#d6322b" }];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

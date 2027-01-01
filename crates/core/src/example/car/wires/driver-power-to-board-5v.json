@@ -1,0 +1,12 @@
+{
+  "id": "driver-power-to-board-5v",
+  "from": {
+    "instance_id": "driver",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red"
+}

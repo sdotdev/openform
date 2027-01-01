@@ -1,0 +1,16 @@
+// An L bracket for a TT motor. All sizes are in mm. Its flange lies under a plate at z = 0,
+// and its leg hangs against the motor's side, which is at y = 0.
+function draw(cad) {
+  const hole = (x, y) => cad.makeCylinder(1.6, 3, [x, y, -2.5]);
+  let flange = cad.makeBox([-12, -12, -2], [12, 0, 0]);
+  for (const x of [-7, 7]) flange = flange.cut(hole(x, -6));
+  return [{ shape: flange.fuse(cad.makeBox([-12, -2, -15], [12, 0, 0])), name: "Steel", colour: "#b8bcc2" }];
+}
+
+function main(cad) {
+  const bodies = draw(cad);
+  return bodies.map((body, n) => ({
+    ...body,
+    shape: bodies.slice(n + 1).reduce((left, later) => left.cut(later.shape.clone()), body.shape),
+  }));
+}

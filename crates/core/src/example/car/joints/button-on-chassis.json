@@ -1,9 +1,0 @@
-{
-  "id": "button-on-chassis",
-  "name": "Go button on chassis",
-  "parent": "chassis",
-  "child": "button",
-  "moves": {
-    "motion": "fixed"
-  }
-}

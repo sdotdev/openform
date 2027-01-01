@@ -1,0 +1,20 @@
+{
+  "id": "motor-front-left",
+  "part_id": "motor",
+  "name": "Front left motor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      70,
+      35,
+      42.5
+    ],
+    "turn": [
+      0,
+      1,
+      0,
+      0
+    ]
+  },
+  "held": false
+}

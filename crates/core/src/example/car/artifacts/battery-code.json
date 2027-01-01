@@ -1,6 +1,6 @@
 {
   "id": "battery-code",
-  "name": "Rechargeable battery holder, the file",
+  "name": "18650 holder for two, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Rechargeable battery holder/Rechargeable battery holder.js",
-        "bytes": 341,
-        "sha256": "33076962f7a25e2ca2c37a8d866bc17a70561e7faedab93ec071b50b74a5eeae"
+        "path": "cad/18650 holder for two/18650 holder for two.js",
+        "bytes": 1186,
+        "sha256": "1f7b93cf12e7c989872c9230d6aba416df7b15d2bf3c0faf11e2c155668c0294"
       },
       {
-        "path": "cad/Rechargeable battery holder/source.json",
+        "path": "cad/18650 holder for two/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

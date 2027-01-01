@@ -1,0 +1,34 @@
+{
+  "id": "driver-out_4-to-motor-rear-left-b",
+  "from": {
+    "instance_id": "driver",
+    "pin_id": "out_4"
+  },
+  "to": {
+    "instance_id": "motor-rear-left",
+    "pin_id": "b"
+  },
+  "colour": "black",
+  "via": [
+    [
+      2.5,
+      25,
+      61
+    ],
+    [
+      24.5,
+      25,
+      61
+    ],
+    [
+      24.5,
+      25,
+      40
+    ],
+    [
+      0,
+      22,
+      38
+    ]
+  ]
+}

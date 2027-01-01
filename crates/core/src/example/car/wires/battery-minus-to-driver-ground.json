@@ -8,5 +8,22 @@
     "instance_id": "driver",
     "pin_id": "ground"
   },
-  "colour": "black"
+  "colour": "black",
+  "via": [
+    [
+      -22,
+      -26,
+      58
+    ],
+    [
+      24,
+      -26,
+      62
+    ],
+    [
+      24,
+      -9.5,
+      62
+    ]
+  ]
 }

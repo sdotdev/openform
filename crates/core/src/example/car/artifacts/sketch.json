@@ -12,8 +12,8 @@
     "files": [
       {
         "path": "firmware/car.ino",
-        "bytes": 1986,
-        "sha256": "c178a5eb58d7092e832c90a77f4338cabc0e98c6d6a58e680e56c9892c64cfaf"
+        "bytes": 2758,
+        "sha256": "fcfcbb981d48f7f38f45bed7f44f20d037ae5c13f5ee31da449305319af8109d"
       }
     ]
   }

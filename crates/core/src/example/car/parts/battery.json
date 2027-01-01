@@ -6,10 +6,10 @@
     "from": "supplied",
     "mass": {
       "state": "known",
-      "number": 0.145,
+      "number": 0.11,
       "unit": "kg",
       "evidence": {
-        "source": "The holder weighs 34.9 g, and four NiMH cells about 110 g.",
+        "source": "Three 18650 lithium cells in series: 3.7 V each, and holder leads good for about 3 A.",
         "supplied_by": "openform",
         "obtained": "estimate",
         "date": "2026-12-28"
@@ -32,13 +32,12 @@
       "can": [],
       "volts": {
         "state": "known",
-        "number": 4.8,
+        "number": 7.4,
         "unit": "V",
         "evidence": {
-          "source": "Panasonic eneloop BK-3MCC, https://www.panasonic-eneloop.eu/en/products/eneloop/",
-          "supplied_by": "manufacturer",
-          "obtained": "datasheet",
-          "as_printed": "1.2 V a cell",
+          "source": "Three 18650 lithium cells in series: 3.7 V each, and holder leads good for about 3 A.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
           "date": "2026-12-28"
         }
       },
@@ -47,7 +46,7 @@
         "number": 3,
         "unit": "A",
         "evidence": {
-          "source": "The cells give several amps. The holder's thin leads are good for about 3 A.",
+          "source": "Three 18650 lithium cells in series: 3.7 V each, and holder leads good for about 3 A.",
           "supplied_by": "openform",
           "obtained": "estimate",
           "date": "2026-12-28"
@@ -56,9 +55,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          31.5,
+          39,
           8,
-          8
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -91,9 +90,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          31.5,
+          39,
           -8,
-          8
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -109,7 +108,7 @@
   "settings": {
     "library": {
       "kind": "word",
-      "value": "battery-4aa-nimh"
+      "value": "battery-2x18650"
     }
   }
 }

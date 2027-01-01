@@ -1,0 +1,9 @@
+{
+  "id": "receiver-on-chassis",
+  "name": "Remote receiver on chassis",
+  "parent": "chassis",
+  "child": "receiver",
+  "moves": {
+    "motion": "fixed"
+  }
+}

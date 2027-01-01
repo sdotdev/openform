@@ -7,6 +7,7 @@ use std::io;
 use std::path::Path;
 use std::str::FromStr as _;
 
+use openform_contracts::assembly::{Joint, Motion};
 use openform_contracts::guide::{HandAction, ScreenAction, Step};
 use openform_contracts::id::{InstanceId, PartId, WireId};
 use openform_contracts::project::Project;
@@ -168,6 +169,11 @@ fn early(
     piece: &InstanceId,
     gaps: &mut Vec<String>,
 ) {
+    // A motor is screwed in with what it turns, which can be long before it is wired.
+    let turns = |j: &Joint| j.parent == *piece && !matches!(j.moves, Motion::Fixed);
+    if project.joints.iter().any(turns) {
+        return;
+    }
     let (id, step, _) = &steps[at];
     let wired = |wire: &WireId| {
         project

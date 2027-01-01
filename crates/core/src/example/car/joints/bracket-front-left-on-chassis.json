@@ -1,0 +1,9 @@
+{
+  "id": "bracket-front-left-on-chassis",
+  "name": "Front left bracket on chassis",
+  "parent": "chassis",
+  "child": "bracket-front-left",
+  "moves": {
+    "motion": "fixed"
+  }
+}

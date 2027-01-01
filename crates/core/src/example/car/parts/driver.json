@@ -54,9 +54,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          18,
-          -15,
-          4
+          2.5,
+          -18.3,
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -94,9 +94,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          18,
-          -9,
-          4
+          5.04,
+          -18.3,
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -134,9 +134,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          18,
-          -3,
-          4
+          7.58,
+          -18.3,
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -174,9 +174,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          18,
-          3,
-          4
+          10.12,
+          -18.3,
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -214,9 +214,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          18,
-          9,
-          4
+          12.66,
+          -18.3,
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -254,9 +254,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          18,
-          15,
-          4
+          15.2,
+          -18.3,
+          10
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -290,9 +290,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -8,
-          21,
-          6
+          -17.5,
+          -2.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -326,9 +326,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -2,
-          21,
-          6
+          -17.5,
+          2.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -362,9 +362,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -2,
-          -21,
-          6
+          17.5,
+          2.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -398,9 +398,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -8,
-          -21,
-          6
+          17.5,
+          -2.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -445,9 +445,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -19,
-          -8,
-          6
+          -14.5,
+          -17.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -493,9 +493,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -19,
-          8,
-          6
+          -4.5,
+          -17.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -528,9 +528,9 @@
       "place": {
         "state": "known",
         "at_mm": [
-          -19,
-          0,
-          6
+          -9.5,
+          -17.5,
+          12
         ],
         "evidence": {
           "supplied_by": "openform",

@@ -48,6 +48,17 @@ export type Definition = {
     // Left out for a wheel, which goes round and round.
     range?: [number, number];
   }[];
+  // A guide written by hand, such as one that follows a video, in place of the one worked out.
+  // wires are "from.pin>to.pin".
+  steps?: {
+    slug: string;
+    title: string;
+    instruction: string;
+    more?: string;
+    pieces?: string[];
+    wires?: string[];
+    action?: object;
+  }[];
   // Custom parts that rest on the desk by themselves, such as a remote on its cable.
   loose?: string[];
   // Parts that are one thing in the hand with another, such as its colours: one step, in these words.
@@ -65,7 +76,7 @@ export type Definition = {
   // One thing is pressed, or the inputs are given one by one, or neither: it goes by itself.
   run: { name: string; seconds: number; press?: string; inputs?: unknown[] };
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
-  app?: [label: string, send: string][];
+  app?: [label: string, send: string, hold?: { release?: string; keys?: string }][];
   // Joysticks of that page, worked by the mouse or by four keys (up, left, down, right). Each
   // sends a letter when pushed over, and one of `rest` (up and down, then sideways) when let go.
   // `does` says what its keys move.
@@ -90,6 +101,17 @@ const nobody = { state: "unknown", reason: "Not measured yet." };
 
 // The build guide: each thing fitted after what it sits on, then its wires, the sketch and a try.
 function guide(made: Definition) {
+  if (made.steps) {
+    const ids = made.steps.map((s, n) => `${String(n + 1).padStart(2, "0")}-${s.slug}`);
+    return made.steps.map(({ slug: _, wires, ...body }, n) => ({
+      id: ids[n] as string,
+      body: {
+        ...body,
+        ...(wires && { wires: wires.map((w) => w.replace(">", "-to-").replace(/\./g, "-")) }),
+        after: n ? [ids[n - 1]] : [],
+      },
+    }));
+  }
   const items = [
     ...(made.custom ?? []).map((c) => ({ id: c.id, name: c.name, printed: true })),
     ...made.pieces.map(([id, , name]) => ({ id, name, printed: false })),
@@ -225,7 +247,10 @@ async function write(made: Definition, client: CadClient) {
   if (made.app) {
     const page = readFileSync(join(ROOT, "packages/cad/examples/app.html"), "utf8");
     const buttons = made.app.map(
-      ([label, send]) => `<button type="button" data-send="${send}" disabled>${label}</button>`,
+      ([label, send, more]) =>
+        `<button type="button" data-send="${send}"${Object.entries(more ?? {})
+          .map(([name, value]) => ` data-${name}="${value}"`)
+          .join("")} disabled>${label}</button>`,
     );
     const sticks = (made.sticks ?? []).map(({ name, ...how }) => {
       const data = Object.entries(how).map(([key, value]) => `data-${key}="${value}"`);
