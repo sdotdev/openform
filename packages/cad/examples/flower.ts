@@ -61,12 +61,13 @@ function main(cad) {
 }
 `;
 
-// The two lugs that hold each petal's axle.
+// The two lugs that hold each petal's axle. Each hole is open upwards through a slot a little
+// narrower than the axle, which is pressed down into it until it snaps in.
 const lugs = sides
   .flatMap((side) =>
     [-1, 1].map(
       (s) =>
-        `  head = head.fuse(${box(side, [OUT - 3, OUT + 3], [s * 9.2, s * 12.4], [55, HIGH + 4])}.cut(${pin(side, 2.2, s > 0 ? 8 : -14, s > 0 ? 14 : -8)}));`,
+        `  head = head.fuse(${box(side, [OUT - 3, OUT + 3], [s * 9.2, s * 12.4], [55, HIGH + 4])}.cut(${pin(side, 2.2, s > 0 ? 8 : -14, s > 0 ? 14 : -8)}).cut(${box(side, [OUT - 1.6, OUT + 1.6], s > 0 ? [8, 14] : [-14, -8], [HIGH, HIGH + 5])}));`,
     ),
   )
   .join("\n");
@@ -187,6 +188,10 @@ ${lugs}
       range: [0, 65] as [number, number],
     })),
   ],
+  // The post goes in last of all: its teeth turn the petals and the drive gear as it slides down.
+  last: {
+    post: "Print the post and slide it down through the middle of the head. As it goes, its teeth turn the petals and the drive gear with it.",
+  },
   places: {
     battery: { plus: [31.5, 8, 8], minus: [31.5, -8, 8] },
     "bloom-servo": { ground: [-21.2, -2, 4], power: [-21.2, 0, 4], signal: [-21.2, 2, 4] },

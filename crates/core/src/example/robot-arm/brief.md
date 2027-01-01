@@ -2,7 +2,7 @@
 
 A small robot arm with a waist, a shoulder, an elbow and a gripper. Steer it with its hand remote, or press the button and it reaches down and closes its jaws.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno. Steer with the app over the model: **W A S D** is the left stick, the **arrow keys** are the right one. Space picks up or lets go. You can also drag a stick on the remote or hold the button.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno. Steer with the app over the model: **A D** turn the waist, **W S** move the shoulder, the **left and right arrows** close and open the claw, and the **up and down arrows** bend the elbow. Space picks up or lets go. You can also drag a stick on the remote or hold the button.
 2. Ask for a change, such as a longer forearm or a different grip.
 
 ## How you work it

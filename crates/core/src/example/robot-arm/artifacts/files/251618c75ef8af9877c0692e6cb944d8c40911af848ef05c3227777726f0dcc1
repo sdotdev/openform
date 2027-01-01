@@ -1,0 +1,10 @@
+// The base, on which the waist's servo stands. All sizes are in mm, z is up.
+function main(cad) {
+  let plate = cad.makeBox([-90, -90, 0], [100, 70, 4]);
+  // Four pillars that the turntable slides on, so that the arm's weight rests on the base and the
+  // waist servo only has to turn it.
+  for (const x of [-15, 15]) {
+    for (const y of [-15, 15]) plate = plate.fuse(cad.makeBox([x - 3, y - 3, 4], [x + 3, y + 3, 33.3]));
+  }
+  return [{ shape: plate, name: "Base", colour: "#2c3242" }];
+}

@@ -1,0 +1,11 @@
+{
+  "title": "Fit the upper arm",
+  "instruction": "Press the foot of the arm onto the shoulder servo's shaft, then bend the turntable's post back a little and let its pin click into the hole on the other side.",
+  "pieces": [
+    "upper-arm"
+  ],
+  "wires": [],
+  "after": [
+    "08-stick-right"
+  ]
+}

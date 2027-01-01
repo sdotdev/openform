@@ -1,0 +1,11 @@
+{
+  "title": "Fit the neck and shade",
+  "instruction": "Press the neck's hub onto the servo's shaft, then bend the base's post back a little and let its pin click into the hole on the other side.",
+  "pieces": [
+    "neck"
+  ],
+  "wires": [],
+  "after": [
+    "05-knob"
+  ]
+}
