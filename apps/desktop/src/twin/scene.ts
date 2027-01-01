@@ -492,23 +492,15 @@ export class View {
         this.#hidden.add(id);
       }
     }
-    for (const { id, hand, travel, place } of turns) {
+    for (const { id, hand, place } of turns) {
       const group = this.#pieces.get(id);
       if (!group || !this.#places[id]) continue;
       const eased = 1 - (1 - place) ** 3;
       group.position.addScaledVector(up, far * (1 - eased));
       group.updateMatrixWorld();
       const on = new Box3().setFromObject(group).getCenter(new Vector3()).project(this.#camera);
-      const x = ((on.x + 1) / 2) * clientWidth;
-      const y = ((1 - on.y) / 2) * clientHeight;
-      // The hand comes from below and to the side, and then stays on the piece.
-      const away = (1 - travel) ** 2;
-      hands.push({
-        hand,
-        id,
-        x: x + away * (clientWidth * 0.25) * (hand - 1),
-        y: y + away * clientHeight * 0.35,
-      });
+      // The cursor glides there on its own, ahead of the piece setting off.
+      hands.push({ hand, id, x: ((on.x + 1) / 2) * clientWidth, y: ((1 - on.y) / 2) * clientHeight });
     }
     this.#string(now, new Set([...waiting, ...turns.map((t) => t.id)]), hands);
     this.#hands?.(hands);
@@ -537,13 +529,12 @@ export class View {
       if (!turn) continue;
       const on = path.getPointAt(turn.place).project(this.#camera);
       const { from, to } = mesh.userData.lead as Lead;
-      const away = (1 - turn.travel) ** 2;
       hands.push({
         hand: turn.hand,
         id: from.id,
         to: to.id,
-        x: ((on.x + 1) / 2) * clientWidth - away * clientWidth * 0.25,
-        y: ((1 - on.y) / 2) * clientHeight + away * clientHeight * 0.35,
+        x: ((on.x + 1) / 2) * clientWidth,
+        y: ((1 - on.y) / 2) * clientHeight,
       });
     }
   }
