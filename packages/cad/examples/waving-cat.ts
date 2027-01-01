@@ -102,7 +102,10 @@ function main(cad) {
       name: "Collar and coin writing",
       code: `// The red collar and the writing down the coin. All sizes are in mm.
 function main(cad) {
-  const collar = cad.makeCylinder(26, 7, [0, 0, 96]);
+  // Open where the paw's servo goes in.
+  const collar = cad
+    .makeCylinder(26, 7, [0, 0, 96])
+    .cut(cad.makeBox([-24, 2.6, 85.6], [11.2, 45, 98.4]));
   const line = (y0, y1, z0, z1) => cad.makeBox([42, y0, z0], [43, y1, z1]);
   // Three signs one above the other, as on the gold coin that such a cat holds.
   const strokes = [
@@ -218,6 +221,14 @@ function main(cad) {
     ["light", "led-red-5mm", "Lucky light", [52, -52, 41]],
     ["resistor", "resistor", "Resistor", [35, -30, 4]],
   ],
+  // The collar, coin, bell, face and the rest are colours of the one print: a collar could not be
+  // slid over its head. So they come with the cat, not as steps of their own.
+  with: {
+    cat: {
+      pieces: ["red", "gold", "pink", "face"],
+      says: "Print the cat in gold and set it on the stand. Its collar, bell, coin writing, nose, mouth and face are other colours of the same print: a multi-colour printer does them, or paint them on.",
+    },
+  },
   // What is glued or screwed to the cat, not to the stand.
   on: { red: "cat", gold: "cat", pink: "cat", face: "cat", "paw-servo": "cat" },
   turns: [

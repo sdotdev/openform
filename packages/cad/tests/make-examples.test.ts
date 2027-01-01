@@ -50,6 +50,10 @@ export type Definition = {
   }[];
   // Custom parts that rest on the desk by themselves, such as a remote on its cable.
   loose?: string[];
+  // Parts that are one thing in the hand with another, such as its colours: one step, in these words.
+  with?: Record<string, { pieces: string[]; says: string }>;
+  // Printed parts that go in after everything else, each with its own words.
+  last?: Record<string, string>;
   // How a person powers and works it, in one sentence: the last step of the build guide.
   use: string;
   // Which part a piece or a custom part is fixed to, if not the chassis.
@@ -105,14 +109,19 @@ function guide(made: Definition) {
   const connected = new Set<object>();
   while (items.length) {
     const ready = (i: (typeof items)[number]) => made.loose?.includes(i.id) || fitted.has(under(i.id));
-    let at = items.findIndex((i) => !hub(i.id) && ready(i));
+    const later = (i: (typeof items)[number]) => made.last?.[i.id] !== undefined;
+    let at = items.findIndex((i) => !hub(i.id) && ready(i) && !later(i));
+    if (at < 0) at = items.findIndex((i) => ready(i) && !later(i));
     if (at < 0) at = items.findIndex(ready);
     if (at < 0) throw new Error(`${made.key}: nothing holds ${items[0]?.id}`);
     const [item] = items.splice(at, 1) as [(typeof items)[number]];
     const near = made.wires.filter((w) => ends(w).includes(item.id)).flatMap(ends);
     const along = items.filter((i) => hub(i.id) && near.includes(i.id));
     for (const other of along) items.splice(items.indexOf(other), 1);
-    const taken = [item, ...along];
+    const together = made.with?.[item.id];
+    const same = items.filter((i) => together?.pieces.includes(i.id));
+    for (const other of same) items.splice(items.indexOf(other), 1);
+    const taken = [item, ...along, ...same];
     for (const i of taken) fitted.add(i.id);
     const wires = made.wires.filter((w) => !connected.has(w) && ends(w).every((e) => fitted.has(e)));
     for (const w of wires) connected.add(w);
@@ -125,7 +134,10 @@ function guide(made: Definition) {
     const join = wires.length ? ` Connect the ${wires.length === 1 ? "wire" : `${wires.length} wires`} shown.` : "";
     step(item.id, {
       title: `Fit the ${item.name.toLowerCase()}`,
-      instruction: `${item.printed ? "Print" : "Take"} the ${item.name.toLowerCase()} and ${where}.${also}${join}`,
+      instruction:
+        made.last?.[item.id] ??
+        together?.says ??
+        `${item.printed ? "Print" : "Take"} the ${item.name.toLowerCase()} and ${where}.${also}${join}`,
       pieces: taken.map((i) => i.id),
       wires: wires.map(([a, b]) => `${a}-to-${b}`.replace(/\./g, "-")),
     });

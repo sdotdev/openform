@@ -142,8 +142,8 @@ function main(cad) {
   const rail = cad.makeBox([64, -19, 106], [76, 6, 115.8]);  // the servo lies on it
   const plate = cad.makeBox([64, 6, 104], [76, 7.5, 113]);
   const pin = ${eight(1.5, 110, 7.5, 12.2)};
-  // Its head keeps the jaw on.
-  const head = ${eight(2.6, 110, 12.2, 13.5)};
+  // Its head, a little wider than the jaw's hole, keeps the jaw on: the jaw snaps over it.
+  const head = ${eight(1.9, 110, 12.2, 13.5)};
   return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin).fuse(head), name: "Forearm", colour: "#e8eaee" }];
 }
 `,

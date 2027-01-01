@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "red-code"
         },
-        "revision": "64013ba0d481eadb35d213e24b68e95b5766871fdf537b1084017cd522528111"
+        "revision": "f3a2258051260d76acc93cc77287c4b494b865409f9bc2950c5021cf5666f208"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Collar and coin writing/view.bin",
-        "bytes": 16800,
-        "sha256": "5c570525aa0995f0fc121db94acba3e4d0a92c6aaf7f5a3b5da5a2c40be6ac34"
+        "bytes": 17568,
+        "sha256": "5591cf49f394e7b083849a154bae71b70a1bdb02584006bb765c9b8934715d9c"
       },
       {
         "path": "cad/Collar and coin writing/part.solids.json",
-        "bytes": 11907,
-        "sha256": "9b90f125c1403428467ba9be5d3dcb6abc0424ac2dc464f6562644c0dd418a0c"
+        "bytes": 23318,
+        "sha256": "f55ac180c7dd93372065faae0a530c02ec25ab8a71b2611cece8613ccd7d1f57"
       },
       {
         "path": "cad/Collar and coin writing/shape.json",
-        "bytes": 1318,
-        "sha256": "384d83f0b9df6d64f993f9740215f540bef429e8ef47ad9624f00d23e08638c1"
+        "bytes": 1315,
+        "sha256": "e128983c453534c239595f6919399e4c301a1f20d96192479c119b55415da5b5"
       },
       {
         "path": "cad/Collar and coin writing/part.step",
-        "bytes": 185698,
-        "sha256": "67a053935872b79f089088b3f0fe809918b23d7900b9a6f2deb6626cde1db49b"
+        "bytes": 200843,
+        "sha256": "2e4065783a8cdf801657817e5d53d90a4478bf45816609b48fc93ef2e254e4a5"
       }
     ]
   }

@@ -2,7 +2,7 @@
 // when something changed, from one loop.
 import type { PartsSurface } from "@openform/crew/parts";
 import { sceneSurface } from "@openform/crew/three";
-import { Awake, type Frame, type Solid } from "@openform/twin";
+import { Awake, type Frame, leastBlocked, reachOf, type Solid, wayIn, waysIn } from "@openform/twin";
 import {
   AdditiveBlending,
   AmbientLight,
@@ -966,10 +966,10 @@ export class View {
   }
 
   /**
-   * Shows pieces going to their places, over and over: from above, or from below for those under
-   * all the others. The pieces must have been placed. Only the picture changes.
+   * Shows pieces going to their places, over and over, each along a way that goes through nothing
+   * already there. The pieces must have been placed. Only the picture changes.
    */
-  arrive(ids: ReadonlySet<string>) {
+  arrive(ids: ReadonlySet<string>, solids?: (id: string) => Solid[] | undefined) {
     cancelAnimationFrame(this.#arriving);
     const moving = [...ids].flatMap((id) => {
       const group = this.#pieces.get(id);
@@ -990,9 +990,21 @@ export class View {
     const far = whole.getSize(new Vector3()).length() * 0.45;
     const up = this.#camera.up.clone().normalize();
     const low = rest.isEmpty() ? -Infinity : rest.getCenter(new Vector3()).dot(up);
-    const from = moving.map(({ group }) => {
+    const reach = (id: string) => {
+      const [shape, at] = [solids?.(id), this.#places[id]];
+      return shape && at ? reachOf(shape, at.at_mm, at.turn) : [];
+    };
+    const there = [...this.#pieces.keys()].filter((id) => this.#pieces.get(id)?.visible && !ids.has(id)).flatMap(reach);
+    const ways = waysIn([up.x, up.y, up.z].map(Math.round) as [number, number, number]);
+    const from = [...ids].flatMap((id) => {
+      const group = this.#pieces.get(id);
+      if (!group || !this.#places[id]) return [];
+      const piece = reach(id);
+      const way = piece.length > 0 ? (wayIn(piece, there, ways) ?? leastBlocked(piece, there, ways)) : undefined;
+      if (way) return [new Vector3(...way).multiplyScalar(far)];
+      // Nothing is known of its shape: from above, or from below for what goes under all the rest.
       const centre = new Box3().setFromObject(group).getCenter(new Vector3());
-      return up.clone().multiplyScalar(centre.dot(up) < low ? -far : far);
+      return [up.clone().multiplyScalar(centre.dot(up) < low ? -far : far)];
     });
     // Room for where they come from.
     this.zoom(1.25);

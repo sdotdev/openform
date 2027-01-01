@@ -1,0 +1,11 @@
+{
+  "title": "Fit the petal 3",
+  "instruction": "Print the petal 3 and fit it on the pot and stem.",
+  "pieces": [
+    "petal-3"
+  ],
+  "wires": [],
+  "after": [
+    "03-petal-2"
+  ]
+}
