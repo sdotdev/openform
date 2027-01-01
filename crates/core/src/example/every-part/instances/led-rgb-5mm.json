@@ -1,0 +1,20 @@
+{
+  "id": "led-rgb-5mm",
+  "part_id": "led-rgb-5mm",
+  "name": "RGB LED",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      193.9,
+      -366.65,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

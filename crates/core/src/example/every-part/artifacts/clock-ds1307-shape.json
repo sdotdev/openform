@@ -1,0 +1,51 @@
+{
+  "id": "clock-ds1307-shape",
+  "name": "Clock, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "clock-ds1307"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "clock-ds1307-code"
+        },
+        "revision": "ff657e011a7a3a8cc05dd3570cf1cbbeff7d781ca4dcf0ca9d0874d8957cba3c"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Clock/view.bin",
+        "bytes": 3792,
+        "sha256": "f5cbb76f8b4805dce7aaf783e3aae896cfd6972a63eabceb46b16d67a67d173b"
+      },
+      {
+        "path": "cad/Clock/part.solids.json",
+        "bytes": 1713,
+        "sha256": "1750c2c692a81311b757d8eabfa605c1353d28fb4ee3522affd3ae45b2902588"
+      },
+      {
+        "path": "cad/Clock/shape.json",
+        "bytes": 1239,
+        "sha256": "9404a3b123126d8ced1da022b28a2bce575719b4b4aa14e2860f46115e1a6f32"
+      },
+      {
+        "path": "cad/Clock/part.step",
+        "bytes": 74495,
+        "sha256": "1d8825054400d302005902881c4db8657f1c5373b446dac433d0ddfbbc63217b"
+      }
+    ]
+  }
+}

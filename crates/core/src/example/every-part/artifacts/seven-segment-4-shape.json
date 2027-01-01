@@ -1,0 +1,51 @@
+{
+  "id": "seven-segment-4-shape",
+  "name": "Four-digit display, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "seven-segment-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "seven-segment-4-code"
+        },
+        "revision": "d44505873c4dd1947afa06936505bc9b09724b542c55a7c472b781f0d83a94f9"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Four-digit display/view.bin",
+        "bytes": 9936,
+        "sha256": "8946e1c29e0542f60515b55815fb33da810b76b25dcb0f493f6803a40e54ad8c"
+      },
+      {
+        "path": "cad/Four-digit display/part.solids.json",
+        "bytes": 4768,
+        "sha256": "edb1713134a016a5cf490441699fb78b61b3339b739b62fc3431e5c7a9cdaa6d"
+      },
+      {
+        "path": "cad/Four-digit display/shape.json",
+        "bytes": 1292,
+        "sha256": "64d3f40956afcb4be542dc7a7e664d2a102fd74347229e0a49441a1954382a1b"
+      },
+      {
+        "path": "cad/Four-digit display/part.step",
+        "bytes": 195094,
+        "sha256": "23b1b75b1e703eafc141b8e3b8b025af99efff14754f9231322bebfdb519ee79"
+      }
+    ]
+  }
+}

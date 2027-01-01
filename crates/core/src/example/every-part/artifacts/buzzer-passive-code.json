@@ -1,0 +1,29 @@
+{
+  "id": "buzzer-passive-code",
+  "name": "Buzzer, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "buzzer-passive"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Buzzer/Buzzer.js",
+        "bytes": 264,
+        "sha256": "99dcdb6bee260b0c3fd3d6b91f7e0208a4b00d56a8ff30cf8d4cec3a594207bc"
+      },
+      {
+        "path": "cad/Buzzer/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

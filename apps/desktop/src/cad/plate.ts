@@ -1,0 +1,137 @@
+// The parts to print, laid out on a print bed as a slicer's "arrange" does. Slicers nest the
+// outlines (libnest2d); here boxes are packed in rows, which is enough for a few parts.
+
+import { LIMITS } from "../checks/printable";
+import type { Point } from "./files";
+
+/** Between two parts and from the edge of the bed, in mm. PrusaSlicer leaves 6. */
+export const GAP_MM = 6;
+export const BED_MM = LIMITS.bed_mm;
+
+type Quat = [number, number, number, number];
+const HALF = Math.SQRT1_2;
+/** As drawn, on its back, and on each of the four sides. */
+const WAYS: Quat[] = [
+  [0, 0, 0, 1],
+  [1, 0, 0, 0],
+  [HALF, 0, 0, HALF],
+  [-HALF, 0, 0, HALF],
+  [0, HALF, 0, HALF],
+  [0, -HALF, 0, HALF],
+];
+
+/** `q` applied to the point. */
+export function turned([x, y, z]: Point, [a, b, c, w]: Quat): Point {
+  const tx = 2 * (b * z - c * y);
+  const ty = 2 * (c * x - a * z);
+  const tz = 2 * (a * y - b * x);
+  return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx];
+}
+
+/** `first`, then `then`. */
+function after(then: Quat, first: Quat): Quat {
+  const [a, b, c, d] = then;
+  const [e, f, g, h] = first;
+  return [
+    d * e + a * h + b * g - c * f,
+    d * f - a * g + b * h + c * e,
+    d * g + a * f - b * e + c * h,
+    d * h - a * e - b * f - c * g,
+  ];
+}
+
+interface Shape {
+  positions: ArrayLike<number>;
+  triangles: ArrayLike<number>;
+}
+
+/** The box around a shape that is turned, and the area that would need support there. */
+function stand({ positions, triangles }: Shape, way: Quat) {
+  const points: Point[] = [];
+  const min: Point = [Infinity, Infinity, Infinity];
+  const max: Point = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    const p = turned([positions[i] as number, positions[i + 1] as number, positions[i + 2] as number], way);
+    points.push(p);
+    for (const k of [0, 1, 2] as const) {
+      min[k] = Math.min(min[k], p[k]);
+      max[k] = Math.max(max[k], p[k]);
+    }
+  }
+  const steep = Math.sin((LIMITS.overhang_deg * Math.PI) / 180) + 1e-3;
+  let overhang = 0;
+  let flat = 0;
+  for (let t = 0; t + 2 < triangles.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((n) => points[triangles[t + n] as number] as Point) as [Point, Point, Point];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as Point;
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as Point;
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const length = Math.hypot(...n);
+    if (length < 1e-9 || (n[2] as number) / length > -steep) continue;
+    if (Math.max(a[2], b[2], c[2]) <= min[2] + 0.3) flat += length / 2;
+    else overhang += length / 2;
+  }
+  return { min, max, overhang, flat };
+}
+
+/** How it lies best: the least to support, then the most on the bed, then the lowest. */
+export function lay(shape: Shape) {
+  const ways = WAYS.map((turn) => ({ turn, ...stand(shape, turn) })).filter((w) =>
+    [0, 1, 2].every((k) => (w.max[k] as number) - (w.min[k] as number) <= BED_MM),
+  );
+  const best = ways.sort(
+    (a, b) =>
+      Math.round(a.overhang - b.overhang) || Math.round(b.flat - a.flat) || a.max[2] - a.min[2] - (b.max[2] - b.min[2]),
+  )[0];
+  return best;
+}
+
+export interface Placed {
+  id: string;
+  plate: number;
+  /** Where the part's own zero goes, on the plate, from its front left corner, and how it is turned. */
+  at_mm: Point;
+  turn: Quat;
+  size_mm: Point;
+}
+
+/** Rows of boxes, the deepest first, each long side along the row, on as many plates as it takes. */
+export function arrange(parts: { id: string; shape: Shape }[]) {
+  const too_big: string[] = [];
+  const boxes = parts.flatMap(({ id, shape }) => {
+    const laid = lay(shape);
+    if (!laid) {
+      too_big.push(id);
+      return [];
+    }
+    let { turn, min, max } = laid;
+    if (max[1] - min[1] > max[0] - min[0]) {
+      turn = after([0, 0, HALF, HALF], turn);
+      [min, max] = [
+        [-max[1], min[0], min[2]],
+        [-min[1], max[0], max[2]],
+      ];
+    }
+    return [{ id, turn, min, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] as Point }];
+  });
+  boxes.sort((a, b) => b.size[1] - a.size[1] || b.size[0] - a.size[0]);
+  /** Each row that has been begun: its plate, where it starts from the front and how far it is filled. */
+  const rows: { plate: number; y: number; depth: number; x: number }[] = [];
+  const placed: Placed[] = boxes.map(({ id, turn, min, size }) => {
+    const [w, d] = size;
+    // A part as large as the bed has no room left for the gap beside it.
+    const edge = [w, d].map((side) => Math.min(GAP_MM, (BED_MM - side) / 2)) as [number, number];
+    let row = rows.find((r) => r.x + w <= BED_MM - edge[0] && r.y + d <= BED_MM - edge[1] && d <= r.depth);
+    if (!row) {
+      const last = rows.at(-1);
+      const y = last ? last.y + last.depth + GAP_MM : edge[1];
+      const fits = last && y + d <= BED_MM - edge[1];
+      row = { plate: fits ? last.plate : (last?.plate ?? -1) + 1, y: fits ? y : edge[1], depth: d, x: edge[0] };
+      rows.push(row);
+    }
+    const x = row.x;
+    row.x += w + GAP_MM;
+    return { id, plate: row.plate, at_mm: [x - min[0], row.y - min[1], -min[2]], turn, size_mm: size };
+  });
+  return { placed, plates: rows.length ? (rows.at(-1)?.plate ?? 0) + 1 : 0, too_big };
+}

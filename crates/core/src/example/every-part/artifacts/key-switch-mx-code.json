@@ -1,0 +1,29 @@
+{
+  "id": "key-switch-mx-code",
+  "name": "Key switch, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "key-switch-mx"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Key switch/Key switch.js",
+        "bytes": 1032,
+        "sha256": "dc7a273d045859999ffb8d8440d1ab5dc8ffe8f3a836aa6c87a4c5b7100eea7b"
+      },
+      {
+        "path": "cad/Key switch/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

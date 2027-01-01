@@ -1,0 +1,29 @@
+{
+  "id": "oled-128x64-code",
+  "name": "Small screen, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "oled-128x64"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Small screen/Small screen.js",
+        "bytes": 719,
+        "sha256": "3c96293e04e666ccadfa289c25a8211faaa30b78e7a7efb64b245ca0ee2ae361"
+      },
+      {
+        "path": "cad/Small screen/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

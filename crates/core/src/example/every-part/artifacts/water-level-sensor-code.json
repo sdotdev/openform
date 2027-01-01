@@ -1,0 +1,29 @@
+{
+  "id": "water-level-sensor-code",
+  "name": "Water level sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "water-level-sensor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Water level sensor/Water level sensor.js",
+        "bytes": 291,
+        "sha256": "89a8ab9da5759078f23e2e8a6675ee62b808426d7635dd28d02a02156f7602f6"
+      },
+      {
+        "path": "cad/Water level sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

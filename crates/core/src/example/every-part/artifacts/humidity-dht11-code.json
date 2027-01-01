@@ -1,0 +1,29 @@
+{
+  "id": "humidity-dht11-code",
+  "name": "Temperature and humidity sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "humidity-dht11"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Temperature and humidity sensor/Temperature and humidity sensor.js",
+        "bytes": 289,
+        "sha256": "90ff1f99e1eb4a4732f10759e166ff3ab3758eee8ce40a322cba7e8be6fa4c13"
+      },
+      {
+        "path": "cad/Temperature and humidity sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

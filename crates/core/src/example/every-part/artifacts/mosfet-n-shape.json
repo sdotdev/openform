@@ -1,0 +1,51 @@
+{
+  "id": "mosfet-n-shape",
+  "name": "MOSFET, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "mosfet-n"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "mosfet-n-code"
+        },
+        "revision": "9a4936bd9686f026a1960fe1263918496fc9cc00d6da33b6370ec6b7268b7b0c"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/MOSFET/view.bin",
+        "bytes": 3024,
+        "sha256": "acdc74d371601799ca0b2b9857f7f97bef5b48950f912130d4ce88c27d41f2be"
+      },
+      {
+        "path": "cad/MOSFET/part.solids.json",
+        "bytes": 1498,
+        "sha256": "68dead3fbd8cd864f806fbb6fd3031aa03cc2695b1c88182b24eae70b9a7094f"
+      },
+      {
+        "path": "cad/MOSFET/shape.json",
+        "bytes": 1265,
+        "sha256": "bb14e833af03ae8b87cb5a0afae82def2c0e986a3520f371030da4a8f7401658"
+      },
+      {
+        "path": "cad/MOSFET/part.step",
+        "bytes": 59535,
+        "sha256": "830f4bc5549b99e0c4bf93be68521dc1fb8e3a331975b841e8598e452f22e361"
+      }
+    ]
+  }
+}

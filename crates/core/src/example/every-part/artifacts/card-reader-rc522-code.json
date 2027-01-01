@@ -1,0 +1,29 @@
+{
+  "id": "card-reader-rc522-code",
+  "name": "Card reader, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "card-reader-rc522"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Card reader/Card reader.js",
+        "bytes": 354,
+        "sha256": "4d48247b37aad38c99d2cccc878a806cea2ae045b704b1da70ae36c059a11048"
+      },
+      {
+        "path": "cad/Card reader/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

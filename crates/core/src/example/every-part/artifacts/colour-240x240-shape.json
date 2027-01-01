@@ -1,0 +1,51 @@
+{
+  "id": "colour-240x240-shape",
+  "name": "Colour screen, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "colour-240x240"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "colour-240x240-code"
+        },
+        "revision": "7163b34fcf72bc93f07e651dca4021b15169f00f4a834729de07185aabf3121d"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Colour screen/view.bin",
+        "bytes": 96336,
+        "sha256": "52ba88a08549b25191cbb3379c8d02b5215595b7a3dae721de46bfb45a23321a"
+      },
+      {
+        "path": "cad/Colour screen/part.solids.json",
+        "bytes": 65516,
+        "sha256": "072e25aca4a53a43e5fddde407ecf1c182c3e57edecf7e70eb37d1a88a8463a0"
+      },
+      {
+        "path": "cad/Colour screen/shape.json",
+        "bytes": 1224,
+        "sha256": "1a49683b77768a2e370f16e02f5c1e5cefb0c9b2d73b0402ef119f54f6b33d07"
+      },
+      {
+        "path": "cad/Colour screen/part.step",
+        "bytes": 142372,
+        "sha256": "e7e4d72173cedc512a62ec1429e7f6a8690a6664dcd8e1e3b40c66c05d4dfaf7"
+      }
+    ]
+  }
+}

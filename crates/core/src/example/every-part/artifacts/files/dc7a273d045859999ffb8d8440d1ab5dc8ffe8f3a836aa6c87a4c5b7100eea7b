@@ -1,0 +1,18 @@
+// The switch of a key, Cherry MX, drawn simply. All sizes are in mm. It stands on a circuit
+// board at z = 0, with its pins below. 15.6 wide, 14 in the plate, 5 below the rim, 11.6 to
+// the top of the case and 3.6 more to the top of the stem are the maker's.
+function main(cad) {
+  const square = (side, z) => cad.drawRectangle(side, side).sketchOnPlane("XY", z);
+  let key = square(14, 0)
+    .extrude(5)
+    .fuse(square(15.6, 5).extrude(1))
+    .fuse(square(14, 6).loftWith(square(10, 11.6)))
+    .fuse(cad.makeCylinder(2, 3.8, [0, 0, -3.3]));
+  for (const [x, y] of [[-3.81, 2.54], [2.54, 5.08]]) {
+    key = key.fuse(cad.makeBox([x - 0.5, y - 0.2, -3.3], [x + 0.5, y + 0.2, 0.5]));
+  }
+  // The two pins that hold it on the circuit board.
+  for (const x of [-5.08, 5.08]) key = key.fuse(cad.makeCylinder(0.8, 3.8, [x, 0, -3.3]));
+  const stem = cad.makeBox([-2, -0.6, 11.6], [2, 0.6, 15.2]).fuse(cad.makeBox([-0.6, -2, 11.6], [0.6, 2, 15.2]));
+  return [{ shape: key, name: "Key switch" }, { shape: stem, name: "Stem" }];
+}

@@ -1,0 +1,229 @@
+{
+  "id": "led-matrix-max7219",
+  "name": "Dot matrix",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "vcc",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 4,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Maxim MAX7219 datasheet, https://www.analog.com/media/en/technical-documentation/data-sheets/MAX7219-MAX7221.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "V+ 4.0 to 5.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.33,
+        "unit": "A",
+        "evidence": {
+          "source": "Maxim MAX7219 datasheet, https://www.analog.com/media/en/technical-documentation/data-sheets/MAX7219-MAX7221.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating supply current 330 mA at most",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -5.08,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.54,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "label": "DIN",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Maxim MAX7219 datasheet, https://www.analog.com/media/en/technical-documentation/data-sheets/MAX7219-MAX7221.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.5 V at a 5 V supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "select",
+      "label": "CS",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Maxim MAX7219 datasheet, https://www.analog.com/media/en/technical-documentation/data-sheets/MAX7219-MAX7221.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.5 V at a 5 V supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.54,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "label": "CLK",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 3.5,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "Maxim MAX7219 datasheet, https://www.analog.com/media/en/technical-documentation/data-sheets/MAX7219-MAX7221.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VIH 3.5 V at a 5 V supply",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          5.08,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {},
+  "twin_model": "led-matrix"
+}

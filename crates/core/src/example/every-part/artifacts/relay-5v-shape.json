@@ -1,0 +1,51 @@
+{
+  "id": "relay-5v-shape",
+  "name": "Relay, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "relay-5v"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "relay-5v-code"
+        },
+        "revision": "b31a025f1cc4c2ef75fed52a03993678b99ba8ba8e53e0ea768e82610a10450e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Relay/view.bin",
+        "bytes": 5328,
+        "sha256": "99c6d1b11d251dda934ff8271447bc1a4c9fd0e5fead0ee702ba86d6cd86ae1a"
+      },
+      {
+        "path": "cad/Relay/part.solids.json",
+        "bytes": 2394,
+        "sha256": "1cc65475b1cff898f904175c89710c590fc16f2942e4677bfbd3a5700d8f6730"
+      },
+      {
+        "path": "cad/Relay/shape.json",
+        "bytes": 1236,
+        "sha256": "e381073bac504c60ab4ba2e1e71407f74fcf5c2e79ddb0429794211222542d43"
+      },
+      {
+        "path": "cad/Relay/part.step",
+        "bytes": 104427,
+        "sha256": "accfeeb5a266440887ac85001ce42ab04e1de47924067dc5e00aaed5aa766f10"
+      }
+    ]
+  }
+}

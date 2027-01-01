@@ -1,0 +1,9 @@
+// A screen for two lines of letters, DFRobot DFR0063, drawn simply. All sizes are in mm. It
+// lies on z = 0 and shows upwards. 82 by 35 by 18 is the maker's, and the rest is usual.
+function main(cad) {
+  const board = cad.makeBox([-41, -17.5, 9], [41, 17.5, 10.6]);
+  const under = cad.makeBox([-21, -9, 0], [21, 9, 9.2]);
+  const frame = cad.makeBox([-35.5, -12, 10.4], [35.5, 12, 18]);
+  const window = cad.makeBox([-32, -7.2, 17.4], [32, 7.2, 19]);
+  return board.fuse(under).fuse(frame).cut(window);
+}

@@ -1,0 +1,20 @@
+{
+  "id": "knob-endless",
+  "part_id": "knob-endless",
+  "name": "Endless knob",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      147.7,
+      -90.9,
+      3.7
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

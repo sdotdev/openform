@@ -1,0 +1,20 @@
+{
+  "id": "shift-register-74hc595",
+  "part_id": "shift-register-74hc595",
+  "name": "Shift register",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      58.15,
+      -367.81,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

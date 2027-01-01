@@ -1,0 +1,20 @@
+{
+  "id": "seven-segment",
+  "part_id": "seven-segment",
+  "name": "Number display",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      88.55,
+      -373.2,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

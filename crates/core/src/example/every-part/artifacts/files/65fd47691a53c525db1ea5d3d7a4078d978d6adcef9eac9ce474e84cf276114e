@@ -1,0 +1,25 @@
+// An ESP32-C3-DevKitM-1, drawn simply. All sizes are in mm. The board lies on z = 0 with
+// its pins below, and y goes along it from the end with the cable. The outline and the places
+// of the pins are the maker's. The heights are usual ones.
+const THICK = 1.6;
+const HOLES = 15;
+
+function main(cad) {
+  let board = cad.makeBox([0, 0, 0], [25.4, 38.91, THICK]);
+  const more = [
+    // The module with the chip. Its antenna reaches past the board.
+    cad.makeBox([6.1, 27.7, THICK], [19.3, 44.3, THICK + 2.4]),
+    // The USB socket.
+    cad.makeBox([8.9, -0.8, THICK], [16.5, 4.8, THICK + 2.4]),
+  ];
+  for (const x of [1.27, 24.13]) {
+    const last = 1.31 + 2.54 * (HOLES - 1);
+    more.push(cad.makeBox([x - 1.27, 0.04, -2.5], [x + 1.27, last + 1.27, 0]));
+    for (let n = 0; n < HOLES; n++) {
+      const y = 1.31 + 2.54 * n;
+      more.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+    }
+  }
+  for (const one of more) board = board.fuse(one);
+  return board;
+}

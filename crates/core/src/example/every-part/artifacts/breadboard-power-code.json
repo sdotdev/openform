@@ -1,0 +1,29 @@
+{
+  "id": "breadboard-power-code",
+  "name": "Breadboard power module, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "breadboard-power"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Breadboard power module/Breadboard power module.js",
+        "bytes": 294,
+        "sha256": "8e8d5593c83b99f6419b5138c61ec25338472b31e080f50dad1eefa0750ac0d3"
+      },
+      {
+        "path": "cad/Breadboard power module/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "raspberry-pi-pico-shape",
+  "name": "Raspberry Pi Pico, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "raspberry-pi-pico"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "raspberry-pi-pico-code"
+        },
+        "revision": "6b4d42fb2086c73043923b25d61a2e25094e76ca81c516dff979d51683bb9939"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Raspberry Pi Pico/view.bin",
+        "bytes": 247488,
+        "sha256": "2901232ba2cfbc82622c16d732c4a48ecca12caa24816bec1561625911ae70d4"
+      },
+      {
+        "path": "cad/Raspberry Pi Pico/part.solids.json",
+        "bytes": 66029,
+        "sha256": "3c6014366b02ba7255c848e29eec43c797acf745bd08900a06d3595002a60791"
+      },
+      {
+        "path": "cad/Raspberry Pi Pico/shape.json",
+        "bytes": 1377,
+        "sha256": "8c3f5a22378a8a27331b1e6cc562fe61df084f97bca856eb1b54f059a66f5ec4"
+      },
+      {
+        "path": "cad/Raspberry Pi Pico/part.step",
+        "bytes": 186030,
+        "sha256": "bd40464dc8554f1642c41307e31ca709b1dc6618a0e1775d0b840f5bf3d2a1b0"
+      }
+    ]
+  }
+}

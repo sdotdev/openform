@@ -1,0 +1,20 @@
+{
+  "id": "photoresistor",
+  "part_id": "photoresistor",
+  "name": "Light sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      215.95000000000002,
+      -365.84999999999997,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

@@ -1,0 +1,51 @@
+{
+  "id": "battery-4aa-shape",
+  "name": "Battery holder, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "battery-4aa"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "battery-4aa-code"
+        },
+        "revision": "d31789683ddd117bd124d3c86985357b0040b95f39a71f075e171ab42e89fcbe"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Battery holder/view.bin",
+        "bytes": 20688,
+        "sha256": "da4cbc0f4e84d2339588be1a168220f5c7972e5f09c2df4afb18e68061fdb007"
+      },
+      {
+        "path": "cad/Battery holder/part.solids.json",
+        "bytes": 15376,
+        "sha256": "91b3c838d5e7db927fa925e3b2f5d2881b0eee6c2930b6d84fe547920a8d961b"
+      },
+      {
+        "path": "cad/Battery holder/shape.json",
+        "bytes": 1252,
+        "sha256": "ff2ff4b7e80b124e5a0aa16f2d641f66a60c006b21f0fd556765ef6d35714481"
+      },
+      {
+        "path": "cad/Battery holder/part.step",
+        "bytes": 94442,
+        "sha256": "a6937bdb7d0e60e64c781ef731c0d77e190ccee069a3557eb8eea4d1245f895a"
+      }
+    ]
+  }
+}

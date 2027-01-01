@@ -1,0 +1,154 @@
+{
+  "id": "ir-receiver-vs1838b",
+  "name": "Remote control receiver",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "signal",
+      "label": "S",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.7,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "VS1838B infrared receiver datasheet, https://www.alldatasheet.com/datasheet-pdf/pdf/1132465/ETC2/VS1838B.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2.7 to 5.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -2.54,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vcc",
+      "label": "+",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.7,
+          "high": 5.5
+        },
+        "evidence": {
+          "source": "VS1838B infrared receiver datasheet, https://www.alldatasheet.com/datasheet-pdf/pdf/1132465/ETC2/VS1838B.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2.7 to 5.5 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.0015,
+        "unit": "A",
+        "evidence": {
+          "source": "VS1838B infrared receiver datasheet, https://www.alldatasheet.com/datasheet-pdf/pdf/1132465/ETC2/VS1838B.html",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Supply current 1.5 mA at most",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          0,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "−",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          2.54,
+          0,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "library": {
+      "kind": "word",
+      "value": "ir-receiver-vs1838b"
+    }
+  },
+  "twin_model": "ir-receiver"
+}

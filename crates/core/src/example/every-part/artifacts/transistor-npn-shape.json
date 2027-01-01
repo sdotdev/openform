@@ -1,0 +1,51 @@
+{
+  "id": "transistor-npn-shape",
+  "name": "NPN transistor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "transistor-npn"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "transistor-npn-code"
+        },
+        "revision": "83c985b849afbc689ced8f4307f9bead5aa8ef91c9d30b5f3bec21cef4f450a1"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/NPN transistor/view.bin",
+        "bytes": 3024,
+        "sha256": "2fb318b91306e6b4f6179aacb81f2d73e20c0a94168c031ad4cd71d0cbb0a9dc"
+      },
+      {
+        "path": "cad/NPN transistor/part.solids.json",
+        "bytes": 1662,
+        "sha256": "4dbf13f680020b0637e01726a0fa3363355480b4fe8d1ec41381f928abe223d4"
+      },
+      {
+        "path": "cad/NPN transistor/shape.json",
+        "bytes": 1319,
+        "sha256": "272edfd340c4d9c48f264534254e5dba66c60fabddbffa5b0f19384888c9c5bb"
+      },
+      {
+        "path": "cad/NPN transistor/part.step",
+        "bytes": 59350,
+        "sha256": "f704b7bd11002158fc90ff14b5c4138d8fd0b7f76b0be47ece6115bc26e43b21"
+      }
+    ]
+  }
+}

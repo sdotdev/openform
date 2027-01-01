@@ -1,0 +1,20 @@
+{
+  "id": "mosfet-n",
+  "part_id": "mosfet-n",
+  "name": "MOSFET",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      163.65,
+      -406.05,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

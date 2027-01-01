@@ -1,0 +1,29 @@
+{
+  "id": "clock-ds1307-code",
+  "name": "Clock, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "clock-ds1307"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Clock/Clock.js",
+        "bytes": 300,
+        "sha256": "2c36a61c2e3cbdd21145844a85355a86009514bb0a3b82bcd7a5f810a677e809"
+      },
+      {
+        "path": "cad/Clock/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

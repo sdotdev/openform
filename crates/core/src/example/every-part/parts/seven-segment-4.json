@@ -1,0 +1,494 @@
+{
+  "id": "seven-segment-4",
+  "name": "Four-digit display",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "e",
+      "label": "E",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          -7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d",
+      "label": "D",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          -7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "dp",
+      "label": "DP",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          -7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "c",
+      "label": "C",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          -7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "g",
+      "label": "G",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          -7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "digit_4",
+      "label": "DIG4",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          -7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "digit_1",
+      "label": "DIG1",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -6.35,
+          7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a",
+      "label": "A",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "f",
+      "label": "F",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "digit_2",
+      "label": "DIG2",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "digit_3",
+      "label": "DIG3",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "b",
+      "label": "B",
+      "role": "passive",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "It takes whatever the circuit gives it."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          6.35,
+          7.62,
+          0
+        ],
+        "evidence": {
+          "source": "Legs 2.54 mm apart, as they fit a breadboard.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "library": {
+      "kind": "word",
+      "value": "seven-segment-4"
+    },
+    "forward_voltage": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 1.9,
+        "unit": "V",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "VF typ. 1.9",
+          "conditions": "At 10 mA.",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    "max_current": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 0.03,
+        "unit": "A",
+        "evidence": {
+          "source": "Kingbright CC56-12EWA datasheet, https://www.kingbrightusa.com/images/catalog/SPEC/CC56-12EWA.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Forward Current 30 mA",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  },
+  "twin_model": "four-digits"
+}

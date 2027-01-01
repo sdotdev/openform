@@ -1,0 +1,1284 @@
+{
+  "id": "arduino-uno-r3",
+  "name": "Arduino Uno",
+  "count": 1,
+  "twin_model": "uno-r3",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.025,
+      "unit": "kg",
+      "evidence": {
+        "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "Weight 25 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "d0",
+      "label": "0",
+      "role": "input_or_output",
+      "can": [
+        "serial_receive"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          63.5,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 15 at 35.56 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d1",
+      "label": "1",
+      "role": "input_or_output",
+      "can": [
+        "serial_send"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          60.96,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 16 at 33.02 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d2",
+      "label": "2",
+      "role": "input_or_output",
+      "can": [
+        "interrupt"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          58.42,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 17 at 30.48 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d3",
+      "label": "~3",
+      "role": "input_or_output",
+      "can": [
+        "interrupt",
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          55.88,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 18 at 27.94 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d4",
+      "label": "4",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          53.34,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 19 at 25.4 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d5",
+      "label": "~5",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          50.8,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 20 at 22.86 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d6",
+      "label": "~6",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          48.26,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 21 at 20.32 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d7",
+      "label": "7",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          45.72,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 22 at 17.78 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d8",
+      "label": "8",
+      "role": "input_or_output",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          41.66,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 23 at 13.72 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d9",
+      "label": "~9",
+      "role": "input_or_output",
+      "can": [
+        "pwm"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          39.12,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 24 at 11.18 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d10",
+      "label": "~10",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "spi_select"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          36.58,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 25 at 8.64 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d11",
+      "label": "~11",
+      "role": "input_or_output",
+      "can": [
+        "pwm",
+        "spi_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          34.04,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 26 at 6.1 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d12",
+      "label": "12",
+      "role": "input_or_output",
+      "can": [
+        "spi_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          31.5,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 27 at 3.56 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "d13",
+      "label": "13",
+      "role": "input_or_output",
+      "can": [
+        "spi_clock"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          28.96,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 28 at 1.02 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a0",
+      "label": "A0",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          50.8,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 9 at 22.86 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a1",
+      "label": "A1",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          53.34,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 10 at 25.4 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a2",
+      "label": "A2",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          55.88,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 11 at 27.94 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a3",
+      "label": "A3",
+      "role": "input_or_output",
+      "can": [
+        "analog_in"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          58.42,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 12 at 30.48 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a4",
+      "label": "A4",
+      "role": "input_or_output",
+      "can": [
+        "analog_in",
+        "i2c_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          60.96,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 13 at 33.02 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "a5",
+      "label": "A5",
+      "role": "input_or_output",
+      "can": [
+        "analog_in",
+        "i2c_clock"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current per I/O Pin 20 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          63.5,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 14 at 35.56 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "5v",
+      "label": "5V",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.5,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "If more than 500 mA is applied to the USB port, the fuse will automatically break the connection",
+          "conditions": "Powered over USB. The board itself takes a part of it.",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          38.1,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 5 at 10.16 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "3v3",
+      "label": "3.3V",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "evidence": {
+          "source": "Arduino Uno R3 datasheet, A000066, 5.1 and 5.2, https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "+3V3 Power Rail",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.05,
+        "unit": "A",
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC Current for 3.3V Pin 50 mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          35.56,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 4 at 7.62 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "vin",
+      "label": "Vin",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 9,
+        "unit": "V",
+        "range": {
+          "low": 7,
+          "high": 12
+        },
+        "evidence": {
+          "source": "Arduino Uno Rev3, tech specs, https://store.arduino.cc/products/arduino-uno-rev3",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input Voltage (recommended) 7-12V",
+          "conditions": "9 is the middle of it, rounded.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          45.72,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 8 at 17.78 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-1",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          40.64,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 6 at 12.7 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-2",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          43.18,
+          2.54,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 7 at 15.24 0",
+          "date": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "gnd-3",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          26.42,
+          50.8,
+          10.1
+        ],
+        "evidence": {
+          "source": "KiCad footprint Module:Arduino_UNO_R3, version 20260206, https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/18227ee1af2680cab46c6ed908dd53e9272a6116/Module.pretty/Arduino_UNO_R3.kicad_mod",
+          "supplied_by": "published_reference",
+          "obtained": "reference",
+          "licence": "CC-BY-SA-4.0 with the KiCad library exception",
+          "as_printed": "pad 29 at -1.52 48.26",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "joined_pins": [
+    [
+      "gnd-1",
+      "gnd-2",
+      "gnd-3"
+    ]
+  ],
+  "shared_limits": [
+    {
+      "name": "All pins of the chip",
+      "pins": [
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6",
+        "d7",
+        "d8",
+        "d9",
+        "d10",
+        "d11",
+        "d12",
+        "d13",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5"
+      ],
+      "max_amps": {
+        "state": "known",
+        "number": 0.2,
+        "unit": "A",
+        "evidence": {
+          "source": "ATmega328P datasheet, Atmel-7810, absolute maximum ratings, https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "DC current VCC and GND pins 200.0 mA",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  ],
+  "settings": {}
+}

@@ -1,0 +1,29 @@
+{
+  "id": "sound-sensor-code",
+  "name": "Sound sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "sound-sensor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Sound sensor/Sound sensor.js",
+        "bytes": 290,
+        "sha256": "1e0489feb176f3203af97b41486bec57962ce07b408ccc292cb41eeeb801d733"
+      },
+      {
+        "path": "cad/Sound sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

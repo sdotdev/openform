@@ -1,0 +1,29 @@
+{
+  "id": "lcd-16x2-i2c-code",
+  "name": "Letter screen, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "lcd-16x2-i2c"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Letter screen/Letter screen.js",
+        "bytes": 508,
+        "sha256": "8bf18fb0502efb1241c5cd1f5d2f87532f39f8de0a4fe18d93b7f1cf9c57621b"
+      },
+      {
+        "path": "cad/Letter screen/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

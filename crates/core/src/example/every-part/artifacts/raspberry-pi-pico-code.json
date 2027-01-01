@@ -1,0 +1,29 @@
+{
+  "id": "raspberry-pi-pico-code",
+  "name": "Raspberry Pi Pico, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "raspberry-pi-pico"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Raspberry Pi Pico/Raspberry Pi Pico.js",
+        "bytes": 569,
+        "sha256": "1ea9e23de00832d67601b56b03faefdd46f44171ad7c32598ea70c30f81b29e7"
+      },
+      {
+        "path": "cad/Raspberry Pi Pico/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

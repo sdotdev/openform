@@ -1,0 +1,20 @@
+{
+  "id": "esp32-c3-devkitm-1",
+  "part_id": "esp32-c3-devkitm-1",
+  "name": "ESP32-C3 board",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      282.32,
+      -44.3,
+      8.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

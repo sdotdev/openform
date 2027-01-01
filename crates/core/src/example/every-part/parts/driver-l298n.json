@@ -1,0 +1,433 @@
+{
+  "id": "driver-l298n",
+  "name": "Motor driver",
+  "count": 1,
+  "twin_model": "motor-driver-2",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.03,
+      "unit": "kg",
+      "evidence": {
+        "source": "Shops give about 30 g for the module.",
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "enable_a",
+      "label": "ENA",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input high voltage 2.3 V to Vss",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "in_1",
+      "label": "IN1",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input high voltage 2.3 V to Vss",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "in_2",
+      "label": "IN2",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input high voltage 2.3 V to Vss",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "in_3",
+      "label": "IN3",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input high voltage 2.3 V to Vss",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "in_4",
+      "label": "IN4",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input high voltage 2.3 V to Vss",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "enable_b",
+      "label": "ENB",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 2.3,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Input high voltage 2.3 V to Vss",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "out_1",
+      "label": "OUT1",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "As high as the motor supply, less its drop."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 2,
+        "unit": "A",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2 A DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "out_2",
+      "label": "OUT2",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "As high as the motor supply, less its drop."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 2,
+        "unit": "A",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2 A DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "out_3",
+      "label": "OUT3",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "As high as the motor supply, less its drop."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 2,
+        "unit": "A",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2 A DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "out_4",
+      "label": "OUT4",
+      "role": "output",
+      "can": [],
+      "volts": {
+        "state": "unknown",
+        "reason": "As high as the motor supply, less its drop."
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 2,
+        "unit": "A",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "2 A DC",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "motor_power",
+      "label": "12V",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 6,
+        "unit": "V",
+        "range": {
+          "low": 4.8,
+          "high": 35
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Up to 46 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 2,
+        "unit": "A",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "power",
+      "label": "5V",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 5,
+        "unit": "V",
+        "range": {
+          "low": 4.5,
+          "high": 7
+        },
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Logic supply 4.5 to 7 V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.012,
+        "unit": "A",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Quiescent current from VSS 7 mA typical, 12 at most",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "unknown",
+        "reason": "The maker's drawing does not show where it is."
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "voltage_drop": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 1.8,
+        "unit": "V",
+        "evidence": {
+          "source": "STMicroelectronics L298 datasheet, https://www.st.com/resource/en/datasheet/l298.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Total drop 1.80 V typical at 1 A",
+          "date": "2026-12-28"
+        }
+      }
+    }
+  }
+}

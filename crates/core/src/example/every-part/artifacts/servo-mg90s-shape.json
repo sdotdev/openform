@@ -1,0 +1,51 @@
+{
+  "id": "servo-mg90s-shape",
+  "name": "Metal gear servo, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "servo-mg90s"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "servo-mg90s-code"
+        },
+        "revision": "f77bf0929d79d0309cf517cdc4aac849f6e299176d3b5a048096805e89a6d99f"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Metal gear servo/view.bin",
+        "bytes": 26952,
+        "sha256": "caedbdd06483a596db95ad4c887fc396e009134fa93bad1a9d220ba68a336679"
+      },
+      {
+        "path": "cad/Metal gear servo/part.solids.json",
+        "bytes": 24446,
+        "sha256": "00ebc4ae7ada4b4714d55752101530e75f9e4c744f4a997f1d760dfc91b829ea"
+      },
+      {
+        "path": "cad/Metal gear servo/shape.json",
+        "bytes": 1290,
+        "sha256": "64ec4f976eae4437a9ef29ce69eeccfeedb92787bff0845eacbc60e0a7c66c8e"
+      },
+      {
+        "path": "cad/Metal gear servo/part.step",
+        "bytes": 64651,
+        "sha256": "6668954a0b8ea7c18046dec1ef441d420dc64adf9cb69ca984dd12e29e6130e0"
+      }
+    ]
+  }
+}

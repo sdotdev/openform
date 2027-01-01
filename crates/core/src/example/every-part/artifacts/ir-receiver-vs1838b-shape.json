@@ -1,0 +1,51 @@
+{
+  "id": "ir-receiver-vs1838b-shape",
+  "name": "Remote control receiver, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "ir-receiver-vs1838b"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "ir-receiver-vs1838b-code"
+        },
+        "revision": "3fd1ba5e500d4cfbddc290d2c269d0d1511078885b2b89c1c07907c5e29beb00"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Remote control receiver/view.bin",
+        "bytes": 3024,
+        "sha256": "9ba393077b34987d02e8230cd2b097fc1f284a9c7a8b9a243e7ac36879733bf3"
+      },
+      {
+        "path": "cad/Remote control receiver/part.solids.json",
+        "bytes": 1357,
+        "sha256": "e83ce82e4154e4ecc54545f8af7a3308d3f394ebcfb5055c9f6c73a960d8b284"
+      },
+      {
+        "path": "cad/Remote control receiver/shape.json",
+        "bytes": 1199,
+        "sha256": "ffbf63eb54ccad4a6514e70307a699a30772fb3b73a2e6e192ced1f40ed4b1a1"
+      },
+      {
+        "path": "cad/Remote control receiver/part.step",
+        "bytes": 59325,
+        "sha256": "0b09ee85caab8af508ebe5689ad7e13c2000c4cbbacafb5dc7da8fa29e6995d3"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "arduino-nano-shape",
+  "name": "Arduino Nano, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arduino-nano"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "arduino-nano-code"
+        },
+        "revision": "a407870bc859d0834e034c1191644bb6de8be0cd12138945d52541fd87c4faec"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Arduino Nano/view.bin",
+        "bytes": 26304,
+        "sha256": "5a347272906932186e9f3417f50fa0f5b8ab1895bec20fcc1f8caf86d4e99276"
+      },
+      {
+        "path": "cad/Arduino Nano/part.solids.json",
+        "bytes": 13019,
+        "sha256": "89e48ef9a3246cf33a32d4cfa2dcfe601d8b799bc3a5531f681f11498f2b0147"
+      },
+      {
+        "path": "cad/Arduino Nano/shape.json",
+        "bytes": 1286,
+        "sha256": "157329365fbc1a36a08351b03d260dbb1f560a6df1b5a485b9bee60d835fa349"
+      },
+      {
+        "path": "cad/Arduino Nano/part.step",
+        "bytes": 499554,
+        "sha256": "08d87b51c2c801e6bc40537a3aba74b611e87a14de19ec98ec171f1719ffe186"
+      }
+    ]
+  }
+}

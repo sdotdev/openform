@@ -1,0 +1,51 @@
+{
+  "id": "card-reader-rc522-shape",
+  "name": "Card reader, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "card-reader-rc522"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "card-reader-rc522-code"
+        },
+        "revision": "824209a52330b87380ca5b675c5c8beef0ebe02ebfd730bf7276faf93f2ab9f1"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Card reader/view.bin",
+        "bytes": 6864,
+        "sha256": "58695282fe7a5016b57d835f4fd2b36652f1df0aca29e3ad383d4b4c9129427d"
+      },
+      {
+        "path": "cad/Card reader/part.solids.json",
+        "bytes": 3173,
+        "sha256": "88f1e1ff1c5cfdbb109a58f82513064d956c02c11187dbb6f9d66286d8eead7f"
+      },
+      {
+        "path": "cad/Card reader/shape.json",
+        "bytes": 1236,
+        "sha256": "2b858037d5561611d407f2b95e1d213382ab5148c4d3a0419ef16cec0818fa34"
+      },
+      {
+        "path": "cad/Card reader/part.step",
+        "bytes": 134933,
+        "sha256": "43888ddbfd91fd55c92c9c0e28bf9a66c0d665c3ff90f4afae690c4ce1162e9b"
+      }
+    ]
+  }
+}

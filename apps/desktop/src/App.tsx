@@ -21,7 +21,7 @@ import { Shortcuts, UpdateReady, WasUpdated } from "./features/shell/DesktopNoti
 import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
 import { Header } from "./features/shell/Header";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
-import { REOPEN, read } from "./own";
+import { keep, REOPEN, read, TAB } from "./own";
 import { Palette } from "./Palette";
 import type { Projects } from "./projects";
 import { noteRecent, readRecent } from "./recent";
@@ -92,6 +92,13 @@ export function App({
     // Asked first, so that closing the chooser changes nothing.
     const chosen = await pickFolder().catch(() => undefined);
     if (chosen) await atHome().open(chosen);
+  };
+  const openExample = async (which: string) => {
+    const place = (await projectsFolder().catch(() => "")) || (await pickFolder().catch(() => undefined));
+    if (!place) return;
+    // Its model is what there is to see.
+    keep(TAB, "view3d");
+    await atHome().createExample(place, which);
   };
   // Over everything until the project it makes is drawn: the screens change unseen behind it.
   const [surprise, setSurprise] = useState<{ make: MakeExample }>();
@@ -322,6 +329,7 @@ export function App({
             onBatch={onBatch}
             project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
             pickFolder={pickFolder}
+            onExample={(which) => void openExample(which)}
           />
         )}
       </div>

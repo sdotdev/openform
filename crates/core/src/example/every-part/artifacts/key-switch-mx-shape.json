@@ -1,0 +1,51 @@
+{
+  "id": "key-switch-mx-shape",
+  "name": "Key switch, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "key-switch-mx"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "key-switch-mx-code"
+        },
+        "revision": "416015ba4fbaa68e58500ac6bbc416adf11dc3397d7eedb41f8c826ac8ea35a4"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Key switch/view.bin",
+        "bytes": 26064,
+        "sha256": "ae042d6722bcdde7b1ce1cfc0fb10f19a370b42a69c09e9445e0002ca736e74f"
+      },
+      {
+        "path": "cad/Key switch/part.solids.json",
+        "bytes": 14509,
+        "sha256": "19f40a0203e9e998352d7991fcde84e2538ccd9bfc94b764ddb8d8380e27056f"
+      },
+      {
+        "path": "cad/Key switch/shape.json",
+        "bytes": 1320,
+        "sha256": "ee7f01da06d9d36b35d4b4966a83db36b4ccf655aab7981b3df1227708b0a761"
+      },
+      {
+        "path": "cad/Key switch/part.step",
+        "bytes": 131550,
+        "sha256": "8dc1c1bb134b26210e306a1bd0407fe97367cc32185e39fa831a740309dc619a"
+      }
+    ]
+  }
+}

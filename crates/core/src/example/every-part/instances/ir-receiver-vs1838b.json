@@ -1,0 +1,20 @@
+{
+  "id": "ir-receiver-vs1838b",
+  "part_id": "ir-receiver-vs1838b",
+  "name": "Remote control receiver",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      300,
+      -208.2,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

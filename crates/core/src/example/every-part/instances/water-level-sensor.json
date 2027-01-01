@@ -1,0 +1,20 @@
+{
+  "id": "water-level-sensor",
+  "part_id": "water-level-sensor",
+  "name": "Water level sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      284.1,
+      -373.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

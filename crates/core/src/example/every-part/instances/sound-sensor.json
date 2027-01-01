@@ -1,0 +1,20 @@
+{
+  "id": "sound-sensor",
+  "part_id": "sound-sensor",
+  "name": "Sound sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      17.5,
+      -411.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

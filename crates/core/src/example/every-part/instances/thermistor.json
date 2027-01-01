@@ -1,0 +1,20 @@
+{
+  "id": "thermistor",
+  "part_id": "thermistor",
+  "name": "Temperature sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      235.05,
+      -365.84999999999997,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

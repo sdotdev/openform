@@ -1,0 +1,20 @@
+{
+  "id": "tilt-switch",
+  "part_id": "tilt-switch",
+  "name": "Tilt switch",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      122.1,
+      -406.2,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

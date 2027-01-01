@@ -1,0 +1,20 @@
+{
+  "id": "humidity-dht11",
+  "part_id": "humidity-dht11",
+  "name": "Temperature and humidity sensor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      138.5,
+      -303.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

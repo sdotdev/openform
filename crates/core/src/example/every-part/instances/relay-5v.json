@@ -1,0 +1,20 @@
+{
+  "id": "relay-5v",
+  "part_id": "relay-5v",
+  "name": "Relay",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      17,
+      -376.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

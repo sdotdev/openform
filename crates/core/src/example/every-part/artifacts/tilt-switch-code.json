@@ -1,0 +1,29 @@
+{
+  "id": "tilt-switch-code",
+  "name": "Tilt switch, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "tilt-switch"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Tilt switch/Tilt switch.js",
+        "bytes": 286,
+        "sha256": "05f83fd0e1e5552c27bbff954812ca77a70f257e98db56b643f96add7de8b890"
+      },
+      {
+        "path": "cad/Tilt switch/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

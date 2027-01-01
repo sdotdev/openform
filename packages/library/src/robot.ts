@@ -93,7 +93,10 @@ const wheel: Known = {
     pins: [],
     joined_pins: [],
     shared_limits: [],
-    settings: { wheel_radius: measured(is(31.5, "mm", WHEEL, "63 × 29 mm")) },
+    settings: {
+      library: { kind: "word", value: "wheel-tt" },
+      wheel_radius: measured(is(31.5, "mm", WHEEL, "63 × 29 mm")),
+    },
   },
   sizes: { from: [WHEEL], estimates: "All of it." },
   box_mm: { min: [-31.5, -14.5, -31.5], max: [31.5, 14.5, 31.5] },

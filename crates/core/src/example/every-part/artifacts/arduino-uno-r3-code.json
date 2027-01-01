@@ -1,0 +1,29 @@
+{
+  "id": "arduino-uno-r3-code",
+  "name": "Arduino Uno, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "arduino-uno-r3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Arduino Uno/Arduino Uno.js",
+        "bytes": 1128,
+        "sha256": "28900741aed2f0b62ef0f59b420268fa3ddf248082e9fc763466e019dfa37d99"
+      },
+      {
+        "path": "cad/Arduino Uno/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

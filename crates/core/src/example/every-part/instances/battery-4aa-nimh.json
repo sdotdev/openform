@@ -1,0 +1,20 @@
+{
+  "id": "battery-4aa-nimh",
+  "part_id": "battery-4aa-nimh",
+  "name": "Rechargeable battery holder",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      163,
+      -227.7,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

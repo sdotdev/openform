@@ -1,0 +1,20 @@
+{
+  "id": "led-blue-5mm",
+  "part_id": "led-blue-5mm",
+  "name": "Blue LED",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      151.54999999999998,
+      -366.64,
+      22
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

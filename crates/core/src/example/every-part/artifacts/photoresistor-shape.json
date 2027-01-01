@@ -1,0 +1,51 @@
+{
+  "id": "photoresistor-shape",
+  "name": "Light sensor, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "photoresistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "photoresistor-code"
+        },
+        "revision": "4294a7d02e9482096189ebce0e7057d25301363ebae801858069446d3a86a391"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Light sensor/view.bin",
+        "bytes": 2256,
+        "sha256": "c0fb67351dbea20e82b0afcc753024ddc4e03076feeb0b361e5178169319e251"
+      },
+      {
+        "path": "cad/Light sensor/part.solids.json",
+        "bytes": 1203,
+        "sha256": "e9d0e7d4cfbff7f7dc8babcfe4f2359413ec710269bf2557471dcf084f336b9c"
+      },
+      {
+        "path": "cad/Light sensor/shape.json",
+        "bytes": 1287,
+        "sha256": "34809cc792b12521e381f1c54a38ad4a0e132ae7d1dd94e6f7caf3927e138135"
+      },
+      {
+        "path": "cad/Light sensor/part.step",
+        "bytes": 44518,
+        "sha256": "3fed88214dcda9843e2991b21fd74e62885eab43d871f8090a6303c6ecb75b17"
+      }
+    ]
+  }
+}

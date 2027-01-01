@@ -1,0 +1,51 @@
+{
+  "id": "led-matrix-max7219-shape",
+  "name": "Dot matrix, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-matrix-max7219"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "led-matrix-max7219-code"
+        },
+        "revision": "09efa0c35ce508eeab143b3a1a33eee79077ac8972225a51617c79fa4656d36c"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Dot matrix/view.bin",
+        "bytes": 4560,
+        "sha256": "3aeb7148e1497fe36bc39217ce720b91fa5eae4bc5a8b1f830f5f20fecaf38bd"
+      },
+      {
+        "path": "cad/Dot matrix/part.solids.json",
+        "bytes": 2096,
+        "sha256": "a09fd6109137b5de4f05b8fd3960b623ebcc4073554a05018b56af1fb79ffb12"
+      },
+      {
+        "path": "cad/Dot matrix/shape.json",
+        "bytes": 1239,
+        "sha256": "0687355884b0b6054b18ad03e044f46ca311961fb8df8df08ebaa3a0379402b3"
+      },
+      {
+        "path": "cad/Dot matrix/part.step",
+        "bytes": 89469,
+        "sha256": "53e0f9ef3de61a9ac9f508283d2a9f90753c5009efd57dac6968904d52b4b24f"
+      }
+    ]
+  }
+}

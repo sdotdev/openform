@@ -1,0 +1,26 @@
+// An Arduino Mega 2560 R3, drawn simply. All sizes are in mm. It lies on z = 0, and x goes
+// along it from the end with the cables. The outline and the places of the sockets are
+// those of Arduino's board file. The heights are usual ones.
+const THICK = 1.6;
+
+function main(cad) {
+  const block = ([x1, x2], [y1, y2], low, high) => cad.makeBox([x1, y1, low], [x2, y2, high]);
+  let board = block([0, 101.6], [0, 53.34], 0, THICK);
+  const header = (first, last, y) => block([first - 1.27, last + 1.27], [y - 1.27, y + 1.27], THICK, THICK + 8.5);
+  for (const one of [
+    header(27.94, 45.72, 2.54),
+    header(50.8, 68.58, 2.54),
+    header(73.66, 91.44, 2.54),
+    header(18.8, 41.66, 50.8),
+    header(45.72, 63.5, 50.8),
+    header(68.58, 86.36, 50.8),
+    // The double row at the far end.
+    block([92.71, 97.79], [6.35, 52.07], THICK, THICK + 8.5),
+    // The sockets of the USB cable and of the power supply.
+    block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11),
+    block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11),
+  ]) {
+    board = board.fuse(one);
+  }
+  return board;
+}

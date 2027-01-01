@@ -1,0 +1,20 @@
+{
+  "id": "arduino-mega-2560",
+  "part_id": "arduino-mega-2560",
+  "name": "Arduino Mega 2560",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      127.32,
+      -53.34,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

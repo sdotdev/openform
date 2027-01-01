@@ -10259,6 +10259,7 @@ export const replies: Reply[] = [
           "provider": "codex",
           "title": "Codex",
           "state": "ready",
+          "connected": true,
           "check": {
             "at": "1970-01-01T00:00:00Z",
             "version": "0.180.0",
@@ -10318,6 +10319,7 @@ export const replies: Reply[] = [
           "provider": "codex",
           "title": "Codex",
           "state": "off",
+          "connected": true,
           "says": "You turned it off",
           "busy": "signing_in",
           "gets": [

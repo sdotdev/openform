@@ -1,0 +1,20 @@
+{
+  "id": "led-green-5mm",
+  "part_id": "led-green-5mm",
+  "name": "Green LED",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      111.75,
+      -366.64,
+      22
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

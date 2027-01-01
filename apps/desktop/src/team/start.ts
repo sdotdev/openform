@@ -36,7 +36,8 @@ export const plan = (name: string, provider: string): Plan => ({
 });
 
 /** Agents that can be asked to work now, or whose check is still to come. */
-export const canWork = ({ state }: ConnectionSetup) => ["ready", "not_checked", "limited"].includes(state);
+export const canWork = ({ state, connected }: ConnectionSetup) =>
+  connected && ["ready", "not_checked", "limited"].includes(state);
 
 /** openform picks, for each task, from the programs that may work (0047). */
 export const AUTO = "auto";

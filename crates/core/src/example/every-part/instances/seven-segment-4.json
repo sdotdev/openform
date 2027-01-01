@@ -1,0 +1,20 @@
+{
+  "id": "seven-segment-4",
+  "part_id": "seven-segment-4",
+  "name": "Four-digit display",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      185.15,
+      -299.2,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

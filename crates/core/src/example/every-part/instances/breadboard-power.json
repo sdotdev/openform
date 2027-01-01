@@ -1,0 +1,20 @@
+{
+  "id": "breadboard-power",
+  "part_id": "breadboard-power",
+  "name": "Breadboard power module",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      209.4,
+      -419.7,
+      6
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": true
+}

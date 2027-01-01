@@ -966,6 +966,11 @@ impl Agents {
         ConnectionSetup {
             provider: provider.name().into(),
             title: provider.title().into(),
+            connected: match now.state {
+                ConnectionState::Ready | ConnectionState::Limited => true,
+                ConnectionState::NotChecked => self.books.models.worked(provider.name()),
+                _ => false,
+            },
             state: now.state,
             says: now.says,
             busy,
@@ -1477,11 +1482,20 @@ fn looked(start: Start, ask_ai: bool, models: &models::Models, work: &setups::Wo
             }
         });
     };
+    let provider = start.provider.name();
     let found = setup::check(start, &[], patience, &opened);
     if let Some(listed) = &found.models {
         models.note(listed);
     }
-    found.into()
+    let checked: Checked = found.into();
+    models.keep_worked(
+        provider,
+        matches!(
+            checked.state,
+            ConnectionState::Ready | ConnectionState::Limited
+        ),
+    );
+    checked
 }
 
 /// Tells the screen to read the connections again.

@@ -1,0 +1,51 @@
+{
+  "id": "led-rgb-5mm-shape",
+  "name": "RGB LED, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "led-rgb-5mm"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "led-rgb-5mm-code"
+        },
+        "revision": "8c7326b30100fe67fbf2c6fb214807946c1a82b741014fb94559461ff681e5da"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/RGB LED/view.bin",
+        "bytes": 3792,
+        "sha256": "439dfaf914e48d15f71a1cff4e733d53dabd37332d1b4dfe4fbef24a6bf0e5f0"
+      },
+      {
+        "path": "cad/RGB LED/part.solids.json",
+        "bytes": 1905,
+        "sha256": "e7238489bed6ab8ac50c7136889e2e38cad79c1dd69a87cc052b341e0f94cbdd"
+      },
+      {
+        "path": "cad/RGB LED/shape.json",
+        "bytes": 1283,
+        "sha256": "5f36223dd07fe234de5f8e4076992adfa9e4c70e940c99f55bf3e376524468fd"
+      },
+      {
+        "path": "cad/RGB LED/part.step",
+        "bytes": 74546,
+        "sha256": "d43f17b6e1b5025598e18b80f0cd1853cf7652ba864ab79235980ba279b5f9d9"
+      }
+    ]
+  }
+}

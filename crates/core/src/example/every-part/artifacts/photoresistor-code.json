@@ -1,0 +1,29 @@
+{
+  "id": "photoresistor-code",
+  "name": "Light sensor, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "photoresistor"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Light sensor/Light sensor.js",
+        "bytes": 289,
+        "sha256": "0770f40453e5ea992b5d9fc678301cbd356bb7af15e80450bb5e2bbf5d272c27"
+      },
+      {
+        "path": "cad/Light sensor/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

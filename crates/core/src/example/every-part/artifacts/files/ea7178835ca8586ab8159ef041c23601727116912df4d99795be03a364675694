@@ -1,0 +1,20 @@
+// A knob that turns without end, Bourns PEC11R-4215F-S0024, drawn simply. All sizes are in mm.
+// It stands on a circuit board at z = 0, with its pins below. The case of 12.5 by 13.4, 6.5 high,
+// the neck of 7 and the shaft of 6 that ends 15 above the case are the maker's.
+function main(cad) {
+  let knob = cad
+    .makeBox([-6.25, -6.7, 0], [6.25, 6.7, 6.5])
+    .fuse(cad.makeCylinder(3.5, 5.5, [0, 0, 6]));
+  for (const [x, y] of [[-2.5, -7.5], [0, -7.5], [2.5, -7.5], [-2.5, 7], [2.5, 7]]) {
+    const out = Math.sign(y);
+    knob = knob
+      .fuse(cad.makeBox([x - 0.4, Math.min(out * 6, y + out * 0.2), 0.3], [x + 0.4, Math.max(out * 6, y + out * 0.2), 0.7]))
+      .fuse(cad.makeBox([x - 0.4, y - 0.2, -3.7], [x + 0.4, y + 0.2, 0.7]));
+  }
+  // The clips that hold it on the circuit board.
+  for (const side of [-1, 1]) {
+    knob = knob.fuse(cad.makeBox([Math.min(side * 6, side * 7), -1.25, -2.5], [Math.max(side * 6, side * 7), 1.25, 3]));
+  }
+  const shaft = cad.makeCylinder(3, 10, [0, 0, 11.5]).cut(cad.makeBox([-4, -4, 14.5], [4, -1.5, 22]));
+  return [{ shape: knob, name: "Endless knob" }, { shape: shaft, name: "Shaft" }];
+}
