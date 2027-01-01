@@ -133,17 +133,19 @@ function main(cad) {
 // All sizes are in mm.
 function main(cad) {
   const ball = (r, x, y, z) => cad.makeSphere(r).translate([x, y, z]);
-  // The skin of the head, which keeps what is painted on it from floating in front of it.
-  const skin = () => ball(34.8, 0, 0, 130).cut(ball(33.5, 0, 0, 130));
-  const eye = (side) => ball(4.6, 30.5, side * 12, 134);
-  const line = (y0, y1, z) => cad.makeBox([0, Math.min(y0, y1), z], [40, Math.max(y0, y1), z + 1]).intersect(skin());
+  // A ball a little larger than the head, which keeps what is painted on it from floating in front of it.
+  // Not a thin shell: the simulation would need thousands of pieces to find contact with one.
+  const skin = () => ball(34.8, 0, 0, 130);
+  // Flat dots, which take the simulation far fewer pieces than balls do.
+  const eye = (side) => cad.makeCylinder(4.4, 3.4, [29, side * 12, 134], [1, 0, 0]);
+  const line = (y0, y1, z) => cad.makeBox([15, Math.min(y0, y1), z], [40, Math.max(y0, y1), z + 1]).intersect(skin());
   let black = eye(1).fuse(eye(-1));
   for (const side of [1, -1]) {
     black = black.fuse(line(side * 13, side * 27, 124)).fuse(line(side * 13, side * 26, 119));
     black = black.fuse(line(0, side * 8, 117));
   }
-  const orange = ball(20, 4, 20, 162).intersect(skin());
-  const dark = ball(17, -8, -27, 150).intersect(skin());
+  const orange = ball(12, 4, 20, 161).intersect(skin());
+  const dark = ball(11, -7, -27, 149).intersect(skin());
   return [
     { shape: black, name: "Face", colour: "#22222a" },
     { shape: orange, name: "Orange patch", colour: "#e08a2c" },
@@ -164,8 +166,9 @@ function main(cad) {
   const arm = cad.makeCylinder(9, 56, [0, 53, 92], [12, -1, 55]);
   const paw = ball(14, 12, 52, 149);
   // Flat round pads on the front of the paw.
-  const pad = (r, x, y, z) => cad.makeCylinder(r, 4, [x, y, z], [1, 0, 0]);
-  const pads = () => pad(6, 22, 52, 146).fuse(pad(2.8, 21, 44, 154)).fuse(pad(2.8, 22, 52, 158)).fuse(pad(2.8, 21, 60, 154));
+  const pad = (r, x, y, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [1, 0, 0]);
+  const pads = () =>
+    pad(6, 22, 52, 146, 4).fuse(pad(2.8, 20, 44, 154, 3)).fuse(pad(2.8, 21, 52, 158, 2.4)).fuse(pad(2.8, 20, 60, 154, 3));
   // Without where the pads sit, or its weight cannot be worked out.
   const white = () => joint.clone().fuse(arm.clone()).fuse(paw.clone());
   return [

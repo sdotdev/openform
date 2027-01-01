@@ -7,8 +7,9 @@ function main(cad) {
   const arm = cad.makeCylinder(9, 56, [0, 53, 92], [12, -1, 55]);
   const paw = ball(14, 12, 52, 149);
   // Flat round pads on the front of the paw.
-  const pad = (r, x, y, z) => cad.makeCylinder(r, 4, [x, y, z], [1, 0, 0]);
-  const pads = () => pad(6, 22, 52, 146).fuse(pad(2.8, 21, 44, 154)).fuse(pad(2.8, 22, 52, 158)).fuse(pad(2.8, 21, 60, 154));
+  const pad = (r, x, y, z, deep) => cad.makeCylinder(r, deep, [x, y, z], [1, 0, 0]);
+  const pads = () =>
+    pad(6, 22, 52, 146, 4).fuse(pad(2.8, 20, 44, 154, 3)).fuse(pad(2.8, 21, 52, 158, 2.4)).fuse(pad(2.8, 20, 60, 154, 3));
   // Without where the pads sit, or its weight cannot be worked out.
   const white = () => joint.clone().fuse(arm.clone()).fuse(paw.clone());
   return [

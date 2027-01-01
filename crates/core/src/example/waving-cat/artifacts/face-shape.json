@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "face-code"
         },
-        "revision": "8545ecc5cc85ba378c7a81677e078464b5eef54dfa0337d7d0ddc6412bd81a89"
+        "revision": "6e889d9efc92ee13cf27acf8d945f206bf3c159c0f74b5e444430321f84be176"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Face and patches/view.bin",
-        "bytes": 178224,
-        "sha256": "b3c6e4c278c2bafc668efc15302b96b996b9647bc8818673eda43ee4aa620d56"
+        "bytes": 103944,
+        "sha256": "66f27f04c9936ea64f627d8b850a2cbaf0f194ebbe12a4621052542c32d18699"
       },
       {
         "path": "cad/Face and patches/part.solids.json",
-        "bytes": 700039,
-        "sha256": "09b7522660754c3ebb14fb9b4d3ae2ff3839734e5e80ceb7b3b5e211d7b008f9"
+        "bytes": 469073,
+        "sha256": "3980951d2d7f8200edca47b105e9d92ca6fb6a16f1a0739c3044d38d2f4ad210"
       },
       {
         "path": "cad/Face and patches/shape.json",
-        "bytes": 1517,
-        "sha256": "37e05969bb04d1a72472778381b751f6e0236ae352e0794e66c8fc60ed216eb9"
+        "bytes": 1393,
+        "sha256": "2c636db8f9e2f46ab674ae72078aaf3fb0360dc341b63b69fabc1d9dc40716a1"
       },
       {
         "path": "cad/Face and patches/part.step",
-        "bytes": 172392,
-        "sha256": "928577a71cdb6e9b92d4555433887ca34ea38707da6d1d867c2084030bdd6854"
+        "bytes": 124007,
+        "sha256": "d1478b86332c35308238bb8639c5eec07a9ac46a68dfbcf22cd141a3edfab857"
       }
     ]
   }
