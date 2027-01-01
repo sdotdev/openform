@@ -700,6 +700,7 @@ impl Agents {
                 access,
                 resume: kept.name.clone(),
                 every_change: self.every_change(),
+                chats: in_crew.is_none(),
                 tools: self.tools.clone(),
                 asks,
                 skills: self.skills.on(&place.project).to_str().map(str::to_owned),
@@ -1273,6 +1274,7 @@ impl Agents {
                 resume: None,
                 // A check refuses whatever it is asked.
                 every_change: true,
+                chats: false,
                 tools: None,
                 asks: None,
                 skills: None,

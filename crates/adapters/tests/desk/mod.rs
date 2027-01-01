@@ -206,6 +206,8 @@ pub struct Wanted {
     pub tools: Option<String>,
     pub asks: Option<AsksAt>,
     pub skills: Option<String>,
+    /// The agent only sends others, as in a chat.
+    pub chats: bool,
 }
 
 impl Wanted {
@@ -220,6 +222,7 @@ impl Wanted {
             tools: None,
             asks: None,
             skills: None,
+            chats: false,
             provider,
             args: vec![],
             resume: None,
@@ -491,6 +494,7 @@ impl Desk {
                 model,
                 resume: wanted.resume,
                 every_change: true,
+                chats: wanted.chats,
                 called: wanted.tools.as_ref().and(called),
                 tools: wanted.tools,
                 asks: wanted.asks,

@@ -108,7 +108,7 @@ pub(crate) fn refuses(says: &str, program: &Path) -> Option<(String, &'static st
     })
 }
 
-fn session() -> Json {
+fn session(chats: bool) -> Json {
     // Only these exist for the model, so there are no timers or skills, nor anything
     // that a later version adds. Its helpers run inside the turn, and their tools come
     // to openform with the id of the call that started them, and ask like its own.
@@ -133,15 +133,18 @@ fn session() -> Json {
                 .collect::<Vec<_>>(),
         },
     });
-    json!({ "claudeCode": { "options": {
+    let mut options = json!({
         "settingSources": [],
         "settings": settings,
         "allowDangerouslySkipPermissions": false,
         "strictMcpConfig": true,
         "tools": tools,
         "agents": team(),
-        "agent": "chat",
-    }}})
+    });
+    if chats {
+        options["agent"] = "chat".into();
+    }
+    json!({ "claudeCode": { "options": options } })
 }
 
 /// openform's tools that only read what the project holds.
@@ -175,7 +178,7 @@ fn team() -> Json {
     json!({
         "chat": {
             "description": "Talks with the user and sends the other agents.",
-            "prompt": "You are openform's chat agent. You talk with the user and send the agent of each tab to do its work. You have no tools that make or change the product, so never try to do that work yourself.",
+            "prompt": "You are openform's chat agent. You are the coordinator: you talk with the user and send the agent of each tab to do its work, several of one agent at once where its work splits into parts that share no file, and you check what they bring back. Say one short line before you send them, and always end your answer with one or two lines on what came out. You have no tools that make or change the product, so never try to do that work yourself.",
             "tools": tools(&["weight", "costs"], &chat),
         },
         "research": agent(
@@ -272,9 +275,10 @@ mod tests {
 
     #[test]
     fn the_chats_agent_cannot_make_or_change_the_product() {
-        let session = session();
+        let session = session(true);
         let options = &session["claudeCode"]["options"];
         assert_eq!(options["agent"], "chat");
+        assert!(super::session(false)["claudeCode"]["options"]["agent"].is_null());
         let has = |agent: &str, tool: &str| {
             let tools = options["agents"][agent]["tools"].as_array().unwrap();
             let ours = format!("{}{tool}", crate::TOOLS_SERVER);

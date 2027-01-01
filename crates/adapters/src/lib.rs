@@ -110,6 +110,9 @@ pub struct Open {
     /// The user's setting is "Manual", so openform answers no question
     /// of the agent's by itself. Record 0055.
     pub every_change: bool,
+    /// A chat that the person talks with, whose agent only sends others to do the
+    /// work. Not set for an agent of a crew, which does its task itself.
+    pub chats: bool,
 }
 
 /// Where a session's tool server asks, and the key that only it is told.
