@@ -12,6 +12,9 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "trials/**", "**.md"]
   workflow_dispatch:
+    inputs:
+      whats_new:
+        description: What is new, shown in the app under the version. Empty takes the last commit's subject.
 
 permissions:
   contents: read
@@ -61,7 +64,11 @@ jobs:
       # Shown in the app, under the version.
       - name: What is new
         if: env.HAS_KEY == 'true'
-        run: echo "VITE_WHATS_NEW=$(git log -1 --format=%s)" >> "$GITHUB_ENV"
+        run: |
+          note="${NOTE:-$(git log -1 --format=%s)}"
+          echo "VITE_WHATS_NEW=${note//$'\n'/ }" >> "$GITHUB_ENV"
+        env:
+          NOTE: ${{ inputs.whats_new }}
       - name: Build
         if: env.HAS_KEY == 'true'
         run: |
