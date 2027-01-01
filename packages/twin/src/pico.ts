@@ -45,7 +45,8 @@ function skip(machine: Machine, code: Uint32Array, owed: number): number {
   }
   // The loop of `Servo`: `jmp x!=y` to a `nop`, and `jmp y--` back.
   const back = at(to + 1);
-  if (condition !== 5 || (at(to) & 0xe0ff) !== 0xa042 || (back & 0xe0ff) !== (0x80 | machine.pc)) return 0;
+  // Only without delays or side-set, which would make a turn longer than three cycles or move a pin.
+  if (condition !== 5 || here & 0x1f00 || at(to) !== 0xa042 || back !== (0x80 | machine.pc)) return 0;
   const times = Math.min((machine.y >>> 0) - (machine.x >>> 0), Math.floor(owed / 3));
   if (times <= 0) return 0;
   machine.y = (machine.y >>> 0) - times;
