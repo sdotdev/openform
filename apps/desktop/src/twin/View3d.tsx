@@ -691,6 +691,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             {view && !failed && !lost && <Builders view={view} project={project} />}
             {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
 
+            {/* The product's app stands aside while the parts are laid out, or it covers them. */}
+            {only && <span data-prints hidden />}
             {onBed && <PrintBed project={project} pieces={made} meshes={meshes} />}
 
             {/* Before the tools, so that they are drawn over it. */}
