@@ -771,7 +771,7 @@ const pico: Known = {
   product: "Raspberry Pi Pico, without wireless",
   notes: [
     "The light on the board is on GPIO 25, which has no pin.",
-    "For I2C, SDA and SCL must be on the same one of its two: I2C0 has SDA on GP0, 4, 8, 12, 16 or 20 and SCL on the pin after, and I2C1 has SDA on GP2, 6, 10, 14, 18 or 26 and SCL on the pin after.",
+    "For I2C, SDA and SCL must be on the same one of its two, and need not be next to each other: I2C0 has SDA on GP0, 4, 8, 12, 16, 20 or 28 and SCL on GP1, 5, 9, 13, 17 or 21, and I2C1 has SDA on GP2, 6, 10, 14, 18, 22 or 26 and SCL on GP3, 7, 11, 15, 19 or 27.",
     "Not in the record: RUN, 3V3_EN, ADC_VREF and AGND. This is not the Pico W or the Pico 2.",
   ],
   choices: [],
