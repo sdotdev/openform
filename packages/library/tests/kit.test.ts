@@ -114,7 +114,7 @@ it("the joystick moves and is pressed", { timeout: 60_000 }, () => {
   ]);
   twin.give({ input: "dial", instance_id: "j", share: 1 });
   twin.give({ input: "press", instance_id: "j" });
-  expect(at(0.3).j).toEqual({ kind: "joystick", share: 1, pressed: true });
+  expect(at(0.3).j).toEqual({ kind: "joystick", x: 1, y: 1, pressed: true });
 });
 
 it("a motion sensor counts on a display through a shift register, and switches a relay", {

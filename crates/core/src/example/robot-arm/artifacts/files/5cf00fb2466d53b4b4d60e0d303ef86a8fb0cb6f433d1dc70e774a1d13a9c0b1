@@ -1,0 +1,10 @@
+// From the elbow's shaft forward to the gripper, with the pin that the lower jaw turns on.
+// All sizes are in mm.
+function main(cad) {
+  const bar = cad.makeBox([-7, 51.5, 116], [76, 58, 128]);
+  const drop = cad.makeBox([64, 53, 106], [76, 58, 116]);
+  const rail = cad.makeBox([64, 58, 106], [76, 83, 112]);
+  const plate = cad.makeBox([64, 83, 104], [76, 84.5, 113]);
+  const pin = cad.makeBox([68.5, 84.5, 108.5], [71.5, 90, 111.5]);
+  return [{ shape: bar.fuse(drop).fuse(rail).fuse(plate).fuse(pin), name: "Forearm", colour: "#e8eaee" }];
+}

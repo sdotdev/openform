@@ -20,7 +20,7 @@ export function readingText(reading: Reading): string {
     case "sensor":
       return `Senses ${Math.round(reading.share * 100)}%`;
     case "joystick":
-      return `Pushed to ${Math.round(reading.share * 100)}%${reading.pressed ? ", and pressed" : ""}`;
+      return `Across ${Math.round(reading.x * 100)}%, up ${Math.round(reading.y * 100)}%${reading.pressed ? ", and pressed" : ""}`;
     case "endless_knob":
       return `Turned ${Math.round(reading.turns * 360)}° clockwise${reading.pressed ? ", and pressed" : ""}`;
     case "servo":

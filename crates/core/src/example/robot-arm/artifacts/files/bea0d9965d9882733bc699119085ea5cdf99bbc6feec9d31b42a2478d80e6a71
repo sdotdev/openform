@@ -1,6 +1,0 @@
-// The jaw on the gripper servo's shaft. All sizes are in mm.
-function main(cad) {
-  const bar = cad.makeBox([66, 89, 123], [110, 93, 127]);
-  const tip = cad.makeBox([103, 89, 123], [110, 100, 127]);
-  return [{ shape: bar.fuse(tip), name: "Upper jaw", colour: "#f08a24" }];
-}

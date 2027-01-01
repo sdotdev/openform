@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "upper-arm-code"
         },
-        "revision": "68b47f2ff354e31f4ca3b62eaa70716e81b50c05e8c43570418b94592d45426a"
+        "revision": "32c12bc2f8148a1f4a76e52e061bcd9f2b62c5a283361b37d4350709d7e946d0"
       }
     ],
     "tool": {
@@ -29,22 +29,22 @@
       {
         "path": "cad/Upper arm/view.bin",
         "bytes": 720,
-        "sha256": "7a635360e3a2458ac2739de2c6c14c9d229d7af46df5144e1137d3b92091db16"
+        "sha256": "6f4570fdd6f7089831c70253345cb7a702cea39102e7831e788a88c81512a28b"
       },
       {
         "path": "cad/Upper arm/part.solids.json",
-        "bytes": 180,
-        "sha256": "a60f9dc960d2651ac38e8515012cc54068d6057324ced1daca992d15883732e8"
+        "bytes": 188,
+        "sha256": "a7349da4d12733e400c857cff5a0b50c113ebab8ac83f66c61944f7d4565ea53"
       },
       {
         "path": "cad/Upper arm/shape.json",
-        "bytes": 1160,
-        "sha256": "4e4ae3030d45dcec161bbd720b5b084cc3bcb1e19ed12be8eac3fd12679abfdc"
+        "bytes": 1176,
+        "sha256": "066a2f01e682796fa07fba4a0bd99231f3fd6ef9cb25a4592fe547424b6fe5da"
       },
       {
         "path": "cad/Upper arm/part.step",
-        "bytes": 15865,
-        "sha256": "c2babd97ebe5f5b63ee30a1292df1bff5b66deb0609eb22806b52e8aa4cab72b"
+        "bytes": 15886,
+        "sha256": "daa90b7b1949a331951baf395cfb11a208c04dbf9b9e1f5690ed2eaab4bbb036"
       }
     ]
   }

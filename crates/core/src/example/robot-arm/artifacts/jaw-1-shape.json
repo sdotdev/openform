@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "jaw-1-code"
         },
-        "revision": "531fe623ec6ee991ce9e743d190e165af6e0b717a998d9002f06c26699372e24"
+        "revision": "1258c922287fb1e82777542de66361db9e473170c68a9f8cfd8c8f0749533f5f"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Upper jaw/view.bin",
-        "bytes": 1104,
-        "sha256": "66f8af3afeab9104373fcebd22f1d9bd346dbb64c02cbbe314420cd5941eb386"
+        "bytes": 10320,
+        "sha256": "966a3c847105d8208998b96982e207585b780ae1b8fd8e5fc0f0f325eb9e65ad"
       },
       {
         "path": "cad/Upper jaw/part.solids.json",
-        "bytes": 331,
-        "sha256": "b968ca88aea5527032d68d35e57979d11acddddaf232194a212f529910e8531f"
+        "bytes": 12232,
+        "sha256": "65522b2fdcc4df80e221017d759fec95ee2a5a71de363ed391d0a7428af87ac3"
       },
       {
         "path": "cad/Upper jaw/shape.json",
-        "bytes": 1202,
-        "sha256": "17447e631e62f38a53e2d1005061be22082695e59244b64c3f85177f6936ac22"
+        "bytes": 1266,
+        "sha256": "0d1d67a9f6be48da2ba6080c7dcbde98d3fba8249346c2e92eb03957e93e3030"
       },
       {
         "path": "cad/Upper jaw/part.step",
-        "bytes": 22750,
-        "sha256": "328f718a22dc07500fad5ebf6bdf1700f3c8b71aaf5328f90b1687360252e18f"
+        "bytes": 211411,
+        "sha256": "1133b7c2cc3c8cb1d8fe06c958992b699248a3c45ea1c796fc43b4f206377591"
       }
     ]
   }

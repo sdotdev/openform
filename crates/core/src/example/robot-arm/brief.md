@@ -2,7 +2,7 @@
 
 A small robot arm with a waist, a shoulder, an elbow and a gripper. Steer it with its hand remote, or press the button and it reaches down and closes its jaws.
 
-1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
+1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno: the remote's sticks are pushed and the arm follows. In the run, drag a stick or hold the button yourself.
 2. Ask for a change, such as a longer forearm or a different grip.
 
 ## How you work it

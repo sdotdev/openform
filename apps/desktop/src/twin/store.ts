@@ -1,10 +1,11 @@
 // The one twin of the open project. It outlives the panels, so that a run goes on
 // while the user moves between them, and pauses when none of them is on screen.
 
-import type { InstanceId, Project, Simulation, WebMethod } from "@openform/contracts";
+import type { Input, InstanceId, Project, Simulation, WebMethod } from "@openform/contracts";
 import { type Frame, type Pace, type Shapes, TwinClient, type WorkerLike } from "@openform/twin";
 import { userRuns } from "../checks/first";
 import type { Tested } from "../results/sources";
+import { controlOf } from "./hands";
 import type { Read, TwinSupply } from "./supply";
 
 export interface TwinState {
@@ -107,6 +108,8 @@ export class TwinStore {
   #stepped = 0;
   /** Something outside talks to the run, so it goes on until it is stopped. */
   #live = false;
+  /** What a person did to parts, until there is a worker to give it to. */
+  #hands: Input[] = [];
   /** Start was pressed, and nothing has run yet. */
   #asked = false;
 
@@ -197,7 +200,10 @@ export class TwinStore {
     clearTimeout(this.#idle);
     userRuns(this, running);
     if (running) return;
-    if (this.#finished(frame) && !frame.phone) this.#end();
+    // With a part that a person works, it stays a while: to open it again means running it all again.
+    const project = this.#project;
+    const worked = project?.instances?.some((i) => controlOf(project, i.id) === "stick");
+    if (this.#finished(frame) && !frame.phone && !worked) this.#end();
     else this.#idle = setTimeout(() => this.#end(), IDLE_MS);
   }
 
@@ -207,7 +213,7 @@ export class TwinStore {
   }
 
   /** The client of an open run, opening one first if there is none. */
-  async #open(): Promise<TwinClient | undefined> {
+  async #open(atItsEnd = false): Promise<TwinClient | undefined> {
     if (this.#client) return this.#client;
     const project = this.#project;
     const { simulation } = this.#state;
@@ -248,7 +254,7 @@ export class TwinStore {
       // A run whose worker ended goes on from the same moment, by running up to
       // it again. The same run gives the same result every time.
       const { frame } = this.#state;
-      const again = frame && !this.#finished(frame) ? frame.seconds : 0;
+      const again = frame && (atItsEnd || !this.#finished(frame)) ? frame.seconds : 0;
       this.#until = again;
       client.open({ project, simulation, firmware, shapes, closeness });
       for (let left = again; left > SAME; left -= LONGEST_STEP) client.step(Math.min(left, LONGEST_STEP));
@@ -298,6 +304,21 @@ export class TwinStore {
     this.#client?.give({ ...input, instance_id });
     // The board only answers while it runs.
     if (!this.#state.pace?.running) void this.start();
+  }
+
+  /**
+   * What a person does to a part: a stick pushed, a button held, a knob turned. Only in a run that
+   * was started, which then goes on past its end until it is paused, as the part may be held.
+   */
+  async act(input: Input) {
+    if (!this.#state.frame) return;
+    // Worked by hand, it is no longer the run that the simulation's checks are about.
+    this.#unsaved = true;
+    // While a worker is opened, the first of these calls holds all that follow.
+    if (this.#hands.push(input) > 1) return;
+    const client = await this.#open(true);
+    for (const held of this.#hands.splice(0)) client?.give(held);
+    if (this.#watchers > 0) client?.run(this.#state.speed, "stopped");
   }
 
   pause() {

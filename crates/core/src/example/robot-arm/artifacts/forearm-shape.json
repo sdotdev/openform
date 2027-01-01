@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "forearm-code"
         },
-        "revision": "0d6c4dd1895d7146f4755aa0392815ae2455f5b102f37f846bcf0565765b0040"
+        "revision": "b67fce9fcd84cc9348f5d676548c70eddc9a98c918371c5d78bc7ce0b98978f1"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Forearm/view.bin",
-        "bytes": 720,
-        "sha256": "401dab763579f73943795784c4914b78fcb24faf0b6d434d8e62e92696bee7d6"
+        "bytes": 3216,
+        "sha256": "16d20d248e5aaecca41d91da1d3907d85c2826d56d7ccdb3cf392f2fb044daad"
       },
       {
         "path": "cad/Forearm/part.solids.json",
-        "bytes": 187,
-        "sha256": "223122c520e7aa6ee994b40221edbec89e9df035406d5d90ba7b75cafacad769"
+        "bytes": 894,
+        "sha256": "af461729f3ea710dc08d85bec0a8d865415d40aad411359d55165a50fbbe1859"
       },
       {
         "path": "cad/Forearm/shape.json",
-        "bytes": 1144,
-        "sha256": "9df5dadec6da0ace4c24390371444db481cbb7684a1e8574fbfd7618002a7f04"
+        "bytes": 1220,
+        "sha256": "a779bfbed23cf0106e6b7fa30fb4e59a7753e54e0db31d54d3ea66d432ed34de"
       },
       {
         "path": "cad/Forearm/part.step",
-        "bytes": 15887,
-        "sha256": "205ab0b27871609becbd14de44ef96c630eb1b04e91ba4ca5d9b79dd4c6b018e"
+        "bytes": 60583,
+        "sha256": "90bd3d9387c7ce657c257192bcb6d62251d12943363528369bab8a903a9f6641"
       }
     ]
   }

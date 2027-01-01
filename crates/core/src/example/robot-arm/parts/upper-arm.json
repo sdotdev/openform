@@ -11,7 +11,7 @@
     "geometry": {
       "volume": {
         "state": "known",
-        "number": 5460,
+        "number": 7098,
         "unit": "mm3",
         "evidence": {
           "supplied_by": "openform",
@@ -23,8 +23,8 @@
       "centre": {
         "state": "known",
         "at_mm": [
-          9.493830223397172e-17,
-          19.5,
+          1.93741582058601e-16,
+          18.75,
           90
         ],
         "evidence": {
@@ -37,14 +37,14 @@
       "volume_inertia": {
         "state": "known",
         "moments": [
-          2779595,
-          2857400,
-          100555
+          3623676.875,
+          3714620,
+          140924.87499999953
         ],
         "products": [
+          9.313225746154785e-10,
           4.656612873077393e-10,
-          2.3283064365386963e-10,
-          2.3283064365386963e-10
+          4.656612873077393e-10
         ],
         "evidence": {
           "supplied_by": "openform",

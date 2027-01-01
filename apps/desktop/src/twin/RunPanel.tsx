@@ -19,6 +19,7 @@ import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
 import { byPiece } from "./by-piece";
+import { Controls } from "./Controls";
 import { useChosen } from "./chosen";
 import { boardOf, Firmware } from "./Firmware";
 import { FirstRun, NewerFirmware } from "./FirstRun";
@@ -389,6 +390,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               </div>
             </details>
           )}
+          {frame && <Controls store={store} project={project} />}
           {frame && Object.keys(frame.readings).length > 0 && (
             // A screen or lights in the run are something to watch, so they are not folded away.
             <details open={Object.values(frame.readings).some((r) => "on" in r && r.on) || undefined}>

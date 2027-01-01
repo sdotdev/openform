@@ -1,0 +1,5 @@
+// From the shoulder's shaft up to the elbow. All sizes are in mm.
+function main(cad) {
+  const bar = cad.makeBox([-7, 15.5, 51], [7, 22, 129]);
+  return [{ shape: bar, name: "Upper arm", colour: "#e8eaee" }];
+}

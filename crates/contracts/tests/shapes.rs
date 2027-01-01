@@ -1073,6 +1073,7 @@ fn a_product_that_cannot_be_put_together_is_refused() {
                 p.simulations[0].inputs[2].input = Input::Dial {
                     instance_id: id("wrist"),
                     share: 1.5,
+                    axis: None,
                 }
             },
             value,

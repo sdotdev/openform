@@ -476,6 +476,7 @@ fn simulation() -> Simulation {
         Input::Dial {
             instance_id: id("wrist"),
             share: 0.5,
+            axis: None,
         },
         Input::MoveJoint {
             joint: JointAt {

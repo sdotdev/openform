@@ -208,7 +208,7 @@ export const joystick: PartModel = {
   units: { resistance: "ohm" },
   closes: [["press", "ground"]],
   currents: "Two dials between supply and ground, and a button from its pin to ground.",
-  leavesOut: ["The two directions on their own: a run moves both at once.", "The spring back to the middle."],
+  leavesOut: ["The spring back to the middle."],
   start(around) {
     const ohms = settingNumber(around.part, "resistance");
     const halves = ["x", "y"].map((axis) =>
@@ -217,10 +217,11 @@ export const joystick: PartModel = {
       ),
     );
     const press = around.add({ kind: "switch", a: around.net("press"), b: around.net("ground"), closed: false });
-    let share = 0.5;
+    const shares = [0.5, 0.5] as [number, number];
     const move = () => {
       if (ohms === undefined) return;
-      for (const [low, high] of halves) {
+      for (const [n, [low, high]] of halves.entries()) {
+        const share = shares[n] as number;
         if (low) low.ohms = Math.max(ohms * share, 0.01);
         if (high) high.ohms = Math.max(ohms * (1 - share), 0.01);
       }
@@ -232,7 +233,8 @@ export const joystick: PartModel = {
     return {
       input(input) {
         if (input.input === "dial") {
-          share = input.share;
+          if (input.axis !== "y") shares[0] = input.share;
+          if (input.axis !== "x") shares[1] = input.share;
           around.change(move);
         } else if (input.input === "press" || input.input === "let_go") {
           around.change(() => {
@@ -240,7 +242,7 @@ export const joystick: PartModel = {
           });
         }
       },
-      read: () => ({ kind: "joystick", share, pressed: press.closed }),
+      read: () => ({ kind: "joystick", x: shares[0], y: shares[1], pressed: press.closed }),
     };
   },
 };

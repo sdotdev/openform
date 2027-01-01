@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Turntable/Turntable.js",
-        "bytes": 379,
-        "sha256": "e7830f7a3bf2cabc8f09f297929092bd439d9ceae8bfaff0dd8aeeed5f97bcf7"
+        "bytes": 381,
+        "sha256": "43a31f3bf3456ffa28d3a286a891e3da372c077db28dd667b8952e7dbe23addb"
       },
       {
         "path": "cad/Turntable/source.json",
