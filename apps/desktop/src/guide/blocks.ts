@@ -249,7 +249,9 @@ function joint(value: unknown, at: string, parts: DesignPart[]): DesignJoint {
     const part = parts.find((p) => p.id === w.part);
     if (!part) throw new Wrong(`${at}.part: there is no part "${w.part}"`);
     const piece = whole(w.piece ?? 1, `${at}.piece`, 1, part.count);
-    must(part.at[piece - 1], at, `say in the "at" of the part "${part.id}" where this piece stands`);
+    // One that is listed only by name is there already, and stands where it stands.
+    const listed = !part.shape && !part.known;
+    must(listed || part.at[piece - 1], at, `say in the "at" of the part "${part.id}" where this piece stands`);
     return { part: part.id, piece };
   };
   const how = j.how as DesignJoint["how"];
