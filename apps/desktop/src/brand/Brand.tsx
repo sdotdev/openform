@@ -26,7 +26,7 @@ import { useKept } from "../kept";
 import { Later } from "../preloadable";
 import { say } from "../said";
 import { send } from "../transport";
-import { BeforeSelling } from "./BeforeSelling";
+import { BeforeSelling, SafetyCheck } from "./BeforeSelling";
 import { makingNotes } from "./making";
 import { drawnSize } from "./size";
 
@@ -140,6 +140,7 @@ export function Brand() {
             !readOnly && <Button onClick={() => void save(firstLook(project.manifest.name))}>Add branding</Button>
           }
         />
+        <SafetyCheck project={project} />
       </div>
     );
   }
@@ -203,6 +204,8 @@ export function Brand() {
       <Card title="Label" note="80 × 50 mm">
         <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
       </Card>
+
+      <SafetyCheck project={project} />
 
       <BeforeSelling file={file} {...(!readOnly && { ask: () => say(TRIED) })} />
 

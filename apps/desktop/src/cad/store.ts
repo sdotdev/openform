@@ -69,6 +69,7 @@ import {
 import { limited } from "./holding";
 import { STARTERS } from "./starter";
 import { swing } from "./swing";
+import { corrected, type TestPrint } from "./test-print";
 import { sizeText } from "./words";
 
 /** What only the user can say about a file. */
@@ -171,6 +172,7 @@ type Turn = [number, number, number, number];
 
 const NO_MATERIAL = "No material has been chosen yet.";
 
+export const printsId = (partId: string) => `test-prints-${partId}`;
 export const today = () => new Date().toLocaleDateString("sv-SE");
 
 const words = (error: CommandError) => `${error.message} ${error.next_step}`.trim();
@@ -665,6 +667,44 @@ export class Cad {
         return this.#client.run({ job: "make", bytes: step, date }, left(), stop, SLOW);
       },
     };
+  }
+
+  /** The measurements of printed copies of a part, oldest first. */
+  async testPrints(partId: string): Promise<TestPrint[]> {
+    const saved = this.#project().artifacts.find((a) => a.id === printsId(partId));
+    const file = saved?.latest.files[0];
+    return saved && file ? (JSON.parse(await this.#text(refOf(saved), file)) as TestPrint[]) : [];
+  }
+
+  /** Records a measurement, and gives the part the size that corrects for it. Gives back why it could not. */
+  async testPrinted(partId: string, size: Size, measured: number): Promise<TestPrint[] | string> {
+    try {
+      const before = await this.testPrints(partId);
+      const entry = corrected(before, size, measured, today());
+      if ("problem" in entry) return entry.problem;
+      if (entry.set !== entry.drawn) {
+        const { said: was } = await this.#source(partId);
+        const wrong = await this.setSizes(partId, { ...was.sizes, [size.id]: entry.set });
+        if (wrong) return wrong;
+      }
+      const after = [...before, entry];
+      const failed = await this.session.saveResult({
+        id: printsId(partId),
+        name: `Test prints of ${this.#part(partId).name}`,
+        kind: "other",
+        about: { record: "part", id: partId },
+        sources: [],
+        files: [
+          {
+            path: `test-prints/${partId}.json`,
+            content: { as: "text", content: `${JSON.stringify(after, null, 2)}\n` },
+          },
+        ],
+      });
+      return failed ? `${failed.message} ${failed.next_step}` : after;
+    } catch (error) {
+      return said(error);
+    }
   }
 
   /** Gives a part made by code just these changed sizes, and saves it. Gives back why it could not. */

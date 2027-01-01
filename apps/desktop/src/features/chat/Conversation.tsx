@@ -32,6 +32,7 @@ import { readAnswers } from "../../guide/answers";
 import { BuildCard } from "../../guide/BuildCard";
 import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
+import { CompileClaim } from "../../guide/CompileClaim";
 import { Asking, Broken, Plan, UNREAD } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
@@ -590,6 +591,10 @@ const Answer = memo(function Answer({
       {end && <p className="text-status-warn">{visible(end)}</p>}
       {turn.ended && (turn.took ?? 0) >= 1000 && (
         <p className="text-muted-foreground text-xs">Worked for {took(turn.took as number).replace(".0s", "s")}</p>
+      )}
+      {/* Only the last reply: an older one spoke of the program as it was then. */}
+      {turn.ended && onAnswer && (
+        <CompileClaim text={turn.items.flatMap((i) => (i.kind === "reply" ? [i.text] : [])).join("\n")} />
       )}
       {turn.ended && <TurnChanges turn={turn.id} />}
       {turn.forgotten && (

@@ -13,8 +13,10 @@ import { Ask } from "./Ask";
 import { useCad, useCadState } from "./context";
 import { Code, Sizes } from "./FromCode";
 import { filesOf, folderOf, isCode, isNeeded, weighsThis } from "./files";
+import { printable } from "./fit";
 import { PartPicture } from "./PartPicture";
 import type { Cad, CadState, Shape, Work } from "./store";
+import { TestPrint } from "./TestPrint";
 import { contactDoubt, sizeOf, sizeText, volumeText } from "./words";
 
 // The library of materials is large, so it loads once there is a part to choose one for.
@@ -254,6 +256,9 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
       )}
       {code && shape?.read === "done" && (
         <Sizes part={part} sizes={shape.shape.sizes ?? []} cad={cad} state={state} readOnly={readOnly} />
+      )}
+      {code && !readOnly && shape?.read === "done" && printable(project, part.id) && (
+        <TestPrint part={part} sizes={shape.shape.sizes ?? []} cad={cad} />
       )}
       <Progress cad={cad} state={state} partId={part.id} />
       <Weight project={project} part={part} choose="Choose what it is made of below." />
