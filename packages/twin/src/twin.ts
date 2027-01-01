@@ -923,7 +923,8 @@ export class Twin {
       const pulled =
         state === "floating" ? this.#islandsOf.get(source.net)?.[0]?.solution.pulled(source.net) : undefined;
       const tooHigh = pulled !== undefined && pulled > chip.levels.mostVolts;
-      const odd = reads && ((state === "floating" && !tooHigh) || between);
+      // Without power the chip reads nothing.
+      const odd = !this.#off && reads && ((state === "floating" && !tooHigh) || between);
       const seen = this.#odd.get(id);
       if (!odd) {
         if (seen?.problem !== undefined) this.#problems.end(this.#now, seen.problem);

@@ -127,6 +127,7 @@ it("the car drives itself away from walls, and its switch cuts the power", () =>
   twin.runTo(23);
   expect(where()[0]).toBeCloseTo(off[0]!, 0);
   expect(twin.frame().readings.switch).toEqual({ kind: "power", closed: false });
+  expect(twin.frame().problems).toEqual([]);
   // Switched on again, the program starts afresh, so it waits to be told.
   twin.give({ input: "press", instance_id: "switch" });
   twin.runTo(25);
