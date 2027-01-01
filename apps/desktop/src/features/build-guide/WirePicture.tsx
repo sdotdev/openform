@@ -3,6 +3,7 @@
 import type { Part, Pin, Project, Wire } from "@openform/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
+import { onPhoto, photoOf } from "../../wiring/part-photos";
 import { fitted, isUno, PartClose } from "./PartShape";
 import { real, wireColour } from "./paint";
 
@@ -15,7 +16,9 @@ const BOARD = { width: 260, height: 240, x: 200, y: 150 };
  * Where to draw each pin, from the middle of its part: as the pins sit on it, seen from the side they
  * spread the most over. Where a place is not known they stand in a row, in the part's own order.
  */
-export function laid(pins: readonly Pin[]): { pin: Pin; x: number; y: number }[] {
+export function laid(pins: readonly Pin[], part?: Part): { pin: Pin; x: number; y: number }[] {
+  const photo = photoOf(part);
+  if (photo) return onPhoto(pins, photo).pins;
   const places = pins.flatMap((p) => (p.place.state === "known" ? [p.place.at_mm] : []));
   if (places.length < pins.length) {
     const gap = Math.min(40, BOARD.y / Math.max(1, pins.length - 1));
@@ -61,7 +64,7 @@ export function WirePicture({ project, wire: id }: { project: Project; wire: str
   const sides = ([0, 1] as const).map((side) => {
     const middle = { x: side === 0 ? 8 + BOARD.width / 2 : WIDTH - 8 - BOARD.width / 2, y: HEIGHT / 2 };
     const part = ends[side].part;
-    const drawn = fitted(part, laid(part?.pins ?? []));
+    const drawn = fitted(part, laid(part?.pins ?? [], part));
     // The Uno's pins stand too close to tell apart: it is shown large round the one that is meant.
     const wanted = part && isUno(part) ? drawn.find((p) => p.pin.id === ends[side].pin) : undefined;
     const size = wanted ? ZOOM : 1;
