@@ -24,11 +24,11 @@ type State = {
   problem?: string | undefined;
 };
 
-/** The newest firmware that an Arduino board can take. */
-function useNewest() {
+/** The newest firmware that the board can take. */
+function useNewest(file: string) {
   const { artifacts } = useProject().opened.project;
   const result = artifacts.find((a) => a.id === "firmware" && a.kind === "firmware");
-  return result?.latest.files.some((f) => f.path === "firmware.hex") ? result.latest.version : undefined;
+  return result?.latest.files.some((f) => f.path === file) ? result.latest.version : undefined;
 }
 
 const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -41,14 +41,15 @@ async function answer(command: Command) {
 }
 
 /**
- * A real Uno, Nano or Mega on a USB cable: put the built program on it and read what it prints.
+ * A real Uno, Nano, Mega or Pico on a USB cable: put the built program on it and read what it prints.
  * Nothing here happens without a press, and each button names its port.
  */
 export function RealBoard({ simulated }: { simulated?: string | undefined }) {
   const { opened } = useProject();
   const project_id = opened.project.manifest.id;
-  const board = boardOf(opened.project).name;
-  const version = useNewest();
+  const { name: board, engine } = boardOf(opened.project);
+  const pico = engine === "pico";
+  const version = useNewest(pico ? "firmware.bin" : "firmware.hex");
   const heading = useId();
   const [ports, setPorts] = useState<BoardPort[]>();
   const [baud, setBaud] = useState(9600);
@@ -71,7 +72,8 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
     setState((s) => ({ ...s, busy: true, problem: undefined }));
     try {
       const found = await answer({ command: "list_board_ports" });
-      if (found.answer === "board_ports") setPorts(found.value);
+      // A Pico's program goes to a Pico alone, and no other board's goes to one's drive.
+      if (found.answer === "board_ports") setPorts(found.value.filter((p) => (pico ? p.pico : !p.drive)));
       setState((s) => ({ ...s, busy: false }));
     } catch (error) {
       setState((s) => ({ ...s, busy: false, problem: problemOf(error) }));
@@ -93,11 +95,17 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
   const write = (port: string, version: number) =>
     act({ writing: port }, async () => {
       listens.current = false;
-      await answer({ command: "write_board", args: { project_id, port, version } });
-      const done = `Version ${version} is on the board at ${port}, and reads back the same.`;
+      const written = await answer({ command: "write_board", args: { project_id, port, version } });
+      const done = pico
+        ? `Version ${version} was copied to the Pico, which restarted. openform cannot read a Pico's program back.`
+        : `Version ${version} is on the board at ${port}, and reads back the same.`;
+      const heard = written.answer === "written" ? written.value.listen : undefined;
+      // A Pico's drive is gone now, and its port may have another name.
+      if (pico) setPorts(heard ? [{ name: heard, likely_arduino: false, pico: true, drive: false }] : undefined);
+      if (!heard) return { done };
       // The same press shows what the new program prints.
       try {
-        return { ...(await listenTo(port, baud)), done };
+        return { ...(await listenTo(heard, baud)), done };
       } catch (error) {
         return { done, problem: problemOf(error) };
       }
@@ -162,14 +170,16 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
       </Button>
       {ports?.length === 0 && (
         <p className="text-muted-foreground">
-          No board found. Connect the board with its USB cable. A copy with a CH340 USB chip may need that chip's
-          driver.
+          {pico
+            ? "No Pico found. Connect it with its USB cable. For its first program, hold its BOOTSEL button while you plug it in."
+            : "No board found. Connect the board with its USB cable. A copy with a CH340 USB chip may need that chip's driver."}
         </p>
       )}
       {ports?.map((port) => (
         <div key={port.name} className="grid justify-items-start gap-1">
           <p className="break-all">
-            {visible(port.device ?? (port.likely_arduino ? "Arduino or a copy" : "USB device"))} · {visible(port.name)}
+            {visible(port.device ?? (port.pico ? "Pico" : port.likely_arduino ? "Arduino or a copy" : "USB device"))} ·{" "}
+            {visible(port.name)}
           </p>
           <div className="flex flex-wrap gap-2">
             {version !== undefined && (
@@ -180,7 +190,7 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
                 {state.writing === port.name ? "Putting it on…" : `Put version ${version} on ${visible(port.name)}`}
               </Button>
             )}
-            {listening === port.name ? (
+            {port.drive ? null : listening === port.name ? (
               <Button variant="outline" onClick={() => void leave()}>
                 Stop listening
               </Button>
@@ -192,7 +202,7 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
           </div>
         </div>
       ))}
-      {ports?.length ? (
+      {ports?.length || listening ? (
         <>
           <label className="flex items-center gap-2">
             Listening speed

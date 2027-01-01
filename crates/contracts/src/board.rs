@@ -15,15 +15,28 @@ pub struct BoardPort {
     /// Its USB numbers are those of an Arduino, or of a USB chip that Arduino boards
     /// and their copies use. Which board it is, is only known once it answers.
     pub likely_arduino: bool,
+    /// Its USB numbers are Raspberry Pi's, or it is a Pico's drive.
+    #[serde(default)]
+    pub pico: bool,
+    /// Not a port but the drive of a Pico that waits for a program. `name` is where
+    /// it is mounted, and nothing can be heard from it.
+    #[serde(default)]
+    pub drive: bool,
 }
 
-/// What was put on a board, and read back from it byte for byte.
+/// What was put on a board. An Arduino's is read back byte for byte. A Pico's
+/// cannot be read, and it restarts with it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
 pub struct BoardWritten {
     pub port: String,
     /// Of the result "firmware".
     pub version: u32,
     pub bytes: u32,
+    /// The port to listen to the new program at. Missing when a Pico did not show
+    /// one again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen: Option<String>,
 }
 
 /// What the board has said over the port that openform listens to.

@@ -4,6 +4,7 @@
 
 mod hex;
 mod monitor;
+pub(crate) mod pico;
 mod stk500;
 mod stk500v2;
 #[cfg(test)]
@@ -36,6 +37,10 @@ pub(crate) trait Ports: Send + Sync {
     fn list(&self) -> io::Result<Vec<BoardPort>>;
     /// Opens a port that [`Ports::list`] named.
     fn open(&self, name: &str, baud: u32) -> io::Result<Box<dyn Line>>;
+    /// Copies a UF2 file to a drive that [`Ports::list`] named.
+    fn copy(&self, drive: &str, file: &[u8]) -> io::Result<()> {
+        pico::copy(drive, file)
+    }
 }
 
 pub(crate) struct System;
@@ -60,9 +65,18 @@ impl Ports for System {
                 name: port.port_name,
                 device: usb.product.or(usb.manufacturer),
                 likely_arduino: MAKERS.contains(&usb.vid),
+                pico: usb.vid == pico::MAKER,
+                drive: false,
             });
         }
         found.sort_by(|a, b| (!a.likely_arduino, &a.name).cmp(&(!b.likely_arduino, &b.name)));
+        found.extend(pico::drives().into_iter().map(|name| BoardPort {
+            name,
+            device: Some("Raspberry Pi Pico, waiting for a program".into()),
+            likely_arduino: false,
+            pico: true,
+            drive: true,
+        }));
         Ok(found)
     }
 

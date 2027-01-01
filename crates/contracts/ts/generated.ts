@@ -495,7 +495,16 @@ device?: string,
  * Its USB numbers are those of an Arduino, or of a USB chip that Arduino boards
  * and their copies use. Which board it is, is only known once it answers.
  */
-likely_arduino: boolean, };
+likely_arduino: boolean, 
+/**
+ * Its USB numbers are Raspberry Pi's, or it is a Pico's drive.
+ */
+pico: boolean, 
+/**
+ * Not a port but the drive of a Pico that waits for a program. `name` is where
+ * it is mounted, and nothing can be heard from it.
+ */
+drive: boolean, };
 
 /**
  * What the board has said over the port that openform listens to.
@@ -520,13 +529,19 @@ next: number,
 problem?: string, };
 
 /**
- * What was put on a board, and read back from it byte for byte.
+ * What was put on a board. An Arduino's is read back byte for byte. A Pico's
+ * cannot be read, and it restarts with it.
  */
 export type BoardWritten = { port: string, 
 /**
  * Of the result "firmware".
  */
-version: number, bytes: number, };
+version: number, bytes: number, 
+/**
+ * The port to listen to the new program at. Missing when a Pico did not show
+ * one again.
+ */
+listen?: string, };
 
 export type Body = { "kind": "connection.opened", "payload": ConnectionOpened } | { "kind": "connection.closed", "payload": ConnectionClosed } | { "kind": "account.changed", "payload": AccountChanged } | { "kind": "usage.reported", "payload": UsageReported } | { "kind": "models.listed", "payload": ModelsListed } | { "kind": "connection.changed", "payload": ConnectionChanged } | { "kind": "session.ready", "payload": SessionReady } | { "kind": "turn.started", "payload": TurnStarted } | { "kind": "turn.ended", "payload": TurnEnded } | { "kind": "turn.added", "payload": TurnAdded } | { "kind": "model.picked", "payload": ModelPicked } | { "kind": "reply.text", "payload": ReplyText } | { "kind": "tool.started", "payload": ToolStarted } | { "kind": "tool.renamed", "payload": ToolRenamed } | { "kind": "tool.output", "payload": ToolOutput } | { "kind": "tool.ended", "payload": ToolEnded } | { "kind": "plan.updated", "payload": PlanUpdated } | { "kind": "approval.requested", "payload": ApprovalRequested } | { "kind": "approval.closed", "payload": ApprovalClosed } | { "kind": "project.changed", "payload": ProjectChanged } | { "kind": "run.started", "payload": RunStarted } | { "kind": "run.ended", "payload": RunEnded } | { "kind": "agent.joined", "payload": AgentJoined } | { "kind": "attempt.started", "payload": AttemptStarted } | { "kind": "attempt.ended", "payload": AttemptEnded } | { "kind": "task.state", "payload": TaskChanged } | { "kind": "message.public", "payload": MessagePublic } | { "kind": "handoff.sent", "payload": HandoffSent } | { "kind": "cursor.pointed", "payload": CursorPointed } | { "kind": "cursor.left", "payload": CursorLeft } | { "kind": "drawing.added", "payload": DrawingAdded } | { "kind": "drawing.removed", "payload": DrawingRemoved } | { "kind": "merge.finished", "payload": MergeFinished } | { "kind": "merge.conflicted", "payload": MergeConflict } | { "kind": "merge.resolved", "payload": MergeResolved } | { "kind": "changes.set_aside", "payload": ChangesSetAside } | { "kind": "artifact.published", "payload": ArtifactPublished } | { "kind": "test.recorded", "payload": TestRecorded } | { "kind": "problem.reported", "payload": ProblemReported } | { "kind": "provider.ignored", "payload": ProviderIgnored } | { "kind": "provider.unknown", "payload": ProviderUnknown };
 

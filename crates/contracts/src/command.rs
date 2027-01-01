@@ -308,8 +308,8 @@ pub enum Command {
 
     /// The serial ports of the computer's USB devices. It opens none of them.
     ListBoardPorts,
-    /// Puts one version of the project's firmware on the Arduino at this port,
-    /// and reads it back. This changes the user's board, so send it only at their
+    /// Puts one version of the project's firmware on the Arduino or Raspberry Pi
+    /// Pico at this port. An Arduino's is read back. This changes the user's board, so send it only at their
     /// own press on a button that names the port.
     WriteBoard {
         project_id: ProjectId,

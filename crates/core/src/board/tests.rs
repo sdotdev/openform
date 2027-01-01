@@ -244,6 +244,9 @@ mod pressed {
     use openform_contracts::event::Source;
     use openform_contracts::id::{CommandId, ProjectId};
 
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
     use super::Fake;
     use crate::agents::Computer;
     use crate::agents::tests::supervisor;
@@ -258,6 +261,8 @@ mod pressed {
                 name: "COM7".into(),
                 device: None,
                 likely_arduino: true,
+                pico: false,
+                drive: false,
             }])
         }
 
@@ -335,5 +340,65 @@ mod pressed {
             panic!("not written");
         };
         assert_eq!((written.version, written.bytes), (1, 4));
+    }
+
+    /// One Pico: its serial port, then its drive once restarted, then the port again.
+    #[derive(Default)]
+    struct OnePico {
+        speeds: Mutex<Vec<u32>>,
+        copied: Mutex<Vec<u8>>,
+        restarted: AtomicBool,
+    }
+
+    impl Ports for OnePico {
+        fn list(&self) -> io::Result<Vec<BoardPort>> {
+            let drive = self.restarted.load(SeqCst) && self.copied.lock().unwrap().is_empty();
+            Ok(vec![BoardPort {
+                name: if drive { "/media/RPI-RP2" } else { "COM3" }.into(),
+                device: None,
+                likely_arduino: false,
+                pico: true,
+                drive,
+            }])
+        }
+
+        fn open(&self, _: &str, baud: u32) -> io::Result<Box<dyn Line>> {
+            self.speeds.lock().unwrap().push(baud);
+            self.restarted.store(baud == 1200, SeqCst);
+            Ok(Box::new(Fake::uno()))
+        }
+
+        fn copy(&self, drive: &str, file: &[u8]) -> io::Result<()> {
+            assert_eq!(drive, "/media/RPI-RP2");
+            *self.copied.lock().unwrap() = file.to_vec();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_running_pico_is_restarted_into_its_drive_and_given_the_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut computer = Computer::this();
+        computer.supervisor = supervisor();
+        let mut core = Core::on(dir.path().join("data"), Source::Test, computer);
+        let pico = Arc::new(OnePico::default());
+        core.ports = pico.clone();
+        let create = Command::CreateProject {
+            folder: dir.path().join("arm").to_str().unwrap().into(),
+            name: "Arm".into(),
+        };
+        let Ok(Answer::Project(opened)) = ask(&core, create) else {
+            panic!("no project");
+        };
+        let id = opened.project.manifest.id;
+        let Ok(Answer::Written(written)) = core.write_pico(&id, "COM3", 2, &[9; 300]) else {
+            panic!("not written");
+        };
+        assert_eq!(
+            (written.bytes, written.listen.as_deref()),
+            (300, Some("COM3"))
+        );
+        assert_eq!(*pico.speeds.lock().unwrap(), [1200]);
+        assert_eq!(pico.copied.lock().unwrap().len(), 1024);
     }
 }
