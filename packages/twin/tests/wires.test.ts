@@ -80,15 +80,15 @@ describe("the check without a run", () => {
   });
 
   it("a board or a part that openform cannot simulate is no mistake, and what is not checked is said", () => {
-    const board = { ...b.uno, id: "pico", twin_model: "pico" };
+    const board = { ...b.uno, id: "teensy", twin_model: "teensy" };
     const odd = b.part("odd", "unheard-of", [b.pin("in", "input")]);
-    const pieces = { pico: board, one: b.servo, two: b.servo, odd };
-    const wires = ["one", "two"].flatMap((n) => [`pico.d9 ${n}.signal`, `pico.gnd-1 ${n}.ground`]);
+    const pieces = { teensy: board, one: b.servo, two: b.servo, odd };
+    const wires = ["one", "two"].flatMap((n) => [`teensy.d9 ${n}.signal`, `teensy.gnd-1 ${n}.ground`]);
     const { problems, limits } = checkWires(b.plan({ pieces, wires, hex: idle }).project);
     expect(problems.map((p) => p.kind)).not.toContain("no_model");
     expect(limits.join()).toContain('no simulation called "unheard-of"');
     expect(limits).toContain(
-      "openform does not know the board pico yet, so whether one of its pins is used twice is not checked.",
+      "openform does not know the board teensy yet, so whether one of its pins is used twice is not checked.",
     );
     // A board with nothing wired to it needs no word.
     expect(checkWires(b.plan({ pieces, hex: idle }).project).limits.join()).not.toContain("does not know the board");

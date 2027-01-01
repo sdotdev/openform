@@ -1,4 +1,4 @@
-// The boards that openform builds for. The simulation runs all but the Mega and the Pico.
+// The boards that openform builds for. The simulation runs all but the Mega.
 import type { PinAbility } from "@openform/contracts";
 import { at, estimate, ground, is, type Known, maker, NOT_GIVEN, pin, type Source, weighs } from "./known.ts";
 
@@ -728,7 +728,7 @@ const pico: Known = {
   name: "Raspberry Pi Pico",
   kind: "board",
   about:
-    "A small, cheap board with the RP2040 chip. It gives and reads 3.3 V, not 5 V. openform builds its programs and writes them to it, but cannot run it in a simulation yet.",
+    "A small, cheap board with the RP2040 chip. It gives and reads 3.3 V, not 5 V. openform builds its programs, writes them to it and runs them in a simulation, which runs only the first of its two cores.",
   words: ["raspberry", "pi", "pico", "rp2040", "board", "microcontroller"],
   product: "Raspberry Pi Pico, without wireless",
   notes: [

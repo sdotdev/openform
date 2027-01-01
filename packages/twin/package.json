@@ -19,7 +19,8 @@
     "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
     "@openform/contracts": "workspace:*",
     "avr8js": "0.21.2",
-    "quickjs-emscripten-core": "0.32.0"
+    "quickjs-emscripten-core": "0.32.0",
+    "rp2040js": "1.4.4"
   },
   "devDependencies": {
     "@openform/materials": "workspace:*",

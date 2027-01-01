@@ -12,6 +12,7 @@ import { Mechanism } from "./motion.ts";
 import { boardOf, modelOf } from "./parts/index.ts";
 import type { Effort, I2cDevice, Motor, PartRun, Reading, SpiDevice, Surroundings } from "./parts/model.ts";
 import type { PhoneNow } from "./phone.ts";
+import { Pico } from "./pico.ts";
 import { type Problem, Problems } from "./problems.ts";
 import { Snags } from "./snag.ts";
 import { add, after as placedAfter, type Turn, turnBy, type Vector } from "./space.ts";
@@ -238,7 +239,7 @@ export class Twin {
       const kind = boardOf(board.part);
       if (!kind) {
         throw new Error(
-          `The twin can only run an Arduino Uno, a Nano, an ESP32-S3 or an ESP32-C3, and ${board.instance.name} is not marked as one.`,
+          `The twin can only run an Arduino Uno, a Nano, an ESP32-S3, an ESP32-C3 or a Raspberry Pi Pico, and ${board.instance.name} is not marked as one.`,
         );
       }
       const built = firmware[this.#board];
@@ -248,7 +249,7 @@ export class Twin {
         throw new Error(`The firmware of ${board.instance.name} is for another board. ${kind.todo}`);
       const model = board.part.twin_model;
       this.#chip =
-        typeof built === "string" ? new Uno(built) : new Esp32(isEspModel(model) ? model : "esp32-s3", built);
+        typeof built === "string" ? new Uno(built) : isEspModel(model) ? new Esp32(model, built) : new Pico(built);
     }
     const chip = this.#chip;
     const checked = chip &&

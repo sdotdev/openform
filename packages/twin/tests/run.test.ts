@@ -154,6 +154,7 @@ function pretend(cost: number) {
     },
     send: (message) => sent.push(message),
     esp32: () => Promise.reject(new Error("Nobody needs it here.")),
+    pico: () => Promise.reject(new Error("Nobody needs it here.")),
   };
   const take = serve(host);
   const settle = async () => {

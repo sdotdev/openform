@@ -9,6 +9,19 @@ export const UNO_PLACES = new Map<string, { port: 0 | 1 | 2; bit: number }>([
 /** ATmega328P datasheet, "DC characteristics" at 5 V. The pull-up is 20 to 50 kΩ, and this is the middle. */
 export const UNO_LEVELS = { lowBelow: 1.5, highAbove: 3, mostVolts: 5.5, pullUpOhms: 35_000, supply: 5 };
 
+/** The GPIOs that the Pico's header brings out. */
+export const PICO_NUMBERS: readonly number[] = [...Array.from({ length: 23 }, (_, n) => n), 26, 27, 28];
+
+/** RP2040 datasheet, "IO electrical characteristics" at 3.3 V. The pulls are 50 to 80 kΩ, and this is the middle. */
+export const PICO_LEVELS = {
+  lowBelow: 0.8,
+  highAbove: 2,
+  mostVolts: 3.6,
+  pullUpOhms: 65_000,
+  pullDownOhms: 65_000,
+  supply: 3.3,
+};
+
 /** By number, those that the chip's package brings out. 26 to 32 are for its own flash memory. */
 export const ESP32_S3_NUMBERS: readonly number[] = Array.from({ length: 49 }, (_, n) => n).filter(
   (n) => n <= 21 || n >= 33,

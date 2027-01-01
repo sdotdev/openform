@@ -5,6 +5,7 @@ import { loadContact } from "./contact.ts";
 import { type ChipFiles, type EspModel, isEspModel, loadEsp32 } from "./esp32-s3.ts";
 import { findFixes, lookAtSize, type Search, search, trySize } from "./fixes.ts";
 import { loadSandbox } from "./parts/made.ts";
+import { loadPico } from "./pico.ts";
 import { tryChange } from "./proposed.ts";
 import { type Setup, Twin } from "./twin.ts";
 import type { FromTwin, Pace, ToTwin } from "./wire.ts";
@@ -27,6 +28,8 @@ export interface Host {
   send(message: FromTwin): void;
   /** The files of a simulated ESP32. Asked for once, by the first design that has one. */
   esp32(model: EspModel): Promise<ChipFiles>;
+  /** The start-up code of a simulated Pico. Asked for once, by the first design that has one. */
+  pico(): Promise<Uint8Array>;
 }
 
 const NOT_FOR_US = "The twin got a message that it does not know.";
@@ -148,6 +151,7 @@ export function serve(host: Host): (message: ToTwin) => void {
       if (setup.project.parts.some((part) => part.behaviour)) await loadSandbox();
       for (const { twin_model: model } of setup.project.parts) {
         if (isEspModel(model)) await loadEsp32(model, () => host.esp32(model));
+        if (model === "pico") await loadPico(() => host.pico());
       }
       twin = new Twin(setup);
       host.send({ say: "ready" });

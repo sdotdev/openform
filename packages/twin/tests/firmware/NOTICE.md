@@ -30,3 +30,7 @@ macropad needs "USB Mode: USB-OTG (TinyUSB)" and CDC on boot off, as that script
 To build an Uno one again, also with a changed library, compile it for `arduino:avr:uno` with those versions.
 
 `c3.bin.gz` is `c3.ino` and `phone-c3.bin.gz` is `phone.ino`, built the same way for an ESP32-C3 by openform's own build: the Arduino core 3.3.13 (LGPL-2.1 or later), ESP-IDF in `esp32c3-libs` (Apache-2.0), and newlib, libgcc and libstdc++ with riscv32-esp-elf 14.4.0_20261030.
+
+`pico.bin.gz` is `pico.ino`, built for a Raspberry Pi Pico by openform's own build: arduino-pico 6.5.0 with Servo, SPI and
+Wire (LGPL-2.1 or later), the Pico SDK (BSD-3-Clause), TinyUSB (MIT), and newlib, libgcc and libstdc++ with
+arm-none-eabi-gcc 16.1.0.
