@@ -706,7 +706,14 @@ export class SessionStore {
             // Only turns since it last began anew count.
             told:
               e.payload.resumed &&
-              s.turns.slice(s.turns.findLastIndex((t) => t.forgotten) + 1).some((t) => carries(t.prompt)),
+              s.turns
+                .slice(s.turns.findLastIndex((t) => t.forgotten) + 1)
+                // A request is recorded before the agent takes it, so only one it answered counts.
+                .some(
+                  (t) =>
+                    carries(t.prompt) &&
+                    (t.ended?.outcome === "completed" || t.items.some((i) => i.kind === "reply" || i.kind === "tool")),
+                ),
             turns: e.payload.resumed
               ? s.turns
               : s.turns.map((t, at) =>
