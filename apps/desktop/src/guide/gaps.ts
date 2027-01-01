@@ -71,7 +71,7 @@ export const designRequest = (gaps: Gaps, failed: readonly string[] = []) =>
     ...(gaps.noShape.length ? [`No shape: ${gaps.noShape.map(plain).join(", ")}.`] : []),
     ...(gaps.noPlace.length ? [`No "at" for every piece: ${gaps.noPlace.map(plain).join(", ")}.`] : []),
     ...(failed.length ? [`These shapes could not be made: ${failed.map(plain).join("; ")}.`] : []),
-    'Please hand over the design block again with the same part names, and a shape and an "at" for each of these. A bought part gets a plain shape of its usual size and "bought": true.',
+    'Please hand over the design block again with the same part names, and a shape and an "at" for each of these. A bought part gets a shape that looks like it, at its usual size, and "bought": true.',
   ].join("\n");
 
 /** What the agent is asked for, when the gaps are in the project. */
@@ -80,5 +80,5 @@ export const projectRequest = (gaps: Gaps) =>
     "The 3D model in openform does not show the whole product.",
     ...(gaps.noShape.length ? [`These pieces have no shape: ${gaps.noShape.map(plain).join(", ")}.`] : []),
     ...(gaps.noPlace.length ? [`These pieces have no place: ${gaps.noPlace.map(plain).join(", ")}.`] : []),
-    'Please add what is missing to the project (read the skills "records" and "shapes"; a bought part gets a plain shape of its usual size and the setting "bought"). Then run "check" and "fit", look at the shapes with "shape", and compare with the sketch in the brief. Tell me anything that is still missing.',
+    'Please add what is missing to the project (read the skills "records" and "shapes"; a bought part gets a shape that looks like it, at its usual size, and the setting "bought"). Then run "check" and "fit", look at the shapes with "shape", and compare with the sketch in the brief. Tell me anything that is still missing.',
   ].join("\n");

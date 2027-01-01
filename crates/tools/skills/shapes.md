@@ -15,6 +15,10 @@ Name every dimension that someone may want to change as a size. For a print that
 
 All sizes are in mm and z points up. A part is drawn around its own zero point, and `at` puts that point in the product. Draw parts that meet around the same point, such as the foot of the neck, so that their places are easy to get right. Parts that are glued or screwed together must touch or overlap a little, and one part must be one body.
 
+## Make it look like the thing
+
+Someone who knows the real thing must recognise it in the picture. Before you code, list what makes it that thing, and draw those forms, not a box or a rod of the right size. A servo has its case, mounting ears with holes, the boss and shaft on one face, and a horn on the shaft. A gear motor has its gearbox, can, shaft and terminals. A wheel has a tyre, a hub with spokes or a dished face, and the hole for its axle; a gear has teeth. A board has its connectors and chips, a sensor its lens or probe, a button its cap and collar. Put each moving part in a part of its own, so that it can have a joint, and draw what moves it where the real one has it.
+
 ## Part code
 
 JavaScript with a `sizes` object and `main(cad, sizes)`, which returns one solid. Each size has a `label`, a `value`, a `min` and a `max`, and the user can change it in the app. There are no imports and nothing but `cad` and plain JavaScript. It has boxes, cylinders, spheres, drawn outlines, `extrude`, `revolve`, `loftWith`, `cut`, `fuse`, `fillet` and `shell`. It has no sweep: for a curved tube use build123d.

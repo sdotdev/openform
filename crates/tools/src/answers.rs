@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use openform_contracts::artifact::ArtifactKind;
-use openform_contracts::assembly::Place;
+use openform_contracts::assembly::{PinAt, Place};
 use openform_contracts::id::PartId;
 use openform_contracts::project::Project as Records;
 use openform_contracts::record::RecordRef;
@@ -710,7 +710,12 @@ fn read(project: Project, name: &str, arguments: &Value) -> Result<String, Strin
                 piece["name"] = json!(x.name);
                 piece
             }).collect::<Vec<_>>(),
-            "wires": project.wires,
+            // A line each: as records they are five times as long, and every agent reads them first.
+            "wires": project.wires.iter().map(|w| {
+                let end = |at: &PinAt| format!("{}.{}", at.instance_id, at.pin_id);
+                let colour = w.colour.as_ref().map_or(String::new(), |c| format!(" {c}"));
+                format!("{}: {} - {}{colour}", w.id, end(&w.from), end(&w.to))
+            }).collect::<Vec<_>>(),
             "joints": project.joints,
             "tasks": project.tasks,
             "results": project.artifacts.iter().map(|a| json!({ "id": a.id, "name": a.name })).collect::<Vec<_>>(),
