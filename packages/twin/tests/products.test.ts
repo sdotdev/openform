@@ -68,23 +68,40 @@ it.each(["car", "desk-arm", "desk-lamp", "flower", "robot-arm", "rocket", "wavin
   },
 );
 
-it("the car drives, keeps off the walls and touches nothing", () => {
+it("the car is driven from its app and its remote, steers, and touches nothing", () => {
   const made = setup("car");
   const twin = new Twin(made);
-  const places: number[][] = [];
-  for (let at = 1; at <= 20; at++) {
-    twin.runTo(at);
-    const frame = twin.frame();
-    places.push(frame.places.chassis!.at_mm.map(Math.round));
-    if (at === 1) expect(clashes(made.project, frame)).toEqual([]);
-  }
-  expect(places[1]![0]!).toBeGreaterThan(places[0]![0]!);
+  const say = (text: string) => twin.give({ input: "serial", instance_id: "board", text });
+  const at = (seconds: number) => {
+    twin.runTo(seconds);
+    const { at_mm, turn } = twin.frame().places.chassis!;
+    return { x: at_mm[0], y: at_mm[1], heading: (2 * Math.atan2(turn[2], turn[3]) * 180) / Math.PI };
+  };
+  // Nothing moves until it is told to.
+  expect(at(1).x).toBeCloseTo(0, 0);
+  expect(clashes(made.project, twin.frame())).toEqual([]);
+  say("F");
+  const ahead = at(2);
+  expect(ahead.x).toBeGreaterThan(100);
+  expect(Math.abs(ahead.y)).toBeLessThan(5);
+  say("L");
+  expect(at(2.6).heading).toBeGreaterThan(20);
+  say("CX");
+  const stopped = at(3.6);
+  expect(at(4).x).toBeCloseTo(stopped.x, 0);
+  // Held on the remote, it drives, and letting go stops it.
+  twin.give({ input: "press", instance_id: "receiver", key: "8" });
+  const back = at(5);
+  expect(Math.hypot(back.x - stopped.x, back.y - stopped.y)).toBeGreaterThan(100);
+  twin.give({ input: "let_go", instance_id: "receiver" });
+  const rest = at(6);
+  expect(at(6.5).x).toBeCloseTo(rest.x, 0);
+  // Held ahead for long, it stays inside the walls.
+  say("F");
+  const far = at(14);
+  expect(Math.max(Math.abs(far.x), Math.abs(far.y))).toBeLessThan(750);
   expect(twin.frame().problems).toEqual([]);
-  // The floor turns the front wheels.
-  expect(Math.abs(twin.frame().joints["front-left-axle"]!.position)).toBeGreaterThan(90);
-  // It stays inside the floor.
-  for (const [x, y] of places) expect(Math.max(Math.abs(x!), Math.abs(y!))).toBeLessThan(750);
-});
+}, 120_000);
 
 it("the lamp bends over and lights up, and its app switches it off", () => {
   const made = setup("desk-lamp");

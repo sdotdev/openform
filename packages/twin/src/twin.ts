@@ -41,6 +41,8 @@ const TICKS_PER_SECOND = 1000;
 const LEAST_BACK_AMPS = 1e-3;
 /** How long something odd must last before it is a problem. Every pin floats while a board starts. */
 const LASTING_SECONDS = 0.05;
+/** A motor that sets off draws its stall current for a moment, which a driver chip takes. */
+const SURGE_SECONDS = 0.1;
 /** A sketch that looks at a grid of keys drives each row for a moment and lets go. Nothing reads a row in between. */
 const ROW_SECONDS = 1;
 const MOST_SERIAL = 64 * 1024;
@@ -219,6 +221,8 @@ export class Twin {
   /** Pins that the sketch measured while nothing set their voltage, with the problem. */
   readonly #measured = new Map<string, string>();
   readonly #limitProblems = new Map<string, string>();
+  /** Driver outputs that give more than their figure, and since when. */
+  readonly #surges = new Map<string, { since: number; island: Island; at: PinAt; what: string }>();
   /** When the sketch last drove each pin. */
   readonly #drove = new Map<string, number>();
   readonly #odd = new Map<string, { since: number; problem?: string }>();
@@ -336,7 +340,7 @@ export class Twin {
     this.#wheels = new Set(project.joints.filter((j) => wheelRadius(project, j.child)).map((j) => j.id));
     if (this.#vehicle.drives) {
       this.#limits.add(
-        "Its wheels never slip, and it drives through the walls of its floor. The weight of the whole product is not counted as load on the motors of its wheels.",
+        "Its wheels never slip on the floor, and only a wall stops it: pushing on one does not load its motors. Turning, its wheels do not scrub as hard as real ones.",
       );
     }
     const lines = linesOf(project, this.#mechanism, weights, this.#limits);
@@ -375,6 +379,7 @@ export class Twin {
       this.#limits,
       (joint) => this.#physics.hold(joint),
       this.#structure.added,
+      this.#vehicle.motors,
     );
     this.#snags = new Snags(project, this.#mechanism, shapes, this.#problems, up);
     this.#structure.pulls = () => this.#physics.pulls();
@@ -777,6 +782,7 @@ export class Twin {
     }
 
     const given = new Map<string, number | undefined>();
+    const over = new Set<string>();
     for (const { sources, amps } of island.solution.given) {
       const strong = sources.filter((s) => s.strong);
       // A supply is stiffer than a pin, so it gives the current when both hold one wire.
@@ -799,10 +805,18 @@ export class Twin {
             each === Number.POSITIVE_INFINITY
               ? `Nothing limits the current through ${name(at)}, and it can take ${most === undefined ? "only so much" : inAmps(most)}. Add a resistor.`
               : `${name(at)} carries ${inAmps(each)}, and it can take ${inAmps(most ?? 0)}.`;
-          after.add(this.#problems.begin(seconds, "too_much_current", what, [at]));
+          const drives = pieces.get(at.instance_id)?.part.twin_model?.startsWith("motor-driver");
+          const key = `too_much_current|${at.instance_id}/${at.pin_id}|`;
+          if (drives && each !== Number.POSITIVE_INFINITY && !before.has(key)) {
+            over.add(key);
+            if (!this.#surges.has(key)) this.#surges.set(key, { since: seconds, island, at, what });
+          } else after.add(this.#problems.begin(seconds, "too_much_current", what, [at]));
         }
       }
     }
+    // shortcut: a driver that chops a stalled motor starts the count again each time, which the
+    // motor's own stall report covers.
+    for (const [key, surge] of this.#surges) if (surge.island === island && !over.has(key)) this.#surges.delete(key);
     this.#given.set(island, given);
     for (const key of before) if (!after.has(key)) this.#problems.end(seconds, key);
     this.#active.set(island, after);
@@ -1050,6 +1064,11 @@ export class Twin {
     // Weight is looked at ten times a second, and once at the start.
     if (this.#ticks % 100 === 1) this.#structure.check(this.#now);
     this.#settle();
+    for (const [key, { since, island, at, what }] of this.#surges) {
+      if (this.#clock() - since < SURGE_SECONDS) continue;
+      this.#active.get(island)?.add(this.#problems.begin(this.#clock(), "too_much_current", what, [at]));
+      this.#surges.delete(key);
+    }
     if (this.#ticks % 10 === 0) this.#checkInputs();
     // A wire is looked at 50 times a second, and only when something has moved.
     if (this.#ticks % 20 === 0 && this.#lastMove >= this.#snagged) {

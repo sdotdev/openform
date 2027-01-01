@@ -1,0 +1,51 @@
+{
+  "id": "switch-shape",
+  "name": "Rocker switch, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "switch"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "switch-code"
+        },
+        "revision": "852a74c8a66df5b24cbc8672b30276bf6f29b332348783fcb49e814646d78abc"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Rocker switch/view.bin",
+        "bytes": 2208,
+        "sha256": "ca5b6abec0d2d76b635e25771bc57aafa8f0d80ad17df33574d2969f10ed8514"
+      },
+      {
+        "path": "cad/Rocker switch/part.solids.json",
+        "bytes": 647,
+        "sha256": "47234b9a949ad674388153ca4d3480ceab7378036d187b02965709370f265c38"
+      },
+      {
+        "path": "cad/Rocker switch/shape.json",
+        "bytes": 1277,
+        "sha256": "8c3549fe4150969c3d56e3cf12690662ff03491af3fd0c8241242b2a18243ea5"
+      },
+      {
+        "path": "cad/Rocker switch/part.step",
+        "bytes": 44964,
+        "sha256": "1c12f4f484cd78980d6c3fc168b39c28969a9c8aa7117bcb63fc4c4d3dca21dd"
+      }
+    ]
+  }
+}

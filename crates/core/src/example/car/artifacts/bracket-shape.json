@@ -1,0 +1,51 @@
+{
+  "id": "bracket-shape",
+  "name": "Motor bracket, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "bracket"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "bracket-code"
+        },
+        "revision": "85376da1b5160894474ecd9ff86bb02c309d3541088f0849c168cd414a6941be"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Motor bracket/view.bin",
+        "bytes": 13392,
+        "sha256": "fedd506eabf917251693cfe0a191a952d6a2ffc5d7b67dd7de959641c83ddc6c"
+      },
+      {
+        "path": "cad/Motor bracket/part.solids.json",
+        "bytes": 16196,
+        "sha256": "59bb40571e23d71b40bb95487f67efcce7f8b9fcf78c5eaa7d59575688d133f2"
+      },
+      {
+        "path": "cad/Motor bracket/shape.json",
+        "bytes": 1240,
+        "sha256": "59aa14e6428aa1ab0f7d135666d62e7071e8e75b3f552bb1c2d25188a5d7da0d"
+      },
+      {
+        "path": "cad/Motor bracket/part.step",
+        "bytes": 29964,
+        "sha256": "dbd7139f9dbb34025d818270dd00ac3946d09c4f9f2b7561869c169b96cea0e8"
+      }
+    ]
+  }
+}

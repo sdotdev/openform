@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Gear motor/Gear motor.js",
-        "bytes": 347,
-        "sha256": "63ba09baeae116cd4a9682f8fc5e02ebc3cc353020472e6aa0b926ac654d2e14"
+        "bytes": 1621,
+        "sha256": "a2d645653d2a8e5c4c2c7ee5df213d5b6aa5e1f86e40c7bc8f1971a9f804bebe"
       },
       {
         "path": "cad/Gear motor/source.json",

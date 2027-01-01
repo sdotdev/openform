@@ -53,8 +53,8 @@ const serious = (project: Project) => checkWires(project).problems.map((p) => p.
 test.each(LIBRARY.map((k) => [k.id, k] as const))("%s has the pins and figures that its model reads", (_, entry) => {
   const part = recordOf(entry, "one", entry.name);
   const has = part.pins.map((p) => p.id);
-  // Screws and nuts do nothing in a run.
-  if (entry.kind === "hardware") return;
+  // Screws, nuts and other pieces with no pins do nothing in a run.
+  if (entry.kind === "hardware" || !has.length) return;
   const board = BOARDS.get(entry.figures.twin_model ?? "");
   if (board) {
     for (const pin of part.pins.filter((p) => p.role === "input_or_output")) expect(board.pins).toContain(pin.id);

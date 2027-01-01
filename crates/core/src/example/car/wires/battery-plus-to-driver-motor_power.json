@@ -8,5 +8,27 @@
     "instance_id": "driver",
     "pin_id": "motor_power"
   },
-  "colour": "red"
+  "colour": "red",
+  "via": [
+    [
+      -22,
+      28,
+      56
+    ],
+    [
+      -6,
+      30,
+      62
+    ],
+    [
+      25,
+      28,
+      66
+    ],
+    [
+      25,
+      -14.5,
+      66
+    ]
+  ]
 }

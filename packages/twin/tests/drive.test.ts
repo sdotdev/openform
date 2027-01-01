@@ -78,3 +78,14 @@ test("a wheel geared to a driven one drives too", () => {
   vehicle.step();
   assert.ok(Math.abs(vehicle.pose.at[0] - 2 * Math.PI * 30) < 0.01, String(vehicle.pose.at));
 });
+
+test("a wall stops it, and its wheels turn on against it", () => {
+  const { mechanism, vehicle } = car();
+  for (let turn = 360; turn <= 360 * 10; turn += 360) {
+    mechanism.move("left", turn);
+    mechanism.move("right", turn);
+    vehicle.step();
+  }
+  // Its wheels reach 90 mm from its middle.
+  assert.ok(Math.abs(vehicle.pose.at[0] - (750 - 90)) < 1, String(vehicle.pose.at));
+});

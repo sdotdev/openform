@@ -1,0 +1,51 @@
+{
+  "id": "receiver-shape",
+  "name": "Remote control receiver, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "receiver"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "receiver-code"
+        },
+        "revision": "e21eebd29d8a5ee59fb4811c01d1d577d292e9e573edeeab6846f0e727f15dc3"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Remote control receiver/view.bin",
+        "bytes": 12720,
+        "sha256": "47602f1f52096598d254a91a86d93239c9df03306c022c0b098b93ece1649f71"
+      },
+      {
+        "path": "cad/Remote control receiver/part.solids.json",
+        "bytes": 4737,
+        "sha256": "d3deb9ec7591b9193760e7cede0d7c555a5ef8606054cf9de29624aa0f939e8e"
+      },
+      {
+        "path": "cad/Remote control receiver/shape.json",
+        "bytes": 1346,
+        "sha256": "b4d58f9f39680e2a02143fb5d62dd565dd1abaa4349044d6972e36c090faf88f"
+      },
+      {
+        "path": "cad/Remote control receiver/part.step",
+        "bytes": 142025,
+        "sha256": "fc49e3eefc7979aee1a7226dfce26015e1d0efb2448b61bfb968054c7cf96ca5"
+      }
+    ]
+  }
+}
