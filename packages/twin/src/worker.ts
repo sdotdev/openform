@@ -17,7 +17,7 @@ channel.port1.onmessage = () => {
 
 async function file(url: URL) {
   const answer = await fetch(url).catch(() => undefined);
-  if (!answer?.ok) throw new Error("The simulated ESP32-S3 could not be read from the app. Install openform again.");
+  if (!answer?.ok) throw new Error("The simulated ESP32 could not be read from the app. Install openform again.");
   return new Uint8Array(await answer.arrayBuffer());
 }
 
@@ -29,11 +29,19 @@ const take = serve({
   },
   later: (work, ms) => setTimeout(work, ms),
   send: (message) => scope.postMessage(message),
-  async esp32s3() {
-    const [chip, rom] = await Promise.all([
-      file(new URL("../esp32-s3/dist/esp32-s3.wasm", import.meta.url)),
-      file(new URL("../esp32-s3/dist/rom.elf", import.meta.url)),
-    ]);
+  async esp32(model) {
+    // Each address is written out, so that the app's build takes the files along.
+    const [chip, rom] = await Promise.all(
+      model === "esp32-s3"
+        ? [
+            file(new URL("../esp32-s3/dist/esp32-s3.wasm", import.meta.url)),
+            file(new URL("../esp32-s3/dist/rom.elf", import.meta.url)),
+          ]
+        : [
+            file(new URL("../esp32-s3/dist/esp32-c3.wasm", import.meta.url)),
+            file(new URL("../esp32-s3/dist/rom-c3.elf", import.meta.url)),
+          ],
+    );
     return { chip, rom };
   },
 });

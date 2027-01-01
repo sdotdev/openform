@@ -221,7 +221,7 @@ export function example(packages) {
   ];
 }
 
-/** The simulated ESP32-S3, which is neither a crate of the app nor a package of its screens. */
+/** The simulated ESP32s, which is neither a crate of the app nor a package of its screens. */
 function chip() {
   const folder = join(root, "packages/twin/esp32-s3");
   const texts = (...names) => names.flatMap((name) => read(join(folder, name)));
@@ -234,7 +234,7 @@ function chip() {
       texts: texts("dist/emulator.txt", "dist/apache.txt"),
     },
     {
-      name: "ESP32-S3 mask ROM",
+      name: "ESP32-S3 and ESP32-C3 mask ROMs",
       version: "20260528",
       licence: "Apache-2.0",
       texts: texts("rom-notice.txt", "dist/apache.txt", "rom-newlib.txt"),

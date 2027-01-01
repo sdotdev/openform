@@ -1,27 +1,75 @@
-//! One simulated ESP32-S3 with nothing around it but its pins. The twin (TypeScript) is the world
+//! One simulated ESP32-S3, or with the feature `esp32c3` one ESP32-C3, with nothing around it but its pins. The twin (TypeScript) is the world
 //! outside: it hears of each pin that changes, and says what each pin gets.
 //!
 //! The twin answers from inside a call that the chip makes, while the chip is borrowed. So its
 //! answers go into queues of their own, and the chip takes them before it looks at a pin again.
-use esp32s3::Machine;
-use esp32s3::usb_otg::Heard;
 use esp_soc::nat::{Connect, FlowId, HostFwdSpec, Nat, NatTransport};
 use esp_soc::wifi::sta::StaConfig;
 use esp_periph::i2c::I2cDevice;
-use esp_soc::{board::{BoardEdge, SpiPins}, pins::ChipPins, BoardModel, SocBus, Stop};
+use esp_soc::{board::{BoardEdge, SpiPins}, BoardModel, SocBus, Stop};
 use std::cell::{Cell, RefCell};
 
-const PINS: usize = 49;
+/// What differs between the two chips.
+#[cfg(not(feature = "esp32c3"))]
+mod chip {
+    pub use esp32s3::periph::CPU_HZ;
+    pub use esp32s3::usb_otg::Heard;
+    pub use esp32s3::Machine;
+    use esp_soc::pins::ChipPins;
+
+    pub const PINS: usize = 49;
+    /// The signal that stands for the sketch itself.
+    pub const BY_THE_SKETCH: u32 = 256;
+    /// The first signal of the PWM hardware, and how many there are.
+    pub const PWM: (u32, u32) = (73, 8);
+    /// The signals of the first SPI controller, from its clock to its last select.
+    pub const SPI_SIGNALS: std::ops::RangeInclusive<u32> = 101..=115;
+    pub const ROUTES: ChipPins = ChipPins::S3;
+
+    pub fn machine(_flash: usize) -> Machine {
+        esp32s3::machine([0x02, 0, 0, 0, 0, 1])
+    }
+    pub fn measure(chip: &mut Machine, ask: fn(u8) -> f32) {
+        chip.bus.periph.rtc.analog.ask = Some(ask);
+    }
+    /// The computer at the other end of the USB cable.
+    pub fn plug_in(chip: &mut Machine, tell: fn(Heard, &[u8])) {
+        chip.bus.periph.pc_usb.tell = Some(tell);
+    }
+}
+
+/// Its USB port is only a serial port, so the computer hears nothing but what is printed.
+#[cfg(feature = "esp32c3")]
+mod chip {
+    pub use esp32c3::periph::CPU_HZ;
+    pub use esp32c3::soc::Machine;
+    use esp_soc::pins::ChipPins;
+
+    pub const PINS: usize = 22;
+    pub const BY_THE_SKETCH: u32 = 128;
+    pub const PWM: (u32, u32) = (45, 6);
+    pub const SPI_SIGNALS: std::ops::RangeInclusive<u32> = 63..=73;
+    pub const ROUTES: ChipPins = ChipPins::C3;
+
+    #[derive(Clone, Copy)]
+    pub enum Heard {
+        Gone,
+    }
+
+    pub fn machine(flash: usize) -> Machine {
+        esp32c3::soc::machine([0x02, 0, 0, 0, 0, 1], flash)
+    }
+    pub fn measure(chip: &mut Machine, ask: fn(u8) -> f32) {
+        chip.bus.periph.adc.analog.ask = Some(ask);
+    }
+    pub fn plug_in(_: &mut Machine, _: fn(Heard, &[u8])) {}
+}
+use chip::{Heard, Machine, BY_THE_SKETCH, PINS, PWM, SPI_SIGNALS};
+
 const BOOTLOADER: usize = 0;
 const MIB: usize = 1 << 20;
-/// A pin whose wire the sketch sets itself, and not a part of the chip.
-const BY_THE_SKETCH: u32 = 256;
-/// The first of the eight signals of the PWM hardware.
-const PWM: u32 = 73;
 /// A pin that any part of the chip can have, and not the one that is built onto it.
 const BY_THE_MATRIX: u32 = 1;
-/// The signals of the first SPI controller, from its clock to its last select.
-const SPI_SIGNALS: std::ops::RangeInclusive<u32> = 101..=115;
 /// Quicker than this, a wave is only followed as its average would be: not at all.
 const QUICKEST_HZ: f64 = 40_000.0;
 
@@ -119,7 +167,7 @@ fn look_inside(chip: &Machine) {
             let wave = if signal == BY_THE_SKETCH || gpio.enable >> pin & 1 == 0 { None } else {
                 inside |= 1 << pin;
                 let wave = chip.bus.periph.ledc.output(gpio, pin as u8).filter(|&(hz, _)| hz > 0.0 && hz <= QUICKEST_HZ);
-                if wave.is_none() && (PWM..PWM + 8).contains(&signal) { unseen |= 1 << pin; }
+                if wave.is_none() && (PWM.0..PWM.0 + PWM.1).contains(&signal) { unseen |= 1 << pin; }
                 wave
             };
             let at = waves.iter().position(|w| w.pin == pin);
@@ -127,7 +175,7 @@ fn look_inside(chip: &Machine) {
                 (None, None) => {}
                 (None, Some(at)) => { waves.remove(at); changed |= 1 << pin; }
                 (Some((hz, duty)), at) => {
-                    let period = esp32s3::periph::CPU_HZ as f64 / hz;
+                    let period = chip::CPU_HZ as f64 / hz;
                     let next = (period, period * f64::from(duty) / 65535.0);
                     match at {
                         Some(at) => waves[at].next = next,
@@ -143,7 +191,7 @@ fn look_inside(chip: &Machine) {
     let (carry, choose) = SPI.get();
     if carry | choose != 0 {
         // A pin that the sketch gave another task, also when it is only an input now.
-        let pins = ChipPins::S3.routes(gpio, &chip.bus.periph.io_mux);
+        let pins = chip::ROUTES.routes(gpio, &chip.bus.periph.io_mux);
         let free = (0..PINS).filter(|&pin| pins.function(pin, BY_THE_MATRIX) && !SPI_SIGNALS.contains(&(gpio.func_out_sel[pin] & 0x1ff)));
         let free = free.fold(0, |mask, pin| mask | 1u64 << pin);
         SPI.set((carry & !free, choose & !free));
@@ -189,7 +237,7 @@ fn heard(what: Heard, bytes: &[u8]) {
 /// A chip that starts again has new parts inside, which know nobody.
 fn listen(chip: &mut Machine) {
     chip.bus.periph.gpio.pulled = Some(pulled);
-    chip.bus.periph.pc_usb.tell = Some(heard);
+    chip::plug_in(chip, heard);
 }
 
 /// The phone on the sketch's own Wi-Fi asks one thing of the board's web server at a time. The
@@ -322,15 +370,16 @@ pub unsafe extern "C" fn start(rom: *mut u8, rom_len: usize, flash: *mut u8, fla
     std::panic::set_hook(Box::new(|info| { fail(&info.to_string()); }));
     // The size is in the header of the bootloader: 1, 2, 4, 8 or 16 MB.
     let size = MIB << (flash.get(BOOTLOADER + 3).copied().unwrap_or(0) >> 4).min(5);
-    let mut chip = Box::new(esp32s3::machine([0x02, 0, 0, 0, 0, 1]));
+    let size = size.max(flash_len.next_multiple_of(MIB));
+    let mut chip = Box::new(chip::machine(size));
     chip.bus.board = Box::new(Wires);
     chip.bus.attach_board_devices();
-    chip.bus.set_flash_size(size.max(flash_len.next_multiple_of(MIB)));
+    chip.bus.set_flash_size(size);
     PHONE.take();
     if let Err(why) = put_phone(&mut chip, None) { return fail(&why); }
     chip.console.capture = true;
     chip.script.log = false;
-    chip.bus.periph.rtc.analog.ask = Some(volts);
+    chip::measure(&mut chip, volts);
     if let Err(why) = chip.load_rom(&rom) { return fail(&why); }
     if let Err(why) = chip.write_flash(BOOTLOADER, &flash) { return fail(&why); }
     listen(&mut chip);

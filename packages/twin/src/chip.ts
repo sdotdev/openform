@@ -56,7 +56,7 @@ export interface Chip {
   onSerial: (byte: number) => void;
   sendSerial(text: string): void;
   /** The computer at the other end of the USB cable, for a chip that is a USB device by itself. */
-  readonly usb?: UsbComputer;
+  readonly usb?: UsbComputer | undefined;
   /** The phone on the board's own Wi-Fi, for a chip with a radio. */
   readonly phone?: Phone;
   /** What this chip does and its simulation does not, in plain words. It can grow during a run. */

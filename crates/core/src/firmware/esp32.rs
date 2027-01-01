@@ -1,7 +1,8 @@
-//! What a build for an ESP32-S3 does differently. The flags and the order of the
-//! steps are those of the core's `platform.txt` and of the `flags` files that
-//! come with the chip's libraries, for the "ESP32S3 Dev Module" as Arduino sets
-//! it, but with "USB Mode: USB-OTG", so that a sketch can be a keyboard.
+//! What a build for an ESP32-S3 or ESP32-C3 does differently. The flags and the
+//! order of the steps are those of the core's `platform.txt` and of the `flags`
+//! files that come with the chip's libraries, for the "ESP32S3 Dev Module" and
+//! "ESP32C3 Dev Module" as Arduino sets them, but for the S3 with "USB Mode:
+//! USB-OTG", so that a sketch can be a keyboard.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -9,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 use openform_engines::{
     ESP32_CORE, ESP32_GCC_LIBRARIES, ESP32_LIBRARIES, ESP32_SDK, ESP32_TOOLCHAIN_LIBRARIES,
-    ESP32_VARIANT, esp32_left_out,
+    ESP32_VARIANT, ESP32C3_GCC_LIBRARIES, ESP32C3_TOOLCHAIN_LIBRARIES, ESP32C3_VARIANT,
+    esp32_left_out,
 };
 
 use super::{files, sketch, text};
@@ -17,25 +19,71 @@ use super::{files, sketch, text};
 /// The largest program, and the memory for a program's data.
 pub(super) const FLASH: u32 = 1_310_720;
 pub(super) const RAM: u32 = 327_680;
-/// What the assembler and the linker must be told about the chip.
-pub(super) const MACHINE: &str = "-mlongcalls";
 
-const DEFINES: [&str; 15] = [
-    "-DF_CPU=240000000L",
+/// Which of the two chips a build is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Chip {
+    S3,
+    C3,
+}
+
+impl Chip {
+    /// What the assembler and the linker must be told about the chip.
+    pub(super) fn machine(self) -> &'static str {
+        match self {
+            Self::S3 => "-mlongcalls",
+            Self::C3 => "-march=rv32imc_zicsr_zifencei",
+        }
+    }
+
+    /// Its name to esptool.
+    fn name(self) -> &'static str {
+        match self {
+            Self::S3 => "esp32s3",
+            Self::C3 => "esp32c3",
+        }
+    }
+
+    fn variant(self) -> &'static str {
+        match self {
+            Self::S3 => ESP32_VARIANT,
+            Self::C3 => ESP32C3_VARIANT,
+        }
+    }
+
+    fn defines(self) -> &'static [&'static str] {
+        match self {
+            Self::S3 => &[
+                "-DF_CPU=240000000L",
+                "-DARDUINO_ESP32S3_DEV",
+                "-DARDUINO_BOARD=\"ESP32S3_DEV\"",
+                "-DARDUINO_VARIANT=\"esp32s3\"",
+                "-DARDUINO_RUNNING_CORE=1",
+                "-DARDUINO_EVENT_RUNNING_CORE=1",
+                "-DARDUINO_USB_MODE=0",
+                "-DARDUINO_USB_CDC_ON_BOOT=0",
+                "-DARDUINO_USB_MSC_ON_BOOT=0",
+                "-DARDUINO_USB_DFU_ON_BOOT=0",
+            ],
+            // Its USB is a serial port in the chip, and it has one processor.
+            Self::C3 => &[
+                "-DF_CPU=160000000L",
+                "-DARDUINO_ESP32C3_DEV",
+                "-DARDUINO_BOARD=\"ESP32C3_DEV\"",
+                "-DARDUINO_VARIANT=\"esp32c3\"",
+                "-DARDUINO_USB_MODE=1",
+                "-DARDUINO_USB_CDC_ON_BOOT=0",
+            ],
+        }
+    }
+}
+
+const DEFINES: [&str; 5] = [
     "-DARDUINO=10607",
-    "-DARDUINO_ESP32S3_DEV",
     "-DARDUINO_ARCH_ESP32",
-    "-DARDUINO_BOARD=\"ESP32S3_DEV\"",
-    "-DARDUINO_VARIANT=\"esp32s3\"",
     "-DARDUINO_PARTITION_default",
     "-DESP32=ESP32",
     "-DCORE_DEBUG_LEVEL=0",
-    "-DARDUINO_RUNNING_CORE=1",
-    "-DARDUINO_EVENT_RUNNING_CORE=1",
-    "-DARDUINO_USB_MODE=0",
-    "-DARDUINO_USB_CDC_ON_BOOT=0",
-    "-DARDUINO_USB_MSC_ON_BOOT=0",
-    "-DARDUINO_USB_DFU_ON_BOOT=0",
 ];
 
 /// Calls that the SDK has its own code put around, from `platform.txt`.
@@ -54,7 +102,7 @@ fn sdk(engine: &Path, inside: &str) -> String {
 }
 
 /// The arguments for every file, before its own: `asm`, `c` or `cpp`.
-pub(super) fn flags(engine: &Path, work: &Path, language: &str) -> Vec<String> {
+pub(super) fn flags(chip: Chip, engine: &Path, work: &Path, language: &str) -> Vec<String> {
     let kind = match language {
         "cpp" => "cpp_flags",
         "c" => "c_flags",
@@ -77,16 +125,21 @@ pub(super) fn flags(engine: &Path, work: &Path, language: &str) -> Vec<String> {
     for (from, to) in [(work, "."), (engine, "/esp32")] {
         args.push(format!("-ffile-prefix-map={}={to}", text(from)));
     }
-    args.extend(DEFINES.map(String::from));
+    args.extend(
+        DEFINES
+            .iter()
+            .chain(chip.defines())
+            .map(|d| (*d).to_owned()),
+    );
     args.push(format!("@{}", sdk(engine, "flags/defines")));
     args
 }
 
 /// Where the core's and the SDK's headers are.
-pub(super) fn includes(engine: &Path) -> Vec<String> {
+pub(super) fn includes(chip: Chip, engine: &Path) -> Vec<String> {
     vec![
         format!("-I{}", text(&engine.join(ESP32_CORE))),
-        format!("-I{}", text(&engine.join(ESP32_VARIANT))),
+        format!("-I{}", text(&engine.join(chip.variant()))),
         "-iprefix".into(),
         format!("{}/", sdk(engine, "include")),
         format!("@{}", sdk(engine, "flags/includes")),
@@ -152,7 +205,7 @@ fn every_file(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// The linker's arguments. `objects` are openform's own, in the work folder.
-pub(super) fn link(engine: &Path, work: &Path, objects: Vec<String>) -> Vec<String> {
+pub(super) fn link(chip: Chip, engine: &Path, work: &Path, objects: Vec<String>) -> Vec<String> {
     let mut args: Vec<String> = ["-Wl,--Map=firmware.map", "-fno-diagnostics-show-caret"]
         .map(String::from)
         .into();
@@ -162,7 +215,11 @@ pub(super) fn link(engine: &Path, work: &Path, objects: Vec<String>) -> Vec<Stri
     // The compiler's own libraries, for code without run-time type
     // information, as `ld_flags` asks. On Windows gcc did not find them itself,
     // so the folders are named, with no `..` in them.
-    for folder in [ESP32_TOOLCHAIN_LIBRARIES, ESP32_GCC_LIBRARIES] {
+    let folders = match chip {
+        Chip::S3 => [ESP32_TOOLCHAIN_LIBRARIES, ESP32_GCC_LIBRARIES],
+        Chip::C3 => [ESP32C3_TOOLCHAIN_LIBRARIES, ESP32C3_GCC_LIBRARIES],
+    };
+    for folder in folders {
         args.push(format!("-L{}", text(&engine.join(folder))));
     }
     args.extend(WRAPS.map(|name| format!("-Wl,--wrap={name}")));
@@ -188,10 +245,10 @@ pub(super) fn link(engine: &Path, work: &Path, objects: Vec<String>) -> Vec<Stri
 /// esptool's arguments to make the image `to` of the program `from`. The app
 /// also gets the SHA-256 of its program at the place where the SDK reads it, as
 /// `platform.txt` says.
-pub(super) fn image(from: String, to: &str, app: bool) -> Vec<String> {
+pub(super) fn image(chip: Chip, from: String, to: &str, app: bool) -> Vec<String> {
     let mut args: Vec<String> = [
         "--chip",
-        "esp32s3",
+        chip.name(),
         "elf2image",
         "--flash-mode",
         "dio",

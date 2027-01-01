@@ -186,7 +186,7 @@ struct Replies {
 
 /// The board that the project's sketch is built for, and what says so: the board's
 /// parts and where each is used. The first that the design holds of an Uno, a
-/// Nano, a Mega 2560, an ESP32-S3 and a Raspberry Pi Pico, and else an Uno.
+/// Nano, a Mega 2560, an ESP32-S3, an ESP32-C3 and a Raspberry Pi Pico, and else an Uno.
 fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board, Vec<SourceRef>) {
     let mut named = Vec::new();
     let mut holds = |model: &str| {
@@ -214,12 +214,14 @@ fn board_of(project: &openform_contracts::project::Project) -> (firmware::Board,
     };
     let (esp32, uno) = (holds("esp32-s3"), holds("uno-r3"));
     let (nano, mega) = (holds("nano-v3"), holds("mega2560"));
+    let c3 = holds("esp32-c3");
     let pico = holds("pico");
     let board = match () {
         () if uno => firmware::Board::Uno,
         () if nano => firmware::Board::Nano,
         () if mega => firmware::Board::Mega,
         () if esp32 => firmware::Board::Esp32S3,
+        () if c3 => firmware::Board::Esp32C3,
         () if pico => firmware::Board::Pico,
         () => firmware::Board::Uno,
     };
@@ -1931,8 +1933,12 @@ impl Core {
                 "firmware.bin",
                 Content::Base64(BASE64_STANDARD.encode(built.firmware)),
             ),
-            firmware::Board::Esp32S3 => (
-                "openform ESP32-S3 build",
+            firmware::Board::Esp32S3 | firmware::Board::Esp32C3 => (
+                if board == firmware::Board::Esp32C3 {
+                    "openform ESP32-C3 build"
+                } else {
+                    "openform ESP32-S3 build"
+                },
                 "firmware.bin",
                 Content::Base64(BASE64_STANDARD.encode(built.firmware)),
             ),
@@ -2042,14 +2048,21 @@ impl Core {
         let path = "firmware.hex".parse().map_err(build_broke)?;
         let answer = self.with(project_id, |store| {
             board = board_of(store.project()).0;
-            if matches!(board, firmware::Board::Esp32S3 | firmware::Board::Pico) {
+            if matches!(
+                board,
+                firmware::Board::Esp32S3 | firmware::Board::Esp32C3 | firmware::Board::Pico
+            ) {
                 return Ok(Answer::Done);
             }
             let bytes = store.read_result(&result, &path)?;
             Ok(Answer::File(content(bytes)))
         })?;
         let text = match answer {
-            _ if matches!(board, firmware::Board::Esp32S3 | firmware::Board::Pico) => {
+            _ if matches!(
+                board,
+                firmware::Board::Esp32S3 | firmware::Board::Esp32C3 | firmware::Board::Pico
+            ) =>
+            {
                 return Err(board_broke(
                     "openform can put a program only on an Arduino Uno, Nano or Mega so far."
                         .into(),

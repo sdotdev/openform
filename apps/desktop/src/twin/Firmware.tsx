@@ -26,6 +26,7 @@ export function boardOf({ instances, parts }: Project) {
   if (holds("nano-v3")) return { ...uno, name: "Arduino Nano", a: "an Arduino Nano" };
   if (holds("mega2560")) return { ...uno, name: "Arduino Mega 2560", a: "an Arduino Mega 2560" };
   if (holds("esp32-s3")) return { name: "ESP32-S3", engine: "esp32-s3", a: "an ESP32-S3" };
+  if (holds("esp32-c3")) return { name: "ESP32-C3", engine: "esp32-c3", a: "an ESP32-C3" };
   return holds("pico") ? { name: "Raspberry Pi Pico", engine: "pico", a: "a Raspberry Pi Pico" } : uno;
 }
 

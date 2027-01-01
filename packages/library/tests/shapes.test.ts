@@ -13,6 +13,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "raspberry-pi-pico": { size: [52.3, 21, 3.8], floor: 0 },
   "arduino-mega-2560": { size: [101.6 + 6.35, 53.34, 12.6], floor: 0 },
   "esp32-s3-devkitc-1": { size: [25.4, 68.9 + 0.8, 4.7 + 8.5], floor: -8.5 },
+  "esp32-c3-devkitm-1": { size: [25.4, 44.3 + 0.8, 4 + 8.5], floor: -8.5 },
   "push-button": { size: [6.8, 6, 4.3 + 3.5], floor: -3.5 },
   "key-switch-mx": { size: [15.6, 15.6, 11.6 + 3.6 + 3.3], floor: -3.3 },
   "knob-10k": { size: [10, 5.5 + 7.2, 23.5], floor: -3.5 },
