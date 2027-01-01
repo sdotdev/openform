@@ -8,5 +8,15 @@
     "instance_id": "button",
     "pin_id": "a1"
   },
-  "colour": "green"
+  "colour": "green",
+  "via": [
+    [
+      52,
+      52,
+      26
+    ]
+  ],
+  "via_on": [
+    null
+  ]
 }

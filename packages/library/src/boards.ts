@@ -139,19 +139,25 @@ function main(cad) {
   // The board, and the part that sticks out at its end.
   let board = block([0, 66.04], [0, 53.34], 0, THICK).fuse(block([66, 68.58], [5.08, 37.85], 0, THICK));
   // A header's holes are 2.54 apart, and its block is as wide as that.
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
   const header = (first, last, y) => block([first - 1.27, last + 1.27], [y - 1.27, y + 1.27], THICK, THICK + 8.5);
-  for (const one of [
+  const headers = join([
     header(27.94, 45.72, 2.54),
     header(50.8, 63.5, 2.54),
     header(18.8, 41.66, 50.8),
     header(45.72, 63.5, 50.8),
-    // The sockets of the USB cable and of the power supply.
-    block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11),
-    block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11),
-  ]) {
-    board = board.fuse(one);
-  }
-  return board;
+  ]);
+  // The sockets of the USB cable and of the power supply, and the long chip.
+  const usb = block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11);
+  const power = block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11);
+  const chip = block([27, 62], [12, 20], THICK, THICK + 4);
+  return [
+    { shape: board, name: "Board", colour: "#00838a" },
+    { shape: headers, name: "Headers", colour: "#17181c" },
+    { shape: usb, name: "USB socket", colour: "#c9ccd2" },
+    { shape: power, name: "Power socket", colour: "#1b1c20" },
+    { shape: chip, name: "Chip", colour: "#2b2d33" },
+  ];
 }
 `,
 };
@@ -255,15 +261,25 @@ const THICK = 1.6;
 function main(cad) {
   let board = cad.makeBox([0, 0, 0], [18.04, 43.44, THICK]);
   // The USB socket.
-  board = board.fuse(cad.makeBox([5.1, -2.54, THICK], [12.9, 7.9, THICK + 2.7]));
+  const usb = cad.makeBox([5.1, -2.54, THICK], [12.9, 7.9, THICK + 2.7]);
+  const chip = cad.makeBox([5.5, 18, THICK], [12.5, 25, THICK + 1.2]);
+  const plastic = [];
+  const metal = [];
   for (const x of [1.4, 16.64]) {
-    board = board.fuse(cad.makeBox([x - 1.27, 2.67, -2.5], [x + 1.27, 40.77, 0]));
+    plastic.push(cad.makeBox([x - 1.27, 2.67, -2.5], [x + 1.27, 40.77, 0]));
     for (let n = 0; n < 15; n++) {
       const y = 3.94 + 2.54 * n;
-      board = board.fuse(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+      metal.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
     }
   }
-  return board;
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  return [
+    { shape: board, name: "Board", colour: "#1f57a8" },
+    { shape: usb, name: "USB socket", colour: "#c9ccd2" },
+    { shape: chip, name: "Chip", colour: "#2b2d33" },
+    { shape: join(plastic), name: "Headers", colour: "#17181c" },
+    { shape: join(metal), name: "Pins", colour: "#d8b24a" },
+  ];
 }
 `,
 };
@@ -396,7 +412,8 @@ function main(cad) {
   const block = ([x1, x2], [y1, y2], low, high) => cad.makeBox([x1, y1, low], [x2, y2, high]);
   let board = block([0, 101.6], [0, 53.34], 0, THICK);
   const header = (first, last, y) => block([first - 1.27, last + 1.27], [y - 1.27, y + 1.27], THICK, THICK + 8.5);
-  for (const one of [
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  const headers = join([
     header(27.94, 45.72, 2.54),
     header(50.8, 68.58, 2.54),
     header(73.66, 91.44, 2.54),
@@ -405,13 +422,17 @@ function main(cad) {
     header(68.58, 86.36, 50.8),
     // The double row at the far end.
     block([92.71, 97.79], [6.35, 52.07], THICK, THICK + 8.5),
-    // The sockets of the USB cable and of the power supply.
-    block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11),
-    block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11),
-  ]) {
-    board = board.fuse(one);
-  }
-  return board;
+  ]);
+  const usb = block([-6.35, 9.53], [32.38, 43.81], THICK, THICK + 11);
+  const power = block([-1.9, 11.43], [3.18, 12.07], THICK, THICK + 11);
+  const chip = block([45, 59], [19, 33], THICK, THICK + 2);
+  return [
+    { shape: board, name: "Board", colour: "#00838a" },
+    { shape: headers, name: "Headers", colour: "#17181c" },
+    { shape: usb, name: "USB socket", colour: "#c9ccd2" },
+    { shape: power, name: "Power socket", colour: "#1b1c20" },
+    { shape: chip, name: "Chip", colour: "#2b2d33" },
+  ];
 }
 `,
 };
@@ -544,16 +565,25 @@ function main(cad) {
     cad.makeBox([2.4, -0.8, THICK], [9.9, 4.8, THICK + 2.7]),
     cad.makeBox([15.5, -0.8, THICK], [23, 4.8, THICK + 2.7]),
   ];
+  const radio = more.shift();
+  const usb = more.splice(0).reduce((a, b) => a.fuse(b));
+  const pins = [];
   for (const x of [1.27, 24.13]) {
     const last = 8 + 2.54 * (HOLES - 1);
     more.push(cad.makeBox([x - 1.27, 8 - 1.27, -2.5], [x + 1.27, last + 1.27, 0]));
     for (let n = 0; n < HOLES; n++) {
       const y = 8 + 2.54 * n;
-      more.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+      pins.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
     }
   }
-  for (const one of more) board = board.fuse(one);
-  return board;
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  return [
+    { shape: board, name: "Board", colour: "#1b1c20" },
+    { shape: radio, name: "Radio module", colour: "#c9ccd2" },
+    { shape: usb, name: "USB sockets", colour: "#c9ccd2" },
+    { shape: join(more), name: "Headers", colour: "#17181c" },
+    { shape: join(pins), name: "Pins", colour: "#d8b24a" },
+  ];
 }
 `,
 };
@@ -670,16 +700,25 @@ function main(cad) {
     // The USB socket.
     cad.makeBox([8.9, -0.8, THICK], [16.5, 4.8, THICK + 2.4]),
   ];
+  const radio = more.shift();
+  const usb = more.splice(0).reduce((a, b) => a.fuse(b));
+  const pins = [];
   for (const x of [1.27, 24.13]) {
     const last = 1.31 + 2.54 * (HOLES - 1);
     more.push(cad.makeBox([x - 1.27, 0.04, -2.5], [x + 1.27, last + 1.27, 0]));
     for (let n = 0; n < HOLES; n++) {
       const y = 1.31 + 2.54 * n;
-      more.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
+      pins.push(cad.makeBox([x - 0.32, y - 0.32, -8.5], [x + 0.32, y + 0.32, -2.5]));
     }
   }
-  for (const one of more) board = board.fuse(one);
-  return board;
+  const join = (all) => all.reduce((a, b) => a.fuse(b));
+  return [
+    { shape: board, name: "Board", colour: "#1b1c20" },
+    { shape: radio, name: "Radio module", colour: "#c9ccd2" },
+    { shape: usb, name: "USB sockets", colour: "#c9ccd2" },
+    { shape: join(more), name: "Headers", colour: "#17181c" },
+    { shape: join(pins), name: "Pins", colour: "#d8b24a" },
+  ];
 }
 `,
 };
@@ -797,7 +836,13 @@ function main(cad) {
     for (const y of [1.61, 19.39]) board = board.cut(cad.makeCylinder(0.5, THICK, [1.37 + 2.54 * n, y, 0]));
   }
   // The micro-USB socket, which hangs a little over the end.
-  return board.fuse(cad.makeBox([-1.3, 6.75, THICK], [4.3, 14.25, THICK + 2.8]));
+  const usb = cad.makeBox([-1.3, 6.75, THICK], [4.3, 14.25, THICK + 2.8]);
+  const chip = cad.makeBox([22, 7, THICK], [29, 14, THICK + 1]);
+  return [
+    { shape: board, name: "Board", colour: "#1d7a46" },
+    { shape: usb, name: "USB socket", colour: "#c9ccd2" },
+    { shape: chip, name: "Chip", colour: "#2b2d33" },
+  ];
 }
 `,
 };

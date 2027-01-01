@@ -8,5 +8,15 @@
     "instance_id": "board",
     "pin_id": "gnd-3"
   },
-  "colour": "black"
+  "colour": "black",
+  "via": [
+    [
+      52,
+      52,
+      26
+    ]
+  ],
+  "via_on": [
+    null
+  ]
 }

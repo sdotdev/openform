@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Upper jaw/Upper jaw.js",
-        "bytes": 1221,
-        "sha256": "4ee38e4f84e48d9a6d78af4543224028a951aa20ea4130198d2c6baf9a3f24bb"
+        "bytes": 1219,
+        "sha256": "2b50247107c0ee27dab719356a95e400bf334f5ea9d1e963960b4c7600470f2f"
       },
       {
         "path": "cad/Upper jaw/source.json",

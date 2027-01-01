@@ -41,19 +41,21 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "wheel-tt": { size: [63, 29, 63], floor: -31.5 },
   "driver-l298n": { size: [43, 43, 27], floor: 0 },
   "servo-mg90s": { size: [32, 12.4, 32], floor: 0 },
-  "distance-hc-sr04": { size: [14.6, 45, 20], floor: 0 },
+  "distance-hc-sr04": { size: [13.6, 45, 20], floor: 0 },
   "buzzer-passive": { size: [11.9, 11.9, 10.53], floor: -4 },
-  "battery-4aa": { size: [63, 58, 17], floor: 0 },
-  "battery-4aa-nimh": { size: [63, 58, 17], floor: 0 },
+  "battery-4aa": { size: [63, 58, 16.1], floor: 0 },
+  "battery-4aa-nimh": { size: [63, 58, 16.1], floor: 0 },
+  "battery-2x18650": { size: [78, 42, 20.7], floor: 0 },
+  "battery-3x18650": { size: [78, 62, 20.7], floor: 0 },
   "led-green-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-yellow-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-blue-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "led-white-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
-  "led-rgb-5mm": { size: [11, 5.9, 8.6 + 6], floor: -6 },
-  photoresistor: { size: [5.1, 4.3, 3 + 6], floor: -6 },
-  thermistor: { size: [5.1, 4.3, 3 + 6], floor: -6 },
+  "led-rgb-5mm": { size: [8.22, 5.8, 8.6 + 6], floor: -6 },
+  photoresistor: { size: [4.3, 4.3, 3 + 6], floor: -6 },
+  thermistor: { size: [3.8, 3.8, 3 + 6], floor: -6 },
   "water-level-sensor": { size: [65, 20, 2 + 6], floor: -6 },
-  "sound-sensor": { size: [35, 16, 12 + 6], floor: -6 },
+  "sound-sensor": { size: [35, 16, 10 + 6], floor: -6 },
   "motion-hc-sr501": { size: [32, 24, 18 + 6], floor: -6 },
   "relay-5v": { size: [34, 26, 18 + 6], floor: -6 },
   "shift-register-74hc595": { size: [20.3, 8.22, 4 + 6], floor: -6 },
@@ -61,7 +63,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "seven-segment-4": { size: [50.3, 19, 8.1 + 6], floor: -6 },
   "led-matrix-max7219": { size: [32, 32, 14 + 6], floor: -6 },
   "stepper-28byj-48": { size: [35, 58, 29 + 6], floor: -6 },
-  "clock-ds1307": { size: [28, 26, 8 + 6], floor: -6 },
+  "clock-ds1307": { size: [28, 26, 5.6 + 6], floor: -6 },
   "motion-mpu6050": { size: [21, 16, 3 + 6], floor: -6 },
   "keypad-4x4": { size: [70, 77, 1 + 6], floor: -6 },
   "ir-receiver-vs1838b": { size: [15, 19, 8 + 6], floor: -6 },
@@ -69,10 +71,10 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "humidity-dht11": { size: [15, 28, 8 + 6], floor: -6 },
   joystick: { size: [34, 26, 26.4 + 6], floor: -6 },
   "slide-switch": { size: [8.6, 4.3, 7 + 6], floor: -6 },
-  "tilt-switch": { size: [5, 5, 11 + 6], floor: -6 },
-  "transistor-npn": { size: [5.8, 4.2, 5.3 + 6], floor: -6 },
-  "mosfet-n": { size: [10.5, 4.7, 15.5 + 6], floor: -6 },
-  "breadboard-power": { size: [53, 32, 17.5 + 6], floor: -6 },
+  "tilt-switch": { size: [4.8, 4.8, 11 + 6], floor: -6 },
+  "transistor-npn": { size: [5.68, 4.2, 5.3 + 6], floor: -6 },
+  "mosfet-n": { size: [10, 4.6, 15.5 + 6], floor: -6 },
+  "breadboard-power": { size: [53, 32, 12.5 + 6], floor: -6 },
   "battery-9v": { size: [26.5, 17.5, 48.5], floor: 0 },
   resistor: { size: [10.16 + 0.64, 2.29, 2.29 + 3.5], floor: -3.5 },
 };
@@ -97,7 +99,8 @@ test.each(LIBRARY.map((k) => [k.id, k] as const))(
   async (id, { shape, figures, box_mm }) => {
     const { step } = await client.run({ job: "build", code: shape, date: "2026-12-28" });
     const opened = await client.run({ job: "open", bytes: step });
-    expect(opened.bodies).toHaveLength(SOLIDS[id] ?? 1);
+    // Any other part may be a body for each of its colours.
+    if (SOLIDS[id]) expect(opened.bodies).toHaveLength(SOLIDS[id]);
     const made = await client.run({ job: "make", bytes: step, date: "2026-12-28" });
     const along = (axis: number) => made.view.positions.filter((_, n) => n % 3 === axis);
     const min = [0, 1, 2].map((axis) => Math.min(...along(axis)));
