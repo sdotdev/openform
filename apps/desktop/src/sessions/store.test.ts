@@ -378,7 +378,7 @@ test("openform's words go with the first request after a session is started, and
   expect(t.briefings).toEqual([true, false]);
 });
 
-test("they go again after Resume, and after an agent began the session anew", async () => {
+test("they are not sent again after Resume, only after an agent began the session anew", async () => {
   const t = await talk();
   await t.store.start("codex");
   await t.ready();
@@ -388,10 +388,25 @@ test("they go again after Resume, and after an agent began the session anew", as
   await took(t, "two", "t2");
   await t.ready("s1", false);
   await took(t, "three", "t3");
-  expect(t.briefings).toEqual([true, true, true]);
+  await t.ready("s1", true);
+  await took(t, "four", "t4");
+  expect(t.briefings).toEqual([true, false, true, false]);
 });
 
-test("they go again when a request opens an ended session by itself", async () => {
+test("they go again after Resume when the agent never took them", async () => {
+  const t = await talk();
+  await t.store.start("codex");
+  await t.ready();
+  t.store.type("one");
+  await t.store.prompt();
+  await t.tell("s1", "turn.started", { prompt: briefed("one"), asked_by: { who: "user" } }, "t1");
+  await t.tell("s1", "turn.ended", { outcome: "failed", interrupted: false }, "t1");
+  await t.ready("s1", true);
+  await took(t, "two", "t2");
+  expect(t.briefings).toEqual([true, true]);
+});
+
+test("a request that opens an ended session by itself does not pay for them again", async () => {
   let ended = false;
   const t = await talk(({ command }) =>
     command === "prompt" && ended ? { code: "not_found", message: "This session is not open." } : undefined,
@@ -405,7 +420,7 @@ test("they go again when a request opens an ended session by itself", async () =
   ended = false;
   await t.ready("s1", true);
   expect(t.sent.at(-1)).toBe("prompt two");
-  expect(t.briefings.at(-1)).toBe(true);
+  expect(t.briefings.at(-1)).toBe(false);
 });
 
 test("what waits in line is neither lost nor held back by another session", async () => {

@@ -6,7 +6,7 @@ An agent in a chat was told nothing about openform, so it could only answer with
 
 ## Decision
 
-- **openform's own words go ahead of the first request after every opening of a session**, however it was opened. They say what openform is, ask for questions first, and give the two blocks below. The chat shows the user's words, with all of openform's words folded under them. Nothing is sent out of sight.
+- **openform's own words go ahead of the first request after every opening of a session**, however it was opened, except that a session that goes on and was already given the same words is not given them again, which would cost their tokens twice. They say what openform is, ask for questions first, and give the two blocks below. The chat shows the user's words, with all of openform's words folded under them. Nothing is sent out of sight.
 - **An agent hands over data in a fenced `openform` block**: questions (at most 7, drawn one at a time, always with "I don't know, choose for me") or a first design (requirements, parts with pins, wires, part code).
 - **A block is untrusted.** It is checked whole, with limits. One that is not exactly right is not used: the chat says so in one line, keeps the text folded away, and offers to send the agent the place and the reason.
 - **Only the user's press writes a design**: all records in one change, then the shapes through the CAD worker (0018), then a note at the end of the brief. The user can leave parts out first. "Take it all out again" removes them, and asks again when something was changed since. Words added to the brief since are kept.

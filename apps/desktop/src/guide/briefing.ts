@@ -171,7 +171,7 @@ Rules for a design:
 - known: use one of the known parts below whenever it does the job. openform then has its real figures and its shape, and can run it. Give "known" with the id, and "chosen" for a figure that is yours to choose, such as {"resistance": 330}. Leave out pins and shape, and name unless you want another one. Do not say that a known part is another product than the one it names.
 - wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.
 - joints: what holds what, so that the simulation can move it. "piece" is held, "on" is what holds it: another piece, or "outside" for the desk or the hand. "how" is fixed, turns or slides. What turns on a known servo needs nothing more, because its shaft gives the line and its reach gives the ends. Otherwise give "along" (x, y or z), "at" (a point of the line, in mm) for what turns, and "lowest" and "highest" in degrees or mm from how it is drawn, where you know them. Each piece is held once, and something must be "outside".
-- Draw the whole product. Every part that can be seen or that has pins needs a shape (or is a known part) and an "at" for every piece, or openform's model leaves it out. A part that is bought but not known gets a plain shape of its usual size, "bought": true, and you say that the size is a guess. Before you hand the design over, go through your sketch form by form, such as base, neck, head and flag: each is in some part's shape, and stands where the sketch has it. Say which you could not draw.
+- Draw the whole product. Every part that can be seen or that has pins needs a shape (or is a known part) and an "at" for every piece, or openform's model leaves it out. A part that is bought but not known gets a shape that looks like the real thing at its usual size (a motor with its shaft and screw ears, a wheel with tyre and hub, not a plain box), "bought": true, and you say that the size is a guess. Before you hand the design over, go through your sketch form by form, such as base, neck, head and flag: each is in some part's shape, and stands where the sketch has it. Say which you could not draw.
 - When a known part does a job, such as an LED with a resistor for a light, use it, so that openform can try it. If you choose another, say why.
 - shape: JavaScript with a sizes object and main(cad, sizes) that returns a solid, sizes in mm. Available: cad.drawRectangle, drawRoundedRectangle, drawCircle, drawPolysides, draw (lines and curves), makeBaseBox, makeBox, makeCylinder(radius, height, [x,y,z]), makeSphere; then sketchOnPlane, extrude, revolve, loftWith, cut, fuse, fillet, shell, translate, translateZ, rotate. Nothing else is there: no imports.\n- For a shape that part code cannot make, such as a curved neck or tube (a sweep), a thread or an organic surface, give "language": "build123d" beside "shape" and write a Python script that starts with "from build123d import *" and leaves one solid in "part". Never stand in a plain box or rod for a form that the user asked for.
 - at: where each piece stands, [x, y, z] in mm, z up as in the shape code. Give it for every part with a shape and for every known part, so that nothing stands inside something else.
@@ -192,6 +192,8 @@ Known parts, each with its id, the exact product, how far its shape reaches from
 ${listForAgents()}
 
 The Model view draws each wire. To tidy or hide wires, read the skill "wires".
+
+Check it as a mechanic would. Everything that moves is carried: it touches what holds it, and that chain ends at something that stays put, so nothing floats. A motor turns one shaft: what else moves with it "follows" that joint through gears or a link that are really drawn and touching, and a motor with no such path moves one thing one way. A vehicle stands on all its wheels, and a thing that flies or launches has something real that pushes it.
 
 openform may also give you tools of its own, listed as "openform". If you have them, use them without being asked: "overview" reads what the project holds now, "known_parts" gives the record of a part above ready to save, "skill" says how openform wants a kind of work done (read "records" before you write a project file, "shapes" before part code and "circuits" before a SKiDL script), "check" says what is wrong with the files, "weight" and "costs" add up what is known. Test your work with "build", "wiring", "fit", "run" and "shape", which shows you a picture of the part. "save_shape" keeps a shape as a part's, and "look" shows you the whole product with every piece in its place. Before you say that something to be printed is ready, run "verify": while it lists failures, it is not. Only "save_shape" and "move" change the project.
 
@@ -226,6 +228,9 @@ export function holding(project: Project | undefined): string {
 
 export const briefed = (request: string, holds = "") =>
   `${START}\n${BRIEFING}${holds && `\n\n${holds}`}\n${END}\n\n${request}`;
+
+/** Whether a recorded request carried openform's words as they are now. */
+export const carries = (prompt: string) => prompt.includes(BRIEFING);
 
 /** A request as the user wrote it, and whether openform's words went ahead of it. */
 export function asked(prompt: string): { words: string; told: boolean } {
