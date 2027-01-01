@@ -142,7 +142,10 @@ it("the car's switch stops the neck where it is", () => {
   const neck = () => twin.frame().joints["neck-turn"]!.position;
   twin.give({ input: "serial", instance_id: "board", text: "A" });
   let seconds = 0;
-  while (Math.abs(neck()) < 10 && seconds < 20) twin.runTo((seconds += 0.05));
+  while (Math.abs(neck()) < 10 && seconds < 20) {
+    seconds += 0.05;
+    twin.runTo(seconds);
+  }
   expect(Math.abs(neck())).toBeGreaterThanOrEqual(10);
   twin.give({ input: "let_go", instance_id: "switch" });
   twin.runTo(seconds + 0.05);
