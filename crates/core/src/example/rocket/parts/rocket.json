@@ -10,48 +10,16 @@
     },
     "geometry": {
       "volume": {
-        "state": "known",
-        "number": 71631.7534389794,
-        "unit": "mm3",
-        "evidence": {
-          "supplied_by": "openform",
-          "obtained": "calculated",
-          "source": "The shape of the part",
-          "date": "2026-12-31"
-        }
+        "state": "unknown",
+        "reason": "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model."
       },
       "centre": {
-        "state": "known",
-        "at_mm": [
-          -0.257944137747131,
-          1.7186400851803246e-13,
-          58.91491979982569
-        ],
-        "evidence": {
-          "supplied_by": "openform",
-          "obtained": "calculated",
-          "source": "The shape of the part",
-          "date": "2026-12-31"
-        }
+        "state": "unknown",
+        "reason": "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model."
       },
       "volume_inertia": {
-        "state": "known",
-        "moments": [
-          66633252.1244075,
-          67227722.25427172,
-          9620671.662926346
-        ],
-        "products": [
-          2.9802322387695312e-8,
-          15074.759998247027,
-          -4.470348358154297e-8
-        ],
-        "evidence": {
-          "supplied_by": "openform",
-          "obtained": "calculated",
-          "source": "The shape of the part",
-          "date": "2026-12-31"
-        }
+        "state": "unknown",
+        "reason": "Two lumps of the shape overlap, or a hollow touches the surface, so it cannot be weighed. Join the lumps, or cut the hollow, in the CAD model."
       }
     },
     "masses": []

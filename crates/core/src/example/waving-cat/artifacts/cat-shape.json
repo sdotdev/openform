@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "cat-code"
         },
-        "revision": "7cebabc55b2eb15f36110126086128183689ad0c92d9dfac0d16b648688139be"
+        "revision": "5fc06acac8c4041d69e91050e86f8febee1f5e63093fd1c1303b666a0c5d4f7f"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Cat/view.bin",
-        "bytes": 388368,
-        "sha256": "3e16533716da7937f3d02ee6a1e5b87f7c16cb83656e95a753b592b518c0fee1"
+        "bytes": 387648,
+        "sha256": "09057844343d6f90f0a9249f9f6e238d71c65e6dae66f1f9f49e79bf1fe3e962"
       },
       {
         "path": "cad/Cat/part.solids.json",
-        "bytes": 373646,
-        "sha256": "65e435d833e1231581d429f7b5d3695d0dda0b0c871b387ab2ceeffaa8a4f2eb"
+        "bytes": 370978,
+        "sha256": "3b49506a30b5a4239056fe71c6989ecc40e712bb143ee408af361b5c90e5a9df"
       },
       {
         "path": "cad/Cat/shape.json",
-        "bytes": 1475,
-        "sha256": "eb81c8eba89d995a8e0611a251fcbf5762dcc2c8ec751a340765825778104144"
+        "bytes": 1476,
+        "sha256": "ee7ec6719a13d9b9003ba374e62811fe6c1c92404f615a476dd3c8dde1429a85"
       },
       {
         "path": "cad/Cat/part.step",
-        "bytes": 387685,
-        "sha256": "a0cd83c62eafb5e8225405927405cd9583e3582ea639e524ffce2d488c990367"
+        "bytes": 397722,
+        "sha256": "88cd5ac6bf84288ea9b500a11f73094c3b07b30fbb36847d76c824c60460d743"
       }
     ]
   }

@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "button-code"
         },
-        "revision": "0896410e0aa28c6322a1668e0d477170bc5e97a6575933a86519f585c5f52d20"
+        "revision": "81d659eb27d2c90e610c4069df8d17d5fc06029c4c0ebc078783460e80203e0a"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Push button/view.bin",
-        "bytes": 11424,
-        "sha256": "98a1948b9782fb4f6adb978136404d47a988b3ee4e168527e701ea389c2f5860"
+        "bytes": 11376,
+        "sha256": "1ebc0cc88d717c4ea829281ba217cfda2a020d3a6de7f2fe431b0b1f522f8b84"
       },
       {
         "path": "cad/Push button/part.solids.json",
         "bytes": 7758,
-        "sha256": "74eb8d709cffe1f4b36311094f041a8813db01b62939a6a64e02a9a96eb6a13d"
+        "sha256": "800f19c3a55e7297296503066a82785dfb7a15fd78a7fe9e229e41353365f7c9"
       },
       {
         "path": "cad/Push button/shape.json",
-        "bytes": 1267,
-        "sha256": "495c30ceb49b0e12a3fa770d90d83085d7db78b0b931a5d8bc2a1d52c19d664c"
+        "bytes": 1290,
+        "sha256": "9532417b358b955fdbd013764dbce469f52967a1e5c9a067307bbc448269edf7"
       },
       {
         "path": "cad/Push button/part.step",
-        "bytes": 106532,
-        "sha256": "3699a4afa78ef64b2acb10171e996c5858406349d8015b09d201c01f3a9389c2"
+        "bytes": 108118,
+        "sha256": "7adaf62b547741a1ea15cfb14ffa977405b455d8d172da3f59c784c93d01a862"
       }
     ]
   }

@@ -1,6 +1,6 @@
 {
-  "title": "Fit the eyes and whiskers",
-  "instruction": "Print the eyes and whiskers and fit it on the stand.",
+  "title": "Fit the face and patches",
+  "instruction": "Print the face and patches and fit it on the stand.",
   "pieces": [
     "face"
   ],

@@ -132,6 +132,18 @@ describe("dial and light", () => {
   });
 });
 
+it("a dial that a person takes hold of is no longer turned by the run's script", () => {
+  const twin = b.twin({
+    pieces: { uno: b.uno, dial: b.dial },
+    wires: ["dial.wiper uno.a0", "uno.5v dial.end_2", "uno.gnd-1 dial.end_1"],
+    hex: b.firmware("dial"),
+    run: { inputs: [{ at_seconds: 0.2, input: { input: "dial", instance_id: "dial", share: 1 } }] },
+  });
+  twin.give({ input: "dial", instance_id: "dial", share: 0.25 });
+  twin.runTo(0.4);
+  expect(twin.frame().readings.dial).toMatchObject({ share: 0.25 });
+});
+
 describe("endless knob", () => {
   const wires = [
     "uno.d2 knob.a",

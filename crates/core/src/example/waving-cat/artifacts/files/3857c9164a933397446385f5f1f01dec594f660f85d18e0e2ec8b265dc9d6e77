@@ -1,0 +1,9 @@
+// The oval gold coin under the cat's paw and the bell under its chin. All sizes are in mm.
+function main(cad) {
+  const coin = cad.drawEllipse(24, 17).rotate(90).translate([-6, 68]).sketchOnPlane("YZ", 37).extrude(5);
+  const bell = cad.makeSphere(7).translate([28, 2, 92]);
+  return [
+    { shape: coin, name: "Coin", colour: "#e2ac1f" },
+    { shape: bell, name: "Bell", colour: "#e2ac1f" },
+  ];
+}

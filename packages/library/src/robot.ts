@@ -101,7 +101,17 @@ const wheel: Known = {
 function main(cad) {
   const disc = (r, y, deep) => cad.makeCylinder(r, deep, [0, y, 0], [0, 1, 0]);
   const dish = (y) => disc(23, y, 9).cut(disc(7, y, 9));
-  return disc(31.5, -14.5, 29).cut(dish(-14.5)).cut(dish(5.5)).cut(disc(2.7, -14.5, 29));
+  const tyre = disc(31.5, -14.5, 29).cut(disc(23, -14.5, 29));
+  // Three holes through the hub, so that the wheel is seen to turn.
+  const holes = [0, 120, 240].reduce(
+    (hub, deg) =>
+      hub.cut(cad.makeCylinder(5, 29, [15 * Math.cos((deg * Math.PI) / 180), -14.5, 15 * Math.sin((deg * Math.PI) / 180)], [0, 1, 0])),
+    disc(23, -14.5, 29).cut(dish(-14.5)).cut(dish(5.5)).cut(disc(2.7, -14.5, 29)),
+  );
+  return [
+    { shape: tyre, name: "Tyre", colour: "#26272b" },
+    { shape: holes, name: "Hub", colour: "#f2c230" },
+  ];
 }
 `,
 };

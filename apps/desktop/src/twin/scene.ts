@@ -17,7 +17,7 @@ import {
   DirectionalLight,
   EdgesGeometry,
   Euler,
-  GridHelper,
+  Float32BufferAttribute,
   Group,
   Line,
   LineBasicMaterial,
@@ -149,8 +149,25 @@ interface Drawn {
   pivot?: [number, number, number];
 }
 
+/**
+ * The floor's lines, with y up. Each is cut into short pieces: a line that reaches from far in front to far
+ * behind the eye is left out by some graphics drivers, which took the floor under the product away.
+ */
+function grid(span: number, squares: number): BufferGeometry {
+  const points: number[] = [];
+  const pieces = 32;
+  for (let line = 0; line <= squares; line++) {
+    const across = (line / squares - 0.5) * span;
+    for (let piece = 0; piece < pieces; piece++) {
+      const [from, to] = [(piece / pieces - 0.5) * span, ((piece + 1) / pieces - 0.5) * span];
+      points.push(from, 0, across, to, 0, across, across, 0, from, across, 0, to);
+    }
+  }
+  return new BufferGeometry().setAttribute("position", new Float32BufferAttribute(points, 3));
+}
+
 /** How far a stick tilts from one end to the other. */
-const STICK_TILT = 0.75;
+const STICK_TILT = 0.9;
 const UP_OF_PART = new Vector3(0, 0, 1);
 
 /** What a piece looks like. Copies of one part have the same object here. */
@@ -260,7 +277,7 @@ export class View {
   #reach = 0;
   /** One for each colour of material. */
   readonly #colours = new Map<number, MeshLambertMaterial>();
-  #floor: GridHelper | undefined;
+  #floor: LineSegments<BufferGeometry, LineBasicMaterial> | undefined;
   #walls: LineSegments | undefined;
   readonly #cut = new Cut();
   #section: Section | undefined;
@@ -686,8 +703,12 @@ export class View {
     this.#removeFloor();
     this.#under = box.clone();
     const span = this.#span(box);
-    // Coarser squares once it is wide, or the lines run together.
-    const floor = new GridHelper(span, span / (span > 4000 ? 100 : 10), this.#measure.color, this.#measure.color);
+    // Squares grow with the floor, or from far away the lines are too thin and close to be seen.
+    const square = 10 * 2 ** Math.max(0, Math.ceil(Math.log2(span / 2000)));
+    const floor = new LineSegments(
+      grid(span, Math.round(span / square)),
+      new LineBasicMaterial({ color: this.#measure.color }),
+    );
     floor.userData.span = span;
     floor.material.transparent = true;
     floor.material.opacity = 0.2;
@@ -809,6 +830,9 @@ export class View {
       this.#far *= from / this.#reach;
       this.#reach = from;
     }
+    // Every piece of a driving product draws a line of its own, which reads as rods through it. The view
+    // still steps back for them.
+    trail.line.visible = !this.#walls;
     trail.points.push(middle);
     if (trail.points.length > TRAIL) trail.points.shift();
     trail.line.geometry.dispose();

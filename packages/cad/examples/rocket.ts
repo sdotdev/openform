@@ -50,7 +50,11 @@ function main(cad) {
   // A T in section, which the rocket's two shoes wrap, so that it can only slide.
   const rail = cad.makeBox([21, -2.5, 4], [26, 2.5, 165]).fuse(cad.makeBox([18, -6, 4], [21, 6, 165]));
   const stand = cad.makeBox([-62.2, -24, 4], [-30.2, -8, 63.8]);
-  return [{ shape: plate.fuse(rail).fuse(stand), name: "Launch pad", colour: "#5b6270" }];
+  // A rim under the pad lifts it, so that the legs of the lights do not stand on the table.
+  const rim = cad.makeBox([-80, -75, -22], [92, 74, 0]).cut(cad.makeBox([-76, -71, -22], [88, 70, 0]));
+  // The engine's light sits in a hole under the rocket.
+  const hole = cad.makeCylinder(3.4, 4, [0, 0, 0]);
+  return [{ shape: plate.fuse(rail).fuse(stand).fuse(rim).cut(hole), name: "Launch pad", colour: "#5b6270" }];
 }
 `,
   },
@@ -69,7 +73,11 @@ function main(cad) {
       .cut(cad.makeBox([21, -2.8, z], [23, 2.8, z + 14]));
   const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(strip).fuse(shoe(20)).fuse(shoe(74));
   const nose = cad.draw([0, 100]).lineTo([14, 100]).lineTo([0, 132]).close().sketchOnPlane("XZ").revolve([0, 0, 1]);
-  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.1 : -28, 4.2], [2, side > 0 ? 28 : -14.1, 34]);
+  // A swept fin that starts inside the body, so that it is part of it.
+  const fin = (side) =>
+    cad.draw([side * 12, 4.2]).lineTo([side * 30, 4.2]).lineTo([side * 30, 14]).lineTo([side * 12, 44]).close()
+      .sketchOnPlane("YZ", -2)
+      .extrude(4);
   return [
     { shape: body, name: "Body", colour: "#e9ecf2" },
     { shape: nose, name: "Nose", colour: "#d8343c" },
@@ -100,7 +108,7 @@ function main(cad) {
     ["button", "push-button", "Launch button", [45, 20, 7.5]],
     ["buzzer", "buzzer-passive", "Buzzer", [72, 20, 8]],
     ["count-light", "led-red-5mm", "Countdown light", [45, 46, 9]],
-    ["engine-light", "led-white-5mm", "Engine light", [0, -36, 9]],
+    ["engine-light", "led-white-5mm", "Engine light", [0, 0, 2]],
     ["resistor-count", "resistor", "Countdown resistor", [72, 46, 4]],
     ["resistor-engine", "resistor", "Engine resistor", [20, 24, 4]],
   ],

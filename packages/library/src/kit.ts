@@ -302,7 +302,7 @@ const stick: Known = {
     },
   ),
   sizes: { from: [STICK], estimates: "All of it: no drawing gives the sizes." },
-  box_mm: { min: [-17, -13, -6], max: [17, 13, 18] },
+  box_mm: { min: [-17, -13, -6], max: [17, 13, 26.4] },
   shape: `// A joystick module as KY-023, drawn simply. All sizes are in mm. It lies on z = 0, with its legs below.
 function main(cad) {
   const board = [-5.08, -2.54, 0, 2.54, 5.08].reduce(
@@ -317,8 +317,10 @@ function main(cad) {
     .fuse(cad.makeCylinder(7, 1.5, [0, 0, 10]));
   // The stick is a solid of its own: what moves is drawn as one.
   const stick = cad
-    .makeCylinder(2.5, 4, [0, 0, 11.6])
-    .fuse(cad.makeCylinder(8, 2.4, [0, 0, 15.6]));
+    .makeCylinder(5.5, 1.4, [0, 0, 11.6])
+    .fuse(cad.makeCylinder(2.5, 10, [0, 0, 13]))
+    .fuse(cad.makeCylinder(8.5, 2.2, [0, 0, 23]))
+    .fuse(cad.makeCylinder(6, 1.2, [0, 0, 25.2]));
   return [
     { shape: board, name: "Board", colour: "#1f4e9c" },
     { shape: housing, name: "Housing", colour: "#9aa0a8" },

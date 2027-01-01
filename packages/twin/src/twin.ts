@@ -469,7 +469,7 @@ export class Twin {
   }
 
   /** Something that a person does now. It is kept, so that a saved run repeats it. */
-  give(input: Input) {
+  give(input: Input, scripted = false) {
     const { instance } = this.#target(input);
     if (input.input === "serial") {
       if (instance !== this.#board) throw new Error("Only a board with firmware can receive text.");
@@ -487,6 +487,13 @@ export class Twin {
       this.#moveByHand(input.joint.joint_id, input.joint.position);
     } else {
       this.#parts.find((p) => p.id === instance)?.run.input?.(input);
+    }
+    // A stick, button or dial that somebody takes hold of is theirs: the run's script lets go of it.
+    if (!scripted && (input.input === "dial" || input.input === "press" || input.input === "let_go")) {
+      for (let n = this.#ahead.length - 1; n >= 0; n--) {
+        const later = this.#ahead[n]?.input;
+        if (later && "instance_id" in later && later.instance_id === instance) this.#ahead.splice(n, 1);
+      }
     }
     this.#stepped_in = true;
     // Only now, because a refused input must not end up in the saved run.
@@ -1195,7 +1202,7 @@ export class Twin {
       this.#ahead.shift();
       // The run's own input is not somebody stepping in.
       const stepped_in = this.#stepped_in;
-      this.give(next.input);
+      this.give(next.input, true);
       this.#stepped_in = stepped_in;
       const last = this.#givenInputs.at(-1);
       if (last) last.at_seconds = next.at_seconds;

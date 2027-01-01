@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Wheel/Wheel.js",
-        "bytes": 330,
-        "sha256": "8b1033643df08963bb138cde115115ad28cc10021f44737ecd0949e1dc2e2814"
+        "bytes": 776,
+        "sha256": "75867f627d72b8cb1d97c8a7db4d602c5b34d2fcd8e306607f3a3e041d3a4f07"
       },
       {
         "path": "cad/Wheel/source.json",
