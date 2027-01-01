@@ -7,6 +7,6 @@
     "battery-minus-to-driver-ground"
   ],
   "after": [
-    "05-driver"
+    "04-driver"
   ]
 }

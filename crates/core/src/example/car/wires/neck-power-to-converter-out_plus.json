@@ -8,5 +8,12 @@
     "instance_id": "converter",
     "pin_id": "out_plus"
   },
-  "colour": "red"
+  "colour": "red",
+  "via": [
+    [
+      83.5,
+      -17,
+      47.2
+    ]
+  ]
 }

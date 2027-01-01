@@ -11,6 +11,6 @@
     "converter-out_minus-to-board-gnd-3"
   ],
   "after": [
-    "12-eyes-wires"
+    "10-eyes"
   ]
 }

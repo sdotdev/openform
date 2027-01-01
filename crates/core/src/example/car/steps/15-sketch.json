@@ -6,6 +6,6 @@
     "into": "board"
   },
   "after": [
-    "16-signals"
+    "14-signals"
   ]
 }

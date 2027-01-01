@@ -13,7 +13,16 @@ import { clock, humiditySensor, motionChip } from "./chips.ts";
 import { colourScreen } from "./colour-screen.ts";
 import { fourDigits, ledMatrix } from "./displays.ts";
 import { cardReader, irReceiver, keypad } from "./handheld.ts";
-import { analogSensor, joystick, powerSwitch, rgbLight, sensorResistor, sevenSegment, slideSwitch, tiltSwitch } from "./kit.ts";
+import {
+  analogSensor,
+  joystick,
+  powerSwitch,
+  rgbLight,
+  sensorResistor,
+  sevenSegment,
+  slideSwitch,
+  tiltSwitch,
+} from "./kit.ts";
 import { motionSensor, relay, shiftRegister } from "./logic.ts";
 import { madeModel } from "./made.ts";
 import type { PartModel } from "./model.ts";

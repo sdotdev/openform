@@ -10,6 +10,6 @@
     "receiver-ground-to-board-gnd-2"
   ],
   "after": [
-    "10-uno-power"
+    "08-uno-power"
   ]
 }

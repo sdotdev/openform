@@ -1,0 +1,20 @@
+{
+  "title": "Screw on and wire the two obstacle sensors",
+  "instruction": "Screw them under the front, side by side, lights ahead. Left OUT goes to A0 and right OUT to A1, each with VCC to V and GND to G.",
+  "more": "Feed each one's jumpers up through the hole behind it.",
+  "pieces": [
+    "eye-left",
+    "eye-right"
+  ],
+  "wires": [
+    "eye-left-out-to-board-a0",
+    "eye-left-vcc-to-board-5v",
+    "eye-left-ground-to-board-gnd-1",
+    "eye-right-out-to-board-a1",
+    "eye-right-vcc-to-board-5v",
+    "eye-right-ground-to-board-gnd-2"
+  ],
+  "after": [
+    "09-receiver"
+  ]
+}

@@ -7,6 +7,6 @@
     "driver-power-to-board-5v"
   ],
   "after": [
-    "09-shield"
+    "07-uno"
   ]
 }

@@ -1,0 +1,12 @@
+{
+  "title": "Screw down the Uno and push the sensor shield on",
+  "instruction": "Screw the Uno down at the front, its USB socket facing out to the side. Then press the sensor shield onto it until it sits flat.",
+  "more": "Use nuts in the bosses. From now on every wire for a pin goes on the shield, which has a 5V and a GND beside each one.",
+  "pieces": [
+    "board",
+    "shield"
+  ],
+  "after": [
+    "06-driver-motors"
+  ]
+}

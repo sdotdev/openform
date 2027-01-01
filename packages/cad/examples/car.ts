@@ -163,7 +163,11 @@ function main(cad) {
     ["eye-left", "ir-obstacle", "Left obstacle sensor", [100, 9.5, 43]],
     ["eye-right", "ir-obstacle", "Right obstacle sensor", [100, -9.5, 43]],
   ],
-  on: { shield: "board", ...Object.fromEntries(CORNERS.map((c) => [`motor-${c.id}`, `bracket-${c.id}`])), sonar: "sonar-bracket" },
+  on: {
+    shield: "board",
+    ...Object.fromEntries(CORNERS.map((c) => [`motor-${c.id}`, `bracket-${c.id}`])),
+    sonar: "sonar-bracket",
+  },
   // The sensor is drawn looking ahead, which is the middle of the servo's travel.
   turns: [
     {
@@ -296,14 +300,8 @@ function main(cad) {
       instruction:
         "On each side, twist the two red leads together and the two black ones, and feed the pair up through that side's hole. Then click the switch into its tower.",
       more: "The switch comes already wired into the battery case's red lead. It needs no screws. Leave it off.",
-      pieces: ["switch"],
-    },
-    {
-      slug: "eyes",
-      title: "Screw on the two obstacle sensors",
-      instruction: "Screw the two obstacle sensors under the front, side by side, their lights facing ahead.",
-      more: "Feed each one's jumpers up through the hole behind it.",
-      pieces: ["eye-left", "eye-right"],
+      pieces: ["switch", "battery"],
+      wires: ["battery.plus>switch.in"],
     },
     {
       slug: "driver",
@@ -311,8 +309,8 @@ function main(cad) {
       instruction:
         "Screw the empty battery case down at the back. Screw the driver down in front of it, its heatsink towards the batteries.",
       more: "Right way up now. The case's 2 screws go through holes inside it, with nuts underneath. Drop a nut into each of the driver's four bosses first, with tweezers if it helps. Leave the two small caps on ENA and ENB.",
-      pieces: ["battery", "driver"],
-      wires: ["driver.power>driver.enable_a", "driver.power>driver.enable_b", "battery.plus>switch.in"],
+      pieces: ["driver"],
+      wires: ["driver.power>driver.enable_a", "driver.power>driver.enable_b"],
     },
     {
       slug: "driver-power",
@@ -331,17 +329,11 @@ function main(cad) {
     },
     {
       slug: "uno",
-      title: "Screw down the Uno",
-      instruction: "Screw the Uno down on its bosses at the front, its USB socket facing out to the side.",
-      more: "Use nuts in the bosses.",
-      pieces: ["board"],
-    },
-    {
-      slug: "shield",
-      title: "Push the sensor shield onto the Uno",
-      instruction: "Line the shield's pins up with the Uno's sockets and press it down until it sits flat.",
-      more: "From now on every wire for a pin goes on the shield, which has a 5V and a GND beside each one.",
-      pieces: ["shield"],
+      title: "Screw down the Uno and push the sensor shield on",
+      instruction:
+        "Screw the Uno down at the front, its USB socket facing out to the side. Then press the sensor shield onto it until it sits flat.",
+      more: "Use nuts in the bosses. From now on every wire for a pin goes on the shield, which has a 5V and a GND beside each one.",
+      pieces: ["board", "shield"],
     },
     {
       slug: "uno-power",
@@ -359,9 +351,11 @@ function main(cad) {
       wires: ["receiver.signal>board.d8", "receiver.vcc>board.5v", "receiver.ground>board.gnd-2"],
     },
     {
-      slug: "eyes-wires",
-      title: "Wire the obstacle sensors",
-      instruction: "Plug the left sensor's OUT into A0 and the right one's into A1, each with its VCC to V and GND to G.",
+      slug: "eyes",
+      title: "Screw on and wire the two obstacle sensors",
+      instruction:
+        "Screw them under the front, side by side, lights ahead. Left OUT goes to A0 and right OUT to A1, each with VCC to V and GND to G.",
+      more: "Feed each one's jumpers up through the hole behind it.",
       wires: [
         "eye-left.out>board.a0",
         "eye-left.vcc>board.5v",
@@ -370,6 +364,7 @@ function main(cad) {
         "eye-right.vcc>board.5v",
         "eye-right.ground>board.gnd-2",
       ],
+      pieces: ["eye-left", "eye-right"],
     },
     {
       slug: "converter",

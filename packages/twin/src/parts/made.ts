@@ -417,6 +417,7 @@ function tried(part: Part, name: string, steps: readonly Step[]): string | undef
     closed: () => false,
     after: (seconds, what) => void timers.push({ at: now + seconds, what }),
     wallAhead: () => undefined,
+    power: () => {},
     problem: () => "",
     solved() {},
     unsure() {},

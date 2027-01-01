@@ -82,7 +82,8 @@ export function grab(
   const from = reading?.kind === "dial" ? reading.share : reading?.kind === "endless_knob" ? reading.turns : 0.5;
   let turned = from;
   if (kind === "button" || kind === "key") press(store, id, true);
-  if (kind === "slide") press(store, id, !((reading?.kind === "switch" || reading?.kind === "power") && reading.closed));
+  if (kind === "slide")
+    press(store, id, !((reading?.kind === "switch" || reading?.kind === "power") && reading.closed));
   return {
     move(dx: number, dy: number) {
       moved ||= Math.hypot(dx, dy) > 4;

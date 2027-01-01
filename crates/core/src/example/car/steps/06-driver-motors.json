@@ -13,6 +13,6 @@
     "driver-out_2-to-motor-front-right-a"
   ],
   "after": [
-    "06-driver-power"
+    "05-driver-power"
   ]
 }

@@ -1,5 +1,5 @@
 // The bought pieces of a four-wheel car kit that are no board or motor.
-import { at, evidence, ground, is, type Known, NOT_GIVEN, pin, type Source, unknown, weighs } from "./known.ts";
+import { at, evidence, ground, is, type Known, NOT_GIVEN, pin, type Source, weighs } from "./known.ts";
 
 const KIT: Source = {
   source:
@@ -45,7 +45,6 @@ function bought(
 }
 
 const power = is(5, "V", KIT, "3.3 to 5 V", { range: [3.3, 5.5] });
-const LEAD = at([0, 0, -8], KIT);
 
 const rocker = bought(
   "switch-rocker",
@@ -72,7 +71,7 @@ const eyeSensor = bought(
   "IR obstacle and line sensor module (FC-51, TCRT5000 type)",
   "It shines infrared light ahead and hears it come back off anything close. Its output goes low when something is there.",
   0.004,
-  { min: [-20, -7, -9], max: [12, 7, 0] },
+  { min: [-20, -7, -6.5], max: [12, 7, 0] },
   `// An infrared obstacle sensor module. All sizes are in mm. It hangs under z = 0 and looks along x.
 function main(cad) {
   const board = cad.makeBox([-16, -7, -1.6], [6, 7, 0]);
@@ -92,13 +91,13 @@ function main(cad) {
 );
 
 const converter = bought(
-      "buck-5v",
-      "5 V converter",
-      "LM2596 step-down module, its screw set to give 5 V",
-      "It turns the batteries' 7.4 V into a steady 5 V that can feed a servo, which a board's own 5 V pin cannot when the servo is stuck.",
-      0.012,
-      { min: [-21.5, -10.5, 0], max: [21.5, 10.5, 14] },
-      `// An LM2596 step-down module. All sizes are in mm. It lies on z = 0.
+  "buck-5v",
+  "5 V converter",
+  "LM2596 step-down module, its screw set to give 5 V",
+  "It turns the batteries' 7.4 V into a steady 5 V that can feed a servo, which a board's own 5 V pin cannot when the servo is stuck.",
+  0.012,
+  { min: [-21.5, -10.5, 0], max: [21.5, 10.5, 12] },
+  `// An LM2596 step-down module. All sizes are in mm. It lies on z = 0.
 function main(cad) {
   const board = cad.makeBox([-21.5, -10.5, 0], [21.5, 10.5, 1.6]);
   const can = (x) => cad.makeCylinder(4, 10, [x, 4, 1.6]);
@@ -110,7 +109,7 @@ function main(cad) {
   ];
 }
 `,
-    );
+);
 
 export const car: readonly Known[] = [
   {
@@ -118,9 +117,23 @@ export const car: readonly Known[] = [
     figures: {
       ...converter.figures,
       pins: [
-        pin("in_plus", "IN+", "supply", is(7.4, "V", KIT, "4 to 35 V in, and 1.5 V above what it gives", { range: [6.5, 35] }), is(0.6, "A", KIT, "What the servo takes at worst"), at([-19, 7, 2], KIT)),
+        pin(
+          "in_plus",
+          "IN+",
+          "supply",
+          is(7.4, "V", KIT, "4 to 35 V in, and 1.5 V above what it gives", { range: [6.5, 35] }),
+          is(0.6, "A", KIT, "What the servo takes at worst"),
+          at([-19, 7, 2], KIT),
+        ),
         ground("in_minus", "IN−", at([-19, -7, 2], KIT)),
-        pin("out_plus", "OUT+", "source", is(5, "V", KIT, "Set to 5 V with its screw"), is(2, "A", KIT, "2 A without a heat sink"), at([19, 7, 2], KIT)),
+        pin(
+          "out_plus",
+          "OUT+",
+          "source",
+          is(5, "V", KIT, "Set to 5 V with its screw"),
+          is(2, "A", KIT, "2 A without a heat sink"),
+          at([19, 7, 2], KIT),
+        ),
         ground("out_minus", "OUT−", at([19, -7, 2], KIT)),
       ],
       joined_pins: [["in_minus", "out_minus"]],
@@ -152,10 +165,10 @@ export const car: readonly Known[] = [
   bought(
     "shield-sensor-v5",
     "Sensor shield",
-    "Arduino sensor shield V5",
+    "Sensor shield V5",
     "A board that plugs onto an Uno and gives every pin a 5 V and a GND beside it, so sensors and servos plug straight in. Each of its pins is the Uno's own.",
     0.02,
-    { min: [0, 0, 0], max: [68.58, 53.34, 23] },
+    { min: [12, 0, 10.2], max: [68.58, 53.34, 23] },
     `// A sensor shield V5 on an Uno. All sizes are in mm, in the Uno's own space: it stands on
 // the Uno's headers, and rows of pins stand on it.
 function main(cad) {
@@ -182,7 +195,7 @@ function main(cad) {
     "Clear acrylic bracket that holds an HC-SR04 on an SG90",
     "It sits on a small servo's shaft and holds a distance sensor, so the sensor can look to either side.",
     0.006,
-    { min: [-5, -23, 0], max: [5, 23, 20] },
+    { min: [-5, -23, 0], max: [3, 23, 18] },
     `// A bracket for an HC-SR04 on a servo. All sizes are in mm. It sits on the shaft at z = 0,
 // and the sensor's board stands against its upright, which faces x.
 function main(cad) {

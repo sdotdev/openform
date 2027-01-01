@@ -11,6 +11,6 @@
     "sonar-ground-to-board-gnd-3"
   ],
   "after": [
-    "14-neck"
+    "12-neck"
   ]
 }

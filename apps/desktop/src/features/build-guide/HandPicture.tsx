@@ -172,10 +172,7 @@ function Drive({ still }: { still: boolean }) {
       <text x={115} y={300} textAnchor="middle" fontSize={20} fill="var(--foreground)">
         Hold 2
       </text>
-      <motion.g
-        animate={still ? {} : { x: [0, 120, 120] }}
-        transition={{ ...forever, times: [0, 0.85, 1] }}
-      >
+      <motion.g animate={still ? {} : { x: [0, 120, 120] }} transition={{ ...forever, times: [0, 0.85, 1] }}>
         {[250, 380].map((x) => (
           <g key={x}>
             <circle cx={x} cy={220} r={34} fill={real("black")} />
