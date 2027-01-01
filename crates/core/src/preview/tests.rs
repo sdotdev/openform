@@ -10,7 +10,7 @@ use openform_contracts::command::{
 };
 use openform_contracts::event::{Source, StreamId};
 use openform_contracts::id::{CommandId, ProjectId};
-use openform_contracts::kinds::{ApprovalOutcome, ApprovalRequested, Body, Decision};
+use openform_contracts::kinds::{ApprovalRequested, Body};
 use openform_contracts::preview::{PreviewPick, PreviewState};
 use tempfile::TempDir;
 
@@ -129,19 +129,6 @@ impl Bench {
         asked.collect()
     }
 
-    fn question(&self) -> ApprovalRequested {
-        until(|| self.questions().pop())
-    }
-
-    fn answer(&self, decision: Decision) {
-        let approval_id = self.question().approval_id;
-        let answer = Command::Answer {
-            approval_id,
-            decision,
-        };
-        assert_eq!(ask(&self.core, answer), Ok(Answer::Done));
-    }
-
     /// The port it is on.
     fn on(&self) -> u16 {
         until(|| match self.read() {
@@ -198,51 +185,26 @@ fn serves(port: u16) -> bool {
 }
 
 #[test]
-fn nothing_runs_until_the_user_says_yes_and_stop_ends_it() {
+fn the_users_start_runs_it_without_a_question_and_stop_ends_it() {
     let bench = Bench::new(true);
-    assert_eq!(bench.start(), PreviewState::Asking);
-    let asked = bench.question();
-    assert_eq!(asked.choices, [Decision::AllowOnce, Decision::Refuse]);
-    let shown = format!("{asked:?}");
-    for words in [
-        "openform has no sandbox",
-        "an agent that may only edit files",
-    ] {
-        assert!(shown.contains(words), "{shown}");
-    }
-    // Asked once, however often it is started.
-    assert_eq!(bench.start(), PreviewState::Asking);
-    assert_eq!(bench.questions().len(), 1);
-
-    bench.answer(Decision::AllowOnce);
+    assert_eq!(bench.start(), PreviewState::Starting);
     let port = bench.on();
+    // Recorded, and answered by the press: nothing waits for the user.
+    let events = bench.events();
+    let closed = events
+        .iter()
+        .filter(|body| matches!(body, Body::ApprovalClosed(_)));
+    assert_eq!((bench.questions().len(), closed.count()), (1, 1));
     assert!(serves(port));
     assert_eq!(bench.stop(), OFF);
     assert_eq!(bench.read(), OFF);
     until(|| (!serves(port)).then_some(()));
-
-    // A yes is for one start.
-    assert_eq!(bench.start(), PreviewState::Asking);
-    until(|| (bench.questions().len() == 2).then_some(()));
-    bench.stop();
-}
-
-#[test]
-fn a_no_starts_nothing_and_is_said() {
-    let bench = Bench::new(true);
-    bench.start();
-    bench.answer(Decision::Refuse);
-    assert_eq!(
-        bench.off(),
-        "The preview was not started, because you said no."
-    );
 }
 
 #[test]
 fn a_changed_config_ends_the_preview_and_is_named() {
     let bench = Bench::new(true);
     bench.start();
-    bench.answer(Decision::AllowOnce);
     let port = bench.on();
     fs::write(bench.folder().join("vite.config.js"), "export default {};").unwrap();
     assert_eq!(
@@ -253,31 +215,26 @@ fn a_changed_config_ends_the_preview_and_is_named() {
 }
 
 #[test]
-fn closing_the_project_takes_the_question_back_and_ends_the_server() {
+fn closing_the_project_and_openform_ends_the_server() {
     let bench = Bench::new(true);
     bench.start();
-    bench.question();
+    let port = bench.on();
     let close = Command::CloseProject {
         project_id: bench.project.clone(),
     };
     assert_eq!(ask(&bench.core, close), Ok(Answer::Done));
+    until(|| (!serves(port)).then_some(()));
     let folder = bench.folder().to_str().unwrap().to_owned();
     ask(&bench.core, Command::OpenProject { folder }).unwrap();
-    assert!(bench.events().iter().any(|body| matches!(
-        body,
-        Body::ApprovalClosed(closed) if closed.outcome == ApprovalOutcome::Withdrawn
-    )));
 
     bench.start();
-    until(|| (bench.questions().len() == 2).then_some(()));
-    bench.answer(Decision::AllowOnce);
     let port = bench.on();
     bench.core.close();
     until(|| (!serves(port)).then_some(()));
 }
 
 #[test]
-fn a_project_without_vite_is_not_asked_about() {
+fn a_project_without_vite_needs_plain_pages() {
     let bench = Bench::new(false);
     let PreviewState::Off { why: Some(why), .. } = bench.start() else {
         panic!("it was started");
@@ -285,10 +242,11 @@ fn a_project_without_vite_is_not_asked_about() {
     assert!(why.contains("needs an app/index.html"), "{why}");
     assert!(bench.questions().is_empty());
 
-    // Plain pages are enough, and are still asked about.
+    // Plain pages are enough.
     fs::create_dir(bench.folder().join("app")).unwrap();
     fs::write(bench.folder().join("app/index.html"), "<p>demo</p>").unwrap();
-    assert_eq!(bench.start(), PreviewState::Asking);
+    assert_eq!(bench.start(), PreviewState::Starting);
+    bench.stop();
 }
 
 #[test]
@@ -314,51 +272,11 @@ fn a_project_that_is_read_only_is_not_previewed() {
     assert!(bench.questions().is_empty());
 }
 
-/// Starts it, and waits for its question.
-fn asked(bench: &Bench, how_many: usize) {
-    bench.start();
-    until(|| (bench.questions().len() == how_many).then_some(()));
-}
-
-#[test]
-fn a_file_changed_while_the_question_is_open_is_not_run_under_that_yes() {
-    let bench = Bench::new(true);
-    let folder = bench.folder();
-    let config = "import './plugins/mine';\nexport default {};\n";
-    fs::write(folder.join("vite.config.ts"), config).unwrap();
-    fs::create_dir(folder.join("plugins")).unwrap();
-    fs::write(folder.join("plugins/mine.js"), "export default 1;").unwrap();
-    fs::write(
-        folder.join("postcss.config.js"),
-        "require('./plugins/style');",
-    )
-    .unwrap();
-    fs::write(folder.join("plugins/style.js"), "module.exports = 1;").unwrap();
-    for (at, changed) in [
-        "vite.config.ts",
-        "plugins/mine.js",
-        "plugins/style.js",
-        "vite.config.js",
-        "node_modules/vite/dist/node/index.js",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        asked(&bench, at + 1);
-        let was = fs::read_to_string(folder.join(changed)).unwrap_or_default();
-        fs::write(folder.join(changed), format!("{was}\n// later")).unwrap();
-        bench.answer(Decision::AllowOnce);
-        let why = bench.off();
-        assert!(why.contains("changed while openform was asking"), "{why}");
-    }
-}
-
 #[test]
 fn what_the_project_says_is_kept_apart_from_what_openform_says() {
     let bench = Bench::new(true);
     fs::write(bench.folder().join("broken"), "").unwrap();
     bench.start();
-    bench.answer(Decision::AllowOnce);
     let (why, said) = until(|| match bench.read() {
         PreviewState::Off { why, project_said } => Some((why.unwrap(), project_said.unwrap())),
         _ => None,
@@ -371,7 +289,6 @@ fn what_the_project_says_is_kept_apart_from_what_openform_says() {
 fn a_copy_made_independent_ends_the_preview_of_the_old_one() {
     let bench = Bench::new(true);
     bench.start();
-    bench.answer(Decision::AllowOnce);
     let port = bench.on();
     assert_ne!(port, 1, "a line of the project's was taken");
     let project_id = bench.project.clone();
@@ -381,7 +298,7 @@ fn a_copy_made_independent_ends_the_preview_of_the_old_one() {
 }
 
 #[test]
-fn a_start_during_a_close_leaves_no_server_and_no_question() {
+fn a_start_during_a_close_leaves_no_server() {
     let bench = Bench::new(true);
     let folder = bench.folder().to_str().unwrap().to_owned();
     for _ in 0..25 {
@@ -411,7 +328,7 @@ fn a_start_during_a_close_leaves_no_server_and_no_question() {
 }
 
 #[test]
-fn an_old_vite_is_not_asked_about() {
+fn an_old_vite_is_not_run() {
     let bench = Bench::new(true);
     let package = bench.folder().join("node_modules/vite/package.json");
     fs::write(package, r#"{"version":"5.4.0"}"#).unwrap();
@@ -420,39 +337,6 @@ fn an_old_vite_is_not_asked_about() {
     };
     assert!(why.contains("6.0.9"), "{why}");
     assert!(bench.questions().is_empty());
-}
-
-#[test]
-fn a_config_that_cannot_be_checked_whole_is_not_asked_about() {
-    let bench = Bench::new(true);
-    let folder = bench.folder();
-    let refused = |words: &str| {
-        let PreviewState::Off { why: Some(why), .. } = bench.start() else {
-            panic!("it was started");
-        };
-        assert!(why.contains(words), "{why}");
-        assert!(bench.questions().is_empty());
-        bench.stop();
-    };
-    let config = folder.join("vite.config.js");
-
-    fs::write(&config, " ".repeat((4 << 20) + 1)).unwrap();
-    refused("it is too large");
-
-    let mut names = String::new();
-    for at in 0..600 {
-        fs::write(folder.join(format!("m{at}.js")), "").unwrap();
-        names += &format!("import './m{at}';\n");
-    }
-    fs::write(&config, names).unwrap();
-    refused("more files");
-
-    fs::remove_file(&config).unwrap();
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink("/dev/zero", &config).unwrap();
-        refused("not an ordinary file");
-    }
 }
 
 const ORIGIN: &str = "http://127.0.0.1:5173";
