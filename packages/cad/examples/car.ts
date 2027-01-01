@@ -83,12 +83,13 @@ This is an example that came with openform.`,
 function main(cad) {
   const box = (x0, y0, z0, x1, y1, z1) => cad.makeBox([x0, y0, z0], [x1, y1, z1]);
   const post = (x, y) => cad.makeCylinder(3.5, 3, [x, y, 46]).cut(cad.makeCylinder(1.6, 3, [x, y, 46]));
-  let plate = box(-100, -45, 43, 100, 45, 46);
+  // Narrow enough that each tyre turns 3.5 mm clear of it.
+  let plate = box(-100, -43, 43, 100, 43, 46);
   // The holes that the motors' wires come up through.
   for (const y of [-32, 24]) plate = plate.cut(box(21.5, y, 43, 27.5, y + 8, 46));
   // The screws of the four brackets.
   for (const x of [-69, -55, 55, 69]) for (const y of [-19.6, 19.6]) plate = plate.cut(cad.makeCylinder(1.6, 3, [x, y, 43]));
-  plate = plate.fuse(box(-22, 34, 46, -6, 45, 58)).cut(box(-19.9, 35.6, 50, -8.1, 43.4, 58));
+  plate = plate.fuse(box(-22, 32, 46, -6, 43, 58)).cut(box(-19.9, 33.6, 50, -8.1, 41.4, 58));
   plate = plate.fuse(box(86, -10, 46, 98, 10, 52)).cut(box(89, -1, 46, 95, 1, 52));
   // Bosses under the corners of the driver and under the Uno's screw holes.
   for (const x of [-18.5, 18.5]) for (const y of [-18.5, 18.5]) plate = plate.fuse(post(x, y));
@@ -120,7 +121,7 @@ function main(cad) {
       c.y > 0 ? STRAIGHT : HALF_TURN_Z,
     ]),
     ["battery", "battery-2x18650", "Batteries", [-62, 0, 46]],
-    ["switch", "switch-rocker", "Switch", [-14, 39.5, 58]],
+    ["switch", "switch-rocker", "Switch", [-14, 37.5, 58]],
     // Its heatsink towards the batteries, so its signal pins face the Uno.
     ["driver", "driver-l298n", "Motor driver", [0, 0, 49], QUARTER_LEFT],
     ["board", "arduino-uno-r3", "Uno", [28, 31, 49], QUARTER_RIGHT],
@@ -163,7 +164,7 @@ function main(cad) {
       "red",
       [
         [-22, 28, 56],
-        [-6, 32, 62],
+        [-6, 30, 62],
         [25, 28, 66],
         [25, -14.5, 66],
       ],
