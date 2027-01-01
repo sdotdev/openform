@@ -1,0 +1,20 @@
+{
+  "title": "Solder the yellow wire to the resistor",
+  "instruction": "Take the yellow wire for the Uno. Slide heat-shrink on, solder it to the one leg of the resistor, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "resistor"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "board-d6-to-resistor-a"
+  ],
+  "after": [
+    "07-neck-servo"
+  ]
+}

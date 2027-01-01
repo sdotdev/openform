@@ -1,0 +1,17 @@
+{
+  "title": "Fit the engine light",
+  "instruction": "Push the engine light into its place on the launch pad, wires first, and hold it from behind with a dab of hot glue. Push in the plugs shown.",
+  "tools": [
+    "Hot glue"
+  ],
+  "check": "It does not move when you push it.",
+  "pieces": [
+    "engine-light"
+  ],
+  "wires": [
+    "engine-light-minus-to-board-gnd-3"
+  ],
+  "after": [
+    "20-solder-10"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "title": "Screw in the elbow servo",
+  "instruction": "Push the elbow servo into its seat on the upper arm, wires first, and screw it down through its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "elbow-servo"
+  ],
+  "wires": [
+    "elbow-servo-power-to-battery-plus",
+    "elbow-servo-ground-to-battery-minus",
+    "board-d11-to-elbow-servo-signal"
+  ],
+  "after": [
+    "16-upper-arm"
+  ]
+}

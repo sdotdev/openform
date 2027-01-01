@@ -1,0 +1,16 @@
+{
+  "title": "Fit the drive gear on the servo",
+  "instruction": "Press the drive gear onto the shaft of the petal servo. Screw it on if it has a hole through its middle; if not, hold it with a dot of glue.",
+  "tools": [
+    "Screwdriver",
+    "Glue"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "drive-gear"
+  ],
+  "wires": [],
+  "after": [
+    "11-bloom-servo"
+  ]
+}

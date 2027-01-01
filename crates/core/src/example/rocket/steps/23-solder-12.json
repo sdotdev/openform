@@ -1,0 +1,20 @@
+{
+  "title": "Solder the white wire to the countdown resistor",
+  "instruction": "Take the white wire for the countdown light. Slide heat-shrink on, solder it to the other leg of the countdown resistor, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "resistor-count"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "resistor-count-b-to-count-light-plus"
+  ],
+  "after": [
+    "22-solder-11"
+  ]
+}

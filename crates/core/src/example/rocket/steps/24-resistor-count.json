@@ -1,0 +1,14 @@
+{
+  "title": "Put the countdown resistor in",
+  "instruction": "Set the countdown resistor in its place on the launch pad, as shown. Double-sided tape or a dab of hot glue holds it. Push in the plugs shown.",
+  "pieces": [
+    "resistor-count"
+  ],
+  "wires": [
+    "board-d6-to-resistor-count-a",
+    "resistor-count-b-to-count-light-plus"
+  ],
+  "after": [
+    "23-solder-12"
+  ]
+}

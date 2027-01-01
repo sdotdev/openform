@@ -1,6 +1,7 @@
 {
   "title": "Print the launch pad",
   "instruction": "Print the launch pad and set it on the table.",
+  "check": "No strings or loose bits are left in its holes.",
   "pieces": [
     "chassis"
   ],

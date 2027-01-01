@@ -1,0 +1,10 @@
+{
+  "title": "Tidy up: it is finished",
+  "instruction": "Turn the stand to its open back and push the spare wire in, clear of the Uno. Then turn the cat to face you. The back stays open for the USB cable and cells.",
+  "check": "Nothing rubs or snags when it runs.",
+  "pieces": [],
+  "computer": [],
+  "after": [
+    "20-use"
+  ]
+}

@@ -73,7 +73,12 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
     (
         "guide",
         "How to write the steps to put the product together. Read it before you write one.",
-        include_str!("../skills/guide.md"),
+        concat!(
+            include_str!("../skills/guide.md"),
+            "\n```json\n",
+            include_str!("../skills/steps.json"),
+            "```\n"
+        ),
     ),
     (
         "behaviour",

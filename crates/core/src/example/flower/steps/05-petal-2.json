@@ -1,0 +1,12 @@
+{
+  "title": "Fit the petal 2",
+  "instruction": "Fit the petal 2 onto its pivot on the pot and stem, where the picture shows.",
+  "check": "It moves freely and does not fall off.",
+  "pieces": [
+    "petal-2"
+  ],
+  "wires": [],
+  "after": [
+    "04-petal-1"
+  ]
+}

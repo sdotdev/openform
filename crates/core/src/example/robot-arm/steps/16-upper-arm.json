@@ -1,0 +1,16 @@
+{
+  "title": "Fit the upper arm on the servo",
+  "instruction": "Press the foot of the arm onto the shoulder servo's shaft, then bend the turntable's post back a little and let its pin click into the hole on the other side.",
+  "tools": [
+    "Screwdriver",
+    "Glue"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "upper-arm"
+  ],
+  "wires": [],
+  "after": [
+    "15-stick-right"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Fit the lower jaw",
+  "instruction": "Fit the lower jaw onto its pivot on the forearm, where the picture shows.",
+  "check": "It moves freely and does not fall off.",
+  "pieces": [
+    "jaw-2"
+  ],
+  "wires": [],
+  "after": [
+    "18-forearm"
+  ]
+}

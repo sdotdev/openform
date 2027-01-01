@@ -1,0 +1,18 @@
+{
+  "title": "Fit the light",
+  "instruction": "Push the light into its place on the neck and shade, wires first, and hold it from behind with a dab of hot glue. Push in the plugs shown.",
+  "tools": [
+    "Hot glue"
+  ],
+  "check": "It does not move when you push it.",
+  "pieces": [
+    "light"
+  ],
+  "wires": [
+    "resistor-b-to-light-plus",
+    "light-minus-to-board-gnd-2"
+  ],
+  "after": [
+    "20-solder-11"
+  ]
+}

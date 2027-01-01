@@ -153,9 +153,11 @@ const TWO = {
   gaps: [],
 };
 
-test("trying it and building it are two tutorials, one after the other", async ({ page }) => {
+test("building it opens first, and the breadboard is there to practise on", async ({ page }) => {
   await open(page, TWO);
   const panel = page.locator("#panel-guide");
+  await expect(panel.getByRole("heading", { name: "Cut the wires" })).toBeVisible();
+  await panel.getByRole("button", { name: "Practise on a breadboard" }).click();
   await expect(panel.getByText("Step 1 of 1 · 0 done")).toBeAttached();
   await panel.getByRole("button", { name: "Now build it for good" }).click();
   await expect(panel.getByRole("heading", { name: "Cut the wires" })).toBeVisible();

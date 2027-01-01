@@ -1,0 +1,12 @@
+{
+  "title": "Print the hand remote",
+  "instruction": "Print the hand remote and set it on the table.",
+  "check": "No strings or loose bits are left in its holes.",
+  "pieces": [
+    "remote"
+  ],
+  "wires": [],
+  "after": [
+    "03-strip"
+  ]
+}

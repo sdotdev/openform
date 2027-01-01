@@ -1,0 +1,11 @@
+{
+  "title": "Put the Uno and the batteries for the servo in",
+  "instruction": "Turn the stand round: its back is open. Slide the Uno in, USB socket towards the opening, and the battery holder beside it. Tape both down.",
+  "pieces": [
+    "board",
+    "battery"
+  ],
+  "after": [
+    "06-solder-2"
+  ]
+}

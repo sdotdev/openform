@@ -1,0 +1,17 @@
+{
+  "title": "Fit the countdown light",
+  "instruction": "Push the countdown light into its place on the launch pad, wires first, and hold it from behind with a dab of hot glue. Push in the plugs shown.",
+  "tools": [
+    "Hot glue"
+  ],
+  "check": "It does not move when you push it.",
+  "pieces": [
+    "count-light"
+  ],
+  "wires": [
+    "count-light-minus-to-board-gnd-2"
+  ],
+  "after": [
+    "17-solder-8"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "title": "Fit the brightness knob",
+  "instruction": "Push the brightness knob into its place on the base, wires first, and hold it from behind with a dab of hot glue. Push in the plugs shown.",
+  "tools": [
+    "Hot glue"
+  ],
+  "check": "It does not move when you push it.",
+  "pieces": [
+    "knob"
+  ],
+  "wires": [
+    "knob-end_1-to-board-gnd-3",
+    "knob-end_2-to-board-5v",
+    "knob-wiper-to-board-a0"
+  ],
+  "after": [
+    "16-solder-9"
+  ]
+}

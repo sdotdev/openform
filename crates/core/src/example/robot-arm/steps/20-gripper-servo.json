@@ -1,0 +1,19 @@
+{
+  "title": "Screw in the gripper servo",
+  "instruction": "Push the gripper servo into its seat on the forearm, wires first, and screw it down through its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "gripper-servo"
+  ],
+  "wires": [
+    "gripper-servo-power-to-battery-plus",
+    "gripper-servo-ground-to-battery-minus",
+    "board-d5-to-gripper-servo-signal"
+  ],
+  "after": [
+    "19-jaw-2"
+  ]
+}

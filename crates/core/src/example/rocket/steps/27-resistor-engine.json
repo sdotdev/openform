@@ -1,0 +1,14 @@
+{
+  "title": "Put the engine resistor in",
+  "instruction": "Set the engine resistor in its place on the launch pad, as shown. Double-sided tape or a dab of hot glue holds it. Push in the plugs shown.",
+  "pieces": [
+    "resistor-engine"
+  ],
+  "wires": [
+    "board-d7-to-resistor-engine-a",
+    "resistor-engine-b-to-engine-light-plus"
+  ],
+  "after": [
+    "26-solder-14"
+  ]
+}

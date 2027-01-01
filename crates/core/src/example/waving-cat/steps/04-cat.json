@@ -1,0 +1,19 @@
+{
+  "title": "Glue on the cat",
+  "instruction": "Print the cat in gold, its other colours in the same print or painted on, and glue it on the stand over the square hole, facing away from the open back.",
+  "tools": [
+    "Glue"
+  ],
+  "check": "It sits flat and does not rock.",
+  "pieces": [
+    "cat",
+    "red",
+    "gold",
+    "pink",
+    "face"
+  ],
+  "wires": [],
+  "after": [
+    "03-strip"
+  ]
+}

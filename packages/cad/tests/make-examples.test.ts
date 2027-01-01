@@ -73,8 +73,12 @@ export type Definition = {
   with?: Record<string, { pieces: string[]; says: string }>;
   // Printed parts that go in after everything else, each with its own words.
   last?: Record<string, string>;
-  // How a person powers and works it, in one sentence: the last step of the build guide.
+  // How a person powers and works it, in one sentence: the try-out step of the build guide.
   use?: string;
+  // How a piece goes in, where the ready-made words are not enough: how it is held and reached.
+  fit?: Record<string, string>;
+  // The words of the last step, where the product is closed up or turned to face you.
+  finish?: string;
   // Which part a piece or a custom part is fixed to, if not the chassis.
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
@@ -107,47 +111,62 @@ const sha = (data: string | Uint8Array) => createHash("sha256").update(data).dig
 const chosen = { supplied_by: "openform", obtained: "estimate", source: "Chosen for this example.", date: DATE };
 const nobody = { state: "unknown", reason: "Not measured yet." };
 
-// The build guide: each thing fitted after what it sits on, then its wires, the sketch and a try.
+type Step = Record<string, unknown> & { title: string; instruction: string; action?: { do: string } };
+const recipes = JSON.parse(readFileSync(join(ROOT, "crates/tools/skills/steps.json"), "utf8")) as Record<string, Step>;
+
+// A ready-made step with its {words} filled in, which the AI copies from the same file.
+function recipe(name: string, words: Record<string, string> = {}): Step {
+  const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, key: string) => words[key] as string);
+  const made = structuredClone(recipes[name]) as Step;
+  return { ...made, title: fill(made.title), instruction: fill(made.instruction) };
+}
+
+// The build guide: the wires made ready, each thing soldered and then fitted after what it sits
+// on, the sketch, a try, and the product tidied up and finished.
 function guide(made: Definition) {
-  if (made.steps) {
-    const ids = made.steps.map((s, n) => `${String(n + 1).padStart(2, "0")}-${s.slug}`);
-    return made.steps.map(({ slug: _, wires, ...body }, n) => ({
-      id: ids[n] as string,
-      body: {
-        ...body,
-        ...(wires && { wires: wires.map((w) => w.replace(">", "-to-").replace(/\./g, "-")) }),
-        after: n ? [ids[n - 1]] : [],
-      },
-    }));
-  }
-  const items = [
-    ...(made.custom ?? []).map((c) => ({ id: c.id, name: c.name, printed: true })),
-    ...made.pieces.map(([id, , name]) => ({ id, name, printed: false })),
-  ];
-  const chassis = made.chassis?.name ?? "";
-  const under = (id: string) =>
-    made.turns?.find((t) => t.child === id)?.motor ??
-    made.wheels?.find((w) => w.wheel === id)?.motor ??
-    made.on?.[id] ??
-    "chassis";
-  const names = new Map([["chassis", chassis], ...items.map((i) => [i.id, i.name] as const)]);
   const steps: { id: string; body: object }[] = [];
   const step = (slug: string, body: object) => {
     const id = `${String(steps.length + 1).padStart(2, "0")}-${slug}`;
     steps.push({ id, body: { ...body, after: steps.length ? [steps.at(-1)!.id] : [] } });
   };
-  const called = (id: string) => (names.get(id) as string).toLowerCase();
-  step("chassis", {
-    title: `Print the ${called("chassis")}`,
-    instruction: `Print the ${called("chassis")} and set it on the table.`,
-    pieces: ["chassis"],
-  });
+  const named = (wire: string) => wire.replace(">", "-to-").replace(/\./g, "-");
+  if (made.steps) {
+    for (const { slug, wires, ...body } of made.steps)
+      step(slug, { ...body, ...(wires && { wires: wires.map(named) }) });
+    return steps;
+  }
+  const items = [
+    ...(made.custom ?? []).map((c) => ({ id: c.id, name: c.name, entry: "" })),
+    ...made.pieces.map(([id, entry, name]) => ({ id, name, entry })),
+  ];
+  const chassis = made.chassis?.name ?? "";
+  const motor = (id: string) =>
+    made.turns?.find((t) => t.child === id)?.motor ?? made.wheels?.find((w) => w.wheel === id)?.motor;
+  const under = (id: string) => motor(id) ?? made.on?.[id] ?? "chassis";
+  const names = new Map([["chassis", chassis], ...items.map((i) => [i.id, i.name] as const)]);
+  const lower = (name: string) => name.toLowerCase().replace(/\buno\b/, "Uno");
+  const called = (id: string) => lower(names.get(id) as string);
+  const entries = new Map(items.map((i) => [i.id, i.entry]));
+  // What a jumper's plug goes onto needs no solder: the Uno, a servo's plug and a module's pins.
+  const plugs = (id: string) => /^(arduino|servo|joystick)/.test(entries.get(id) ?? "");
+  const wireId = (w: (typeof made.wires)[number]) => named(`${w[0]}>${w[1]}`);
+  const pinLabel = (end: string) => {
+    const [id, pin] = end.split(".") as [string, string];
+    const entry = known(entries.get(id) as string);
+    return (entry && recordOf(entry, id, entry.name, 1).pins.find((p) => p.id === pin)?.label) || pin;
+  };
   // A wire goes in with the later of its two pieces. The Uno and the batteries come out
-  // with the first piece that is wired to them, so that nothing lies about unused.
+  // just before the first piece that is wired to them, so that nothing lies about unused.
   const hub = (id: string) => id === "board" || id.startsWith("battery");
   const ends = (w: (typeof made.wires)[number]) => [w[0], w[1]].map((end) => end.split(".")[0] as string);
+  step("chassis", { ...recipe("print", { part: called("chassis") }), pieces: ["chassis"] });
+  if (made.wires.length) {
+    step("cut", { ...recipe("cut"), wires: made.wires.map(wireId) });
+    step("strip", { ...recipe("strip"), wires: made.wires.map(wireId) });
+  }
   const fitted = new Set(["chassis"]);
   const connected = new Set<object>();
+  let soldered = 0;
   while (items.length) {
     const ready = (i: (typeof items)[number]) => made.loose?.includes(i.id) || fitted.has(under(i.id));
     const later = (i: (typeof items)[number]) => made.last?.[i.id] !== undefined;
@@ -162,33 +181,77 @@ function guide(made: Definition) {
     const together = made.with?.[item.id];
     const same = items.filter((i) => together?.pieces.includes(i.id));
     for (const other of same) items.splice(items.indexOf(other), 1);
-    const taken = [item, ...along, ...same];
+    const place = (pieces: typeof items) => {
+      const [first] = pieces as [(typeof items)[number]];
+      const what = pieces.map((i) => lower(i.name)).join(" and the ");
+      const where = made.loose?.includes(first.id) ? "table" : called(under(first.id));
+      const body = recipe("place", { part: what, on: where });
+      const own = made.fit?.[first.id];
+      const said = own ?? body.instruction;
+      const many = said.replace("its place", "their places").replace("holds it", "holds them");
+      return { ...body, instruction: pieces.length > 1 ? many : said, pieces: pieces.map((i) => i.id) };
+    };
+    for (const i of along) fitted.add(i.id);
+    const taken = [item, ...same];
     for (const i of taken) fitted.add(i.id);
     const wires = made.wires.filter((w) => !connected.has(w) && ends(w).every((e) => fitted.has(e)));
     for (const w of wires) connected.add(w);
-    const where = made.loose?.includes(item.id)
-      ? "set it beside the product"
-      : `fit it on the ${called(under(item.id))}`;
-    const also = along.length
-      ? ` Put the ${along.map((i) => i.name.toLowerCase()).join(" and the ")} in place too.`
-      : "";
-    const join = wires.length ? ` Connect the ${wires.length === 1 ? "wire" : `${wires.length} wires`} shown.` : "";
+    // Solder joints are made before the piece goes in, while the iron can still reach them.
+    // A battery has one lead of each colour, so all its wires join it at once.
+    for (const battery of [...along, ...taken].filter((i) => i.id.startsWith("battery"))) {
+      const at = made.wires.flatMap((w) =>
+        [w[0], w[1]].filter((end) => end.startsWith(`${battery.id}.`)).map((end) => ({ w, pin: pinLabel(end) })),
+      );
+      for (const pin of new Set(at.map((j) => j.pin))) {
+        const joined = at.filter((j) => j.pin === pin).map((j) => j.w);
+        const [w] = joined as [(typeof made.wires)[number]];
+        const other = ends(w).find((end) => end !== battery.id) as string;
+        const words = { colour: w[2], to: called(other), part: called(battery.id), pin, leg: `${pin} lead` };
+        const body = recipe(joined.length > 1 ? "leads" : "solder", words);
+        step(`solder-${++soldered}`, { ...body, action: { do: "solder", at: battery.id }, wires: joined.map(wireId) });
+      }
+    }
+    for (const w of made.wires) {
+      for (const end of [w[0], w[1]]) {
+        const id = end.split(".")[0] as string;
+        if (plugs(id) || id.startsWith("battery") || !taken.some((i) => i.id === id)) continue;
+        const label = pinLabel(end);
+        // A resistor's legs are alike.
+        const leg = label === "a" ? "one leg" : label === "b" ? "other leg" : `${label} leg`;
+        const other = ends(w).find((part) => part !== id) as string;
+        const body = recipe("solder", { colour: w[2], to: called(other), part: called(id), leg });
+        step(`solder-${++soldered}`, { ...body, action: { do: "solder", at: id }, wires: [wireId(w)] });
+      }
+    }
+    // The joints are made on the table, so the boards come out only after them.
+    if (along.length) step(along.map((i) => i.id).join("-"), place(along));
+    const kind = item.entry.startsWith("servo")
+      ? "servo"
+      : /^(led|push-button|knob|buzzer)/.test(item.entry)
+        ? "panel"
+        : item.entry
+          ? "place"
+          : motor(item.id)
+            ? "shaft"
+            : made.turns?.some((t) => t.child === item.id)
+              ? "pivot"
+              : "glue";
+    const words = { part: lower(item.name), on: made.loose?.includes(item.id) ? "table" : called(under(item.id)) };
+    const body = item.entry || !made.loose?.includes(item.id) ? recipe(kind, words) : recipe("print", words);
+    const own = made.fit?.[item.id] ?? made.last?.[item.id] ?? together?.says;
+    const join = wires.some((w) => ends(w).some(plugs)) ? " Push in the plugs shown." : "";
+    const said = own ?? body.instruction;
     step(item.id, {
-      title: `Fit the ${item.name.toLowerCase()}`,
-      instruction:
-        made.last?.[item.id] ??
-        together?.says ??
-        `${item.printed ? "Print" : "Take"} the ${item.name.toLowerCase()} and ${where}.${also}${join}`,
+      ...body,
+      instruction: said.length + join.length <= 240 ? said + join : said,
       pieces: taken.map((i) => i.id),
-      wires: wires.map(([a, b]) => `${a}-to-${b}`.replace(/\./g, "-")),
+      wires: wires.map(wireId),
     });
   }
-  step("sketch", {
-    title: "Put the sketch on the Uno",
-    instruction: "Plug the Uno into your computer by USB and upload the sketch from openform.",
-    action: { do: "plug", into: "board" },
-  });
-  step("use", { title: "Power it and try it", instruction: made.use ?? "", action: { do: "test" } });
+  step("sketch", { ...recipe("sketch"), action: { do: "plug", into: "board" } });
+  step("use", recipe("test", { use: made.use ?? "" }));
+  const finish = recipe("finish", { part: made.name.toLowerCase() });
+  step("finish", { ...finish, instruction: made.finish ?? finish.instruction, pieces: [], computer: [] });
   return steps;
 }
 

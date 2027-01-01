@@ -44,6 +44,21 @@ The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
   use: "Put four AA cells in the holder, then power the Uno from a USB charger. The cat waves.",
+  fit: {
+    "paw-servo":
+      "Under the cat's raised arm is a slot. Push the three servo wires down it into the stand, then push the servo in after them and screw its two ears.",
+    paw: "Screw the white servo horn onto the shaft, which points out of the cat's side. Then screw the waving arm to the horn through the hole in its shoulder.",
+    button:
+      "Feed the button's two wires down through the small hole in the stand's top, then press the button over the hole and hold it with hot glue.",
+    light:
+      "Feed the light's two wires down through the other small hole in the stand's top, then press the light over it and hold it with hot glue.",
+    resistor: "Turn the stand to its open back. Lay the soldered resistor inside and tape it down.",
+    board:
+      "Turn the stand round: its back is open. Slide the Uno in, USB socket towards the opening, and the battery holder beside it. Tape both down.",
+    cat: "Print the cat in gold, its other colours in the same print or painted on, and glue it on the stand over the square hole, facing away from the open back.",
+  },
+  finish:
+    "Turn the stand to its open back and push the spare wire in, clear of the Uno. Then turn the cat to face you. The back stays open for the USB cable and cells.",
   chassis: {
     name: "Stand",
     code: `// The stand, hollow and open at the back for the electronics. All sizes are in mm, z is
