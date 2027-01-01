@@ -1,0 +1,20 @@
+{
+  "id": "red",
+  "part_id": "red",
+  "name": "Collar and coin mark",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

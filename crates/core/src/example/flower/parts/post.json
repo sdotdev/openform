@@ -1,0 +1,63 @@
+{
+  "id": "post",
+  "name": "Post",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "solid"
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 12421.391999998827,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          0.4709837673588065,
+          -5.1232123307925286e-15,
+          65.55815707611455
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          4182040.777253896,
+          4194521.732165247,
+          1399760.6169112474
+        ],
+        "products": [
+          9.313225746154785e-10,
+          -186237.1080343048,
+          4.656612873077393e-10
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    "masses": []
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

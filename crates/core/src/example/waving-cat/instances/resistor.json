@@ -1,0 +1,20 @@
+{
+  "id": "resistor",
+  "part_id": "resistor",
+  "name": "Resistor",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      35,
+      -30,
+      4
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

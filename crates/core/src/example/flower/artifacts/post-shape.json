@@ -1,0 +1,51 @@
+{
+  "id": "post-shape",
+  "name": "Post, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "post"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "post-code"
+        },
+        "revision": "1dba81a9f2440d5ea25183b37ac4c0ae49f1ae4181fb01dce34527bcdec39355"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Post/view.bin",
+        "bytes": 19920,
+        "sha256": "30ba9b662018db17c76c260873f55014397a36f500f809896dc52e8e48bb24e2"
+      },
+      {
+        "path": "cad/Post/part.solids.json",
+        "bytes": 6626,
+        "sha256": "25eeca805df9691f7a7ef01a45a3797cf0e8cd41b6e716e66449479d9df046fd"
+      },
+      {
+        "path": "cad/Post/shape.json",
+        "bytes": 1237,
+        "sha256": "6745914c8d47d9d6c18a405617347fe4648df2c1695a3ec2da541c183f4a9b60"
+      },
+      {
+        "path": "cad/Post/part.step",
+        "bytes": 391581,
+        "sha256": "b99cbbbee94268bf21a2fa76e04f376b090e8cd236e263278d382b806c962177"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "press",
+  "name": "Watch it wave",
+  "boards": [
+    {
+      "instance_id": "board",
+      "firmware": {
+        "artifact_id": "firmware",
+        "version": 1
+      }
+    }
+  ],
+  "start": [
+    {
+      "joint_id": "wave",
+      "position": 0
+    }
+  ],
+  "contact": "is_reported",
+  "inputs": [],
+  "seconds": 4
+}

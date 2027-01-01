@@ -1,16 +1,12 @@
 {
   "id": "firmware",
-  "name": "Arm firmware",
+  "name": "Waving cat firmware",
   "kind": "firmware",
   "latest": {
     "version": 1,
-    "made_at": "2026-12-27T12:00:00Z",
+    "made_at": "2026-12-31T12:00:00Z",
     "made_by": {
       "who": "openform"
-    },
-    "tool": {
-      "name": "arduino:avr, with Servo 1.3.0",
-      "version": "1.8.6"
     },
     "sources": [
       {
@@ -18,14 +14,18 @@
           "from": "artifact",
           "artifact_id": "sketch"
         },
-        "revision": "500f33c1959cb734054490326c30ea1baa217c346b6bbb4580504b20ed8bc015"
+        "revision": "e520236f08b27fe55a052c55a14a20d66faad9c742aeb6f4fde2ddb22e7b2ab4"
       }
     ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
     "files": [
       {
         "path": "firmware/waving-cat.hex",
-        "bytes": 8437,
-        "sha256": "ae6baa8c3998b9aeb59e0157c4bb16c45ba03dcf277e38a594759031e2d0fe1f"
+        "bytes": 9717,
+        "sha256": "5f61fc36df80d33822ed003e945843dcbcc16b88ded4aed91d668d26355b22c6"
       }
     ]
   }

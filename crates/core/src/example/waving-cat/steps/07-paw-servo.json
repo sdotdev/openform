@@ -1,0 +1,18 @@
+{
+  "title": "Fit the paw servo",
+  "instruction": "Take the paw servo and fit it on the stand. Put the uno and the batteries for the servo in place too. Connect the 4 wires shown.",
+  "pieces": [
+    "paw-servo",
+    "board",
+    "battery"
+  ],
+  "wires": [
+    "paw-servo-power-to-battery-plus",
+    "paw-servo-ground-to-battery-minus",
+    "battery-minus-to-board-gnd-1",
+    "board-d9-to-paw-servo-signal"
+  ],
+  "after": [
+    "06-face"
+  ]
+}

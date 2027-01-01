@@ -1,0 +1,51 @@
+{
+  "id": "pink-shape",
+  "name": "Nose and ears, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "pink"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "pink-code"
+        },
+        "revision": "fe139da3d61507088cb26ef352b9e28f3ecfe6b0e01927f8e1a29c1057a5cb7f"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Nose and ears/view.bin",
+        "bytes": 22440,
+        "sha256": "bb07ee9f0e797a85d0a4c77184012e2af052ed354742d20e446c94af0a307bcf"
+      },
+      {
+        "path": "cad/Nose and ears/part.solids.json",
+        "bytes": 114868,
+        "sha256": "79d5f279f64c4a850272487fc68db31c921a24b9acd17bd18f64e0c38553d8a2"
+      },
+      {
+        "path": "cad/Nose and ears/shape.json",
+        "bytes": 1264,
+        "sha256": "1f27c76355bb952c2d4e64bb1e398cc3361d4c8c93b71707182a460dc859efa0"
+      },
+      {
+        "path": "cad/Nose and ears/part.step",
+        "bytes": 25623,
+        "sha256": "47150f0907568674b45bda560b670d87962f81f670822b5f2c343bb795b314df"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "paw-servo",
+  "part_id": "paw-servo",
+  "name": "Paw servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      16.5,
+      92
+    ],
+    "turn": [
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476
+    ]
+  },
+  "held": false
+}

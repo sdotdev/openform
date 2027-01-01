@@ -1,0 +1,29 @@
+{
+  "id": "gold-code",
+  "name": "Coin and bell, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "gold"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Coin and bell/Coin and bell.js",
+        "bytes": 356,
+        "sha256": "8038be7495bb2533293af06bc274bc616b82b598d6860df124d3d2a9a1c40182"
+      },
+      {
+        "path": "cad/Coin and bell/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

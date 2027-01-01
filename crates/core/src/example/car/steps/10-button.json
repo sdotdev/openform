@@ -1,0 +1,14 @@
+{
+  "title": "Fit the go button",
+  "instruction": "Take the go button and fit it on the chassis. Connect the 2 wires shown.",
+  "pieces": [
+    "button"
+  ],
+  "wires": [
+    "board-d2-to-button-a1",
+    "button-b1-to-board-gnd-3"
+  ],
+  "after": [
+    "09-sensor"
+  ]
+}

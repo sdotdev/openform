@@ -1,0 +1,12 @@
+{
+  "id": "driver-out_4-to-motor-right-a",
+  "from": {
+    "instance_id": "driver",
+    "pin_id": "out_4"
+  },
+  "to": {
+    "instance_id": "motor-right",
+    "pin_id": "a"
+  },
+  "colour": "red"
+}

@@ -1,0 +1,29 @@
+{
+  "id": "pink-code",
+  "name": "Nose and ears, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "pink"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Nose and ears/Nose and ears.js",
+        "bytes": 421,
+        "sha256": "f254c07fe06dce6fa3be2b3aed28d7af4e76309939152914f03453a45cacf6a2"
+      },
+      {
+        "path": "cad/Nose and ears/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

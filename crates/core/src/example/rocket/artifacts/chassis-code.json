@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Launch pad/Launch pad.js",
-        "bytes": 404,
-        "sha256": "582f023df1c7f43ff8f286d6308d5ce8002247789d5be1af51cf674a465353b0"
+        "bytes": 535,
+        "sha256": "ec37278f6b6284be773361d901a79902fc528339d9b068fc0cd8eccdeccc06f1"
       },
       {
         "path": "cad/Launch pad/source.json",

@@ -34,7 +34,7 @@
   },
   "driven_by": {
     "motor": "motor-right",
-    "ratio": 1,
+    "ratio": -1,
     "offset": 0,
     "efficiency": {
       "state": "known",

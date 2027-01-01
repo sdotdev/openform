@@ -1,0 +1,51 @@
+{
+  "id": "red-shape",
+  "name": "Collar and coin mark, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "red"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "red-code"
+        },
+        "revision": "baf3005dd687378f4c4fc782db65edd556fc8c3128513f43b6badc79c0a0df04"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Collar and coin mark/view.bin",
+        "bytes": 8064,
+        "sha256": "f7c40ca64589f4c65295b485bf24baac321d5776794ae5b37bcb8e498600ec43"
+      },
+      {
+        "path": "cad/Collar and coin mark/part.solids.json",
+        "bytes": 9957,
+        "sha256": "824ba564df92109bc89ed553904b36ff1055bc071d2ed8720fd4c0d8066895f4"
+      },
+      {
+        "path": "cad/Collar and coin mark/shape.json",
+        "bytes": 1315,
+        "sha256": "976afbb58c832ebfd75efb7bba9c564277e58f3247ec06bade1a0f73c3ef9102"
+      },
+      {
+        "path": "cad/Collar and coin mark/part.step",
+        "bytes": 21454,
+        "sha256": "c5feb48d8ea8f9c368dfe959de763da48468e7cbc736245fd8194225ae41e90e"
+      }
+    ]
+  }
+}

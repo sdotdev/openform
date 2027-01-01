@@ -49,14 +49,17 @@ function main(cad) {
       name: "Neck and shade",
       code: `// The neck on the servo's shaft, with a hollow shade at its end. All sizes are in mm.
 function main(cad) {
+  // The hub at its foot is pressed over the end of the servo's shaft.
   const neck = cad
-    .makeBox([-5, 16, 24], [5, 22, 128])
+    .makeBox([-5, 13.5, 24], [5, 22, 36])
+    .cut(cad.makeCylinder(2.5, 2, [0, 13.5, 30], [0, 1, 0]))
+    .fuse(cad.makeBox([-5, 16, 30], [5, 22, 128]))
     .fuse(cad.makeBox([-5, 16, 130], [40, 22, 136]))
     .fuse(cad.makeBox([-5, 16, 122], [5, 22, 136]));
   const shade = cad
     .makeCylinder(18, 24, [48, 19, 112])
     .cut(cad.makeCylinder(15, 20, [48, 19, 112]))
-    .cut(cad.makeCylinder(3.5, 8, [48, 19, 130]));
+    .cut(cad.makeCylinder(2.6, 8, [48, 19, 130]));
   return neck.fuse(shade);
 }
 `,
@@ -65,7 +68,7 @@ function main(cad) {
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [30, -64, 4]],
     ["neck-servo", "servo-sg90", "Neck servo", [0, -14, 30], SHAFT_ALONG_Y],
-    ["light", "led-white-5mm", "Light", [48, 19, 130], UPSIDE_DOWN],
+    ["light", "led-white-5mm", "Light", [48, 19, 130.5], UPSIDE_DOWN],
     ["resistor", "resistor", "Resistor", [20, 20, 4]],
     ["battery", "battery-4aa-nimh", "Batteries for the servo", [-22, -46, 4]],
     ["button", "push-button", "Lamp button", [45, 32, 7.5]],

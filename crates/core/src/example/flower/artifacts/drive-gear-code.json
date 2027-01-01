@@ -1,0 +1,29 @@
+{
+  "id": "drive-gear-code",
+  "name": "Drive gear, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "drive-gear"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Drive gear/Drive gear.js",
+        "bytes": 2256,
+        "sha256": "33b40719f11e7f8374f87ab975373d0c2f74758a7964fe767fecb0d31bcbb1b4"
+      },
+      {
+        "path": "cad/Drive gear/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

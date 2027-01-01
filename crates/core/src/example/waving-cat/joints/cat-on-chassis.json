@@ -1,0 +1,9 @@
+{
+  "id": "cat-on-chassis",
+  "name": "Cat on chassis",
+  "parent": "chassis",
+  "child": "cat",
+  "moves": {
+    "motion": "fixed"
+  }
+}

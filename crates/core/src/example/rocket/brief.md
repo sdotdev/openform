@@ -1,6 +1,6 @@
 # Rocket
 
-A rocket on a launch pad. Press the button and it counts down: three beeps and three blinks of the red light. Then the white light under it comes on and it climbs its rail, waits, and comes back down.
+A rocket on a launch pad. Press the button and it counts down: three beeps and three blinks of the red light. Then the white light under it comes on, the gear behind it turns the teeth on its back, and it climbs its rail, waits, and comes back down. It is a model on a lift and does not fly.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
 2. Ask for a change, such as a longer countdown.

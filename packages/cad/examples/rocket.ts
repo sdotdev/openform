@@ -1,21 +1,29 @@
 // The rocket of "Surprise me": it counts down with a beep and a red light, then a servo's
-// wheel drives it up its rail. z is up, x is towards the rail. Sizes are in mm.
+// gear drives it up its rail by the teeth on its back. z is up, x is towards the rail. Sizes are in mm.
+
 import type { Definition } from "../tests/make-examples.test.ts";
+import { along, drawing, gear, rack } from "./gears.ts";
 
 const SHAFT_ALONG_Y: [number, number, number, number] = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
-// A wheel of 20 mm radius moves the rocket this far for each degree.
-const MM_PER_DEGREE = (20 * Math.PI) / 180;
+// A gear of 16 teeth, module 2.5, is 20 mm to its pitch circle, which moves the rack this far for each degree.
+const MODULE = 2.5;
+const PITCH = 20;
+const MM_PER_DEGREE = (PITCH * Math.PI) / 180;
+
+const teeth = gear(MODULE, 16).map(([x, z]): [number, number] => [x - 41, z + 70]);
+// The rack's pitch line touches the gear's, at x = -21. One gap meets the gear's first tooth.
+const strip = rack(MODULE, along(MODULE, 70, 12, 99), 12, 99, 8).map(([x, z]): [number, number] => [x - 21, z]);
 
 export const rocket: Definition = {
   key: "rocket",
   name: "Rocket",
   tagline: "Counts down and lifts off",
   summary:
-    "A rocket on a launch pad. Press its button and an Arduino Uno counts down with beeps and a red light, then a servo drives the rocket up its rail.",
+    "A rocket on a launch pad. Press its button and an Arduino Uno counts down with beeps and a red light, then a servo turns a gear that winds the rocket up its rail.",
   brand: { tagline: "Three, two, one", shape: "circle", letters: "RO", ink: "#7a1420", paper: "#f7efe6" },
   brief: `# Rocket
 
-A rocket on a launch pad. Press the button and it counts down: three beeps and three blinks of the red light. Then the white light under it comes on and it climbs its rail, waits, and comes back down.
+A rocket on a launch pad. Press the button and it counts down: three beeps and three blinks of the red light. Then the white light under it comes on, the gear behind it turns the teeth on its back, and it climbs its rail, waits, and comes back down. It is a model on a lift and does not fly.
 
 1. Open **Model** and press **Start**. openform runs the firmware on a simulated Uno.
 2. Ask for a change, such as a longer countdown.
@@ -35,11 +43,12 @@ This is an example that came with openform.`,
   use: "Put four AA cells in the holder, power the Uno from a USB charger, then press the launch button.",
   chassis: {
     name: "Launch pad",
-    code: `// The pad, the rail that guides the rocket and the stand of the wheel's servo. All sizes
+    code: `// The pad, the rail that guides the rocket and the stand of the gear's servo. All sizes
 // are in mm, z is up.
 function main(cad) {
   const plate = cad.makeBox([-80, -75, 0], [92, 74, 4]);
-  const rail = cad.makeBox([19, -4, 4], [23, 4, 165]);
+  // A T in section, which the rocket's two shoes wrap, so that it can only slide.
+  const rail = cad.makeBox([21, -2.5, 4], [26, 2.5, 165]).fuse(cad.makeBox([18, -6, 4], [21, 6, 165]));
   const stand = cad.makeBox([-62.2, -24, 4], [-30.2, -8, 63.8]);
   return [{ shape: plate.fuse(rail).fuse(stand), name: "Launch pad", colour: "#5b6270" }];
 }
@@ -49,11 +58,18 @@ function main(cad) {
     {
       id: "rocket",
       name: "Rocket",
-      code: `// The rocket, with a flat strip up its back that the wheel drives. All sizes are in mm.
+      code: `// The rocket: teeth down its back, which the gear drives, and two shoes round the rail.
+// All sizes are in mm.
 function main(cad) {
-  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(cad.makeBox([-18, -4, 12], [-12, 4, 100]));
+  const strip = ${drawing(strip)}.sketchOnPlane("XZ", -4).extrude(8);
+  const shoe = (z) =>
+    cad
+      .makeBox([12, -9, z], [22.5, 9, z + 14])
+      .cut(cad.makeBox([17.7, -6.3, z], [21.3, 6.3, z + 14]))
+      .cut(cad.makeBox([21, -2.8, z], [23, 2.8, z + 14]));
+  const body = cad.makeCylinder(14, 88, [0, 0, 12]).fuse(strip).fuse(shoe(20)).fuse(shoe(74));
   const nose = cad.draw([0, 100]).lineTo([14, 100]).lineTo([0, 132]).close().sketchOnPlane("XZ").revolve([0, 0, 1]);
-  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.2 : -28, 6], [2, side > 0 ? 28 : -14.2, 34]);
+  const fin = (side) => cad.makeBox([-2, side > 0 ? 14.1 : -28, 4.2], [2, side > 0 ? 28 : -14.1, 34]);
   return [
     { shape: body, name: "Body", colour: "#e9ecf2" },
     { shape: nose, name: "Nose", colour: "#d8343c" },
@@ -64,16 +80,15 @@ function main(cad) {
     },
     {
       id: "wheel",
-      name: "Drive wheel",
-      code: `// The wheel on the servo's shaft, with a mark so that its turning shows. All sizes are in mm.
+      name: "Drive gear",
+      code: `// The gear on the servo's shaft, which meshes with the teeth on the rocket's back.
+// All sizes are in mm.
 function main(cad) {
-  // Sixteen flat sides, so that the simulation can check it quickly.
-  const at = (n) => [-41 + 20 * Math.cos((n * Math.PI) / 8), 70 + 20 * Math.sin((n * Math.PI) / 8)];
-  let rim = cad.draw(at(0));
-  for (let n = 1; n < 16; n++) rim = rim.lineTo(at(n));
-  const disc = rim.close().sketchOnPlane("XZ", -5).extrude(8);
-  const hole = cad.makeBox([-44, -3, 79], [-38, 5, 85]);
-  return [{ shape: disc.cut(hole), name: "Wheel", colour: "#2f3440" }];
+  const disc = ${drawing(teeth)}.sketchOnPlane("XZ", -5).extrude(10.5);
+  // The end of the servo's shaft, which the gear is pressed onto.
+  const bore = cad.makeCylinder(2.5, 1.5, [-41, -5.5, 70], [0, 1, 0]);
+  const mark = cad.makeBox([-44, -3, 78], [-38, 5, 82]);
+  return [{ shape: disc.cut(mark).cut(bore), name: "Gear", colour: "#d9a12b" }];
 }
 `,
     },
@@ -92,11 +107,12 @@ function main(cad) {
   turns: [
     {
       id: "wheel-turn",
-      name: "Drive wheel",
+      name: "Drive gear",
       motor: "lift-servo",
       child: "wheel",
       about: [-41, 0, 70],
-      axis: [0, 1, 0],
+      // So that the side that meets the rack moves up.
+      axis: [0, -1, 0],
       range: [0, 150],
     },
     {
@@ -139,8 +155,8 @@ function main(cad) {
     ["board.d2", "button.a1", "green"],
     ["button.b1", "board.gnd-3", "black"],
   ],
-  sketch: `// Press the button to launch. Three beeps and blinks count down, then the servo's wheel
-// drives the rocket up its rail, holds it there and brings it back.
+  sketch: `// Press the button to launch. Three beeps and blinks count down, then the servo's gear
+// gear drives the rocket up its rail, holds it there and brings it back.
 #include <Servo.h>
 
 const int BUTTON = 2, COUNT = 6, ENGINE = 7, BUZZER = 8, LIFT = 9;

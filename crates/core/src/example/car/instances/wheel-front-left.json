@@ -1,0 +1,20 @@
+{
+  "id": "wheel-front-left",
+  "part_id": "wheel",
+  "name": "Front left wheel",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      95,
+      61,
+      31.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

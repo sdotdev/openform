@@ -5,8 +5,8 @@
     "motor-right"
   ],
   "wires": [
-    "driver-out_3-to-motor-right-a",
-    "driver-out_4-to-motor-right-b"
+    "driver-out_3-to-motor-right-b",
+    "driver-out_4-to-motor-right-a"
   ],
   "after": [
     "03-motor-left"

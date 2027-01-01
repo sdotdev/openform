@@ -1,0 +1,48 @@
+{
+  "id": "rise",
+  "name": "Post",
+  "parent": "chassis",
+  "child": "post",
+  "moves": {
+    "motion": "slides",
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "lowest": {
+      "state": "known",
+      "number": 0,
+      "unit": "mm",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "highest": {
+      "state": "known",
+      "number": 18.151424220741028,
+      "unit": "mm",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "friction": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "to_start": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "follows": {
+    "joint": "bloom",
+    "ratio": 0.2792526803190927
+  }
+}

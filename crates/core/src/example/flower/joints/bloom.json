@@ -1,18 +1,18 @@
 {
   "id": "bloom",
-  "name": "Petal 1",
+  "name": "Drive gear",
   "parent": "bloom-servo",
-  "child": "petal-1",
+  "child": "drive-gear",
   "moves": {
     "motion": "turns",
     "about_mm": [
-      30,
+      -16,
       0,
-      80
+      32
     ],
     "axis": [
       0,
-      1,
+      -1,
       0
     ],
     "lowest": {

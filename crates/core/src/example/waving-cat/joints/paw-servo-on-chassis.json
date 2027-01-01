@@ -1,0 +1,9 @@
+{
+  "id": "paw-servo-on-chassis",
+  "name": "Paw servo on chassis",
+  "parent": "chassis",
+  "child": "paw-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

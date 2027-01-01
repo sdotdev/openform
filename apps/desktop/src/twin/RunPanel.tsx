@@ -18,6 +18,7 @@ import { useExplain } from "../learn/explain";
 import { PROBLEM } from "../learn/texts";
 import { Yourself } from "../learn/Yourself";
 import { SavedRun } from "../results/SavedRun";
+import { AppControls } from "./AppControls";
 import { byPiece } from "./by-piece";
 import { useChosen } from "./chosen";
 import { boardOf, Firmware } from "./Firmware";
@@ -160,6 +161,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
         tabIndex={-1}
         className="@container relative flex items-center gap-2 rounded-full bg-card px-2 py-1 @2xl:col-start-1 @2xl:row-start-2"
       >
+        <AppControls store={store} />
         <Button
           size="icon-sm"
           className="rounded-full"

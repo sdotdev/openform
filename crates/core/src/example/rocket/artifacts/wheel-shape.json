@@ -1,6 +1,6 @@
 {
   "id": "wheel-shape",
-  "name": "Drive wheel, the shape",
+  "name": "Drive gear, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "wheel-code"
         },
-        "revision": "88f6f9602dbba2799bb012cb7d42d5636ec34e757bf5ac0edfdcce6768d48ea7"
+        "revision": "9da9147b8528855d8a9062ac80f662af9edc187d0d0412cb395540c61636dc95"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Drive wheel/view.bin",
-        "bytes": 3840,
-        "sha256": "534df0a899a7078fd72c465ce03d3fb44f7b6dc6edd25a78273f0d9bd853afc9"
+        "path": "cad/Drive gear/view.bin",
+        "bytes": 19104,
+        "sha256": "a80075c9572a8b7d038b47f49a078d767019281be5558b7a0ca8045e7b25edf9"
       },
       {
-        "path": "cad/Drive wheel/part.solids.json",
-        "bytes": 1796,
-        "sha256": "b9636dc9e4df389b6f1c8e6afa092b395a22266418e4e4f06d67cf780fab7042"
+        "path": "cad/Drive gear/part.solids.json",
+        "bytes": 26908,
+        "sha256": "749603fbb27ae98517e3c48367d10fdc57139570d61f5b36000764d18b8f0480"
       },
       {
-        "path": "cad/Drive wheel/shape.json",
-        "bytes": 1213,
-        "sha256": "78de03b0c7b2c184a7a20ebfb3063aa00fb623ec7e8f248633538b8414be776e"
+        "path": "cad/Drive gear/shape.json",
+        "bytes": 1298,
+        "sha256": "4bf1c91235fcb1df352f1aea2883fa4b5b5f4941f32f598538a123f4555080b5"
       },
       {
-        "path": "cad/Drive wheel/part.step",
-        "bytes": 75586,
-        "sha256": "25804a7db533956feec2de3a729d625af1648884865b8ea5bbf0c766eb70a61d"
+        "path": "cad/Drive gear/part.step",
+        "bytes": 256963,
+        "sha256": "05c06a6e3c95859ac3b5f5ed478ac901351e4f5dc4d9a2a60e5b404de124fde5"
       }
     ]
   }

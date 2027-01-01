@@ -1,10 +1,10 @@
 {
   "id": "sketch",
-  "name": "Arm sketch",
+  "name": "Waving cat sketch",
   "kind": "sketch",
   "latest": {
     "version": 1,
-    "made_at": "2026-12-27T12:00:00Z",
+    "made_at": "2026-12-31T12:00:00Z",
     "made_by": {
       "who": "openform"
     },
@@ -12,8 +12,8 @@
     "files": [
       {
         "path": "firmware/waving-cat.ino",
-        "bytes": 540,
-        "sha256": "ce5c9609e76a5a8440f0c2c6b844be1d6265929220b22627814c1ef31179d09c"
+        "bytes": 1055,
+        "sha256": "6dd0ae4b9eb1ee05a5c1cdbd9f360ad5ddd7a9cca323b3dc1072668a91c69a43"
       }
     ]
   }

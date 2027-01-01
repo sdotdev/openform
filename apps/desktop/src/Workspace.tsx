@@ -20,7 +20,7 @@ import { takeAnswer } from "./guide/take";
 import { Problem } from "./Problem";
 import { preloadWhenIdle } from "./preloadable";
 import { useAppLink } from "./preview/link";
-import { PreviewButton, PreviewWarning, usePreview } from "./preview/Preview";
+import { OpenApp, PreviewButton, PreviewWarning, useOpenApp, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
 import type { Ask, Session, SessionState } from "./session";
 import { SessionsContext, useAsks, useSessionStore } from "./sessions/context";
@@ -128,6 +128,7 @@ export function Workspace({
     () => twinStoreOf(twin, () => session.getState().opened),
     !preview.now || preview.now.state.state === "off" || preview.now.state.state === "stopping",
   );
+  const openApp = useOpenApp(preview, appLink);
   const openedId = opened?.project.manifest.id;
   // They can be put there after this screen is, so it listens for them.
   const partsWait = useSyncExternalStore(onDue, () => openedId !== undefined && hasParts(openedId));
@@ -155,118 +156,122 @@ export function Workspace({
 
   return (
     <SessionContext.Provider value={{ session, state }}>
-      {header &&
-        createPortal(
-          <ProjectTab
-            name={opened.project.manifest.name}
-            folder={opened.folder}
-            readOnly={access.mode === "read_only"}
-            busy={state.busy}
-            shown={shown}
-            asks={asks}
-            titleRef={arrived}
-            onShow={onShow}
-            onClose={async () => {
-              // What keeps it open is said on its own screen.
-              if (!(await session.close())) onShow();
-            }}
-          >
-            <PreviewButton preview={preview} link={appLink} />
-          </ProjectTab>,
-          header,
-        )}
-      {!shown &&
-        above &&
-        sessions &&
-        createPortal(<PreviewWarning preview={preview} store={sessions} of={opened.project.manifest.name} />, above)}
-      <WithCad cad={cad} kept={kept} shown={shown} onFiles={() => show("parts")}>
-        <div className="flex h-full min-h-0 flex-col overflow-auto">
-          <div aria-live="polite">
-            {access.mode === "read_only" && (
-              <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
-            )}
-          </div>
-          {sessions && <Waiting store={sessions} folder={opened.folder} onReview={() => views.current?.chat()} />}
-          {sessions && <PreviewWarning preview={preview} store={sessions} />}
-          <div className="px-3 empty:hidden">
-            <Problem error={state.error} />
-            {/* Said here too, because the Brief may be behind another tab. */}
-            {(state.brief.problem || state.brief.theirs) && (
-              <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-status-warn">
-                The brief is not saved.
-                <Button variant="outline" size="sm" onClick={() => show("brief")}>
-                  Show the Brief
-                </Button>
-              </p>
-            )}
-          </div>
-          <div aria-live="polite" className="shrink-0">
-            {state.notices.length > 0 && (
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard.
-              <ul aria-label="Notices" className="max-h-[min(8rem,20dvh)] overflow-auto border-b" tabIndex={0}>
-                {state.notices.map((notice, at) =>
-                  // Each save tells its own, and a column of them pushes the project off the screen.
-                  notice.notice === "set_aside" && at !== firstAside ? null : (
-                    <li
-                      // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
-                      key={`${notice.notice}-${at}`}
-                      className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
-                    >
-                      <span>
-                        {notice.notice === "set_aside" && asides.length > 1 ? asidesText(asides) : noticeText(notice)}
-                      </span>
-                      <span className="flex shrink-0 gap-2">
-                        {notice.notice === "copied" && copied && (
-                          <Button size="sm" onClick={() => void session.makeIndependent()}>
-                            Give it its own id
+      <OpenApp value={openApp}>
+        {header &&
+          createPortal(
+            <ProjectTab
+              name={opened.project.manifest.name}
+              folder={opened.folder}
+              readOnly={access.mode === "read_only"}
+              busy={state.busy}
+              shown={shown}
+              asks={asks}
+              titleRef={arrived}
+              onShow={onShow}
+              onClose={async () => {
+                // What keeps it open is said on its own screen.
+                if (!(await session.close())) onShow();
+              }}
+            >
+              <PreviewButton preview={preview} link={appLink} />
+            </ProjectTab>,
+            header,
+          )}
+        {!shown &&
+          above &&
+          sessions &&
+          createPortal(<PreviewWarning preview={preview} store={sessions} of={opened.project.manifest.name} />, above)}
+        <WithCad cad={cad} kept={kept} shown={shown} onFiles={() => show("parts")}>
+          <div className="flex h-full min-h-0 flex-col overflow-auto">
+            <div aria-live="polite">
+              {access.mode === "read_only" && (
+                <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
+              )}
+            </div>
+            {sessions && <Waiting store={sessions} folder={opened.folder} onReview={() => views.current?.chat()} />}
+            {sessions && <PreviewWarning preview={preview} store={sessions} />}
+            <div className="px-3 empty:hidden">
+              <Problem error={state.error} />
+              {/* Said here too, because the Brief may be behind another tab. */}
+              {(state.brief.problem || state.brief.theirs) && (
+                <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-status-warn">
+                  The brief is not saved.
+                  <Button variant="outline" size="sm" onClick={() => show("brief")}>
+                    Show the Brief
+                  </Button>
+                </p>
+              )}
+            </div>
+            <div aria-live="polite" className="shrink-0">
+              {state.notices.length > 0 && (
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard.
+                <ul aria-label="Notices" className="max-h-[min(8rem,20dvh)] overflow-auto border-b" tabIndex={0}>
+                  {state.notices.map((notice, at) =>
+                    // Each save tells its own, and a column of them pushes the project off the screen.
+                    notice.notice === "set_aside" && at !== firstAside ? null : (
+                      <li
+                        // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
+                        key={`${notice.notice}-${at}`}
+                        className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
+                      >
+                        <span>
+                          {notice.notice === "set_aside" && asides.length > 1 ? asidesText(asides) : noticeText(notice)}
+                        </span>
+                        <span className="flex shrink-0 gap-2">
+                          {notice.notice === "copied" && copied && (
+                            <Button size="sm" onClick={() => void session.makeIndependent()}>
+                              Give it its own id
+                            </Button>
+                          )}
+                          {notice.notice === "set_aside" && (
+                            <Aside session={session} state={state} namesOf={agentsOf} />
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              notice.notice === "set_aside" ? session.forget("set_aside") : session.dismiss(at)
+                            }
+                          >
+                            Dismiss
                           </Button>
-                        )}
-                        {notice.notice === "set_aside" && <Aside session={session} state={state} namesOf={agentsOf} />}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            notice.notice === "set_aside" ? session.forget("set_aside") : session.dismiss(at)
-                          }
-                        >
-                          Dismiss
-                        </Button>
-                      </span>
-                    </li>
-                  ),
-                )}
-              </ul>
-            )}
-          </div>
-          {/* In a very small window the page scrolls, rather than the panels vanishing. */}
-          <div className="isolate min-h-48 flex-1">
-            {crew.known && (sessions || !link.runs) ? (
-              <TwinContext.Provider value={twin}>
-                <CrewContext.Provider value={crew.feed}>
-                  <SessionsContext.Provider value={sessions}>
-                    <Split
-                      full={full}
-                      chat={
+                        </span>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+            </div>
+            {/* In a very small window the page scrolls, rather than the panels vanishing. */}
+            <div className="isolate min-h-48 flex-1">
+              {crew.known && (sessions || !link.runs) ? (
+                <TwinContext.Provider value={twin}>
+                  <CrewContext.Provider value={crew.feed}>
+                    <SessionsContext.Provider value={sessions}>
+                      <Split
+                        full={full}
+                        chat={
+                          <ViewsContext.Provider value={views.current}>
+                            <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
+                              <Chat />
+                            </ShowTab.Provider>
+                          </ViewsContext.Provider>
+                        }
+                      >
                         <ViewsContext.Provider value={views.current}>
-                          <ShowTab.Provider value={(panel, part) => views.current?.show(panel as ViewId, part)}>
-                            <Chat />
-                          </ShowTab.Provider>
+                          <ProductViews views={views.current} />
                         </ViewsContext.Provider>
-                      }
-                    >
-                      <ViewsContext.Provider value={views.current}>
-                        <ProductViews views={views.current} />
-                      </ViewsContext.Provider>
-                    </Split>
-                  </SessionsContext.Provider>
-                </CrewContext.Provider>
-              </TwinContext.Provider>
-            ) : (
-              <p className="p-3 text-muted-foreground">Opening the panels…</p>
-            )}
+                      </Split>
+                    </SessionsContext.Provider>
+                  </CrewContext.Provider>
+                </TwinContext.Provider>
+              ) : (
+                <p className="p-3 text-muted-foreground">Opening the panels…</p>
+              )}
+            </div>
           </div>
-        </div>
-      </WithCad>
+        </WithCad>
+      </OpenApp>
     </SessionContext.Provider>
   );
 }
