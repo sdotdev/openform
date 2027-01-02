@@ -5,7 +5,7 @@ import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@
 import { Button, Input, PixelLoader, Status } from "@openform/ui";
 import { ChevronDown as ChevronDownIcon } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
-import { LoadingRows } from "@/components/openform/loading";
+import { ConnectionRowsSkeleton } from "@/components/openform/skeletons";
 import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
@@ -487,7 +487,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
           Look again
         </Button>
       )}
-      {!list && !problem && <LoadingRows />}
+      {!list && !problem && <ConnectionRowsSkeleton />}
       {list && store && (
         <ul aria-label="Connections" className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">
           {list.map((c) => (
