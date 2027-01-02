@@ -3,7 +3,7 @@
 
 import type { BuyingItem, BuyingList, Buying as Found, Offer, Part, TallyLine, Tax } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
-import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { PartPicture } from "../cad/PartPicture";
 import { useProject } from "../context";
 import { KeptContext, useKept } from "../kept";
@@ -14,6 +14,7 @@ import {
   moneyText,
   newId,
   offer,
+  placeOf,
   plain,
   seenAgain,
   type Typed,
@@ -363,6 +364,7 @@ function Line({
   line,
   part,
   item,
+  offered,
   list,
   old,
   elsewhere,
@@ -375,6 +377,8 @@ function Line({
   line: TallyLine;
   part: Part | undefined;
   item: BuyingItem | undefined;
+  /** The cheapest offer that was found and waits to be taken. */
+  offered: string | undefined;
   list: BuyingList;
   old: string[];
   elsewhere: string[];
@@ -403,6 +407,7 @@ function Line({
       ),
     );
   const picked = line.cost.from === "offer" ? line.cost.offer : undefined;
+  const best = item?.offers.find((o) => o.id === offered);
   const shopOf = (id: string) => item?.offers.find((o) => o.id === id)?.shop;
   return (
     <li className="py-2">
@@ -417,7 +422,7 @@ function Line({
           {item?.offers.some((o) => old.includes(o.id)) && (
             <span className="text-xs text-status-warn">may have changed</span>
           )}
-          <span className="tabular-nums">{costText(line)}</span>
+          <span className="tabular-nums">{best ? `${moneyText(best.price)} found` : costText(line)}</span>
         </summary>
         <div className="pt-2 pl-1">
           {line.cost.from === "unknown" && <p className="text-muted-foreground">{line.cost.reason}</p>}
@@ -664,6 +669,19 @@ export function Buying() {
   const readOnly = opened.access.mode === "read_only";
   const locked = readOnly || saving;
   const list = found?.list;
+  // The list starts by itself where the computer says which money is used, so that prices can be looked for.
+  const started = useRef(false);
+  useEffect(() => {
+    const place = placeOf(navigator.language);
+    if (!found || found.list || readOnly || started.current || !place || !opened.project.parts.length) return;
+    started.current = true;
+    void save({ format: 1, units: 1, items: [], ...place });
+  });
+  const offered = list && found ? waiting(list, found.tally.lines) : new Map<string, string>();
+  const unlooked = !!found?.tally.lines.some((line) => {
+    const item = list?.items.find((i) => i.id === line.item);
+    return line.cost.from === "unknown" && (!item || (item.supply.by === "bought" && !item.offers.length));
+  });
   return (
     <div className="flex max-w-2xl flex-col gap-3">
       {problem && (
@@ -678,7 +696,7 @@ export function Buying() {
         <>
           {list && <Total save={save} locked={locked} found={found} list={list} />}
           <Settings key={settingsKey(list)} list={list} save={save} locked={locked} />
-          {list && <Look projectId={opened.project.manifest.id} locked={locked} read={read} />}
+          {list && <Look projectId={opened.project.manifest.id} locked={locked} read={read} unlooked={unlooked} />}
           {!list && <p>Say what you pay in, and openform starts a list. Then add the prices you find.</p>}
           {list && (
             <>
@@ -690,6 +708,7 @@ export function Buying() {
                     line={line}
                     part={opened.project.parts.find((p) => p.id === line.part)}
                     item={list.items.find((i) => i.id === line.item)}
+                    offered={line.item ? offered.get(line.item) : undefined}
                     list={list}
                     old={found.tally.old}
                     elsewhere={found.tally.elsewhere}

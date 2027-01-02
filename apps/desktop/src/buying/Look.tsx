@@ -23,6 +23,8 @@ interface Props {
   locked: boolean;
   /** Reads the list again, after offers were added to it. */
   read: () => Promise<void>;
+  /** Something that is bought has had no price looked for yet. */
+  unlooked: boolean;
 }
 
 export function Look(props: Props) {
@@ -30,7 +32,7 @@ export function Look(props: Props) {
   return store ? <Ask {...props} store={store} /> : null;
 }
 
-function Ask({ store, projectId, locked, read }: Props & { store: SessionStore }) {
+function Ask({ store, projectId, locked, read, unlooked }: Props & { store: SessionStore }) {
   const { sessions } = useSessions(store);
   const session = store.current();
   const [looking, setLooking] = useKept<Looking | null>("buy:looking", null);
@@ -38,6 +40,7 @@ function Ask({ store, projectId, locked, read }: Props & { store: SessionStore }
   const [wrong, setWrong] = useKept("buy:look-wrong", "");
   const [sending, setSending] = useState(false);
   const taking = useRef("");
+  const [asked, setAsked] = useKept("buy:asked", false);
   const ended = sessions.find((s) => s.id === looking?.session)?.turns.find((t) => t.id === looking?.turn)?.ended;
 
   const takeThem = useCallback(
@@ -72,6 +75,14 @@ function Ask({ store, projectId, locked, read }: Props & { store: SessionStore }
     if (result.result === "failed") return setWrong(`${result.error.message} ${result.error.next_step}`);
     if (result.answer.answer === "turn") setLooking({ session: session.id, turn: result.answer.value });
   };
+
+  // Prices are looked for by themselves, once, when no turn is in the way. After that it is the button.
+  const idle = !!session && session.turns.every((t) => t.ended);
+  useEffect(() => {
+    if (!unlooked || !idle || locked || asked || looking || sending) return;
+    setAsked(true);
+    void ask();
+  });
 
   return (
     <section aria-label="Look for prices" className="flex flex-col items-start gap-1">
