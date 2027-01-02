@@ -16,14 +16,6 @@ const NAMES = [
   "Resistor",
 ];
 
-/** The driver sets a list without the event that a person's choice makes. */
-const heldBy = (text) =>
-  browser.execute((text) => {
-    const list = document.querySelector("section[data-under] select[id$='-by']");
-    list.value = [...list.options].find((o) => o.text === text).value;
-    list.dispatchEvent(new Event("change", { bubbles: true }));
-  }, text);
-
 describe("the known parts", () => {
   it("are each saved with their pins, a place and a shape", async function () {
     this.timeout(300_000);
@@ -91,11 +83,11 @@ describe("the known parts", () => {
     expect(height).toBeGreaterThan(25);
 
     await picked.$("summary=What holds it, and how it moves").click();
-    await heldBy("Something outside, such as the desk");
+    await choose("section[data-under] [role=combobox][id$=\'-by\']", "Something outside, such as the desk");
     await button("Save how it is held").click();
     await expect(picked).toHaveText(expect.stringContaining("It is held still from outside"));
     expect(knob().held).toBe(true);
-    await heldBy("Small servo");
+    await choose("section[data-under] [role=combobox][id$=\'-by\']", "Small servo");
     await button("Save how it is held").click();
     await expect(picked).toHaveText(expect.stringContaining("It turns on Small servo, driven by Small servo."));
     expect(knob().held).toBe(false);

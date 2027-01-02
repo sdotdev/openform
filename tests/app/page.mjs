@@ -34,16 +34,24 @@ async function unfold(selector) {
 }
 
 /** Opens what the run found, which starts closed: the one key of the run's bar that says it in words. */
-export const results = () => unfold('//*[@id="panel-run"]//button[@aria-expanded and not(@aria-label)]');
+export const results = () =>
+  unfold('//*[@id="panel-run"]//button[@aria-expanded and not(@aria-haspopup) and not(@aria-label)]');
 
 /** Opens the list of pieces, which starts closed. */
 export const pieces = () => unfold('//button[@aria-expanded and starts-with(normalize-space(),"Pieces")]');
 
-/** Opens the words of a problem, which stand behind "More" on its card. */
+/** Opens the words of a problem, which stand behind "More" on its card, and gives the box they are in. */
 export async function more(title) {
-  const details = $(`//li[.//p[normalize-space()="${title}"]]//details`);
-  await details.waitForExist({ timeout: 60_000 });
-  if ((await details.getAttribute("open")) === null) await details.$("summary").click();
+  const button = $(`//li[.//p[normalize-space()="${title}"]]//button[normalize-space()="More"]`);
+  await button.waitForExist({ timeout: 60_000 });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  return $(`[aria-label="More about: ${title}"]`);
+}
+
+/** Chooses from one of openform's lists, as a person does. */
+export async function choose(list, text) {
+  await $(list).click();
+  await $(`//*[@role="option"][normalize-space()="${text}"]`).click();
 }
 
 export async function ready() {
