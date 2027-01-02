@@ -4,7 +4,7 @@
 import type { Command, CommandError, ConnectionSetup } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Get, useFollowEngines } from "../../connections/Get";
+import { DownloadHere, Get, toDownload, useFollowEngines } from "../../connections/Get";
 import { localModels, partsOf } from "../../connections/local";
 import { type ConnectionsStore, useConnections } from "../../connections/store";
 import { whyNot, works } from "../../connections/words";
@@ -184,7 +184,12 @@ function ConnectAI({
           {chosen && atHand(chosen) && chosen.gets.length > 0 && (
             <Get of={chosen} onGet={() => setPicked(local?.value ?? chosen.provider)} />
           )}
-          {chosen && (!missing(chosen) || !atHand(chosen)) && whyNot(chosen) && (
+          {chosen && toDownload(chosen) && !atHand(chosen) ? (
+            <p className="text-center">
+              <DownloadHere of={chosen} />
+            </p>
+          ) : null}
+          {chosen && (!missing(chosen) || (!atHand(chosen) && !toDownload(chosen))) && whyNot(chosen) && (
             <Button size="lg" onClick={onSetUp}>
               Set up {chosen.title}
             </Button>

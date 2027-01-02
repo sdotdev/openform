@@ -17,7 +17,7 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { colourOf } from "../twin/colours";
 import type { Mesh as Shape } from "./files";
-import { arrange, BED_MM } from "./plate";
+import { arrange, BED_MM, PLATE_STEP_MM } from "./plate";
 
 export function PrintBed({
   project,
@@ -56,13 +56,12 @@ export function PrintBed({
     light.position.set(1, -2, 3);
     scene.add(new AmbientLight(0xffffff, 1.2), light);
     // Plates stand side by side. z is up, as it is for a printer.
-    const step = BED_MM * 1.12;
     const plates = Math.max(1, laid.plates);
     const made: (BufferGeometry | MeshStandardMaterial)[] = [];
     for (let n = 0; n < plates; n++) {
       const grid = new GridHelper(BED_MM, 16, 0x8a8a8a, 0x5a5a5a);
       grid.rotation.x = Math.PI / 2;
-      grid.position.set(n * step + BED_MM / 2, BED_MM / 2, -0.05);
+      grid.position.set(n * PLATE_STEP_MM + BED_MM / 2, BED_MM / 2, -0.05);
       scene.add(grid);
     }
     for (const placed of laid.placed) {
@@ -79,11 +78,11 @@ export function PrintBed({
       const material = new MeshStandardMaterial({ color: colourOf(project, part) ?? 0xc9c9c9, roughness: 0.7 });
       made.push(geometry, material);
       const mesh = new Mesh(geometry, material);
-      mesh.position.set(placed.at_mm[0] + placed.plate * step, placed.at_mm[1], placed.at_mm[2]);
+      mesh.position.set(placed.at_mm[0] + placed.plate * PLATE_STEP_MM, placed.at_mm[1], placed.at_mm[2]);
       mesh.quaternion.set(...placed.turn);
       scene.add(mesh);
     }
-    const middle = ((plates - 1) * step + BED_MM) / 2;
+    const middle = ((plates - 1) * PLATE_STEP_MM + BED_MM) / 2;
     const camera = new PerspectiveCamera(35, 1, 1, 20_000);
     camera.up.set(0, 0, 1);
     const far = Math.max(1, plates * 0.8);

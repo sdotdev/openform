@@ -524,11 +524,12 @@ test("a part and the product are written as each kind of file, and an old file s
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await expect(files(page)).toContainText("openform does not check whether a part can be printed or cut.");
   const write = files(page).getByRole("button", { name: "Write the file" });
-  // The second plate stands 20 mm beside the first: 60 + 20 + 60.
+  // The second plate stands 20 mm beside the first: 60 + 20 + 60. For a printer the two lie on the bed,
+  // with the 6 mm that a slicer leaves between them.
   for (const [kind, size] of [
     ["STEP", "140 × 40 × 5 mm"],
-    ["3MF", "140 × 40 × 5 mm"],
-    ["STL", "140 × 40 × 5 mm"],
+    ["3MF", "126 × 40 × 5 mm"],
+    ["STL", "126 × 40 × 5 mm"],
     // This one has y up, whatever the project has.
     ["GLB", "140 × 5 × 40 mm"],
   ] as const) {
@@ -581,7 +582,7 @@ test("a part and the product are written as each kind of file, and an old file s
   // Written again, it is the same file in a new version.
   await choose(files(page).getByLabel("What"), { label: "The whole product, as designed" });
   await write.click();
-  await expect(files(page)).toContainText("exports/Desk arm.stl was written. Read back, it measures 140 × 40 × 8 mm.", {
+  await expect(files(page)).toContainText("exports/Desk arm.stl was written. Read back, it measures 126 × 40 × 8 mm.", {
     timeout: 30_000,
   });
   await expect(list).toHaveCount(5);

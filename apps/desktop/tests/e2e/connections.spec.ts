@@ -266,6 +266,9 @@ test("a kept key can be removed also when the program is off or gone", async ({ 
     connection({ provider: "grok", title: "Grok Build", state: "not_installed", ...kept }),
     connection({ provider: "gemini", title: "Gemini", state: "not_supported", ...kept }),
   ]);
+  // A program that is not here has its maker's page as its one line, and no more.
+  await page.getByRole("button", { name: "Download here: Grok Build" }).click();
+  expect((await sent(page, "get_program")).map((s) => s.args)).toEqual([{ program: "grok" }]);
   for (const name of ["Claude Code", "Grok Build", "Gemini"]) {
     await card(page, name)
       .getByRole("button", { name: `Remove the key: ${name}` })
