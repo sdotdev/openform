@@ -20,6 +20,7 @@ import {
 } from "@openform/ui/icons";
 import { isTauri } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Keep, Remembered } from "@/components/openform/remembered";
 import {
   ConnectionsSkeleton,
   InGitSkeleton,
@@ -189,7 +190,14 @@ export function SettingsPage({
             <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
               Your skills
             </Title>
-            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<SettingsRowsSkeleton />} />
+            <Keep name="app:skills">
+              <YourSkills
+                ask={ask}
+                project={project?.id}
+                pickFolder={pickFolder}
+                fallback={<Remembered name="app:skills" or={<SettingsRowsSkeleton />} />}
+              />
+            </Keep>
           </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>
@@ -260,26 +268,30 @@ export function SettingsPage({
           </TabsContent>
           <TabsContent value="storage">
             {engines.runs && (
-              <Storage
-                fallback={<InGitSkeleton />}
-                onRemoved={() => {
-                  setTheme("dark");
-                  forget(CHAT_WIDTH);
-                  forget(IDEA);
-                  views?.go("brief");
-                }}
-              />
+              <Keep name="app:storage">
+                <Storage
+                  fallback={<Remembered name="app:storage" or={<StorageSkeleton />} />}
+                  onRemoved={() => {
+                    setTheme("dark");
+                    forget(CHAT_WIDTH);
+                    forget(IDEA);
+                    views?.go("brief");
+                  }}
+                />
+              </Keep>
             )}
           </TabsContent>
           <TabsContent value="history">
             {project && (
-              <InGit
-                key={project.id}
-                ask={ask}
-                project_id={project.id}
-                save={project.save}
-                fallback={<StorageSkeleton />}
-              />
+              <Keep name={`app:git.${project.id}`}>
+                <InGit
+                  key={project.id}
+                  ask={ask}
+                  project_id={project.id}
+                  save={project.save}
+                  fallback={<Remembered name={`app:git.${project.id}`} or={<InGitSkeleton />} />}
+                />
+              </Keep>
             )}
           </TabsContent>
           <TabsContent value="about">

@@ -5,6 +5,7 @@ import type { Command, CommandError, ConnectionChoice, ConnectionSetup } from "@
 import { Button, Input, PixelLoader, Status } from "@openform/ui";
 import { ChevronDown as ChevronDownIcon } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
+import { useRemember } from "@/components/openform/remembered";
 import { ConnectionRowsSkeleton } from "@/components/openform/skeletons";
 import type { OnBatch } from "../crew";
 import { Problem } from "../Problem";
@@ -444,6 +445,7 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
   const deny = useRef<HTMLButtonElement>(null);
   const first = questions[0]?.id;
   useFollowEngines(store);
+  const remember = useRemember("app:connections");
   // The question blocks what was just pressed, so it takes the focus, on Deny,
   // and is shown from its top.
   useEffect(() => {
@@ -466,36 +468,38 @@ export default function Connections({ ask, onBatch }: { ask: Ask; onBatch: OnBat
           <Limits of={limits(list)} />
         </section>
       )}
-      {questions.length > 0 && (
-        <div className="mb-2 grid gap-2">
-          {questions.map((question, at) => (
-            <ApprovalCard
-              key={question.id}
-              approval={question}
-              at={at}
-              {...(at === 0 && { denyRef: deny })}
-              stopping={false}
-              answering={answering.has(question.id)}
-              onAnswer={(decision) => void store?.answer(question.id, decision)}
-            />
-          ))}
-        </div>
-      )}
-      <Problem error={problem} />
-      {problem && (
-        <Button variant="outline" size="sm" className="mb-2" onClick={() => void store?.read()}>
-          Look again
-        </Button>
-      )}
-      {!list && !problem && <ConnectionRowsSkeleton />}
-      {list && store && (
-        <ul aria-label="Connections" className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">
-          {list.map((c) => (
-            <Card key={c.provider} of={c} store={store} />
-          ))}
-        </ul>
-      )}
-      {list && store && <AddAgent store={store} />}
+      <div ref={remember}>
+        {questions.length > 0 && (
+          <div className="mb-2 grid gap-2">
+            {questions.map((question, at) => (
+              <ApprovalCard
+                key={question.id}
+                approval={question}
+                at={at}
+                {...(at === 0 && { denyRef: deny })}
+                stopping={false}
+                answering={answering.has(question.id)}
+                onAnswer={(decision) => void store?.answer(question.id, decision)}
+              />
+            ))}
+          </div>
+        )}
+        <Problem error={problem} />
+        {problem && (
+          <Button variant="outline" size="sm" className="mb-2" onClick={() => void store?.read()}>
+            Look again
+          </Button>
+        )}
+        {!list && !problem && <ConnectionRowsSkeleton />}
+        {list && store && (
+          <ul aria-label="Connections" className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">
+            {list.map((c) => (
+              <Card key={c.provider} of={c} store={store} />
+            ))}
+          </ul>
+        )}
+        {list && store && <AddAgent store={store} />}
+      </div>
     </section>
   );
 }

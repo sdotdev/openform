@@ -4,7 +4,8 @@
 import type { Command, CommandError, GitNow } from "@openform/contracts";
 import { Button, Input, Label, Status } from "@openform/ui";
 import { useCallback, useEffect, useState } from "react";
-import { GitCardSkeleton } from "@/components/openform/skeletons";
+import { Remembered } from "@/components/openform/remembered";
+import { InGitSkeleton } from "@/components/openform/skeletons";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { newestText, savedText, shown } from "./words";
@@ -83,6 +84,8 @@ export default function InGit({
 
   const kept = now?.kept;
   const mayPress = kept?.how === "by_openform" || kept?.how === "when_asked";
+  // The whole of it as it was last, until Git has been asked how things stand.
+  if (!now && !error) return <Remembered name={`app:git.${project_id}`} or={<InGitSkeleton />} />;
   return (
     <section aria-labelledby="in-git">
       <h2 id="in-git" className="font-semibold text-base">
@@ -90,7 +93,6 @@ export default function InGit({
       </h2>
       <p className="mt-1 mb-5 text-muted-foreground">For the open project only, not for openform as a whole.</p>
       <div className="grid gap-2 rounded-2xl bg-card p-5">
-        {!now && !error && <GitCardSkeleton />}
         {kept?.how === "no" && (
           <form
             className="grid gap-2"

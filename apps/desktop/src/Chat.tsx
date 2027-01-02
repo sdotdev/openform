@@ -2,6 +2,7 @@
 // there is none to talk to. It never answers by itself.
 
 import { useContext } from "react";
+import { Remembered, useRemember } from "@/components/openform/remembered";
 import { ChatSkeleton } from "@/components/openform/skeletons";
 import { useProject } from "./context";
 import { preloadable } from "./preloadable";
@@ -34,7 +35,12 @@ function NoAgents() {
 
 export function Chat() {
   const agents = useContext(SessionsContext);
+  const remember = useRemember("chat");
   if (!agents) return <NoAgents />;
   // It draws its own section, so that focus moved to it can go on to Deny.
-  return <Talk fallback={<ChatSkeleton />} />;
+  return (
+    <div ref={remember} className="h-full min-h-0">
+      <Talk fallback={<Remembered name="chat" or={<ChatSkeleton />} />} />
+    </div>
+  );
 }
