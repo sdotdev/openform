@@ -133,7 +133,12 @@ export function planned(
   /** By the part's id in the design, one for each piece. */
   const pieces = new Map<string, string[]>();
   const joined = new Set(
-    design.joints.flatMap(({ piece, on }) => (on === "outside" ? [piece.part] : [piece.part, on.part])),
+    // What is followed counts too: the drive that is there is only named, and must be found.
+    design.joints.flatMap(({ piece, on, follows }) => [
+      piece.part,
+      ...(on === "outside" ? [] : [on.part]),
+      ...(follows ? [follows.part] : []),
+    ]),
   );
   const there = partsThere(design, project);
   const before: ProjectRecord[] = [];

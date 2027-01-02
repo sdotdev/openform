@@ -135,7 +135,7 @@ test("questions on one card, then a first design that is in the Brief by itself"
   // The user sees their own words, and can read what else was sent.
   await expect(chat).toContainText("Asked: A macropad for my Windows computer");
   await chat.getByLabel("openform also told the agent how to help").press("Enter");
-  await expect(chat).toContainText("You are working inside openform");
+  await expect(chat).toContainText("You are openform's chat agent");
   await chat.getByLabel("openform also told the agent how to help").press("Enter");
 
   // The first reply holds the brief and the questions. The brief needs no press.
