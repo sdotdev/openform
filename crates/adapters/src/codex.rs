@@ -313,6 +313,9 @@ impl Codex {
         }
         // openform's own tools. They only read, and say so, and then Codex runs
         // them without a question.
+        // A long chat is made shorter at about this many tokens. Codex takes less for
+        // a model with a smaller window.
+        params["config"] = json!({ "model_auto_compact_token_limit": 170_000 });
         if let Some((program, args)) = self.open.server() {
             // A check builds shapes and runs the product, which takes longer than
             // the minute that Codex gives a tool.
@@ -323,7 +326,7 @@ impl Codex {
                     (crate::TOOLS_ASKS_KEY): at.key,
                 });
             }
-            params["config"] = json!({ "mcp_servers": { (crate::TOOLS_SERVER): server } });
+            params["config"]["mcp_servers"] = json!({ (crate::TOOLS_SERVER): server });
         }
         // In "Auto" what the sandbox allows runs unseen, so the user's own Codex
         // settings may not widen it.

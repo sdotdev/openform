@@ -1,0 +1,36 @@
+{
+  "id": "camera",
+  "name": "OV2640 ribbon camera",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.0015,
+      "unit": "kg",
+      "evidence": {
+        "supplied_by": "outside",
+        "obtained": "estimate",
+        "source": "Estimate: Union Image ZY-XSF3M2640B-V1.0 drawing gives no weight.",
+        "date": "2027-01-02"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "Not published."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not published."
+    }
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "bought": {
+      "kind": "yes",
+      "value": true
+    }
+  }
+}

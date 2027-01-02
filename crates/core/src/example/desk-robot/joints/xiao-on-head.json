@@ -1,0 +1,9 @@
+{
+  "id": "xiao-on-head",
+  "name": "XIAO ESP32-S3 Sense on head",
+  "parent": "head",
+  "child": "xiao",
+  "moves": {
+    "motion": "fixed"
+  }
+}

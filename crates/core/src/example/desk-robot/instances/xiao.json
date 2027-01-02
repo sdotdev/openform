@@ -1,0 +1,20 @@
+{
+  "id": "xiao",
+  "part_id": "xiao",
+  "name": "XIAO ESP32-S3 Sense",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -1.5,
+      0,
+      101
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

@@ -131,13 +131,11 @@ for (const theme of ["light", "dark"] as const) {
     // Colours count once nothing fades: the dialog that came in, and what lies behind it, such as
     // the chat's agent picker, which names a program only once the AI programs have been read.
     await expect(page.locator("#provider")).toHaveAttribute("value", /./);
-    await page.evaluate(() =>
-      Promise.allSettled(
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
-          .map((a) => a.finished.catch(() => undefined)),
-      ),
+    // Asked of each one, not awaited: a busy Chromium can leave `finished` unsettled for good.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY || a.playState !== "running"),
     );
     const { violations } = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])

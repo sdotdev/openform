@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Put four AA cells in the holder, plug the Uno and the XIAO into the computer, open app/index.html and press Talk.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "22-sketch"
+  ]
+}

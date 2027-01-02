@@ -16,7 +16,6 @@ async function allow() {
 
 async function work(text) {
   await firstRequest(text);
-  await allow();
   await expect(chat()).not.toHaveText(expect.stringContaining("The agent is starting."));
 }
 

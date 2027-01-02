@@ -1,12 +1,12 @@
 // What openform itself has to say: the keyboard's shortcuts, that a newer version is
-// ready, and that it was updated.
+// ready, and that it was updated. What changed is in WhatsNew.tsx.
 import { Button, PixelLoader } from "@openform/ui";
 import { Dialog, DialogContent, DialogTitle } from "@openform/ui/components/dialog";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { keep, RAN, read } from "../../own";
 import { UPDATING, updateCheck, updateInstall } from "../../transport";
-import { openWeb } from "./desktop";
+import { CHANGES } from "./changes";
 import { Notify } from "./Notifications";
 
 const MAC = navigator.platform.startsWith("Mac");
@@ -28,33 +28,65 @@ const SHORTCUTS: [string, string][] = [
   ["This list", `${MOD}/`],
 ];
 
+/** Work with the 3D view once it is clicked. The same as in Blender, Fusion and AutoCAD where they agree. */
+const VIEW_SHORTCUTS: [string, string][] = [
+  ["Turn", "Drag, arrows"],
+  ["Slide", "Right drag, Shift+drag"],
+  ["Zoom", "Wheel, + and -"],
+  ["Front, right, top", "1, 3, 7"],
+  ["The opposite sides", "Shift+1, 3, 7"],
+  ["Usual view", "0"],
+  ["Frame the picked piece", "F, double click"],
+  ["Show all", "Home"],
+  ["See through", "X"],
+  ["Move, rotate (CAD)", "M, R"],
+  ["Put down", "Esc"],
+];
+
+function Keys({ of }: { of: [string, string][] }) {
+  return (
+    <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
+      {of.map(([what, keys]) => (
+        <div key={what} className="contents">
+          <dt>{what}</dt>
+          <dd className="font-mono text-muted-foreground">{keys}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
-          {SHORTCUTS.map(([what, keys]) => (
-            <div key={what} className="contents">
-              <dt>{what}</dt>
-              <dd className="font-mono text-muted-foreground">{keys}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="grid max-h-[70vh] gap-3 overflow-auto">
+          <Keys of={SHORTCUTS} />
+          <h3 className="font-medium">3D view</h3>
+          <Keys of={VIEW_SHORTCUTS} />
+        </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Once after the version has changed. Not after the first install. */
-export function WasUpdated({ version }: { version: string | undefined }) {
+const NEWS = "openform.news";
+
+/** Once after there is something new. Not after the first install. */
+export function WasUpdated({ version, onShow }: { version: string | undefined; onShow: () => void }) {
   const [updated, setUpdated] = useState(false);
   useEffect(() => {
     if (!version) return;
     const ran = read(RAN);
-    if (ran && ran !== version) setUpdated(true);
+    const news = CHANGES[0]?.id;
+    // An installer can bring changes under the same version number, so the list is asked too.
+    if (ran && (ran !== version || read(NEWS) !== news)) setUpdated(true);
     // Kept at the first press, not on arrival: a profile that nobody has used stores nothing.
-    const note = () => keep(RAN, version);
+    const note = () => {
+      keep(RAN, version);
+      if (news) keep(NEWS, news);
+    };
     addEventListener("pointerdown", note, { once: true, capture: true });
     addEventListener("keydown", note, { once: true, capture: true });
     return () => {
@@ -66,8 +98,8 @@ export function WasUpdated({ version }: { version: string | undefined }) {
   return (
     <Notify>
       <p data-notice className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2">
-        openform was updated to {version}.
-        <Button size="sm" onClick={() => void openWeb("whats_new")}>
+        openform was updated.
+        <Button size="sm" onClick={onShow}>
           What's new
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setUpdated(false)}>

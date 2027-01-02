@@ -98,10 +98,11 @@ export function ByHand({
         </div>
       )}
       <Holds piece={piece} shape={shapeOf(piece.id)} readOnly={readOnly} busy={busy} save={save} show={show} />
+      {!readOnly && <p className="text-xs text-muted-foreground">Changes by hand save by themselves.</p>}
       <div role="status" className="flex flex-wrap items-center gap-2 empty:hidden">
         {done && (
           <>
-            <span>{done.text}</span>
+            <span>{done.text} Saved.</span>
             {!readOnly && (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void undo()}>
                 Undo

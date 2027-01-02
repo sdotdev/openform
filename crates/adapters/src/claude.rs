@@ -264,6 +264,9 @@ pub fn environment(environment: Environment, own: &Path) -> Environment {
         .with("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
         // Usage reports, and changing itself in the middle of a session.
         .with("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+        // A long chat is made shorter at about this many tokens, not only when the
+        // model's window, which can be a million, is full.
+        .with("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "200000")
         // The commands that it runs do not get the user's key.
         .with(name, value)
 }

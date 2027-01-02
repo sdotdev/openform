@@ -138,6 +138,8 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::DecideWork { .. }
         | Command::DecideTask { .. }
         | Command::FindOffers { .. }
+        // It spends the user's plan.
+        | Command::Explain { .. }
         | Command::TakeOffers { .. }
         | Command::Prompt { .. }
         | Command::AddToTurn { .. }

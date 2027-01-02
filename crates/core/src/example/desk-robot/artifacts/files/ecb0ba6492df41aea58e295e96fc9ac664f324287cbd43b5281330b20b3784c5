@@ -1,5 +1,0 @@
-// A green antenna, pegged into the top of the head. All sizes are in mm.
-function main(cad) {
-  const rod = cad.makeCylinder(2, 23, [0, 0, 108]).fuse(cad.makeSphere(6).translate([0, 0, 135]));
-  return [{ shape: rod, name: "Antenna", colour: "#35c46a" }];
-}

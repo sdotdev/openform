@@ -12,6 +12,7 @@ import {
   Folder as FolderIcon,
   Lock as LockIcon,
 } from "@openform/ui/icons";
+import { cn } from "@openform/ui/lib/utils";
 import {
   lazy,
   Suspense,
@@ -28,12 +29,15 @@ import { useProject } from "../context";
 import { useActivity } from "../features/shell/AgentCursor";
 import { ViewsContext } from "../features/shell/views";
 import { useRoles } from "../roles";
+import { ExplainLine } from "../sessions/ExplainLine";
 import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
 import { diff, type Line } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
 import { languageOf } from "./language";
 import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
+
+const MOD = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
 
 const nothing = () => () => {};
 const none = () => undefined;
@@ -499,6 +503,21 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
     reread();
   };
 
+  // Ctrl or Cmd S saves the file also when the text does not have the focus. The editor keeps its own.
+  const saveOpen = useRef(save);
+  saveOpen.current = save;
+  const savable = editing && changed && !conflict;
+  useEffect(() => {
+    if (!savable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      void saveOpen.current();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [savable]);
+
   const start = () => {
     if (current === undefined || found?.revision === undefined) return;
     const fresh = { text: current, base: current, revision: found.revision, ...writtenAs(disk ?? "") };
@@ -538,13 +557,13 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             )}
             {open ? (
               <>
-                <span role="status" className="text-xs text-muted-foreground">
+                <span role="status" className={cn("text-xs", changed ? "text-status-warn" : "text-muted-foreground")}>
                   {saving
                     ? "Saving…"
                     : !changed
                       ? "Saved"
                       : draftLasts(id, path)
-                        ? "Not saved"
+                        ? `Not saved yet. Press Save or ${MOD}S.`
                         : "Not saved, and lost if openform closes"}
                 </span>
                 <Button variant="ghost" size="sm" onClick={stop}>
@@ -748,13 +767,24 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
   const programmer = useRoles()("code");
   const pointable = !programmer && !prose;
   const [pointed, setPointed] = useState<number>();
-  const line = pointed !== undefined && pointed < count ? pointed : undefined;
+  // The line stays while its explanation is open.
+  const [held, setHeld] = useState<number>();
+  const at = held ?? pointed;
+  const line = at !== undefined && at < count ? at : undefined;
   /** What the request is about: the words that are marked, or else the line pointed at. */
   const quoted = (at: number) => {
     const marked = window.getSelection()?.toString().trim();
     const words = marked || lines.split("\n")[at] || "";
     const where = marked ? `this part of ${visible(path)}` : `line ${at + 1} of ${visible(path)}`;
     return { where, words: words.replace(/^/gm, "> ") };
+  };
+  /** The marked words, or else the line, with its neighbours to go by. */
+  const around = (at: number) => {
+    const all = lines.split("\n");
+    const marked = window.getSelection()?.toString().trim();
+    const near = all.slice(Math.max(0, at - 8), at + 9);
+    near[Math.min(at, 8)] = `>> ${all[at] ?? ""}`;
+    return `File: ${visible(path)}\n${near.join("\n")}${marked ? `\nThe part to explain:\n${marked}` : ""}`;
   };
   const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
@@ -804,15 +834,11 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
             className="absolute right-0 flex h-5 items-center gap-0.5 rounded-md bg-popover font-sans shadow-md ring-1 ring-foreground/10"
             style={{ top: `${line * 1.25}rem` }}
           >
-            <PutInChat
-              bare
-              label={() => "Explain"}
-              about={`line ${line + 1}`}
-              look={{ size: "xs", className: "h-5" }}
-              text={() => {
-                const { where, words } = quoted(line);
-                return `Explain ${where} in plain words:\n${words}`;
-              }}
+            <ExplainLine
+              key={line}
+              line={line}
+              code={() => around(line)}
+              onOpenChange={(open) => setHeld(open ? line : undefined)}
             />
             <PutInChat
               bare

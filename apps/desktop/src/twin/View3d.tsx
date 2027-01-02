@@ -1,6 +1,6 @@
 import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
 import { entryOf } from "@openform/library";
-import { add, type Frame, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
+import { add, type Frame, litArea, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
@@ -24,7 +24,7 @@ import {
   Ruler as RulerIcon,
 } from "@openform/ui/icons";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { LoadingRows } from "@/components/openform/loading";
+import { UnderSkeleton } from "@/components/openform/skeletons";
 import type { Tool } from "../cad/CadTools";
 import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
@@ -52,6 +52,7 @@ import { useChosen, usePicked } from "./chosen";
 import { colourOf, wireColour } from "./colours";
 import { freshText, useFresh } from "./fresh";
 import { controlOf, grab } from "./hands";
+import { viewKey } from "./keys";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { lookingAt } from "./looking";
 import { keepPicture } from "./picture";
@@ -76,18 +77,6 @@ const NONE: ReadonlyMap<string, Missing> = new Map();
 
 /** A press that moves the mouse further than this, in pixels, turns the view and picks nothing. */
 const STILL = 4;
-
-/** Radians for one press of a key or button. */
-const TURN = 0.2;
-const KEYS: Record<string, [number, number] | number> = {
-  ArrowLeft: [-TURN, 0],
-  ArrowRight: [TURN, 0],
-  ArrowUp: [0, TURN],
-  ArrowDown: [0, -TURN],
-  "+": 0.8,
-  "=": 0.8,
-  "-": 1.25,
-};
 
 const MOVES = [
   ["Turn left", "ArrowLeft", ArrowLeftIcon],
@@ -350,10 +339,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) => {
             const part = project.instances.find((i) => i.id === id)?.part_id;
             const known = project.parts.find((p) => p.id === part);
-            // Only the library's small screen, whose lit area is known.
-            return known && reading.kind === "pixels" && reading.on && entryOf(known)?.id === "oled-128x64"
-              ? [[id, picture(reading)] as const]
-              : [];
+            if (!known || reading.kind !== "pixels" || !reading.on) return [];
+            // Only a screen whose lit area is known. The library's small screen was drawn before parts could say it.
+            const lit =
+              litArea(known) ??
+              (entryOf(known)?.id === "oled-128x64" ? { width: 21.74, height: 10.86, x: 0, y: 2.03 } : undefined);
+            return lit ? [[id, { picture: picture(reading), lit }] as const] : [];
           }),
         ),
       );
@@ -489,11 +480,45 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     });
   }, [view, handled, hand, project, shapes, meshes, only]);
 
-  const press = (key: string) => {
-    const by = KEYS[key];
-    if (by === undefined || !view) return false;
-    if (typeof by === "number") view.zoom(by);
-    else view.turn(...by);
+  const press = (event: Parameters<typeof viewKey>[0]) => {
+    const to = viewKey(event);
+    if (!to || !view) return false;
+    switch (to.do) {
+      case "turn":
+        view.turn(to.angle, to.height);
+        break;
+      case "look":
+        view.look(to.angle, to.height);
+        break;
+      case "pan":
+        view.pan(to.x, to.y);
+        break;
+      case "zoom":
+        view.zoom(to.by);
+        break;
+      case "frame":
+        view.fit(picked && new Set([picked.id]));
+        break;
+      case "all":
+        view.fit();
+        break;
+      case "through":
+        look({ ...looking, way: looking.way === "through" ? "whole" : "through" });
+        break;
+      case "move":
+      case "rotate": {
+        if (mode !== "cad" || !canEdit) return false;
+        const next = to.do === "move" ? "translate" : "rotate";
+        setTool(undefined);
+        setHand(hand === next ? undefined : next);
+        break;
+      }
+      case "drop":
+        if (hand || tool) {
+          setHand(undefined);
+          setTool(undefined);
+        } else pick(undefined);
+    }
     return true;
   };
 
@@ -592,19 +617,24 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               ref={canvas}
               tabIndex={0}
               role="img"
-              aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom. Dragging a piece on a joint moves it. Pick a piece in the list of pieces.`}
+              aria-label={`3D view of ${drawn} of ${instances.length} pieces. Arrow keys turn it, plus and minus zoom, F frames the picked piece. Dragging a piece on a joint moves it. Pick a piece in the list of pieces.`}
               className="absolute inset-0 size-full touch-none"
               onKeyDown={(e) => {
-                if (!e.ctrlKey && !e.metaKey && press(e.key)) e.preventDefault();
+                if (press(e)) e.preventDefault();
               }}
               onPointerDown={(e) => {
                 if (view?.holding()) return;
+                // The middle button would otherwise start the page scrolling by itself.
+                if (e.button === 1) e.preventDefault();
+                e.currentTarget.focus({ preventScroll: true });
                 e.currentTarget.setPointerCapture(e.pointerId);
-                pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
+                // With Shift the view slides, and nothing is picked or dragged.
+                const plain = e.button === 0 && !e.shiftKey;
+                pressed.current = plain ? { x: e.clientX, y: e.clientY } : undefined;
                 const { left, top } = e.currentTarget.getBoundingClientRect();
                 const [x, y] = [e.clientX - left, e.clientY - top];
                 // In a run, what a person works is taken hold of. With Alt the view turns.
-                const worked = e.button === 0 && !e.altKey && playing && !preview ? view?.at(x, y) : undefined;
+                const worked = plain && !e.altKey && playing && !preview ? view?.at(x, y) : undefined;
                 const control = worked ? controlOf(project, worked) : undefined;
                 if (view && worked && control) {
                   pressed.current = undefined;
@@ -614,7 +644,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   return;
                 }
                 // With Alt the view turns, also over a piece that could be dragged.
-                const range = e.button === 0 && !e.altKey ? jointAt(x, y) : undefined;
+                const range = plain && !e.altKey ? jointAt(x, y) : undefined;
                 const at = pose.find((p) => p.joint_id === range?.joint.id)?.position ?? 0;
                 drag.current = range && { joint: range.joint.id, x, y, to: at };
               }}
@@ -629,7 +659,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 if (drag.current) {
                   drag.current = undefined;
                   setStill(pose);
-                } else view?.settle();
+                } else if (!from) view?.settle();
                 if (!from) return;
                 const { left, top } = e.currentTarget.getBoundingClientRect();
                 const [x, y] = [e.clientX - left, e.clientY - top];
@@ -667,9 +697,22 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   jointTo(held.joint, held.to);
                   return;
                 }
-                if (e.buttons === 1) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
+                // Left turns, right slides, middle turns. Shift makes left and middle slide.
+                if (e.buttons === 2 || (e.shiftKey && (e.buttons === 1 || e.buttons === 4))) {
+                  view?.pan(e.movementX, e.movementY);
+                } else if (e.buttons === 1 || e.buttons === 4) view?.turn(-e.movementX * 0.01, e.movementY * 0.01);
               }}
               onWheel={(e) => view?.zoom(e.deltaY > 0 ? 1.1 : 0.9)}
+              onContextMenu={(e) => e.preventDefault()}
+              onDoubleClick={(e) => {
+                const { left, top } = e.currentTarget.getBoundingClientRect();
+                const id = view?.at(e.clientX - left, e.clientY - top);
+                setAsked(undefined);
+                view?.fit(id ? new Set([id]) : undefined);
+              }}
+              onAuxClick={(e) => {
+                if (e.button === 1 && e.detail === 2) view?.fit();
+              }}
             />
             <div
               ref={labels}
@@ -884,7 +927,15 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                             className="max-h-(--available-height) w-80 overflow-auto p-3"
                           >
                             {name === "Export" ? (
-                              <ExportPanel close={() => setUnder(undefined)} fallback={<LoadingRows />} />
+                              <ExportPanel
+                                close={() => setUnder(undefined)}
+                                fallback={
+                                  <UnderSkeleton
+                                    title="Export"
+                                    about="Writes a file of a part or of the whole product."
+                                  />
+                                }
+                              />
                             ) : (
                               <FitPanel
                                 shown={pair}
@@ -894,7 +945,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                                   setUnder({ name: "Check fit", pair });
                                 }}
                                 close={() => setUnder(undefined)}
-                                fallback={<LoadingRows />}
+                                fallback={
+                                  <UnderSkeleton
+                                    title="How the pieces fit"
+                                    about="Compares the exact shapes of the pieces where they are placed, and says which overlap, which touch and how far apart the rest are."
+                                  />
+                                }
                               />
                             )}
                           </PopoverContent>
@@ -1011,7 +1067,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                         size="icon-sm"
                         aria-label={name}
                         title={name}
-                        onClick={() => press(key)}
+                        onClick={() => press({ key })}
                       >
                         <Icon aria-hidden />
                       </Button>
@@ -1035,7 +1091,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     size="icon-sm"
                     className={TOOL}
                     aria-label="Show all"
-                    title="Show all"
+                    title="Show all (Home)"
                     onClick={() => view?.fit()}
                   >
                     <MaximizeIcon aria-hidden />

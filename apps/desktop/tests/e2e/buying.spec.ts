@@ -86,6 +86,8 @@ const saved = async (page: Page) =>
   (await sent(page, "save_buying")).at(-1)?.args as { list: Buying["list"]; based_on?: string } | undefined;
 
 test("a list starts with the currency that the user types", async ({ page }) => {
+  // With no country in the language, openform cannot start the list by itself.
+  await page.addInitScript(() => Object.defineProperty(navigator, "language", { get: () => "en" }));
   await open(page, {});
   await page.getByLabel("Currency", { exact: true }).fill("gbp");
   await page.getByRole("button", { name: "Start the list" }).click();
@@ -250,7 +252,8 @@ test("an agent is asked for prices, and its answer is taken when the turn ends",
   await startSession(page);
   await tell(page, [["session.ready", { provider: "opencode", resumed: false }]]);
   await tab(page, "Buy");
-  await look.getByRole("button", { name: "Ask OpenCode to look for prices" }).click();
+  // It asks by itself, once.
+  await expect(look.getByRole("button", { name: "Ask OpenCode to look for prices" })).toBeDisabled();
   await expect(look).toContainText("It is looking.");
   expect(await sent(page, "take_offers")).toEqual([]);
   await tell(page, [

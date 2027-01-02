@@ -38,6 +38,8 @@ export type Definition = {
   // Left out, with the sketch and the run, by a product that is only looked at.
   chassis?: { name: string; code: string };
   pieces: [id: string, entry: string, name: string, at: Point, turn?: Turn][];
+  // Bought parts that are not in the library: the record and shape code a piece's entry stands for.
+  own?: Record<string, { record: object; shape: string }>;
   // mirrored: its motor faces the other way, and turns the wheel backwards for the same voltage.
   wheels?: { id: string; motor: string; wheel: string; about: Point; mirrored?: boolean }[];
   // Parts made from code besides the chassis, drawn where they stand.
@@ -161,7 +163,9 @@ function guide(made: Definition) {
   const pinLabel = (end: string) => {
     const [id, pin] = end.split(".") as [string, string];
     const entry = known(entries.get(id) as string);
-    return (entry && recordOf(entry, id, entry.name, 1).pins.find((p) => p.id === pin)?.label) || pin;
+    const own = made.own?.[entries.get(id) as string]?.record as ReturnType<typeof recordOf> | undefined;
+    const record = own ?? (entry && recordOf(entry, id, entry.name, 1));
+    return record?.pins.find((p) => p.id === pin)?.label || pin;
   };
   // A wire goes in with the later of its two pieces. The Uno and the batteries come out
   // just before the first piece that is wired to them, so that nothing lies about unused.
@@ -415,6 +419,13 @@ async function write(made: Definition, client: CadClient) {
   const parts = new Map<string, string>();
   for (const [id, entry, name, at, turn = [0, 0, 0, 1]] of made.pieces) {
     let part = parts.get(entry);
+    const own = made.own?.[entry];
+    if (!part && own) {
+      part = id;
+      parts.set(entry, part);
+      put(`parts/${part}.json`, { ...own.record, id: part });
+      await shape(part, name, own.shape);
+    }
     if (!part) {
       const found = known(entry);
       if (!found?.shape) throw new Error(`no shape for ${entry}`);

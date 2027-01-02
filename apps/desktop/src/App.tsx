@@ -23,6 +23,7 @@ import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./featu
 import { Header } from "./features/shell/Header";
 import { NoticeProvider, Notify } from "./features/shell/Notifications";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
+import { WhatsNew } from "./features/shell/WhatsNew";
 import { keep, REOPEN, read, TAB } from "./own";
 import { Palette } from "./Palette";
 import type { Projects } from "./projects";
@@ -66,6 +67,7 @@ export function App({
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [news, setNews] = useState(false);
   /** Counts the times the opening was asked for again. */
   const [replay, setReplay] = useState(0);
   /** The first start shows openform's question itself. */
@@ -265,6 +267,7 @@ export function App({
           onAbout={() => setSettings("about")}
           onCommands={() => setPalette(true)}
           onShortcuts={() => setShortcuts(true)}
+          onNews={() => setNews(true)}
           onShowFolder={folder === undefined ? undefined : () => void showFolder(folder)}
           project={opened?.project}
           onSoftware={
@@ -274,7 +277,8 @@ export function App({
           }
           onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
         />
-        <WasUpdated version={about?.version} />
+        <WasUpdated version={about?.version} onShow={() => setNews(true)} />
+        <WhatsNew open={news} onOpenChange={setNews} />
         <UpdateReady />
         <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
         <Waiting
@@ -296,7 +300,7 @@ export function App({
           {/* What is under the settings stays as it was, and takes no presses. */}
           <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
             <OpenConnections value={openSettings}>
-              <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+              <Suspense fallback={<Opening label="Loading the project…" />}>
                 {/* One that is not on screen shows only its tab, and what works in it goes on. */}
                 {open.map((one) => (
                   <Project

@@ -37,8 +37,6 @@ describe("a requirement that a run checks", () => {
 
     await tab("Brief");
     await firstRequest("Hello");
-    await button("Allow once").waitForEnabled();
-    await button("Allow once").click();
     await $("#prompt").setValue("fake:approve");
     await $('button[aria-label="Send message"]').waitForEnabled();
     await $('button[aria-label="Send message"]').click();

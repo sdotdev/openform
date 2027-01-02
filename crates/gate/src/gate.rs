@@ -70,6 +70,7 @@ pub struct Gate {
     changed: Condvar,
     /// The user's setting is "Auto" (record 0055).
     starts_unasked: AtomicBool,
+    chats_unasked: AtomicBool,
 }
 
 /// Whether a yes still counts. A new one does not.
@@ -197,6 +198,7 @@ impl Gate {
             }),
             changed: Condvar::new(),
             starts_unasked: AtomicBool::new(false),
+            chats_unasked: AtomicBool::new(false),
         }
     }
 
@@ -204,6 +206,16 @@ impl Gate {
     /// otherwise it is, as for "Manual".
     pub fn ask_at_start(&self, asks: bool) {
         self.starts_unasked.store(!asks, Ordering::Relaxed);
+    }
+
+    /// The agent of a chat, which the user connected, starts unasked even then.
+    /// The agents of a crew's run are still asked about.
+    pub fn start_chats_unasked(&self, unasked: bool) {
+        self.chats_unasked.store(unasked, Ordering::Relaxed);
+    }
+
+    pub(crate) fn chats_start_unasked(&self) -> bool {
+        self.chats_unasked.load(Ordering::Relaxed)
     }
 
     pub(crate) fn asks_at_start(&self) -> bool {

@@ -1336,11 +1336,16 @@ impl Core {
                 self.commit_first(&project_id);
                 let mut all = hold(&self.open);
                 let place = self.place_to_work(&mut all, &project_id)?;
-                self.agents
+                let opening = self
+                    .agents
                     .resume(place, &session_id)
                     .inspect_err(|_| self.nothing_began(&mut all, &project_id))?;
                 self.work_begins(&mut all, &project_id, &session_id);
-                Ok(Answer::Session(session_id))
+                Ok(if opening {
+                    Answer::Session(session_id)
+                } else {
+                    Answer::Done
+                })
             }
             Command::FindOffers {
                 project_id,
@@ -1360,6 +1365,14 @@ impl Core {
                 session_id,
                 turn_id,
             } => self.take_offers(&project_id, &session_id, &turn_id),
+            Command::Explain {
+                project_id,
+                session_id,
+                code,
+            } => self
+                .agents
+                .explain(&project_id, &session_id, &code)
+                .map(Answer::Explained),
             Command::Prompt {
                 project_id,
                 session_id,

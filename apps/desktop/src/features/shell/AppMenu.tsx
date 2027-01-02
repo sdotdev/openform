@@ -30,6 +30,7 @@ export interface MenuActions {
   onAbout: () => void;
   onCommands: () => void;
   onShortcuts: () => void;
+  onNews: () => void;
   /** Absent with no project on screen. */
   onShowFolder?: (() => void) | undefined;
   /** The project on screen, whose views are listed. */
@@ -127,6 +128,7 @@ export function AppMenu({
           <MenubarItem onClick={actions.onShortcuts}>
             Keyboard shortcuts<MenubarShortcut>{MOD}/</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onClick={actions.onNews}>What's new</MenubarItem>
           {app && <MenubarItem onClick={() => void openWeb("problem")}>Report a problem</MenubarItem>}
           <MenubarItem onClick={actions.onAbout}>About openform</MenubarItem>
         </MenubarContent>
