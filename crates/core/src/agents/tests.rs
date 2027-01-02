@@ -966,7 +966,7 @@ fn a_crew_is_held_to_what_the_user_allowed() {
     };
     assert_eq!(start(Some(RunId::new())), ErrorCode::NotAllowed);
     // By hand it goes further, and there is no such program yet.
-    assert_eq!(start(None), ErrorCode::NotSupported);
+    assert_eq!(start(None), ErrorCode::NotFound);
 }
 
 #[test]
@@ -1085,14 +1085,14 @@ fn the_screen_is_told_what_is_there_and_nothing_starts() {
         .iter()
         .map(|c| (c.title.clone(), c.state, c.choice.on))
         .collect();
-    use ConnectionState::{NotChecked, NotInstalled, NotSupported, Off};
+    use ConnectionState::{NotChecked, NotInstalled, Off};
     let gemini = "Gemini (Antigravity)";
     let expected = [
         ("Codex", NotChecked, true),
         ("Claude Code", NotInstalled, true),
         ("OpenCode", NotChecked, true),
-        (gemini, NotSupported, true),
-        ("Grok Build", NotSupported, false),
+        (gemini, NotInstalled, true),
+        ("Grok Build", NotInstalled, false),
     ];
     assert_eq!(states, expected.map(|(n, s, on)| (n.to_owned(), s, on)));
     // Whoever may not have read the terms, and what a crew risks, is said.

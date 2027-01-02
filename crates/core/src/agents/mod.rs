@@ -1550,9 +1550,9 @@ fn changed(histories: &Histories, source: Source, provider: Provider) {
     let _ = histories.app().and_then(|app| app.add(vec![told]));
 }
 
-/// The others need a terminal, or cannot be started yet.
+/// The others need a terminal.
 fn can_sign_in(provider: Provider) -> bool {
-    provider == Provider::Codex
+    matches!(provider, Provider::Codex | Provider::Gemini | Provider::Grok)
 }
 
 /// `own_copy` is openform's download of the program, where that is the one in use. No
