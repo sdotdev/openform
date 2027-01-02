@@ -40,7 +40,6 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable && rustc -V && sw_vers
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v1-rust
           workspaces: trials/0.1-tauri
           shared-key: mac-probe
       - run: npm ci
