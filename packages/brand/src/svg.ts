@@ -26,9 +26,10 @@ export function line(
   room: number,
   fill: string,
   weight = 400,
+  family = "Geist, sans-serif",
 ): string {
   // About the width of a letter of the app's font, for each unit of its size.
   const wide = [...text].length * size * 0.56;
   const fitted = wide > room ? (size * room) / wide : size;
-  return `<text x="${n(x)}" y="${n(y)}" font-family="Geist, sans-serif" font-size="${n(fitted)}" font-weight="${weight}" text-anchor="middle" fill="${fill}">${escaped(text)}</text>`;
+  return `<text x="${n(x)}" y="${n(y)}" font-family="${family}" font-size="${n(fitted)}" font-weight="${weight}" text-anchor="middle" fill="${fill}">${escaped(text)}</text>`;
 }

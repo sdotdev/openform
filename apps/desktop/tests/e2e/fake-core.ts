@@ -635,11 +635,17 @@ export async function fakeCore(page: Page, core: Core = {}) {
             if (theirs && kept_brand.file) {
               kept_brand = { file: { ...kept_brand.file, name: theirs }, revision: "theirs" };
             }
-            return done({ answer: "brand", value: kept_brand });
+            return done({
+              answer: "brand",
+              value: { ...kept_brand, directions: (fake as { looks?: unknown[] }).looks ?? [], faults: [] },
+            });
           }
           case "save_brand":
             kept_brand = { file: request.args.file, revision: `r${++revision}` };
-            return done({ answer: "brand", value: kept_brand });
+            return done({
+              answer: "brand",
+              value: { ...kept_brand, directions: (fake as { looks?: unknown[] }).looks ?? [], faults: [] },
+            });
           case "read_buying":
             // Set by a test to what another program wrote.
             kept_buying = (fake as { bought?: typeof kept_buying }).bought ?? kept_buying;

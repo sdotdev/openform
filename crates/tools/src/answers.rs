@@ -51,6 +51,11 @@ pub const SKILLS: &[(&str, &str, &str)] = &[
         include_str!("../skills/code-rules.md"),
     ),
     (
+        "brand-rules",
+        "The form of a brand look and its drawn logo. Read it before you write one.",
+        include_str!("../skills/brand-rules.md"),
+    ),
+    (
         "shapes",
         "How to write the code that openform makes a 3D shape from: part code or build123d.",
         include_str!("../skills/shapes.md"),

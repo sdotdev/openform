@@ -20,6 +20,34 @@ pub enum MarkShape {
     Hexagon,
 }
 
+/// Which of the brand's colours a piece of the mark has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkTone {
+    Ink,
+    Paper,
+    Accent,
+}
+
+/// One filled piece of a drawn mark, in a square from 0 to 100. Only path data,
+/// so nothing in it can run or load.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct MarkPath {
+    /// The commands M, L, C, Q and Z only, with figures. At most 3000 characters.
+    pub d: String,
+    pub tone: MarkTone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TypeStyle {
+    Sans,
+    Serif,
+    Rounded,
+    Mono,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct BrandFile {
@@ -60,6 +88,40 @@ pub struct BrandFile {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[ts(as = "Option<String>", optional)]
     pub rating: String,
+    /// A drawn mark, in place of the shape and letters. At most 24 pieces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<MarkPath>>", optional)]
+    pub mark: Vec<MarkPath>,
+    /// A second colour, as #rrggbb.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub accent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub type_style: Option<TypeStyle>,
+    /// The thought behind this look. At most 300.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub idea: String,
+    /// Who it is for. At most 200.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub audience: String,
+    /// How the brand speaks. At most 200.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub voice: String,
+    /// What the product is, as its maker would tell it. At most 600.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub story: String,
+}
+
+/// A look put forward to choose from: `brand/<name>.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BrandLook {
+    pub name: String,
+    pub file: BrandFile,
 }
 
 /// What `read_brand` and `save_brand` answer.
@@ -72,4 +134,8 @@ pub struct Brand {
     /// What the file is now. Give it back to `save_brand`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<Revision>,
+    /// The looks in the folder `brand`, to choose from.
+    pub directions: Vec<BrandLook>,
+    /// Why a file in it is not shown.
+    pub faults: Vec<String>,
 }

@@ -1,7 +1,10 @@
 // The files that are printed: the flat box with its print, and a label.
 import type { Box, Rect } from "./box.ts";
-import { type Brand, markShapes } from "./brand.ts";
+import { type Brand, FONTS, markShapes } from "./brand.ts";
 import { line, n } from "./svg.ts";
+
+const words = (brand: Brand, text: string, x: number, y: number, size: number, room: number, weight = 400) =>
+  line(text, x, y, size, room, brand.ink, weight, FONTS[brand.type_style ?? "sans"]);
 
 const sheet = (width: number, height: number, title: string, inner: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${n(width)}mm" height="${n(height)}mm" viewBox="0 0 ${n(width)} ${n(height)}"><title>${title}</title>${inner}</svg>`;
@@ -19,8 +22,8 @@ function face(brand: Brand, side: Rect): string {
   const y = side.y + (side.height - mark - text * 2.6) / 2;
   return (
     markShapes(brand, x - mark / 2, y, mark) +
-    line(brand.name, x, y + mark + text * 1.35, text, room, brand.ink, 600) +
-    line(brand.tagline, x, y + mark + text * 2.5, text * 0.6, room, brand.ink)
+    words(brand, brand.name, x, y + mark + text * 1.35, text, room, 600) +
+    words(brand, brand.tagline, x, y + mark + text * 2.5, text * 0.6, room)
   );
 }
 
@@ -36,7 +39,7 @@ export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): s
   const lidMark = Math.min(top.height, top.width) * 0.5;
   const art =
     face(brand, panels.front) +
-    line(brand.name, back.x + back.width / 2, back.y + size * 2.5, size * 1.2, back.width * 0.86, brand.ink, 600) +
+    words(brand, brand.name, back.x + back.width / 2, back.y + size * 2.5, size * 1.2, back.width * 0.86, 600) +
     facts
       .map((fact, i) =>
         line(fact, back.x + back.width / 2, back.y + size * (4.5 + i * 1.6), size, back.width * 0.86, brand.ink),
@@ -81,7 +84,7 @@ export function labelSvg(brand: Brand, facts: readonly string[] = []): string {
       "print",
       `<rect width="${width}" height="${height}" fill="${brand.paper}"/>` +
         markShapes(brand, x - mark / 2, 3, mark) +
-        line(brand.name, x, 21, 5, width - 10, brand.ink, 600) +
+        words(brand, brand.name, x, 21, 5, width - 10, 600) +
         facts
           .slice(0, 6)
           .map((fact, i) => line(fact, x, 26 + i * 4, 2.8, width - 10, brand.ink))
@@ -156,4 +159,17 @@ export function insertSvg(
       layer("cut", `<path d="${outline}${window_}"/>`, ' fill="none" stroke="#000000" stroke-width="0.25"') +
       layer("fold", folds, ' fill="none" stroke="#ff0000" stroke-width="0.25" stroke-dasharray="2 1.5"'),
   );
+}
+
+/** The mark with the name beside it, for a header or a website. */
+export function lockupSvg(brand: Brand): string {
+  const height = 160;
+  // About the width of the name at its size, as `line` reckons it.
+  const name = Math.ceil([...brand.name].length * 72 * 0.6);
+  const under = Math.ceil([...brand.tagline].length * 30 * 0.6);
+  const room = Math.min(900, Math.max(name, under));
+  const width = 176 + room;
+  const x = 160 + room / 2;
+  const y = brand.tagline ? 80 : 105;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${height}" viewBox="0 0 ${n(width)} ${height}">${markShapes(brand, 16, 16, 128)}${words(brand, brand.name, x, y, 72, room, 600)}${words(brand, brand.tagline, x, 124, 30, room)}</svg>`;
 }
