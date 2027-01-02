@@ -1,6 +1,6 @@
 {
   "title": "Fit the screen",
-  "instruction": "Set the screen in the lid's window from below, screw its corners down with M2.5 screws and solder its four wires.",
+  "instruction": "Move the two resistors on the screen's back to I2C. Stick its glass into the lid's pocket with thin double-sided tape round the window, pins to the right. Solder its seven wires.",
   "pieces": [
     "screen"
   ],
@@ -11,8 +11,11 @@
   "wires": [
     "screen-power-to-board-5v",
     "screen-ground-to-board-gnd-1",
+    "screen-data-to-board-a4",
     "screen-clock-to-board-a5",
-    "screen-data-to-board-a4"
+    "screen-select-to-board-gnd-2",
+    "screen-command-to-board-gnd-3",
+    "screen-reset-to-board-a0"
   ],
   "after": [
     "14-column-5"

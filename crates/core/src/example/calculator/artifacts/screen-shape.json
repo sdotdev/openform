@@ -1,6 +1,6 @@
 {
   "id": "screen-shape",
-  "name": "Small screen, the shape",
+  "name": "Wide screen, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "screen-code"
         },
-        "revision": "b6a13e5fa32f1cce7ff9924aed4a864e69fd81fb4789bfe24fd2e532d855cc54"
+        "revision": "9dcc0901832489db71a091c549af9cf75118393688698d0f770148c4e4fba1e0"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Small screen/view.bin",
+        "path": "cad/Wide screen/view.bin",
         "bytes": 33312,
-        "sha256": "d4dba261239c91c256f0ea4da256b1feaf4065da38dbd006f78048f195f5d0d6"
+        "sha256": "7368bac4c32a816ca3a9d5754e68453c5d27199f4a93de1e553ad9618102c907"
       },
       {
-        "path": "cad/Small screen/part.solids.json",
-        "bytes": 42604,
-        "sha256": "2a576b079709c029b0530b448a101ec3296186d775718e585a38378ece495501"
+        "path": "cad/Wide screen/part.solids.json",
+        "bytes": 37537,
+        "sha256": "615533fd446d8ce8d184d576240565b5901bc4428c812a867201d6bfbe4dddcb"
       },
       {
-        "path": "cad/Small screen/shape.json",
-        "bytes": 1361,
-        "sha256": "7df61bee26986b8518d846d9eeafe7a2c8beb659bdb0405dffd990b0006e29c8"
+        "path": "cad/Wide screen/shape.json",
+        "bytes": 1285,
+        "sha256": "0e72984801d725b03c0be590550b5f998aae66e56ffb81c9e984215f889d95ed"
       },
       {
-        "path": "cad/Small screen/part.step",
-        "bytes": 76028,
-        "sha256": "cfde1ff40869671d48e9115f5af44aa667a1c7fe49bf56a034aced1044ca680e"
+        "path": "cad/Wide screen/part.step",
+        "bytes": 76272,
+        "sha256": "af43b1a5ab5fd20f305edac52f616ea5211f70e5044ade3a1592dff9c2f8506a"
       }
     ]
   }

@@ -1,5 +1,5 @@
 // A scientific calculator. 30 keys are a matrix: 6 rows on pins 2 to 7 and 5 columns on pins
-// 8 to 12. The screen is a 128 by 64 SSD1306 on the I2C pins. Angles are in degrees.
+// 8 to 12. The screen is 128 by 64, on the I2C pins. Angles are in degrees.
 
 const byte ROWS[6] = {2, 3, 4, 5, 6, 7};
 const byte COLS[5] = {8, 9, 10, 11, 12};
@@ -356,6 +356,9 @@ void setup() {
   pinMode(SCL, INPUT_PULLUP);
   Serial.begin(9600);
   TWBR = 12;  // 400 kHz
+  pinMode(A0, OUTPUT);  // the screen's reset
+  digitalWrite(A0, LOW); delay(10);
+  digitalWrite(A0, HIGH); delay(10);
   begin(0x00);
   send(0x20); send(0x00);  // dots go across, then down
   send(0xA1); send(0xC8);  // the right way up

@@ -1,4 +1,4 @@
-// The surround of the screen, with the brand above it. All sizes are in mm.
+// The dark surround of the screen, with the brand above it. All sizes are in mm.
 const FONT = {
   o: ["....", "....", ".##.", "#..#", "#..#", "#..#", ".##.", "....", "...."],
   p: ["....", "....", "###.", "#..#", "#..#", "#..#", "###.", "#...", "#..."],
@@ -11,18 +11,26 @@ const FONT = {
 function main(cad) {
   const rounded = (w, h, r, y, z0, z1) =>
     cad.drawRoundedRectangle(w, h, r).translate(0, y).sketchOnPlane("XY").extrude(z1 - z0).translateZ(z0);
-  let frame = rounded(66, 34, 5, 47, 28, 29.2).fillet(0.6, (e) => e.inPlane("XY", 29.2));
-  frame = frame.cut(rounded(30, 22.4, 2, 44, 27, 31));
-  const trim = rounded(30, 22.4, 2, 44, 28, 29.4).cut(rounded(28, 20.4, 1, 44, 27, 31));
-  const word = "openform", px = 0.8;
+  // Rounded widely at the top, which keeps it clear of the lid's screws at (±38, 79).
+  const W = 39, B = 33, T = 82, t = 14, b = 4, k = Math.SQRT1_2;
+  let frame = cad.draw([-W + t, T])
+    .lineTo([W - t, T]).threePointsArcTo([W, T - t], [W - t + t * k, T - t + t * k])
+    .lineTo([W, B + b]).threePointsArcTo([W - b, B], [W - b + b * k, B + b - b * k])
+    .lineTo([-W + b, B]).threePointsArcTo([-W, B + b], [-W + b - b * k, B + b - b * k])
+    .lineTo([-W, T - t]).threePointsArcTo([-W + t, T], [-W + t - t * k, T - t + t * k])
+    .close().sketchOnPlane("XY").extrude(1.2).translateZ(28).fillet(0.6, (e) => e.inPlane("XY", 29.2));
+  frame = frame.cut(rounded(60.4, 32.7, 2.2, 54.75, 27, 31));
+  // The window inside the trim is x ±29, y 39.6 to 69.9, a little larger than the lid's.
+  const trim = rounded(60.4, 32.7, 2.2, 54.75, 28, 29.4).cut(rounded(58, 30.3, 1, 54.75, 27, 31));
+  const word = "openform", px = 0.9, top = 80.6;
   let x = -([...word].reduce((n, c) => n + FONT[c][0].length + 1, -1) * px) / 2;
   let brand = null;
   for (const c of word) {
     // One box for each run of dots in a row, which keeps the file small.
     FONT[c].forEach((row, j) => {
       for (const run of row.matchAll(/#+/g)) {
-        const [a, b] = [x + run.index * px, x + (run.index + run[0].length) * px];
-        const d = cad.makeBox([a - 0.03, 63.1 - (j + 1) * px - 0.03, 29], [b + 0.03, 63.1 - j * px + 0.03, 29.6]);
+        const [a, e] = [x + run.index * px, x + (run.index + run[0].length) * px];
+        const d = cad.makeBox([a - 0.03, top - (j + 1) * px - 0.03, 29], [e + 0.03, top - j * px + 0.03, 29.6]);
         brand = brand ? brand.fuse(d) : d;
       }
     });

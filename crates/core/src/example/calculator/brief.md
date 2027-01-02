@@ -14,6 +14,6 @@ Answers have up to seven figures. The Uno's numbers are no finer than that. Very
 
 The 30 keys are a matrix: six rows on D2 to D7 and five columns on D8 to D12. The sketch pulls one column low at a time and reads the rows. There are no diodes, so hold one key at a time.
 
-The screen is on A4 and A5, and takes 5 V from the Uno. The calculator takes its power from the USB socket.
+The screen is a 2.42 inch OLED on A4 and A5, with its reset on A0, and takes 5 V from the Uno. The calculator takes its power from the USB socket.
 
 This is an example that came with openform.

@@ -437,8 +437,7 @@ const wideScreen: Known = {
   id: "oled-128x64-242",
   name: "Wide screen",
   kind: "screen",
-  about:
-    "A wide screen of 128 × 64 dots for text and simple pictures, two and a half times the size of the small one.",
+  about: "A wide screen of 128 × 64 dots for text and simple pictures, two and a half times the size of the small one.",
   words: ["screen", "display", "oled", "ssd1309", "ssd1306", "i2c", "2.42", "128x64", "big", "large", "wide"],
   product: "Waveshare 2.42inch OLED Module, SSD1309",
   notes: [
@@ -471,10 +470,10 @@ const wideScreen: Known = {
       address: whole(0x3c),
       width: whole(128),
       height: whole(64),
-      lit_width: is(55.01, "mm", OLED_WIDE_SIZES, "AA 55.01"),
-      lit_height: is(27.49, "mm", OLED_WIDE_SIZES, "AA 27.49"),
-      lit_x: is(0, "mm", OLED_WIDE_SIZES, "The same on both sides"),
-      lit_y: is(2.74, "mm", OLED_WIDE_SIZES, "From the drawing"),
+      lit_width: measured(is(55.01, "mm", OLED_WIDE_SIZES, "AA 55.01")),
+      lit_height: measured(is(27.49, "mm", OLED_WIDE_SIZES, "AA 27.49")),
+      lit_x: measured(is(0, "mm", OLED_WIDE_SIZES, "The same on both sides")),
+      lit_y: measured(is(2.74, "mm", OLED_WIDE_SIZES, "From the drawing")),
     },
   },
   sizes: {
@@ -490,11 +489,8 @@ function main(cad) {
   for (const x of [-27.75, 27.75]) {
     for (const y of [-16.25, 16.25]) screen = screen.cut(cad.makeCylinder(1.25, 3, [x, y, -1]));
   }
-  // The glass stops short of the screws at the corners.
-  let glass = cad.makeBox([-30.25, -18.4, 1.6], [30.25, 18.6, 4]);
-  for (const x of [-27.75, 27.75]) {
-    for (const y of [-16.25, 16.25]) glass = glass.cut(cad.makeCylinder(2.4, 4, [x, y, 1]));
-  }
+  // The glass covers the holes from the front.
+  const glass = cad.makeBox([-30.25, -18.4, 1.6], [30.25, 18.6, 4]);
   // The part that lights up is a little deeper, so that it can be seen.
   const lit = cad.makeBox([-27.5, -11.0, 3.9], [27.5, 16.49, 5]);
   return [
@@ -765,7 +761,19 @@ function main(cad) {
 `,
 };
 
-export const parts: Known[] = [button, key, knob, endless, led, screen, wideScreen, colourScreen, letters, servo, resistor];
+export const parts: Known[] = [
+  button,
+  key,
+  knob,
+  endless,
+  led,
+  screen,
+  wideScreen,
+  colourScreen,
+  letters,
+  servo,
+  resistor,
+];
 
 /** What a chosen figure says of itself. */
 export const chosenFrom = (id: string) =>

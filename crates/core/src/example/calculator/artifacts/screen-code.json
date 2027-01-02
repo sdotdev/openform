@@ -1,6 +1,6 @@
 {
   "id": "screen-code",
-  "name": "Small screen, the file",
+  "name": "Wide screen, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Small screen/Small screen.js",
-        "bytes": 1026,
-        "sha256": "f5aca9baa41a5f2105ce311475145d508842c40e2c6a660aa5e8a26bdc77bd0e"
+        "path": "cad/Wide screen/Wide screen.js",
+        "bytes": 1103,
+        "sha256": "c3deceb38c55a91f280ac35255561c9b9af89fad50c03ab2ec34392a9784ae42"
       },
       {
-        "path": "cad/Small screen/source.json",
+        "path": "cad/Wide screen/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

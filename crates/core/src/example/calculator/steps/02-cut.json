@@ -1,6 +1,6 @@
 {
   "title": "Cut and strip the wires",
-  "instruction": "Cut 64 lengths of thin wire: white for rows, yellow for columns, and four for the screen. Strip 3 mm at each end.",
+  "instruction": "Cut 67 lengths of thin wire: white for rows, yellow for columns, and seven for the screen. Strip 3 mm at each end.",
   "wires": [
     "board-d2-to-key-1-1-a1",
     "key-1-1-a2-to-key-1-2-a1",
@@ -64,8 +64,11 @@
     "key-5-5-b2-to-key-6-5-b1",
     "screen-power-to-board-5v",
     "screen-ground-to-board-gnd-1",
+    "screen-data-to-board-a4",
     "screen-clock-to-board-a5",
-    "screen-data-to-board-a4"
+    "screen-select-to-board-gnd-2",
+    "screen-command-to-board-gnd-3",
+    "screen-reset-to-board-a0"
   ],
   "after": [
     "01-print"

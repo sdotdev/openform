@@ -2,7 +2,7 @@
 // mm, z is up, and the screen is towards +y.
 // The calculator's outline, with its corners rounded more at the bottom.
 function outline(cad, inset) {
-  const L = -43 + inset, R = 43 - inset, B = -57 + inset, T = 65 - inset;
+  const L = -43 + inset, R = 43 - inset, B = -57 + inset, T = 84 - inset;
   const t = 8 - inset, b = 10 - inset, k = Math.SQRT1_2;
   return cad.draw([L + t, T])
     .lineTo([R - t, T]).threePointsArcTo([R, T - t], [R - t + t * k, T - t + t * k])
@@ -16,8 +16,8 @@ function main(cad) {
   const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
   // The slot in the top wall is for the USB cable.
   let tray = prism(cad, 0, 0, 26).fillet(4, (e) => e.inPlane("XY", 0));
-  tray = tray.cut(prism(cad, 2.5, 3, 27)).cut(box(4, 19, 59, 66, 3, 17));
-  for (const [x, y] of [[-38, 60], [38, 60], [-38, -52], [38, -52]]) {
+  tray = tray.cut(prism(cad, 2.5, 3, 27)).cut(box(4, 19, 78, 85, 3, 17));
+  for (const [x, y] of [[-38, 79], [38, 79], [-38, -52], [38, -52]]) {
     const post = cad.makeCylinder(3.5, 23, [x, y, 3]).intersect(prism(cad, 1, 0, 28)).cut(cad.makeCylinder(1.1, 10, [x, y, 18]));
     tray = tray.fuse(post);
   }

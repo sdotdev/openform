@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "bezel-code"
         },
-        "revision": "385c28cd7dda74c93f8aa13f7195f93f6c1bd0aee0614632b5082430d3c28e08"
+        "revision": "c94746f6bc85a3cd7e77f0dfce75dc8c289cbd2312be21c7eb76aefd6d7fe76b"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Screen surround/view.bin",
-        "bytes": 102336,
-        "sha256": "ab08fac579634a5d775f77181dd50285bfdd04e94c733c6aa7d6c9b619683e56"
+        "bytes": 107904,
+        "sha256": "9c0e37ccf1d9ee6444ffbee8d23e3221501b54c922f47f4de6d0b3f394007ae6"
       },
       {
         "path": "cad/Screen surround/part.solids.json",
-        "bytes": 110117,
-        "sha256": "27a6a3a951bd6695f8558904b398c4e5a6e32aec20210bfee766d6a20f559103"
+        "bytes": 115766,
+        "sha256": "4780ba864113dc31cbbcc03b358107dfb7358f76f6aff218a6fcdd6f49732797"
       },
       {
         "path": "cad/Screen surround/shape.json",
-        "bytes": 1339,
-        "sha256": "29fe9aadc8e17681d2a4b47ff67e3808ca752f62daefde39026f3f23c41b8f62"
+        "bytes": 1335,
+        "sha256": "4948b3cce741fbda3aeef4fdd896a3ef8a7fe7a8f198745b9f9a5c2dbec26252"
       },
       {
         "path": "cad/Screen surround/part.step",
-        "bytes": 1041758,
-        "sha256": "df79d9c646e6befba72d52331b63b9f6141b4c0df8b459339261520e6a673069"
+        "bytes": 1043712,
+        "sha256": "64b4bdf0892b79cfe69f17e8da0c91ee344ccbff023d47aff2eaabfb2fd96877"
       }
     ]
   }

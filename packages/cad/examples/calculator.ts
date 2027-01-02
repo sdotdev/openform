@@ -52,10 +52,11 @@ const DOWN = [22, 9, -4, -17, -30, -43];
 const LID = 28;
 // A button's legs lie here: its body fills a square hole in the lid, and its cap stands 1.6 out.
 const BUTTON_Z = LID - 2.7;
-const SCREEN_Y = 46;
+// The middle of the screen's board.
+const SCREEN_Y = 52;
 const CORNERS: [number, number][] = [
-  [-38, 60],
-  [38, 60],
+  [-38, 79],
+  [38, 79],
   [-38, -52],
   [38, -52],
 ];
@@ -129,7 +130,7 @@ function letters(text: string, x: number, y: number, dot = 0.6): string[] {
 // surround for the screen, white number keys, dark pills for functions, orange DEL and AC.
 const outline = `// The calculator's outline, with its corners rounded more at the bottom.
 function outline(cad, inset) {
-  const L = -43 + inset, R = 43 - inset, B = -57 + inset, T = 65 - inset;
+  const L = -43 + inset, R = 43 - inset, B = -57 + inset, T = 84 - inset;
   const t = 8 - inset, b = 10 - inset, k = Math.SQRT1_2;
   return cad.draw([L + t, T])
     .lineTo([R - t, T]).threePointsArcTo([R, T - t], [R - t + t * k, T - t + t * k])
@@ -195,7 +196,7 @@ function main(cad) {
   }),
 );
 
-const BEZEL = `// The surround of the screen, with the brand above it. All sizes are in mm.
+const BEZEL = `// The dark surround of the screen, with the brand above it. All sizes are in mm.
 const FONT = {
   o: ["....", "....", ".##.", "#..#", "#..#", "#..#", ".##.", "....", "...."],
   p: ["....", "....", "###.", "#..#", "#..#", "#..#", "###.", "#...", "#..."],
@@ -208,18 +209,26 @@ const FONT = {
 function main(cad) {
   const rounded = (w, h, r, y, z0, z1) =>
     cad.drawRoundedRectangle(w, h, r).translate(0, y).sketchOnPlane("XY").extrude(z1 - z0).translateZ(z0);
-  let frame = rounded(66, 34, 5, 47, ${LID}, ${LID + 1.2}).fillet(0.6, (e) => e.inPlane("XY", ${LID + 1.2}));
-  frame = frame.cut(rounded(30, 22.4, 2, 44, ${LID - 1}, ${LID + 3}));
-  const trim = rounded(30, 22.4, 2, 44, ${LID}, ${LID + 1.4}).cut(rounded(28, 20.4, 1, 44, ${LID - 1}, ${LID + 3}));
-  const word = "openform", px = 0.8;
+  // Rounded widely at the top, which keeps it clear of the lid's screws at (±38, 79).
+  const W = 39, B = 33, T = 82, t = 14, b = 4, k = Math.SQRT1_2;
+  let frame = cad.draw([-W + t, T])
+    .lineTo([W - t, T]).threePointsArcTo([W, T - t], [W - t + t * k, T - t + t * k])
+    .lineTo([W, B + b]).threePointsArcTo([W - b, B], [W - b + b * k, B + b - b * k])
+    .lineTo([-W + b, B]).threePointsArcTo([-W, B + b], [-W + b - b * k, B + b - b * k])
+    .lineTo([-W, T - t]).threePointsArcTo([-W + t, T], [-W + t - t * k, T - t + t * k])
+    .close().sketchOnPlane("XY").extrude(1.2).translateZ(${LID}).fillet(0.6, (e) => e.inPlane("XY", ${LID + 1.2}));
+  frame = frame.cut(rounded(60.4, 32.7, 2.2, 54.75, ${LID - 1}, ${LID + 3}));
+  // The window inside the trim is x ±29, y 39.6 to 69.9, a little larger than the lid's.
+  const trim = rounded(60.4, 32.7, 2.2, 54.75, ${LID}, ${LID + 1.4}).cut(rounded(58, 30.3, 1, 54.75, ${LID - 1}, ${LID + 3}));
+  const word = "openform", px = 0.9, top = 80.6;
   let x = -([...word].reduce((n, c) => n + FONT[c][0].length + 1, -1) * px) / 2;
   let brand = null;
   for (const c of word) {
     // One box for each run of dots in a row, which keeps the file small.
     FONT[c].forEach((row, j) => {
       for (const run of row.matchAll(/#+/g)) {
-        const [a, b] = [x + run.index * px, x + (run.index + run[0].length) * px];
-        const d = cad.makeBox([a - 0.03, 63.1 - (j + 1) * px - 0.03, ${LID + 1}], [b + 0.03, 63.1 - j * px + 0.03, ${LID + 1.6}]);
+        const [a, e] = [x + run.index * px, x + (run.index + run[0].length) * px];
+        const d = cad.makeBox([a - 0.03, top - (j + 1) * px - 0.03, ${LID + 1}], [e + 0.03, top - j * px + 0.03, ${LID + 1.6}]);
         brand = brand ? brand.fuse(d) : d;
       }
     });
@@ -234,7 +243,7 @@ function main(cad) {
 `;
 
 const SKETCH = `// A scientific calculator. 30 keys are a matrix: 6 rows on pins 2 to 7 and 5 columns on pins
-// 8 to 12. The screen is a 128 by 64 SSD1306 on the I2C pins. Angles are in degrees.
+// 8 to 12. The screen is 128 by 64, on the I2C pins. Angles are in degrees.
 
 const byte ROWS[6] = {2, 3, 4, 5, 6, 7};
 const byte COLS[5] = {8, 9, 10, 11, 12};
@@ -591,6 +600,9 @@ void setup() {
   pinMode(SCL, INPUT_PULLUP);
   Serial.begin(9600);
   TWBR = 12;  // 400 kHz
+  pinMode(A0, OUTPUT);  // the screen's reset
+  digitalWrite(A0, LOW); delay(10);
+  digitalWrite(A0, HIGH); delay(10);
   begin(0x00);
   send(0x20); send(0x00);  // dots go across, then down
   send(0xA1); send(0xC8);  // the right way up
@@ -617,8 +629,8 @@ void loop() {
 
 const id = (r: number, c: number) => `key-${r + 1}-${c + 1}`;
 const pieces: Definition["pieces"] = [
-  ["board", "arduino-uno-r3", "Uno", [-26.67, 56, 3], [0, 0, -Math.SQRT1_2, Math.SQRT1_2]],
-  ["screen", "oled-128x64", "Screen", [0, SCREEN_Y - 2.03, LID - 3.1]],
+  ["board", "arduino-uno-r3", "Uno", [-26.67, 75, 3], [0, 0, -Math.SQRT1_2, Math.SQRT1_2]],
+  ["screen", "oled-128x64-242", "Screen", [0, SCREEN_Y, LID - 5]],
   ...KEYS.flatMap((row, r) =>
     row.map(([name], c): Definition["pieces"][number] => [
       id(r, c),
@@ -647,18 +659,22 @@ const columnWires = ACROSS.map((x, c) =>
       : [`board.d${c + 8}`, `${id(0, c)}.b1`, "yellow", [[x - 3.25, y - 2.25, UNDER]]],
   ),
 );
+// The screen's pins run down its right side. CS and DC go to ground and RST to A0.
 const screenWires = (
   [
-    ["power", "5v", "red", -3.81],
-    ["ground", "gnd-1", "black", -1.27],
-    ["clock", "a5", "green", 1.27],
-    ["data", "a4", "blue", 3.81],
+    ["power", "5v", "red"],
+    ["ground", "gnd-1", "black"],
+    ["data", "a4", "blue"],
+    ["clock", "a5", "green"],
+    ["select", "gnd-2", "black"],
+    ["command", "gnd-3", "black"],
+    ["reset", "a0", "white"],
   ] as const
-).map(([from, to, colour, x]): Definition["wires"][number] => [
+).map(([from, to, colour], n): Definition["wires"][number] => [
   `screen.${from}`,
   `board.${to}`,
   colour,
-  [[x, SCREEN_Y + 9.47, UNDER]],
+  [[20.1, SCREEN_Y + 6.15 - 2.54 * n, UNDER]],
 ]);
 const wires = [...rowWires.flat(), ...columnWires.flat(), ...screenWires];
 const named = (list: Definition["wires"]) => list.map(([from, to]) => `${from}>${to}`);
@@ -674,7 +690,7 @@ const steps: NonNullable<Definition["steps"]> = [
     slug: "cut",
     title: "Cut and strip the wires",
     instruction:
-      "Cut 64 lengths of thin wire: white for rows, yellow for columns, and four for the screen. Strip 3 mm at each end.",
+      "Cut 67 lengths of thin wire: white for rows, yellow for columns, and seven for the screen. Strip 3 mm at each end.",
     wires: named(wires),
   },
   {
@@ -702,7 +718,7 @@ const steps: NonNullable<Definition["steps"]> = [
     slug: "screen",
     title: "Fit the screen",
     instruction:
-      "Set the screen in the lid's window from below, screw its corners down with M2.5 screws and solder its four wires.",
+      "Move the two resistors on the screen's back to I2C. Stick its glass into the lid's pocket with thin double-sided tape round the window, pins to the right. Solder its seven wires.",
     pieces: ["screen"],
     wires: named(screenWires),
     action: { do: "solder", at: "screen" },
@@ -736,7 +752,7 @@ export const calculator: Definition = {
   name: "Calculator",
   tagline: "A scientific calculator",
   summary:
-    "A pocket scientific calculator with 30 keys and a small screen: sums with brackets, trigonometry, logarithms, roots and powers. It needs no app. All of it is in the Arduino's sketch.",
+    "A pocket scientific calculator with 30 keys and a wide screen: sums with brackets, trigonometry, logarithms, roots and powers. It needs no app. All of it is in the Arduino's sketch.",
   brand: { tagline: "Sums, worked out", shape: "square", letters: "CA", ink: "#1e3a8a", paper: "#eff6ff" },
   brief: `# Calculator
 
@@ -754,7 +770,7 @@ Answers have up to seven figures. The Uno's numbers are no finer than that. Very
 
 The 30 keys are a matrix: six rows on D2 to D7 and five columns on D8 to D12. The sketch pulls one column low at a time and reads the rows. There are no diodes, so hold one key at a time.
 
-The screen is on A4 and A5, and takes 5 V from the Uno. The calculator takes its power from the USB socket.
+The screen is a 2.42 inch OLED on A4 and A5, with its reset on A0, and takes 5 V from the Uno. The calculator takes its power from the USB socket.
 
 This is an example that came with openform.`,
   use: "Plug the Uno into USB, press 7 × 6 = and read 42.",
@@ -766,7 +782,7 @@ ${outline}function main(cad) {
   const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
   // The slot in the top wall is for the USB cable.
   let tray = prism(cad, 0, 0, ${LID - 2}).fillet(4, (e) => e.inPlane("XY", 0));
-  tray = tray.cut(prism(cad, 2.5, 3, ${LID - 1})).cut(box(4, 19, 59, 66, 3, 17));
+  tray = tray.cut(prism(cad, 2.5, 3, ${LID - 1})).cut(box(4, 19, 78, 85, 3, 17));
   for (const [x, y] of ${corners}) {
     const post = cad.makeCylinder(3.5, ${LID - 5}, [x, y, 3]).intersect(prism(cad, 1, 0, ${LID})).cut(cad.makeCylinder(1.1, 10, [x, y, ${LID - 10}]));
     tray = tray.fuse(post);
@@ -779,18 +795,15 @@ ${outline}function main(cad) {
     {
       id: "frontplate",
       name: "Lid",
-      code: `// The lid: a square hole for each key, and a window for the screen with its board's seat under it.
+      code: `// The lid: a square hole for each key, and a window for the screen with a pocket for its glass.
 ${outline}function main(cad) {
   const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
   let lid = prism(cad, 0, ${LID - 2}, ${LID}).fillet(0.8, (e) => e.inPlane("XY", ${LID}));
   for (const y of [${DOWN.join(", ")}]) {
     for (const x of [${ACROSS.join(", ")}]) lid = lid.cut(box(x - 3.1, x + 3.1, y - 3.1, y + 3.1, ${LID - 3}, ${LID + 1}));
   }
-  lid = lid.cut(box(-13.6, 13.6, ${SCREEN_Y - 11.8}, ${SCREEN_Y + 7.8}, ${LID - 3}, ${LID + 1}));
-  lid = lid.cut(box(-20.8, 20.8, ${SCREEN_Y - 15.3}, ${SCREEN_Y + 11.3}, ${LID - 3}, ${LID - 1.5}));
-  for (const x of [-17.5, 17.5]) {
-    for (const y of [${SCREEN_Y - 12.03}, ${SCREEN_Y + 7.97}]) lid = lid.cut(cad.makeCylinder(1.1, 2.1, [x, y, ${LID - 2}]));
-  }
+  lid = lid.cut(box(-30.5, 30.5, ${SCREEN_Y - 18.6}, ${SCREEN_Y + 18.8}, ${LID - 3}, ${LID - 1}));
+  lid = lid.cut(box(-28.5, 28.5, ${SCREEN_Y - 12}, ${SCREEN_Y + 17.5}, ${LID - 3}, ${LID + 1}));
   for (const [x, y] of ${corners}) lid = lid.cut(cad.makeCylinder(1.6, 4, [x, y, ${LID - 3}]));
   return [{ shape: lid, name: "Lid", colour: "#353941" }];
 }
@@ -805,9 +818,7 @@ ${outline}function main(cad) {
     // A cap goes down with its button, and a press on it presses the button.
     ...CAPS.map((cap) => [cap.id, cap.key]),
   ]),
-  places: {
-    screen: { power: [-3.81, 11.5, 0], ground: [-1.27, 11.5, 0], clock: [1.27, 11.5, 0], data: [3.81, 11.5, 0] },
-  },
+  places: {},
   pieces,
   wires,
   steps,

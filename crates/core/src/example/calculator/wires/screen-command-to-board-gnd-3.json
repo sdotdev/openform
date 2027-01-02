@@ -1,0 +1,19 @@
+{
+  "id": "screen-command-to-board-gnd-3",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "command"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-3"
+  },
+  "colour": "black",
+  "via": [
+    [
+      20.1,
+      45.45,
+      21.3
+    ]
+  ]
+}
