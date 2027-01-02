@@ -35,15 +35,24 @@ export interface Thrown {
   height: number;
   /** How wide the shape is on the ground, in mm. */
   width: number;
+  /** Which way the chevrons point. */
+  points: (typeof THROWN_WAYS)[number];
 }
 
 /** What a light draws on the ground through its lens: two chevrons that point away from it along x. */
+/** In the order of quarter turns from x, anticlockwise from above. */
+export const THROWN_WAYS = ["x", "y", "-x", "-y"] as const;
+
 export function thrown(part: Part): Thrown | undefined {
   const shape = part.settings.throws;
   if (shape?.kind !== "word" || shape.value !== "double chevron") return undefined;
   const [height, width] = [settingNumber(part, "throws_height"), settingNumber(part, "throws_width")];
   if (!height || !width || height < 0 || width < 0) return undefined;
-  return { x: settingNumber(part, "throws_x") ?? 0, y: settingNumber(part, "throws_y") ?? 0, height, width };
+  const x = settingNumber(part, "throws_x") ?? 0;
+  const way = part.settings.throws_points;
+  // Away from the light along x, unless the part says which way.
+  const points = THROWN_WAYS.find((w) => way?.kind === "word" && w === way.value) ?? (x < 0 ? "-x" : "x");
+  return { x, y: settingNumber(part, "throws_y") ?? 0, height, width, points };
 }
 
 const round = (n: number) => String(Number(n.toPrecision(3)));

@@ -19,7 +19,7 @@ There is no other thing to call: no network, files, `Date` or `Math.random`. It 
 
 A test's steps happen in order: `volts` (pins to volts, null takes it off), `powered`, `input`, `receive` (arrives by radio), `i2c_write`, `spi_write`, `wait` (seconds), then what must be so: `i2c_read` (the bytes), `expect_volts` with `within`, `expect_sent` (the texts sent since the step before), `expect_reading`.
 
-A light with a lens that draws a shape on the ground, as a bicycle's turn signal does, is a light (`twin_model` `light`) with these settings besides its own: `throws` is the word `"double chevron"`, `throws_height` is how high above the ground it sits, `throws_x` and `throws_y` are where the shape lands from it along the product's x and y, and `throws_width` is how wide it is there, all in mm. The run shows it on the ground while the light is on, and the chevrons point away along x.
+A light with a lens that draws a shape on the ground, as a bicycle's turn signal does, is a light (`twin_model` `light`) with these settings besides its own: `throws` is the word `"double chevron"`, `throws_height` is how high above the ground it sits, `throws_x` and `throws_y` are where the shape lands from it along the product's x and y, and `throws_width` is how wide it is there, all in mm. The run shows it on the ground while the light is on, and the chevrons point away along x. To point them another way, give the setting `throws_points` as the word `"x"`, `"-x"`, `"y"` or `"-y"`. Lay a product out with x to its right and -y to its front, so that a bicycle light signals along x.
 
 An analog temperature sensor, `parts/tmp36.json`:
 

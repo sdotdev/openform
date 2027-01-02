@@ -9,6 +9,7 @@ import {
   leastBlocked,
   reachOf,
   type Solid,
+  THROWN_WAYS,
   type Thrown,
   travel,
   wayIn,
@@ -866,7 +867,10 @@ export class View {
 
   /** Draws on the ground what the lights throw there. The ground is then as far down as the light is high. */
   throws(shapes: ReadonlyMap<string, Throw>) {
-    const key = JSON.stringify([...shapes].map(([id, t]) => [id, t.x, t.y, t.height, t.width]));
+    // Where the pieces are too: a light's piece may only arrive after its run.
+    const key = JSON.stringify(
+      [...shapes].map(([id, t]) => [id, t.x, t.y, t.height, t.width, t.points, this.#pieces.get(id)?.position]),
+    );
     const moved = key !== this.#threwAt;
     this.#threwAt = key;
     if (moved) {
@@ -882,10 +886,11 @@ export class View {
         this.#chevrons ??= chevrons();
         const material = new MeshBasicMaterial({ map: this.#chevrons, transparent: true, side: DoubleSide });
         const mesh = new Mesh(new PlaneGeometry(t.width, t.width * 0.8), material);
-        mesh.position.set(t.x, t.y, 0).add(at).addScaledVector(this.#camera.up, -t.height);
+        // x and y lie on the ground, whichever way the project calls up.
         mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), this.#camera.up);
-        // Mirrored, so that it points away from the light on either side.
-        mesh.scale.x = t.x < 0 ? -1 : 1;
+        mesh.position.set(t.x, t.y, 0).applyQuaternion(mesh.quaternion).add(at);
+        mesh.position.addScaledVector(this.#camera.up, -t.height);
+        mesh.rotateZ((THROWN_WAYS.indexOf(t.points) * Math.PI) / 2);
         this.#thrown.set(id, mesh);
         this.#scene.add(mesh);
       }
