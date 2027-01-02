@@ -6,7 +6,7 @@ import "@openform/crew/tokens.css";
 import "@openform/crew/crew.css";
 import { AgentCharacter } from "@openform/crew";
 import { Button, Input, Label } from "@openform/ui";
-import { type ReactNode, useContext, useId, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { CadContext } from "../cad/context";
 import { useProject } from "../context";
 import { keep } from "../own";
@@ -57,6 +57,13 @@ export function Asking({
   /** What the user ticked. An untouched question stands at what is recommended. */
   const [picked, setPicked] = useState<Record<string, number[]>>({});
   const [own, setOwn] = useState<Record<string, string>>({});
+  /** One question is shown at a time, so the card stays short enough to see whole. */
+  const [page, setPage] = useState(0);
+  const shown = useRef<HTMLDivElement>(null);
+  // Pages differ in height, so a turned page is brought into view whole.
+  useEffect(() => {
+    if (page) shown.current?.scrollIntoView({ block: "nearest" });
+  }, [page]);
   const all = block.questions;
   if (!onSend) {
     return (
@@ -78,10 +85,12 @@ export function Asking({
       .join(", ") ||
     CHOOSE;
   const untouched = !Object.keys(picked).length && !Object.values(own).some((words) => words.trim());
+  const last = page >= all.length - 1;
+  const recommended = untouched && all.every((q) => q.suggest);
   return (
-    <div className={card}>
+    <div ref={shown} className={card}>
       <Speaker>{block.intro ?? "A few questions first."}</Speaker>
-      {all.map((q) => (
+      {all.slice(page, page + 1).map((q) => (
         <fieldset key={q.id} className="grid gap-1" aria-labelledby={`${id}-${q.id}`}>
           <p id={`${id}-${q.id}`} className="font-medium">
             {q.ask}
@@ -124,9 +133,31 @@ export function Asking({
           />
         </fieldset>
       ))}
-      <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: said(q) }))))}>
-        {untouched && all.every((q) => q.suggest) ? "Use the recommended answers" : "Send my answers"}
-      </Button>
+      {all.length > 1 && (
+        <div className="flex items-center gap-2">
+          <Button key="back" variant="ghost" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Back
+          </Button>
+          <p className="text-muted-foreground" aria-live="polite">
+            {page + 1} of {all.length}
+          </p>
+          {!last && (
+            <Button key="next" className="ml-auto" size="sm" onClick={() => setPage(page + 1)}>
+              Next
+            </Button>
+          )}
+        </div>
+      )}
+      {(last || recommended) && (
+        // Keyed apart from Next, so a second click on Next cannot land on Send.
+        <Button
+          key="send"
+          variant={last ? "default" : "outline"}
+          onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: said(q) }))))}
+        >
+          {recommended ? "Use the recommended answers" : "Send my answers"}
+        </Button>
+      )}
     </div>
   );
 }
