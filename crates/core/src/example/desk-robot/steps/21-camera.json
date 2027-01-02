@@ -1,0 +1,11 @@
+{
+  "title": "Put the camera in",
+  "instruction": "This camera takes the place of any on the XIAO. Lift the socket's latch, slide its ribbon in the same way up as the old one, and shut the latch. Push the lens into the front hole and fix it with a drop of glue.",
+  "pieces": [
+    "camera"
+  ],
+  "wires": [],
+  "after": [
+    "20-webcam"
+  ]
+}

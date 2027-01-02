@@ -11,6 +11,21 @@
   "colour": "red",
   "via": [
     [
+      -23.7,
+      0,
+      53
+    ],
+    [
+      -21.2,
+      12.5,
+      48
+    ],
+    [
+      -8.7,
+      25,
+      43
+    ],
+    [
       -6,
       24,
       42
@@ -27,6 +42,9 @@
     ]
   ],
   "via_on": [
+    "turntable",
+    "turntable",
+    "turntable",
     "turntable",
     null,
     null

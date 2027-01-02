@@ -11,6 +11,11 @@
   "colour": "black",
   "via": [
     [
+      51.3,
+      -17.5,
+      129
+    ],
+    [
       55,
       -17,
       128
@@ -59,17 +64,24 @@
       -8,
       42,
       12
+    ],
+    [
+      -20.5,
+      14.5,
+      12
     ]
   ],
   "via_on": [
     "forearm",
     "forearm",
+    "forearm",
     "upper-arm",
     "upper-arm",
     "upper-arm",
     "upper-arm",
     "turntable",
     "turntable",
+    null,
     null,
     null
   ]

@@ -270,5 +270,10 @@ export function fitted<T extends Point>(part: Part | undefined, at: readonly T[]
   if (part && isUno(part)) return move(0.62, 28, 0);
   // A light stands up from its legs.
   if (part && lookOf(part)?.drawn === "led") return move(1, 0, 45);
+  // On a plain outline, one row of pins is a header: it goes at an edge, not across the middle.
+  if (!photoOf(part) && !shaped(part) && at.length > 1) {
+    if (at.every((p) => p.x === at[0]?.x)) return move(1, -95, 0);
+    if (at.every((p) => p.y === at[0]?.y)) return move(1, 0, 75);
+  }
   return [...at];
 }
