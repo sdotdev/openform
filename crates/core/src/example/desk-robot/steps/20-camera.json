@@ -1,6 +1,6 @@
 {
   "title": "Put the camera in",
-  "instruction": "Set the camera in its place on the head, as shown. Double-sided tape or a dab of hot glue holds it.",
+  "instruction": "Unlock the camera socket on the XIAO, take out the camera it came with, put the OV2640 ribbon in the same way round and lock it. Seat the lens in the front hole and hold it with a drop of glue.",
   "pieces": [
     "camera"
   ],

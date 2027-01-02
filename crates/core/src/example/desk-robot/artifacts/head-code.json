@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Head/Head.js",
-        "bytes": 1238,
-        "sha256": "d42615975ae4f5c00598dd986ad2d04807d84ceaed08fdc61c31dd64144e8e73"
+        "bytes": 2406,
+        "sha256": "abb6d4b7deb2fdc2683059888980a4c3e9a027e77cf0ba750b05d8703c8beef9"
       },
       {
         "path": "cad/Head/source.json",

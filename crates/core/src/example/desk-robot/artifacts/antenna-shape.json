@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "antenna-code"
         },
-        "revision": "de0e401d085ffde35568e59bc055d6c1cafea44fde6b7f3dbb561db09bb8c738"
+        "revision": "0cdcec6987af1c4082c4dd0ef1f72aa7ca2e4a6f9e6793e97ca754d7a6f6f608"
       }
     ],
     "tool": {
@@ -29,22 +29,22 @@
       {
         "path": "cad/Antenna/view.bin",
         "bytes": 38892,
-        "sha256": "0ba9fbc42bf6417b31b78a5db6b111fb00f809cfbbbd6f3c34362f93ed28c61c"
+        "sha256": "0ed317605fbb74a915607e9fa0e18df8c02e3c2b715e03f944cb2b05c8b96d8d"
       },
       {
         "path": "cad/Antenna/part.solids.json",
-        "bytes": 311703,
-        "sha256": "f03bb4a9f3ca8ab8edf34c5c2682022d818359dc33c24443c90c3367c84239bf"
+        "bytes": 311701,
+        "sha256": "8e931d24331725211aeedf12b10dd3feb5ff67bf35eb8a89d690a6f3582d92f1"
       },
       {
         "path": "cad/Antenna/shape.json",
-        "bytes": 1307,
-        "sha256": "8e82c5b74f343544d13d4213bbafabe15a4fffcf0e0e46c7048e42cf3e0c0bc9"
+        "bytes": 1306,
+        "sha256": "db4796cbac894baed5ae197913acda89604ed160477bd027f7e78c89b8cd7efa"
       },
       {
         "path": "cad/Antenna/part.step",
         "bytes": 7328,
-        "sha256": "38cc946d8b671fd239dd0345bdbe48e0e297dab1f95a6e7d25fff2cff4399e73"
+        "sha256": "baba8f82dee1587d74583003ef293c542990c86b20708d8544eaa001063f0e47"
       }
     ]
   }

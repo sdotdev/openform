@@ -1,6 +1,7 @@
 // An AI desk robot, after casey.aicreates' "Rocky" (https://vm.tiktok.com/YN337Mw4T/): it turns and
 // tips its head, shows its eyes on a small screen and sees with a camera. Its thinking runs on the
 // computer, in desk-robot.html. z is up, the face looks towards x. Sizes are in mm.
+import { readFileSync } from "node:fs";
 import type { Definition } from "../tests/make-examples.test.ts";
 import { type Tie, tied } from "./tied.ts";
 
@@ -170,6 +171,9 @@ void loop() {
 }
 `;
 
+const read = (file: string) => readFileSync(new URL(`desk-robot-parts/${file}`, import.meta.url), "utf8");
+const made = (part: string) => ({ record: JSON.parse(read(`${part}.json`)), shape: read(`${part}.js`) });
+
 export const deskRobot: Definition = {
   key: "desk-robot",
   name: "AI desk robot",
@@ -200,21 +204,28 @@ Three things happen each time you talk to it.
 
 ## Set it up
 
-1. Build it with the **Guide** under Build. Plug the Uno and the camera into the computer by USB.
-2. Open \`app/index.html\` in Chrome or Edge. Press **Connect** for the Uno and **Turn on camera**, and pick the robot's camera.
-3. Under **Brain**, paste an API key from console.anthropic.com, or choose a local model. The key stays in that browser. It is not saved in the project.
-4. Press **Talk**, or the button on the robot.
+1. Build it with the **Guide** under Build. Plug the Uno and the XIAO board into the computer by USB.
+2. Make the XIAO a webcam, once: flash Espressif's [usb_webcam example](https://components.espressif.com/components/espressif/usb_device_uvc/examples/usb_webcam) onto it with ESP-IDF, with the camera pins in **The camera** below. This has not been tried on a real board.
+3. Open \`app/index.html\` in Chrome or Edge. Press **Connect** for the Uno and **Turn on camera**, and pick the robot's camera.
+4. Under **Brain**, paste an API key from console.anthropic.com, or choose a local model. The key stays in that browser. It is not saved in the project.
+5. Press **Talk**, or the button on the robot.
 
 openform's own preview window does not allow the camera or microphone, so there you can only type, with **Simulated board**.
 
 The microphone and speaker are the computer's. The robot cannot think or talk without the computer.
+
+## The camera
+
+A XIAO ESP32-S3 Sense board runs the small OV2640 camera on a ribbon above the screen. Nothing is wired from it to the Uno. Its camera pins, for the webcam program: XCLK 10, SIOD 40, SIOC 39, Y9 48, Y8 11, Y7 12, Y6 14, Y5 16, Y4 18, Y3 17, Y2 15, VSYNC 38, HREF 47, PCLK 13. PWDN and RESET are not used.
+
+The screen takes 3.3 to 5 V. If it does not answer on the Uno's 5 V I2C lines, put a level shifter between them.
 
 ## How it is powered
 
 The Uno takes its power from its USB socket. The four AA cells in the base power the two servos.
 
 This is an example that came with openform.`,
-  use: "Put four AA cells in the holder, plug the Uno and the camera into the computer, open app/index.html and press Talk.",
+  use: "Put four AA cells in the holder, plug the Uno and the XIAO into the computer, open app/index.html and press Talk.",
   chassis: {
     name: "Base",
     code: `// The base of the robot: an eight-sided tray that holds the Uno, the batteries and the servo
@@ -257,26 +268,45 @@ function main(cad) {
     {
       id: "head",
       name: "Head",
-      code: `// The head: a box that is open at the back, with a window for the screen and a hole for the
-// camera's lens in its face. All sizes are in mm.
-function main(cad) {
+      code: `// The head: a rounded box, open at the back, with a window for the 2.42 inch screen, the camera
+// above it, and rails for the XIAO board behind them. All sizes are in mm.
+const sizes = {
+  width: { label: "Width", value: 88, min: 88, max: 100 },
+  top: { label: "Height of the top", value: 124, min: 124, max: 135 },
+};
+function main(cad, { width, top }) {
+  const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
+  const along = (r, x1, x2, y, z) => cad.makeCylinder(r, x2 - x1, [x1, y, z], [1, 0, 0]);
   // The leg that goes down to the tipping servo's shaft.
-  const leg = cad
-    .makeBox([-5, 13.5, 44], [5, 22, 67])
+  const leg = box(-5, 5, 13.5, 22, 44, 67)
     .cut(cad.makeCylinder(2.5, 2, [0, 13.5, 50], [0, 1, 0]))
     .cut(cad.drawPolysides(1.84, 8).sketchOnPlane("XY").extrude(4).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 22.5, 50]));
-  let head = cad
-    .makeBox([-16, -44, 66], [16, 44, 110])
-    .cut(cad.makeBox([-20, -42, 68], [14, 42, 108]))
-    .cut(cad.makeCylinder(9, 6, [12, -22, 87], [1, 0, 0]))
-    .cut(cad.makeBox([12, 8.8, 83.2], [18, 31.2, 94.8]))
+  const height = top - 66;
+  const outside = cad.drawRoundedRectangle(width, height, 6).sketchOnPlane("YZ", -16).extrude(32).translateZ(66 + height / 2);
+  const inside = cad.drawRoundedRectangle(width - 4, height - 4, 4).sketchOnPlane("YZ", -20).extrude(33).translateZ(66 + height / 2);
+  let head = outside.cut(inside)
+    // The screen's metal frame sits in the window, 0.3 all round.
+    .cut(box(12, 18, -31.35, 31.35, 70.8, 110.2))
+    // The camera's barrel and lens. The lens housing rests on the wall behind it.
+    .cut(along(3.75, 12, 17, 0, 117))
     // The antenna's peg goes in the top.
-    .cut(cad.makeCylinder(2, 4, [0, 0, 107]))
+    .cut(cad.makeCylinder(2, 4, [0, 0, top - 3]))
     .fuse(leg);
-  // Bosses with screw holes: four for the camera and four for the screen.
-  const boss = (x, y, z, hole) => cad.makeCylinder(2.3, 14.2 - x, [x, y, z], [1, 0, 0]).cut(cad.makeCylinder(hole, 14 - x, [x, y, z], [1, 0, 0]));
-  for (const y of [-39, -5]) for (const z of [70, 104]) head = head.fuse(boss(7.6, y, z, 0.9));
-  for (const y of [2.5, 37.5]) for (const z of [77, 97]) head = head.fuse(boss(12.5, y, z, 0.8));
+  // Pilot holes for four M2 x 3 screws through the screen's board, 68 by 39 apart.
+  for (const y of [-34, 34]) for (const z of [71, 110]) head = head.cut(along(0.85, 12, 14.8, y, z));
+  // A collar round the camera, open below for its ribbon.
+  const collar = box(11, 13.1, -5.85, 5.85, 112.6, top - 1.8).cut(box(10, 13.1, -4.35, 4.35, 112, 121.35));
+  head = head.fuse(collar);
+  // Two rails from the top. The XIAO slides in from the back: its board lies on the lips,
+  // and a stop at the front takes the push of the USB plug.
+  for (const s of [-1, 1]) {
+    const side = (a, b, x1, x2, z1, z2) => box(x1, x2, Math.min(s * a, s * b), Math.max(s * a, s * b), z1, z2);
+    head = head
+      .fuse(side(9, 10.5, -12, 9.4, 99.5, top - 1.8))
+      .fuse(side(7.9, 9.2, -12, 9.4, 99.5, 101))
+      .fuse(side(8.2, 9.2, -12, 9.4, 102.3, 103.7))
+      .fuse(side(7.9, 9.2, 9, 10.4, 107.8, 109.4));
+  }
   return head;
 }
 `,
@@ -286,22 +316,33 @@ function main(cad) {
       name: "Antenna",
       code: `// A green antenna, pegged into the top of the head. All sizes are in mm.
 function main(cad) {
-  const rod = cad.makeCylinder(2, 23, [0, 0, 108]).fuse(cad.makeSphere(6).translate([0, 0, 135]));
+  const rod = cad.makeCylinder(2, 23, [0, 0, 122]).fuse(cad.makeSphere(6).translate([0, 0, 149]));
   return [{ shape: rod, name: "Antenna", colour: "#35c46a" }];
 }
 `,
     },
   ],
+  // The camera, the screen and the XIAO board are parts that openform's own AI made from their
+  // datasheets: each is its record and its shape, as the AI wrote them.
+  fit: {
+    screen:
+      "From the open back of the head, set the screen in the window and drive four M2 x 3 screws through its corner holes. Turn only until snug. Leave RES unconnected.",
+    camera:
+      "Unlock the camera socket on the XIAO, take out the camera it came with, put the OV2640 ribbon in the same way round and lock it. Seat the lens in the front hole and hold it with a drop of glue.",
+    xiao: "Slide the XIAO into the two rails from the back, with its USB socket towards you, and hold it with a drop of glue. Do not pull the camera's ribbon.",
+  },
+  own: Object.fromEntries(["screen", "camera", "xiao"].map((part) => [`own:${part}`, made(part)])),
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [-28, -64, 3]],
     ["pan-servo", "servo-sg90", "Turning servo", [0, 0, 3]],
     ["battery", "battery-4aa-nimh", "Batteries for the servos", [0, 40, 3]],
     ["button", "push-button", "Talk button", [66, 0, 31.5]],
     ["tilt-servo", "servo-sg90", "Tipping servo", [0, -14, 50], SHAFT_ALONG_Y],
-    ["screen", "oled-128x64", "Screen for the eyes", [10.9, 20, 87], FACING_X],
-    ["camera", "camera-usb-38", "Camera", [6, -22, 87], FACING_X],
+    ["screen", "own:screen", "Screen for the eyes", [13, 0, 90.5], FACING_X],
+    ["camera", "own:camera", "Camera", [10.35, 0, 117], FACING_X],
+    ["xiao", "own:xiao", "XIAO ESP32-S3 Sense", [-1.5, 0, 101]],
   ],
-  on: { "tilt-servo": "turntable", screen: "head", camera: "head", antenna: "head" },
+  on: { "tilt-servo": "turntable", screen: "head", camera: "head", xiao: "head", antenna: "head" },
   last: {
     head: "Press the leg's hub onto the tipping servo's shaft, then bend the post back a little and let its pin click into the hole on the other side.",
   },
@@ -331,7 +372,6 @@ function main(cad) {
     battery: { plus: [31.5, 8, 8], minus: [31.5, -8, 8] },
     "pan-servo": { ground: [-21.2, -1.2, 4], power: [-21.2, 0, 4], signal: [-21.2, 1.2, 4] },
     "tilt-servo": { ground: [-21.2, -2, 4], power: [-21.2, 0, 4], signal: [-21.2, 2, 4] },
-    screen: { power: [-3.81, 11, 0], ground: [-1.27, 11, 0], clock: [1.27, 11, 0], data: [3.81, 11, 0] },
   },
   wires: [
     ["pan-servo.power", "battery.plus", "red"],

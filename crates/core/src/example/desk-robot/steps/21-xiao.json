@@ -1,0 +1,11 @@
+{
+  "title": "Put the xiao esp32-s3 sense in",
+  "instruction": "Slide the XIAO into the two rails from the back, with its USB socket towards you, and hold it with a drop of glue. Do not pull the camera's ribbon.",
+  "pieces": [
+    "xiao"
+  ],
+  "wires": [],
+  "after": [
+    "20-camera"
+  ]
+}

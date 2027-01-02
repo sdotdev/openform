@@ -1,6 +1,6 @@
 {
   "id": "screen-code",
-  "name": "Small screen, the file",
+  "name": "Screen for the eyes, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Small screen/Small screen.js",
-        "bytes": 1026,
-        "sha256": "f5aca9baa41a5f2105ce311475145d508842c40e2c6a660aa5e8a26bdc77bd0e"
+        "path": "cad/Screen for the eyes/Screen for the eyes.js",
+        "bytes": 1688,
+        "sha256": "35f4644c3b7f0b885657ec3299282f4a7090e752b1581cc00075cf89f4d43693"
       },
       {
-        "path": "cad/Small screen/source.json",
+        "path": "cad/Screen for the eyes/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

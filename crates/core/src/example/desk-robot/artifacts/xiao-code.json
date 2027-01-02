@@ -1,0 +1,29 @@
+{
+  "id": "xiao-code",
+  "name": "XIAO ESP32-S3 Sense, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "xiao"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/XIAO ESP32-S3 Sense/XIAO ESP32-S3 Sense.js",
+        "bytes": 954,
+        "sha256": "1254b3f750b2ac3e67b3b51b2c9ef74c498d0e1a81f1b6586c6fe4b061ef93c7"
+      },
+      {
+        "path": "cad/XIAO ESP32-S3 Sense/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
