@@ -516,7 +516,11 @@ function Sessions({ store }: { store: SessionStore }) {
                 ? `What you write here goes to ${nameOf(sessionChoice)}. ${nameOf(chosenChoice)} needs a new session.`
                 : `${nameOf(sessionChoice)} is at its limit. ${nameOf(chosenChoice)} can go on in a new session, which does not know this conversation.`}
             </p>
-            <p className="text-muted-foreground">{another.facts.at_start}</p>
+            {/* Shut until asked for: the core's words are long. */}
+            <details className="text-muted-foreground">
+              <summary className="cursor-pointer">What {providerName(another.provider)} can do here</summary>
+              <p className="max-h-32 overflow-auto pt-1">{another.facts.at_start}</p>
+            </details>
             <Button
               variant="secondary"
               size="sm"
@@ -634,11 +638,6 @@ function Sessions({ store }: { store: SessionStore }) {
                         <span className="block text-xs">
                           Start a new session{chosenChoice && ` with ${nameOf(chosenChoice)}`}
                         </span>
-                        {/* The core's words for what an agent can do, so that they follow the core. */}
-                        {/* Said again only for a program whose words were not under the box. */}
-                        {chosen && chosenChoice !== sessionChoice && (
-                          <span className="block text-[11px] text-muted-foreground">{chosen.facts.at_start}</span>
-                        )}
                       </span>
                     </Menu.Item>
                   )}

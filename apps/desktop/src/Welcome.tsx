@@ -1,3 +1,4 @@
+import { Menu } from "@base-ui/react/menu";
 import {
   Button,
   Dialog,
@@ -12,6 +13,7 @@ import {
   PixelField,
 } from "@openform/ui";
 import {
+  Bot,
   BoxLayered,
   ChevronRight,
   FolderOpenLayered,
@@ -22,13 +24,18 @@ import {
 } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
+import { useConnections } from "./connections/store";
+import { whyNot } from "./connections/words";
+import type { OnBatch } from "./crew";
 import { setDue, setParts } from "./due";
 import { folderName, namedProject, without } from "./names";
-import { forget, IDEA, keep, onForgotten, read, TAB } from "./own";
+import { forget, IDEA, keep, onForgotten, PROVIDER, read, TAB } from "./own";
 import { Problem } from "./Problem";
 import { forgetRecent, readRecent } from "./recent";
-import type { Session, SessionState } from "./session";
+import type { Ask, Session, SessionState } from "./session";
 import { attach, MOST_ATTACHED } from "./sessions/attach";
+import { AUTO, resolve } from "./sessions/auto";
+import { providerName } from "./sessions/words";
 import { readPicture } from "./twin/picture";
 import { useVoice, VoiceBar, VoiceButtons } from "./voice/Voice";
 
@@ -157,7 +164,14 @@ export function Welcome({
   returning,
   projectsFolder,
   onSurprise,
+  ask,
+  onBatch,
+  onSetUp,
 }: {
+  ask: Ask;
+  onBatch: OnBatch;
+  /** Opens the AI connections. */
+  onSetUp: () => void;
   /** The box of drawings, which stays over the screen while `make` runs. */
   onSurprise: (make: MakeExample) => void;
   projectsFolder: () => Promise<string>;
@@ -182,6 +196,10 @@ export function Welcome({
     [],
   );
   const form = useRef<HTMLFormElement>(null);
+  // The AI for the new project's chat, which reads the same saved choice.
+  const connections = useConnections(ask, onBatch);
+  const [picked, setPicked] = useState(() => read(PROVIDER));
+  const { startable, local, pool, auto, best, choice } = resolve(picked, connections.list ?? [], []);
   const [named, setNamed] = useState<string>();
   const name = named ?? nameFrom(idea);
   const [details, setDetails] = useState(false);
@@ -394,6 +412,38 @@ export function Welcome({
                   if (typed === "") setTyped(undefined);
                 }}
                 sources={sources}
+                models={[
+                  { value: AUTO, name: "Auto", disabled: !best },
+                  // Only what can be picked. The rest is set up under AI connections.
+                  ...(connections.list ?? [])
+                    .filter((c) => !whyNot(c))
+                    .map(({ provider }) => ({
+                      value: provider,
+                      name: providerName(provider),
+                      disabled: !startable.some((c) => c.provider === provider),
+                    })),
+                  ...local.map((m) => ({ value: m.value, name: `${m.title}, on this computer` })),
+                ]}
+                model={auto && best && pool.length < 2 ? AUTO : (choice ?? "")}
+                picked={pool}
+                onPickedChange={(next) => {
+                  const kept = next.join("\n") || AUTO;
+                  setPicked(kept);
+                  keep(PROVIDER, kept);
+                }}
+                modelLabel="AI"
+                modelEmpty={connections.list ? "None is set up" : "Looking…"}
+                modelExtra={
+                  <div className="mt-1 border-t pt-1">
+                    <Menu.Item
+                      className="flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-highlighted:bg-muted"
+                      onClick={onSetUp}
+                    >
+                      <Bot aria-hidden className="size-4 shrink-0" />
+                      <span className="text-xs">Set up AI</span>
+                    </Menu.Item>
+                  </div>
+                }
                 onSubmit={(message) => {
                   const to = message.sources[0];
                   if (message.files.length > 0) return make(message.files);
