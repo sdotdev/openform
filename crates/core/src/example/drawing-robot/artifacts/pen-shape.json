@@ -1,0 +1,51 @@
+{
+  "id": "pen-shape",
+  "name": "Pen holder, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "pen"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "pen-code"
+        },
+        "revision": "fba92952a61e9e313e7c286834e7beecf4ac3be374ce5b89a59b7c006bb066a5"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Pen holder/view.bin",
+        "bytes": 10656,
+        "sha256": "bad8b97c1a72ad7b6e99cd79a15b5456735c3044841eefad79b626ee8fb623a8"
+      },
+      {
+        "path": "cad/Pen holder/part.solids.json",
+        "bytes": 3221,
+        "sha256": "1558f457a980f90f8218289619e948d636fcfc4ba0a1a4fa36d9e90f2377226e"
+      },
+      {
+        "path": "cad/Pen holder/shape.json",
+        "bytes": 1288,
+        "sha256": "ff9f7a00e3f07fdefd9a407b9b1c7f426497d3f197db7ef428fafe980c3fe241"
+      },
+      {
+        "path": "cad/Pen holder/part.step",
+        "bytes": 212405,
+        "sha256": "51458e6a35eff36c234c921bd967b66f7967a6a5f3b891818cc52d3fda211fe1"
+      }
+    ]
+  }
+}

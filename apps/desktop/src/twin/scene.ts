@@ -122,6 +122,19 @@ const SHARP = 20;
 const TRAIL = 600;
 /** How far a piece must go, in millimetres, to add a point to its path. */
 const STEP_MM = 0.5;
+/** The most points kept of what a pen has drawn. */
+const INK = 40_000;
+
+/** The box around a piece's own shapes, before it is moved to its place. */
+function bounds(group: Group): Box3 {
+  const box = new Box3();
+  for (const child of group.children) {
+    if (!(child instanceof Mesh)) continue;
+    child.geometry.computeBoundingBox();
+    if (child.geometry.boundingBox) box.union(child.geometry.boundingBox);
+  }
+  return box;
+}
 
 function geometry(solid: Solid): BufferGeometry {
   if (solid.solid === "hull") return new ConvexGeometry(solid.points_mm.map((p) => new Vector3(...p)));
@@ -287,7 +300,8 @@ export class View {
   readonly #measure = new LineBasicMaterial();
   readonly #path = new LineBasicMaterial({ transparent: true, opacity: 0.7 });
   /** Where each piece has been in this run. */
-  readonly #trails = new Map<string, { points: Vector3[]; line: Line }>();
+  readonly #trails = new Map<string, { points: Vector3[]; line: Line; down?: Vector3 | undefined }>();
+  readonly #inked = new LineBasicMaterial({ color: 0x14532d });
   readonly #dimensions: { line: LineSegments; label: HTMLElement; at: Vector3 }[] = [];
   readonly #labels: HTMLElement;
   readonly #theme: MutationObserver;
@@ -1012,16 +1026,41 @@ export class View {
     this.#sized(`${mm(size.x)} wide, ${mm(size.z)} deep and ${mm(size.y)} high`);
   }
 
+  /** Draws what the pen's tip leaves on the paper, while it is down on it. */
+  #mark(pen: Group, paper: Group) {
+    const own = bounds(pen);
+    const tip = own.getCenter(new Vector3()).setZ(own.min.z).applyQuaternion(pen.quaternion).add(pen.position);
+    // The paper lies flat, so its top is its own top moved to where it is.
+    const top = bounds(paper).max.z + paper.position.z;
+    let trail = this.#trails.get("pen");
+    if (!trail) {
+      trail = { points: [], line: new LineSegments(new BufferGeometry(), this.#inked) };
+      this.#trails.set("pen", trail);
+      this.#scene.add(trail.line);
+    }
+    if (tip.z > top + 0.6) {
+      trail.down = undefined;
+      return;
+    }
+    tip.z = top + 0.15;
+    if (trail.down && trail.down.distanceTo(tip) < STEP_MM) return;
+    // The first touch is a dot, so that the next move has somewhere to come from.
+    trail.points.push(trail.down ?? tip, tip);
+    trail.down = tip;
+    if (trail.points.length > INK) trail.points.splice(0, 2);
+    trail.line.geometry.dispose();
+    trail.line.geometry = new BufferGeometry().setFromPoints(trail.points);
+  }
+
   /** Adds where a piece now is to its path, which shows once it has moved. */
   #follow(id: string, group: Group) {
-    const middle = new Vector3();
-    const box = new Box3();
-    for (const child of group.children) {
-      if (!(child instanceof Mesh)) continue;
-      child.geometry.computeBoundingBox();
-      if (child.geometry.boundingBox) box.union(child.geometry.boundingBox);
+    // A product with a pen and paper shows what it draws, and no other paths across it.
+    const paper = this.#pieces.get("paper");
+    if (paper && this.#pieces.has("pen")) {
+      if (id === "pen") this.#mark(group, paper);
+      return;
     }
-    box.getCenter(middle).applyQuaternion(group.quaternion).add(group.position);
+    const middle = bounds(group).getCenter(new Vector3()).applyQuaternion(group.quaternion).add(group.position);
     let trail = this.#trails.get(id);
     if (!trail) {
       trail = { points: [], line: new Line(new BufferGeometry(), this.#path) };
@@ -1651,6 +1690,7 @@ export class View {
     for (const material of this.#cores.values()) material.dispose();
     this.#measure.dispose();
     this.#path.dispose();
+    this.#inked.dispose();
     this.#clash.dispose();
     this.#picked.dispose();
     for (const material of this.#colours.values()) material.dispose();

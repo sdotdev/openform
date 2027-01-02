@@ -1,0 +1,25 @@
+{
+  "title": "Strip the cut ends",
+  "instruction": "Take 5 mm of plastic off every cut end, then twist the thin strands together.",
+  "action": {
+    "do": "strip"
+  },
+  "tools": [
+    "Wire stripper"
+  ],
+  "wires": [
+    "shoulder-servo-power-to-battery-plus",
+    "shoulder-servo-ground-to-battery-minus",
+    "board-d9-to-shoulder-servo-signal",
+    "battery-minus-to-board-gnd-1",
+    "elbow-servo-power-to-battery-plus",
+    "elbow-servo-ground-to-battery-minus",
+    "board-d10-to-elbow-servo-signal",
+    "lift-servo-power-to-battery-plus",
+    "lift-servo-ground-to-battery-minus",
+    "board-d11-to-lift-servo-signal"
+  ],
+  "after": [
+    "02-cut"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Put four AA cells in the holder, plug the Uno into the computer, open the app and press Connect, then draw.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "15-sketch"
+  ]
+}

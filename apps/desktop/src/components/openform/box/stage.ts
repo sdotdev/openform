@@ -555,6 +555,7 @@ export const EXAMPLES = [
   { key: "car", drawing: "car", said: "A little car!", is: "The example car that you drive." },
   { key: "flower", drawing: "plant", said: "A plant!", is: "The example flower that opens when you press its button." },
   { key: "desk-robot", drawing: "robot", said: "A desk robot!", is: "The example robot that talks to you." },
+  { key: "drawing-robot", drawing: "pen", said: "A drawing robot!", is: "The example robot that draws with a pen." },
 ] as const;
 export type Example = (typeof EXAMPLES)[number];
 
@@ -685,6 +686,15 @@ function makeModel(colour: Colour, which: Example["key"]) {
       part(new THREE.BoxGeometry(0.18, 0.24, 0.04), "--metal", side * 0.22, 0.55).position.z = 0.29;
     part(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 8), "--floor", 0, 1.05);
     part(new THREE.SphereGeometry(0.09, 12, 10), "--floor", 0, 1.22);
+  } else if (which === "drawing-robot") {
+    part(new THREE.BoxGeometry(1.6, 0.14, 1.1), "--sleeve", 0, -0.48);
+    part(new THREE.BoxGeometry(0.95, 0.04, 0.6), "--metal", 0.2, -0.38).position.z = 0.18;
+    part(pin(0.17, 0.4), "--metal", -0.6, -0.22).position.z = -0.3;
+    part(new THREE.BoxGeometry(0.8, 0.16, 0.22), "--arm", -0.25, 0.02).position.z = -0.3;
+    part(pin(0.13, 0.24), "--metal", 0.1, 0.2).position.z = -0.3;
+    part(new THREE.BoxGeometry(0.22, 0.16, 0.75), "--arm", 0.1, 0.38);
+    part(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 12), "--crate", 0.1, 0.18).position.z = 0.35;
+    part(new THREE.ConeGeometry(0.07, 0.18, 12), "--floor", 0.1, -0.21, Math.PI).position.z = 0.35;
   } else if (which === "flower") {
     part(new THREE.CylinderGeometry(0.3, 0.22, 0.4, 20), "--crate", -0.45, -0.35);
     part(new THREE.ConeGeometry(0.16, 0.75, 4), "--floor", -0.5, 0.2, 0.2);

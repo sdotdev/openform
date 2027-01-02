@@ -2,7 +2,7 @@
 // shaky lines gone over twice, colouring that misses the edges, and wax grain.
 
 export type Colour = (name: string) => string;
-export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant" | "clock" | "robot";
+export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant" | "clock" | "robot" | "pen";
 /** The first one is in the picked place. "Surprise me" can swap another into it. */
 export const DOODLES: Doodle[] = ["arm", "lamp", "rocket", "car", "cat", "plant", "clock", "robot"];
 
@@ -327,6 +327,42 @@ const ART: Record<Doodle, { word: string; shapes: Shape[]; lines: Line[] }> = {
           [176, 86],
           [184, 90],
           [182, 70],
+        ],
+      },
+    ],
+  },
+  pen: {
+    word: "DRAW",
+    shapes: [
+      {
+        colour: "orange",
+        fill: "orange",
+        points: [
+          [150, 60],
+          [172, 74],
+          [128, 140],
+          [106, 126],
+          [150, 60],
+        ],
+      },
+      {
+        colour: "black",
+        points: [
+          [106, 126],
+          [102, 154],
+          [128, 140],
+        ],
+      },
+    ],
+    lines: [
+      {
+        colour: "blue",
+        points: [
+          [102, 154],
+          [84, 146],
+          [70, 156],
+          [54, 146],
+          [40, 154],
         ],
       },
     ],

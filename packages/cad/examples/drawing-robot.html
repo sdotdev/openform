@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing robot</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; --card: light-dark(#fff, #161618); --fill: light-dark(#ececef, #26262a); --ink: #15803d; }
+  body { max-width: 40rem; margin: 0 auto; padding: 1rem; background: light-dark(#fafafa, #0b0b0c); }
+  header { display: flex; align-items: center; gap: .75rem; }
+  h1 { flex: 1; font-size: 1.25rem; margin: .25rem 0; }
+  h2 { font-size: 1rem; margin: 1.25rem 0 .5rem; }
+  section { background: var(--card); border-radius: 16px; padding: 1rem; margin-top: .75rem; }
+  canvas { display: block; width: 100%; aspect-ratio: 105 / 74; background: #fbfbf7; border-radius: 8px; touch-action: none; cursor: crosshair; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .75rem; }
+  .row:first-child { margin-top: 0; }
+  button, select, input[type="text"], .file { font: inherit; font-size: .95rem; padding: .65rem 1rem; border: 0; border-radius: 999px; background: var(--fill); color: inherit; }
+  button, select, .file { cursor: pointer; transition: transform .08s, filter .15s; }
+  button:hover:enabled, .file:hover { filter: brightness(1.12); }
+  button:active:enabled, .file:active { transform: scale(.95); filter: brightness(.85); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.main, [aria-pressed="true"] { background: var(--ink); color: #fff; }
+  input[type="text"] { flex: 1 1 10rem; cursor: text; }
+  input[type="number"] { width: 5rem; font: inherit; }
+  .file input { position: absolute; opacity: 0; width: 1px; }
+  .file:focus-within, :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  progress { width: 100%; accent-color: var(--ink); }
+  .hint { font-size: .85rem; opacity: .7; margin: .5rem 0 0; }
+  #status { min-height: 1.4em; margin: .5rem 0 0; }
+  ul { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+</style>
+<header>
+  <h1>Drawing robot</h1>
+  <button type="button" id="connect" class="main">Connect</button>
+</header>
+
+<section>
+  <canvas id="card" width="1050" height="740" aria-label="The card. Draw on it with a mouse or a finger."></canvas>
+  <p class="hint">The card as the robot sees it: its shoulder is just below the bottom edge.</p>
+  <div class="row">
+    <button type="button" id="undo">Undo</button>
+    <button type="button" id="clear">Clear</button>
+    <button type="button" id="save">Save</button>
+  </div>
+</section>
+
+<section>
+  <form class="row" id="write">
+    <input type="text" id="words" maxlength="80" placeholder="Words to write" aria-label="Words to write">
+    <select id="size" aria-label="Letter size"><option value="7">Small</option><option value="11" selected>Medium</option><option value="18">Large</option></select>
+    <button>Write</button>
+  </form>
+  <div class="row">
+    <select id="pattern" aria-label="Pattern">
+      <option value="flower">Flower curve</option><option value="spiral">Spiral</option><option value="star">Star</option>
+      <option value="heart">Heart</option><option value="squares">Turning squares</option><option value="test">Test square</option>
+    </select>
+    <button type="button" id="add">Add pattern</button>
+    <label class="file">Open SVG<input type="file" id="svg" accept=".svg,image/svg+xml"></label>
+  </div>
+</section>
+
+<section>
+  <div class="row">
+    <button type="button" id="go" class="main" disabled>Draw it</button>
+    <button type="button" id="pause" disabled>Pause</button>
+    <button type="button" id="stop" disabled>Stop</button>
+  </div>
+  <div class="row"><progress id="done" max="1" value="0"></progress></div>
+  <p id="status" role="status">Press Connect to reach the board.</p>
+</section>
+
+<section>
+  <h2 style="margin-top:0">Saved drawings</h2>
+  <ul id="saved"></ul>
+  <details>
+    <summary>Fit to your robot</summary>
+    <p class="hint">For a real arm, whose servos are never quite alike. Draw the test square and change these until it is square.</p>
+    <div class="row">
+      <label>Shoulder trim ° <input type="number" id="trim-a" step="1" value="0"></label>
+      <label>Elbow trim ° <input type="number" id="trim-b" step="1" value="0"></label>
+      <label>Forearm mm <input type="number" id="trim-l" step="0.5" value="72"></label>
+    </div>
+  </details>
+</section>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const W = 105, H = 74, EDGE = 3;
+  const canvas = $("card");
+  const pen = canvas.getContext("2d");
+  const status = (text) => ($("status").textContent = text);
+
+  // A drawing is a list of strokes, and a stroke a list of [x, y] in mm from the card's top left.
+  let strokes = [];
+  let past = [];
+
+  // ---- Paths -------------------------------------------------------------------------------
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // Douglas-Peucker: leaves out the points that lie within `near` of the line without them.
+  function simplify(points, near = 0.3) {
+    if (points.length < 3) return points;
+    const [a, b] = [points[0], points.at(-1)];
+    const long = dist(a, b);
+    let far = 0, at = 0;
+    for (let i = 1; i < points.length - 1; i++) {
+      const p = points[i];
+      const off = long ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / long : dist(a, p);
+      if (off > far) [far, at] = [off, i];
+    }
+    if (far <= near) return [a, b];
+    return [...simplify(points.slice(0, at + 1), near).slice(0, -1), ...simplify(points.slice(at), near)];
+  }
+  const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+  const inside = ([x, y]) => [clamp(x, EDGE, W - EDGE), clamp(y, EDGE, H - EDGE)];
+  // Points at most `step` apart, as the arm moves in curves between two of them.
+  function fine(points, step = 1.5) {
+    const out = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const n = Math.max(1, Math.ceil(dist(a, b) / step));
+      for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+    }
+    return out;
+  }
+  // The nearest stroke next, from whichever end is nearer, so the pen moves little while up.
+  function ordered(list) {
+    const left = [...list];
+    const out = [];
+    let at = [W / 2, H];
+    while (left.length) {
+      let best = 0, near = Infinity, back = false;
+      left.forEach((s, i) => {
+        const [first, last] = [dist(at, s[0]), dist(at, s.at(-1))];
+        if (Math.min(first, last) < near) [best, near, back] = [i, Math.min(first, last), last < first];
+      });
+      const [s] = left.splice(best, 1);
+      out.push(back ? [...s].reverse() : s);
+      at = out.at(-1).at(-1);
+    }
+    return out;
+  }
+  const length = (s) => s.reduce((sum, p, i) => (i ? sum + dist(s[i - 1], p) : 0), 0);
+  // Sizes a set of strokes to sit in the middle of the card.
+  function fit(list, wide = W - 16, high = H - 16) {
+    const all = list.flat();
+    const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    const [w, h] = [Math.max(...xs) - x, Math.max(...ys) - y];
+    const by = Math.min(wide / (w || 1), high / (h || 1));
+    return list.map((s) => s.map((p) => [W / 2 + (p[0] - x - w / 2) * by, H / 2 + (p[1] - y - h / 2) * by]));
+  }
+
+  // ---- Words: letters of single strokes, on a grid 4 wide and 6 high ------------------------
+  const FONT = {
+    A: "06 02 20 42 46|04 44", B: "06 00 30 41 32 43 45 36 06|03 33", C: "41 30 10 01 05 16 36 45",
+    D: "00 20 42 44 26 06 00", E: "40 00 06 46|03 33", F: "40 00 06|03 33", G: "41 30 10 01 05 16 36 45 43 23",
+    H: "00 06|40 46|03 43", I: "10 30|20 26|16 36", J: "40 45 36 16 05", K: "00 06|40 03 46", L: "00 06 46",
+    M: "06 00 23 40 46", N: "06 00 46 40", O: "10 30 41 45 36 16 05 01 10", P: "06 00 30 41 42 33 03",
+    Q: "10 30 41 45 36 16 05 01 10|24 46", R: "06 00 30 41 42 33 03|23 46", S: "41 30 10 01 02 13 33 44 45 36 16 05",
+    T: "00 40|20 26", U: "00 05 16 36 45 40", V: "00 26 40", W: "00 16 23 36 40", X: "00 46|40 06",
+    Y: "00 23 40|23 26", Z: "00 40 06 46",
+    0: "10 30 41 45 36 16 05 01 10|15 31", 1: "11 20 26|16 36", 2: "01 10 30 41 42 06 46", 3: "00 40 22 33 44 45 36 16 05",
+    4: "30 04 44|30 36", 5: "40 00 02 32 43 45 36 16 05", 6: "31 20 02 05 16 36 45 44 33 03", 7: "00 40 16",
+    8: "10 30 41 42 33 13 02 01 10|13 04 05 16 36 45 44 33", 9: "43 13 02 01 10 30 41 44 26 15",
+    ".": "16 26", ",": "26 17", "!": "20 24|26 25", "?": "01 10 30 41 42 23 24|26 25", "-": "13 33", "'": "20 21",
+    ":": "22 23|25 26", "+": "13 33|22 24", "=": "12 32|14 34", "/": "06 40",
+  };
+  function written(text, high) {
+    const by = high / 6;
+    const rows = [[]];
+    const most = Math.floor((W - 2 * EDGE - 4) / (6 * by));
+    for (const word of text.toUpperCase().split(/\s+/).filter(Boolean)) {
+      const row = rows.at(-1);
+      if (row.length && row.join(" ").length + 1 + word.length > most) rows.push([word]);
+      else row.push(word);
+    }
+    const out = [];
+    const top = (H - (rows.length * 9 - 3) * by) / 2;
+    rows.forEach((row, r) => {
+      const line = row.join(" ").slice(0, most);
+      const left = (W - (line.length * 6 - 2) * by) / 2;
+      [...line].forEach((letter, n) => {
+        for (const stroke of FONT[letter]?.split("|") ?? [])
+          out.push(stroke.split(" ").map((p) => [left + (n * 6 + +p[0]) * by, top + (r * 9 + +p[1]) * by]));
+      });
+    });
+    return out;
+  }
+
+  // ---- Patterns ----------------------------------------------------------------------------
+  const curve = (n, at) => [Array.from({ length: n + 1 }, (_, i) => at(i / n))];
+  const round = (r, t) => [r * Math.cos(t * 2 * Math.PI), r * Math.sin(t * 2 * Math.PI)];
+  const PATTERNS = {
+    flower: () => curve(600, (t) => round(1 + 0.45 * Math.cos(t * 14 * Math.PI), t * 2)),
+    spiral: () => curve(400, (t) => round(t, t * 6)),
+    star: () => curve(5, (t) => round(1, t * 2 - 0.25)),
+    heart: () =>
+      curve(100, (t) => {
+        const a = t * 2 * Math.PI;
+        return [16 * Math.sin(a) ** 3, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))];
+      }),
+    squares: () =>
+      Array.from({ length: 8 }, (_, n) => curve(4, (t) => round(1 - n * 0.09, t + 0.125 + n * 0.03))[0]),
+    test: () => [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], [[0, 0], [1, 1]]],
+  };
+
+  // ---- SVG ---------------------------------------------------------------------------------
+  const SHAPES = "path, line, polyline, polygon, rect, circle, ellipse";
+  const GEOMETRY = ["d", "points", "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2"];
+  // Only the shapes' sizes are copied out of the file, so nothing in it is ever run or fetched.
+  function traced(text) {
+    const file = new DOMParser().parseFromString(text, "image/svg+xml");
+    const ns = "http://www.w3.org/2000/svg";
+    const stage = document.createElementNS(ns, "svg");
+    stage.setAttribute("style", "position:absolute;width:0;height:0");
+    document.body.append(stage);
+    const copies = [...file.querySelectorAll(SHAPES)]
+      .filter((el) => !el.closest("defs, clipPath, mask, pattern, symbol, marker"))
+      .slice(0, 400)
+      .map((el) => {
+        const copy = stage.appendChild(document.createElementNS(ns, el.localName));
+        for (const name of GEOMETRY) if (el.hasAttribute(name)) copy.setAttribute(name, el.getAttribute(name));
+        const chain = [];
+        for (let node = el; node; node = node.parentElement) chain.unshift(node.getAttribute("transform") ?? "");
+        copy.setAttribute("transform", chain.join(" "));
+        return copy;
+      });
+    const total = copies.reduce((sum, el) => sum + el.getTotalLength(), 0);
+    const step = total / 3000 || 1;
+    const out = [];
+    for (const el of copies) {
+      const matrix = el.transform.baseVal.consolidate()?.matrix ?? stage.createSVGMatrix();
+      const long = el.getTotalLength();
+      let stroke = [], last;
+      for (let i = 0, n = Math.max(2, Math.ceil(long / step)); i <= n; i++) {
+        const p = el.getPointAtLength((long * i) / n);
+        // A path that lifts its pen jumps further than one step.
+        if (last && Math.hypot(p.x - last.x, p.y - last.y) > (long / n) * 1.5) {
+          out.push(stroke);
+          stroke = [];
+        }
+        const q = p.matrixTransform(matrix);
+        stroke.push([q.x, q.y]);
+        last = p;
+      }
+      out.push(stroke);
+    }
+    stage.remove();
+    return out.filter((s) => s.length > 1);
+  }
+
+  // ---- The card on screen ------------------------------------------------------------------
+  let job = null; // { strokes, i, j } while there is something left to draw
+  function paint() {
+    pen.setTransform(10, 0, 0, 10, 0, 0);
+    pen.clearRect(0, 0, W, H);
+    pen.lineCap = pen.lineJoin = "round";
+    const line = (s, colour, wide) => {
+      pen.strokeStyle = colour;
+      pen.lineWidth = wide;
+      pen.beginPath();
+      s.forEach(([x, y]) => pen.lineTo(x, y));
+      pen.stroke();
+    };
+    for (const s of strokes) line(s, job ? "#c4c4bd" : "#1f2937", 0.5);
+    if (!job) return;
+    job.strokes.forEach((s, i) => {
+      if (i < job.i) line(s, "#15803d", 0.7);
+      else if (i === job.i) line(s.slice(0, job.j + 1), "#15803d", 0.7);
+    });
+    const tip = job.strokes[job.i]?.[job.j];
+    if (!tip) return;
+    pen.fillStyle = "#f08a24";
+    pen.beginPath();
+    pen.arc(tip[0], tip[1], 1.2, 0, 2 * Math.PI);
+    pen.fill();
+  }
+  function add(list) {
+    const more = list.map((s) => s.map(inside)).filter((s) => s.length > 1);
+    if (!more.length) return;
+    past.push(strokes);
+    strokes = [...strokes, ...more];
+    changed();
+  }
+  function changed() {
+    if (!running) job = null;
+    controls();
+    paint();
+  }
+
+  let drawing = null;
+  const here = (e) => {
+    const box = canvas.getBoundingClientRect();
+    return inside([((e.clientX - box.left) / box.width) * W, ((e.clientY - box.top) / box.height) * H]);
+  };
+  canvas.onpointerdown = (e) => {
+    if (running || job) return status("Stop the robot before you change the drawing.");
+    canvas.setPointerCapture(e.pointerId);
+    drawing = [here(e)];
+    past.push(strokes);
+    strokes = [...strokes, drawing];
+  };
+  canvas.onpointermove = (e) => {
+    if (!drawing) return;
+    drawing.push(here(e));
+    paint();
+  };
+  canvas.onlostpointercapture = () => {
+    if (!drawing) return;
+    // A tap is a dot: a stroke too short to simplify.
+    if (drawing.length < 2) drawing.push([drawing[0][0] + 0.4, drawing[0][1]]);
+    strokes[strokes.length - 1] = simplify(drawing);
+    drawing = null;
+    changed();
+  };
+
+  $("undo").onclick = () => {
+    strokes = past.pop() ?? strokes;
+    changed();
+  };
+  $("clear").onclick = () => {
+    past.push(strokes);
+    strokes = [];
+    changed();
+  };
+  $("write").onsubmit = (e) => {
+    e.preventDefault();
+    add(written($("words").value, +$("size").value));
+  };
+  $("add").onclick = () => add(fit(PATTERNS[$("pattern").value](), 60, 60));
+  $("svg").onchange = async (e) => {
+    const [file] = e.target.files;
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 2e6) return status("That file is too big. Pick one under 2 MB.");
+    try {
+      const list = traced(await file.text());
+      if (!list.length) return status("No lines were found in that file.");
+      add(fit(list).map((s) => simplify(s, 0.25)));
+      status(`Opened ${file.name}.`);
+    } catch {
+      status("That file could not be read as a drawing.");
+    }
+  };
+
+  // ---- Saved drawings ----------------------------------------------------------------------
+  const KEY = "drawing-robot";
+  function stored() {
+    try {
+      return JSON.parse(localStorage.getItem(KEY)) ?? [];
+    } catch {
+      return [];
+    }
+  }
+  function store(list) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(list));
+    } catch {
+      status("This browser would not keep the drawing.");
+    }
+    listed();
+  }
+  function listed() {
+    const items = stored().map((saved, n) => {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = saved.name;
+      open.onclick = () => {
+        if (running) return status("Stop the robot before you open a drawing.");
+        past.push(strokes);
+        strokes = saved.strokes;
+        changed();
+      };
+      const drop = document.createElement("button");
+      drop.type = "button";
+      drop.textContent = "×";
+      drop.setAttribute("aria-label", `Delete ${saved.name}`);
+      drop.onclick = () => store(stored().filter((_, i) => i !== n));
+      const item = document.createElement("li");
+      item.append(open, drop);
+      return item;
+    });
+    $("saved").replaceChildren(...(items.length ? items : ["None yet."]));
+  }
+  $("save").onclick = () => {
+    if (!strokes.length) return status("Draw something first.");
+    const name = $("words").value.trim() || `Drawing ${stored().length + 1}`;
+    store([...stored(), { name, strokes }]);
+    status(`Saved ${name}.`);
+  };
+
+  // ---- The arm -----------------------------------------------------------------------------
+  // From a point of the card to the two servos' pulses. The shoulder stands 50 mm below the card's
+  // bottom edge, under its middle; the upper arm is 70 mm long. A servo turns 180 degrees from 500 to 2400 µs.
+  function pulses([u, v]) {
+    const [x, y] = [u - W / 2, 50 + H - v];
+    const a = 70, b = +$("trim-l").value || 72;
+    const bend = Math.acos(clamp((x * x + y * y - a * a - b * b) / (2 * a * b), -1, 1));
+    const turn = Math.atan2(-x, y) - Math.atan2(b * Math.sin(bend), a + b * Math.cos(bend));
+    const us = (deg) => Math.round(clamp(500 + (deg * 1900) / 180, 500, 2400));
+    const deg = 180 / Math.PI;
+    return [us(turn * deg + 135 + +$("trim-a").value), us(bend * deg + +$("trim-b").value)];
+  }
+  const move = (point) => tell(`M ${pulses(point).join(" ")}`);
+
+  // ---- The board ---------------------------------------------------------------------------
+  let port = null, writer = null, waiting = null;
+  let running = false, wanted = "";
+  // Sends one line and waits for the board's "ok". A line that gets none is sent once more: every
+  // move says where to go, so saying it twice does no harm.
+  async function tell(line, again = true) {
+    if (!writer) throw new Error("The board is not connected.");
+    const answer = new Promise((ok, fail) => {
+      const late = setTimeout(() => fail(new Error("late")), 8000);
+      waiting = { ok: () => (clearTimeout(late), ok()), fail: (e) => (clearTimeout(late), fail(e)) };
+    });
+    // A write that fails ends the port, which fails `answer` too.
+    writer.write(new TextEncoder().encode(`${line}\n`)).catch(() => {});
+    try {
+      await answer;
+    } catch (error) {
+      if (error.message !== "late") throw error;
+      if (!again) throw new Error("The board does not answer. Check that it has the drawing robot's sketch.");
+      await tell(line, false);
+    }
+  }
+  function controls() {
+    const ready = !!writer;
+    $("go").disabled = !ready || running || !strokes.length;
+    $("go").textContent = job ? "Go on" : "Draw it";
+    $("pause").disabled = !running;
+    $("stop").disabled = !(running || job);
+    $("connect").hidden = ready;
+    for (const id of ["undo", "clear", "add", "svg"]) $(id).disabled = !!job;
+    $("write").querySelector("button").disabled = !!job;
+  }
+  const HOME = [1925, 1450];
+  async function draw() {
+    if (running) return;
+    job ??= { strokes: ordered(strokes).map((s) => fine(s)), i: 0, j: 0 };
+    const total = job.strokes.reduce((sum, s) => sum + length(s), 0) || 1;
+    running = true;
+    wanted = "draw";
+    controls();
+    try {
+      await tell("U");
+      while (wanted === "draw" && job.i < job.strokes.length) {
+        const s = job.strokes[job.i];
+        await move(s[job.j]);
+        await tell("D");
+        while (wanted === "draw" && job.j < s.length - 1) {
+          await move(s[job.j + 1]);
+          job.j++;
+          const so = job.strokes.slice(0, job.i).reduce((sum, t) => sum + length(t), 0) + length(s.slice(0, job.j + 1));
+          $("done").value = so / total;
+          status(`Drawing line ${job.i + 1} of ${job.strokes.length}`);
+          paint();
+        }
+        await tell("U");
+        if (job.j >= s.length - 1) [job.i, job.j] = [job.i + 1, 0];
+      }
+      if (wanted === "pause") status("Paused, with the pen up.");
+      else {
+        const finished = wanted === "draw";
+        await tell(`M ${HOME.join(" ")}`);
+        job = null;
+        $("done").value = finished ? 1 : 0;
+        status(finished ? "Done. The card is yours." : "Stopped.");
+      }
+    } catch (error) {
+      status(writer ? error.message : "The board is gone. Plug it in and press Connect to go on where it stopped.");
+    } finally {
+      running = false;
+      controls();
+      paint();
+    }
+  }
+  $("go").onclick = () => {
+    if (!job) {
+      const mm = strokes.reduce((sum, s) => sum + length(s), 0);
+      status(`About ${Math.max(1, Math.round(mm / 30 + strokes.length))} s of drawing.`);
+    }
+    draw();
+  };
+  $("pause").onclick = () => {
+    wanted = "pause";
+    status("Pausing…");
+  };
+  $("stop").onclick = () => {
+    if (running) return void (wanted = "stop");
+    job = null;
+    $("done").value = 0;
+    status("Stopped.");
+    changed();
+  };
+
+  function lost() {
+    if (!port) return;
+    waiting?.fail(new Error("gone"));
+    writer?.releaseLock();
+    port.close().catch(() => {});
+    port = writer = waiting = null;
+    controls();
+    status(job ? "The board is gone. Plug it in to go on where it stopped." : "The board is gone.");
+  }
+  async function connect(known) {
+    if (port) return;
+    if (!navigator.serial) return status("This browser cannot reach the board. Use Chrome or Edge.");
+    try {
+      const found = known ?? (await navigator.serial.requestPort());
+      await found.open({ baudRate: 9600 });
+      port = found;
+      writer = port.writable.getWriter();
+      controls();
+      status(job ? "Connected. Press Go on." : "Connected. Draw something, then press Draw it.");
+      const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+      let text = "";
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const lines = (text + value).split("\n");
+          text = lines.pop();
+          if (lines.some((line) => line.trim() === "ok")) waiting?.ok();
+        }
+      } finally {
+        lost();
+      }
+    } catch (error) {
+      if (error.name !== "NotFoundError") status(error.message);
+    }
+  }
+  $("connect").onclick = () => connect();
+  navigator.serial?.addEventListener?.("connect", () => navigator.serial.getPorts().then(([p]) => p && connect(p)));
+  // A board this page was allowed before, such as openform's simulated one, is joined at once.
+  navigator.serial?.getPorts().then(([p]) => p && connect(p));
+
+  listed();
+  controls();
+  paint();
+</script>
+</html>

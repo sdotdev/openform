@@ -1,0 +1,34 @@
+{
+  "id": "press",
+  "name": "Draw from the app",
+  "boards": [
+    {
+      "instance_id": "board",
+      "firmware": {
+        "artifact_id": "firmware",
+        "version": 1
+      }
+    }
+  ],
+  "start": [
+    {
+      "joint_id": "shoulder",
+      "position": 0
+    },
+    {
+      "joint_id": "elbow",
+      "position": 90
+    },
+    {
+      "joint_id": "lift",
+      "position": 60
+    },
+    {
+      "joint_id": "pen-height",
+      "position": 0
+    }
+  ],
+  "contact": "is_reported",
+  "inputs": [],
+  "seconds": 9
+}

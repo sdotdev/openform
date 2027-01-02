@@ -1,0 +1,25 @@
+{
+  "title": "Cut the wires",
+  "instruction": "Cut the jumper wires shown. Keep the plug on each end that goes into the Uno or a servo, and cut it off each end you will solder.",
+  "action": {
+    "do": "cut"
+  },
+  "tools": [
+    "Wire cutters"
+  ],
+  "wires": [
+    "shoulder-servo-power-to-battery-plus",
+    "shoulder-servo-ground-to-battery-minus",
+    "board-d9-to-shoulder-servo-signal",
+    "battery-minus-to-board-gnd-1",
+    "elbow-servo-power-to-battery-plus",
+    "elbow-servo-ground-to-battery-minus",
+    "board-d10-to-elbow-servo-signal",
+    "lift-servo-power-to-battery-plus",
+    "lift-servo-ground-to-battery-minus",
+    "board-d11-to-lift-servo-signal"
+  ],
+  "after": [
+    "01-chassis"
+  ]
+}

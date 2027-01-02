@@ -54,7 +54,7 @@ function setup(key: string, under?: string): Setup {
 }
 
 // A part that is fixed or turns on another has to reach it: nothing hangs in the air.
-it.each(["car", "desk-arm", "desk-lamp", "desk-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
+it.each(["car", "desk-arm", "desk-lamp", "desk-robot", "drawing-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
   "every part of the %s touches what holds it",
   (key) => {
     const { project, shapes } = setup(key);
@@ -224,6 +224,7 @@ it.each([
   ["desk-lamp", { "neck-tilt": [0, 35] }],
   ["desk-robot", { pan: [-45, 0, 45], tilt: [-25, 0, 25] }],
   ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 15, 35], elbow: [0, 15, 30], grip: [0, 30] }],
+  ["drawing-robot", { shoulder: [-135, -90, -45, 0, 45], elbow: [0, 30, 60, 90, 120, 150], lift: [0, 60] }],
 ])("no wire of the %s is pulled tight or caught in any pose", (key, joints) => {
   const made = setup(key);
   const mechanism = new Mechanism(made.project, [], new Set());

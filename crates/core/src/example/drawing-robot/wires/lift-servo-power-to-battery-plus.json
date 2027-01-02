@@ -1,0 +1,52 @@
+{
+  "id": "lift-servo-power-to-battery-plus",
+  "from": {
+    "instance_id": "lift-servo",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -14,
+      96,
+      76
+    ],
+    [
+      -18,
+      70,
+      80
+    ],
+    [
+      -18,
+      56,
+      60
+    ],
+    [
+      -11,
+      6,
+      44
+    ],
+    [
+      -17,
+      -16,
+      32
+    ],
+    [
+      -9.5,
+      -28.5,
+      17
+    ]
+  ],
+  "via_on": [
+    "forearm",
+    "forearm",
+    "upper-arm",
+    "upper-arm",
+    null,
+    null
+  ]
+}

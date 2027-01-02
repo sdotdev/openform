@@ -1,0 +1,9 @@
+{
+  "id": "elbow-servo-on-upper-arm",
+  "name": "Elbow servo on upper-arm",
+  "parent": "upper-arm",
+  "child": "elbow-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

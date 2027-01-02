@@ -1,0 +1,9 @@
+{
+  "title": "Print the parts",
+  "instruction": "Print these before you start: base, card, upper arm, forearm, pinion, pen holder. Set them on the table.",
+  "check": "No strings or loose bits are left in their holes.",
+  "pieces": [
+    "chassis"
+  ],
+  "after": []
+}

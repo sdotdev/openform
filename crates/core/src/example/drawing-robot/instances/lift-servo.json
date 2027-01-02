@@ -1,0 +1,20 @@
+{
+  "id": "lift-servo",
+  "part_id": "shoulder",
+  "name": "Pen servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      -28.5,
+      128,
+      80
+    ],
+    "turn": [
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "held": false
+}

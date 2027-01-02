@@ -1,0 +1,15 @@
+{
+  "title": "Glue on the card",
+  "instruction": "Print the card and glue it on the base, where the picture shows.",
+  "tools": [
+    "Glue"
+  ],
+  "check": "It sits flat and does not rock.",
+  "pieces": [
+    "paper"
+  ],
+  "wires": [],
+  "after": [
+    "03-strip"
+  ]
+}

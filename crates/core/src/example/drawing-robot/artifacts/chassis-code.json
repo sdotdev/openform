@@ -1,0 +1,29 @@
+{
+  "id": "chassis-code",
+  "name": "Base, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "chassis"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Base/Base.js",
+        "bytes": 245,
+        "sha256": "b3caae964be6c5c9f189cf41ee5c764f55900099884adaa176c3e0b80cf9a0dd"
+      },
+      {
+        "path": "cad/Base/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

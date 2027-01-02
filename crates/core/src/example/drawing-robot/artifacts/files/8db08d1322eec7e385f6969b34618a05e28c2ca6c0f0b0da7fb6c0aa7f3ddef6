@@ -1,0 +1,16 @@
+// The pen in its holder: a square shank that slides up and down in the forearm's guide, with a
+// rack that the pinion works, and the pen below. Its axis is at x = 0, y = 142. All sizes are in mm.
+function main(cad) {
+  let shank = cad.makeBox([-4, 138, 45], [4, 146, 98]);
+  // It rests on the guide when the pen is down.
+  shank = shank.fuse(cad.makeBox([-6, 137, 68.1], [6, 148, 70.5]));
+  // The rack's teeth, and opposite them a rib as deep, so that the weight sits over the pen.
+  for (let z = 73; z < 95; z += 4.2) shank = shank.fuse(cad.makeBox([-3, 136, z], [3, 138.2, z + 2]));
+  shank = shank.fuse(cad.makeBox([-1, 145.8, 72], [1, 148, 96]));
+  // The nib stops 0.3 mm over the card, so that drawing does not count as a knock.
+  const rod = (r, z, long) => cad.drawPolysides(r, 8).sketchOnPlane("XY").extrude(long).translate([0, 142, z]);
+  return [
+    { shape: shank, name: "Holder", colour: "#f08a24" },
+    { shape: rod(3, 10, 35).fuse(rod(0.8, 4.9, 5.1)), name: "Pen", colour: "#14532d" },
+  ];
+}
