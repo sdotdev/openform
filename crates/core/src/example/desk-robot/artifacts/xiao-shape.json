@@ -1,0 +1,51 @@
+{
+  "id": "xiao-shape",
+  "name": "XIAO ESP32-S3 Sense, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "xiao"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "xiao-code"
+        },
+        "revision": "bf7dc9516f6447aeba419d4260df32fe1c6d94853426d76f30325b9822035d3d"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/XIAO ESP32-S3 Sense/view.bin",
+        "bytes": 3600,
+        "sha256": "eb848d9c6e65c7339caaf597e1c3f4570b9ef5b947256fd4a060a38ea1e7ee43"
+      },
+      {
+        "path": "cad/XIAO ESP32-S3 Sense/part.solids.json",
+        "bytes": 1436,
+        "sha256": "c3bf1e548f3c34bb5031af709f3592cf7acae0e80603ac2516eac136c81264c5"
+      },
+      {
+        "path": "cad/XIAO ESP32-S3 Sense/shape.json",
+        "bytes": 1394,
+        "sha256": "2de1edb104369d4ec532f3cb5e5a939038d5aff575a80ae92cdf264c82ce38b4"
+      },
+      {
+        "path": "cad/XIAO ESP32-S3 Sense/part.step",
+        "bytes": 79220,
+        "sha256": "dd3962c4d59b860f4c039b591ca15f03614f986df9a4e40ea5711c4cbc91dfb9"
+      }
+    ]
+  }
+}

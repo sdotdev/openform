@@ -1,6 +1,6 @@
 {
   "id": "camera-shape",
-  "name": "USB camera board, the shape",
+  "name": "Camera, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "camera-code"
         },
-        "revision": "165a023f4d3b8d361563a10b74b203a198be2f0c51284c3183f9a5fdbcd244d1"
+        "revision": "1f6e62005cfd1ec2cc084faa74ec50c9ca5bc6011829bfa025222f8e89c2d212"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/USB camera board/view.bin",
-        "bytes": 44208,
-        "sha256": "66b70b56efe33f3b40fcbbead071a608591ac275ce336e34d3bafd6bca2c4513"
+        "path": "cad/Camera/view.bin",
+        "bytes": 28224,
+        "sha256": "8ce591adb45bccd67e61ac3f992b0b2df860a4691a011205309b908212ffcac0"
       },
       {
-        "path": "cad/USB camera board/part.solids.json",
-        "bytes": 38547,
-        "sha256": "e0f6522da4d55a4808373509681c1f75b27446e4dbea176ab361353fac8f59a6"
+        "path": "cad/Camera/part.solids.json",
+        "bytes": 10768,
+        "sha256": "9c72ecc3e3deed14b1d8938b59bc141369695239480ff355e55434e952900c03"
       },
       {
-        "path": "cad/USB camera board/shape.json",
-        "bytes": 1359,
-        "sha256": "78029e5c80c91a81d5fa539b137c0bf875b2b8af671697b0e238f2848c2adb88"
+        "path": "cad/Camera/shape.json",
+        "bytes": 1532,
+        "sha256": "d9f314c2af4e18e54e3ba0a3bedfe8c582ebdaa433ffd42089afa231850750bc"
       },
       {
-        "path": "cad/USB camera board/part.step",
-        "bytes": 61570,
-        "sha256": "a38c7067548c2720a9ee8a662ed061beff8c98c9c3267dae54d6112737bd7d6f"
+        "path": "cad/Camera/part.step",
+        "bytes": 108280,
+        "sha256": "845425b70351a0a0fa8f01450f3133c1f05e70ba2a590652d01354f0636b54c1"
       }
     ]
   }

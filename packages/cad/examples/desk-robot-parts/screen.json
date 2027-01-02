@@ -1,0 +1,284 @@
+{
+  "id": "screen",
+  "name": "2.42in OLED SSD1309",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.018,
+      "unit": "kg",
+      "evidence": {
+        "supplied_by": "outside",
+        "obtained": "estimate",
+        "source": "Estimate: LCDWiki MC242GW gives 23 g with packaging; the bare module is less.",
+        "date": "2027-01-02"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "Not published."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "Not published."
+    }
+  },
+  "pins": [
+    {
+      "id": "power",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5.0
+        },
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.052,
+        "unit": "A",
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [-33.5, -1.27, -9.5],
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0.0,
+        "unit": "V",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "source": "Every voltage is measured from ground.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [-33.5, -3.81, -9.5],
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "label": "SCL",
+      "role": "input",
+      "can": ["i2c_clock"],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5.0
+        },
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [-33.5, 1.27, -9.5],
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "label": "SDA",
+      "role": "input_or_output",
+      "can": ["i2c_data"],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5.0
+        },
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [-33.5, 3.81, -9.5],
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    {
+      "id": "reset",
+      "label": "RES",
+      "role": "input",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5.0
+        },
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "Not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [-33.5, 6.35, -9.5],
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "address": {
+      "kind": "whole",
+      "value": 60
+    },
+    "bought": {
+      "kind": "yes",
+      "value": true
+    },
+    "height": {
+      "kind": "whole",
+      "value": 64
+    },
+    "lit_height": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 27.49,
+        "unit": "mm",
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, active area, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    "lit_width": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 55.01,
+        "unit": "mm",
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "datasheet",
+          "source": "LCDWiki MC242GW, active area, https://www.lcdwiki.com/res/MC242GX/2.42inch_IIC_Module_MC242GX_Size.pdf",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    "lit_x": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 0.0,
+        "unit": "mm",
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "calculated",
+          "source": "Middle of the lit area in the part's shape",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    "lit_y": {
+      "kind": "measured",
+      "value": {
+        "state": "known",
+        "number": 2.695,
+        "unit": "mm",
+        "evidence": {
+          "supplied_by": "outside",
+          "obtained": "calculated",
+          "source": "Middle of the lit area in the part's shape",
+          "date": "2027-01-02"
+        }
+      }
+    },
+    "width": {
+      "kind": "whole",
+      "value": 128
+    }
+  },
+  "twin_model": "ssd1306"
+}

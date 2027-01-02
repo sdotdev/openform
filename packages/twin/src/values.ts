@@ -12,6 +12,21 @@ export function settingNumber(part: Part, name: string): number | undefined {
   return setting?.kind === "whole" ? setting.value : undefined;
 }
 
+/** Where a screen lights up, in mm in its shape's own directions. The picture shows along +z, upright along +y. */
+export interface Lit {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+}
+
+/** From the part's `lit_width`, `lit_height`, `lit_x` and `lit_y` settings, so a screen that openform has never seen shows too. */
+export function litArea(part: Part): Lit | undefined {
+  const [width, height] = [settingNumber(part, "lit_width"), settingNumber(part, "lit_height")];
+  if (!width || !height || width < 0 || height < 0) return undefined;
+  return { width, height, x: settingNumber(part, "lit_x") ?? 0, y: settingNumber(part, "lit_y") ?? 0 };
+}
+
 const round = (n: number) => String(Number(n.toPrecision(3)));
 export const inVolts = (n: number) => `${round(n)} V`;
 export const inAmps = (n: number) => (Math.abs(n) < 1 ? `${round(n * 1000)} mA` : `${round(n)} A`);

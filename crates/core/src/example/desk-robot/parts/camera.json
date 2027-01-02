@@ -1,27 +1,27 @@
 {
   "id": "camera",
-  "name": "Camera",
+  "name": "OV2640 ribbon camera",
   "count": 1,
   "mass": {
     "from": "supplied",
     "mass": {
       "state": "known",
-      "number": 0.02,
+      "number": 0.0015,
       "unit": "kg",
       "evidence": {
-        "source": "The datasheet gives no weight for the board alone.",
-        "supplied_by": "openform",
+        "supplied_by": "outside",
         "obtained": "estimate",
-        "date": "2026-12-28"
+        "source": "Estimate: Union Image ZY-XSF3M2640B-V1.0 drawing gives no weight.",
+        "date": "2027-01-02"
       }
     },
     "centre_of_gravity": {
       "state": "unknown",
-      "reason": "The maker's document does not give it."
+      "reason": "Not published."
     },
     "inertia": {
       "state": "unknown",
-      "reason": "The maker's document does not give it."
+      "reason": "Not published."
     }
   },
   "pins": [],
@@ -31,10 +31,6 @@
     "bought": {
       "kind": "yes",
       "value": true
-    },
-    "library": {
-      "kind": "word",
-      "value": "camera-usb-38"
     }
   }
 }

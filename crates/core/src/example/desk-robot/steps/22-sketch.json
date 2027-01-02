@@ -6,6 +6,6 @@
     "into": "board"
   },
   "after": [
-    "20-camera"
+    "21-xiao"
   ]
 }

@@ -1,6 +1,6 @@
 import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
 import { entryOf } from "@openform/library";
-import { add, type Frame, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
+import { add, type Frame, litArea, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
@@ -350,10 +350,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) => {
             const part = project.instances.find((i) => i.id === id)?.part_id;
             const known = project.parts.find((p) => p.id === part);
-            // Only the library's small screen, whose lit area is known.
-            return known && reading.kind === "pixels" && reading.on && entryOf(known)?.id === "oled-128x64"
-              ? [[id, picture(reading)] as const]
-              : [];
+            if (!known || reading.kind !== "pixels" || !reading.on) return [];
+            // Only a screen whose lit area is known. The library's small screen was drawn before parts could say it.
+            const lit =
+              litArea(known) ??
+              (entryOf(known)?.id === "oled-128x64" ? { width: 21.74, height: 10.86, x: 0, y: 2.03 } : undefined);
+            return lit ? [[id, { picture: picture(reading), lit }] as const] : [];
           }),
         ),
       );

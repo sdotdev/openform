@@ -1,0 +1,41 @@
+// The head: a rounded box, open at the back, with a window for the 2.42 inch screen, the camera
+// above it, and rails for the XIAO board behind them. All sizes are in mm.
+const sizes = {
+  width: { label: "Width", value: 88, min: 88, max: 100 },
+  top: { label: "Height of the top", value: 124, min: 124, max: 135 },
+};
+function main(cad, { width, top }) {
+  const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
+  const along = (r, x1, x2, y, z) => cad.makeCylinder(r, x2 - x1, [x1, y, z], [1, 0, 0]);
+  // The leg that goes down to the tipping servo's shaft.
+  const leg = box(-5, 5, 13.5, 22, 44, 67)
+    .cut(cad.makeCylinder(2.5, 2, [0, 13.5, 50], [0, 1, 0]))
+    .cut(cad.drawPolysides(1.84, 8).sketchOnPlane("XY").extrude(4).rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 22.5, 50]));
+  const height = top - 66;
+  const outside = cad.drawRoundedRectangle(width, height, 6).sketchOnPlane("YZ", -16).extrude(32).translateZ(66 + height / 2);
+  const inside = cad.drawRoundedRectangle(width - 4, height - 4, 4).sketchOnPlane("YZ", -20).extrude(33).translateZ(66 + height / 2);
+  let head = outside.cut(inside)
+    // The screen's metal frame sits in the window, 0.3 all round.
+    .cut(box(12, 18, -31.35, 31.35, 70.8, 110.2))
+    // The camera's barrel and lens. The lens housing rests on the wall behind it.
+    .cut(along(3.75, 12, 17, 0, 117))
+    // The antenna's peg goes in the top.
+    .cut(cad.makeCylinder(2, 4, [0, 0, top - 3]))
+    .fuse(leg);
+  // Pilot holes for four M2 x 3 screws through the screen's board, 68 by 39 apart.
+  for (const y of [-34, 34]) for (const z of [71, 110]) head = head.cut(along(0.85, 12, 14.8, y, z));
+  // A collar round the camera, open below for its ribbon.
+  const collar = box(11, 13.1, -5.85, 5.85, 112.6, top - 1.8).cut(box(10, 13.1, -4.35, 4.35, 112, 121.35));
+  head = head.fuse(collar);
+  // Two rails from the top. The XIAO slides in from the back: its board lies on the lips,
+  // and a stop at the front takes the push of the USB plug.
+  for (const s of [-1, 1]) {
+    const side = (a, b, x1, x2, z1, z2) => box(x1, x2, Math.min(s * a, s * b), Math.max(s * a, s * b), z1, z2);
+    head = head
+      .fuse(side(9, 10.5, -12, 9.4, 99.5, top - 1.8))
+      .fuse(side(7.9, 9.2, -12, 9.4, 99.5, 101))
+      .fuse(side(8.2, 9.2, -12, 9.4, 102.3, 103.7))
+      .fuse(side(7.9, 9.2, 9, 10.4, 107.8, 109.4));
+  }
+  return head;
+}

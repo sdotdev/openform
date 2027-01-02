@@ -2,7 +2,7 @@
 // when something changed, from one loop.
 import type { PartsSurface } from "@openform/crew/parts";
 import { sceneSurface } from "@openform/crew/three";
-import { Awake, type Frame, leastBlocked, reachOf, type Solid, travel, wayIn, waysIn } from "@openform/twin";
+import { Awake, type Frame, type Lit, leastBlocked, reachOf, type Solid, travel, wayIn, waysIn } from "@openform/twin";
 import {
   AdditiveBlending,
   AmbientLight,
@@ -818,16 +818,17 @@ export class View {
   }
 
   /** Draws on the glass of each small screen what it shows. */
-  screens(pictures: ReadonlyMap<string, ImageData>) {
+  screens(shown: ReadonlyMap<string, { picture: ImageData; lit: Lit }>) {
     for (const [id, face] of this.#faces) {
-      if (pictures.has(id) && face.parent === this.#pieces.get(id)) continue;
+      const lit = shown.get(id)?.lit;
+      if (lit && face.parent === this.#pieces.get(id) && face.userData.lit === JSON.stringify(lit)) continue;
       face.removeFromParent();
       face.geometry.dispose();
       face.material.map?.dispose();
       face.material.dispose();
       this.#faces.delete(id);
     }
-    for (const [id, picture] of pictures) {
+    for (const [id, { picture, lit }] of shown) {
       const group = this.#pieces.get(id);
       if (!group) continue;
       let face = this.#faces.get(id);
@@ -837,10 +838,18 @@ export class View {
         map.image.height = picture.height;
         map.magFilter = NearestFilter;
         map.colorSpace = SRGBColorSpace;
-        // The lit area of the library's 0.96 inch screen, as its shape has it.
-        face = new Mesh(new PlaneGeometry(21.74, 10.86), new MeshBasicMaterial({ map }));
-        face.position.set(0, 2.03, 3.05);
+        // Just above the foremost surface of the screen's shape.
+        const front = Math.max(
+          ...group.children.map((child) => {
+            const { geometry } = child as Mesh;
+            geometry.computeBoundingBox();
+            return geometry.boundingBox!.max.z;
+          }),
+        );
+        face = new Mesh(new PlaneGeometry(lit.width, lit.height), new MeshBasicMaterial({ map }));
+        face.position.set(lit.x, lit.y, front + 0.05);
         face.userData.screen = true;
+        face.userData.lit = JSON.stringify(lit);
         this.#faces.set(id, face);
         group.add(face);
       }
