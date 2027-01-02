@@ -2,7 +2,7 @@
 // way to copy it. It never disappears silently.
 import { expect, type Page, test } from "@playwright/test";
 import { fakeCore, sent, set } from "./fake-core";
-import { tab } from "./panel";
+import { notifications, tab } from "./panel";
 
 async function start(page: Page, core: Parameters<typeof fakeCore>[1] = {}) {
   await fakeCore(page, core);
@@ -88,6 +88,7 @@ test("a reload that openform does by itself keeps the notices", async ({ page })
   await brief(page).fill("Something else changed too");
   await brief(page).blur();
   await expect.poll(() => sent(page, "open_project")).toHaveLength(1);
+  await notifications(page);
   await expect(page.getByRole("list", { name: "Notices" })).toContainText("kept/lid.json");
 });
 

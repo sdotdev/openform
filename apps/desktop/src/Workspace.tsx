@@ -9,6 +9,7 @@ import { recheck } from "./checks/serve";
 import { SessionContext } from "./context";
 import { CrewContext, type OnBatch, useCrew } from "./crew";
 import { hasParts, onDue, takeParts } from "./due";
+import { Notify } from "./features/shell/Notifications";
 import { ProductViews } from "./features/shell/ProductViews";
 import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
@@ -183,13 +184,19 @@ export function Workspace({
           createPortal(<PreviewWarning preview={preview} store={sessions} of={opened.project.manifest.name} />, above)}
         <WithCad cad={cad} kept={kept} shown={shown} onFiles={() => show("parts")}>
           <div className="flex h-full min-h-0 flex-col overflow-auto">
-            <div aria-live="polite">
-              {access.mode === "read_only" && (
-                <p className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">{readOnlyText(access.why)}</p>
-              )}
-            </div>
-            {sessions && <Waiting store={sessions} folder={opened.folder} onReview={() => views.current?.chat()} />}
-            {sessions && <PreviewWarning preview={preview} store={sessions} />}
+            {shown && (
+              <Notify>
+                {access.mode === "read_only" && (
+                  <p data-notice="warn" className="border-b bg-status-warn-soft px-3 py-2 text-status-warn">
+                    {readOnlyText(access.why)}
+                  </p>
+                )}
+              </Notify>
+            )}
+            {shown && sessions && (
+              <Waiting store={sessions} folder={opened.folder} onReview={() => views.current?.chat()} />
+            )}
+            {shown && sessions && <PreviewWarning preview={preview} store={sessions} />}
             <div className="px-3 empty:hidden">
               <Problem error={state.error} />
               {/* Said here too, because the Brief may be behind another tab. */}
@@ -202,46 +209,50 @@ export function Workspace({
                 </p>
               )}
             </div>
-            <div aria-live="polite" className="shrink-0">
-              {state.notices.length > 0 && (
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard.
-                <ul aria-label="Notices" className="max-h-[min(8rem,20dvh)] overflow-auto border-b" tabIndex={0}>
-                  {state.notices.map((notice, at) =>
-                    // Each save tells its own, and a column of them pushes the project off the screen.
-                    notice.notice === "set_aside" && at !== firstAside ? null : (
-                      <li
-                        // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
-                        key={`${notice.notice}-${at}`}
-                        className="flex items-center justify-between gap-3 bg-status-info-soft px-3 py-1.5 text-status-info"
-                      >
-                        <span>
-                          {notice.notice === "set_aside" && asides.length > 1 ? asidesText(asides) : noticeText(notice)}
-                        </span>
-                        <span className="flex shrink-0 gap-2">
-                          {notice.notice === "copied" && copied && (
-                            <Button size="sm" onClick={() => void session.makeIndependent()}>
-                              Give it its own id
+            {shown && (
+              <Notify>
+                {state.notices.length > 0 && (
+                  <ul aria-label="Notices" className="flex flex-col gap-1">
+                    {state.notices.map((notice, at) =>
+                      // Each save tells its own, and a column of them pushes the project off the screen.
+                      notice.notice === "set_aside" && at !== firstAside ? null : (
+                        <li
+                          // biome-ignore lint/suspicious/noArrayIndexKey: notices have no id, and are only added at the end or removed.
+                          key={`${notice.notice}-${at}`}
+                          data-notice
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-status-info-soft px-3 py-1.5 text-status-info"
+                        >
+                          <span>
+                            {notice.notice === "set_aside" && asides.length > 1
+                              ? asidesText(asides)
+                              : noticeText(notice)}
+                          </span>
+                          <span className="flex shrink-0 gap-2">
+                            {notice.notice === "copied" && copied && (
+                              <Button size="sm" onClick={() => void session.makeIndependent()}>
+                                Give it its own id
+                              </Button>
+                            )}
+                            {notice.notice === "set_aside" && (
+                              <Aside session={session} state={state} namesOf={agentsOf} />
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                notice.notice === "set_aside" ? session.forget("set_aside") : session.dismiss(at)
+                              }
+                            >
+                              Dismiss
                             </Button>
-                          )}
-                          {notice.notice === "set_aside" && (
-                            <Aside session={session} state={state} namesOf={agentsOf} />
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              notice.notice === "set_aside" ? session.forget("set_aside") : session.dismiss(at)
-                            }
-                          >
-                            Dismiss
-                          </Button>
-                        </span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              )}
-            </div>
+                          </span>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                )}
+              </Notify>
+            )}
             {/* In a very small window the page scrolls, rather than the panels vanishing. */}
             <div className="isolate min-h-48 flex-1">
               {crew.known && (sessions || !link.runs) ? (

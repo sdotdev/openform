@@ -2,6 +2,7 @@
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
 import { useRef } from "react";
+import { Notify } from "../features/shell/Notifications";
 import { Details } from "./Details";
 import { type Engine, link } from "./manager";
 import { useCommand, useEngines } from "./use";
@@ -68,11 +69,11 @@ export default function Downloads() {
       <p role="status" aria-label="Downloads" className="sr-only">
         {news}
       </p>
-      <div>
+      <Notify>
         {list.map(
           (e) =>
             e.state === "downloading" && (
-              <p key={e.id} className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5">
+              <p key={e.id} data-notice className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5">
                 <span>{e.name}</span>
                 <Progress engine={e} />
                 <Button size="sm" variant="outline" onClick={() => void run(() => link.cancel(e.id))}>
@@ -84,7 +85,11 @@ export default function Downloads() {
         {list.map(
           (e) =>
             e.state === "failed" && (
-              <div key={e.id} className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5 text-status-warn">
+              <div
+                key={e.id}
+                data-notice="warn"
+                className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5 text-status-warn"
+              >
                 <span>
                   {e.name} was not downloaded. {e.problem}
                 </span>
@@ -98,11 +103,11 @@ export default function Downloads() {
             ),
         )}
         {problem && (
-          <p role="alert" className="border-b px-3 py-1.5 text-status-warn">
+          <p role="alert" data-notice="warn" className="border-b px-3 py-1.5 text-status-warn">
             {problem}
           </p>
         )}
-      </div>
+      </Notify>
       {wanted && <Consent key={wanted.id} engine={wanted} />}
     </>
   );

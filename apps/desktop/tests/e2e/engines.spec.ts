@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { fakeCore } from "./fake-core";
-import { tab } from "./panel";
+import { notifications, tab } from "./panel";
 
 const node = {
   id: "node",
@@ -102,6 +102,7 @@ test("a download shows how far it is, can be stopped, and says why it failed", a
   // The figures change on screen, and are not announced each time.
   await expect(heard).toHaveText("Downloading Node.");
   expect(await page.locator("[aria-live]").filter({ hasText: "12 MB" }).count()).toBe(0);
+  await notifications(page);
   await expect(page.getByRole("progressbar", { name: "Downloading Node" })).toHaveAttribute("value", "12000000");
   await expect(page.getByText("12 MB of 30 MB")).toBeVisible();
   await accessible(page);

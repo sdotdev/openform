@@ -21,6 +21,7 @@ import { type Part, SettingsPage } from "./features/settings/SettingsPage";
 import { Shortcuts, UpdateReady, WasUpdated } from "./features/shell/DesktopNotices";
 import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
 import { Header } from "./features/shell/Header";
+import { NoticeProvider, Notify } from "./features/shell/Notifications";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
 import { keep, REOPEN, read, TAB } from "./own";
 import { Palette } from "./Palette";
@@ -242,156 +243,160 @@ export function App({
   }, []);
 
   return (
-    <div className="flex h-full flex-col">
-      <Header
-        ask={ask}
-        onBatch={onBatch}
-        onUsage={openSettings}
-        opened={opened !== undefined}
-        views={views}
-        slot={setSlot}
-        onHome={() => {
-          closeSettings();
-          if (opened) projects.home();
-          else toStartBox();
-        }}
-        onNew={newProject}
-        onOpenFolder={() => void openFolder()}
-        onSave={() => void session.save()}
-        onReload={() => void session.reload()}
-        onClose={() => void session.close()}
-        onAbout={() => setSettings("about")}
-        onCommands={() => setPalette(true)}
-        onShortcuts={() => setShortcuts(true)}
-        onShowFolder={folder === undefined ? undefined : () => void showFolder(folder)}
-        project={opened?.project}
-        onSoftware={
-          opened && opened.access.mode !== "read_only"
-            ? (value) => void session.write([{ record: "software", value }])
-            : undefined
-        }
-        onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
-      />
-      <WasUpdated version={about?.version} />
-      <UpdateReady />
-      <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
-      <Waiting
-        ask={ask}
-        onBatch={onBatch}
-        hidden={settings === "ai" || (askedAtStart && !settings)}
-        open={openSettings}
-      />
-      {engines.runs && (
-        <Suspense fallback={null}>
-          <Downloads />
-        </Suspense>
-      )}
-      {/* What a project behind has to warn of. */}
-      <div ref={setAbove} className="shrink-0" />
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* What is under the settings stays as it was, and takes no presses. */}
-        <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
-          <OpenConnections value={openSettings}>
-            <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
-              {/* One that is not on screen shows only its tab, and what works in it goes on. */}
-              {open.map((one) => (
-                <Project
-                  key={one.getState().opened?.project.manifest.id}
-                  session={one}
-                  shown={one === session}
-                  ask={ask}
-                  onBatch={onBatch}
-                  onReady={onReady}
-                  onShow={() => projects.show(one)}
-                  header={slot}
-                  above={above}
-                />
-              ))}
-            </Suspense>
-          </OpenConnections>
-          {!opened && (
-            <FirstRun
-              key={replay}
-              replay={replay > 0}
-              onReplayed={() => setReplay(0)}
-              ask={ask}
-              onBatch={onBatch}
-              onSetUp={openSettings}
-              status={status.text}
-              onAsking={setAskedAtStart}
-            >
-              <Welcome
-                returning={wasOpen.current}
-                session={session}
-                state={state}
-                status={status}
-                onRetry={hello}
-                pickFolder={pickFolder}
-                projectsFolder={projectsFolder}
+    <NoticeProvider>
+      <div className="flex h-full flex-col">
+        <Header
+          ask={ask}
+          onBatch={onBatch}
+          onUsage={openSettings}
+          opened={opened !== undefined}
+          views={views}
+          slot={setSlot}
+          onHome={() => {
+            closeSettings();
+            if (opened) projects.home();
+            else toStartBox();
+          }}
+          onNew={newProject}
+          onOpenFolder={() => void openFolder()}
+          onSave={() => void session.save()}
+          onReload={() => void session.reload()}
+          onClose={() => void session.close()}
+          onAbout={() => setSettings("about")}
+          onCommands={() => setPalette(true)}
+          onShortcuts={() => setShortcuts(true)}
+          onShowFolder={folder === undefined ? undefined : () => void showFolder(folder)}
+          project={opened?.project}
+          onSoftware={
+            opened && opened.access.mode !== "read_only"
+              ? (value) => void session.write([{ record: "software", value }])
+              : undefined
+          }
+          onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
+        />
+        <WasUpdated version={about?.version} />
+        <UpdateReady />
+        <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
+        <Waiting
+          ask={ask}
+          onBatch={onBatch}
+          hidden={settings === "ai" || (askedAtStart && !settings)}
+          open={openSettings}
+        />
+        {engines.runs && (
+          <Suspense fallback={null}>
+            <Downloads />
+          </Suspense>
+        )}
+        {/* What a project behind has to warn of. */}
+        <Notify>
+          <div ref={setAbove} className="flex flex-col gap-1 empty:hidden" />
+        </Notify>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* What is under the settings stays as it was, and takes no presses. */}
+          <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
+            <OpenConnections value={openSettings}>
+              <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+                {/* One that is not on screen shows only its tab, and what works in it goes on. */}
+                {open.map((one) => (
+                  <Project
+                    key={one.getState().opened?.project.manifest.id}
+                    session={one}
+                    shown={one === session}
+                    ask={ask}
+                    onBatch={onBatch}
+                    onReady={onReady}
+                    onShow={() => projects.show(one)}
+                    header={slot}
+                    above={above}
+                  />
+                ))}
+              </Suspense>
+            </OpenConnections>
+            {!opened && (
+              <FirstRun
+                key={replay}
+                replay={replay > 0}
+                onReplayed={() => setReplay(0)}
                 ask={ask}
                 onBatch={onBatch}
                 onSetUp={openSettings}
-                onSurprise={(make) => setSurprise({ make })}
-              />
-              {/* Not over Settings, which has the same switches. */}
-              {!settings && <RoleToast />}
-            </FirstRun>
+                status={status.text}
+                onAsking={setAskedAtStart}
+              >
+                <Welcome
+                  returning={wasOpen.current}
+                  session={session}
+                  state={state}
+                  status={status}
+                  onRetry={hello}
+                  pickFolder={pickFolder}
+                  projectsFolder={projectsFolder}
+                  ask={ask}
+                  onBatch={onBatch}
+                  onSetUp={openSettings}
+                  onSurprise={(make) => setSurprise({ make })}
+                />
+                {/* Not over Settings, which has the same switches. */}
+                {!settings && <RoleToast />}
+              </FirstRun>
+            )}
+          </main>
+          {opening && !surprise && <Opening label={opening} />}
+          {settings && (
+            <SettingsPage
+              part={settings}
+              onPart={setSettings}
+              onClose={closeSettings}
+              onReplay={() => {
+                atHome();
+                setReplay((n) => n + 1);
+              }}
+              about={about}
+              views={views}
+              ask={ask}
+              onBatch={onBatch}
+              project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
+              pickFolder={pickFolder}
+              onExample={(which) => void openExample(which)}
+            />
           )}
-        </main>
-        {opening && !surprise && <Opening label={opening} />}
-        {settings && (
-          <SettingsPage
-            part={settings}
-            onPart={setSettings}
-            onClose={closeSettings}
-            onReplay={() => {
-              atHome();
-              setReplay((n) => n + 1);
-            }}
-            about={about}
-            views={views}
-            ask={ask}
-            onBatch={onBatch}
-            project={opened && { id: opened.project.manifest.id, save: () => session.saved() }}
-            pickFolder={pickFolder}
-            onExample={(which) => void openExample(which)}
-          />
+        </div>
+        {surprise && (
+          <Suspense fallback={<Opening label="Getting the surprise ready…" />}>
+            <Surprise
+              onClose={() => setSurprise(undefined)}
+              onPicked={async (which) => {
+                const drawn = modelDrawn();
+                const made = await surprise.make(which);
+                // A project without shapes has nothing to wait for.
+                const shaped = projects
+                  .getState()
+                  .shown.getState()
+                  .opened?.project.artifacts.some((a) => a.kind === "shape");
+                if (made && shaped) await drawn;
+                setSurprise(undefined);
+              }}
+            />
+          </Suspense>
         )}
+        <Palette
+          open={palette}
+          onOpenChange={setPalette}
+          session={session}
+          projects={projects}
+          views={views}
+          onSettings={openSettings}
+          onSkills={() => setSettings("skills")}
+          onChat={closeSettings}
+          onShortcuts={() => setShortcuts(true)}
+          onAbout={() => setSettings("about")}
+          onNew={newProject}
+          onOpenFolder={() => void openFolder()}
+          onOpenRecent={(folder) => void atHome().open(folder)}
+        />
       </div>
-      {surprise && (
-        <Suspense fallback={<Opening label="Getting the surprise ready…" />}>
-          <Surprise
-            onClose={() => setSurprise(undefined)}
-            onPicked={async (which) => {
-              const drawn = modelDrawn();
-              const made = await surprise.make(which);
-              // A project without shapes has nothing to wait for.
-              const shaped = projects
-                .getState()
-                .shown.getState()
-                .opened?.project.artifacts.some((a) => a.kind === "shape");
-              if (made && shaped) await drawn;
-              setSurprise(undefined);
-            }}
-          />
-        </Suspense>
-      )}
-      <Palette
-        open={palette}
-        onOpenChange={setPalette}
-        session={session}
-        projects={projects}
-        views={views}
-        onSettings={openSettings}
-        onSkills={() => setSettings("skills")}
-        onChat={closeSettings}
-        onShortcuts={() => setShortcuts(true)}
-        onAbout={() => setSettings("about")}
-        onNew={newProject}
-        onOpenFolder={() => void openFolder()}
-        onOpenRecent={(folder) => void atHome().open(folder)}
-      />
-    </div>
+    </NoticeProvider>
   );
 }
 

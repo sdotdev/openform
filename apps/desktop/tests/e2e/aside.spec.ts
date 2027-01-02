@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { fakeCore, sent } from "./fake-core";
+import { notifications } from "./panel";
 
 const noticed_at = "2026-12-27T19:00:00Z";
 const need = { id: "need-1", text: "Lifts 200 g", priority: "must" };
@@ -74,6 +75,7 @@ const dialog = (page: Page) => page.getByRole("dialog", { name: "Changes that we
 
 test("the user uses one change, throws another away, and is told no more", async ({ page }) => {
   const problems = await start(page);
+  await notifications(page);
   await expect(notices(page)).toContainText("2 changes made while an agent was working wait for you");
   await page.getByRole("button", { name: "Look at them" }).press("Enter");
   await expect(dialog(page).getByRole("heading", { name: "Changes that were not taken over" })).toBeFocused();
@@ -93,6 +95,7 @@ test("the user uses one change, throws another away, and is told no more", async
   await page.getByRole("button", { name: "Throw it away: Requirement" }).press("Enter");
   await expect(dialog(page)).toContainText("Nothing is left to decide.");
   await page.keyboard.press("Escape");
+  await notifications(page);
   await expect(notices(page)).toHaveCount(0);
   await expect(page.locator("#panel-brief")).toContainText("A lamp that does nothing.");
   expect(problems).toEqual([]);
@@ -100,11 +103,13 @@ test("the user uses one change, throws another away, and is told no more", async
 
 test("one that no longer fits says why, and stays", async ({ page }) => {
   await start(page, { refuse: true });
+  await notifications(page);
   await page.getByRole("button", { name: "Look at them" }).press("Enter");
   await page.getByRole("button", { name: "Use it: The brief" }).press("Enter");
   await expect(dialog(page).getByRole("alert")).toContainText("it does not fit");
   await expect(dialog(page).getByRole("listitem")).toHaveCount(2);
   await page.keyboard.press("Escape");
+  await notifications(page);
   await expect(notices(page)).toHaveCount(1);
 });
 
@@ -120,6 +125,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 320, height: 480 });
     // The narrow layout puts the chat after the product. Moving it drops the focus, so wait for that.
     await expect.poll(() => page.locator(".side").evaluate((e) => e.previousElementSibling !== null)).toBe(true);
+    await notifications(page);
     await page.getByRole("button", { name: "Look at them" }).press("Enter");
     await expect(dialog(page).getByRole("listitem")).toHaveCount(2);
     // Colours count once nothing fades: the dialog that came in, and what lies behind it, such as
