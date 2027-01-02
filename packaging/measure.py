@@ -17,6 +17,7 @@ import shutil
 import statistics
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -65,7 +66,9 @@ def start_times(program, project):
     """Seconds from starting a `smoke` build until its page shows the core's answer.
 
     That build also makes a project in `project`, changes it and waits for the
-    event, and closes itself at that moment. It is never put in an installer.
+    event, and prints a line at that moment. It is never put in an installer.
+    What it does after the line, a check of extra windows and then quitting, is
+    not part of starting and is not counted.
     """
     times = []
     for _ in range(1 + 5):
@@ -75,14 +78,23 @@ def start_times(program, project):
             if S.SYSTEM == "linux":
                 args = ["dbus-run-session", "--", *args]
             began = time.monotonic()
-            done = subprocess.run(
-                args, env={**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"}, timeout=180,
+            shown, said = None, []
+            with subprocess.Popen(
+                args, env={**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"},
                 stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
-            )
-            times.append(round(time.monotonic() - began, 2))
-        # The words, not the exit code: the app can end with 0 after giving up.
-        if done.returncode != 0 or "The page shows:" not in done.stdout:
-            raise SystemExit(f"the start timer never reached its first screen: {done.returncode}\n{done.stdout}")
+            ) as app:
+                limit = threading.Timer(180, app.kill)
+                limit.start()
+                for line in app.stdout:
+                    if shown is None and line.startswith("The page shows:"):
+                        shown = time.monotonic() - began
+                    said.append(line)
+                app.wait()
+                limit.cancel()
+        # The words and the exit code: the app can end with 0 after giving up.
+        if app.returncode != 0 or shown is None:
+            raise SystemExit(f"the start timer never reached its first screen: {app.returncode}\n{''.join(said)}")
+        times.append(round(shown, 2))
     print(f"start times, the first one cold: {times}")
     return times
 
