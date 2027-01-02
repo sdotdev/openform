@@ -572,8 +572,9 @@ test("a part and the product are written as each kind of file, and an old file s
   expect(made[4]?.about?.id).toBeTruthy();
 
   // Another height of the first plate: the product is out of date, and the file of the second plate is not.
-  await height(page, "Plate", 8);
+  await page.keyboard.press("Escape");
   await expect(files(page)).toHaveCount(0);
+  await height(page, "Plate", 8);
   await button.click();
   await expect(list.filter({ hasText: "Out of date. Changed since: Plate, the shape." })).toHaveCount(4);
   await expect(list.filter({ hasText: "exports/Plate 2.stl" })).not.toContainText("Out of date");
@@ -696,7 +697,8 @@ test("the printable parts and the sketch open in the programs that are there", a
   const problems = await open(page, { example: true, extra: deskArm(), programs: ["bambu", "arduino"] });
   await tab(page, "Model");
   const other = page.getByRole("group", { name: "Open in another program" });
-  const said = page.locator("#panel-view3d p[role=status]").filter({ hasText: "Sent" });
+  const said = page.getByRole("status").filter({ hasText: "Sent" });
+  await page.getByRole("button", { name: "Open in", exact: true }).click();
   // One that is not here leads to where to get it.
   await other.getByRole("button", { name: "Get Fusion" }).click();
   await expect.poll(async () => (await sent(page, "get_program")).length).toBe(1);

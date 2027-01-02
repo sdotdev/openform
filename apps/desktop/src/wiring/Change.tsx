@@ -244,7 +244,7 @@ export function WiresOf({
     setBusy(false);
   };
   return (
-    <div className="px-2 pb-3">
+    <div>
       <ul className="grid gap-2">
         {wires.map((wire) => {
           const name = `${nameOf(wire.from)} to ${nameOf(wire.to)}`;

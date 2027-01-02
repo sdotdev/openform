@@ -82,7 +82,7 @@ export function Choose({ id, name, value, disabled, className, onChange, childre
       <SelectTrigger id={id} size="sm" aria-label={rest["aria-label"]} className={cn(className)}>
         <SelectValue>{(chosen) => all.find((e) => e.value === chosen)?.label ?? String(chosen ?? "")}</SelectValue>
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} className="w-auto min-w-(--anchor-width)">
+      <SelectContent>
         {groups.map((group, n) => (
           <SelectGroup key={group.title ?? n}>
             {group.title !== undefined && <SelectLabel>{group.title}</SelectLabel>}

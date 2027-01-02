@@ -1,6 +1,7 @@
 import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
 import { add, type Frame, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
   ArrowDown as ArrowDownIcon,
   ArrowLeft as ArrowLeftIcon,
@@ -554,7 +555,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   return (
     <div className="@container h-full min-h-0">
       <div className="grid h-full min-h-0 content-start gap-2 overflow-auto @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:grid-rows-[minmax(0,1fr)_auto] @2xl:overflow-hidden">
-        <div className="flex min-h-0 flex-col gap-2 @2xl:col-start-1 @2xl:row-start-1">
+        <div className="flex flex-col gap-2 @2xl:col-start-1 @2xl:row-start-1 @2xl:min-h-0">
           {cadTools && (
             <CadBar
               picked={picked !== undefined}
@@ -701,53 +702,56 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             )}
 
             <div className="pointer-events-none absolute top-2 right-2 left-2 flex flex-wrap items-start justify-between gap-2">
-              <div className="grid max-w-72 justify-items-start gap-1.5">
-                <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
-                  <legend className="sr-only">How you change it</legend>
-                  {(
-                    [
-                      ["general", "General", "Press a piece and say what to change"],
-                      ["cad", "CAD", "Move, turn and shape pieces by hand"],
-                    ] as const
-                  ).map(([id, name, does]) => (
-                    <Button
-                      key={id}
-                      size="sm"
-                      variant="ghost"
-                      className={TOOL}
-                      aria-pressed={mode === id}
-                      title={does}
-                      onClick={() => {
-                        setMode(id);
-                        setAsked(undefined);
-                      }}
-                    >
-                      {name}
-                    </Button>
-                  ))}
-                </fieldset>
-                {made.length > 0 && (
+              <div className="grid min-w-0 justify-items-start gap-1.5 [&>:not(div:first-child)]:max-w-72">
+                <div className="flex flex-wrap items-start gap-1">
                   <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
-                    <legend className="sr-only">Pieces shown</legend>
-                    {SETS.filter(([id]) => both || id !== "printable").map(([id, name, Icon]) => (
+                    <legend className="sr-only">How you change it</legend>
+                    {(
+                      [
+                        ["general", "General", "Press a piece and say what to change"],
+                        ["cad", "CAD", "Move, turn and shape pieces by hand"],
+                      ] as const
+                    ).map(([id, name, does]) => (
                       <Button
                         key={id}
                         size="sm"
                         variant="ghost"
                         className={TOOL}
-                        aria-pressed={id === (onBed ? "bed" : only ? "printable" : "all")}
+                        aria-pressed={mode === id}
+                        title={does}
                         onClick={() => {
-                          chooseSet(id);
-                          // One of two that were looked for may not be in this set.
-                          if (pair) setUnder({ name: "Check fit" });
+                          setMode(id);
+                          setAsked(undefined);
                         }}
                       >
-                        <Icon aria-hidden />
                         {name}
                       </Button>
                     ))}
                   </fieldset>
-                )}
+                  {made.length > 0 && (
+                    <fieldset className="pointer-events-auto flex w-fit gap-0.5 rounded-full bg-card p-0.5">
+                      <legend className="sr-only">Pieces shown</legend>
+                      {SETS.filter(([id]) => both || id !== "printable").map(([id, name, Icon]) => (
+                        <Button
+                          key={id}
+                          size="sm"
+                          variant="ghost"
+                          className={TOOL}
+                          title={name}
+                          aria-pressed={id === (onBed ? "bed" : only ? "printable" : "all")}
+                          onClick={() => {
+                            chooseSet(id);
+                            // One of two that were looked for may not be in this set.
+                            if (pair) setUnder({ name: "Check fit" });
+                          }}
+                        >
+                          <Icon aria-hidden />
+                          <span className="@max-4xl:sr-only">{name}</span>
+                        </Button>
+                      ))}
+                    </fieldset>
+                  )}
+                </div>
                 {only && !onBed && (
                   <p className="w-fit rounded-lg bg-card px-2 py-1 text-xs text-muted-foreground">
                     Only the {made.length === 1 ? "part" : `${made.length} parts`} to print.{" "}
@@ -812,10 +816,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away. */}
               <div
                 ref={tools}
-                className="ml-auto grid min-w-0 flex-1 basis-72 content-start justify-items-end gap-1.5"
+                className="ml-auto grid min-w-0 flex-1 basis-40 content-start justify-items-end gap-1.5"
                 onKeyDown={(e) => e.key === "Escape" && setListed(false)}
               >
-                {/* Two groups, so that when they take two rows neither leaves an empty stretch behind. */}
                 <div className="flex flex-wrap justify-end gap-1">
                   <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5 empty:hidden">
                     {project.instances.length > 0 && (
@@ -824,7 +827,11 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                         size="sm"
                         className={TOOL}
                         aria-expanded={listed}
-                        onClick={() => setListed(!listed)}
+                        onClick={() => {
+                          setListed(!listed);
+                          // The list and a popover would lie on each other.
+                          if (!listed && under && under.name !== "Run") setUnder(undefined);
+                        }}
                       >
                         <BoxesIcon aria-hidden />
                         <span className="@max-2xl:sr-only">Pieces</span>
@@ -840,36 +847,46 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                     )
                       .filter(([name]) => drawn > 0 || (name === "Export" && filed))
                       .map(([name, Icon]) => (
-                        <Button
+                        <Popover
                           key={name}
-                          variant="ghost"
-                          size="sm"
-                          className={TOOL}
-                          aria-expanded={under?.name === name}
-                          title={name}
-                          onClick={() => open(name)}
+                          open={under?.name === name}
+                          // It stays while the model is turned and looked at: only Escape, Close or its button.
+                          onOpenChange={(_, event) => {
+                            if (event.reason === "outside-press" || event.reason === "focus-out") event.cancel();
+                            else open(name);
+                          }}
                         >
-                          <Icon aria-hidden />
-                          {/* A narrow view keeps one row of controls. The name is still read out. */}
-                          <span className="@max-2xl:sr-only">{name}</span>
-                        </Button>
+                          <PopoverTrigger render={<Button variant="ghost" size="sm" className={TOOL} />} title={name}>
+                            <Icon aria-hidden />
+                            {/* A narrow view keeps one row of controls. The name is still read out. */}
+                            <span className="@max-2xl:sr-only">{name}</span>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="end"
+                            aria-label={name}
+                            className="max-h-(--available-height) w-80 overflow-auto p-3"
+                          >
+                            {name === "Export" ? (
+                              <ExportPanel
+                                close={() => setUnder(undefined)}
+                                fallback={<p className="text-muted-foreground">Loading…</p>}
+                              />
+                            ) : (
+                              <FitPanel
+                                shown={pair}
+                                show={(pair) => {
+                                  // Both must be in the picture to be found there.
+                                  if (pair?.some((id) => !instances.some((i) => i.id === id))) chooseSet("all");
+                                  setUnder({ name: "Check fit", pair });
+                                }}
+                                close={() => setUnder(undefined)}
+                                fallback={<p className="text-muted-foreground">Loading…</p>}
+                              />
+                            )}
+                          </PopoverContent>
+                        </Popover>
                       ))}
-                    {project.instances.length > 0 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={TOOL}
-                        aria-pressed={explain}
-                        title="Explain"
-                        onClick={() => setExplain(!explain)}
-                      >
-                        {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
-                        <span className="@max-2xl:sr-only">Explain</span>
-                      </Button>
-                    )}
-                  </div>
-                  <div className="pointer-events-auto flex flex-wrap justify-end gap-0.5 rounded-3xl bg-card p-0.5 empty:hidden">
-                    <OpenIn />
+                    <OpenIn menu />
                   </div>
                 </div>
                 {cadTools && tool && picked && (
@@ -962,11 +979,6 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             )}
 
             <div className="pointer-events-none absolute right-12 bottom-2 left-2 grid justify-items-center gap-1.5">
-              {explain && !picked && (!under || under.name === "Run") && (
-                <p className="rounded-full bg-card px-3 py-1 text-xs text-muted-foreground">
-                  Pick a piece in the picture or the list. openform says what it does here and points at it.
-                </p>
-              )}
               {!failed && drawn > 0 && looking.way !== "whole" && (
                 <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-card p-2">
                   <LookSettings looking={looking} change={look} cut={cut} running={moved} />
@@ -1050,28 +1062,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           {run({ open: running, toggle: () => open("Run") })}
         </section>
         <div
-          hidden={running || ((picked === undefined || cadTools) && under === undefined)}
-          className={`flex min-h-0 flex-col gap-3 rounded-2xl bg-card p-3 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:overflow-auto ${picked && !running && !cadTools ? "@2xl:w-72" : "@2xl:w-64"}`}
+          hidden={running || picked === undefined || cadTools}
+          className="flex flex-col gap-3 rounded-2xl bg-card p-3 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:min-h-0 @2xl:w-72 @2xl:overflow-auto"
         >
-          {under &&
-            under.name !== "Run" &&
-            (under.name === "Export" ? (
-              <ExportPanel
-                close={() => setUnder(undefined)}
-                fallback={<p className="text-muted-foreground">Loading…</p>}
-              />
-            ) : (
-              <FitPanel
-                shown={pair}
-                show={(pair) => {
-                  // Both must be in the picture to be found there.
-                  if (pair?.some((id) => !instances.some((i) => i.id === id))) chooseSet("all");
-                  setUnder({ name: "Check fit", pair });
-                }}
-                close={() => setUnder(undefined)}
-                fallback={<p className="text-muted-foreground">Loading…</p>}
-              />
-            ))}
           {picked && !running && !cadTools && (
             <Picked
               pose={pose}
@@ -1082,6 +1075,16 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
               close={() => pick(undefined)}
               fallback={<p className="text-muted-foreground">Loading {picked.name}…</p>}
             >
+              <Button
+                variant={explain ? "secondary" : "outline"}
+                size="sm"
+                className="justify-self-start"
+                aria-pressed={explain}
+                onClick={() => setExplain(!explain)}
+              >
+                {explain ? <CheckIcon aria-hidden /> : <CircleHelpIcon aria-hidden />}
+                Explain
+              </Button>
               {explain && (
                 <Explanation
                   project={project}

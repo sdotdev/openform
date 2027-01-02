@@ -157,6 +157,62 @@ export function Palette({
     action();
   };
 
+  const runSim = views && shows(opened?.project, "view3d") && (
+    <Row icon={Play} onSelect={() => run(() => views.show("view3d", "run-bar"), "run-bar")()}>
+      Run the simulation
+    </Row>
+  );
+  const askAgent = views && (
+    <Row
+      icon={MessageSquare}
+      onSelect={() =>
+        run(() => {
+          views.fill(false);
+          onChat();
+        }, "panel-session")()
+      }
+    >
+      Ask an agent
+    </Row>
+  );
+  const start = (
+    <>
+      <Row icon={Plus} keys={`${MOD}N`} onSelect={() => run(onNew, ELSEWHERE)()}>
+        New project
+      </Row>
+      <Row icon={FolderOpen} keys={`${MOD}O`} onSelect={() => run(onOpenFolder, ELSEWHERE)()}>
+        Open a folder…
+      </Row>
+    </>
+  );
+  const recent = readRecent()
+    .filter((r) => r.folder !== opened?.folder && !others.some((o) => o.opened.folder === r.folder))
+    .map((r) => (
+      <Row
+        icon={History}
+        key={r.folder}
+        value={`Open ${r.name} ${r.folder}`}
+        onSelect={() => run(() => onOpenRecent(r.folder), ELSEWHERE)()}
+      >
+        Open {r.name}
+      </Row>
+    ));
+  const settings = (
+    <Row icon={Settings} keys={`${MOD},`} onSelect={() => run(onSettings, ELSEWHERE)()}>
+      Settings
+    </Row>
+  );
+  const goTo = others.map(({ one, opened }) => (
+    <Row
+      icon={Home}
+      key={opened.project.manifest.id}
+      value={`Go to ${opened.project.manifest.name} ${opened.folder}`}
+      onSelect={() => run(() => projects.show(one), ELSEWHERE)()}
+    >
+      Go to {opened.project.manifest.name}
+    </Row>
+  ));
+
   return (
     <CommandDialog
       open={open}
@@ -184,157 +240,132 @@ export function Palette({
         <CommandList className="max-h-[min(26rem,55vh)]">
           {/* Words that name no command can still be said to the AI, in a project. */}
           {!(views && link.runs) && <CommandEmpty>Nothing matches.</CommandEmpty>}
-          {views && (
+          {!asked ? (
+            // Only the likeliest to start with, so that the box is small. Typing finds the rest.
+            <CommandGroup heading="Suggestions">
+              {runSim}
+              {askAgent}
+              {goTo}
+              {!views && start}
+              {!views && recent.slice(0, 3)}
+              {settings}
+            </CommandGroup>
+          ) : (
             <>
-              {/* What can be done comes before where to look. */}
-              <CommandGroup heading="Do">
-                {shows(opened?.project, "view3d") && (
-                  <Row icon={Play} onSelect={() => run(() => views.show("view3d", "run-bar"), "run-bar")()}>
-                    Run the simulation
-                  </Row>
-                )}
-                {weighable && (
-                  <Row icon={Scale3d} onSelect={() => run(() => views.unfold("materials", "weigh"), ELSEWHERE)()}>
-                    Weigh a part
-                  </Row>
-                )}
-                <Row
-                  icon={MessageSquare}
-                  onSelect={() =>
-                    run(() => {
-                      views.fill(false);
-                      onChat();
-                    }, "panel-session")()
-                  }
-                >
-                  Ask an agent
-                </Row>
-                {opened && (
-                  <Row
-                    icon={AppWindow}
-                    onSelect={() => run(() => void openView(opened.project.manifest.id, views.current()), ELSEWHERE)()}
-                  >
-                    Open this view in a new window
-                  </Row>
-                )}
+              {views && (
+                <>
+                  {/* What can be done comes before where to look. */}
+                  <CommandGroup heading="Do">
+                    {runSim}
+                    {weighable && (
+                      <Row icon={Scale3d} onSelect={() => run(() => views.unfold("materials", "weigh"), ELSEWHERE)()}>
+                        Weigh a part
+                      </Row>
+                    )}
+                    {askAgent}
+                    {opened && (
+                      <Row
+                        icon={AppWindow}
+                        onSelect={() =>
+                          run(() => void openView(opened.project.manifest.id, views.current()), ELSEWHERE)()
+                        }
+                      >
+                        Open this view in a new window
+                      </Row>
+                    )}
+                  </CommandGroup>
+                  <CommandGroup heading="Show">
+                    {PANELS.filter((p) => shows(opened?.project, p.id)).map((p) => (
+                      <Row
+                        icon={ICONS[p.id]}
+                        key={p.id}
+                        onSelect={() => run(() => views.show(p.id), `panel-${p.id}`)()}
+                      >
+                        Show {p.title}
+                      </Row>
+                    ))}
+                    {/* What stands inside a tab has a command of its own. */}
+                    {PARTS.filter(([, tab]) => shows(opened?.project, tab)).map(([words, tab, part]) => (
+                      <Row icon={List} key={part} onSelect={() => run(() => views.show(tab, part), part)()}>
+                        {words}
+                      </Row>
+                    ))}
+                  </CommandGroup>
+                  <CommandGroup heading="Project">
+                    {opened && (
+                      <Row icon={Folder} keys={`${MOD}S`} onSelect={() => run(() => void session.save())()}>
+                        Save
+                      </Row>
+                    )}
+                    {app && opened && (
+                      <Row icon={FolderOpen} onSelect={() => run(() => void showFolder(opened.folder), ELSEWHERE)()}>
+                        Show project folder
+                      </Row>
+                    )}
+                    <Row
+                      icon={LayoutGrid}
+                      onSelect={() =>
+                        run(() => {
+                          forget(CHAT_WIDTH);
+                          views.go("brief");
+                        })()
+                      }
+                    >
+                      Reset the layout
+                    </Row>
+                    <Row icon={RefreshCw} onSelect={() => run(() => void session.reload())()}>
+                      Reload from the folder
+                    </Row>
+                    <Row icon={X} keys={`${MOD}W`} onSelect={() => run(() => void session.close())()}>
+                      Close project
+                    </Row>
+                  </CommandGroup>
+                </>
+              )}
+              {others.length > 0 && <CommandGroup heading="Open projects">{goTo}</CommandGroup>}
+              <CommandGroup heading={views ? "Other projects" : "Projects"}>
+                {start}
+                {recent}
               </CommandGroup>
-              <CommandGroup heading="Show">
-                {PANELS.filter((p) => shows(opened?.project, p.id)).map((p) => (
-                  <Row icon={ICONS[p.id]} key={p.id} onSelect={() => run(() => views.show(p.id), `panel-${p.id}`)()}>
-                    Show {p.title}
-                  </Row>
-                ))}
-                {/* What stands inside a tab has a command of its own. */}
-                {PARTS.filter(([, tab]) => shows(opened?.project, tab)).map(([words, tab, part]) => (
-                  <Row icon={List} key={part} onSelect={() => run(() => views.show(tab, part), part)()}>
-                    {words}
-                  </Row>
-                ))}
+              <CommandGroup heading="openform">
+                {settings}
+                <Row icon={Sparkles} onSelect={() => run(onSkills, ELSEWHERE)()}>
+                  Your skills for the AI
+                </Row>
+                <Row icon={SquareTerminal} keys={`${MOD}/`} onSelect={() => run(onShortcuts, ELSEWHERE)()}>
+                  Keyboard shortcuts
+                </Row>
+                <Row icon={Info} onSelect={() => run(onAbout, ELSEWHERE)()}>
+                  About openform
+                </Row>
               </CommandGroup>
-              <CommandGroup heading="Project">
-                {opened && (
-                  <Row icon={Folder} keys={`${MOD}S`} onSelect={() => run(() => void session.save())()}>
-                    Save
+              <CommandGroup heading="Appearance">
+                <Row icon={Moon} onSelect={() => run(() => setTheme("dark"))()}>
+                  Use dark theme
+                </Row>
+                <Row icon={Sun} onSelect={() => run(() => setTheme("light"))()}>
+                  Use light theme
+                </Row>
+                <Row icon={Gauge} onSelect={() => run(() => setTheme("system"))()}>
+                  Match the system theme
+                </Row>
+                <Row icon={Plus} keys={`${MOD}+`} onSelect={() => run(() => resize(1))()}>
+                  Make everything bigger
+                </Row>
+                <Row icon={Minus} keys={`${MOD}-`} onSelect={() => run(() => resize(-1))()}>
+                  Make everything smaller
+                </Row>
+                <Row icon={RotateCcw} keys={`${MOD}0`} onSelect={() => run(() => resize(0))()}>
+                  Actual size
+                </Row>
+                {app && (
+                  <Row icon={Maximize} onSelect={() => run(() => void toggleFullScreen())()}>
+                    Full screen
                   </Row>
                 )}
-                {app && opened && (
-                  <Row icon={FolderOpen} onSelect={() => run(() => void showFolder(opened.folder), ELSEWHERE)()}>
-                    Show project folder
-                  </Row>
-                )}
-                <Row
-                  icon={LayoutGrid}
-                  onSelect={() =>
-                    run(() => {
-                      forget(CHAT_WIDTH);
-                      views.go("brief");
-                    })()
-                  }
-                >
-                  Reset the layout
-                </Row>
-                <Row icon={RefreshCw} onSelect={() => run(() => void session.reload())()}>
-                  Reload from the folder
-                </Row>
-                <Row icon={X} keys={`${MOD}W`} onSelect={() => run(() => void session.close())()}>
-                  Close project
-                </Row>
               </CommandGroup>
             </>
           )}
-          {others.length > 0 && (
-            <CommandGroup heading="Open projects">
-              {others.map(({ one, opened }) => (
-                <Row
-                  icon={Home}
-                  key={opened.project.manifest.id}
-                  value={`Go to ${opened.project.manifest.name} ${opened.folder}`}
-                  onSelect={() => run(() => projects.show(one), ELSEWHERE)()}
-                >
-                  Go to {opened.project.manifest.name}
-                </Row>
-              ))}
-            </CommandGroup>
-          )}
-          <CommandGroup heading={views ? "Other projects" : "Projects"}>
-            <Row icon={Plus} keys={`${MOD}N`} onSelect={() => run(onNew, ELSEWHERE)()}>
-              New project
-            </Row>
-            <Row icon={FolderOpen} keys={`${MOD}O`} onSelect={() => run(onOpenFolder, ELSEWHERE)()}>
-              Open a folder…
-            </Row>
-            {readRecent()
-              .filter((r) => r.folder !== opened?.folder && !others.some((o) => o.opened.folder === r.folder))
-              .map((r) => (
-                <Row
-                  icon={History}
-                  key={r.folder}
-                  value={`Open ${r.name} ${r.folder}`}
-                  onSelect={() => run(() => onOpenRecent(r.folder), ELSEWHERE)()}
-                >
-                  Open {r.name}
-                </Row>
-              ))}
-          </CommandGroup>
-          <CommandGroup heading="openform">
-            <Row icon={Settings} keys={`${MOD},`} onSelect={() => run(onSettings, ELSEWHERE)()}>
-              Settings
-            </Row>
-            <Row icon={Sparkles} onSelect={() => run(onSkills, ELSEWHERE)()}>
-              Your skills for the AI
-            </Row>
-            <Row icon={SquareTerminal} keys={`${MOD}/`} onSelect={() => run(onShortcuts, ELSEWHERE)()}>
-              Keyboard shortcuts
-            </Row>
-            <Row icon={Info} onSelect={() => run(onAbout, ELSEWHERE)()}>
-              About openform
-            </Row>
-          </CommandGroup>
-          <CommandGroup heading="Appearance">
-            <Row icon={Moon} onSelect={() => run(() => setTheme("dark"))()}>
-              Use dark theme
-            </Row>
-            <Row icon={Sun} onSelect={() => run(() => setTheme("light"))()}>
-              Use light theme
-            </Row>
-            <Row icon={Gauge} onSelect={() => run(() => setTheme("system"))()}>
-              Match the system theme
-            </Row>
-            <Row icon={Plus} keys={`${MOD}+`} onSelect={() => run(() => resize(1))()}>
-              Make everything bigger
-            </Row>
-            <Row icon={Minus} keys={`${MOD}-`} onSelect={() => run(() => resize(-1))()}>
-              Make everything smaller
-            </Row>
-            <Row icon={RotateCcw} keys={`${MOD}0`} onSelect={() => run(() => resize(0))()}>
-              Actual size
-            </Row>
-            {app && (
-              <Row icon={Maximize} onSelect={() => run(() => void toggleFullScreen())()}>
-                Full screen
-              </Row>
-            )}
-          </CommandGroup>
           {views && link.runs && asked && (
             // Always there once something is typed, and last, so that a command comes first.
             <CommandGroup forceMount heading="Chat">
@@ -365,6 +396,7 @@ export function Palette({
           <span>
             <Key>Esc</Key> Close
           </span>
+          {!asked && <span className="ml-auto">Type for more</span>}
         </div>
       </Command>
     </CommandDialog>

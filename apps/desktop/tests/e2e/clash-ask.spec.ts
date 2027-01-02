@@ -8,6 +8,17 @@ import { deskArm } from "./desk-arm";
 import { fakeCore, sent } from "./fake-core";
 import { runSettings, tab } from "./panel";
 
+/** What a clash has to say stands in a popover behind "More". */
+async function clashSays(page: Page, ...texts: (string | RegExp)[]) {
+  const card = page.locator("#panel-run").getByRole("listitem").filter({ hasText: "Arm hits Lid" });
+  const more = card.getByRole("button", { name: "More" });
+  await more.click({ timeout: 60_000 });
+  const said = page.getByRole("dialog", { name: /^More about:/ });
+  for (const text of texts) await expect(said).toContainText(text, { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(said).toBeHidden();
+}
+
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
 const chat = (page: Page) => page.getByRole("region", { name: "Chat" });
@@ -70,7 +81,7 @@ test("the AI gets the clash, its change is tried and applied at the clash, and t
   await runSettings(page);
   await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
-  await expect(run(page)).toContainText("Arm hits Lid after 0.58 s", { timeout: 60_000 });
+  await clashSays(page, "Arm hits Lid after 0.58 s");
   await startSession(page);
   await events(page, [["session.ready", { provider: "opencode", resumed: false }]]);
 

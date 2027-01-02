@@ -81,7 +81,7 @@ test("a net is picked in the list by keyboard, and in the drawing with the mouse
   await expect(signal).toHaveAttribute("aria-pressed", "true");
   expect(await lit(page)).toEqual(["servo-signal"]);
   await accessible(page);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(signal).toHaveAttribute("aria-pressed", "false");
   expect(await lit(page)).toEqual([]);
 
