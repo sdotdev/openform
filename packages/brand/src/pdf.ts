@@ -1,5 +1,5 @@
 // The box as a PDF at its true size. It reads only what `print.ts` writes
-// (polygon, path of M L C Q Z, rect, circle, line and text), so the two files cannot differ in
+// (polygon, path of M L C Q Z, rect, circle, line, text and a half turn), so the two files cannot differ in
 // layout. It is not a reader for other SVG.
 
 // Widths of Helvetica and Helvetica Bold from space to tilde, for a size of 1000.
@@ -111,12 +111,19 @@ export function sheetPdf(svg: string): string {
   // From here all figures are millimetres from the top left, as in the drawing.
   const out = [`${f(point)} 0 0 ${f(-point)} 0 ${f(page[1] as number)} cm`];
   let lines = false;
+  // Which open groups are half turns: the rest are layers.
+  const turns: boolean[] = [];
   for (const [, closing, tag, raw, text] of svg.matchAll(/<(\/?)(\w+)([^<>]*)>([^<]*)/g)) {
     const a = Object.fromEntries([...(raw as string).matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
     const at = (name: string) => Number(a[name] ?? 0);
     if (tag === "g") {
-      if (closing) out.push("Q EMC");
-      else {
+      const turn = /^rotate\(180 ([\d.]+) ([\d.]+)\)$/.exec(a.transform ?? "");
+      if (closing) out.push(turns.pop() ? "Q" : "Q EMC");
+      else if (turn) {
+        turns.push(true);
+        out.push(`q -1 0 0 -1 ${f(2 * Number(turn[1]))} ${f(2 * Number(turn[2]))} cm`);
+      } else {
+        turns.push(false);
         layers.push(a.id as string);
         out.push(`/OC /L${layers.length - 1} BDC q`);
         lines = a.fill === "none";
