@@ -893,9 +893,9 @@ export class View {
 
   /** Draws on the ground what the lights throw there. The ground is then as far down as the light is high. */
   throws(shapes: ReadonlyMap<string, Throw>) {
-    // Where the pieces are too: a light's piece may only arrive after its run.
+    // Which pieces are there too: a light's piece may only arrive after its run.
     const key = JSON.stringify(
-      [...shapes].map(([id, t]) => [id, t.x, t.y, t.height, t.width, t.points, this.#pieces.get(id)?.position]),
+      [...shapes].map(([id, t]) => [id, t.x, t.y, t.height, t.width, t.points, this.#pieces.has(id)]),
     );
     const moved = key !== this.#threwAt;
     this.#threwAt = key;
@@ -907,15 +907,12 @@ export class View {
       }
       this.#thrown.clear();
       for (const [id, t] of shapes) {
-        const at = this.#pieces.get(id)?.position;
-        if (!at) continue;
+        if (!this.#pieces.has(id)) continue;
         this.#chevrons ??= chevrons();
         const material = new MeshBasicMaterial({ map: this.#chevrons, transparent: true, side: DoubleSide });
         const mesh = new Mesh(new PlaneGeometry(t.width, t.width * 0.8), material);
         // x and y lie on the ground, whichever way the project calls up.
         mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), this.#camera.up);
-        mesh.position.set(t.x, t.y, 0).applyQuaternion(mesh.quaternion).add(at);
-        mesh.position.addScaledVector(this.#camera.up, -t.height);
         mesh.rotateZ((THROWN_WAYS.indexOf(t.points) * Math.PI) / 2);
         this.#thrown.set(id, mesh);
         this.#scene.add(mesh);
@@ -924,7 +921,12 @@ export class View {
     for (const [id, mesh] of this.#thrown) {
       const t = shapes.get(id);
       mesh.visible = t?.on ?? false;
-      if (t) mesh.material.color.set(t.colour);
+      const at = this.#pieces.get(id)?.position;
+      if (!t || !at) continue;
+      mesh.material.color.set(t.colour);
+      // Follows the light without reframing, so that the view stays as the person left it.
+      mesh.position.set(t.x, t.y, 0).applyQuaternion(mesh.quaternion).add(at);
+      mesh.position.addScaledVector(this.#camera.up, -t.height);
     }
     // For tests: which shapes are on the ground now.
     this.#renderer.domElement.dataset.throws = [...this.#thrown]
@@ -1422,7 +1424,7 @@ export class View {
     for (const [id, group] of this.#pieces) if (group.visible && (ids?.has(id) ?? true)) box.expandByObject(group);
     if (!box.isEmpty()) {
       for (const { points } of this.#trails.values()) for (const point of points) box.expandByPoint(point);
-      if (!ids) for (const mesh of this.#thrown.values()) box.expandByPoint(mesh.position);
+      if (!ids) for (const mesh of this.#thrown.values()) box.expandByObject(mesh);
       const { center, radius } = box.getBoundingSphere(new Sphere());
       this.#centre.copy(center);
       this.#reach = Math.max(radius, 5);
