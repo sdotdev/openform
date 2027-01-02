@@ -1,5 +1,6 @@
-// Whether the product stays standing and holds together: where its weight is over its foot, and what
-// bends each joint against what its material takes. Both are estimates from the shapes and the weights.
+// Whether the product stays standing and holds together: where its weight is over its foot, what bends
+// each joint against what its material takes, and what hangs sideways off each motor's shaft. All are
+// estimates from the shapes and the weights.
 import type { InstanceId, JointId, Project } from "@openform/contracts";
 import { body, type Shapes } from "./contact.ts";
 import type { Weights } from "./load.ts";
@@ -13,6 +14,11 @@ const GRAVITY = 9.80665;
 const PRINTED = 30;
 /** In mm. Corners this close to the lowest one stand on the floor. */
 const STANDING = 1;
+/**
+ * How much of its turning strength a small motor's own bearing is trusted with when what it carries hangs
+ * sideways off the shaft. openform's rule of thumb: makers of small servos rate no such load.
+ */
+export const SIDEWAYS = 0.1;
 
 export interface Standing {
   /** How far inside its foot the centre of weight is, in mm. Below zero it tips over. */
@@ -45,6 +51,16 @@ interface Neck {
   below: Set<InstanceId>;
 }
 
+interface Shaft {
+  joint: JointId;
+  name: string;
+  motor: string;
+  child: InstanceId;
+  /** In N·mm. */
+  takes: number;
+  below: Set<InstanceId>;
+}
+
 export class Structure {
   readonly #mechanism: Mechanism;
   readonly #where: (id: InstanceId) => Pose | undefined;
@@ -53,6 +69,9 @@ export class Structure {
   readonly #problems: Problems;
   readonly #pieces: Piece[] = [];
   readonly #necks: Neck[] = [];
+  readonly #shafts: Shaft[] = [];
+  /** Bought pieces whose centre of weight nobody gives, taken at the middle of their shape: for shafts only. */
+  readonly #rough: Piece[] = [];
   /** The corners of each piece, in its own space. */
   readonly #corners = new Map<InstanceId, Vector[]>();
   /** The problems that hold now, by what they are about. */
@@ -81,9 +100,7 @@ export class Structure {
     this.#where = where;
     this.#problems = problems;
     this.#up = scale(up, 1 / length(up));
-    const east = cross(Math.abs(this.#up[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], this.#up);
-    const unit = scale(east, 1 / length(east));
-    this.#flat = [unit, cross(this.#up, unit)];
+    this.#flat = axes(this.#up);
     const parts = new Map(project.parts.map((p) => [p.id, p]));
     const unweighed: string[] = [];
     const corners = this.#corners;
@@ -97,8 +114,11 @@ export class Structure {
       const centre = weight?.centre_of_gravity.state === "known" ? weight.centre_of_gravity.at_mm : undefined;
       // The mass is read only when it can be used, so that no figure counts as used when it is not.
       const kg = centre && mechanism.pose(id) ? known(weight?.mass) : undefined;
-      if (kg === undefined || !centre) unweighed.push(name);
-      else this.#pieces.push({ id, name, kg, centre });
+      if (kg === undefined || !centre) {
+        unweighed.push(name);
+        const mass = mechanism.pose(id) && mine.length ? known(weight?.mass) : undefined;
+        if (mass !== undefined) this.#rough.push({ id, name, kg: mass, centre: middle(mine) });
+      } else this.#pieces.push({ id, name, kg, centre });
     }
 
     const floor = this.#points().reduce((low, p) => Math.min(low, dot(p, this.#up)), Number.POSITIVE_INFINITY);
@@ -109,7 +129,31 @@ export class Structure {
       );
     }
 
+    const past = (child: InstanceId) =>
+      new Set(
+        project.instances
+          .filter((i) => i.id === child || mechanism.chain(i.id).some((j) => j.child === child))
+          .map((i) => i.id),
+      );
     for (const joint of mechanism.all) {
+      const driver = project.instances.find((i) => i.id === joint.driven_by?.motor);
+      const motor = driver && parts.get(driver.part_id);
+      // The weakest of the volts it is rated at.
+      const stall = Math.min(
+        ...(motor?.actuator?.ratings.flatMap((r) => known(r.stall_strength) ?? []) ?? []),
+        Number.POSITIVE_INFINITY,
+      );
+      // Joined to something else, it has a pivot of its own, and the motor only turns it.
+      if (motor && joint.parent === driver.id && Number.isFinite(stall)) {
+        this.#shafts.push({
+          joint: joint.id,
+          name: joint.name,
+          motor: driver.name,
+          child: joint.child,
+          takes: stall * SIDEWAYS,
+          below: past(joint.child),
+        });
+      }
       const child = project.instances.find((i) => i.id === joint.child);
       const part = child && parts.get(child.part_id);
       const mine = corners.get(joint.child);
@@ -129,11 +173,7 @@ export class Structure {
         name: joint.name,
         child: joint.child,
         takes: (strength ?? PRINTED) * modulus,
-        below: new Set(
-          project.instances
-            .filter((i) => i.id === joint.child || mechanism.chain(i.id).some((j) => j.child === joint.child))
-            .map((i) => i.id),
-        ),
+        below: past(joint.child),
       });
     }
   }
@@ -144,6 +184,20 @@ export class Structure {
       const pose = this.#mechanism.pose(id);
       return pose ? mine.map((c) => add(pose.at, turnBy(pose.turn, c))) : [];
     });
+  }
+
+  /** Whether something else holds up the far end of what a joint carries. */
+  #held(below: Set<InstanceId>, about: Vector, out: number): boolean {
+    const carried: Vector[] = [];
+    const still: Vector[][] = [];
+    for (const [id, mine] of this.#corners) {
+      const pose = this.#mechanism.pose(id);
+      if (!pose) continue;
+      const points = mine.map((c) => add(pose.at, turnBy(pose.turn, c)));
+      if (below.has(id)) carried.push(...points);
+      else still.push(points);
+    }
+    return restsOn(this.#up, this.#floor, carried, still, about, out);
   }
 
   /** Keeps a problem for as long as it holds. */
@@ -229,8 +283,91 @@ export class Structure {
           : undefined,
       );
     }
+    this.#sideways(now);
+  }
+
+  /** What hangs off each motor's shaft and tips it over, unless something else holds the far end up. */
+  #sideways(now: number) {
+    const weights = [...this.#pieces, ...this.#rough].flatMap((p) => {
+      const w = this.#weight(p);
+      return w ? [{ piece: p.id, ...w }] : [];
+    });
+    for (const { joint, name, motor, child, takes, below } of this.#shafts) {
+      const line = this.#mechanism.line(joint);
+      const pose = this.#where(child);
+      if (!pose) continue;
+      const about = line?.turns ? line.point : pose.at;
+      let moment: Vector = [0, 0, 0];
+      let [kg, x, y] = [0, 0, 0];
+      for (const w of weights) {
+        if (!below.has(w.piece)) continue;
+        moment = add(moment, cross(minus(w.at, about), scale(this.#up, -w.kg * GRAVITY)));
+        const [ax, ay] = this.#onFloor(minus(w.at, about));
+        [kg, x, y] = [kg + w.kg, x + w.kg * ax, y + w.kg * ay];
+      }
+      // What turns the shaft about its own axis is the motor's work; the rest tips it in its bearing.
+      const axis = line ? scale(line.axis, 1 / length(line.axis)) : this.#up;
+      const tipping = length(minus(moment, scale(axis, dot(moment, axis))));
+      this.#say(
+        now,
+        `sideways ${joint}`,
+        "overloaded",
+        tipping > takes && !this.#held(below, about, Math.hypot(x, y) / kg / 2)
+          ? `${name} is held up by ${motor}'s shaft alone: what hangs off it tips the shaft with ${Math.round(tipping)} N·mm, and openform trusts such a bearing with about ${Math.round(takes)}. It would sag, wobble or wear out. Rest the far end on a foot or wheel, carry the weight on a pivot or bearing, or move it closer in.`
+          : undefined,
+      );
+    }
   }
 }
+
+/**
+ * Whether something that a joint carries lies on the floor or on a piece that it does not carry, at least
+ * `out` mm from `about` along the floor. Points are in the product's space, one list for each piece that is
+ * not carried, and `up` is one long. A piece's top is taken over the whole of its footprint.
+ */
+export function restsOn(
+  up: Vector,
+  floor: number,
+  carried: Vector[],
+  still: Vector[][],
+  about: Vector,
+  out: number,
+): boolean {
+  const high = (p: Vector) => dot(p, up);
+  const flat = (p: Vector) => minus(p, scale(up, high(p)));
+  const [east, north] = axes(up);
+  const boxes = still.map((points) => {
+    const span = (axis: Vector, pick: (...n: number[]) => number) => pick(...points.map((p) => dot(p, axis)));
+    return {
+      top: span(up, Math.max),
+      sides: [east, north].map((axis) => ({ axis, low: span(axis, Math.min), high: span(axis, Math.max) })),
+    };
+  });
+  return carried.some(
+    (p) =>
+      length(flat(minus(p, about))) >= out &&
+      (high(p) < floor + STANDING ||
+        boxes.some(
+          ({ top, sides }) =>
+            Math.abs(high(p) - top) < STANDING &&
+            sides.every(({ axis, low, high: end }) => dot(p, axis) >= low && dot(p, axis) <= end),
+        )),
+  );
+}
+
+/** Two directions along the floor. */
+function axes(up: Vector): [Vector, Vector] {
+  const east = cross(Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], up);
+  const unit = scale(east, 1 / length(east));
+  return [unit, cross(up, unit)];
+}
+
+/** The middle of the box around points. */
+const middle = (points: Vector[]) =>
+  [0, 1, 2].map((k) => {
+    const along = points.map((p) => p[k] as number);
+    return (Math.min(...along) + Math.max(...along)) / 2;
+  }) as Vector;
 
 /** The outline around points on a plane, anticlockwise. */
 function hull(points: [number, number][]): [number, number][] {

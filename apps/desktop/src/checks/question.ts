@@ -2,6 +2,7 @@
 
 import { type Code, LANGUAGES } from "../cad/build";
 import type { Point } from "../cad/files";
+import type { Carried } from "./balance";
 import type { Cut } from "./picture";
 import type { Talk } from "./run";
 
@@ -27,7 +28,8 @@ export type Question =
   /** `shapes` puts new code in the place of what a part has, only for this check. */
   | { check: "fit"; shapes?: ({ part_id: string } & PartCode)[] }
   /** Whether the product as it is saved could be printed and put together. */
-  | { check: "verify" }
+  /** `carries` is weight that the product lifts or holds. */
+  | { check: "verify"; carries?: Carried[] }
   /** Without an id it is the first run of the project, or the one that openform would set up. */
   | { check: "run"; simulation_id?: string; talk?: Talk[] };
 
@@ -150,8 +152,15 @@ export function readQuestion(asked: unknown): Question {
       return { check: "look", ...cutOf(asked.cut), ...jointsOf(asked.joints) };
     case "build":
       return { check: "build" };
-    case "verify":
-      return { check: "verify" };
+    case "verify": {
+      const { carries } = asked;
+      if (carries === undefined) return { check: "verify" };
+      const fine = (c: unknown): c is Carried =>
+        isObject(c) && typeof c.piece === "string" && typeof c.grams === "number" && c.grams > 0;
+      if (!Array.isArray(carries) || !carries.every(fine))
+        throw new BadQuestion('Give "carries" as a list of { "piece": name, "grams": number }.');
+      return { check: "verify", carries };
+    }
     case "fit": {
       const { shapes } = asked;
       if (shapes === undefined) return { check: "fit" };

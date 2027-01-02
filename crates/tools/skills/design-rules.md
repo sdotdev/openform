@@ -178,7 +178,8 @@ Rules for a design:
 Check it as a mechanic would, before you report:
 - Everything that moves is carried by something that touches it, down to something that stays put. A motor turns one shaft: what else moves with it "follows" through gears or a link that are really drawn and touching. A vehicle stands on all its wheels.
 - Run "check", look at each new shape with "shape" and the whole product with "look", and repair what differs from the sketch or the request. "joints_come_apart" means the product is broken: repair it.
-- For what moves or carries, run "verify" too: a tip-over or a motor that cannot hold its arm is a fault to repair. It counts no load, so work that out for what lifts or holds and give the figures.
+- For what moves or carries, run "verify" too: a tip-over or a motor that cannot hold its arm is a fault to repair. For what lifts or holds something, give its weight in "carries", and report the figures under "loads".
+- A small motor turns things and does not carry them. A long arm hung on its shaft sags and wears the bearing even when it is strong enough to turn it: put a foot or wheel under the far end, or a pivot or bearing that takes the weight, with that as the joint's parent.
 
 Wiring that repeats, such as a grid of keys, can also be a SKiDL script in a "circuit" block, which openform applies when the user presses a button. A part of the project is Part("project", name).
 

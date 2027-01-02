@@ -142,7 +142,7 @@ pub const TOOLS: [(&str, &str); 18] = [
     ),
     (
         "verify",
-        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over and whether each joint is held against its own weight, each with its figure. Under \"out_of_date\" it lists what passed or was worked out before the latest changes. Run it before you say that a design is ready, and repair every failure.",
+        "Says whether the saved design can be printed and put together: overlaps, joints that run into something, clearance at joints, thin walls, parts larger than the print bed, overhangs, pieces that nothing holds, whether it tips over, whether each joint is held against its weight and whether a motor's shaft alone carries too much sideways, each with its figure, and under \"loads\" the weight and torque figures. Give in \"carries\" what the product has to lift or hold. Under \"out_of_date\" it lists what passed or was worked out before the latest changes. Run it before you say that a design is ready, and repair every failure.",
     ),
     (
         "shape",
@@ -260,6 +260,16 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
                     "joint": { "type": "string", "description": "Or a joint, by id or name. Then \"to\" is degrees or mm." },
                     "to": { "anyOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }] },
                 })
+            } else if *name == "verify" {
+                json!({ "carries": {
+                    "type": "array",
+                    "description": "What the product lifts or holds while used, to test it loaded.",
+                    "items": {
+                        "type": "object",
+                        "properties": { "piece": { "type": "string", "description": "The piece that takes it, by id or name." }, "grams": { "type": "number" } },
+                        "required": ["piece", "grams"],
+                    },
+                } })
             } else if *name == "look" {
                 json!({
                     "cut": cut,

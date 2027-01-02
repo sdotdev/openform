@@ -3,7 +3,7 @@
 
 import type { JointAt, Project, Quantity } from "@openform/contracts";
 import { massOf } from "@openform/materials";
-import { carriedBy, Mechanism, turnBy } from "@openform/twin";
+import { carriedBy, Mechanism, restsOn, SIDEWAYS, turnBy } from "@openform/twin";
 import type { Mesh, Point } from "../cad/files";
 import { ends } from "../cad/swing";
 
@@ -75,12 +75,23 @@ function hull(points: number[][]) {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
-/** `meshes` are by part id. Pieces without a shape or a place are left out, and said in `unknown`. */
-export function balance(project: Project, meshes: Record<string, Mesh>) {
+/** Something that the product lifts or holds, on a piece by its id or name. */
+export interface Carried {
+  piece: string;
+  grams: number;
+}
+
+/**
+ * `meshes` are by part id. Pieces without a shape or a place are left out, and said in `unknown`.
+ * `carries` is weight that the product takes up, put at the middle of its piece.
+ */
+export function balance(project: Project, meshes: Record<string, Mesh>, carries: Carried[] = []) {
   const failures: string[] = [];
   const warnings: string[] = [];
   const unknown: string[] = [];
-  const up = project.manifest.up as Point;
+  /** The figures, whether or not anything is wrong. */
+  const loads: string[] = [];
+  const up = (project.manifest.up as Point).map((v) => v / Math.hypot(...project.manifest.up)) as Point;
   const weights = new Map(
     project.parts.flatMap((part) => {
       const mesh = meshes[part.id];
@@ -91,7 +102,23 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
   const pieces = project.instances.filter((i) => i.place.state === "known" && weights.has(i.part_id));
   const left = project.instances.filter((i) => !pieces.includes(i)).map((i) => i.name);
   if (left.length) unknown.push(`The weight of ${left.join(", ")}: it has no shape or no place.`);
-  if (!pieces.length) return { failures, warnings, unknown };
+  if (!pieces.length) return { failures, warnings, unknown, loads };
+  const extra = new Map<string, number>();
+  for (const { piece, grams } of carries) {
+    const found = pieces.find((i) => i.id === piece || i.name === piece);
+    if (!found) unknown.push(`The ${grams} g on ${piece}: no piece of that name has a shape and a place.`);
+    else extra.set(found.id, (extra.get(found.id) ?? 0) + grams / 1000);
+  }
+  /** Where the corners of a piece are in a pose. */
+  const cornersOf = (mechanism: Mechanism, piece: (typeof pieces)[number]) => {
+    const pose = mechanism.pose(piece.id);
+    const { positions } = meshes[piece.part_id] as Mesh;
+    if (!pose) return [];
+    return Array.from({ length: positions.length / 3 }, (_, n): Point => {
+      const local: Point = [positions[3 * n] ?? 0, positions[3 * n + 1] ?? 0, positions[3 * n + 2] ?? 0];
+      return turnBy(pose.turn, local).map((v, k) => v + (pose.at[k] as number)) as Point;
+    });
+  };
 
   const moving = ends(project);
   const rest = (pick: (j: (typeof moving)[number]) => number): JointAt[] =>
@@ -122,24 +149,24 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
       if (still.has(child)) still.add(parent);
     }
   }
-  const corners = pieces
-    .filter((i) => still.has(i.id))
-    .flatMap((piece) => {
-      const pose = drawn.pose(piece.id);
-      const { positions } = meshes[piece.part_id] as Mesh;
-      if (!pose) return [];
-      return Array.from({ length: positions.length / 3 }, (_, n): Point => {
-        const local: Point = [positions[3 * n] ?? 0, positions[3 * n + 1] ?? 0, positions[3 * n + 2] ?? 0];
-        return turnBy(pose.turn, local).map((v, k) => v + (pose.at[k] as number)) as Point;
-      });
-    });
+  const corners = pieces.filter((i) => still.has(i.id)).flatMap((piece) => cornersOf(drawn, piece));
   const floor = corners.reduce((low, p) => Math.min(low, dot(p, up)), Infinity);
   const foot = hull(corners.filter((p) => dot(p, up) < floor + 1).map(onGround));
   if (foot.length < 3) unknown.push("Whether it tips over: no piece that is held still has a flat foot.");
 
+  /** The turning strength of the motor that drives a joint, or 0 when it is not known. */
+  const stallOf = (joint: Project["joints"][number]) => {
+    const motor = project.instances.find((i) => i.id === joint.driven_by?.motor);
+    const ratings = project.parts.find((p) => p.id === motor?.part_id)?.actuator?.ratings ?? [];
+    return Math.max(0, ...ratings.map((r) => known(r.stall_strength) ?? 0));
+  };
+
   /** The worst load of each joint over the poses: N·mm when it turns, N when it slides. */
   const worst = new Map<string, number>();
   let tips: number | undefined;
+  let heaviest = 0;
+  /** What tips each motor's shaft over: the worst, and the worst where nothing else holds the far end. */
+  const tipping = new Map<string, { worst: number; alone: number }>();
   for (const pose of poses) {
     const mechanism = new Mechanism(project, pose, new Set());
     const at = new Map(
@@ -148,11 +175,12 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
         const weight = weights.get(piece.part_id);
         if (!placed || !weight) return [];
         const middle = turnBy(placed.turn, weight.middle).map((v, k) => v + (placed.at[k] as number)) as Point;
-        return [[piece.id, { middle, kg: weight.kg }] as const];
+        return [[piece.id, { middle, kg: weight.kg + (extra.get(piece.id) ?? 0) }] as const];
       }),
     );
     const all = [...at.values()];
     const kg = all.reduce((sum, p) => sum + p.kg, 0);
+    heaviest = Math.max(heaviest, kg);
     if (foot.length >= 3 && kg > 0) {
       const centre = [0, 1, 2].map((k) => all.reduce((s, p) => s + p.kg * (p.middle[k] as number), 0) / kg) as Point;
       const point = onGround(centre);
@@ -177,9 +205,41 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
         load += dot(line.axis, turns ? cross(sub(piece.middle, line.point), weight) : weight);
       }
       worst.set(joint.id, Math.max(worst.get(joint.id) ?? 0, Math.abs(load)));
+
+      // A joint on its motor itself is carried by that shaft. Joined to anything else it has a pivot.
+      if (!turns || joint.parent !== joint.driven_by?.motor) continue;
+      const below = carriedBy(project, joint.child);
+      let moment: Point = [0, 0, 0];
+      let [mass, x, y] = [0, 0, 0];
+      for (const id of below) {
+        const piece = at.get(id);
+        if (!piece) continue;
+        const arm = sub(piece.middle, line.point);
+        const turning = cross(arm, up.map((v) => -v * piece.kg * G) as Point);
+        moment = moment.map((v, k) => v + (turning[k] as number)) as Point;
+        const [ax, ay] = onGround(arm) as [number, number];
+        [mass, x, y] = [mass + piece.kg, x + piece.kg * ax, y + piece.kg * ay];
+      }
+      // What is about the joint's own axis is the motor's work; the rest tips the shaft in its bearing.
+      const along = dot(moment, line.axis) / dot(line.axis, line.axis);
+      const across = Math.hypot(...moment.map((v, k) => v - along * (line.axis[k] as number)));
+      const stall = stallOf(joint);
+      const found = tipping.get(joint.id) ?? { worst: 0, alone: 0 };
+      found.worst = Math.max(found.worst, across);
+      if (stall && across > stall * SIDEWAYS && across > found.alone) {
+        const carried = pieces.filter((i) => below.has(i.id)).flatMap((i) => cornersOf(mechanism, i));
+        const others = pieces.filter((i) => !below.has(i.id)).map((i) => cornersOf(mechanism, i));
+        const out = Math.hypot(x, y) / mass / 2;
+        if (!restsOn(up, floor, carried, others, line.point, out)) found.alone = across;
+      }
+      tipping.set(joint.id, found);
     }
   }
 
+  const added = [...extra.values()].reduce((sum, kg) => sum + kg, 0);
+  loads.push(
+    `It weighs ${Math.round((heaviest - added) * 1000)} g${added ? `, and carries ${Math.round(added * 1000)} g more` : ""}.`,
+  );
   const guessed = [...weights.values()].some((w) => w.estimated)
     ? `, with prints estimated at ${ESTIMATE.fill * 100}% of solid PLA`
     : "";
@@ -193,11 +253,19 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
     const figure = `${joint.name} takes ${Math.round(need * 10) / 10} ${unit} to hold its own weight${guessed}`;
     const drive = joint.driven_by;
     if (drive) {
-      const motor = project.instances.find((i) => i.id === drive.motor);
-      const ratings = project.parts.find((p) => p.id === motor?.part_id)?.actuator?.ratings ?? [];
-      const stall = Math.max(0, ...ratings.map((r) => known(r.stall_strength) ?? 0));
+      const stall = stallOf(joint);
       // What arrives at the joint. An unknown efficiency is taken as none lost, which is said by the run.
       const gives = drive.ratio ? (stall * (known(drive.efficiency) ?? 1)) / Math.abs(drive.ratio) : 0;
+      const side = tipping.get(joint.id);
+      const takes = stall * SIDEWAYS;
+      if (gives && turns)
+        loads.push(
+          `${joint.name}: ${Math.round(need * 10) / 10} of the ${Math.round(gives)} N·mm that turns it${side ? `, and ${Math.round(side.worst)} N·mm sideways on the shaft, which openform trusts with ${Math.round(takes)}` : ""}.`,
+        );
+      if (side?.alone)
+        failures.push(
+          `${joint.name} hangs on its motor's shaft alone and tips it with ${Math.round(side.alone)} N·mm${guessed}; openform trusts such a bearing with about ${Math.round(takes)}. Rest the far end on a foot or wheel, carry it on a pivot or bearing (make that the joint's parent), or move the weight closer in.`,
+        );
       if (!gives || !turns) unknown.push(`Whether its motor holds ${joint.name}: ${figure}.`);
       else if (need > gives) failures.push(`${figure}, and its motor stalls at ${Math.round(gives)} N·mm.`);
       else if (need > gives / 2)
@@ -208,5 +276,5 @@ export function balance(project: Project, meshes: Record<string, Mesh>) {
       else if (need > friction) failures.push(`${figure}, more than its friction of ${friction} ${unit}, so it falls.`);
     }
   }
-  return { failures, warnings, unknown };
+  return { failures, warnings, unknown, loads };
 }
