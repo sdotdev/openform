@@ -576,9 +576,18 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart, deskRobot, calculator, drawingRobot].filter(
-        (m) => !process.env.ONLY || m.key === process.env.ONLY,
-      ))
+      for (const made of [
+        cat,
+        car,
+        lamp,
+        rocket,
+        flower,
+        robotArm,
+        everyPart,
+        deskRobot,
+        calculator,
+        drawingRobot,
+      ].filter((m) => !process.env.ONLY || m.key === process.env.ONLY))
         await write(made, client);
     } finally {
       client.close();

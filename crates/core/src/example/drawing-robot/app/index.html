@@ -47,7 +47,7 @@
   <form class="row" id="write">
     <input type="text" id="words" maxlength="80" placeholder="Words to write" aria-label="Words to write">
     <select id="size" aria-label="Letter size"><option value="7">Small</option><option value="11" selected>Medium</option><option value="18">Large</option></select>
-    <button>Write</button>
+    <button type="submit">Write</button>
   </form>
   <div class="row">
     <select id="pattern" aria-label="Pattern">
@@ -262,7 +262,7 @@
       pen.strokeStyle = colour;
       pen.lineWidth = wide;
       pen.beginPath();
-      s.forEach(([x, y]) => pen.lineTo(x, y));
+      for (const [x, y] of s) pen.lineTo(x, y);
       pen.stroke();
     };
     for (const s of strokes) line(s, job ? "#c4c4bd" : "#1f2937", 0.5);
@@ -490,7 +490,10 @@
     status("Pausing…");
   };
   $("stop").onclick = () => {
-    if (running) return void (wanted = "stop");
+    if (running) {
+      wanted = "stop";
+      return;
+    }
     job = null;
     $("done").value = 0;
     status("Stopped.");
