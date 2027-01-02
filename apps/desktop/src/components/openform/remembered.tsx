@@ -18,7 +18,10 @@ function inside(host: Element) {
   const s = getComputedStyle(host);
   const left = Number.parseFloat(s.paddingLeft) || 0;
   const right = Number.parseFloat(s.paddingRight) || 0;
-  return { x: r.x + left, y: r.y + (Number.parseFloat(s.paddingTop) || 0), width: r.width - left - right, rect: r };
+  const borders = (Number.parseFloat(s.borderLeftWidth) || 0) + (Number.parseFloat(s.borderRightWidth) || 0);
+  const bar = host instanceof HTMLElement ? Math.max(0, host.offsetWidth - host.clientWidth - Math.round(borders)) : 0;
+  const y = r.y + (Number.parseFloat(s.paddingTop) || 0);
+  return { x: r.x + left, y, width: r.width - left - right - bar, rect: r };
 }
 
 /** The boxes of what can be seen of a view. */

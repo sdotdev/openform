@@ -26,7 +26,8 @@ export function Panel({ id, title, children, pad = "p-3" }: PanelProps) {
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className={`relative h-full overflow-auto ${pad} focus-visible:-outline-offset-2`}
+      // Room for a scrollbar either way, so what is loading is as wide as what lands.
+      className={`relative h-full overflow-auto ${pad} ${pad && "[scrollbar-gutter:stable]"} focus-visible:-outline-offset-2`}
     >
       {children}
     </section>
