@@ -1260,7 +1260,7 @@ impl Agents {
             .ok()
             .and_then(|text| serde_json::from_slice::<Kept>(&text).ok())
             .filter(|kept| kept.project == *project)
-            .and_then(|kept| Provider::named(&kept.provider))
+            .and_then(|kept| self.known(&kept.provider).ok())
             .ok_or_else(|| {
                 error(
                     ErrorCode::NotFound,
