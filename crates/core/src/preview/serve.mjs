@@ -112,6 +112,30 @@ const JSX = "\0openform:jsx";
 const PICK = "openform:pick";
 const SERIAL = "openform:serial-port";
 
+// Every page of a product's app answers a press, its own styles or none: a button dips and dims,
+// also when a key works it, and a phone buzzes. It moves nothing around it.
+const pressScript = `{
+  const dip = (button) => {
+    if (!button || button.disabled) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const down = { filter: "brightness(0.75)", scale: still ? "1" : "0.94" };
+    button.animate([down, { ...down, offset: 0.4 }, { filter: "none", scale: "1" }], 260);
+  };
+  const hit = (target) => target instanceof Element && target.closest("button, [data-send]");
+  addEventListener("pointerdown", (e) => {
+    const button = hit(e.target);
+    dip(button);
+    if (button && !button.disabled && e.pointerType === "touch") navigator.vibrate?.(12);
+  }, true);
+  addEventListener("keydown", (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === " " || e.key === "Enter") return dip(hit(e.target));
+    const key = e.key.toLowerCase();
+    for (const button of document.querySelectorAll("[data-keys]"))
+      if (button.dataset.keys.toLowerCase().split(" ").includes(key)) dip(button);
+  }, true);
+}`;
+
 const jsxModule = `
 import * as real from "react/jsx-dev-runtime";
 import "${PICK}";
@@ -204,6 +228,53 @@ let reader = null;
 let readable = null;
 let writable = null;
 const say = () => hot.send("openform:serial-open", { baud });
+// What the simulated product's cameras see, as openform draws them, by id. Empty
+// with a real board, or with no camera in the design.
+const cams = new Map();
+const see = (said) => {
+  const now = JSON.parse(said);
+  for (const id of cams.keys()) if (!now.some((c) => c.id === id)) cams.delete(id);
+  for (const { id, name, url } of now) {
+    const cam = cams.get(id) ?? { picture: new Image() };
+    cam.name = name;
+    cam.picture.src = url;
+    cams.set(id, cam);
+  }
+};
+// On the simulated board the page's cameras are the product's, in a pretend place.
+const fakeCamera = () => {
+  // On the prototype: WebKit can drop what is set on navigator.mediaDevices itself.
+  // A page over plain HTTP, as on a phone, has neither, and is given them here.
+  let media = globalThis.MediaDevices?.prototype;
+  if (!media || !navigator.mediaDevices) {
+    media = {};
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: media });
+  }
+  const real = { open: media.getUserMedia, list: media.enumerateDevices };
+  media.getUserMedia = async function (wanted) {
+    if (!cams.size || !wanted?.video || wanted.audio) {
+      if (real.open) return real.open.call(this, wanted);
+      throw new DOMException("There is no camera here.", "NotAllowedError");
+    }
+    const asked = wanted.video.deviceId;
+    const id = [asked?.exact ?? asked?.ideal ?? asked].flat().find((id) => cams.has(id)) ?? cams.keys().next().value;
+    const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 480 });
+    const ctx = canvas.getContext("2d");
+    const draw = () => {
+      const picture = cams.get(id)?.picture;
+      if (picture?.naturalWidth) ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    };
+    draw();
+    const stream = canvas.captureStream(15);
+    const track = stream.getVideoTracks()[0];
+    const timer = setInterval(() => (track.readyState === "live" ? draw() : clearInterval(timer)), 66);
+    return stream;
+  };
+  media.enumerateDevices = async function () {
+    if (!cams.size) return real.list?.call(this) ?? [];
+    return [...cams].map(([deviceId, { name }]) => ({ deviceId, groupId: "", kind: "videoinput", label: name }));
+  };
+};
 class Port extends EventTarget {
   getInfo() { return { ...info }; }
   async open(options) {
@@ -254,8 +325,13 @@ if (hot) {
     getPorts: async () => [port],
   });
   Object.defineProperty(Navigator.prototype, "serial", { configurable: true, get: () => serial });
-  hot.on("openform:serial", ({ text }) => {
-    if (!baud) return;
+  fakeCamera();
+  hot.on("openform:serial", (said) => {
+    const text = said.text.replace(/\\0cams:([^\\0]*)\\0/g, (_, now) => {
+      see(now);
+      return "";
+    });
+    if (!baud || !text) return;
     port.readable;
     incoming ??= new TextEncoder();
     reader?.enqueue(incoming.encode(text));
@@ -369,6 +445,7 @@ const picker = (root) => ({
     // First, so that it is there when the page's own scripts run.
     { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + SERIAL }, injectTo: "head-prepend" },
     { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + PICK }, injectTo: "body" },
+    { tag: "script", children: pressScript, injectTo: "head-prepend" },
   ],
   configureServer(server) {
     server.middlewares?.use(DEVICE, (request, response, next) =>
@@ -493,6 +570,7 @@ const servePlain = async () => {
     `{\nconst hot = window.openformHot;\n${code.replace("const hot = import.meta.hot;", "").replaceAll("import.meta.hot", "hot")}\n}`;
   const scripts = {
     "/@openform/hot.js": hotScript,
+    "/@openform/press.js": pressScript,
     "/@openform/serial.js": classic(serialModule),
     "/@openform/pick.js": classic(pickModule),
   };
@@ -581,7 +659,7 @@ const servePlain = async () => {
       return;
     }
     if (path === DEVICE && !key) return sendDevice(response);
-    const names = key ? ["hot", "serial"] : ["hot", "serial", "pick"];
+    const names = key ? ["hot", "serial", "press"] : ["hot", "serial", "press", "pick"];
     if (Object.hasOwn(scripts, path))
       return key && path.endsWith("pick.js") ? no(404) : send(200, TYPES[".js"], scripts[path]);
     const file = page(path);

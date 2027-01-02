@@ -6,6 +6,7 @@
 import type { BoardPort, Command, Project, ProjectId, Reply } from "@openform/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Ask } from "../session";
+import { feedOf } from "../twin/camera";
 import type { TwinStore } from "../twin/store";
 
 export type Line = { from: "app" | "board"; text: string };
@@ -80,7 +81,8 @@ export function useAppLink(
     if (!to || !projectId) return;
     let over = false;
     let timer: ReturnType<typeof setTimeout>;
-    let forPage = "";
+    // A real board has the computer's own camera, so a simulated one is put away.
+    let forPage = to.kind === "board" ? "\0cams:[]\0" : "";
     let after = 0;
     let seen = 0;
     let end = () => {};
@@ -119,20 +121,36 @@ export function useAppLink(
           seen = heard.seen;
           if (heard.text) fromBoard(heard.text);
         });
-        store.setLive(true);
         end = () => {
           unhear();
-          store.setLive(false);
           store.pause();
           unwatch();
         };
         if (!store.getState().simulation) throw new Error("Set up a run in the Run panel first.");
-        await store.start({ unsaved: true });
+        await store.takeOver();
       }
       if (over) end();
     }
+    /** Where the simulated camera looks, for the page's pretend one. Said each time, as a page may load again. */
+    // What the simulated product's cameras see: said when it changes, and now and then for a page that loaded since.
+    let sent = -1;
+    let beats = 0;
+    const camera = () => {
+      if (to?.kind !== "simulation") return "";
+      const feed = feedOf(made.current());
+      beats += 1;
+      if (feed.version === sent && beats % (1_000 / EVERY_MS) !== 0) return "";
+      sent = feed.version;
+      const pictures = feed.pictures.map(({ id, name, canvas }) => ({
+        id,
+        name,
+        url: canvas.toDataURL("image/jpeg", 0.6),
+      }));
+      // Said empty too, so a page lets go of a camera the product no longer has.
+      return `\0cams:${JSON.stringify(pictures)}\0`;
+    };
     async function pump() {
-      const tell = forPage;
+      const tell = camera() + forPage;
       forPage = "";
       const got = await answer(ask, { command: "preview_serial", args: { project_id: projectId as ProjectId, tell } });
       if (over || got.answer !== "app_serial") return;
@@ -151,7 +169,9 @@ export function useAppLink(
       } else if (text) {
         const store = made.current();
         const board = store.getState().simulation?.boards[0]?.instance_id;
-        if (board) store.say(board, text);
+        // A press in the app during the demo makes the run the user's.
+        if (board && !store.getState().manual) await store.takeOver();
+        if (board && !over) store.say(board, text);
       }
       if (text) setLines((l) => said(l, "app", text));
       if (!over) timer = setTimeout(() => void pump().catch(failed), EVERY_MS);

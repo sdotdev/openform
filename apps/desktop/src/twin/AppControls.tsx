@@ -239,8 +239,7 @@ export function AppControls({ store }: { store: TwinStore }) {
   const begin = useEffectEvent(() => {
     const { frame, opening, pace } = store.getState();
     if (frame || opening || pace?.running) return;
-    store.setLive(true);
-    void store.start({ unsaved: true });
+    void store.takeOver();
   });
   const board = simulation?.boards[0]?.instance_id;
   const ready = (controls.length > 0 || sticks.length > 0) && board !== undefined;
@@ -251,10 +250,10 @@ export function AppControls({ store }: { store: TwinStore }) {
   const send = (text: string) => {
     waiting.current += 1;
     queue.current = queue.current.then(async () => {
-      store.setLive(true);
-      if (!store.getState().pace?.running) await store.start({ unsaved: true });
+      await store.takeOver();
       store.say(board as string, text);
       setSent(text);
+      setTimeout(() => setSent((now) => (now === text ? undefined : now)), 400);
       waiting.current -= 1;
     });
   };
@@ -330,7 +329,7 @@ export function AppControls({ store }: { store: TwinStore }) {
     <Button
       key={c.send}
       variant={sent === c.send ? "default" : "secondary"}
-      className="flex-1 rounded-full"
+      className="flex-1 rounded-full transition-transform active:scale-95 motion-reduce:transition-none"
       // A press while the run is opening would be lost.
       disabled={opening}
       title={c.keys && `Keys: ${c.keys.join(", ")}`}

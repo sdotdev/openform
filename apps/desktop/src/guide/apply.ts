@@ -20,6 +20,10 @@ import type { Language } from "../cad/build";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
 import type { Design, DesignJoint, DesignPart, Which } from "./blocks";
 
+/** The setting that says what a camera sees around the product, if the design says. */
+const sceneOf = (part: DesignPart): Part["settings"] =>
+  part.scene ? { scene: { kind: "word", value: part.scene } } : {};
+
 export interface Shape {
   partId: string;
   name: string;
@@ -187,9 +191,14 @@ export function planned(
       const count = Math.max(old.count, part.count);
       // Only with the stand-in shape that it gets now: a shape that is there may be one to print.
       const bought = part.bought && code && !shaped && !old.settings.bought;
-      if (lacks.length || count > old.count || bought || mass) {
+      const scene = part.scene && !(old.settings.scene?.kind === "word" && old.settings.scene.value === part.scene);
+      if (lacks.length || count > old.count || bought || mass || scene) {
         before.push({ record: "part", value: old });
-        const settings = bought ? { ...old.settings, bought: { kind: "yes" as const, value: true } } : old.settings;
+        const settings = {
+          ...old.settings,
+          ...(bought && { bought: { kind: "yes" as const, value: true } }),
+          ...(scene && sceneOf(part)),
+        };
         records.push({
           record: "part",
           value: { ...old, count, pins: [...old.pins, ...lacks], settings, ...(mass && { mass: mass.mass }) },
@@ -206,7 +215,8 @@ export function planned(
         shared_limits: [],
         settings: part.bought ? { bought: { kind: "yes", value: true } } : {},
       };
-      records.push({ record: "part", value: entry ? recordOf(entry, id, name, part.count, part.chosen) : value });
+      const made = entry ? recordOf(entry, id, name, part.count, part.chosen) : value;
+      records.push({ record: "part", value: { ...made, settings: { ...made.settings, ...sceneOf(part) } } });
     }
     // A piece is what a wire, a joint or a shape on screen needs. A part that is only on the list needs none.
     if (!entry && !part.shape && !pins.length && !joined.has(part.id) && !(old && part.move)) continue;

@@ -226,7 +226,8 @@ impl Previews {
             };
             (now.running.clone(), said)
         };
-        if let (Some(running), false, Some(_)) = (running, tell.is_empty(), said.baud)
+        // The page drops what arrives with its port closed, but needs the camera's aim all the same.
+        if let (Some(running), false) = (running, tell.is_empty())
             && let Ok(tell) = serde_json::to_string(tell)
         {
             // A server that has ended is seen by its output.
