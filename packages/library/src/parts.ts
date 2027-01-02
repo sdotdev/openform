@@ -417,6 +417,94 @@ function main(cad) {
 `,
 };
 
+const OLED_WIDE = maker("Waveshare 2.42inch OLED Module", "https://www.waveshare.com/wiki/2.42inch_OLED_Module");
+const OLED_WIDE_SIZES = maker(
+  "Waveshare 2.42inch OLED Module drawing, SKU 25742",
+  "https://files.waveshare.com/wiki/2.42inch%20OLED%20Module/2_42inch_oled_module-sku25742.pdf",
+);
+const wideSignal = is(3.3, "V", OLED_WIDE, "Supply 3.3V / 5V", { range: [3.3, 5] });
+/** The row of seven holes, 2.54 apart, near the right edge as one looks at the glass. */
+const wideHole = (n: number) =>
+  at(
+    [20.1, 6.15 - 2.54 * n, 0],
+    OLED_WIDE_SIZES,
+    "Measured in the drawing, which does not say which end of the row VCC is at: it is taken to be the top",
+  );
+const widePin = (n: number, id: string, label: string, can: PinAbility[] = []) =>
+  pin(id, label, "input", wideSignal, NOT_GIVEN, wideHole(n), can);
+
+const wideScreen: Known = {
+  id: "oled-128x64-242",
+  name: "Wide screen",
+  kind: "screen",
+  about:
+    "A wide screen of 128 × 64 dots for text and simple pictures, two and a half times the size of the small one.",
+  words: ["screen", "display", "oled", "ssd1309", "ssd1306", "i2c", "2.42", "128x64", "big", "large", "wide"],
+  product: "Waveshare 2.42inch OLED Module, SSD1309",
+  notes: [
+    "It comes set to SPI: move the two resistors on its back to I2C.",
+    "CS and DC to ground give 0x3C. Wire RST to a pin and pulse it low at the start.",
+  ],
+  choices: [],
+  figures: {
+    twin_model: "ssd1306",
+    mass: weighs(NOT_GIVEN),
+    pins: [
+      pin(
+        "power",
+        "VCC",
+        "supply",
+        wideSignal,
+        is(0.196, "A", OLED_WIDE, "About 196 mA with every dot lit, at 3.3 V"),
+        wideHole(0),
+      ),
+      ground("ground", "GND", wideHole(1)),
+      pin("data", "DIN", "input_or_output", wideSignal, NOT_GIVEN, wideHole(2), ["i2c_data"]),
+      widePin(3, "clock", "CLK", ["i2c_clock"]),
+      widePin(4, "select", "CS"),
+      widePin(5, "command", "DC"),
+      widePin(6, "reset", "RST"),
+    ],
+    joined_pins: [],
+    shared_limits: [],
+    settings: {
+      address: whole(0x3c),
+      width: whole(128),
+      height: whole(64),
+      lit_width: is(55.01, "mm", OLED_WIDE_SIZES, "AA 55.01"),
+      lit_height: is(27.49, "mm", OLED_WIDE_SIZES, "AA 27.49"),
+      lit_x: is(0, "mm", OLED_WIDE_SIZES, "The same on both sides"),
+      lit_y: is(2.74, "mm", OLED_WIDE_SIZES, "From the drawing"),
+    },
+  },
+  sizes: {
+    from: [OLED_WIDE, OLED_WIDE_SIZES],
+    estimates: "The thickness of the glass, and which end of the row of holes VCC is at.",
+  },
+  box_mm: { min: [-30.75, -19.75, 0], max: [30.75, 19.75, 4] },
+  shape: `// A wide screen, Waveshare 2.42 inch, drawn simply. All sizes are in mm. It lies on z = 0 and
+// shows upwards. The board of 61.5 by 39.5, the holes 55.5 by 32.5 apart, the glass of 60.5 by 37
+// and the lit area of 55.01 by 27.49 are the maker's.
+function main(cad) {
+  let screen = cad.drawRoundedRectangle(61.5, 39.5, 1.25).sketchOnPlane("XY").extrude(1.6);
+  for (const x of [-27.75, 27.75]) {
+    for (const y of [-16.25, 16.25]) screen = screen.cut(cad.makeCylinder(1.25, 3, [x, y, -1]));
+  }
+  // The glass stops short of the screws at the corners.
+  let glass = cad.makeBox([-30.25, -18.4, 1.6], [30.25, 18.6, 4]);
+  for (const x of [-27.75, 27.75]) {
+    for (const y of [-16.25, 16.25]) glass = glass.cut(cad.makeCylinder(2.4, 4, [x, y, 1]));
+  }
+  // The part that lights up is a little deeper, so that it can be seen.
+  const lit = cad.makeBox([-27.5, -11.0, 3.9], [27.5, 16.49, 5]);
+  return [
+    { shape: screen, name: "Board", colour: "#1f57a8" },
+    { shape: glass.cut(lit), name: "Glass", colour: "#101216" },
+  ];
+}
+`,
+};
+
 const TFT = maker("DFRobot DFR0649, 1.54 inch 240x240 IPS TFT LCD display", "https://wiki.dfrobot.com/dfr0649/");
 const TFT_CIRCUIT = maker(
   "DFRobot DFR0649 schematics, V1.0",
@@ -677,7 +765,7 @@ function main(cad) {
 `,
 };
 
-export const parts: Known[] = [button, key, knob, endless, led, screen, colourScreen, letters, servo, resistor];
+export const parts: Known[] = [button, key, knob, endless, led, screen, wideScreen, colourScreen, letters, servo, resistor];
 
 /** What a chosen figure says of itself. */
 export const chosenFrom = (id: string) =>
