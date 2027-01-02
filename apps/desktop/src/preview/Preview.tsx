@@ -101,6 +101,8 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
     shown,
     unknown,
     showChat,
+    /** The dialog, with what it was that failed still in it. */
+    explain: () => setShown(true),
     show(open: boolean) {
       setProblem(undefined);
       setUnknown(false);
@@ -120,22 +122,26 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
       return send("pick_in_preview", on);
     },
     async openWindow() {
-      if (!projectId) return;
+      if (!projectId) return false;
       setProblem(undefined);
       try {
         await openPreview(projectId);
+        return true;
       } catch (why) {
         setProblem(failed(String(why)));
+        return false;
       }
     },
   };
 }
 
 /** Opens the project's own app on the simulated board. Undefined when it has none. */
-export const OpenApp = createContext<{ open: () => void } | undefined>(undefined);
+export const OpenApp = createContext<{ open: () => void; opening: boolean } | undefined>(undefined);
 
 export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>) {
   const [wanted, setWanted] = useState(false);
+  // From the press until the window is there, or it is said why it is not.
+  const [opening, setOpening] = useState(false);
   const state = preview.now?.state.state;
   const latest = useRef({ preview, link });
   latest.current = { preview, link };
@@ -143,19 +149,28 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
     // A preview that failed ends the wish.
     if (!wanted || state === "starting") return;
     setWanted(false);
-    if (state !== "on") return;
-    latest.current.link.connect({ kind: "simulation" });
-    void latest.current.preview.openWindow();
+    const { preview, link } = latest.current;
+    const done = async () => {
+      if (state === "on") {
+        link.connect({ kind: "simulation" });
+        if (await preview.openWindow()) return setOpening(false);
+      }
+      setOpening(false);
+      // The preview's dialog is where the reason is written.
+      preview.explain();
+    };
+    void done();
   }, [wanted, state]);
   const available = preview.now?.available === true;
   return useMemo(() => {
     if (!available) return undefined;
     const open = async () => {
+      setOpening(true);
       if (latest.current.preview.now?.state.state !== "on") await latest.current.preview.start();
       setWanted(true);
     };
-    return { open: () => void open() };
-  }, [available]);
+    return { open: () => void open(), opening };
+  }, [available, opening]);
 }
 
 const says = {

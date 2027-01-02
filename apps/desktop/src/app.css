@@ -151,6 +151,16 @@
   }
 }
 
+/* A third of the bar, from before its start to past its end. */
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 /* What turns up in the chat while it is watched comes in softly, and what the
    agent is busy with breathes. With less motion asked for, it is simply there. */
 .working {
@@ -165,6 +175,9 @@
   }
   .working {
     animation: breathe 1.6s ease-in-out infinite;
+  }
+  .progress-slide {
+    animation: progress-slide 1.2s ease-in-out infinite;
   }
   /* The agent's loader (components/affectui). */
   .rise-in {

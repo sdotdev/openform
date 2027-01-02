@@ -1,8 +1,10 @@
 // The part of the settings that keeps the open project in Git as well. What is done,
 // and when, is the core's to decide (decision 0039).
+
 import type { Command, CommandError, GitNow } from "@openform/contracts";
 import { Button, Input, Label, Status } from "@openform/ui";
 import { useCallback, useEffect, useState } from "react";
+import { LoadingRows } from "@/components/openform/loading";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { newestText, savedText, shown } from "./words";
@@ -88,7 +90,7 @@ export default function InGit({
       </h2>
       <p className="mt-1 mb-5 text-muted-foreground">For the open project only, not for openform as a whole.</p>
       <div className="grid gap-2 rounded-2xl bg-card p-5">
-        {!now && !error && <p>Loading…</p>}
+        {!now && !error && <LoadingRows rows={2} />}
         {kept?.how === "no" && (
           <form
             className="grid gap-2"
