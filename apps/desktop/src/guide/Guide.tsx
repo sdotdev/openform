@@ -97,7 +97,7 @@ export function Asking({
       ref={measure}
       className={
         dock
-          ? "absolute inset-x-0 bottom-1 mx-auto grid max-h-[60vh] w-[min(22rem,100%-1.5rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto rounded-2xl border border-border bg-card p-2.5 text-sm shadow-2xl shadow-black/60"
+          ? "absolute inset-x-0 bottom-1 mx-auto grid max-h-[60vh] w-[min(22rem,100%-1.5rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto rounded-2xl border-2 border-primary bg-popover p-2.5 text-sm shadow-2xl shadow-black/60"
           : card
       }
     >
