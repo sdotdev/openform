@@ -572,9 +572,26 @@ function remedy(raw: Json): Remedy {
   return { kind: "fix", pieces: [a, b], summary: text(raw.summary, "summary", 400), sizes, moves, stops };
 }
 
+/** A model that closes one bracket too many meant what stands before it. */
+function parsed(source: string): unknown {
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    // Each engine words its errors in its own way, so take the extra closers off one by one.
+    let rest = source.trimEnd();
+    while (/[\]},;]$/.test(rest)) {
+      rest = rest.slice(0, -1).trimEnd();
+      try {
+        return JSON.parse(rest);
+      } catch {}
+    }
+    throw error;
+  }
+}
+
 export function read(source: string): Block | { wrong: string } {
   try {
-    const raw: unknown = JSON.parse(source);
+    const raw = parsed(source);
     const kind = (raw as Json | null)?.kind;
     if (kind === "questions") return questions(object(raw, "the block", ["kind", "intro", "questions"]));
     if (kind === "design") {

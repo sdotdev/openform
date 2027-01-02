@@ -580,6 +580,11 @@ pub enum Command {
         project_id: ProjectId,
         on: bool,
     },
+    /// Serves a preview of plain pages to the local network too, or stops that.
+    SharePreview {
+        project_id: ProjectId,
+        on: bool,
+    },
     /// Carries the talk between the preview's page and whatever openform joins it
     /// to: `tell` goes to the page, and the answer is what the page sent since
     /// the last call.
@@ -699,6 +704,7 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("stop_preview", 20_000),
     ("read_preview", 15_000),
     ("pick_in_preview", 15_000),
+    ("share_preview", 15_000),
     ("preview_serial", 5_000),
     // These join the work with the project, or put files in place.
     ("read_work", 60_000),

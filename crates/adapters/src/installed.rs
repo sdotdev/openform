@@ -117,13 +117,15 @@ impl Provider {
             ),
             Self::OpenCode => (&["opencode"], &[".opencode/bin"]),
             Self::Claude => return claude(path, home, engines),
-            // For the last see `Agreed::installed`.
-            Self::Gemini | Self::Grok | Self::Other(_) => {
+            // The user's own program, from its maker. openform has no download of it.
+            Self::Gemini | Self::Grok => return own(self, path, home, usual),
+            // See `Agreed::installed`.
+            Self::Other(_) => {
                 return Err(Missing {
                     why: error(
                         ErrorCode::NotSupported,
                         &format!("This version of openform cannot start {name} yet."),
-                        "Use Claude Code, Codex or OpenCode for now.",
+                        "Add it under AI connections in Settings.",
                     ),
                     engines: vec![],
                 });
@@ -184,6 +186,55 @@ impl Provider {
             environment,
         })
     }
+}
+
+/// Antigravity's CLI or Grok Build, on the `PATH` or where its installer puts it.
+fn own(
+    provider: Provider,
+    path: &OsStr,
+    home: &Path,
+    usual: &[&str],
+) -> Result<Installed, Missing> {
+    // `antigravity` on the `PATH` is the editor, so it is not looked for.
+    let (names, places, from): (&[&str], &[&str], &str) = match provider {
+        Provider::Gemini => (
+            if cfg!(windows) {
+                &["agy.exe"]
+            } else {
+                &["agy"]
+            },
+            &["AppData/Local/agy/bin"],
+            "https://antigravity.google/docs/cli",
+        ),
+        _ => (
+            if cfg!(windows) {
+                &["grok.exe"]
+            } else {
+                &["grok"]
+            },
+            &[".grok/bin"],
+            "https://x.ai/cli",
+        ),
+    };
+    let found = find_in(path, home, names, places, usual).ok_or_else(|| Missing {
+        why: error(
+            ErrorCode::NotFound,
+            &format!(
+                "openform did not find {} on this computer.",
+                provider.title()
+            ),
+            &format!("Install it from {from}, then try again. Your project works without it."),
+        ),
+        engines: vec![],
+    })?;
+    Ok(Installed {
+        path: found,
+        before: vec![],
+        speaks_for: None,
+        loads: None,
+        engines: vec![],
+        environment: Environment::clean(),
+    })
 }
 
 /// The user's own Claude Code, by way of an adapter that runs in Node. openform
@@ -446,6 +497,24 @@ mod tests {
 
     fn exe(name: &str) -> String {
         format!("{name}{}", std::env::consts::EXE_SUFFIX)
+    }
+
+    #[test]
+    fn gemini_and_grok_are_the_users_own_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let cases = [
+            (Provider::Gemini, ".local/bin", "agy"),
+            (Provider::Grok, ".grok/bin", "grok"),
+        ];
+        for (provider, place, name) in cases {
+            let find = || provider.installed_in(OsStr::new(""), &home, &Engines::default(), &[]);
+            let none = find().unwrap_err();
+            assert_eq!(none.why.code, ErrorCode::NotFound);
+            assert!(none.why.next_step.contains("https://"), "{none:?}");
+            let own = put(&home, &format!("{place}/{}", exe(name)));
+            assert_eq!(find().unwrap().path, own);
+        }
     }
 
     #[test]

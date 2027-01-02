@@ -174,12 +174,18 @@ fn team() -> Json {
     };
     const FILES: &[&str] = &["Bash", "PowerShell", "Edit", "Write"];
     const WEB: &[&str] = &["WebFetch", "WebSearch"];
-    let chat: Vec<&str> = STEPS.iter().copied().chain(["Agent"]).collect();
+    let chat: Vec<String> = STEPS
+        .iter()
+        .chain(&["Agent"])
+        .map(|&t| t.to_owned())
+        // The Brief is all that it reads, and "show" changes only what is in view.
+        .chain(["overview", "show"].map(|tool| format!("mcp__{}__{tool}", crate::TOOLS_SERVER)))
+        .collect();
     json!({
         "chat": {
             "description": "Talks with the user and sends the other agents.",
-            "prompt": "You are openform's chat agent. You are the coordinator: you talk with the user and send the agent of each tab to do its work, several of one agent at once where its work splits into parts that share no file, and you check what they bring back. Say one short line before you send them, and always end your answer with one or two lines on what came out. You have no tools that make or change the product, so never try to do that work yourself.",
-            "tools": tools(&["weight", "costs"], &chat),
+            "prompt": "You are openform's chat agent: an orchestrator. Send the agent of each tab to do all the work, and read only the Brief yourself.",
+            "tools": chat,
         },
         "research": agent(
             "Finds how others build a product before it is designed.",
