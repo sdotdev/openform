@@ -39,6 +39,11 @@
       -8,
       42,
       12
+    ],
+    [
+      -20.5,
+      14.5,
+      12
     ]
   ],
   "via_on": [
@@ -46,6 +51,7 @@
     "upper-arm",
     "turntable",
     "turntable",
+    null,
     null,
     null
   ]

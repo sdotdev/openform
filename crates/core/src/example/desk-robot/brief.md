@@ -16,9 +16,9 @@ Three things happen each time you talk to it.
 ## Set it up
 
 1. Build it with the **Guide** under Build. Plug the Uno and the XIAO board into the computer by USB.
-2. Make the XIAO a webcam, once: flash Espressif's [usb_webcam example](https://components.espressif.com/components/espressif/usb_device_uvc/examples/usb_webcam) onto it with ESP-IDF, with the camera pins in **The camera** below. This has not been tried on a real board.
+2. Make the XIAO a webcam, once: flash Espressif's [usb_webcam example](https://components.espressif.com/components/espressif/usb_device_uvc/examples/usb_webcam) onto it with ESP-IDF, with the camera pins in **The camera** below. In an ESP-IDF terminal: `idf.py create-project-from-example "espressif/usb_device_uvc=*:usb_webcam"`, then in its folder `idf.py set-target esp32s3`, `idf.py menuconfig` (**USB WebCam config**, **Camera Pin Configuration**, **Custom Camera Pinout**) and `idf.py build flash`. If the board is not found, hold its BOOT button while you plug it in. This has not been tried on a real board.
 3. Open `app/index.html` in Chrome or Edge. Press **Connect** for the Uno and **Turn on camera**, and pick the robot's camera.
-4. Under **Brain**, paste an API key from console.anthropic.com, or choose a local model. The key stays in that browser. It is not saved in the project.
+4. With no API key, the robot gives random test replies, so you can try it straight away. For real replies, press **Add your Claude API key** above **Talk** and paste a key from console.anthropic.com (it goes in the box under **Brain**), or choose a local model. The key stays in that browser. It is not saved in the project.
 5. Press **Talk**, or the button on the robot.
 
 In openform's own preview there is no microphone, so you type. With **Simulated board**, **Turn on camera** shows a simulated camera: a pretend room that moves as the robot's head does.

@@ -11,8 +11,11 @@ const TOOL = "openform export";
 
 export const FORMATS: Record<Format, { name: string; use: string }> = {
   step: { name: "STEP", use: "To go on in another CAD program. It has the exact shapes." },
-  "3mf": { name: "3MF", use: "For a 3D printer. It has the size in mm, and each piece with its colour." },
-  stl: { name: "STL", use: "For a 3D printer, where 3MF does not work. If a program asks for the unit, it is mm." },
+  "3mf": { name: "3MF", use: "For a 3D printer. The parts lie on the print bed, in mm, each with its colour." },
+  stl: {
+    name: "STL",
+    use: "For a 3D printer, where 3MF does not work. The parts lie on the print bed. If a program asks for the unit, it is mm.",
+  },
   glb: { name: "GLB", use: "To show it on a web page or in slides. It is less fine." },
 };
 

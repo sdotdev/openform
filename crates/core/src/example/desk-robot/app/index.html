@@ -28,6 +28,7 @@
   <p><button type="button" id="connect">Connect</button><button type="button" id="see">Turn on camera</button></p>
   <video id="view" autoplay muted playsinline hidden></video>
   <p><select id="cameras" aria-label="Camera" hidden></select></p>
+  <p id="pretend" hidden><small>No Claude API key yet, so the robot gives random test replies, not real ones.</small><button type="button" id="add-key">Add your Claude API key</button></p>
   <p><button type="button" id="talk">Talk</button></p>
   <form id="ask">
     <input id="typed" aria-label="Type to the robot" placeholder="Or type to it" autocomplete="off">
@@ -90,7 +91,14 @@
   const showBrain = () => {
     $("for-claude").hidden = $("brain").value !== "claude";
     $("for-local").hidden = !$("for-claude").hidden;
+    $("pretend").hidden = !pretending();
   };
+  const pretending = () => $("brain").value === "claude" && !$("key").value.trim();
+  $("add-key").onclick = () => {
+    $("key").scrollIntoView({ block: "center" });
+    $("key").focus();
+  };
+  $("key").addEventListener("input", showBrain);
   $("brain").addEventListener("input", showBrain);
   showBrain();
 
@@ -210,12 +218,21 @@
     if (!answer.ok) throw new Error(json.error?.message ?? `The brain answered ${answer.status}.`);
     return json;
   }
+  // Without a key, so that the robot can be tried: one of these, whatever was said.
+  const TEST_REPLIES = [
+    "[happy] [nod] Yes, I like the sound of that.",
+    "[surprised] [up] Oh! I did not see that coming.",
+    "[thinking] [left] Hmm, let me have a think about it.",
+    "[happy] [right] Look at that, my head turns.",
+    "[sad] [down] Aw, that is a shame.",
+    "[neutral] [shake] I am not so sure about that one.",
+    "[surprised] [centre] Really? Tell me more.",
+  ];
   async function think(text) {
     const shot = picture();
     const system = `${$("who").value}\n\n${RULES}`;
     if ($("brain").value === "claude") {
       const key = $("key").value.trim();
-      if (!key) throw new Error("Add your API key under Brain first, or choose a model on this computer.");
       const content = shot ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: shot } }, { type: "text", text }] : text;
       const json = await post(
         "https://api.anthropic.com/v1/messages",
@@ -245,13 +262,14 @@
     say(`You: ${text}`);
     send("t");
     try {
-      const reply = await think(text);
+      const test = pretending();
+      const reply = test ? TEST_REPLIES[Math.floor(Math.random() * TEST_REPLIES.length)] : await think(text);
       // The words in brackets are for the body, and the rest is said aloud.
       const marks = [...reply.matchAll(/\[(\w+)\]/g)].map((m) => m[1].toLowerCase());
       const words = reply.replace(/\[\w+\]/g, "").trim();
-      history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+      if (!test) history.push({ role: "user", content: text }, { role: "assistant", content: reply });
       history.splice(0, history.length - 12);
-      say(`Robot (${marks.join(", ") || "neutral"}): ${words}`);
+      say(`Robot (${test ? "test reply, " : ""}${marks.join(", ") || "neutral"}): ${words}`);
       send(FEELINGS[marks.find((m) => Object.hasOwn(FEELINGS, m))] ?? "n");
       const move = marks.find((m) => Object.hasOwn(MOVES, m));
       if (move) send(MOVES[move]);

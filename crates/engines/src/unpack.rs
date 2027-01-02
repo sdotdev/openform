@@ -196,8 +196,29 @@ impl Unpacking<'_> {
             file.write_all(&buffer[..n])
                 .map_err(|e| Error::disk(to, e))?;
         }
-        set_mode(&file, program).map_err(|e| Error::disk(to, e))
+        // On the disk before the engine counts as installed, or a power cut could
+        // leave it marked as there with empty files in it.
+        set_mode(&file, program)
+            .and_then(|()| flush(&file))
+            .map_err(|e| Error::disk(to, e))
     }
+}
+
+/// On a Mac the standard library empties the drive's own cache for every file, which
+/// takes minutes for a compiler. The mark, written last, does that once for all.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code, reason = "fsync of a file that is open")]
+fn flush(file: &File) -> io::Result<()> {
+    use std::os::fd::AsRawFd as _;
+    match unsafe { libc::fsync(file.as_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn flush(file: &File) -> io::Result<()> {
+    file.sync_data()
 }
 
 /// Only plain names, one folder below the next: no `..`, no drive or root, and

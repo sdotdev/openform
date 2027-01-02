@@ -9,6 +9,7 @@ import { link } from "../engines/manager";
 import { useCommand, useEngines } from "../engines/use";
 import { size } from "../engines/words";
 import { visible } from "../sessions/visible";
+import { getProgram } from "../transport";
 import type { ConnectionsStore } from "./store";
 
 /** A program is there, or gone, as soon as its engine is. */
@@ -23,6 +24,33 @@ export function useFollowEngines(store: ConnectionsStore | undefined) {
     known.current = engines;
     void store?.read();
   }, [engines, store]);
+}
+
+/** Whether the maker's own page is where to get it: the program itself is not here. */
+export const toDownload = (of: ConnectionSetup) =>
+  of.state === "not_installed" &&
+  !of.provider.startsWith("other/") &&
+  (!of.gets.length || of.gets.includes(of.provider));
+
+export function DownloadHere({ of }: { of: ConnectionSetup }) {
+  const { problem, run } = useCommand();
+  return (
+    <>
+      <Button
+        variant="link"
+        className="h-auto min-h-6 p-0"
+        aria-label={`Download here: ${of.title}`}
+        onClick={() => void run(async () => void (await getProgram(of.provider)))}
+      >
+        Download here
+      </Button>
+      {problem && (
+        <span role="alert" className="text-status-warn">
+          {problem}
+        </span>
+      )}
+    </>
+  );
 }
 
 /** Fetches what is missing. All that the gate's question would show stands beside the

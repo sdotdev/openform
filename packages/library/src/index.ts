@@ -101,6 +101,8 @@ export function entryOf(part: Part): Known | undefined {
   const { hardware, library } = part.settings;
   const named = hardware ?? library;
   if (named?.kind === "word") return known(named.value);
+  // With no pins and no simulation there is nothing to match on: any other such entry would do.
+  if (part.pins.length === 0 && !part.twin_model) return undefined;
   return LIBRARY.find(
     ({ kind, figures }) =>
       kind !== "hardware" && figures.twin_model === part.twin_model && pins(figures) === pins(part),

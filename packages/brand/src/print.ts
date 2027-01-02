@@ -1,6 +1,8 @@
 // The files that are printed: the flat box with its print, and a label.
+
 import type { Box, Rect } from "./box.ts";
 import { type Brand, FONTS, markShapes } from "./brand.ts";
+import { patternShapes } from "./kit.ts";
 import { line, n } from "./svg.ts";
 
 const words = (brand: Brand, text: string, x: number, y: number, size: number, room: number, weight = 400) =>
@@ -52,7 +54,11 @@ function boxPrint(box: Box, brand: Brand, facts: readonly string[]): string {
       back.width * 0.86,
       brand.ink,
     );
-  return layer("print", paper + art);
+  // The two sides carry the pattern, so that the box is the brand from every side.
+  const sides = [box.panels.right, box.panels.left]
+    .map((s) => patternShapes(brand, s.x, s.y, s.width, s.height, Math.max(8, Math.min(s.width, s.height) / 3)))
+    .join("");
+  return layer("print", paper + sides + art);
 }
 
 const named = (box: Box) => {

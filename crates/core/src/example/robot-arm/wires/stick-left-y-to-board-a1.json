@@ -8,5 +8,12 @@
     "instance_id": "board",
     "pin_id": "a1"
   },
-  "colour": "green"
+  "colour": "green",
+  "via": [
+    [
+      -18,
+      -135.5,
+      13
+    ]
+  ]
 }

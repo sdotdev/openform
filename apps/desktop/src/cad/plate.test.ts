@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, BED_MM, turned } from "./plate";
+import { arrange, BED_MM, GAP_MM, onPlates, PLATE_STEP_MM, turned } from "./plate";
 
 /** A box from zero to the sizes, as triangles that look outwards. */
 function box(x: number, y: number, z: number) {
@@ -86,4 +86,18 @@ it("stands a tall pad on its rim, not on the thin edge of it", () => {
   );
   const pad = both(both(walls, moved(box(172, 149, 4), [0, 0, 22])), moved(box(8, 12, 161), [101, 69, 26]));
   expect(arrange([{ id: "pad", shape: pad }]).placed[0]?.size_mm[2]).toBeCloseTo(187);
+});
+
+it("a file for a printer has each piece on the bed, and a second plate beside the first", () => {
+  // A square of 200 mm, drawn far from its own zero: two of them do not fit on one bed.
+  const shape = { positions: [500, 500, 40, 700, 500, 40, 700, 700, 40, 500, 700, 40], triangles: [0, 1, 2, 0, 2, 3] };
+  const { laid, too_big } = onPlates(["a", "b"].map((id) => ({ id, shape })));
+  expect(too_big).toEqual([]);
+  // Where each ends up: turned, then moved.
+  const low = laid.map(({ at_mm, turn }) => {
+    const points = [0, 3, 6, 9].map((i) => turned(shape.positions.slice(i, i + 3) as [number, number, number], turn));
+    return [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k] as number)) + (at_mm[k] as number));
+  });
+  expect(low.map((p) => p[0])).toEqual([GAP_MM, GAP_MM + PLATE_STEP_MM]);
+  expect(low.map((p) => p[2])).toEqual([0, 0]);
 });
