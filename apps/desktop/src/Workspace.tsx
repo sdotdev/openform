@@ -18,7 +18,7 @@ import { ShowTab } from "./guide/context";
 import { useTurnChanges } from "./guide/TurnChanges";
 import { takeAnswer } from "./guide/take";
 import { Problem } from "./Problem";
-import { preloadWhenIdle } from "./preloadable";
+import { preloadable, preloadWhenIdle } from "./preloadable";
 import { useAppLink } from "./preview/link";
 import { OpenApp, PreviewButton, PreviewWarning, useOpenApp, usePreview } from "./preview/Preview";
 import { Split } from "./Split";
@@ -27,9 +27,12 @@ import { SessionsContext, useAsks, useSessionStore } from "./sessions/context";
 import { link } from "./sessions/link";
 import { Waiting } from "./sessions/Waiting";
 import { providerName } from "./sessions/words";
+import { cameras } from "./twin/camera";
 import { TwinContext, type TwinHolder } from "./twin/context";
 import { twinStoreOf } from "./twin/use-twin";
 import { asidesText, noticeText, readOnlyText } from "./words";
+
+const CameraFeed = preloadable(async () => (await import("./twin/CameraFeed")).CameraFeed);
 
 export function Workspace({
   session,
@@ -256,6 +259,8 @@ export function Workspace({
             <div className="isolate min-h-48 flex-1">
               {crew.known && (sessions || !link.runs) ? (
                 <TwinContext.Provider value={twin}>
+                  {/* Out of the panels, so that the app has its pictures while the model is not on screen. */}
+                  {opened && cameras(opened.project).length > 0 && <CameraFeed />}
                   <CrewContext.Provider value={crew.feed}>
                     <SessionsContext.Provider value={sessions}>
                       <Split

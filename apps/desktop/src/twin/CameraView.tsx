@@ -1,43 +1,44 @@
-import type { Project } from "@openform/contracts";
-import type { Frame } from "@openform/twin";
-import { useEffect, useRef } from "react";
-import { drawRoom } from "../../../../crates/core/src/preview/room.mjs";
-import { cameraAim } from "./camera";
+// What the product's cameras see in the simulation, one small picture each.
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { feedOf, type Picture } from "./camera";
 import type { TwinStore } from "./store";
 
-/** What the product's camera sees in the simulation: a pretend room that moves as the camera does. */
-export function CameraView({
-  store,
-  project,
-  held,
-}: {
-  store: TwinStore;
-  project: Project;
-  /** Places that are shown in place of the run's, as while a joint is dragged. */
-  held?: Frame["places"] | undefined;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const has = cameraAim(project) !== undefined;
-  useEffect(() => {
-    const draw = () => {
-      const ctx = canvas.current?.getContext("2d");
-      const aim = cameraAim(project, held ?? store.getState().frame?.places);
-      if (ctx && aim) drawRoom(ctx, ctx.canvas.width, ctx.canvas.height, aim.yaw, aim.pitch);
-    };
-    draw();
-    return store.onFrame(draw);
-  }, [store, project, held]);
-  if (!has) return null;
+export function CameraView({ store }: { store: TwinStore }) {
+  const feed = feedOf(store);
+  useSyncExternalStore(feed.watch, () => feed.pictures.map((p) => p.id).join(" "));
+  if (feed.pictures.length === 0) return null;
   return (
-    <figure className="pointer-events-none absolute bottom-10 left-2 w-40 rounded-2xl bg-card p-1">
+    <div className="pointer-events-none absolute bottom-10 left-2 flex gap-2">
+      {feed.pictures.map((picture) => (
+        <Seen key={picture.id} store={store} picture={picture} />
+      ))}
+    </div>
+  );
+}
+
+function Seen({ store, picture: { id, name } }: { store: TwinStore; picture: Picture }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const feed = feedOf(store);
+    const copy = () => {
+      const from = feed.pictures.find((p) => p.id === id)?.canvas;
+      if (from) canvas.current?.getContext("2d")?.drawImage(from, 0, 0, 320, 240);
+    };
+    copy();
+    return feed.watch(copy);
+  }, [store, id]);
+  return (
+    <figure className="w-40 rounded-2xl bg-card p-1">
       <canvas
         ref={canvas}
         width={320}
         height={240}
-        className="w-full rounded-lg"
-        aria-label="What the camera sees in the simulation"
+        role="img"
+        aria-label={`What ${name} sees in the simulation`}
+        className="w-full rounded-xl"
       />
-      <figcaption className="px-1 pt-1 text-xs text-muted-foreground">Camera view, simulated</figcaption>
+      <figcaption className="truncate px-1 text-muted-foreground text-xs">{name} view, simulated</figcaption>
     </figure>
   );
 }

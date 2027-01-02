@@ -6,6 +6,7 @@
 import type { Dossier, DossierPlace, PinRole, Priority } from "@openform/contracts";
 import { known, LIBRARY, nameFor, wrongChoice } from "@openform/library";
 import { reachOfMotor } from "../cad/holding";
+import { SCENES, type SceneName } from "../twin/camera";
 
 export interface Question {
   id: string;
@@ -43,6 +44,8 @@ export interface DesignPart {
   shape?: string;
   /** What the code of the shape is in. Without it, part code. */
   language?: "build123d";
+  /** For a camera: the place the product is used in, which the camera sees in the simulation. */
+  scene?: SceneName;
   /** Bought, not made: its shape only shows where it sits and is not printed. */
   bought?: boolean;
   /** What it is printed from and how, where that is chosen: a filament's id, walls and infill from 0 to 1. */
@@ -327,6 +330,7 @@ function design(raw: Json): Design {
       "shape",
       "language",
       "bought",
+      "scene",
       "print",
       "move",
       "at",
@@ -338,6 +342,11 @@ function design(raw: Json): Design {
       p.language === undefined || p.language === "part code" || p.language === "build123d",
       `${here}.language`,
       '"part code" or "build123d"',
+    );
+    must(
+      p.scene === undefined || SCENES.includes(p.scene as SceneName),
+      `${here}.scene`,
+      `one of ${SCENES.join(", ")}`,
     );
     const from = p.known === undefined ? undefined : library(p, here);
     const print = p.print === undefined ? undefined : object(p.print, `${here}.print`, ["material", "walls", "infill"]);
@@ -367,6 +376,7 @@ function design(raw: Json): Design {
       ...(from && { known: from.known, chosen: from.chosen }),
       at: places,
       ...(p.move === true && { move: true }),
+      ...(p.scene !== undefined && { scene: p.scene as SceneName }),
       ...(p.shape !== undefined && { shape: text(p.shape, `${here}.shape`, 20_000) }),
       ...(p.language === "build123d" && !from && { language: "build123d" as const }),
       // A known part is bought already, and openform knows what that means for it.

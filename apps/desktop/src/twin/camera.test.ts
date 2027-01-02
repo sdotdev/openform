@@ -1,22 +1,22 @@
 import type { Project } from "@openform/contracts";
 import { expect, it } from "vitest";
-import { cameraAim } from "./camera";
+import { cameras } from "./camera";
 
-const project = (name: string, library?: string) =>
+const project = (name: string, settings: Record<string, string> = {}) =>
   ({
-    parts: [{ id: "p", settings: library ? { library: { kind: "word", value: library } } : {} }],
-    instances: [
-      { id: "c", part_id: "p", name, place: { state: "known", at_mm: [0, 0, 0], turn: [0.5, 0.5, 0.5, 0.5] } },
+    parts: [
+      {
+        id: "p",
+        settings: Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, { kind: "word", value: v }])),
+      },
     ],
+    instances: [{ id: "c", part_id: "p", name }],
   }) as unknown as Project;
 
-it("looks where the camera's lens faces, and moves with it", () => {
-  expect(cameraAim(project("Camera"))).toEqual({ yaw: 0, pitch: 0 });
-  // The same, turned a quarter to the left about the upright.
-  const s = Math.SQRT1_2;
-  const turned = cameraAim(project("Camera"), { c: { at_mm: [0, 0, 0], turn: [0, s, s, 0] } });
-  expect(turned?.yaw).toBeCloseTo(90);
-  expect(turned?.pitch).toBeCloseTo(0);
-  expect(cameraAim(project("Camera mount"))).toBeUndefined();
-  expect(cameraAim(project("USB camera board", "camera-usb-38"))).toEqual({ yaw: 0, pitch: 0 });
+it("finds the product's cameras and the place each is used in", () => {
+  expect(cameras(project("Camera"))).toEqual([{ id: "c", name: "Camera", scene: "office" }]);
+  expect(cameras(project("Camera mount"))).toEqual([]);
+  const sold = project("USB camera board", { library: "camera-usb-38", scene: "outdoors" });
+  expect(cameras(sold)[0]?.scene).toBe("outdoors");
+  expect(cameras(project("Webcam", { scene: "the moon" }))[0]?.scene).toBe("office");
 });

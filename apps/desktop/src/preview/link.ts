@@ -6,7 +6,7 @@
 import type { BoardPort, Command, Project, ProjectId, Reply } from "@openform/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Ask } from "../session";
-import { cameraAim } from "../twin/camera";
+import { feedOf } from "../twin/camera";
 import type { TwinStore } from "../twin/store";
 
 export type Line = { from: "app" | "board"; text: string };
@@ -61,8 +61,6 @@ export function useAppLink(
   const speed = useRef<number>(undefined);
   const made = useRef(twin);
   made.current = twin;
-  const design = useRef(project);
-  design.current = project;
 
   const failed = useCallback((why: unknown) => {
     setProblem(why instanceof Error ? why.message : String(why));
@@ -84,7 +82,7 @@ export function useAppLink(
     let over = false;
     let timer: ReturnType<typeof setTimeout>;
     // A real board has the computer's own camera, so a simulated one is put away.
-    let forPage = to.kind === "board" ? "\0cam:\0" : "";
+    let forPage = to.kind === "board" ? "\0cams:[]\0" : "";
     let after = 0;
     let seen = 0;
     let end = () => {};
@@ -136,11 +134,22 @@ export function useAppLink(
       if (over) end();
     }
     /** Where the simulated camera looks, for the page's pretend one. Said each time, as a page may load again. */
+    // What the simulated product's cameras see: said when it changes, and now and then for a page that loaded since.
+    let sent = -1;
+    let beats = 0;
     const camera = () => {
-      const project = to?.kind === "simulation" ? design.current : undefined;
-      const aim = project && cameraAim(project, made.current().getState().frame?.places);
+      if (to?.kind !== "simulation") return "";
+      const feed = feedOf(made.current());
+      beats += 1;
+      if (feed.version === sent && beats % (1_000 / EVERY_MS) !== 0) return "";
+      sent = feed.version;
+      const pictures = feed.pictures.map(({ id, name, canvas }) => ({
+        id,
+        name,
+        url: canvas.toDataURL("image/jpeg", 0.6),
+      }));
       // Said empty too, so a page lets go of a camera the product no longer has.
-      return `\0cam:${aim ? `${aim.yaw.toFixed(1)},${aim.pitch.toFixed(1)}` : ""}\0`;
+      return `\0cams:${JSON.stringify(pictures)}\0`;
     };
     async function pump() {
       const tell = camera() + forPage;
