@@ -87,6 +87,11 @@ pub const ALL: &[Example] = &[
         over: include!("example_desk-robot.rs"),
     },
     Example {
+        key: "calculator",
+        name: "Calculator",
+        over: include!("example_calculator.rs"),
+    },
+    Example {
         key: "every-part",
         name: "Every part",
         over: include!("example_every-part.rs"),

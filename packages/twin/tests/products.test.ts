@@ -54,7 +54,7 @@ function setup(key: string, under?: string): Setup {
 }
 
 // A part that is fixed or turns on another has to reach it: nothing hangs in the air.
-it.each(["car", "desk-arm", "desk-lamp", "desk-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
+it.each(["calculator", "car", "desk-arm", "desk-lamp", "desk-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
   "every part of the %s touches what holds it",
   (key) => {
     const { project, shapes } = setup(key);
@@ -357,3 +357,24 @@ it("the lucky cat waves by itself, touches nothing and its app stops it", () => 
   twin.runTo(5);
   expect(twin.frame().joints.wave?.position).toBeCloseTo(0, 0);
 });
+
+it("the calculator takes keys and works the sum out, with nothing inside anything else", () => {
+  const made = setup("calculator");
+  const twin = new Twin(made);
+  let seconds = 1;
+  twin.runTo(seconds);
+  // 7 × 6 = then √ 81 ) = then sin 30 = then sin .00001 =, which is small but not 0
+  const typed = ["3-1", "4-4", "4-3", "6-5", "2-3", "3-2", "5-1", "2-2", "6-5", "1-2", "5-3", "6-1", "6-5"];
+  typed.push("1-2", "6-2", "6-1", "6-1", "6-1", "6-1", "5-1", "6-5");
+  for (const key of typed.map((k) => `key-${k}`)) {
+    twin.give({ input: "press", instance_id: key });
+    seconds += 0.15;
+    twin.runTo(seconds);
+    twin.give({ input: "let_go", instance_id: key });
+    seconds += 0.15;
+    twin.runTo(seconds);
+  }
+  expect(twin.frame().serial.text).toBe("42\r\n9\r\n0.5\r\n1.745e-07\r\n");
+  expect(twin.frame().problems).toEqual([]);
+  expect(clashes(made.project, twin.frame())).toEqual([]);
+}, 120_000);

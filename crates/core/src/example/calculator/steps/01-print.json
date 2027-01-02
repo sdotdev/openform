@@ -1,0 +1,8 @@
+{
+  "title": "Print the case",
+  "instruction": "Print the case, the lid, and the key names in their own colours.",
+  "pieces": [
+    "chassis"
+  ],
+  "after": []
+}

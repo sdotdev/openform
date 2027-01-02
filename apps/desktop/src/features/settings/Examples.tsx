@@ -12,6 +12,7 @@ const ALL = [
   ["flower", "Flower", "A flower that opens its petals and lights up when you press its button."],
   ["desk-robot", "AI desk robot", "A small robot that listens, looks and talks back."],
   ["desk-arm-fixed", "Desk arm", "A small arm that turns up while you hold a button."],
+  ["calculator", "Calculator", "A scientific calculator that you type on, with its answers on a small screen."],
   ["every-part", "Every part", "Every electrical part openform knows, side by side."],
 ] as const;
 

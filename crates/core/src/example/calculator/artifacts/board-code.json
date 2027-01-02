@@ -1,0 +1,29 @@
+{
+  "id": "board-code",
+  "name": "Arduino Uno, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "board"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Arduino Uno/Arduino Uno.js",
+        "bytes": 1752,
+        "sha256": "eae953424fcc57a29c8f9d54e1dd972f549d31e2aad011520bf7111a006e87e6"
+      },
+      {
+        "path": "cad/Arduino Uno/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Calculator firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "e60a20c917226fc3cdef66d8b1740062e41e9b1b0ece87f0cb6fcd59a440a40e"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/calculator.hex",
+        "bytes": 32180,
+        "sha256": "a07ce41511d0e6e5621f573b58c97d9f7c2712ca4ab74e56a98ffc8c7deea717"
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "press",
+  "name": "Type your own sums",
+  "boards": [
+    {
+      "instance_id": "board",
+      "firmware": {
+        "artifact_id": "firmware",
+        "version": 1
+      }
+    }
+  ],
+  "start": [],
+  "contact": "is_reported",
+  "inputs": [],
+  "seconds": 4
+}

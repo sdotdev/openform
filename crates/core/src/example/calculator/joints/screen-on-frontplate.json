@@ -1,0 +1,9 @@
+{
+  "id": "screen-on-frontplate",
+  "name": "Screen on frontplate",
+  "parent": "frontplate",
+  "child": "screen",
+  "moves": {
+    "motion": "fixed"
+  }
+}

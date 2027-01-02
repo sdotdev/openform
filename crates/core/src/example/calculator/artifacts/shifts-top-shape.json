@@ -1,0 +1,51 @@
+{
+  "id": "shifts-top-shape",
+  "name": "Shift names, top, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shifts-top"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "shifts-top-code"
+        },
+        "revision": "faba7f279ffbdb6e96252ce5e1fd7a3100c4d4b67dca4277db6d02ad957ce0cd"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Shift names, top/view.bin",
+        "bytes": 32256,
+        "sha256": "8a66b2783afb5d39206b8d926aac9e9456c4a11d23155b48e7dd41986cfa9cd6"
+      },
+      {
+        "path": "cad/Shift names, top/part.solids.json",
+        "bytes": 19861,
+        "sha256": "bdfab5dbf00840757daf201322b6c8b67b3ada013f0b10d5ed2f44f7e13a3307"
+      },
+      {
+        "path": "cad/Shift names, top/shape.json",
+        "bytes": 1340,
+        "sha256": "d6f1d8c50db8c335b2a8818f578b47c6fe2a3c5102530193aba17cc47acba1d1"
+      },
+      {
+        "path": "cad/Shift names, top/part.step",
+        "bytes": 660325,
+        "sha256": "3ae9392a6927e9836606a67946b1e4e3ced2348833987acefee9c1f4ef1f1dab"
+      }
+    ]
+  }
+}

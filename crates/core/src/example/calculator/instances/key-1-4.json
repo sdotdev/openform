@@ -1,0 +1,20 @@
+{
+  "id": "key-1-4",
+  "part_id": "key",
+  "name": "tan key",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      15,
+      22,
+      25.3
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

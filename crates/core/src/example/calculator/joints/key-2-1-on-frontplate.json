@@ -1,0 +1,9 @@
+{
+  "id": "key-2-1-on-frontplate",
+  "name": "Open bracket key on frontplate",
+  "parent": "frontplate",
+  "child": "key-2-1",
+  "moves": {
+    "motion": "fixed"
+  }
+}

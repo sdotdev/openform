@@ -1,0 +1,51 @@
+{
+  "id": "shifts-second-shape",
+  "name": "Shift names, second, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shifts-second"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "shifts-second-code"
+        },
+        "revision": "9788c06085bba49d5e90d25be14193fb015612603b74e558f7dbcdcfce81d920"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Shift names, second/view.bin",
+        "bytes": 27792,
+        "sha256": "1e5dc091292af9d9277eab822719db0a452cedff1e05dcac4cef2ee07970681f"
+      },
+      {
+        "path": "cad/Shift names, second/part.solids.json",
+        "bytes": 17171,
+        "sha256": "e46586d1a4703e2f7646bb48c391a3b0d49540fcc0703107e6953162f225ebf6"
+      },
+      {
+        "path": "cad/Shift names, second/shape.json",
+        "bytes": 1348,
+        "sha256": "cb00a47b72301b2bfd37f8575706e87519a4575eb11021cdda7277a5ef133d9c"
+      },
+      {
+        "path": "cad/Shift names, second/part.step",
+        "bytes": 569680,
+        "sha256": "4de13d4655098baad1c53dc84b9d8e2f82cf3f4ff50069e8d4f017a51e8664d4"
+      }
+    ]
+  }
+}
