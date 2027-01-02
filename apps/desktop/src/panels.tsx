@@ -2,6 +2,7 @@
 
 import { Status } from "@openform/ui";
 import { type ReactNode, useContext } from "react";
+import { Remembered, useRemember } from "@/components/openform/remembered";
 import * as S from "@/components/openform/skeletons";
 import { Buying } from "./buying/Buying";
 import { useProject } from "./context";
@@ -14,13 +15,19 @@ import { taskStateText, taskTone } from "./words";
 
 type PanelProps = { id: string; title: string; children: ReactNode; pad?: string };
 
+/** The panels whose skeleton is drawn from what they held last. */
+const KEPT = new Set(["brand", "guide", "agents"]);
+
 export function Panel({ id, title, children, pad = "p-3" }: PanelProps) {
+  const remember = useRemember(KEPT.has(id) ? id : "");
   return (
     <section
+      ref={remember}
       id={`panel-${id}`}
       tabIndex={-1}
       aria-label={title}
-      className={`relative h-full overflow-auto ${pad} focus-visible:-outline-offset-2`}
+      // Room for a scrollbar either way, so what is loading is as wide as what lands.
+      className={`relative h-full overflow-auto ${pad} ${pad && "[scrollbar-gutter:stable]"} focus-visible:-outline-offset-2`}
     >
       {children}
     </section>
@@ -57,7 +64,7 @@ const Steps = preloadable(async () => (await import("./features/build-guide/Buil
 function GuidePanel() {
   return (
     <Panel id="guide" title="Assembly">
-      <Steps fallback={<S.GuideSkeleton />} />
+      <Steps fallback={<Remembered name="guide" or={<S.GuideSkeleton />} />} />
     </Panel>
   );
 }
@@ -67,7 +74,7 @@ const Brand = preloadable(async () => (await import("./brand/Brand")).Brand);
 function BrandPanel() {
   return (
     <Panel id="brand" title="Brand">
-      <Brand fallback={<S.BrandSkeleton />} />
+      <Brand fallback={<Remembered name="brand" or={<S.BrandSkeleton />} />} />
     </Panel>
   );
 }
@@ -147,7 +154,7 @@ function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
     <Panel id="agents" title="Team">
-      {feed ? <Team feed={feed} fallback={<S.TeamSkeleton />} /> : <Tasks />}
+      {feed ? <Team feed={feed} fallback={<Remembered name="agents" or={<S.TeamSkeleton />} />} /> : <Tasks />}
     </Panel>
   );
 }

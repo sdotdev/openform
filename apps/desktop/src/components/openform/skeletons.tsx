@@ -19,6 +19,7 @@ import { figureText } from "../../materials/words";
 import { allTests } from "../../results/tests";
 import { SessionsContext } from "../../sessions/context";
 import { lookOf } from "../../wiring/looks";
+import { Remembered } from "./remembered";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -464,7 +465,12 @@ export function TeamSkeleton() {
 
 const AIS = ["Codex", "Claude Code", "OpenCode", "Gemini (Antigravity)", "Grok Build"];
 
+/** The connected programs and the card under them, as they were last, or a guess. */
 export function ConnectionRowsSkeleton() {
+  return <Remembered name="app:connections" or={<ConnectionRowsGuess />} />;
+}
+
+function ConnectionRowsGuess() {
   return (
     <Loading>
       <ul className="pixel-card divide-y divide-border rounded-2xl bg-card px-5">
@@ -484,6 +490,11 @@ export function ConnectionRowsSkeleton() {
           </li>
         ))}
       </ul>
+      <div className="mt-3 rounded-2xl bg-card px-5 py-4">
+        <p className="list-inside list-item font-medium [list-style-type:disclosure-closed]">
+          <Bone t="Add another AI: Cursor, Copilot, Qwen and more" guess />
+        </p>
+      </div>
     </Loading>
   );
 }
@@ -523,11 +534,6 @@ export function ConnectionsSkeleton() {
         </p>
       </div>
       <ConnectionRowsSkeleton />
-      <div className="mt-3 rounded-2xl bg-card px-5 py-4">
-        <p className="list-inside list-item font-medium [list-style-type:disclosure-closed]">
-          <Bone t="Add another AI: Cursor, Copilot, Qwen and more" guess />
-        </p>
-      </div>
     </Loading>
   );
 }
@@ -557,7 +563,7 @@ export function StorageSkeleton() {
     <Loading className="grid gap-2">
       <div className="mb-3">
         <h2 className="font-semibold text-base">
-          <Bone t="Storage" />
+          <Bone t="Engines and storage" />
         </h2>
         <p className="mt-1">
           <Bone t="Programs openform downloads when a project first needs them." />
@@ -580,7 +586,7 @@ export function InGitSkeleton() {
   );
 }
 
-export function GitCardSkeleton() {
+function GitCardSkeleton() {
   return (
     <Loading className="grid gap-2 rounded-2xl bg-card p-5">
       <Skeleton className="h-5 w-1/3" />

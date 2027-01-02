@@ -25,6 +25,7 @@ import {
 import { cn } from "@openform/ui/lib/utils";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
+import { Remembered } from "@/components/openform/remembered";
 import { GuideSkeleton } from "@/components/openform/skeletons";
 import { PartPicture } from "../../cad/PartPicture";
 import { useProject } from "../../context";
@@ -150,7 +151,7 @@ function Screen({
     return (
       failed || (
         <Later>
-          <GuideSkeleton />
+          <Remembered name="guide" or={<GuideSkeleton />} />
         </Later>
       )
     );
