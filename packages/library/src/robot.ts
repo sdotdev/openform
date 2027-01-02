@@ -1,6 +1,24 @@
 // What a thing that moves, senses or makes noise is built from.
-import { at, estimate, ground, is, type Known, maker, measured, NOT_GIVEN, pin, unknown, weighs } from "./known.ts";
+import {
+  at,
+  estimate,
+  evidence,
+  ground,
+  is,
+  type Known,
+  maker,
+  measured,
+  NOT_GIVEN,
+  pin,
+  unknown,
+  weighs,
+} from "./known.ts";
 
+const CAMERA = maker(
+  "Arducam B0202 datasheet",
+  "https://core-electronics.com.au/attachments/localcontent/B0202_IMX291_160_UVC_Camera_Datasheet_25782df9e7b.pdf",
+);
+const CAMERA_GUESS = estimate("The datasheet gives no weight for the board alone.");
 const ON_A_LEAD = unknown("It is at the end of a loose lead, so it has no place on the part.");
 const NOT_DRAWN = unknown("The maker's drawing does not show where it is.");
 
@@ -573,4 +591,42 @@ export const robot: Known[] = [
   nimh,
   lithium2,
   lithium,
+  {
+    id: "camera-usb-38",
+    name: "USB camera board",
+    kind: "basic",
+    about:
+      "A small camera on a square board with a USB cable. A computer sees it as a webcam. The board of the robot does not use it.",
+    words: ["camera", "webcam", "usb", "uvc", "vision", "arducam"],
+    product: "Arducam B0202, 2 MP IMX291 USB camera module",
+    notes: ["Plug its cable into the computer, not the Arduino.", "Fix it by four holes 34 mm apart in a square."],
+    choices: [],
+    figures: {
+      mass: weighs({ state: "known", number: 0.02, unit: "kg", evidence: evidence(CAMERA_GUESS) }),
+      pins: [],
+      joined_pins: [],
+      shared_limits: [],
+      settings: { bought: { kind: "yes", value: true }, library: { kind: "word", value: "camera-usb-38" } },
+    },
+    sizes: { from: [CAMERA], estimates: "The thickness of the board and the size of the block that holds the lens." },
+    box_mm: { min: [-19, -19, 0], max: [19, 19, 22] },
+    shape: `// A USB camera board, Arducam B0202, drawn simply. All sizes are in mm. It lies on z = 0 and
+// looks upwards. The board of 38 by 38, the holes 34 apart and the lens of 17 across are the maker's.
+function main(cad) {
+  let board = cad.makeBox([-19, -19, 0], [19, 19, 1.6]);
+  for (const x of [-17, 17]) {
+    for (const y of [-17, 17]) board = board.cut(cad.makeCylinder(1.1, 4, [x, y, -1]));
+  }
+  const holder = cad.makeBox([-9, -9, 1.6], [9, 9, 8]);
+  const barrel = cad.makeCylinder(8.5, 14, [0, 0, 8]);
+  const glass = cad.makeCylinder(6, 1, [0, 0, 21]);
+  return [
+    { shape: board, name: "Board", colour: "#1d6b3a" },
+    { shape: holder, name: "Lens holder", colour: "#17181c" },
+    { shape: barrel.cut(glass.clone()), name: "Lens", colour: "#2a2c31" },
+    { shape: glass, name: "Glass", colour: "#3a4a78" },
+  ];
+}
+`,
+  },
 ];

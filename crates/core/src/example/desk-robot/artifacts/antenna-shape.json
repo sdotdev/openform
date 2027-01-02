@@ -1,0 +1,51 @@
+{
+  "id": "antenna-shape",
+  "name": "Antenna, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "antenna"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "antenna-code"
+        },
+        "revision": "de0e401d085ffde35568e59bc055d6c1cafea44fde6b7f3dbb561db09bb8c738"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Antenna/view.bin",
+        "bytes": 38892,
+        "sha256": "0ba9fbc42bf6417b31b78a5db6b111fb00f809cfbbbd6f3c34362f93ed28c61c"
+      },
+      {
+        "path": "cad/Antenna/part.solids.json",
+        "bytes": 311703,
+        "sha256": "f03bb4a9f3ca8ab8edf34c5c2682022d818359dc33c24443c90c3367c84239bf"
+      },
+      {
+        "path": "cad/Antenna/shape.json",
+        "bytes": 1307,
+        "sha256": "8e82c5b74f343544d13d4213bbafabe15a4fffcf0e0e46c7048e42cf3e0c0bc9"
+      },
+      {
+        "path": "cad/Antenna/part.step",
+        "bytes": 7328,
+        "sha256": "38cc946d8b671fd239dd0345bdbe48e0e297dab1f95a6e7d25fff2cff4399e73"
+      }
+    ]
+  }
+}

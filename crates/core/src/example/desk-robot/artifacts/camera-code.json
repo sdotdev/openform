@@ -1,0 +1,29 @@
+{
+  "id": "camera-code",
+  "name": "USB camera board, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "camera"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/USB camera board/USB camera board.js",
+        "bytes": 1036,
+        "sha256": "ae3ef871c72b5650aa4bd4003ea37bf72de9a5486c4adae1886a27f22dea2b2d"
+      },
+      {
+        "path": "cad/USB camera board/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

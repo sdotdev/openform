@@ -1,0 +1,151 @@
+// A desk robot. Its screen is its eyes, two servos turn and tip its head, and the app on
+// the computer tells it what to show, one letter at a time. Press its button to talk to it.
+#include <Servo.h>
+
+const int BUTTON = 2, PAN = 9, TILT = 10;
+const byte SCREEN = 0x3C;
+
+Servo pan, tilt;
+int panAt = 90, panWant = 90, tiltAt = 90, tiltWant = 90;
+char face = 'n';
+bool talking = false, wasDown = false;
+int nods = 0, shakes = 0;
+unsigned long lastMove = 0, lastBlink = 0, lastMouth = 0;
+bool blinking = false, mouth = false;
+
+// The screen is on the I2C pins, A4 and A5. These lines work the Uno's own I2C hardware.
+void twi(byte control) {
+  TWCR = control | _BV(TWINT) | _BV(TWEN);
+  while (!(TWCR & _BV(TWINT))) {}
+}
+void send(byte value) {
+  TWDR = value;
+  twi(0);
+}
+void begin(byte kind) {
+  twi(_BV(TWSTA));
+  send(SCREEN << 1);
+  send(kind);  // 0x00 for commands, 0x40 for dots
+}
+void end() {
+  TWCR = _BV(TWINT) | _BV(TWEN) | _BV(TWSTO);
+  while (TWCR & _BV(TWSTO)) {}
+}
+
+// Whether the dot at x, y is part of an eye that has its middle at cx.
+bool eye(int x, int y, int cx) {
+  int w = 12, h = 14, cy = 32;
+  if (face == 't') { cy -= 8; cx += 6; }
+  if (face == 'u') { w = 15; h = 18; }
+  if (face == 'l') h = 18;
+  if (face == 'z') h = 2;
+  if (talking && mouth) h -= 5;
+  if (blinking) h = 2;
+  int dx = abs(x - cx), dy = abs(y - cy);
+  if (dx > w || dy > h) return false;
+  int round = min(6, h);
+  int a = dx - (w - round), b = dy - (h - round);
+  if (a > 0 && b > 0 && a * a + b * b > round * round) return false;
+  // Happy eyes are arcs, and sad eyes droop at their outer corners.
+  if (face == 'h' && !blinking) {
+    int low = y - (cy + 14);
+    if (dx * dx + low * low < 18 * 18) return false;
+  }
+  if (face == 's' && !blinking) {
+    int out = cx < 64 ? cx + w - x : x - (cx - w);
+    if (y < cy - h + 14 - out / 2) return false;
+  }
+  return true;
+}
+
+void draw() {
+  begin(0x00);
+  send(0x21); send(0); send(127);
+  send(0x22); send(0); send(7);
+  end();
+  begin(0x40);
+  for (int band = 0; band < 8; band++) {
+    for (int x = 0; x < 128; x++) {
+      byte bits = 0;
+      if (abs(x - 38) < 24 || abs(x - 90) < 24) {
+        for (int n = 0; n < 8; n++) {
+          if (eye(x, band * 8 + n, x < 64 ? 38 : 90)) bits |= 1 << n;
+        }
+      }
+      send(bits);
+    }
+  }
+  end();
+}
+
+void obey(char c) {
+  if (strchr("nhsutlz", c)) { face = c; talking = false; draw(); }
+  else if (c == 'm') talking = true;
+  else if (c == 'q') { talking = false; draw(); }
+  else if (c == 'y') nods = 4;
+  else if (c == 'o') shakes = 4;
+  else if (c == 'a') panWant = 60;
+  else if (c == 'd') panWant = 120;
+  else if (c == 'w') tiltWant = 75;
+  else if (c == 'x') tiltWant = 105;
+  else if (c == 'c') { panWant = 90; tiltWant = 90; }
+}
+
+void setup() {
+  pan.write(panAt);
+  tilt.write(tiltAt);
+  pan.attach(PAN, 500, 2400);
+  tilt.attach(TILT, 500, 2400);
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(SDA, INPUT_PULLUP);
+  pinMode(SCL, INPUT_PULLUP);
+  Serial.begin(9600);
+  TWBR = 12;  // 400 kHz
+  begin(0x00);
+  send(0x20); send(0x00);  // dots go across, then down
+  send(0xA1); send(0xC8);  // the right way up
+  send(0x8D); send(0x14);  // make the voltage for the screen
+  send(0xAF);              // on
+  end();
+  draw();
+}
+
+void loop() {
+  while (Serial.available()) obey(Serial.read());
+
+  bool down = digitalRead(BUTTON) == LOW;
+  if (down && !wasDown) {
+    Serial.println(F("TALK"));
+    obey('l');
+    nods = 2;
+  }
+  wasDown = down;
+
+  unsigned long now = millis();
+  if (now - lastMove >= 15) {
+    lastMove = now;
+    // A nod and a shake go there and back, and then the head returns to where it was.
+    int panGo = panWant, tiltGo = tiltWant;
+    if (shakes) panGo += shakes % 2 ? 18 : -18;
+    if (nods) tiltGo += nods % 2 ? -10 : 10;
+    if (panAt < panGo) panAt++;
+    else if (panAt > panGo) panAt--;
+    else if (shakes) shakes--;
+    if (tiltAt < tiltGo) tiltAt++;
+    else if (tiltAt > tiltGo) tiltAt--;
+    else if (nods) nods--;
+    pan.write(panAt);
+    tilt.write(tiltAt);
+  }
+
+  if (face != 'z' && now - lastBlink >= (blinking ? 150 : 3500)) {
+    lastBlink = now;
+    blinking = !blinking;
+    draw();
+  }
+  if (talking && now - lastMouth >= 180) {
+    lastMouth = now;
+    mouth = !mouth;
+    draw();
+  }
+}

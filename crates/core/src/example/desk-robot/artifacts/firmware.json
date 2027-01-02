@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "AI desk robot firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "6dc1d207f9599a456e64efcf2ccd0669bd0505ab7b0be9efbe1aad5f04a0b1cc"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/desk-robot.hex",
+        "bytes": 13694,
+        "sha256": "abd43d5a993b2b8925385c492d6d713048dcc896c15cc19d3a1881854da82dc7"
+      }
+    ]
+  }
+}

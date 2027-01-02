@@ -54,7 +54,7 @@ function setup(key: string, under?: string): Setup {
 }
 
 // A part that is fixed or turns on another has to reach it: nothing hangs in the air.
-it.each(["car", "desk-arm", "desk-lamp", "flower", "robot-arm", "rocket", "waving-cat"])(
+it.each(["car", "desk-arm", "desk-lamp", "desk-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
   "every part of the %s touches what holds it",
   (key) => {
     const { project, shapes } = setup(key);
@@ -192,8 +192,37 @@ it("the lamp bends over and lights up, and its app switches it off", () => {
   expect(twin.frame().joints["neck-tilt"]?.position).toBeCloseTo(0, 0);
 });
 
+it("the desk robot's button asks to talk, and the computer moves its head with nothing in the way", () => {
+  const made = setup("desk-robot");
+  const twin = new Twin(made);
+  twin.runTo(1);
+  expect(twin.frame().problems).toEqual([]);
+  twin.give({ input: "press", instance_id: "button" });
+  twin.runTo(1.5);
+  twin.give({ input: "let_go", instance_id: "button" });
+  twin.runTo(2);
+  expect(twin.frame().serial.text).toContain("TALK");
+  // Turned as far as it goes each way, tipped each way, nodding and shaking.
+  let seconds = 2;
+  for (const letters of ["aw", "ax", "dw", "dx", "cy", "co", "c"]) {
+    twin.give({ input: "serial", instance_id: "board", text: letters });
+    for (let step = 0; step < 6; step++) {
+      seconds += 0.25;
+      twin.runTo(seconds);
+      const frame = twin.frame();
+      expect(clashes(made.project, frame)).toEqual([]);
+      expect(frame.problems).toEqual([]);
+    }
+    if (letters === "dx") {
+      expect(Math.abs(twin.frame().joints.pan!.position)).toBeCloseTo(30, 0);
+      expect(Math.abs(twin.frame().joints.tilt!.position)).toBeCloseTo(15, 0);
+    }
+  }
+}, 240_000);
+
 it.each([
   ["desk-lamp", { "neck-tilt": [0, 35] }],
+  ["desk-robot", { pan: [-45, 0, 45], tilt: [-25, 0, 25] }],
   ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 15, 35], elbow: [0, 15, 30], grip: [0, 30] }],
 ])("no wire of the %s is pulled tight or caught in any pose", (key, joints) => {
   const made = setup(key);
