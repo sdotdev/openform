@@ -95,7 +95,7 @@ export function ProductViews({ views }: { views: Views }) {
         down.current ||
         document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null ||
         (side.current?.contains(document.activeElement) === true &&
-          at?.matches('input, textarea, select, [contenteditable="true"]') === true)
+          at?.matches('input, textarea, select, [role="combobox"], [contenteditable="true"]') === true)
       );
     };
     const up = () => {
