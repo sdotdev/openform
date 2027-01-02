@@ -7,16 +7,22 @@ import {
   boxProblem,
   boxSvg,
   brandProblem,
+  constructionSvg,
   FONTS,
   insertSvg,
   insideFor,
+  inUse,
   type Brand as Look,
   labelSvg,
   lockupSvg,
   markSvg,
   notInPdf,
+  patternSvg,
+  printed,
   SHAPES,
   sheetPdf,
+  stackedSvg,
+  tints,
   tuckBox,
 } from "@openform/brand";
 import { type BrandFile, type BrandLook, type Brand as Found, newCommandId, type TypeStyle } from "@openform/contracts";
@@ -249,6 +255,9 @@ export function Brand() {
               "logo-with-name.svg": lockupSvg(look),
               "logo-one-colour.svg": markSvg(oneColour(look)),
               "logo-reversed.svg": markSvg(reversed(look)),
+              "logo-stacked.svg": stackedSvg(look),
+              "pattern.svg": patternSvg(look),
+              ...printed(look, file.contact),
               ...(box && { "box.svg": boxSvg(box, look, facts) }),
               "label.svg": labelSvg(look, facts),
               ...(insert && { "insert.svg": insert }),
@@ -279,23 +288,7 @@ export function Brand() {
         </TabsList>
 
         <TabsContent value="identity" className="flex flex-col gap-3">
-          <Card title="Logo">
-            <span className="flex justify-center rounded-lg p-4" style={{ background: look.paper }}>
-              <Drawing svg={lockupSvg(look)} alt={`${look.name} with its mark`} className="h-24 max-w-full" />
-            </span>
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="rounded-lg border p-2" style={{ background: "#ffffff" }}>
-                <Drawing svg={markSvg(oneColour(look))} alt="In one colour" className="size-14" />
-              </span>
-              <span className="rounded-lg border p-2" style={{ background: look.ink }}>
-                <Drawing svg={markSvg(reversed(look))} alt="Reversed, on the dark colour" className="size-14" />
-              </span>
-              <Drawing svg={markSvg(look, 48)} alt="Icon at 48 pixels" className="size-12" />
-              <Drawing svg={markSvg(look, 16)} alt="Icon at 16 pixels" className="size-4" />
-            </div>
-          </Card>
-          <Colours look={look} />
-          <Words file={file} />
+          <Board file={file} />
         </TabsContent>
 
         <TabsContent value="packaging" className="flex flex-col gap-3">
@@ -386,12 +379,69 @@ const Ask = () => (
   </DropdownMenu>
 );
 
-const Swatch = ({ colour, name }: { colour: string; name: string }) => (
-  <span className="flex flex-col items-center gap-1 text-xs">
-    <span className="size-12 rounded-lg border" style={{ background: colour }} />
-    {name}
-    <span className="font-mono text-muted-foreground">{colour}</span>
-  </span>
+/** The whole look on one board: the logo and how to use it, its colours, type and words, and it in use. */
+function Board({ file }: { file: BrandFile }) {
+  const look: Look = file;
+  const dark = { ...look, ink: look.paper, paper: look.ink };
+  return (
+    <>
+      <div className="flex justify-center overflow-hidden rounded-2xl" style={{ background: look.ink }}>
+        <Drawing svg={stackedSvg(dark)} alt={`${look.name}, its mark over its name`} className="h-72 max-w-full" />
+      </div>
+      <Drawing svg={patternSvg(look)} alt="The pattern made from the mark" className="w-full rounded-2xl" />
+      <Card title="Logo">
+        <span className="flex justify-center rounded-lg p-6" style={{ background: look.paper }}>
+          <Drawing svg={lockupSvg(look)} alt={`${look.name} with its mark`} className="h-24 max-w-full" />
+        </span>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Variant name="One colour" back="#ffffff">
+            <Drawing svg={markSvg(oneColour(look))} alt="In one colour" className="size-16" />
+          </Variant>
+          <Variant name="Reversed" back={look.ink}>
+            <Drawing svg={markSvg(reversed(look))} alt="Reversed, on the dark colour" className="size-16" />
+          </Variant>
+          <Variant name="Icon" back={look.paper}>
+            <Drawing svg={markSvg(look, 48)} alt="Icon at 48 pixels" className="size-12" />
+          </Variant>
+          <Variant name="Smallest" back={look.paper}>
+            <Drawing svg={markSvg(look, 16)} alt="Icon at 16 pixels" className="size-4" />
+          </Variant>
+        </div>
+        <figure className="flex flex-col items-center gap-2">
+          <Drawing
+            svg={constructionSvg(look)}
+            alt="The mark on its grid"
+            className="w-full max-w-xs rounded-lg border"
+          />
+          <figcaption className="text-xs text-muted-foreground">
+            Keep the space inside the dashed line clear.
+          </figcaption>
+        </figure>
+      </Card>
+      <Colours look={look} />
+      <Type file={file} />
+      <Words file={file} />
+      <Card title="In use">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {Object.entries(inUse(look, file.contact)).map(([name, picture]) => (
+            <figure key={name} className="flex flex-col gap-1">
+              <Drawing svg={picture} alt={name} className="w-full rounded-lg" />
+              <figcaption className="text-xs text-muted-foreground">{name}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+const Variant = ({ name, back, children }: { name: string; back: string; children: ReactNode }) => (
+  <figure className="flex flex-col gap-1">
+    <span className="flex h-24 items-center justify-center rounded-lg border" style={{ background: back }}>
+      {children}
+    </span>
+    <figcaption className="text-xs text-muted-foreground">{name}</figcaption>
+  </figure>
 );
 
 const TYPE_NAMES: Record<TypeStyle, string> = {
@@ -403,23 +453,59 @@ const TYPE_NAMES: Record<TypeStyle, string> = {
 
 function Colours({ look }: { look: Look }) {
   const ratio = contrast(look.ink, look.paper);
-  const type = look.type_style ?? "sans";
+  const colours = [
+    ["Background", look.paper, "flex-6"],
+    ["Main", look.ink, "flex-3"],
+    ...(look.accent ? [["Accent", look.accent, "flex-1"]] : []),
+  ] as [string, string, string][];
   return (
-    <Card title="Colours and type">
-      <div className="flex flex-wrap gap-4">
-        <Swatch colour={look.ink} name="Main" />
-        <Swatch colour={look.paper} name="Background" />
-        {look.accent && <Swatch colour={look.accent} name="Accent" />}
-        <div className="ml-auto" style={{ fontFamily: FONTS[type] }}>
-          <p className="text-3xl">Aa Bb 123</p>
-          <p className="text-xs text-muted-foreground">{TYPE_NAMES[type]}</p>
-        </div>
+    <Card title="Colours">
+      <div
+        className="flex h-16 overflow-hidden rounded-lg border"
+        role="img"
+        aria-label="How much of each colour to use"
+      >
+        {colours.map(([name, colour, share]) => (
+          <span key={name} className={share} style={{ background: colour }} />
+        ))}
       </div>
+      {colours.map(([name, colour]) => (
+        <div key={name} className="flex flex-col gap-1">
+          <p className="flex justify-between text-xs">
+            {name}
+            <span className="font-mono text-muted-foreground">{colour}</span>
+          </p>
+          <div className="flex h-8 overflow-hidden rounded-lg border">
+            {tints(colour).map((tint, i) => (
+              <span key={i} className="flex-1" title={tint} style={{ background: tint }} />
+            ))}
+          </div>
+        </div>
+      ))}
       {ratio < 4.5 && (
         <p className="text-xs text-status-clash">
           Contrast {ratio.toFixed(1)} to 1: small print will be hard to read, 4.5 or more is wanted.
         </p>
       )}
+    </Card>
+  );
+}
+
+/** The typeface at the sizes the brand is set in, with the product's own words. */
+function Type({ file }: { file: BrandFile }) {
+  const type = file.type_style ?? "sans";
+  return (
+    <Card title="Type" note={TYPE_NAMES[type]}>
+      <div
+        className="flex flex-col gap-2 rounded-lg p-4"
+        style={{ fontFamily: FONTS[type], background: file.paper, color: file.ink }}
+      >
+        <p className="text-6xl">Aa</p>
+        <p className="break-words text-4xl font-bold">{file.name}</p>
+        {file.tagline && <p className="text-xl">{file.tagline}</p>}
+        {file.story && <p className="text-sm">{file.story}</p>}
+        <p className="break-words text-sm">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</p>
+      </div>
     </Card>
   );
 }
@@ -436,17 +522,16 @@ function Words({ file }: { file: BrandFile }) {
   ).filter(([, words]) => words);
   if (said.length === 0) return null;
   return (
-    <details className="rounded-2xl border bg-card p-4">
-      <summary className="cursor-pointer font-medium">Words</summary>
-      <dl className="mt-3 flex flex-col gap-2 text-sm">
+    <Card title="Words">
+      <dl className="grid gap-4 sm:grid-cols-2">
         {said.map(([what, words]) => (
           <div key={what}>
-            <dt className="text-muted-foreground">{what}</dt>
-            <dd>{words}</dd>
+            <dt className="text-xs text-muted-foreground">{what}</dt>
+            <dd className="text-lg">{words}</dd>
           </div>
         ))}
       </dl>
-    </details>
+    </Card>
   );
 }
 
@@ -491,6 +576,7 @@ function Directions({
                 alt={size ? "Its box" : "Its label"}
                 className="h-28 w-full"
               />
+              <Drawing svg={patternSvg(look, 480, 96, 48)} alt="Its pattern" className="w-full rounded-lg" />
               <span className="flex gap-1">
                 {[look.ink, look.paper, look.accent].map(
                   (colour, i) =>
