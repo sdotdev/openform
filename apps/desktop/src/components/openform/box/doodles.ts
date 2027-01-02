@@ -2,9 +2,9 @@
 // shaky lines gone over twice, colouring that misses the edges, and wax grain.
 
 export type Colour = (name: string) => string;
-export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant" | "clock" | "kettle";
+export type Doodle = "arm" | "lamp" | "rocket" | "car" | "cat" | "plant" | "clock" | "robot";
 /** The first one is in the picked place. "Surprise me" can swap another into it. */
-export const DOODLES: Doodle[] = ["arm", "lamp", "rocket", "car", "cat", "plant", "clock", "kettle"];
+export const DOODLES: Doodle[] = ["arm", "lamp", "rocket", "car", "cat", "plant", "clock", "robot"];
 
 type Point = [number, number];
 type Line = { colour: string; points: Point[]; width?: number };
@@ -13,6 +13,7 @@ type Shape = { colour: string; fill?: string; points: Point[] };
 /** Capital letters as strokes on a 4 by 6 grid. Only the ones the words need. */
 const LETTERS: Record<string, string[]> = {
   A: ["06 20 46", "14 34"],
+  B: ["06 00 30 41 32 03 34 45 36 06"],
   C: ["41 20 01 05 26 45"],
   E: ["40 00 06 46", "03 33"],
   K: ["00 06", "40 03 46"],
@@ -363,53 +364,37 @@ const ART: Record<Doodle, { word: string; shapes: Shape[]; lines: Line[] }> = {
       },
     ],
   },
-  kettle: {
-    word: "KETTLE",
+  robot: {
+    word: "ROBOT",
     shapes: [
+      // The base, the neck and the head.
       {
-        colour: "green",
-        fill: "green",
+        colour: "black",
+        fill: "black",
         points: [
-          [80, 78],
-          [160, 78],
-          [174, 152],
-          [66, 152],
-          [80, 78],
+          [82, 134],
+          [158, 134],
+          [174, 164],
+          [66, 164],
+          [82, 134],
         ],
       },
-      {
-        colour: "green",
-        fill: "green",
-        points: [
-          [78, 96],
-          [40, 68],
-          [50, 60],
-          [82, 82],
-          [78, 96],
-        ],
-      },
-      { colour: "black", fill: "black", points: box(64, 152, 112, 12) },
+      { colour: "blue", fill: "blue", points: box(108, 106, 24, 28) },
+      { colour: "black", points: box(62, 36, 116, 70) },
+      // Its two eyes.
+      { colour: "black", fill: "black", points: box(86, 56, 20, 30) },
+      { colour: "black", fill: "black", points: box(134, 56, 20, 30) },
     ],
     lines: [
       {
-        colour: "black",
+        colour: "green",
         points: [
-          [92, 78],
-          [100, 46],
-          [142, 46],
-          [150, 78],
+          [120, 36],
+          [120, 16],
         ],
-        width: 7,
+        width: 5,
       },
-      {
-        colour: "blue",
-        points: [
-          [38, 50],
-          [30, 40],
-          [40, 32],
-          [32, 22],
-        ],
-      },
+      { colour: "green", points: around(120, 14, 6), width: 6 },
     ],
   },
 };

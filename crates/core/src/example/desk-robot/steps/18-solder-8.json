@@ -1,0 +1,20 @@
+{
+  "title": "Solder the blue wire to the screen for the eyes",
+  "instruction": "Take the blue wire for the Uno. Slide heat-shrink on, solder it to the SDA leg of the screen for the eyes, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "screen"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "screen-data-to-board-a4"
+  ],
+  "after": [
+    "17-solder-7"
+  ]
+}

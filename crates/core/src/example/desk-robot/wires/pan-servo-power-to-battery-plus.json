@@ -1,0 +1,44 @@
+{
+  "id": "pan-servo-power-to-battery-plus",
+  "from": {
+    "instance_id": "pan-servo",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -5.2,
+      5,
+      17.8
+    ],
+    [
+      -2.7,
+      7.5,
+      17.8
+    ],
+    [
+      -0.2,
+      10,
+      17.8
+    ],
+    [
+      2.3,
+      12.5,
+      20.3
+    ],
+    [
+      32.3,
+      42.5,
+      20.3
+    ],
+    [
+      34.8,
+      47.5,
+      10.3
+    ]
+  ]
+}

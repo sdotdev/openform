@@ -1,0 +1,9 @@
+{
+  "id": "antenna-on-head",
+  "name": "Antenna on head",
+  "parent": "head",
+  "child": "antenna",
+  "moves": {
+    "motion": "fixed"
+  }
+}
