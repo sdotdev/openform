@@ -8,7 +8,9 @@ describe("a project made by a newer openform", () => {
     changeOnDisk(folder, manifest, "openform.json");
 
     await openProject(folder);
+    await $('button[aria-label="Notifications"]').click();
     await expect($("p*=does not know")).toHaveText(expect.stringContaining("surprise"));
+    await browser.keys("Escape");
     await expect($("#panel-brief")).toHaveText(expect.stringContaining("Read only"));
     await expect(brief()).not.toExist();
     await expect($("#panel-brief").$("button=Edit")).not.toExist();
