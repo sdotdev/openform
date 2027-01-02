@@ -46,6 +46,7 @@ pub fn check_sent(provider: Provider, message: &Value, answers: Option<&str>) {
         (Provider::Codex, "initialize") => codex("InitializeParams", params),
         (Provider::Codex, "thread/start") => codex("ThreadStartParams", params),
         (Provider::Codex, "thread/resume") => codex("ThreadResumeParams", params),
+        (Provider::Codex, "thread/archive") => codex("ThreadArchiveParams", params),
         (Provider::Codex, "turn/start") => codex("TurnStartParams", params),
         (Provider::Codex, "turn/interrupt") => codex("TurnInterruptParams", params),
         (Provider::Codex, "item/commandExecution/requestApproval") => {

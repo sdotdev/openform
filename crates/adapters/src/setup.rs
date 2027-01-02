@@ -481,7 +481,7 @@ impl Provider {
                 crew: Crew::KeyUnlessAgreed(
                     "Google's terms allow running Antigravity from another app, as read on 27 December 2026. Even so, a user has reported that Google banned them. The risk is to your Google account, although Google says that a ban only ends your use of Antigravity. An API key does not carry this risk.",
                 ),
-                sign_in: "This version of openform cannot do that yet.",
+                sign_in: "Press Sign in, and finish in your browser.",
                 sign_out: "This removes openform's own folder for Antigravity. Antigravity may also keep the sign-in in your computer's key store, where openform does not touch it. To end it for sure, sign out in Antigravity, or remove its access in your Google account.",
             },
             Self::Other(_) => Facts {
@@ -505,7 +505,7 @@ impl Provider {
                 on_by_default: false,
                 plan_warning: None,
                 crew: Crew::Yes,
-                sign_in: "This version of openform cannot do that yet.",
+                sign_in: "Press Sign in, and finish in your browser.",
                 sign_out: "This removes openform's own folder for Grok Build, with its sign-in. That of your own Grok Build stays.",
             },
         }
