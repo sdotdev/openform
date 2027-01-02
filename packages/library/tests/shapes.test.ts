@@ -21,6 +21,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "led-red-5mm": { size: [5.9, 5.9, 8.6 + 22], floor: -22 },
   "colour-240x240": { size: [39, 44, 4.5], floor: -2 },
   "oled-128x64": { size: [41.2, 26.2, 3.1], floor: 0 },
+  "oled-128x64-242": { size: [61.5, 39.5, 4], floor: 0 },
   "lcd-16x2-i2c": { size: [82, 35, 18], floor: 0 },
   "servo-sg90": { size: [32, 12.4, 29.5], floor: 0 },
   "screw-m2x8": { size: [3.98, 3.98, 8 + 2], floor: -8 },

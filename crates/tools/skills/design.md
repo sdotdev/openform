@@ -1,8 +1,8 @@
 # From an idea to a design
 
-Do not stop between steps to ask; end with the one thing the user can do next.
+After the questions of step 1, do not stop between steps to ask; end with the one thing the user can do next.
 
-1. **Ask** what the product is for, who uses it, and what decides its size: how many of each control, wired or wireless, budget, buy or make. A few questions at a time.
+1. **Ask** what the product is for, who uses it, whether it is a personal project or a finished product to give or sell (the skill "guide" says what that changes; if you do not know this, ask and wait for the answer before you design anything, and keep it in `decisions.md`), and what decides its size: how many of each control, wired or wireless, budget, buy or make. A few questions at a time.
 2. **Requirements.** Write what it must, should and could do, in words that can be tried.
 3. **Parts and pins.** Choose the board first, and check that it can do what the requirements ask. openform cannot try every board in its simulation. It can for an Arduino Uno or Nano and for an ESP32-S3, ESP32-C3 or Raspberry Pi Pico with simple parts, and for an ESP32-S3 it also shows what the board would type as a USB keyboard. An Arduino Mega 2560 cannot be tried there, but openform builds its sketch and writes it to the board. For any other board, design and code it all the same, build with its own tools, and say what is untested.
 4. **Wiring.** Every pin that is used gets one job. Name the pin on both ends of each wire. Check it with `wiring`.

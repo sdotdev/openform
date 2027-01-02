@@ -1,0 +1,19 @@
+{
+  "id": "screen-select-to-board-gnd-2",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "select"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-2"
+  },
+  "colour": "black",
+  "via": [
+    [
+      20.1,
+      47.989999999999995,
+      21.3
+    ]
+  ]
+}

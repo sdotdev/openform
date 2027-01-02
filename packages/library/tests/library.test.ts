@@ -62,7 +62,7 @@ describe("the library", () => {
 
   it("finds a part by any words, in any order", () => {
     expect(ids("arduino")).toEqual(["arduino-uno-r3", "arduino-nano", "arduino-mega-2560"]);
-    expect(ids("I2C screen")).toEqual(["oled-128x64", "lcd-16x2-i2c"]);
+    expect(ids("I2C screen")).toEqual(["oled-128x64", "oled-128x64-242", "lcd-16x2-i2c"]);
     expect(ids("  ")).toHaveLength(LIBRARY.length);
     expect(ids("flux capacitor")).toEqual([]);
     for (const k of LIBRARY) expect(KINDS[k.kind]).toBeTruthy();
