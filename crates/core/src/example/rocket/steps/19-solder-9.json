@@ -1,6 +1,6 @@
 {
   "title": "Solder the white wire to the engine light",
-  "instruction": "Take the white wire for the engine resistor. Slide heat-shrink on, solder it to the + leg of the engine light, and shrink the tube over the joint.",
+  "instruction": "Take the white wire for the engine resistor. Slide heat-shrink on, solder it to the + leg (the longer one) of the engine light, and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "engine-light"

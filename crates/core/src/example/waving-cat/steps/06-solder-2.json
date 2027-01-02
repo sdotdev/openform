@@ -1,6 +1,6 @@
 {
   "title": "Solder the black wires to the batteries for the servo",
-  "instruction": "Slide heat-shrink on. Twist the black wires marked here onto the - lead of the batteries for the servo, solder them in one joint and shrink the tube over it.",
+  "instruction": "With no batteries in the holder, slide heat-shrink on. Twist all the black wires in the picture onto the - lead of the batteries for the servo, solder one joint and shrink the tube over it.",
   "action": {
     "do": "solder",
     "at": "battery"

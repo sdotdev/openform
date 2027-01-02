@@ -1,6 +1,6 @@
 {
   "title": "Solder the red wire to the batteries for the servo",
-  "instruction": "Take the red wire for the petal servo. Slide heat-shrink on, solder it to the + lead of the batteries for the servo, and shrink the tube over the joint.",
+  "instruction": "Take the red wire for the petal servo. Slide heat-shrink on and, with no batteries in the holder, solder it to the + lead of the batteries for the servo, and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "battery"

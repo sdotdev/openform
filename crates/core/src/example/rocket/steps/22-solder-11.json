@@ -1,6 +1,6 @@
 {
   "title": "Solder the yellow wire to the countdown resistor",
-  "instruction": "Take the yellow wire for the Uno. Slide heat-shrink on, solder it to the one leg of the countdown resistor, and shrink the tube over the joint.",
+  "instruction": "Take the yellow wire for the Uno. Slide heat-shrink on, solder it to one leg of the countdown resistor (either: it works both ways round), and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "resistor-count"

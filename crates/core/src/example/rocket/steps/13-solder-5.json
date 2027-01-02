@@ -1,6 +1,6 @@
 {
   "title": "Solder the yellow wire to the buzzer",
-  "instruction": "Take the yellow wire for the Uno. Slide heat-shrink on, solder it to the + leg of the buzzer, and shrink the tube over the joint.",
+  "instruction": "Take the yellow wire for the Uno. Slide heat-shrink on, solder it to the + leg (the longer one) of the buzzer, and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "buzzer"

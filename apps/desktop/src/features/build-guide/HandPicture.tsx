@@ -1,7 +1,10 @@
 // What hands do in a step, acted out with the step's own wires, colours and pins.
-import type { HandAction, Project, Wire } from "@openform/contracts";
+import type { HandAction, Part, Project, Wire } from "@openform/contracts";
+import { entryOf } from "@openform/library";
+import { jumperCm } from "@openform/twin";
 import { motion, useReducedMotion } from "motion/react";
 import { visible } from "../../sessions/visible";
+import { lookOf } from "../../wiring/looks";
 import { fitted, PartClose, socketAt } from "./PartShape";
 import { real, wireColour } from "./paint";
 import { laid } from "./WirePicture";
@@ -24,14 +27,64 @@ function partAt(project: Project, id: string) {
   return { instance, part };
 }
 
-/** The piece's pins where they sit, one of them ringed. */
-function Board({ project, id, pin }: { project: Project; id: string; pin?: string | undefined }) {
-  const { instance, part } = partAt(project, id);
+/**
+ * The part's pins where they are soldered: a light's are the far ends of its legs, away from the
+ * plastic that an iron would melt.
+ */
+function jointsOf(part: Part | undefined) {
   const pins = fitted(part, laid(part?.pins ?? [], part));
-  const on = pins.find((p) => p.pin.id === pin);
+  return part && lookOf(part)?.drawn === "led" ? pins.map((p) => ({ ...p, y: p.y + 48 })) : pins;
+}
+
+/** A battery holder as it is soldered: empty, since a wire on a filled one is live. */
+function EmptyHolder({ cells }: { cells: number }) {
+  const slot = 150 / cells;
   return (
     <g>
-      {part && <PartClose project={project} part={part} at={pins} />}
+      <rect x={-100} y={-95} width={200} height={170} rx={10} fill={real("black")} stroke={real("grey")} />
+      {Array.from({ length: cells }, (_, at) => (
+        <rect
+          // biome-ignore lint/suspicious/noArrayIndexKey: as many as the holder takes, in order.
+          key={at}
+          x={-85}
+          y={-85 + at * slot}
+          width={170}
+          height={slot - 6}
+          rx={8}
+          fill="none"
+          stroke={real("grey")}
+          strokeDasharray="6 5"
+        />
+      ))}
+      <text y={-105} textAnchor="middle" fontSize={16} fill="var(--foreground)">
+        No batteries in yet
+      </text>
+    </g>
+  );
+}
+
+/** The piece's pins where they are soldered, one of them ringed. */
+function Board({ project, id, pin }: { project: Project; id: string; pin?: string | undefined }) {
+  const { instance, part } = partAt(project, id);
+  const pins = jointsOf(part);
+  const on = pins.find((p) => p.pin.id === pin);
+  // "battery-4aa" and "battery-2x18650" are holders; a 9 V battery is not.
+  const cells = Number(/^battery-(\d)(?:aa|x)/.exec((part && entryOf(part)?.id) ?? "")?.[1] ?? 0);
+  return (
+    <g>
+      {cells > 0 ? (
+        <>
+          <EmptyHolder cells={cells} />
+          {pins.map((p) => (
+            <g key={p.pin.id}>
+              <path d={`M ${p.x} 75 V ${p.y}`} stroke={real(p.pin.label === "+" ? "red" : "black")} strokeWidth={4} />
+              <circle cx={p.x} cy={p.y} r={5} fill={real("solder")} stroke={real("black")} />
+            </g>
+          ))}
+        </>
+      ) : (
+        part && <PartClose project={project} part={part} at={pins} />
+      )}
       <text x={-190} y={-135} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--foreground)">
         {visible(instance?.name ?? "")}
       </text>
@@ -48,7 +101,18 @@ function Board({ project, id, pin }: { project: Project; id: string; pin?: strin
   );
 }
 
-function Wires({ wires, strip, still }: { wires: readonly Wire[]; strip: boolean; still: boolean }) {
+function Wires({
+  wires,
+  says = [],
+  strip,
+  still,
+}: {
+  wires: readonly Wire[];
+  /** What is written beside each bar. */
+  says?: readonly string[];
+  strip: boolean;
+  still: boolean;
+}) {
   const gap = Math.min(60, 260 / Math.max(1, wires.length));
   return (
     <>
@@ -76,6 +140,11 @@ function Wires({ wires, strip, still }: { wires: readonly Wire[]; strip: boolean
               strokeWidth={14}
               strokeLinecap="round"
             />
+            {says[i] && (
+              <text x={538} y={y + 6} fontSize={17} fontWeight={700} fill="var(--foreground)">
+                {says[i]}
+              </text>
+            )}
             {strip && (
               // The sleeve coming off the end.
               <motion.rect
@@ -205,9 +274,15 @@ export function HandPicture({
   const own = ids.flatMap((id) => project.wires.find((w) => w.id === id) ?? []);
   // With none named, all of the product's.
   const wires = own.length > 0 ? own : project.wires;
-  const led = project.parts.find((p) => p.settings.colour?.kind === "word");
-  const ledColour = led?.settings.colour?.kind === "word" ? real(led.settings.colour.value) : real("red");
-  const drives = project.parts.some((p) => p.settings.wheel_radius);
+  // To be cut: wires of one colour and length are one bar, with how many.
+  const alike = new Map<string, { wire: Wire; cm: number; count: number }>();
+  for (const wire of action.do === "cut" ? wires : []) {
+    const cm = jumperCm(project, wire) ?? 0;
+    const key = `${wire.colour ?? ""} ${cm}`;
+    alike.set(key, { wire, cm, count: (alike.get(key)?.count ?? 0) + 1 });
+  }
+  const cuts = [...alike.values()].map(({ cm, count }) => (cm ? `${count}× ${cm} cm` : `${count}×`));
+  const spoken = [...alike.values()].map(({ wire }, i) => `${cuts[i]} ${wire.colour ?? ""}`.trim()).join(", ");
   const end =
     action.do === "solder" ? own.flatMap((w) => [w.from, w.to]).find((e) => e.instance_id === action.at) : undefined;
   return (
@@ -215,11 +290,11 @@ export function HandPicture({
       viewBox={action.do === "solder" ? "0 0 640 350" : action.do.endsWith("plug") ? "-150 0 790 320" : "0 0 640 320"}
       className="size-full min-h-64 rounded-2xl bg-muted/50"
       role="img"
-      aria-label={`${SAYS[action.do]}.`}
+      aria-label={action.do === "cut" ? `Cut ${spoken}.` : `${SAYS[action.do]}.`}
     >
       {action.do === "cut" && (
         <>
-          <Wires wires={wires} strip={false} still={still} />
+          <Wires wires={[...alike.values()].map((a) => a.wire)} says={cuts} strip={false} still={still} />
           {action.cm !== undefined && <Length from={120} to={520} says={`${action.cm} cm`} />}
           {/* Scissors coming down onto them, and closing there. */}
           <motion.g
@@ -240,17 +315,14 @@ export function HandPicture({
       {action.do === "strip" && (
         <>
           <Wires wires={wires} strip still={still} />
-          <Length from={470} to={520} says="6 mm" />
+          <Length from={470} to={520} says="5 mm" />
         </>
       )}
       {action.do === "solder" && (
         <g transform="translate(320 180)">
           <Board project={project} id={action.at} pin={end?.pin_id} />
           {(() => {
-            const pin = fitted(
-              partAt(project, action.at).part,
-              laid(partAt(project, action.at).part?.pins ?? [], partAt(project, action.at).part),
-            ).find((p) => p.pin.id === end?.pin_id);
+            const pin = jointsOf(partAt(project, action.at).part).find((p) => p.pin.id === end?.pin_id);
             const [px, py] = [pin?.x ?? 0, pin?.y ?? 0];
             return (
               <>
@@ -454,33 +526,7 @@ export function HandPicture({
             </>
           );
         })()}
-      {action.do === "test" && drives && <Drive still={still} />}
-      {action.do === "test" && !drives && (
-        <>
-          <circle cx={180} cy={170} r={80} fill={real("black")} />
-          <motion.circle
-            cx={180}
-            cy={170}
-            r={48}
-            fill={real("grey")}
-            animate={still ? {} : { scale: [1, 0.85, 0.85, 1] }}
-            transition={{ ...forever, times: [0, 0.15, 0.85, 1] }}
-          />
-          <motion.circle
-            cx={460}
-            cy={140}
-            r={90}
-            fill={ledColour}
-            animate={still ? { opacity: 0.3 } : { opacity: [0, 0.45, 0, 0.45, 0, 0.45, 0] }}
-            transition={forever}
-          />
-          <path d="M 440 280 V 180 M 480 280 V 180" stroke={real("solder")} strokeWidth={6} />
-          <path d="M 420 190 V 140 a 40 40 0 0 1 80 0 v 50 z" fill={ledColour} />
-          <text x={180} y={290} textAnchor="middle" fontSize={20} fill="var(--foreground)">
-            Hold
-          </text>
-        </>
-      )}
+      {action.do === "test" && <Drive still={still} />}
     </svg>
   );
 }
