@@ -8,46 +8,73 @@ permissions:
   contents: read
 jobs:
   time:
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: ["667882671763a8f32ff17b99d1385502f0432539", "0171adc764e766f341978e500eda1c2d0ff096a1"]
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ matrix.ref }}
-          fetch-depth: 0
+          ref: 667882671763a8f32ff17b99d1385502f0432539
+          path: old
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0171adc764e766f341978e500eda1c2d0ff096a1
+          path: new
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .node-version
+          node-version-file: new/.node-version
           package-manager-cache: false
-      - run: rustup toolchain install
-      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
-      - run: pnpm install --frozen-lockfile
-      - run: pip3 install --break-system-packages psutil
-      # Says when each part of the timed run ended, in seconds since the app's own code began.
+      # Prints the clock when main begins, when the watch begins and when the page shows.
+      # With STOP set, ends as soon as the page shows, without the two extra windows.
       - run: |
-          python3 - <<'PY'
-          p = "apps/desktop/src-tauri/src/smoke.rs"
-          s = open(p).read()
-          for before in ('println!("The page shows: {text}");', 'println!("The window {label} was told: {answers}");'):
-              assert before in s
-              s = s.replace(before, before + ' println!("AT {:.2}", start.elapsed().as_secs_f32());')
-          open(p, "w").write(s)
+          cat > patch.py <<'PY'
+          def edit(p, before, after):
+              s = open(p).read()
+              assert before in s, before
+              open(p, "w").write(s.replace(before, after, 1))
+          at = 'println!("AT {n} {{:.3}}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()));'
+          main = "apps/desktop/src-tauri/src/main.rs"
+          s = open(main).read()
+          i = s.index("fn main()")
+          i = s.index("{\n", i) + 2
+          open(main, "w").write(s[:i] + '    ' + at.replace("{n}", "main") + "\n" + s[i:])
+          smoke = "apps/desktop/src-tauri/src/smoke.rs"
+          shown = 'println!("The page shows: {text}");'
+          edit(smoke, shown, shown + " " + at.replace("{n}", "page") + ' if std::env::var_os("STOP").is_some() { app.exit(0); return; }')
+          s = open(smoke).read()
+          i = s.index("pub fn watch(")
+          i = s.index("{\n", i) + 2
+          open(smoke, "w").write(s[:i] + "    " + at.replace("{n}", "watch") + "\n" + s[i:])
           PY
-      - run: VITE_SMOKE_FOLDER="$RUNNER_TEMP/timer-project" pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle
+          for v in old new; do (cd $v && python3 ../patch.py); done
       - run: |
-          for i in 1 2 3 4 5 6; do
-            rm -rf "$RUNNER_TEMP/timer-project"
-            python3 - <<'PY'
-          import os, subprocess, tempfile, time
-          with tempfile.TemporaryDirectory() as data:
-              began = time.monotonic()
-              done = subprocess.run(["target/release/openform"], env={**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"}, capture_output=True, text=True, timeout=180)
-              print("TOTAL %.2f code %d" % (time.monotonic() - began, done.returncode), [l for l in done.stdout.splitlines() if l.startswith("AT ")])
-          PY
+          for v in old new; do
+            (cd $v && rustup toolchain install && npm install -g "$(node -p 'require("./package.json").packageManager')" && pnpm install --frozen-lockfile &&
+             VITE_SMOKE_FOLDER="$RUNNER_TEMP/timer-project" CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-$v" pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle)
           done
-      - run: du -sk apps/desktop/dist; ls -lS apps/desktop/dist/assets | head -8
+      - run: |
+          cat > time.py <<'PY'
+          import os, shutil, statistics, subprocess, tempfile, time
+          runs = {}
+          folder = os.environ["RUNNER_TEMP"] + "/timer-project"
+          for i in range(9):
+              for v in ("old", "new"):
+                  for stop in ("", "1"):
+                      shutil.rmtree(folder, ignore_errors=True)
+                      with tempfile.TemporaryDirectory() as data:
+                          env = {**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"}
+                          if stop: env["STOP"] = "1"
+                          began = time.time()
+                          done = subprocess.run([f"target-{v}/release/openform"], env=env, capture_output=True, text=True, timeout=180)
+                          end = time.time()
+                      at = {l.split()[1]: float(l.split()[2]) for l in done.stdout.splitlines() if l.startswith("AT ")}
+                      row = [at["main"] - began, at["watch"] - at["main"], at["page"] - at["watch"], end - at["page"], end - began]
+                      print("RUN", i, v, "stop" if stop else "full", done.returncode, " ".join("%.2f" % x for x in row))
+                      if i: runs.setdefault((v, stop), []).append(row)
+          print("MEDIAN launch setup page end total")
+          for k, rows in runs.items():
+              print("MEDIAN", k[0], "stop" if k[1] else "full", " ".join("%.2f" % statistics.median(c) for c in zip(*rows)))
+          PY
+          python3 time.py
+          ls -l target-old/release/openform target-new/release/openform
