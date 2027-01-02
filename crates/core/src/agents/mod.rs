@@ -554,11 +554,12 @@ impl Agents {
     }
 
     /// Goes on with an earlier session, unless it is open. No prompt is sent again.
-    pub fn resume(&self, place: Place, session: &SessionId) -> Result<(), CommandError> {
+    /// False when it was open and ready already, so that nothing more will be told of it.
+    pub fn resume(&self, place: Place, session: &SessionId) -> Result<bool, CommandError> {
         let old = hold(&self.live).get(session).cloned();
         if let Some(old) = old {
             if !old.connection.is_closed() {
-                return Ok(());
+                return Ok(!old.connection.is_ready());
             }
             self.end(vec![(session.clone(), old)]);
         }
@@ -613,6 +614,7 @@ impl Agents {
             kept,
             OfCrew::default(),
         )
+        .map(|()| true)
     }
 
     fn open(

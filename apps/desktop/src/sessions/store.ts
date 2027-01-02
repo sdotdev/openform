@@ -366,7 +366,7 @@ export class SessionStore {
     if (had) {
       const openings = this.#openings(had);
       const reply = await this.#send({ command: "resume_session", args: { ...project, session_id: had } });
-      if (reply.result !== "failed") this.#begun(had, openings);
+      if (reply.result === "done") this.#resumed(had, openings, reply.answer);
       return;
     }
     const [provider, model] = partsOf(key);
@@ -379,7 +379,8 @@ export class SessionStore {
     // What was typed meanwhile moves to the chat's own box.
     const { unsent, drafts } = this.#state;
     this.#set({
-      sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })),
+      // The model too, until it is told: Send looks whether this chat is for the one picked.
+      sessions: this.#with(id, (s) => (s.provider ? s : { ...s, provider, model })),
       chosen: id,
       unsent: undefined,
       drafts: { ...drafts, [id]: drafts[id] || unsent || "" },
@@ -621,8 +622,14 @@ export class SessionStore {
       command: "resume_session",
       args: { project_id: this.projectId, session_id: id },
     });
-    if (answer) this.#begun(id, openings);
+    if (answer) this.#resumed(id, openings, answer);
     else engines.look();
+  }
+
+  /** A session that was open already says nothing more of it. */
+  #resumed(id: SessionId, openings: number, answer: { answer: string }) {
+    if (answer.answer === "done") this.#opens(id, true);
+    else this.#begun(id, openings);
   }
 
   /** Its opening may have been told before the command was answered. */
