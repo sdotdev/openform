@@ -48,6 +48,8 @@ A part, `parts/switch.json`. `count` is how many the product uses. A figure that
 }
 ```
 
+Before you write a part that `known_parts` does not have, read its datasheet or maker's page for what it does, its pins, voltages, currents and size, and put the address in `"settings": { "source": { "kind": "word", "value": "https://…" } }`. A part that has one needs no second search. With none to be had, write `guess: ` and why.
+
 One piece of a part in the product, `instances/switch-1.json`. Wires go between pieces, not parts.
 
 ```json file=instances/switch-1.json

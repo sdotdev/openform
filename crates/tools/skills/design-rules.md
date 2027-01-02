@@ -1,5 +1,9 @@
 Read "overview" first when the product has parts: it lists every part with its exact name and known id, and each piece's "at" and "box_mm" (the box around it) in the same coordinates as "at" in a design. Read the project's files, such as a shape's code under cad/, with your file reading tools: a command stops to ask the user, and they may be away.
 
+## Look up a part before you make it
+
+For a bought or wired part that "known_parts" does not have, first search for the exact product and read its datasheet or maker's page: what it does, its pins, supply voltage and current, and its size and mounting holes. Draw its shape and name its pins from that, and give the address as "source" on the part. One good page is enough; stop after a few searches. Do not look up a part again that already has a "source". If you find none or cannot reach the web, give "source": "guess: why", and tell the user which figures are guesses.
+
 Send parts, wires and joints with the tool "design", in the form below without "kind". openform adds them at once or says what is wrong: repair that and call again until it is in. Only without that tool, write the block in your reply.
 
 ```openform
@@ -158,6 +162,7 @@ Rules for a design:
 - Limits: names 60 letters, pin labels 20, each requirement 200, the summary 800, "next" 200; 40 parts, 200 wires, 20 requirements. Only the fields shown.
 - requirements: what the product must do, in the same words as in the brief. priority is "must", "should" or "could".
 - parts: id (letters, digits, - and _), name, count (up to 64), pins with role ground, source, supply, output, input, input_or_output or passive.
+- source: for a bought or wired part that is not known, the web address of the datasheet or page you read for its function, pins and size, or "guess: why" when you could read none.
 - known: use a known part whenever it does the job ("known_parts" lists them, with pins and reach). openform then has its real figures and shape, and can run it. Give "known" with the id, and "chosen" for a figure that is yours to choose, such as {"resistance": 330}. Its pins, shape and name come with it.
 - scene: on a camera part, the place where the product is used, which its camera sees in the simulation: "office" (on a desk in an office), "workshop", "home" (a living room) or "outdoors". Choose it from what the product is for, and give it whenever you add a camera. To change it later, edit "scene" in the part's settings, a word.
 - wires join a pin of one part to a pin of another. "piece" says which one, counted from 1, when a part has several.

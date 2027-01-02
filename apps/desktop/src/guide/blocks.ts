@@ -48,6 +48,8 @@ export interface DesignPart {
   scene?: SceneName;
   /** Bought, not made: its shape only shows where it sits and is not printed. */
   bought?: boolean;
+  /** Where its figures and size were read: a web address, or "guess: " and why. */
+  source?: string;
   /** What it is printed from and how, where that is chosen: a filament's id, walls and infill from 0 to 1. */
   print?: { material?: string; walls?: number; infill?: number };
   /** Its pieces that are there already go where `at` says. */
@@ -330,6 +332,7 @@ function design(raw: Json): Design {
       "shape",
       "language",
       "bought",
+      "source",
       "scene",
       "print",
       "move",
@@ -337,6 +340,11 @@ function design(raw: Json): Design {
     ]);
     must(p.move === undefined || typeof p.move === "boolean", `${here}.move`, "true or false");
     must(p.bought === undefined || typeof p.bought === "boolean", `${here}.bought`, "true or false");
+    must(
+      p.source === undefined || (typeof p.source === "string" && /^(https?:\/\/\S+|guess: .+)$/.test(p.source)),
+      `${here}.source`,
+      'a web address, or "guess: " and why',
+    );
     must(p.chosen === undefined || p.known !== undefined, `${here}.chosen`, "only for a known part");
     must(
       p.language === undefined || p.language === "part code" || p.language === "build123d",
@@ -381,6 +389,7 @@ function design(raw: Json): Design {
       ...(p.language === "build123d" && !from && { language: "build123d" as const }),
       // A known part is bought already, and openform knows what that means for it.
       ...(p.bought === true && !from && { bought: true }),
+      ...(typeof p.source === "string" && !from && { source: p.source }),
       ...(print &&
         !from && {
           print: {
