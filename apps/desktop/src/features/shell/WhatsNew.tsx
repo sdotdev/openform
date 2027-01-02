@@ -7,9 +7,9 @@ import { openWeb } from "./desktop";
 export function WhatsNew({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] overflow-y-auto">
+      <DialogContent className="flex max-h-[80vh] flex-col">
         <DialogTitle>What's new</DialogTitle>
-        <ul className="flex flex-col gap-4">
+        <ul className="flex min-h-0 flex-col gap-4 overflow-y-auto">
           {latest().map((change) => (
             <li key={change.id}>
               <p className={change.major ? "font-semibold" : "font-medium"}>{change.title}</p>
