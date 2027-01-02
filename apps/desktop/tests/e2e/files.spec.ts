@@ -77,7 +77,7 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   const disk = () => page.evaluate(() => (window as unknown as { openformDisk: Record<string, string> }).openformDisk);
   await text.press("Control+Home");
   await text.pressSequentially("// mine\n");
-  await expect(open.getByRole("status")).toHaveText("Not saved");
+  await expect(open.getByRole("status")).toHaveText("Not saved yet. Press Save or Ctrl+S.");
 
   // Another file and another tab, and the typing is still there.
   await files.getByRole("button", { name: /^arm\.hex/ }).click();
@@ -145,7 +145,7 @@ test("a file is edited and saved, and a change made meanwhile is not written ove
   await text.press("Control+s");
   await text.press("Backspace");
   await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
-  await expect(open.getByRole("status")).toHaveText("Not saved");
+  await expect(open.getByRole("status")).toHaveText("Not saved yet. Press Save or Ctrl+S.");
   await expect.poll(typed).toBe("int theirs;\nint mine; // kept");
   await text.press("Control+s");
   await expect(open.getByRole("status")).toHaveText("Saved");

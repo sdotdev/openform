@@ -20,6 +20,8 @@ export const CHANGES: Change[] = [
       "Opening Build, then Buy asks your agent for prices without a press. A found price shows on its line until you take it.",
       "What's new opens here in the app.",
       "The 3D view has more keys and mouse moves, and hand edits say when they are saved.",
+      "Explain on a line of code answers in a box on that line.",
+      "An agent you connected starts without asking.",
     ],
   },
   {

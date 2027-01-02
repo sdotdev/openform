@@ -299,8 +299,9 @@ impl Agents {
             },
             gate: {
                 let gate = Gate::new(books.clone());
-                // A connected agent starts unasked, on Auto and on Manual (record 0055).
-                gate.ask_at_start(false);
+                gate.ask_at_start(app_data.join("agents").join(EVERY_CHANGE).exists());
+                // The chat's agent starts unasked on Manual too (record 0055).
+                gate.start_chats_unasked(true);
                 Arc::new(gate)
             },
             books,
@@ -1149,6 +1150,7 @@ impl Agents {
     pub fn set_every_change(&self, every_change: bool) -> Result<(), CommandError> {
         let _choosing = hold(&self.choosing);
         let file = self.folder.join(EVERY_CHANGE);
+        self.gate.ask_at_start(every_change);
         if every_change {
             save(&file, &true)?;
             self.end_those(|_| true);

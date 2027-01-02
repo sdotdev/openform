@@ -353,10 +353,10 @@ fn ready(core: &Core, project: &ProjectId, times: usize) {
     });
 }
 
-/// openform starts a connected agent unasked. Most tests here are about what the
-/// gate's question does, so they have it asked, as long as every change is.
+/// openform starts a chat's agent unasked. Most tests here are about what the
+/// gate's question does, so they have it asked, as far as Manual does.
 fn asks_at_start(core: Core) -> Core {
-    core.agents.gate().ask_at_start(core.agents.every_change());
+    core.agents.gate().start_chats_unasked(false);
     core
 }
 
