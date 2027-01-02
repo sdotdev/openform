@@ -51,7 +51,7 @@ jobs:
       - run: |
           for v in old new; do
             (cd $v && rustup toolchain install && npm install -g "$(node -p 'require("./package.json").packageManager')" && pnpm install --frozen-lockfile &&
-             VITE_SMOKE_FOLDER="$RUNNER_TEMP/timer-project" CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-$v" pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle)
+             VITE_SMOKE_FOLDER="$RUNNER_TEMP/timer-project" pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle)
           done
       - run: |
           cat > time.py <<'PY'
@@ -66,7 +66,7 @@ jobs:
                           env = {**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"}
                           if stop: env["STOP"] = "1"
                           began = time.time()
-                          done = subprocess.run([f"target-{v}/release/openform"], env=env, capture_output=True, text=True, timeout=180)
+                          done = subprocess.run([f"{v}/target/release/openform"], env=env, capture_output=True, text=True, timeout=180)
                           end = time.time()
                       at = {l.split()[1]: float(l.split()[2]) for l in done.stdout.splitlines() if l.startswith("AT ")}
                       row = [at["main"] - began, at["watch"] - at["main"], at["page"] - at["watch"], end - at["page"], end - began]
@@ -77,4 +77,4 @@ jobs:
               print("MEDIAN", k[0], "stop" if k[1] else "full", " ".join("%.2f" % statistics.median(c) for c in zip(*rows)))
           PY
           python3 time.py
-          ls -l target-old/release/openform target-new/release/openform
+          ls -l old/target/release/openform new/target/release/openform
