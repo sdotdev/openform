@@ -104,7 +104,9 @@
     let far = 0, at = 0;
     for (let i = 1; i < points.length - 1; i++) {
       const p = points[i];
-      const off = long ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / long : dist(a, p);
+      // To the nearest point between the ends, so a stroke that doubles back keeps its reach.
+      const t = long && clamp(((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / long ** 2, 0, 1);
+      const off = dist(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
       if (off > far) [far, at] = [off, i];
     }
     if (far <= near) return [a, b];
@@ -169,7 +171,8 @@
     const by = high / 6;
     const rows = [[]];
     const most = Math.floor((W - 2 * EDGE - 4) / (6 * by));
-    for (const word of text.toUpperCase().split(/\s+/).filter(Boolean)) {
+    // A word longer than a row carries on into the next one.
+    for (const word of text.toUpperCase().match(new RegExp(`\\S{1,${most}}`, "g")) ?? []) {
       const row = rows.at(-1);
       if (row.length && row.join(" ").length + 1 + word.length > most) rows.push([word]);
       else row.push(word);
@@ -177,14 +180,14 @@
     const out = [];
     const top = (H - (rows.length * 9 - 3) * by) / 2;
     rows.forEach((row, r) => {
-      const line = row.join(" ").slice(0, most);
+      const line = row.join(" ");
       const left = (W - (line.length * 6 - 2) * by) / 2;
       [...line].forEach((letter, n) => {
         for (const stroke of FONT[letter]?.split("|") ?? [])
           out.push(stroke.split(" ").map((p) => [left + (n * 6 + +p[0]) * by, top + (r * 9 + +p[1]) * by]));
       });
     });
-    return out;
+    return rows.length * 9 - 3 > (H - 2 * EDGE) / by ? fit(out) : out;
   }
 
   // ---- Patterns ----------------------------------------------------------------------------
