@@ -29,6 +29,8 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
   const [problem, setProblem] = useState<CommandError>();
   const [shown, setShown] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  /** Projects whose sharing the user ended. It is not turned on for them again by itself. */
+  const unshared = useRef(new Set<ProjectId>());
 
   const send = useCallback(
     async (
@@ -116,8 +118,10 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
       setProblem(undefined);
       return send("start_preview");
     },
+    unshared: unshared.current,
     async stop() {
       setProblem(undefined);
+      if (projectId) unshared.current.add(projectId);
       await send("stop_preview");
     },
     async pick(on: boolean) {
@@ -127,6 +131,7 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
     },
     async share(on: boolean) {
       setProblem(undefined);
+      if (projectId) unshared.current[on ? "delete" : "add"](projectId);
       return send("share_preview", on);
     },
     async openWindow() {
@@ -149,7 +154,7 @@ export const OpenApp = createContext<
       open: () => void;
       opening: boolean;
       /** Undefined where the pages cannot be shared with another device. */
-      share?: { url: string | undefined; on: () => void; show: () => void; starting: boolean } | undefined;
+      share?: { url: string | undefined; show: () => void; starting: boolean } | undefined;
     }
   | undefined
 >(undefined);
@@ -161,6 +166,8 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
   const state = preview.now?.state.state;
   const latest = useRef({ preview, link });
   latest.current = { preview, link };
+  /** Sharing that nobody asked for says nothing when it cannot be done. */
+  const quiet = useRef(false);
   // Asked to share, and the server has yet to say whether it does.
   const [asked, setAsked] = useState(false);
   const shared = preview.now?.share?.share;
@@ -183,7 +190,7 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
         else setBusy(undefined);
       } else setBusy(undefined);
       // The preview's dialog is where the reason is written.
-      if (!ok) preview.explain();
+      if (!ok && !(wanted === "share" && quiet.current)) preview.explain();
     };
     void done();
   }, [wanted, state]);
@@ -191,31 +198,41 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
     if (!asked || (!shared && state === "on")) return;
     setAsked(false);
     setBusy(undefined);
-    if (shared !== "on") latest.current.preview.explain();
+    if (shared !== "on" && !quiet.current) latest.current.preview.explain();
   }, [asked, shared, state]);
   const available = preview.now?.available === true;
   const canShare = preview.now?.can_share === true;
   const url = preview.now?.share?.share === "on" ? preview.now.share.url : undefined;
+  const go = useCallback(async (what: "window" | "share") => {
+    setBusy(what);
+    if (latest.current.preview.now?.state.state !== "on") await latest.current.preview.start();
+    setWanted(what);
+  }, []);
+  // The code for a phone is there without being asked for, once each time a project comes to the front.
+  const id = preview.now?.project_id;
+  const front = useRef<ProjectId>(undefined);
+  useEffect(() => {
+    if (!id || !available || !canShare || front.current === id) return;
+    front.current = id;
+    const { preview } = latest.current;
+    if (preview.now?.share?.share === "on" || preview.unshared.has(id)) return;
+    quiet.current = true;
+    void go("share");
+  }, [id, available, canShare, go]);
   return useMemo(() => {
     if (!available) return undefined;
-    const go = async (what: "window" | "share") => {
-      setBusy(what);
-      if (latest.current.preview.now?.state.state !== "on") await latest.current.preview.start();
-      setWanted(what);
-    };
     return {
       open: () => void go("window"),
       opening: busy === "window",
       share: canShare
         ? {
             url,
-            on: () => void go("share"),
             show: () => latest.current.preview.show(true),
             starting: busy === "share",
           }
         : undefined,
     };
-  }, [available, busy, canShare, url]);
+  }, [available, busy, canShare, url, go]);
 }
 
 const says = {

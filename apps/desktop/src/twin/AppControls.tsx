@@ -364,29 +364,20 @@ export function AppControls({ store }: { store: TwinStore }) {
           </Button>
         )}
       </div>
-      {app?.share &&
-        (app.share.url ? (
-          <button
-            type="button"
-            aria-label="Use on your phone: show the link"
-            title="Scan to use on your phone. Press for the link and to stop sharing."
-            className="shrink-0 rounded-md"
-            onClick={app.share.show}
-          >
-            <QrCode text={app.share.url} className="size-28" />
-          </button>
-        ) : (
-          <Button
-            variant="secondary"
-            className="size-28 shrink-0 flex-col whitespace-normal rounded-xl text-center text-xs"
-            title="Share the app on your network, for your phone or tablet"
-            disabled={app.share.starting}
-            onClick={app.share.on}
-          >
-            {app.share.starting && <AsciiSpinner />}
-            Show QR for your phone
-          </Button>
-        ))}
+      {app?.share?.url ? (
+        <button
+          type="button"
+          aria-label="Use on your phone: show the link"
+          title="Scan to use on your phone. Press for the link and to stop sharing."
+          className="shrink-0 rounded-md"
+          onClick={app.share.show}
+        >
+          <QrCode text={app.share.url} className="size-28" />
+        </button>
+      ) : (
+        // Its place is held while it is made, so the buttons do not move under the pointer.
+        app?.share?.starting && <span aria-hidden className="size-28 shrink-0" />
+      )}
     </div>
   );
 }
