@@ -1,0 +1,19 @@
+{
+  "title": "Solder column 2",
+  "instruction": "Join the lower legs of column 2 from key to key with yellow wire. Leave the first wire long, for pin D9.",
+  "action": {
+    "do": "solder",
+    "at": "key-1-2"
+  },
+  "wires": [
+    "board-d9-to-key-1-2-b1",
+    "key-1-2-b2-to-key-2-2-b1",
+    "key-2-2-b2-to-key-3-2-b1",
+    "key-3-2-b2-to-key-4-2-b1",
+    "key-4-2-b2-to-key-5-2-b1",
+    "key-5-2-b2-to-key-6-2-b1"
+  ],
+  "after": [
+    "10-column-1"
+  ]
+}

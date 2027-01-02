@@ -1,0 +1,25 @@
+{
+  "title": "Fit and solder row 6",
+  "instruction": "Push the five buttons of row 6 into their holes, legs pointing left and right, with a dab of glue. Join their upper legs from key to key with white wire. Leave the first wire long, for pin D7.",
+  "pieces": [
+    "key-6-1",
+    "key-6-2",
+    "key-6-3",
+    "key-6-4",
+    "key-6-5"
+  ],
+  "action": {
+    "do": "solder",
+    "at": "key-6-1"
+  },
+  "wires": [
+    "board-d7-to-key-6-1-a1",
+    "key-6-1-a2-to-key-6-2-a1",
+    "key-6-2-a2-to-key-6-3-a1",
+    "key-6-3-a2-to-key-6-4-a1",
+    "key-6-4-a2-to-key-6-5-a1"
+  ],
+  "after": [
+    "08-row-5"
+  ]
+}

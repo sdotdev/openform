@@ -1,0 +1,20 @@
+{
+  "id": "screen",
+  "part_id": "screen",
+  "name": "Screen",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      43.97,
+      24.9
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

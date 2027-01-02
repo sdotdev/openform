@@ -1,0 +1,9 @@
+{
+  "id": "key-3-2-on-frontplate",
+  "name": "8 key on frontplate",
+  "parent": "frontplate",
+  "child": "key-3-2",
+  "moves": {
+    "motion": "fixed"
+  }
+}

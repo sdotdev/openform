@@ -1,0 +1,51 @@
+{
+  "id": "names-bottom-shape",
+  "name": "Key names, bottom, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "names-bottom"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "names-bottom-code"
+        },
+        "revision": "53727d3d3da70194e80e620597a7895ffa0d2a2a98cbdeb6c37dbbbf09a650b6"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Key names, bottom/view.bin",
+        "bytes": 37440,
+        "sha256": "343ec67b9cc4866f612d1c287e8158792a6c6f446cba06842027a02b81c17bdc"
+      },
+      {
+        "path": "cad/Key names, bottom/part.solids.json",
+        "bytes": 28591,
+        "sha256": "02edc2bab2a3c23e12d4741add3f740ff63fe264820bec55df670c40e2daf12b"
+      },
+      {
+        "path": "cad/Key names, bottom/shape.json",
+        "bytes": 1399,
+        "sha256": "6d14b4fa4cbacd9c6611752b9cbe81c9589264875a21f40314b5dab8f50dcd2f"
+      },
+      {
+        "path": "cad/Key names, bottom/part.step",
+        "bytes": 757065,
+        "sha256": "a81129dd6be831d8e4e8db5969fb5dda60326cf557a5da8a5f6a67683110f560"
+      }
+    ]
+  }
+}

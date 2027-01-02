@@ -1,0 +1,51 @@
+{
+  "id": "names-middle-shape",
+  "name": "Key names, middle, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "names-middle"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "names-middle-code"
+        },
+        "revision": "2ec9ee68abc68b85c75097e5611171d653456056cee854c35ce7ca916661e0c8"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Key names, middle/view.bin",
+        "bytes": 32304,
+        "sha256": "e4c93c200b974087fa537560f5c24024deef9ac892a5dde35290a279ed4230de"
+      },
+      {
+        "path": "cad/Key names, middle/part.solids.json",
+        "bytes": 24244,
+        "sha256": "ef0e7737bda921dce1fd162a139b3d239110153b4cc8005a63cb95585f374f48"
+      },
+      {
+        "path": "cad/Key names, middle/shape.json",
+        "bytes": 1375,
+        "sha256": "bbfe7d3d8c589ab2affcac4db40546e763cde09b846fca027675738e6ab50203"
+      },
+      {
+        "path": "cad/Key names, middle/part.step",
+        "bytes": 646358,
+        "sha256": "e8b3963a6196ee4410509bbfd9698923402c361048716a5bf4ed50c163e6788b"
+      }
+    ]
+  }
+}

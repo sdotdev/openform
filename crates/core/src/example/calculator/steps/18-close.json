@@ -1,0 +1,7 @@
+{
+  "title": "Close the case",
+  "instruction": "Set the lid on the case, with no wire under its edge, and drive a screw into each corner. Press 7 × 6 = and see 42.",
+  "after": [
+    "17-sketch"
+  ]
+}

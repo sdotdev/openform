@@ -1,0 +1,19 @@
+{
+  "id": "screen-power-to-board-5v",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -3.81,
+      55.47,
+      21.3
+    ]
+  ]
+}

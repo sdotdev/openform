@@ -1,0 +1,19 @@
+{
+  "id": "screen-ground-to-board-gnd-1",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-1"
+  },
+  "colour": "black",
+  "via": [
+    [
+      -1.27,
+      55.47,
+      21.3
+    ]
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "id": "screen",
+  "name": "Screen",
+  "count": 1,
+  "twin_model": "ssd1306",
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.015,
+      "unit": "kg",
+      "evidence": {
+        "source": "DFRobot DFR0486, SSD1306 OLED display module, https://wiki.dfrobot.com/dfr0486/",
+        "supplied_by": "manufacturer",
+        "obtained": "datasheet",
+        "as_printed": "Module Weight 15 g",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "power",
+      "label": "VCC",
+      "role": "supply",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0486, SSD1306 OLED display module, https://wiki.dfrobot.com/dfr0486/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Operating Voltage 3.3V ~ 5V",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 0.02275,
+        "unit": "A",
+        "evidence": {
+          "source": "DFRobot DFR0486, SSD1306 OLED display module, https://wiki.dfrobot.com/dfr0486/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "Full screen power consumption About 22.75mA",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -3.81,
+          11.5,
+          0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "label": "GND",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          -1.27,
+          11.5,
+          0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "label": "SCL",
+      "role": "input",
+      "can": [
+        "i2c_clock"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0486 schematics, V1.0, https://dfimg.dfrobot.com/wiki/18672/DFR0486_ssd1306-oled-display-module_schematics_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "SCL and SDA are pulled up to VCC",
+          "conditions": "They are as high as the supply of the screen.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          1.27,
+          11.5,
+          0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "label": "SDA",
+      "role": "input_or_output",
+      "can": [
+        "i2c_data"
+      ],
+      "volts": {
+        "state": "known",
+        "number": 3.3,
+        "unit": "V",
+        "range": {
+          "low": 3.3,
+          "high": 5
+        },
+        "evidence": {
+          "source": "DFRobot DFR0486 schematics, V1.0, https://dfimg.dfrobot.com/wiki/18672/DFR0486_ssd1306-oled-display-module_schematics_V1.0.pdf",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "SCL and SDA are pulled up to VCC",
+          "conditions": "They are as high as the supply of the screen.",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "The maker's document does not give it."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          3.81,
+          11.5,
+          0
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "address": {
+      "kind": "whole",
+      "value": 60
+    },
+    "width": {
+      "kind": "whole",
+      "value": 128
+    },
+    "height": {
+      "kind": "whole",
+      "value": 64
+    }
+  }
+}

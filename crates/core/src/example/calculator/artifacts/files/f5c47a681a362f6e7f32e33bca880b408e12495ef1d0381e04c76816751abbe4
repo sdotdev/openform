@@ -1,0 +1,15 @@
+// The lid: a square hole for each key, and a window for the screen with its board's seat under it.
+function main(cad) {
+  const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
+  let lid = box(-43, 43, -57, 65, 26, 28);
+  for (const y of [22, 9, -4, -17, -30, -43]) {
+    for (const x of [-30, -15, 0, 15, 30]) lid = lid.cut(box(x - 3.1, x + 3.1, y - 3.1, y + 3.1, 25, 29));
+  }
+  lid = lid.cut(box(-13.6, 13.6, 34.2, 53.8, 25, 29));
+  lid = lid.cut(box(-20.8, 20.8, 30.7, 57.3, 25, 26.5));
+  for (const x of [-17.5, 17.5]) {
+    for (const y of [33.97, 53.97]) lid = lid.cut(cad.makeCylinder(1.1, 2.1, [x, y, 26]));
+  }
+  for (const [x, y] of [[-38, 60], [38, 60], [-38, -52], [38, -52]]) lid = lid.cut(cad.makeCylinder(1.6, 4, [x, y, 25]));
+  return [{ shape: lid, name: "Lid", colour: "#d9d6cc" }];
+}

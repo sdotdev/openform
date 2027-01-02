@@ -1,0 +1,19 @@
+{
+  "id": "board-d12-to-key-1-5-b1",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d12"
+  },
+  "to": {
+    "instance_id": "key-1-5",
+    "pin_id": "b1"
+  },
+  "colour": "yellow",
+  "via": [
+    [
+      26.75,
+      19.75,
+      21.3
+    ]
+  ]
+}
