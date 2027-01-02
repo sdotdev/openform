@@ -300,6 +300,8 @@ impl Agents {
             gate: {
                 let gate = Gate::new(books.clone());
                 gate.ask_at_start(app_data.join("agents").join(EVERY_CHANGE).exists());
+                // The chat's agent starts unasked on Manual too (record 0055).
+                gate.start_chats_unasked(true);
                 Arc::new(gate)
             },
             books,
@@ -1248,6 +1250,49 @@ impl Agents {
         Some(Arc::new(move |asked| {
             setup::judge(start.clone(), asked, &project)
         }))
+    }
+
+    /// One answer about a piece of code from a small model of the session's
+    /// program, as `judge` starts one. Nothing of it is kept.
+    pub fn explain(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+        code: &str,
+    ) -> Result<String, CommandError> {
+        let provider = fs::read(self.note(session))
+            .ok()
+            .and_then(|text| serde_json::from_slice::<Kept>(&text).ok())
+            .filter(|kept| kept.project == *project)
+            .and_then(|kept| self.known(&kept.provider).ok())
+            .ok_or_else(|| {
+                error(
+                    ErrorCode::NotFound,
+                    "openform does not know which agent this session uses.",
+                    "Open a session, then ask again.",
+                )
+            })?;
+        let access = {
+            let _choosing = hold(&self.choosing);
+            choices::access(&self.choices(), provider, false)?
+        };
+        let (mut start, _) = self.trial("explain", provider, access)?;
+        start.open.pick_models = true;
+        // Only where the program offers it. Codex picks its own (`pick::size`).
+        start.open.model = match provider {
+            Provider::Claude => Some("haiku"),
+            Provider::OpenCode => Some("opencode/big-pickle"),
+            Provider::Other(_) => Some("composer-2.5"),
+            _ => None,
+        }
+        .map(Into::into);
+        setup::explain(start, code).ok_or_else(|| {
+            error(
+                ErrorCode::Internal,
+                "No explanation came back.",
+                "Try again, or ask in the chat.",
+            )
+        })
     }
 
     /// A start that is only checked, in an empty folder, and the engines that it needs.

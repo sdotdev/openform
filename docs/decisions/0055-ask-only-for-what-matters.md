@@ -12,7 +12,7 @@ The owner, after trying the installer: ask "if its deleting or doing something r
   - **The user's, always:** deleting or moving what the agent did not make, writing outside the project or to files that programs and agents take orders from, a command that names a key file, sends (`git push`, `publish`, `ssh`) or changes the system (`sudo`, `format`), and a way out of a maker's sandbox.
   - **A small model decides** everything else: commands, any other fetch, other tools (`setup::judge`). It is the same program and way of paying, on its small model (`luna` for Codex, `haiku` for Claude Code, else the program's default), in a new session in an empty folder, which refuses anything asked of it. It sees the last request and the step, not what the agent says for itself. Only the word "allow" lets the step go. No answer in 30 seconds, or no model, asks the user.
 - The agents are told to ask as before. openform answers, and records the question and answer as `by_rule`.
-- Starting a connected agent is not asked about. A program that lies in the project's own folder is.
+- Starting a connected agent is not asked about. Since 2 Jan a chat's agent is not with Approvals on Manual either; the agents of a team's run then still are. A program that lies in the project's own folder is.
 - Programs openform does not know (0021) still ask the user about every tool.
 
 ## What this cannot catch

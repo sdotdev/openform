@@ -113,7 +113,9 @@ impl Gate {
         // it can do without a sandbox stands on its card. A program that may have
         // come with the project is asked about, whatever the setting.
         let warnings = agent.warnings();
-        let asks = agent.lies_in_its_folder() || self.asks_at_start() && !warnings.is_empty();
+        let chat = agent.in_crew.is_none() && self.chats_start_unasked();
+        let asks =
+            agent.lies_in_its_folder() || !chat && self.asks_at_start() && !warnings.is_empty();
         let wanted = Wanted::run(&format!("Start {}", agent.name), &agent.program)
             .because(why)
             .while_wanted(asking)

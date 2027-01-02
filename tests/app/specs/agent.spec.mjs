@@ -27,15 +27,12 @@ async function said(text) {
 }
 
 describe("an agent in the app", () => {
-  it("asks first, does what is allowed, stops, and is found again", async () => {
+  it("starts unasked, asks before it writes, does what is allowed, stops, and is found again", async () => {
     const folder = await createProject("With an agent");
     await firstRequest("Note it down. fake:edit");
-    // Nothing of it runs before this.
-    await expect(asks("openform asks", "Start OpenCode")).toExist();
-    await allow();
-    await expect(asks("openform asks", "Start OpenCode")).not.toExist();
-
+    // A connected agent starts unasked (record 0055). What it does is asked about.
     await expect(asks("The agent asks", "a file")).toExist();
+    await expect(asks("openform asks", "Start OpenCode")).not.toExist();
     expect(existsSync(join(folder, "notes.txt"))).toBe(false);
     await allow();
     await said("Done.");
@@ -62,8 +59,6 @@ describe("an agent in the app", () => {
 
     // It goes on where it was, and the request goes out once the agent is there again.
     await send("fake:recall");
-    await expect(asks("openform asks", "Start OpenCode")).toExist();
-    await allow();
     // The agent repeats what it was asked first, so it is there twice.
     await browser.waitUntil(async () => (await panel().getText()).split("Note it down. fake:edit").length > 2, {
       timeoutMsg: "the agent forgot what was said before",

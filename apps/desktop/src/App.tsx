@@ -22,6 +22,7 @@ import { Shortcuts, UpdateReady, WasUpdated } from "./features/shell/DesktopNoti
 import { app, resize, showFolder, startDesktop, toggleFullScreen } from "./features/shell/desktop";
 import { Header } from "./features/shell/Header";
 import { focusWhenDrawn, type Views } from "./features/shell/views";
+import { WhatsNew } from "./features/shell/WhatsNew";
 import { keep, REOPEN, read, TAB } from "./own";
 import { Palette } from "./Palette";
 import type { Projects } from "./projects";
@@ -65,6 +66,7 @@ export function App({
   const [views, setViews] = useState<Views>();
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [news, setNews] = useState(false);
   /** Counts the times the opening was asked for again. */
   const [replay, setReplay] = useState(0);
   /** The first start shows openform's question itself. */
@@ -263,6 +265,7 @@ export function App({
         onAbout={() => setSettings("about")}
         onCommands={() => setPalette(true)}
         onShortcuts={() => setShortcuts(true)}
+        onNews={() => setNews(true)}
         onShowFolder={folder === undefined ? undefined : () => void showFolder(folder)}
         project={opened?.project}
         onSoftware={
@@ -272,7 +275,8 @@ export function App({
         }
         onSettings={() => setSettings((part) => (part ? undefined : "ai"))}
       />
-      <WasUpdated version={about?.version} />
+      <WasUpdated version={about?.version} onShow={() => setNews(true)} />
+      <WhatsNew open={news} onOpenChange={setNews} />
       <UpdateReady />
       <Shortcuts open={shortcuts} onOpenChange={setShortcuts} />
       <Waiting

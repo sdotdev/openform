@@ -1,6 +1,18 @@
 import type { BuyingList, Offer, TallyLine } from "@openform/contracts";
 import { describe, expect, test } from "vitest";
-import { change, millionths, offer, plain, seenAgain, type Typed, take, takeAll, waiting, withoutOffer } from "./edit";
+import {
+  change,
+  millionths,
+  offer,
+  placeOf,
+  plain,
+  seenAgain,
+  type Typed,
+  take,
+  takeAll,
+  waiting,
+  withoutOffer,
+} from "./edit";
 
 const typed: Typed = {
   shop: "Shop",
@@ -116,4 +128,11 @@ test("a big pack does not win by its price for one piece when one is needed", ()
   } as unknown as BuyingList;
   const lines = [{ item: "a", needed: 1, cost: { from: "unknown", reason: "" } }] as TallyLine[];
   expect([...waiting(list, lines)]).toEqual([["a", "one"]]);
+});
+
+test("the money follows the computer's place, and nothing is guessed without one", () => {
+  expect(placeOf("en-GB")).toEqual({ country: "GB", currency: "GBP" });
+  expect(placeOf("de-DE")).toEqual({ country: "DE", currency: "EUR" });
+  expect(placeOf("en")).toBeUndefined();
+  expect(placeOf("pt-BR")).toBeUndefined();
 });

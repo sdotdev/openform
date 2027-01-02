@@ -77,7 +77,6 @@ function Box({ piece, x, y, close, store }: Props & { store: SessionStore }) {
         </Button>
       </div>
       <Textarea
-        autoFocus
         aria-label="What do you want to change?"
         placeholder="What do you want to change?"
         className="min-h-16 resize-none rounded-lg bg-muted"

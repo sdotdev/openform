@@ -184,3 +184,13 @@ export function offer(typed: Typed, currency: string, today: string): Offer | st
     brought_by: { who: "user" },
   };
 }
+
+const EURO = new Set("AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" "));
+const OWN: Record<string, string> = { GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", IN: "INR", JP: "JPY" };
+
+/** Where the computer says it is, as "en-GB" does, and the money there. Nothing when it does not say. */
+export function placeOf(language: string): { country: string; currency: string } | undefined {
+  const country = /-([A-Z]{2})\b/.exec(language)?.[1];
+  const currency = country && (EURO.has(country) ? "EUR" : OWN[country]);
+  return country && currency ? { country, currency } : undefined;
+}

@@ -50,19 +50,15 @@ describe("by keyboard alone", () => {
     await browser.keys("fake:approve".split(""));
     await $('button[aria-label="Send message"]').waitForEnabled();
     await browser.keys("Enter");
-    await expect(asks("openform asks")).toExist();
+    await expect(asks("The agent asks")).toExist();
     // The box still has the keyboard, and a question does not take it from someone who types. Deny comes before Allow.
     expect(await focused()).toBe("prompt");
     await $("button=Allow once").waitForEnabled();
     await tabTo("Deny");
     await browser.keys("Tab");
     expect(await focused()).toBe("Allow once");
-    await browser.keys("Enter");
-    await expect(asks("openform asks")).not.toExist();
-    await expect(panel()).not.toHaveText(expect.stringContaining("The agent is starting."));
-
-    await expect(asks("The agent asks")).toExist();
     await press("Deny");
+    await expect(asks("The agent asks")).not.toExist();
     await said("Refused");
   });
 
@@ -91,7 +87,6 @@ describe("by keyboard alone", () => {
     await said("Cut off: openform ended while the agent was working.");
 
     await send("Note it down. fake:edit");
-    await press("Allow once");
     await expect(asks("The agent asks")).toExist();
     await press("Allow once");
     await said("Done.");

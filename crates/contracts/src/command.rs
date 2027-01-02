@@ -550,6 +550,13 @@ pub enum Command {
         session_id: SessionId,
         turn_id: TurnId,
     },
+    /// Explains a piece of code in plain words, to show beside it. A small model of
+    /// the session's agent answers once, apart from the chat, and nothing is kept.
+    Explain {
+        project_id: ProjectId,
+        session_id: SessionId,
+        code: String,
+    },
     Prompt {
         project_id: ProjectId,
         session_id: SessionId,
@@ -648,6 +655,8 @@ pub const TIME_LIMITS_MS: &[(&str, u32)] = &[
     ("save_buying", 15_000),
     ("find_offers", 15_000),
     ("take_offers", 15_000),
+    // A small model answers while the screen waits.
+    ("explain", 60_000),
     ("read_events", 15_000),
     ("read_connections", 15_000),
     ("read_asking", 15_000),
@@ -768,6 +777,7 @@ pub enum Answer {
     Guide(Box<Guide>),
     StepPhoto(Option<String>),
     Offers(Box<OffersTaken>),
+    Explained(String),
     Engines(Engines),
     Built(Box<FirmwareBuild>),
     BoardPorts(Vec<BoardPort>),

@@ -310,6 +310,14 @@ export class SessionStore {
     this.#set({ chosen, problem: undefined });
   };
 
+  /** What a small model of the session's AI says about `code`. Nothing goes into the session. */
+  explain = async (sessionId: SessionId, code: string): Promise<{ text?: string; problem?: string }> => {
+    const args = { project_id: this.projectId, session_id: sessionId, code };
+    const reply = await this.#send({ command: "explain", args });
+    if (reply.result === "failed") return { problem: `${reply.error.message} ${reply.error.next_step}` };
+    return reply.answer.answer === "explained" ? { text: reply.answer.value } : { problem: strange.message };
+  };
+
   /** The session on screen: the chosen one, or the newest. */
   current() {
     const { sessions, chosen } = this.#state;
