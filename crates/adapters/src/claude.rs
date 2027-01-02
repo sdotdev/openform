@@ -225,7 +225,7 @@ fn team() -> Json {
         ),
         "brand": agent(
             "The Brand tab: name, mark, colours and packaging.",
-            "Read openform's skill \"records\" first. Write the product's brand files. Leave the product itself alone.",
+            "Read openform's skill \"brand-rules\" first. Write the brand files you are given, as JSON. Leave the product itself alone.",
             &["look"],
             FILES,
         ),

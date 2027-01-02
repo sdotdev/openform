@@ -1,5 +1,5 @@
 // The box as a PDF at its true size. It reads only what `print.ts` writes
-// (polygon, rect, circle, line and text), so the two files cannot differ in
+// (polygon, path of M L C Q Z, rect, circle, line and text), so the two files cannot differ in
 // layout. It is not a reader for other SVG.
 
 // Widths of Helvetica and Helvetica Bold from space to tilde, for a size of 1000.
@@ -44,6 +44,44 @@ function round(x: number, y: number, w: number, h: number, r: number) {
     `${f(x + r - k)} ${f(bottom)} ${f(x)} ${f(bottom - r + k)} ${f(x)} ${f(bottom - r)} c ${f(x)} ${f(y + r)} l`,
     `${f(x)} ${f(y + r - k)} ${f(x + r - k)} ${f(y)} ${f(x + r)} ${f(y)} c h`,
   ].join(" ");
+}
+
+/** The path of a drawn mark. A curve of one handle is written as one of two, which is all a PDF has. */
+function curves(d: string): string {
+  let at = [0, 0];
+  let start = at;
+  return [...d.matchAll(/([MLCQZ])([^MLCQZ]*)/g)]
+    .flatMap(([, command, rest = ""]) => {
+      if (command === "Z") {
+        at = start;
+        return ["h"];
+      }
+      const figures = rest.split(" ").map(Number);
+      const out: string[] = [];
+      const each = command === "C" ? 6 : command === "Q" ? 4 : 2;
+      for (let i = 0; i < figures.length; i += each) {
+        let points = figures.slice(i, i + each);
+        if (command === "Q") {
+          const [hx = 0, hy = 0, x = 0, y = 0] = points;
+          const [fx = 0, fy = 0] = at;
+          points = [
+            fx + (2 / 3) * (hx - fx),
+            fy + (2 / 3) * (hy - fy),
+            x + (2 / 3) * (hx - x),
+            y + (2 / 3) * (hy - y),
+            x,
+            y,
+          ];
+        }
+        // Points after the first of an M are lines.
+        const op = command === "C" || command === "Q" ? "c" : command === "M" && i === 0 ? "m" : "l";
+        out.push(`${points.map(f).join(" ")} ${op}`);
+        at = points.slice(-2);
+        if (op === "m") start = at;
+      }
+      return out;
+    })
+    .join(" ");
 }
 
 const plain = (text: string) =>
@@ -94,7 +132,8 @@ export function sheetPdf(svg: string): string {
     if (tag === "polygon") {
       const points = (a.points as string).split(" ").map((p) => p.replace(",", " "));
       fill(`${points[0]} m ${points.slice(1).join(" l ")} l h`);
-    } else if (tag === "rect") fill(round(at("x"), at("y"), at("width"), at("height"), at("rx")));
+    } else if (tag === "path") fill(curves(a.d as string));
+    else if (tag === "rect") fill(round(at("x"), at("y"), at("width"), at("height"), at("rx")));
     else if (tag === "circle") fill(round(at("cx") - at("r"), at("cy") - at("r"), 2 * at("r"), 2 * at("r"), at("r")));
     else if (tag === "line") fill(`${a.x1} ${a.y1} m ${a.x2} ${a.y2} l`);
     else if (tag === "text") out.push(words(a as Record<string, string>, text as string));

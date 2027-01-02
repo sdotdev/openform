@@ -556,7 +556,15 @@ file?: BrandFile,
 /**
  * What the file is now. Give it back to `save_brand`.
  */
-revision?: Revision, };
+revision?: Revision, 
+/**
+ * The looks in the folder `brand`, to choose from.
+ */
+directions: Array<BrandLook>, 
+/**
+ * Why a file in it is not shown.
+ */
+faults: Array<string>, };
 
 export type BrandFile = { format: number, 
 /**
@@ -607,7 +615,36 @@ model?: string,
 /**
  * The electrical rating, such as "5 V DC, 1 A".
  */
-rating?: string, };
+rating?: string, 
+/**
+ * A drawn mark, in place of the shape and letters. At most 24 pieces.
+ */
+mark?: Array<MarkPath>, 
+/**
+ * A second colour, as #rrggbb.
+ */
+accent?: string, type_style?: TypeStyle, 
+/**
+ * The thought behind this look. At most 300.
+ */
+idea?: string, 
+/**
+ * Who it is for. At most 200.
+ */
+audience?: string, 
+/**
+ * How the brand speaks. At most 200.
+ */
+voice?: string, 
+/**
+ * What the product is, as its maker would tell it. At most 600.
+ */
+story?: string, };
+
+/**
+ * A look put forward to choose from: `brand/<name>.json`.
+ */
+export type BrandLook = { name: string, file: BrandFile, };
 
 /**
  * Any but the user's own is a proposal: it counts only once the user takes it.
@@ -1681,7 +1718,22 @@ software?: boolean,
  */
 theirs?: boolean, };
 
+/**
+ * One filled piece of a drawn mark, in a square from 0 to 100. Only path data,
+ * so nothing in it can run or load.
+ */
+export type MarkPath = { 
+/**
+ * The commands M, L, C, Q and Z only, with figures. At most 3000 characters.
+ */
+d: string, tone: MarkTone, };
+
 export type MarkShape = "circle" | "square" | "hexagon";
+
+/**
+ * Which of the brand's colours a piece of the mark has.
+ */
+export type MarkTone = "ink" | "paper" | "accent";
 
 /**
  * What one piece weighed, as it was then.
@@ -3218,6 +3270,8 @@ export type TurnStarted = {
  * What was asked, so that history reads as a conversation.
  */
 prompt: string, asked_by: Asker, };
+
+export type TypeStyle = "sans" | "serif" | "rounded" | "mono";
 
 /**
  * A key that the user typed. Only [`crate::command::Command::KeepKey`] carries one,
