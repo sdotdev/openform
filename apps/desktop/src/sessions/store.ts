@@ -178,6 +178,10 @@ const empty: SessionsState = {
 
 const TYPED = "openform.typed.";
 
+/** Words that wait in line, before what was typed since. */
+const joined = (items: Queued[], typed = "") =>
+  [...items.map((q) => q.text), typed].filter((t) => t.trim()).join("\n\n");
+
 function kept(project: ProjectId): Partial<SessionsState> {
   try {
     return JSON.parse(read(TYPED + project) || "{}");
@@ -329,8 +333,8 @@ export class SessionStore {
     this.#set({ problem });
   }
 
-  type(draft: string) {
-    const id = this.current()?.id;
+  /** `id` is the chat that the words are for, when something took a while since they were written. */
+  type(draft: string, id = this.current()?.id) {
     if (!id) return this.#set({ unsent: draft });
     this.#set({ drafts: { ...this.#state.drafts, [id]: draft } });
     // Only what the user pressed Send for goes out by itself.
@@ -418,10 +422,10 @@ export class SessionStore {
   }
 
   /** Sends the text of the session on screen. One that is not open is opened for it first. */
-  async prompt() {
-    // Only when one is on its way: otherwise the words are read at once, as say() needs.
+  async prompt(id = this.current()?.id) {
+    // Which chat it is was settled at the press. Another may be on screen after the wait.
     if (this.#warming) await this.#warming;
-    const id = this.current()?.id;
+    id ??= this.current()?.id;
     const text = id ? this.#state.drafts[id] : undefined;
     if (!id || !text?.trim()) return;
     if (this.#running(id)) {
@@ -448,16 +452,11 @@ export class SessionStore {
       this.#line(id, [...this.#lined(id), { id: ++this.#queuedSoFar, text: words, sending: false }]);
       return this.#queuedSoFar;
     }
-    const kept = this.#state.drafts[id] ?? "";
     // One that could not be opened, or is no longer on screen, has them in its box instead.
     const both = () => [this.#state.drafts[id], words].filter((t) => t?.trim()).join("\n\n");
     if (!this.#state.open.has(id) || this.current()?.id !== id)
       return void this.#set({ drafts: { ...this.#state.drafts, [id]: both() } });
-    this.type(words);
-    const sending = this.prompt();
-    this.type(kept);
-    await sending;
-    if (this.#state.problem) this.#set({ drafts: { ...this.#state.drafts, [id]: both() } });
+    if (!(await this.#deliver(id, false, words))) this.#set({ drafts: { ...this.#state.drafts, [id]: both() } });
   }
 
   #until(ready: () => boolean) {
@@ -492,8 +491,7 @@ export class SessionStore {
       id,
       this.#lined(id).filter((q) => !gone.has(q.id)),
     );
-    const words = [...items.map((q) => q.text), this.#state.drafts[id] ?? ""].filter((t) => t.trim());
-    this.#set({ drafts: { ...this.#state.drafts, [id]: words.join("\n\n") } });
+    this.#set({ drafts: { ...this.#state.drafts, [id]: joined(items, this.#state.drafts[id]) } });
   }
 
   takeBack(id: SessionId, queued: number) {
@@ -566,10 +564,11 @@ export class SessionStore {
     this.#next();
   }
 
-  async #deliver(id: SessionId, again = false): Promise<void> {
-    this.#waits(id, false);
-    const draft = this.#state.drafts[id];
-    if (!draft?.trim()) return;
+  /** Sends what is in the box, or `spoken` past it. False when it did not go out. */
+  async #deliver(id: SessionId, again = false, spoken?: string): Promise<boolean> {
+    if (spoken === undefined) this.#waits(id, false);
+    const draft = spoken ?? this.#state.drafts[id];
+    if (!draft?.trim()) return false;
     const text = expanded(draft);
     const args = { project_id: this.projectId, session_id: id };
     this.#set({ busy: true, problem: undefined });
@@ -581,17 +580,20 @@ export class SessionStore {
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
       const { drafts } = this.#state;
-      this.#set({ busy: false, ...(drafts[id] === draft && { drafts: { ...drafts, [id]: "" } }) });
-      return this.#next();
+      const typed = spoken === undefined && drafts[id] === draft;
+      this.#set({ busy: false, ...(typed && { drafts: { ...drafts, [id]: "" } }) });
+      this.#next();
+      return true;
     }
     // The core says this of a session that has ended, and only then.
     if (sent.error.code !== "not_found" || again) {
       this.#set({ busy: false, problem: sent.error });
-      return this.#next();
+      this.#next();
+      return false;
     }
     const openings = this.#openings(id);
     this.#opens(id, false);
-    this.#waits(id, true);
+    if (spoken === undefined) this.#waits(id, true);
     const opening = await this.#send({ command: "resume_session", args });
     this.#set({ busy: false });
     if (opening.result === "failed") {
@@ -599,6 +601,10 @@ export class SessionStore {
       this.#set({ problem: opening.error });
     } else this.#begun(id, openings);
     this.#next();
+    if (spoken === undefined || opening.result === "failed") return false;
+    // Nothing else holds spoken words, so they wait here for the opening.
+    await this.#until(() => !this.#state.busy && !this.#state.starting.has(id));
+    return this.#deliver(id, true, spoken);
   }
 
   /** Sends what waits for a session that opened while something else was being sent. */
@@ -894,6 +900,14 @@ export class SessionStore {
           if (Object.keys(inView).length) this.onShow?.(inView);
         }
         const from = sid ? this.#state.sessions.find((s) => s.id === sid)?.since[e.payload.call] : undefined;
+        // Its start is not needed again, and the list is copied at every step.
+        if (sid && from !== undefined)
+          this.#set({
+            sessions: this.#with(sid, (s) => {
+              const { [e.payload.call]: _, ...since } = s.since;
+              return { ...s, since };
+            }),
+          });
         item(e.payload.call, (tool) => ({
           ...tool,
           ...(from !== undefined && { took: at - from }),
@@ -998,8 +1012,12 @@ export class SessionStore {
     const first = loaded && !sessions.length ? change.sessions?.at(-1)?.id : undefined;
     if (first && unsent) change = { ...change, unsent: undefined, drafts: { ...this.#state.drafts, [first]: unsent } };
     this.#state = { ...this.#state, ...change };
-    if ("drafts" in change || "unsent" in change) {
-      const { drafts, unsent } = this.#state;
+    if ("drafts" in change || "unsent" in change || "queued" in change) {
+      const { unsent, queued } = this.#state;
+      const drafts = { ...this.#state.drafts };
+      // What waits in line is kept as typed words: a restart loses none and sends none.
+      for (const [id, items] of Object.entries(queued))
+        if (items.length) drafts[id as SessionId] = joined(items, drafts[id as SessionId]);
       const typed = unsent || Object.values(drafts).some(Boolean);
       keep(TYPED + this.projectId, typed ? JSON.stringify({ drafts, unsent }) : "");
     }

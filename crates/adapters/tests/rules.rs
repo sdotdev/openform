@@ -2850,6 +2850,32 @@ fn a_change_of_account_is_looked_at_again() {
     assert_eq!(opened.count(), 1);
 }
 
+/// A helper that was stopped says so after the lead's turn is over.
+#[test]
+fn a_helper_may_close_after_the_turn_but_not_go_on() {
+    let mut talk = Talk::ready(Provider::Codex);
+    talk.prompt("t1");
+    let sent = json!({ "type": "collabAgentToolCall", "id": "a1", "receiverThreadIds": ["s2"] });
+    talk.codex("t1", "item/started", json!({ "item": sent }));
+    talk.stop();
+    talk.codex(
+        "t1",
+        "turn/completed",
+        json!({ "turn": { "id": "t1", "status": "interrupted" } }),
+    );
+    let step = json!({ "type": "commandExecution", "id": "c1", "command": "ls" });
+    let from = |method: &str| {
+        json!({ "method": method, "params": { "threadId": "s2", "turnId": "h1",
+            "turn": { "id": "h1", "status": "interrupted" }, "item": step } })
+    };
+    for closing in ["item/completed", "turn/completed"] {
+        let outputs = talk.hear(&from(closing));
+        assert!(!outputs.iter().any(|o| matches!(o, Output::EndProgram(_))));
+    }
+    let outputs = talk.hear(&from("item/started"));
+    assert!(outputs.iter().any(|o| matches!(o, Output::EndProgram(_))));
+}
+
 /// Codex goals, timers and helpers can go on using the AI with nobody there. The
 /// user would pay for it and see nothing.
 #[test]

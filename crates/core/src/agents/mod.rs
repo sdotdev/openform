@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{env, fs};
 
 use openform_adapters::installed::{Engines, Installed, Missing, RIPGREP, USUAL};
@@ -117,6 +117,8 @@ struct Live {
     connection: Connection,
     /// Set before openform ends it, which is then no trouble to tell the user of.
     closing: AtomicBool,
+    /// The project or openform is closing, so no screen waits to be told.
+    leaving: AtomicBool,
     /// What `resume` needs, with the program's name for the session as it was saved last.
     kept: Mutex<Kept>,
     /// Waits for the session to open.
@@ -139,6 +141,8 @@ fn starts(provider: Provider) -> String {
 
 /// In openform's own folder, never in a project, which can come from anyone.
 const EVERY_CHANGE: &str = "ask-every-change";
+/// How long a request waits for a program that openform is starting again.
+const RESTART: Duration = Duration::from_secs(20);
 
 impl Live {
     /// Saves the program's name for the session, when it has another one now.
@@ -733,6 +737,7 @@ impl Agents {
             engines: found.engines,
             connection,
             closing: AtomicBool::new(false),
+            leaving: AtomicBool::new(false),
             kept: Mutex::new(kept),
             watch: Mutex::default(),
         });
@@ -750,7 +755,11 @@ impl Agents {
                             why.message
                         )
                     }),
-                    Err(_) if watched.closing.load(Ordering::Acquire) => None,
+                    Err(_) if watched.leaving.load(Ordering::Acquire) => None,
+                    // Said, so that no screen goes on waiting for it.
+                    Err(_) if watched.closing.load(Ordering::Acquire) => Some(
+                        "This chat was closed while it started. Send your request again.".into(),
+                    ),
                     // Whoever asked for the start had their reply long ago.
                     Err(why) => Some(format!("{} {}", why.message, why.next_step)),
                 };
@@ -1390,6 +1399,14 @@ impl Agents {
                 "Change the task, or stop the run. Then look at its work and send it back with what you want.",
             ));
         }
+        // A restart of openform's own takes seconds, and nobody is asked anything.
+        let until = Instant::now() + RESTART;
+        while live.connection.is_restarting()
+            && !live.connection.is_closed()
+            && Instant::now() < until
+        {
+            thread::sleep(Duration::from_millis(100));
+        }
         if !live.connection.is_ready() {
             // It would wait for the user's answer, for as long as that takes.
             return Err(error(
@@ -1496,6 +1513,7 @@ impl Agents {
     pub fn close_project(&self, project: &ProjectId) {
         self.gate.close_project(project);
         self.books.close_project(project);
+        self.leave(|live| live.project == *project);
         self.end_those(|live| live.project == *project);
     }
 
@@ -1503,7 +1521,14 @@ impl Agents {
     pub fn close(&self) {
         self.gate.close();
         self.setups.close();
+        self.leave(|_| true);
         self.end_those(|_| true);
+    }
+
+    fn leave(&self, which: impl Fn(&Live) -> bool) {
+        for live in hold(&self.live).values().filter(|live| which(live)) {
+            live.leaving.store(true, Ordering::Release);
+        }
     }
 
     /// All at the same time, because each can take some seconds.

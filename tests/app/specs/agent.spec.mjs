@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { button, createProject, firstRequest, onDisk, openProject, tab } from "../page.mjs";
-import { closeAndRestart } from "../running.mjs";
+import { closeAndRestart, killAndRestart } from "../running.mjs";
 
 const panel = () => $("#panel-session");
 const sendKey = () => $('button[aria-label="Send message"]');
@@ -49,6 +49,17 @@ describe("an agent in the app", () => {
     await said("One moment.");
     await $('button[aria-label="Stop"]').click();
     await said("Stopped.");
+
+    // What waits in line while the agent works is not lost when the window closes.
+    await send("fake:silence");
+    await expect($('button[aria-label="Stop"]')).toExist();
+    await send("and then this");
+    await browser.pause(2000); // WebKit writes its storage a moment later.
+
+    await killAndRestart();
+    await openProject(folder);
+    await expect($("#prompt")).toHaveValue("and then this");
+    await $("#prompt").clearValue();
 
     await closeAndRestart();
     await openProject(folder);

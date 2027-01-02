@@ -1137,3 +1137,28 @@ fn work_that_goes_on_keeps_the_question_about_its_conditions() {
     let fits = bench.fits(&again.attempt.id);
     assert_eq!(fits.conditions_before, Some(vec![fits_well]));
 }
+
+#[test]
+fn a_file_that_takes_a_folder_s_place_clashes_with_all_in_it() {
+    let mut bench = Bench::new();
+    let run = bench.start();
+    let (one, two) = (bench.begin(&run, "a"), bench.begin(&run, "b"));
+    put(&one.folder, "place/first.txt", "first\n");
+    put(&one.folder, "place/second.txt", "second\n");
+    put(&two.folder, "place", "a file\n");
+    bench.finish(&one);
+    let conflicts = bench.clash(&two);
+    assert_eq!(conflicts.len(), 1);
+    bench
+        .crew
+        .resolve(
+            &mut bench.project,
+            &conflicts[0].id,
+            Answer::Attempt,
+            &ChangedBy::User,
+            at(3),
+        )
+        .unwrap();
+    assert_eq!(bench.merge(&two.attempt.id), Outcome::Merged);
+    assert_eq!(bench.read("place"), "a file\n");
+}

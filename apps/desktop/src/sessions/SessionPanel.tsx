@@ -167,12 +167,14 @@ function Sessions({ store }: { store: SessionStore }) {
     const words = command ? command.rest : typed;
     if (command) {
       setRole(command.role, command.on);
-      store.type(words);
+      store.type(words, session?.id);
       if (!words) return;
     }
     // While the agent works, it waits in line.
-    if (running) return void store.prompt();
+    if (running) return void store.prompt(session?.id);
     await store.warmed();
+    // Another chat was opened meanwhile. The request still goes to the one it was written in.
+    if (session && store.current()?.id !== session.id) return void store.prompt(session.id);
     // With no session yet, sending starts one for the request. So it does when the AI
     // was changed in an empty one.
     const at = store.current();
@@ -183,7 +185,7 @@ function Sessions({ store }: { store: SessionStore }) {
     // Only what was pressed for goes out: words added while the session started stay in the box.
     if (made && (session || store.getState().drafts[made.id] === words)) {
       setDue(projectId, undefined);
-      void store.prompt();
+      void store.prompt(made.id);
     }
   };
   const [copying, setCopying] = useState(false);
@@ -198,7 +200,7 @@ function Sessions({ store }: { store: SessionStore }) {
       return false;
     }
     const words = [draft.trim(), copied.lines].filter(Boolean).join("\n\n");
-    store.type(words);
+    store.type(words, session?.id);
     await send(words);
   };
   const answer = (answers: string) => {
