@@ -1,0 +1,53 @@
+# Temporary: where the Apple Silicon start time goes, then and now. Removed before merging.
+name: Start once
+on:
+  push:
+    branches: [claude/project-thread-vyejwi]
+    paths: [.github/workflows/start-once.yml]
+permissions:
+  contents: read
+jobs:
+  time:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ["667882671", "0171adc"]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: rustup toolchain install
+      - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - run: pnpm install --frozen-lockfile
+      - run: pip3 install --break-system-packages psutil
+      # Says when each part of the timed run ended, in seconds since the app's own code began.
+      - run: |
+          python3 - <<'PY'
+          p = "apps/desktop/src-tauri/src/smoke.rs"
+          s = open(p).read()
+          for before in ('println!("The page shows: {text}");', 'println!("The window {label} was told: {answers}");'):
+              assert before in s
+              s = s.replace(before, before + ' println!("AT {:.2}", start.elapsed().as_secs_f32());')
+          open(p, "w").write(s)
+          PY
+      - run: VITE_SMOKE_FOLDER="$RUNNER_TEMP/timer-project" pnpm --filter @openform/desktop exec tauri build --features smoke --no-bundle
+      - run: |
+          for i in 1 2 3 4 5 6; do
+            rm -rf "$RUNNER_TEMP/timer-project"
+            python3 - <<'PY'
+          import os, subprocess, tempfile, time
+          with tempfile.TemporaryDirectory() as data:
+              began = time.monotonic()
+              done = subprocess.run(["target/release/openform"], env={**os.environ, "OPENFORM_TEST_DATA": data, "OPENFORM_SMOKE_TIMED": "1"}, capture_output=True, text=True, timeout=180)
+              print("TOTAL %.2f code %d" % (time.monotonic() - began, done.returncode), [l for l in done.stdout.splitlines() if l.startswith("AT ")])
+          PY
+          done
+      - run: du -sk apps/desktop/dist; ls -lS apps/desktop/dist/assets | head -8
