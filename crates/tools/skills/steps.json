@@ -62,6 +62,17 @@
     "instruction": "Fit the {part} onto its pivot on the {on}, where the picture shows.",
     "check": "It moves freely and does not fall off."
   },
+  "tape": {
+    "title": "Tape the {part} in",
+    "instruction": "Put thin double-sided tape on the {face} of the {part}, peel it, and press the {part} into its place on the {on}.",
+    "tools": ["Double-sided tape", "Scissors"],
+    "check": "It stays put when you turn the {on} over."
+  },
+  "slot": {
+    "title": "Slide the {part} into its slot",
+    "instruction": "Line the {part} up with its slot in the {on} and push it in until it stops.",
+    "check": "It sits level and does not rattle."
+  },
   "panel": {
     "title": "Fit the {part}",
     "instruction": "Push the {part} into its place on the {on}, wires first, and hold it from behind with a dab of hot glue.",
