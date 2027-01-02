@@ -96,6 +96,13 @@ const ready = (page: Page, session = "ses-1", resumed = false) =>
     ["session.ready", { provider: "opencode", model: "fake", resumed }, { session_id: session, turn_id: undefined }],
   ]);
 
+/** Something was asked and answered, so the chat is no longer an empty one. */
+const answeredOnce = (page: Page) =>
+  events(page, [
+    ["turn.started", { prompt: "Make a lid", asked_by: { who: "user" } }],
+    ["turn.ended", { outcome: "completed", interrupted: false }],
+  ]);
+
 async function begin(page: Page) {
   await start(page);
   await ready(page);
@@ -270,7 +277,7 @@ test("an agent that is ready says so, and the box has the focus after the yes", 
   await start(page);
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await ready(page);
-  await expect(panel).toContainText("OpenCode is ready and waits for you.");
+  await expect(panel).toContainText("What do you want to change?");
   await expect(panel).toContainText("Ready. Write what you want, then press Send.");
   await expect(page.getByRole("textbox", { name: "Request" })).toBeFocused();
   await accessible(page);
@@ -319,8 +326,7 @@ test("Enter sends, Shift and Enter breaks the line, and what the brief says wait
   });
   await events(page, [["turn.started", { prompt: "A desk arm", asked_by: { who: "user" } }]]);
   // A second session starts with an empty box: the brief was for the first.
-  await page.getByRole("button", { name: /^AI:/ }).press("Enter");
-  await page.getByRole("menuitem", { name: /^Start a new session/ }).press("Enter");
+  await page.getByRole("button", { name: "New chat" }).press("Enter");
   await expect(box).toHaveValue("");
 });
 
@@ -412,6 +418,23 @@ test("a request shows the reply as it streams, its tools, and how it ended", asy
   await events(page, [["turn.ended", { outcome: "completed", interrupted: false }]]);
   await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+test("steps that read alike fold into one line that opens to each", async ({ page }) => {
+  await open(page);
+  await begin(page);
+  for (const call of ["c1", "c2", "c3"])
+    await events(page, [
+      ["tool.started", { call, tool: "command", label: "pnpm test" }],
+      ["tool.ended", { call, outcome: "completed", interrupted: false }],
+    ]);
+  const list = page.getByRole("list", { name: "Requests and replies" });
+  const run = list.getByRole("button").filter({ hasText: "Ran a command" });
+  await expect(run).toHaveCount(1);
+  await expect(run).toContainText("× 3");
+  await run.press("Enter");
+  await expect(run).toHaveCount(4);
+  await accessible(page);
 });
 
 test("Deny takes the focus when a question arrives, and comes first", async ({ page }) => {
@@ -661,12 +684,20 @@ test("each session keeps its own typed text", async ({ page }) => {
   const ready = (id: string) =>
     events(page, [["session.ready", { provider: "codex", resumed: false }, { session_id: id, turn_id: undefined }]]);
   await ready("ses-1");
+  const askedIn = async (session_id: string, turn_id: string) => {
+    await events(page, [
+      ["turn.started", { prompt: "Make a lid", asked_by: { who: "user" } }, { session_id, turn_id }],
+    ]);
+    await events(page, [["turn.ended", { outcome: "completed", interrupted: false }, { session_id, turn_id }]]);
+  };
+  await askedIn("ses-1", "t1");
   await box.fill("For the first");
   await ready("ses-2");
-  await page.getByRole("combobox", { name: "Session" }).selectOption({ value: "ses-2" });
+  await askedIn("ses-2", "t2");
+  await page.getByRole("combobox", { name: "Chat" }).selectOption({ value: "ses-2" });
   await expect(box).toHaveValue("");
   await box.fill("For the second");
-  await page.getByRole("combobox", { name: "Session" }).selectOption({ value: "ses-1" });
+  await page.getByRole("combobox", { name: "Chat" }).selectOption({ value: "ses-1" });
   await expect(box).toHaveValue("For the first");
 });
 
@@ -792,6 +823,7 @@ test("the box names the program that gets the text, and another one needs a new 
   await events(page, [
     ["session.ready", { provider: "codex", model: "fake-model", resumed: false }, { turn_id: undefined }],
   ]);
+  await answeredOnce(page);
   const picker = page.getByRole("button", { name: /^AI:/ });
   await expect(picker).toContainText("Codex, fake-model");
   await picker.press("Enter");
@@ -822,6 +854,7 @@ test("with Auto, a program at its limit is offered to another, which starts only
   await page.addInitScript(() => localStorage.setItem("openform.provider", "codex"));
   await open(page);
   await start(page);
+  await answeredOnce(page);
   await page.getByRole("button", { name: /^AI:/ }).press("Enter");
   await page.getByRole("menuitemcheckbox", { name: /^Auto/ }).press("Enter");
   await expect(page.locator("#panel-session")).toContainText("Codex is at its limit. Claude Code can go on");
@@ -837,6 +870,7 @@ test("with Auto, a limit reported during the chat offers the other plan", async 
   await page.addInitScript((list) => Object.assign(window, { openformConnections: { list, app: [] } }), list);
   await open(page);
   await start(page);
+  await events(page, [["turn.started", { prompt: "Make a lid", asked_by: { who: "user" } }]]);
   const panel = page.locator("#panel-session");
   await expect(panel).not.toContainText("is at its limit");
   await events(page, [

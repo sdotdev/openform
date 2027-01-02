@@ -8,7 +8,8 @@ import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSy
 import { ThinkingLoader } from "@/components/affectui/thinking-loader";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
-import { choiceOf, partsOf } from "../connections/local";
+import { asked } from "@/guide/briefing";
+import { choiceOf, fits, partsOf } from "../connections/local";
 import { OpenConnections } from "../connections/open";
 import { useConnections } from "../connections/store";
 import { unpaid, whyNot } from "../connections/words";
@@ -59,6 +60,12 @@ const select = "h-8 rounded-lg border border-input bg-background px-2";
 const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
 
+/** A chat goes by the first thing asked in it. */
+function chatName({ turns, provider }: AgentSession) {
+  const first = asked(turns[0]?.prompt ?? "").words.split("\n")[0];
+  return first ? `${first.slice(0, 60)} (${providerName(provider)})` : "New chat";
+}
+
 function Sessions({ store }: { store: SessionStore }) {
   const { opened, state, session: core } = useProject();
   const idea = state.brief.text.trim();
@@ -106,6 +113,8 @@ function Sessions({ store }: { store: SessionStore }) {
   const turn = session?.turns.at(-1);
   const earlier = session && all !== session.id ? Math.max(0, session.turns.length - SHOWN) : 0;
   const running = turn !== undefined && turn.ended === undefined;
+  /** A chat where nothing was asked yet, such as one started ahead of the first request. */
+  const blank = session !== undefined && session.turns.length === 0;
   /** The agent ended with a question to the user. */
   const askedBack = turn?.ended?.outcome === "completed" && asksBack(turn.items);
   const last = turn?.ended ? turn.items.at(-1) : undefined;
@@ -119,8 +128,8 @@ function Sessions({ store }: { store: SessionStore }) {
   );
   const sessionChoice = session && choiceOf(session.provider, session.model);
   // A program not among the ticked ones takes a new session.
-  const asked =
-    session && changed === session.id && sessionChoice && pool.length > 0 && !pool.includes(sessionChoice)
+  const switched =
+    session && !blank && changed === session.id && sessionChoice && pool.length > 0 && !pool.includes(sessionChoice)
       ? chosen
       : undefined;
   /** With Auto, the program to go on with while the session's own is at its limit. */
@@ -131,7 +140,7 @@ function Sessions({ store }: { store: SessionStore }) {
     best?.state !== "limited"
       ? chosen
       : undefined;
-  const another = asked ?? atLimit;
+  const another = switched ?? atLimit;
   const nameOf = (choice: string) => local.find((m) => m.value === choice)?.title ?? providerName(partsOf(choice)[0]);
   /** The programs to pick from. With a session, its own comes with its model, whatever its state. */
   const listed = (connections.list ?? []).map((c) => ({ provider: c.provider, why: whyNot(c) }));
@@ -162,8 +171,11 @@ function Sessions({ store }: { store: SessionStore }) {
     }
     // While the agent works, it waits in line.
     if (running) return void store.prompt();
-    // With no session yet, sending starts one for the request.
-    if (!session) await start();
+    await store.warmed();
+    // With no session yet, sending starts one for the request. So it does when the AI
+    // was changed in an empty one.
+    const at = store.current();
+    if (!at || (!at.turns.length && chosenChoice && !fits(at, chosenChoice))) await start();
     const made = store.current();
     // A start that needs something first, such as a download, goes on by itself.
     if (!session && !made && words.trim()) setDue(projectId, { ...due, words, tried: standing });
@@ -209,6 +221,7 @@ function Sessions({ store }: { store: SessionStore }) {
   /** Words spoken on a call: sent at once, and what is typed in the box stays there. */
   const sendSpoken = async (words: string) => {
     if (readOnly || halting) return;
+    await store.warmed();
     if (!store.current()) await start();
     const at = store.current();
     if (!at) return;
@@ -322,8 +335,8 @@ function Sessions({ store }: { store: SessionStore }) {
     if (waiting.has(session.id))
       return { words: "Your request is sent as soon as the agent is ready.", seen: turn !== undefined };
     if (asksToStart) return { words: "Answer the question above, so that the agent can start.", seen: true };
-    if (isStarting) return { words: "The agent is starting. You can write your request now.", seen: true };
-    if (!isOpen) return { words: "This session has ended. Send a request to go on with it.", seen: true };
+    if (isStarting) return { words: "The agent is starting. You can write your request now.", seen: !blank };
+    if (!isOpen && !blank) return { words: "This session has ended. Send a request to go on with it.", seen: true };
     return { words: after(), seen: false };
   }
   function after() {
@@ -359,10 +372,10 @@ function Sessions({ store }: { store: SessionStore }) {
         deny.current?.focus({ preventScroll: true });
       }}
     >
-      {sessions.length > 1 && (
+      {sessions.some((s) => s.turns.length) && (
         <div className="flex items-center gap-2">
           <Label htmlFor="session" className="sr-only">
-            Session
+            Chat
           </Label>
           <select
             id="session"
@@ -370,13 +383,24 @@ function Sessions({ store }: { store: SessionStore }) {
             value={session?.id}
             onChange={(e) => store.choose(e.target.value as AgentSession["id"])}
           >
-            {sessions.map((s, at) => (
-              <option key={s.id} value={s.id}>
-                {at + 1}. {providerName(s.provider)}
-                {s.model ? `, ${s.model}` : ""}
-              </option>
-            ))}
+            {sessions
+              .filter((s) => s.turns.length || s.id === session?.id)
+              .toReversed()
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {chatName(s)}
+                </option>
+              ))}
           </select>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={cannotStart || blank}
+            onClick={() => chosenChoice && void store.newChat(chosenChoice)}
+          >
+            <Plus aria-hidden className="size-4" />
+            New chat
+          </Button>
         </div>
       )}
       <Problem error={connections.problem} />
@@ -473,18 +497,16 @@ function Sessions({ store }: { store: SessionStore }) {
               <ThinkingLoader label={`Starting ${name}…`} />
             </div>
           ) : (
-            <p className="text-muted-foreground">
-              {isOpen
-                ? `${name} is ready and waits for you. Write below what you want to make, then press Send.`
-                : "Nothing has been asked in this session yet."}
-            </p>
+            <div className="m-auto">
+              <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
+            </div>
           )
         }
       />
       {/* By the box, where the hand is. The oldest is at the bottom, so that neither
           new words nor a new question moves its buttons. */}
       {approvals.length > 0 && (
-        <div className="flex max-h-[65%] shrink-0 flex-col-reverse gap-2 overflow-auto p-px [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
+        <div className="flex max-h-[65%] min-h-24 flex-col-reverse gap-2 overflow-auto p-px [@media(max-height:600px)]:max-h-none [@media(max-height:600px)]:overflow-visible">
           {approvals.map((approval, at) => (
             <ApprovalCard
               key={approval.id}
@@ -509,10 +531,10 @@ function Sessions({ store }: { store: SessionStore }) {
           </p>
           {readOnly && <Status tone="locked">Read only</Status>}
         </div>
-        {session && sessionChoice && another && chosenChoice && chosenChoice !== sessionChoice && (
+        {session && !blank && sessionChoice && another && chosenChoice && chosenChoice !== sessionChoice && (
           <div className="grid gap-1 rounded-xl border px-3 py-2 text-xs">
             <p>
-              {asked
+              {switched
                 ? `What you write here goes to ${nameOf(sessionChoice)}. ${nameOf(chosenChoice)} needs a new session.`
                 : `${nameOf(sessionChoice)} is at its limit. ${nameOf(chosenChoice)} can go on in a new session, which does not know this conversation.`}
             </p>
@@ -579,6 +601,9 @@ function Sessions({ store }: { store: SessionStore }) {
                 // Changed words were not sent, so they wait for a press.
                 if (due && text !== due.words) setDue(projectId, undefined);
                 store.type(text);
+                // The agent starts while the request is written.
+                const ready = chosen?.state === "ready" || chosen?.state === "not_checked";
+                if (text.trim() && !running) store.warm(ready ? chosenChoice : undefined);
               }}
               readOnly={readOnly || listening || copying || hearing !== ""}
               tools={<VoiceButtons voice={voice} disabled={readOnly} calls />}
@@ -594,7 +619,7 @@ function Sessions({ store }: { store: SessionStore }) {
                 hearing !== "" ||
                 copying ||
                 // What is typed while the agent works waits in line, whatever else goes on.
-                (running ? halting : busy || (session ? waiting.has(session.id) : chosen === undefined))
+                (running ? halting : busy || (session && !blank ? waiting.has(session.id) : chosen === undefined))
               }
               status={running ? "streaming" : "ready"}
               stopping={halting}
@@ -614,11 +639,15 @@ function Sessions({ store }: { store: SessionStore }) {
               ]}
               // With a session, this is who gets the text.
               model={
-                auto && best && (!session || sessionChoice === best.provider || pool.includes(sessionChoice ?? ""))
-                  ? pool.length > 1
-                    ? (sessionChoice ?? chosenChoice ?? "")
-                    : AUTO
-                  : (sessionChoice ?? chosenChoice ?? "")
+                blank && chosenChoice
+                  ? auto
+                    ? AUTO
+                    : chosenChoice
+                  : auto && best && (!session || sessionChoice === best.provider || pool.includes(sessionChoice ?? ""))
+                    ? pool.length > 1
+                      ? (sessionChoice ?? chosenChoice ?? "")
+                      : AUTO
+                    : (sessionChoice ?? chosenChoice ?? "")
               }
               picked={pool}
               onPickedChange={(next) => {
@@ -631,16 +660,6 @@ function Sessions({ store }: { store: SessionStore }) {
               modelEmpty={connections.list ? "None is set up" : "Looking…"}
               modelExtra={
                 <div className="mt-1 border-t pt-1">
-                  {session && (
-                    <Menu.Item className={ITEM} disabled={cannotStart} onClick={() => void start()}>
-                      <Plus aria-hidden className="size-4 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block text-xs">
-                          Start a new session{chosenChoice && ` with ${nameOf(chosenChoice)}`}
-                        </span>
-                      </span>
-                    </Menu.Item>
-                  )}
                   <Menu.Item className={ITEM} onClick={connect}>
                     <Bot aria-hidden className="size-4 shrink-0" />
                     <span className="text-xs">Set up AI</span>
@@ -651,7 +670,7 @@ function Sessions({ store }: { store: SessionStore }) {
           )}
         </div>
         {/* One line until it is asked for: the whole text is long. */}
-        {!session && hasBox && chosen && (
+        {(!session || blank) && approvals.length === 0 && hasBox && chosen && (
           <details className="px-1 text-xs text-muted-foreground">
             <summary className="cursor-pointer">What {providerName(chosen.provider)} can do here</summary>
             <p className="max-h-32 overflow-auto pt-1">{chosen.facts.at_start}</p>

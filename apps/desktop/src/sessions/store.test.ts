@@ -508,3 +508,24 @@ test("words spoken while a session opens are sent once it has, and what is typed
   expect(sent[0]).not.toContain("half typed");
   expect(store.getState().drafts.s).toBe("half typed");
 });
+
+test("an agent started ahead of the first request gets that request, and no second chat", async () => {
+  const { store, sent, ready, draft } = await talk();
+  store.type("A macro");
+  store.warm("codex");
+  store.warm("codex");
+  store.type("A macropad");
+  await store.warmed();
+  expect(sent).toEqual(["start_session"]);
+  expect(draft()).toBe("A macropad");
+  await store.prompt();
+  await ready();
+  expect(sent).toEqual(["start_session", "prompt A macropad"]);
+});
+
+test("a new chat uses an empty one of the same program", async () => {
+  const { store, sent } = await talk();
+  await store.newChat("codex");
+  await store.newChat("codex");
+  expect(sent).toEqual(["start_session"]);
+});

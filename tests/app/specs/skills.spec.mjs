@@ -55,8 +55,7 @@ describe("the user's own skills", () => {
     // The user's yes was for this text, whatever becomes of the folder.
     writeFileSync(join(skill, "SKILL.md"), text.replace("one word", "three words"));
 
-    await $('button[aria-label^="AI: "]').click();
-    await $('//*[@role="menuitem" and contains(., "Start a new session")]').click();
+    await button("New chat").click();
     await send("fake:read_skill");
     await answered("Name every part in two words.");
     await saying("short-names");

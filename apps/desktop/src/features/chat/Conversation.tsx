@@ -329,12 +329,8 @@ function Answered() {
   );
 }
 
-/** A tool's step, folded to one line. */
-function ToolStep({ item, live }: { item: Extract<Turn["items"][number], { kind: "tool" }>; live: boolean }) {
-  const { folder } = useProject().opened;
-  const { store } = useShown();
-  const { own } = stepName(shortly(item.label, folder));
-  const status: ToolCallStatus = item.interrupted
+const stepStatus = (item: Extract<Item, { kind: "tool" }>): ToolCallStatus =>
+  item.interrupted
     ? "warning"
     : item.outcome === "completed"
       ? "success"
@@ -343,6 +339,13 @@ function ToolStep({ item, live }: { item: Extract<Turn["items"][number], { kind:
         : item.outcome
           ? "quiet"
           : "running";
+
+/** A tool's step, folded to one line. */
+function ToolStep({ item, live }: { item: Extract<Turn["items"][number], { kind: "tool" }>; live: boolean }) {
+  const { folder } = useProject().opened;
+  const { store } = useShown();
+  const { own } = stepName(shortly(item.label, folder));
+  const status = stepStatus(item);
   // The line says what kind of step it is. What exactly ran is inside.
   const whole = !own;
   const diffs = item.diffs ?? [];
@@ -399,6 +402,37 @@ function lastBrief(items: Item[]) {
   return items.findLast(
     // Only one that reads as a brief takes a card's place.
     (i) => i.kind === "reply" && readParts(i.text.replace(/\r\n/g, "\n")).some((p) => p.block?.kind === "brief"),
+  );
+}
+
+/** The same done step over and over is one line. One with a change to see stays by itself. */
+function repeats(steps: Item[], folder: string) {
+  const runs: { same: string | undefined; steps: [Item, ...Item[]] }[] = [];
+  for (const item of steps) {
+    const same =
+      item.kind === "tool" && item.outcome !== undefined && !item.diffs?.length && !handoffOf(item)
+        ? JSON.stringify([wordsOf(item, folder), item.outcome, item.interrupted])
+        : undefined;
+    const run = runs.at(-1);
+    if (same !== undefined && run?.same === same) run.steps.push(item);
+    else runs.push({ same, steps: [item] });
+  }
+  return runs.map((run) => run.steps);
+}
+
+/** Steps that read alike, which open to each of them. */
+function ToolRun({ steps, children }: { steps: [Item, ...Item[]]; children: ReactNode }) {
+  const { folder } = useProject().opened;
+  const first = steps[0] as Extract<Item, { kind: "tool" }>;
+  return (
+    <ToolCallCard
+      name={`${visible(wordsOf(first, folder))} × ${steps.length}`}
+      state={toolState(first.outcome, first.interrupted)}
+      status={stepStatus(first)}
+      duration={steps.reduce((all, i) => all + ((i.kind === "tool" && i.took) || 0), 0) || undefined}
+    >
+      {children}
+    </ToolCallCard>
   );
 }
 
@@ -567,7 +601,15 @@ const Answer = memo(function Answer({
                 changed={own.some((i) => i.kind === "tool" && !!i.diffs?.length)}
                 failed={own.filter((i) => i.kind === "tool" && i.outcome === "failed").length}
               >
-                {own.map(draw)}
+                {repeats(own, folder).map((run) =>
+                  run.length === 1 ? (
+                    draw(run[0])
+                  ) : (
+                    <ToolRun key={`run-${(run[0] as Extract<Item, { kind: "tool" }>).call}`} steps={run}>
+                      {run.map(draw)}
+                    </ToolRun>
+                  ),
+                )}
                 {own.map(
                   (i) =>
                     i.kind === "tool" &&

@@ -25,7 +25,7 @@ import {
   type TurnEnded,
   type TurnId,
 } from "@openform/contracts";
-import { partsOf } from "../connections/local";
+import { fits, partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
 import { asked, briefed, carries, expanded } from "../guide/briefing";
 import { keep, read } from "../own";
@@ -338,8 +338,67 @@ export class SessionStore {
     if (from) this.#waits(from, false);
   }
 
+  #warming: Promise<void> | undefined;
+  /** What was already tried ahead of a Send. A failure is told when Send is pressed, not here. */
+  readonly #warmed = new Set<string>();
+
+  /**
+   * Starts the agent while the request is being written, so that Send does not wait for
+   * it. `choice` is for a project with no chat yet.
+   */
+  warm(choice: string | undefined) {
+    const { loaded, busy, open, starting } = this.#state;
+    const id = this.current()?.id;
+    const key = id ?? choice;
+    if (!loaded || busy || !key || this.#warming || this.#warmed.has(key)) return;
+    if (id && (open.has(id) || starting.has(id) || this.#running(id))) return;
+    this.#warmed.add(key);
+    this.#warming = this.#warm(id, key).finally(() => {
+      this.#warming = undefined;
+    });
+  }
+
+  /** Done when no start ahead of a Send is on its way. */
+  warmed = () => this.#warming ?? Promise.resolve();
+
+  async #warm(had: SessionId | undefined, key: string) {
+    const project = { project_id: this.projectId };
+    if (had) {
+      const openings = this.#openings(had);
+      const reply = await this.#send({ command: "resume_session", args: { ...project, session_id: had } });
+      if (reply.result !== "failed") this.#begun(had, openings);
+      return;
+    }
+    const [provider, model] = partsOf(key);
+    const reply = await this.#send({
+      command: "start_session",
+      args: { ...project, provider, ...(model && { model }) },
+    });
+    if (reply.result !== "done" || reply.answer.answer !== "session") return;
+    const id = reply.answer.value;
+    // What was typed meanwhile moves to the chat's own box.
+    const { unsent, drafts } = this.#state;
+    this.#set({
+      sessions: this.#with(id, (s) => ({ ...s, provider: s.provider || provider })),
+      chosen: id,
+      unsent: undefined,
+      drafts: { ...drafts, [id]: drafts[id] || unsent || "" },
+    });
+    this.#begun(id, 0);
+  }
+
+  /** An empty chat: one that is there already, or a new one. */
+  async newChat(choice: string) {
+    await this.warmed();
+    const empty = this.#state.sessions.findLast((s) => !s.turns.length);
+    if (empty && fits(empty, choice)) return this.choose(empty.id);
+    await this.start(choice);
+  }
+
   /** Sends the text of the session on screen. One that is not open is opened for it first. */
   async prompt() {
+    // Only when one is on its way: otherwise the words are read at once, as say() needs.
+    if (this.#warming) await this.#warming;
     const id = this.current()?.id;
     const text = id ? this.#state.drafts[id] : undefined;
     if (!id || !text?.trim()) return;
@@ -357,6 +416,7 @@ export class SessionStore {
    * not in the box, while the session opens. Gives their place in line when the agent is at work.
    */
   async say(words: string): Promise<number | undefined> {
+    if (this.#warming) await this.#warming;
     const id = this.current()?.id;
     if (!id) return;
     const { open, starting } = this.#state;
