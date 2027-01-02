@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ["667882671", "0171adc"]
+        ref: ["667882671763a8f32ff17b99d1385502f0432539", "0171adc764e766f341978e500eda1c2d0ff096a1"]
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
