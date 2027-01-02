@@ -8,6 +8,9 @@ export type { Mesh } from "./mesh.ts";
 export { type PrintVolume, printVolume } from "./print-volume.ts";
 
 /** For a print that nobody chose settings for: an ordinary 0.4 mm nozzle. */
+/** Where an estimated weight says it comes from. */
+export const ESTIMATE = "openform's print estimate";
+
 export const DEFAULT_PRINT: PrintSettings = {
   layer_mm: 0.2,
   line_mm: 0.45,
@@ -90,7 +93,7 @@ export function printMass(
     evidence: {
       supplied_by: "openform",
       obtained: "estimate",
-      source: "openform's print estimate",
+      source: ESTIMATE,
       date,
       conditions,
     },

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { OpenedProject, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { LIBRARY, recordOf } from "@openform/library";
+import { ESTIMATE } from "@openform/materials/print";
 import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test, vi } from "vitest";
 import { changedSince, partsThere, planned, revisionsOf, takingBack } from "./apply";
@@ -689,8 +690,28 @@ describe("what a turn changed", () => {
   });
 
   test("names what was changed again since", () => {
-    const later = at(after.project, { "part/a": "3", "part/c": "1" });
-    expect(undoOf(change, later).since).toEqual(["part Cover"]);
+    const edit = (f: (p: Project["parts"][number]) => Project["parts"][number]) => {
+      const parts = after.project.parts.map((p) => (p.id === "a" ? f(p) : p));
+      return at({ ...after.project, parts }, { "part/a": "3", "part/c": "1" });
+    };
+    expect(
+      undoOf(
+        change,
+        edit((p) => ({ ...p, count: 2 })),
+      ).since,
+    ).toEqual(["part Cover"]);
+    // openform's own estimate of a print's weight is nobody's change.
+    const weighed = edit((p) => {
+      if (p.mass.from !== "calculated") throw new Error("The example's first part is printed.");
+      const mass = {
+        state: "known" as const,
+        value: 3,
+        evidence: { source: ESTIMATE, date: "2027-01-02", obtained: "calculated" as const, supplied_by: "openform" },
+      };
+      const kept = p.mass.masses.filter((m) => !(m.mass.state === "known" && m.mass.evidence.source === ESTIMATE));
+      return { ...p, mass: { ...p.mass, masses: [...kept, { mass, made_for: "x" }] } } as typeof p;
+    });
+    expect(undoOf(change, weighed).since).toEqual([]);
   });
 });
 
