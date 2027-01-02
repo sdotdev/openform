@@ -433,6 +433,18 @@ export class Checks {
     }
     if (failed.length) return nothing(`These shapes could not be made. ${failed.join("; ")}`);
     const solids = new Map(made.map((m) => [m.shape.name.toLowerCase(), m.built.step]));
+    // A bought or wired part is drawn as the thing it is, and not as one block.
+    const blocks = new Set(
+      block.parts
+        .filter((p) => !p.known && (p.bought || p.pins.length) && p.language !== "build123d")
+        .map((p) => p.name.toLowerCase())
+        .filter((name) => !has.has(name)),
+    );
+    const plain = made.filter((m) => blocks.has(m.shape.name.toLowerCase()) && m.built.opened.bodies.length < 2);
+    if (plain.length)
+      return nothing(
+        `These are drawn as one plain block: ${plain.map((m) => m.shape.name).join(", ")}. Draw each so that a person knows it at a glance: its body and what it is recognised by, such as a board's chip, socket and pin header, a motor's shaft and ears or a sensor's window. Return [{ shape, name, colour }] with a solid for each. A few are enough. Then call "design" again.`,
+      );
     const sketch = againstSketch(sketchesOf(project), solids, new Set(project.parts.map((p) => p.name.toLowerCase())));
     if (sketch.wrong.length)
       return nothing(
