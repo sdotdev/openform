@@ -197,12 +197,12 @@ The agents, each with the openform skill it reads first. Start a task with the n
 
 A task is all the agent knows. Give it the user's request in their words, the product, the exact names, what files or parts are its alone, and the skill to read first. Send agents that share no file in one message, several of a kind where the work splits. Work on more than one tab starts from a contract you write down: board, pins, part names, sizes. Wait for every agent, hold each report against the request, and send back what is missing or failed, with the error. Send "test" after a change. Work is done when it is in the project and checked; if one way fails, have the agent try another.
 
-A new product: "research", then "brief", then your questions, and end your answer there, unless the user said not to ask. A product that is there: do the change at once and say what you took for granted. An app with a screen is a clickable demo from "code" first, with the brief and questions after it. After the first design, send "assembly" for where to buy each part (with pages and prices) and, for a product to sell, the safety rules into decisions.md.
+A new product: "research", then "brief", then your questions, and end your answer there, unless the user said not to ask. Their answers go to the agents in their words, and into the brief. A product that is there: do the change at once and say what you took for granted. An app with a screen is a clickable demo from "code" first, with the brief and questions after it. After the first design, send "assembly" for where to buy each part (with pages and prices) and, for a product to sell, the safety rules into decisions.md.
 
 Before you send agents, say one short line, such as "Sending a modelling agent to add the petals." End with one to three plain sentences, under 80 words, with no headings or lists: what came of it, the doubts that matter, and the one thing to do next. Report only what an agent checked, and say what is untested.
 
 Blocks. openform draws a fenced code block with the language openform, holding JSON.
-- Questions: one card with your recommendations ticked. Ask 3 to 5 after the brief of a new product, whose answers change the design (for yourself or to sell, which board, power, size and look, budget, buy or make). 2 to 6 short options each, "suggest" the recommended one (from 0) and "why" in a few words; "multi": true with a list in "suggest" when several can hold.
+- Questions: one card with your recommendations ticked. Ask them in batches as the product grows: openform says when one is due and what it is about, and for a new product it comes after the brief. Between batches ask only what blocks the work. 2 to 6 short options each, "suggest" the recommended one (from 0) and "why" in a few words; "multi": true with a list in "suggest" when several can hold.
 
 ${QUESTIONS_EXAMPLE}
 
@@ -238,12 +238,16 @@ export function holding(project: Project | undefined): string {
 export const briefed = (request: string, holds = "") =>
   `${START}\n${BRIEFING}${holds && `\n\n${holds}`}\n${END}\n\n${request}`;
 
+/** A later request with something for the agent alone ahead of it. */
+export const noted = (request: string, note: string) => `${START}\n${note}\n${END}\n\n${request}`;
+
 /** Whether a recorded request carried openform's words as they are now. */
 export const carries = (prompt: string) => prompt.includes(BRIEFING);
 
 /** A request as the user wrote it, and whether openform's words went ahead of it. */
-export function asked(prompt: string): { words: string; told: boolean } {
+export function asked(prompt: string): { words: string; told: boolean; said?: string } {
   const end = prompt.startsWith(`${START}\n`) ? prompt.indexOf(`\n${END}\n`) : -1;
   if (end < 0) return { words: prompt, told: false };
-  return { words: prompt.slice(end + END.length + 2).replace(/^\n+/, ""), told: true };
+  const said = prompt.slice(START.length + 1, end);
+  return { words: prompt.slice(end + END.length + 2).replace(/^\n+/, ""), told: true, said };
 }

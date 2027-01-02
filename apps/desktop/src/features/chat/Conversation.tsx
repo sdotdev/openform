@@ -304,7 +304,7 @@ function Asked() {
           ))}
         </ul>
       )}
-      {request.told && <Told />}
+      {request.said && <Told said={request.said} />}
     </MessagePrimitive.Root>
   );
 }
