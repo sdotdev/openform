@@ -283,9 +283,12 @@ impl Codex {
             // Codex can also let another model answer for the user.
             "approvalsReviewer": "user",
             "sandbox": SANDBOX,
-            // Codex sends helpers only when asked to outright, and helpers get these too.
-            "developerInstructions": LEAD,
         });
+        // Only the chat's agent leads. Codex sends helpers only when asked to outright,
+        // and helpers get these too.
+        if self.open.chats {
+            params["developerInstructions"] = json!(LEAD);
+        }
         if let Some(model) = self.instead().or_else(|| self.open.model.clone()) {
             params["model"] = json!(model);
         }

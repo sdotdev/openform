@@ -560,8 +560,14 @@ function parsed(source: string): unknown {
   try {
     return JSON.parse(source);
   } catch (error) {
-    const at = /after JSON at position (\d+)/.exec(String(error))?.[1];
-    if (at && /^[\s\]},;]*$/.test(source.slice(Number(at)))) return JSON.parse(source.slice(0, Number(at)));
+    // Each engine words its errors in its own way, so take the extra closers off one by one.
+    let rest = source.trimEnd();
+    while (/[\]},;]$/.test(rest)) {
+      rest = rest.slice(0, -1).trimEnd();
+      try {
+        return JSON.parse(rest);
+      } catch {}
+    }
     throw error;
   }
 }
