@@ -91,6 +91,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           shared-key: check
           # Only main writes the cache. Pull requests read it, and cannot fill
           # the repository's cache allowance with copies of their own.
@@ -151,6 +152,7 @@ jobs:
       # What `check` compiled on main, which is nearly all that these need.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           shared-key: check
           save-if: false
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
@@ -191,6 +193,7 @@ jobs:
       # nearly the same.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           shared-key: app-tests
           save-if: false
       # The version comes from package.json, and npm checks its signature.
@@ -289,6 +292,7 @@ jobs:
       # The app tests' cache. This job writes it on main, for itself and pull requests.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           shared-key: app-tests
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"

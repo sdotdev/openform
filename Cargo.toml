@@ -41,6 +41,14 @@ todo = "warn"
 large_enum_variant = "allow"
 
 # It compares whole programs, and is ten times slower without this.
+# File names and line numbers in a backtrace, and no more. A first build is about a
+# fifth faster and `target` is little more than half the size.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.dev.package.sha2]
 opt-level = 3
 
