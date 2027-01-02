@@ -1,0 +1,12 @@
+{
+  "title": "Fit the post",
+  "instruction": "Slide the post down through the middle of the head. As it goes, its teeth turn the petals and the drive gear with it.",
+  "check": "It moves freely and does not fall off.",
+  "pieces": [
+    "post"
+  ],
+  "wires": [],
+  "after": [
+    "23-button"
+  ]
+}

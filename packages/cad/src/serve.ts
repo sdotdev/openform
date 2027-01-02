@@ -1,3 +1,4 @@
+import { printMass } from "@openform/materials/print";
 import type { ManifoldToplevel } from "manifold-3d";
 import type { QuickJSWASMModule } from "quickjs-emscripten-core";
 import { build, take } from "./code.ts";
@@ -39,6 +40,8 @@ async function work(job: Job, engine: () => Promise<Engine>, { manifold, quick }
       return fit(await engine(), await manifold(), job);
     case "swing":
       return swing(await manifold(), job);
+    case "weigh":
+      return printMass(await manifold(), job.mesh, job.settings, job.material, job.date);
     case "open":
     case "to_stl":
     case "make": {

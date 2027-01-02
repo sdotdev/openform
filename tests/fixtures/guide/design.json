@@ -2399,25 +2399,74 @@
     }
   },
   {
+    "record": "material",
+    "value": {
+      "id": "pla",
+      "name": "PLA",
+      "family": "filament",
+      "properties": {
+        "density": [
+          {
+            "value": {
+              "state": "known",
+              "number": 0.00000124,
+              "unit": "kg/mm3",
+              "range": {
+                "low": 0.0000012,
+                "high": 0.00000131
+              },
+              "evidence": {
+                "supplied_by": "published_reference",
+                "obtained": "reference",
+                "source": "Open Filament Database, version 2026.12.26. https://openfilamentdatabase.org",
+                "source_id": "ofd",
+                "as_printed": "1.24 (1.20–1.31) g/cm³, density of 1,005 filaments from 160 brands",
+                "date": "2026-12-27",
+                "licence": "MIT",
+                "conditions": "Figures from the database, which does not say how each was found. The middle one is used, and the range holds the middle 90%. Filled and coloured filaments are included."
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
     "record": "part",
     "value": {
       "id": "id-8",
       "name": "Case",
       "count": 1,
       "mass": {
-        "from": "supplied",
-        "mass": {
-          "state": "unknown",
-          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        "from": "calculated",
+        "material_id": "pla",
+        "process": {
+          "process": "printed",
+          "settings": {
+            "layer_mm": 0.2,
+            "line_mm": 0.45,
+            "walls": 3,
+            "top_layers": 4,
+            "bottom_layers": 4,
+            "infill": 0.2,
+            "supports": false
+          }
         },
-        "centre_of_gravity": {
-          "state": "unknown",
-          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
+        "geometry": {
+          "volume": {
+            "state": "unknown",
+            "reason": "The shape has not been made yet."
+          },
+          "centre": {
+            "state": "unknown",
+            "reason": "The shape has not been made yet."
+          },
+          "volume_inertia": {
+            "state": "unknown",
+            "reason": "The shape has not been made yet."
+          }
         },
-        "inertia": {
-          "state": "unknown",
-          "reason": "In a first sketch by Codex. Nobody has checked or measured it."
-        }
+        "masses": []
       },
       "pins": [],
       "joined_pins": [],

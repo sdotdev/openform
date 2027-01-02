@@ -1,0 +1,17 @@
+// The head, with the lugs that hold the petals' axles and the slot that the top of the
+// stem fits. All sizes are in mm, z is up.
+function main(cad) {
+  let head = cad
+    .makeCylinder(37, 4, [0, 0, 52])
+    .cut(cad.makeBox([-3, -4.3, 52], [6.3, 4.3, 56]))
+    .cut(cad.makeBox([6.1, -8.2, 52], [15.2, 8.2, 56]));
+  head = head.fuse(cad.makeBox([27, -12.4, 55], [33, -9.2, 84]).cut(cad.makeCylinder(2.2, 6, [30, -14, 80], [0, 1, 0])).cut(cad.makeBox([28.4, -14, 80], [31.6, -8, 85])));
+  head = head.fuse(cad.makeBox([27, 9.2, 55], [33, 12.4, 84]).cut(cad.makeCylinder(2.2, 6, [30, 8, 80], [0, 1, 0])).cut(cad.makeBox([28.4, 8, 80], [31.6, 14, 85])));
+  head = head.fuse(cad.makeBox([9.2, 27, 55], [12.4, 33, 84]).cut(cad.makeCylinder(2.2, 6, [14, 30, 80], [-1, 0, 0])).cut(cad.makeBox([8, 28.4, 80], [14, 31.6, 85])));
+  head = head.fuse(cad.makeBox([-12.4, 27, 55], [-9.2, 33, 84]).cut(cad.makeCylinder(2.2, 6, [-8, 30, 80], [-1, 0, 0])).cut(cad.makeBox([-14, 28.4, 80], [-8, 31.6, 85])));
+  head = head.fuse(cad.makeBox([-33, 9.2, 55], [-27, 12.4, 84]).cut(cad.makeCylinder(2.2, 6, [-30, 14, 80], [0, -1, 0])).cut(cad.makeBox([-31.6, 8, 80], [-28.4, 14, 85])));
+  head = head.fuse(cad.makeBox([-33, -12.4, 55], [-27, -9.2, 84]).cut(cad.makeCylinder(2.2, 6, [-30, -8, 80], [0, -1, 0])).cut(cad.makeBox([-31.6, -14, 80], [-28.4, -8, 85])));
+  head = head.fuse(cad.makeBox([-12.4, -33, 55], [-9.2, -27, 84]).cut(cad.makeCylinder(2.2, 6, [-14, -30, 80], [1, 0, 0])).cut(cad.makeBox([-14, -31.6, 80], [-8, -28.4, 85])));
+  head = head.fuse(cad.makeBox([9.2, -33, 55], [12.4, -27, 84]).cut(cad.makeCylinder(2.2, 6, [8, -30, 80], [1, 0, 0])).cut(cad.makeBox([8, -31.6, 80], [14, -28.4, 85])));
+  return [{ shape: head, name: "Head", colour: "#3f8a45" }];
+}

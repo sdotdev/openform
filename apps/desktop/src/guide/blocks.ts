@@ -45,6 +45,8 @@ export interface DesignPart {
   language?: "build123d";
   /** Bought, not made: its shape only shows where it sits and is not printed. */
   bought?: boolean;
+  /** What it is printed from and how, where that is chosen: a filament's id, walls and infill from 0 to 1. */
+  print?: { material?: string; walls?: number; infill?: number };
   /** Its pieces that are there already go where `at` says. */
   move?: boolean;
   /** Where each piece stands, in mm. Only as many as are given. */
@@ -325,6 +327,7 @@ function design(raw: Json): Design {
       "shape",
       "language",
       "bought",
+      "print",
       "move",
       "at",
     ]);
@@ -337,6 +340,12 @@ function design(raw: Json): Design {
       '"part code" or "build123d"',
     );
     const from = p.known === undefined ? undefined : library(p, here);
+    const print = p.print === undefined ? undefined : object(p.print, `${here}.print`, ["material", "walls", "infill"]);
+    must(
+      print?.infill === undefined || (typeof print.infill === "number" && print.infill >= 0 && print.infill <= 1),
+      `${here}.print.infill`,
+      "from 0 to 1",
+    );
     const count = p.count === undefined ? 1 : whole(p.count, `${here}.count`, 1, 64);
     const pins = list(p.pins ?? [], `${here}.pins`, 0, 64).map((each, i): DesignPin => {
       const at = `${here}.pins[${i}]`;
@@ -362,6 +371,14 @@ function design(raw: Json): Design {
       ...(p.language === "build123d" && !from && { language: "build123d" as const }),
       // A known part is bought already, and openform knows what that means for it.
       ...(p.bought === true && !from && { bought: true }),
+      ...(print &&
+        !from && {
+          print: {
+            ...(print.material !== undefined && { material: text(print.material, `${here}.print.material`, 60) }),
+            ...(print.walls !== undefined && { walls: whole(print.walls, `${here}.print.walls`, 1, 20) }),
+            ...(print.infill !== undefined && { infill: print.infill as number }),
+          },
+        }),
     };
   });
   once(
