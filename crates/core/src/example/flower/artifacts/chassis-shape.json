@@ -1,6 +1,6 @@
 {
   "id": "chassis-shape",
-  "name": "Pot and stem, the shape",
+  "name": "Base, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "chassis-code"
         },
-        "revision": "0f136cb431fd2ab7fc078606ef354893aa36c4fdc6006bbc156fdc301cfa44c1"
+        "revision": "00cbf8ffe476fb1a449491bde8a84692cd538835782c67c84e102ea85ef742f2"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Pot and stem/view.bin",
-        "bytes": 59856,
-        "sha256": "0c7437f11eb81c521f2819c834b002297c8e4b23700d76f66bdd39ee0f736a4e"
+        "path": "cad/Base/view.bin",
+        "bytes": 3024,
+        "sha256": "178cb3062ebfb9f06b39d4ec691b0592b909650a6ad82d30c4f4b3da1c57fac3"
       },
       {
-        "path": "cad/Pot and stem/part.solids.json",
-        "bytes": 86331,
-        "sha256": "5047ff2016394bb2e9325ece51623f198dbbb3a864c437d1d988c90432c1f97b"
+        "path": "cad/Base/part.solids.json",
+        "bytes": 2499,
+        "sha256": "79b01230d79e8864eedc1ce879171f4d2195e71b01c3c61e103196c43db3c41e"
       },
       {
-        "path": "cad/Pot and stem/shape.json",
-        "bytes": 1262,
-        "sha256": "5f4afeb90b53181ee1f5d6b3168db0e4759bfc134178340a6f346717b9c69c70"
+        "path": "cad/Base/shape.json",
+        "bytes": 1227,
+        "sha256": "fd144cf796a07ccd8e5ea996a66a00a0dcee777967fce19f71aedbfe680cdd04"
       },
       {
-        "path": "cad/Pot and stem/part.step",
-        "bytes": 309701,
-        "sha256": "50ed63abb3b33668803c27395ea0d4e787373189afc84468a52940539c42e623"
+        "path": "cad/Base/part.step",
+        "bytes": 57710,
+        "sha256": "b9310fae9a29f0efc4b1bc8b32a6b5abf45ddfd246b3b3b8050f0292d94416eb"
       }
     ]
   }

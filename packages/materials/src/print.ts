@@ -1,11 +1,22 @@
 import type { Material, PrintSettings, Quantity } from "@openform/contracts";
 import type { ManifoldToplevel } from "manifold-3d";
-import type { Mesh } from "./mesh";
-import { printVolume } from "./print-volume";
-import { figureOf, positive, unknown } from "./value";
+import type { Mesh } from "./mesh.ts";
+import { printVolume } from "./print-volume.ts";
+import { figureOf, positive, unknown } from "./value.ts";
 
-export type { Mesh } from "./mesh";
-export { type PrintVolume, printVolume } from "./print-volume";
+export type { Mesh } from "./mesh.ts";
+export { type PrintVolume, printVolume } from "./print-volume.ts";
+
+/** For a print that nobody chose settings for: an ordinary 0.4 mm nozzle. */
+export const DEFAULT_PRINT: PrintSettings = {
+  layer_mm: 0.2,
+  line_mm: 0.45,
+  walls: 3,
+  top_layers: 4,
+  bottom_layers: 4,
+  infill: 0.2,
+  supports: false,
+};
 
 /** What a print weighs, as a range that has been tested. */
 export interface PrintMass {

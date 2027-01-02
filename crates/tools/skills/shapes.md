@@ -13,6 +13,10 @@ openform makes a 3D shape from code, and any shape can be made. A file of code t
 
 Name every dimension that someone may want to change as a size. For a print that goes together: walls of 1.2 mm or more, 0.3 mm between faces that move against each other, no part larger than the bed, and a part drawn the way it will be printed. "verify" checks these.
 
+Print one body at a time the way it prints well. Something tall and narrow that stands on a wide base is a part of its own, printed lying down or on its own, with a tab that fits a slot in the base, 0.2 mm wider on each side. Keep a loaded neck lying in the layers, not standing across them.
+
+openform weighs each printed part from its material and print settings, and the physics and the checks use that weight. Choose them for each part's job: ordinary parts 3 walls and 20% infill, a loaded part 4 walls and 40%, an arm or anything a small servo holds 2 walls and 10%. The user can change them under the part's material. In a design block give a part `"print": {"material": "pla", "walls": 2, "infill": 0.1}`.
+
 All sizes are in mm and z points up. A part is drawn around its own zero point, and `at` puts that point in the product. Draw parts that meet around the same point, such as the foot of the neck, so that their places are easy to get right. Parts that are glued or screwed together must touch or overlap a little, and one part must be one body.
 
 ## Make it look like the thing

@@ -1,0 +1,9 @@
+{
+  "id": "stem-on-chassis",
+  "name": "Stem on chassis",
+  "parent": "chassis",
+  "child": "stem",
+  "moves": {
+    "motion": "fixed"
+  }
+}

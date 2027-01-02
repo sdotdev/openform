@@ -13,6 +13,7 @@ import {
   type Material,
   newCommandId,
   type Part,
+  type PrintSettings,
   type Process,
   type Project,
   type ProjectRecord,
@@ -21,6 +22,8 @@ import {
   type StoredFile,
 } from "@openform/contracts";
 import { type Known, nameFor, recordOf, wrongChoice } from "@openform/library";
+import { madeFor, massFigure } from "@openform/materials";
+import { DEFAULT_PRINT } from "@openform/materials/print";
 import { type Box, boxAt, comeApart, type Mates, refit, shift } from "@openform/twin";
 import type { Keeping, Kept } from "../checks/answer";
 import { safeName } from "../names";
@@ -233,6 +236,8 @@ export class Cad {
   #stop: AbortController | undefined;
   #answer: ((answer: Answer) => void) | undefined;
   #seen: Project | undefined;
+  /** Prints that an estimate was already tried for, by part and what it was made for. */
+  #weighed = new Set<string>();
   #closed = false;
   readonly #deafen: () => void;
 
@@ -1288,7 +1293,7 @@ export class Cad {
       const { geometry } = await this.#shape(made);
       const mass: Part["mass"] =
         part.mass.from === "calculated"
-          ? { ...part.mass, material_id: material.id, process: processOf(material), geometry }
+          ? { ...part.mass, material_id: material.id, process: processOf(material, part), geometry }
           : { from: "calculated", material_id: material.id, process: processOf(material), geometry, masses: [] };
       const known = this.#project().materials.some((m) => m.id === material.id);
       this.#must(
@@ -1300,6 +1305,56 @@ export class Cad {
       return undefined;
     } catch (error) {
       return said(error);
+    }
+  }
+
+  /** How a printed part is to be printed. Its weight is worked out again after. Gives back why it could not. */
+  async printAs(partId: string, settings: PrintSettings): Promise<string | undefined> {
+    try {
+      const part = this.#part(partId);
+      if (part.mass.from !== "calculated") throw new Error("It is not a printed part.");
+      const mass = { ...part.mass, process: { process: "printed" as const, settings } };
+      this.#must(await this.session.write([{ record: "part", value: { ...part, mass } }]));
+      return undefined;
+    } catch (error) {
+      return said(error);
+    }
+  }
+
+  /**
+   * Puts openform's estimate on record for each print that has no weight, so that
+   * the run, the checks and the panel all go by how it is to be printed.
+   */
+  async #weighPrints(project: Project) {
+    for (const part of project.parts) {
+      const { mass } = part;
+      if (mass.from !== "calculated" || mass.process.process !== "printed") continue;
+      const material = project.materials.find((m) => m.id === mass.material_id);
+      if (!material || massFigure(project, part).state === "known") continue;
+      const key = `${part.id} ${madeFor(project, mass, true)}`;
+      if (this.#weighed.has(key)) continue;
+      this.#weighed.add(key);
+      try {
+        const mesh = await this.mesh(part.id);
+        if (!mesh || this.#closed) {
+          this.#weighed.delete(key);
+          continue;
+        }
+        const settings = mass.process.settings ?? DEFAULT_PRINT;
+        const found = await this.#client.run({ job: "weigh", mesh, settings, material, date: today() });
+        // The part may have changed meanwhile, and then the next look weighs it.
+        const estimate = found.part;
+        if (estimate.state !== "known" || this.#part(part.id) !== part) continue;
+        const kept = mass.masses.filter(
+          (m) => !(m.mass.state === "known" && m.mass.evidence.source === estimate.evidence.source),
+        );
+        const masses = [...kept, { mass: estimate, made_for: "" }];
+        const process = { process: "printed" as const, settings };
+        await this.session.write([{ record: "part", value: { ...part, mass: { ...mass, process, masses } } }]);
+      } catch {
+        // The weight stays unknown, and the panel says so.
+        this.#weighed.delete(key);
+      }
     }
   }
 
@@ -1437,7 +1492,10 @@ export class Cad {
     const since = Object.fromEntries(
       late ? exportsOf(project).map((a) => [a.id, this.#since(project, a, sourcesNow(project, a), late)]) : [],
     );
-    if (this.#seen === project) this.#set({ shapes: Object.fromEntries(read), fit, since });
+    if (this.#seen === project) {
+      this.#set({ shapes: Object.fromEntries(read), fit, since });
+      void this.#weighPrints(project);
+    }
   }
 
   async #content(ref: ArtifactRef, { path }: StoredFile) {
@@ -1516,8 +1574,12 @@ function newPart(id: string, name: string): Part {
 }
 
 /** Filament is printed, and then the outside says nothing about how full it is. */
-export const processOf = ({ family }: Material): Process =>
-  family === "filament" ? { process: "printed" } : { process: "solid" };
+export const processOf = ({ family }: Material, before?: Part): Process => {
+  if (family !== "filament") return { process: "solid" };
+  // Settings that were chosen for this part stay with it, whatever filament it moves to.
+  const was = before?.mass.from === "calculated" ? before.mass.process : undefined;
+  return was?.process === "printed" ? was : { process: "printed" };
+};
 
 function asks({ unit, size, bodies }: Opened): Question | undefined {
   const byName = new Map<string, { name: string; bodies: number[]; size_mm: Point | null }>();

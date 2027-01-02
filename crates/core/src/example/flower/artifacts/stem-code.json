@@ -1,0 +1,29 @@
+{
+  "id": "stem-code",
+  "name": "Stem, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "stem"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Stem/Stem.js",
+        "bytes": 272,
+        "sha256": "f8840a46a76a45d7c87e431a17e21d80f73ae3bbc0dd2bcbce115254906fff82"
+      },
+      {
+        "path": "cad/Stem/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
