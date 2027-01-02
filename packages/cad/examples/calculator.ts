@@ -291,7 +291,6 @@ char result[17] = "";
 float ans = 0;
 bool shift = false, done = false;
 char screen[8][22];  // what each band of the screen says
-byte wide = 0;       // the band drawn twice as large
 char held = 0, seen = 0;
 
 void twi(byte control) {
@@ -318,7 +317,8 @@ byte dots(char c, byte column) {
   return at ? pgm_read_byte(&FONT[at - HAVE][column]) : 0;
 }
 
-// Band 5 and 6 hold the answer, twice as large; the others are one line of 21 letters each.
+// Bands 0 and 5 are small. The sum (two lines) and the answer are twice as large, 10 letters
+// to a line, each on two bands: its top half on the first and its bottom half on the second.
 void draw() {
   begin(0x00);
   send(0x21); send(0); send(127);
@@ -326,15 +326,16 @@ void draw() {
   end();
   begin(0x40);
   for (byte band = 0; band < 8; band++) {
-    bool large = band == 5 || band == 6;
-    const char *text = screen[large ? 5 : band];
+    bool large = band != 0 && band != 5;
+    byte row = !large ? band : band < 3 ? 1 : band < 5 ? 3 : 6;
+    const char *text = screen[row];
     for (byte x = 0; x < 128; x++) {
       byte cell = large ? 12 : 6;
       byte n = x / cell, column = (x % cell) / (large ? 2 : 1);
       byte bits = 0;
       if (n < strlen(text) && column < 5) bits = dots(text[n], column);
       if (large) {
-        byte half = band == 5 ? bits : bits >> 4;
+        byte half = band == row ? bits : bits >> 4;
         bits = 0;
         for (byte i = 0; i < 4; i++)
           if (half & (1 << i)) bits |= 3 << (i * 2);
@@ -369,7 +370,7 @@ const __FlashStringHelper *shown(char k) {
   }
 }
 
-// The two lines of the sum: the last 41 letters of it, with the cursor after them.
+// The two lines of the sum: the last 19 letters of it, with the cursor after them.
 void show() {
   // 48 keys of five letters each at most, the cursor and the end.
   char line[48 * 5 + 2];
@@ -385,16 +386,16 @@ void show() {
   }
   if (!done) line[n++] = '_';
   line[n] = 0;
-  const char *from = line + (n > 42 ? n - 42 : 0);
+  const char *from = line + (n > 20 ? n - 20 : 0);
   memset(screen, 0, sizeof screen);
   strcpy(screen[0], "DEG");
   if (shift) strcpy(screen[0], "DEG     SHIFT");
-  strncpy(screen[2], from, 21);
-  if (strlen(from) > 21) strncpy(screen[3], from + 21, 21);
+  strncpy(screen[1], from, 10);
+  if (strlen(from) > 10) strncpy(screen[3], from + 10, 10);
   // The answer stands at the right.
   byte pad = 10 - min((size_t)10, strlen(result));
-  memset(screen[5], ' ', pad);
-  strncpy(screen[5] + pad, result, 10);
+  memset(screen[6], ' ', pad);
+  strncpy(screen[6] + pad, result, 10);
   draw();
 }
 
