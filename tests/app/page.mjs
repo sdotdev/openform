@@ -34,7 +34,28 @@ async function unfold(selector) {
 }
 
 /** Opens what the run found, which starts closed: the one key of the run's bar that says it in words. */
-export const results = () => unfold('//*[@id="panel-run"]//button[@aria-expanded and not(@aria-label)]');
+export const results = () =>
+  unfold('//*[@id="panel-run"]//button[@aria-expanded and not(@aria-label) and not(@role="combobox")]');
+
+/** Chooses from one of openform's dropdowns, by the words of the option. */
+export async function pick(selector, text) {
+  await $(selector).click();
+  // A list that was opened stays in the page, hidden, so only what shows counts.
+  await browser.waitUntil(() =>
+    browser.execute((text) => {
+      const option = [...document.querySelectorAll('[role="option"]')].find(
+        (o) => o.textContent.trim() === text && o.checkVisibility(),
+      );
+      // The driver's click comes with no press before it, which the list takes for a stray one.
+      option?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+      option?.click();
+      return option !== undefined;
+    }, text),
+  );
+  await browser.waitUntil(() =>
+    browser.execute(() => [...document.querySelectorAll('[role="listbox"]')].every((l) => !l.checkVisibility())),
+  );
+}
 
 /** Opens the list of pieces, which starts closed. */
 export const pieces = () => unfold('//button[@aria-expanded and starts-with(normalize-space(),"Pieces")]');

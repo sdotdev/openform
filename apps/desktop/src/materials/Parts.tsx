@@ -1,6 +1,7 @@
 import type { Material, Part, Project, ProjectRecord } from "@openform/contracts";
 import { massFigure } from "@openform/materials";
 import { Button } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useContext } from "react";
 import { useCad } from "../cad/context";
 import { filesOf } from "../cad/files";
@@ -124,9 +125,9 @@ function Choice({
     );
   }
   return (
-    <select
+    <Choose
       aria-label={`Made of: ${part.name}`}
-      className="h-8 w-full rounded-lg bg-background px-2"
+      className="h-8 w-full"
       value={calculated.material_id}
       disabled={busy}
       onChange={(e) =>
@@ -144,6 +145,6 @@ function Choice({
           {m.name}
         </option>
       ))}
-    </select>
+    </Choose>
   );
 }

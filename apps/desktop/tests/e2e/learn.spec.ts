@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { Evidence, Part, Project } from "@openform/contracts";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { openPieces, runSettings, tab } from "./panel";
@@ -48,7 +49,7 @@ async function doItYourself(page: Page) {
 
 async function step(page: Page, seconds = "1") {
   await runSettings(page);
-  await page.getByLabel("Step length").selectOption(seconds);
+  await choose(page.getByLabel("Step length"), seconds);
   await page.getByRole("button", { name: "Step", exact: true }).click();
 }
 
@@ -219,7 +220,7 @@ test("an arrow stays on its piece while the piece moves", async ({ page }) => {
   await turn(page, "ArrowUp", 4);
   await rest(page, "arm");
   await record(page, "arm");
-  await page.getByLabel("Speed", { exact: true }).selectOption("0.1");
+  await choose(page.getByLabel("Speed", { exact: true }), "0.1");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText(/Simulated time (1|2|3)/, { timeout: 60_000 });
   await page.getByRole("button", { name: "Pause", exact: true }).click();
@@ -324,7 +325,7 @@ test("an arrow to a pin goes along with its piece", async ({ page }) => {
   await (await listed(page, "Arm")).click();
   await rest(page, "arm end");
   await record(page, "arm end");
-  await page.getByLabel("Speed", { exact: true }).selectOption("0.1");
+  await choose(page.getByLabel("Speed", { exact: true }), "0.1");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText(/Simulated time (1|2|3)/, { timeout: 60_000 });
   await page.getByRole("button", { name: "Pause", exact: true }).click();
@@ -459,7 +460,7 @@ test("in a picture that is cut open, an arrow ends on what the cut shows", async
     ["width", "40"],
     ["height", "10"],
   ] as const) {
-    await page.getByLabel("Cut across").selectOption(across);
+    await choose(page.getByLabel("Cut across"), across);
     await where.fill(share);
     await expect(where).toHaveValue(share);
     found.push(...(await pointedAt(page, PARTS)).map((name) => `${across} ${share} ${name}`));
@@ -477,7 +478,7 @@ test("an arrow to a pin is gone when the cut takes its place away, and comes bac
   await (await listed(page, "Shoulder servo")).click();
   await rest(page, "board d9");
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("depth");
+  await choose(page.getByLabel("Cut across"), "depth");
   const where = page.getByRole("slider", { name: "Where" });
   await where.fill("20");
   await expect(picked(page)).toContainText(/No arrow to [^.]*Uno ~9/);
@@ -496,7 +497,7 @@ test("what the cut takes away hides no pin, and the face of the cut does", async
   const hidden = picked(page).getByText(/Dashed arrow to [^.]*Uno ~9/);
   await expect(hidden).toBeVisible();
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("height");
+  await choose(page.getByLabel("Cut across"), "height");
   const where = page.getByRole("slider", { name: "Where" });
   await where.fill("70");
   await expect(page.getByText("Cut open at", { exact: false })).toBeVisible();
@@ -525,7 +526,7 @@ test("a lid that is seen through hides a pin only where it is cut", async ({ pag
   await rest(page, "board d9");
   await expect(hidden).toHaveCount(0);
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("height");
+  await choose(page.getByLabel("Cut across"), "height");
   await page.getByRole("slider", { name: "Where" }).fill("70");
   await expect(hidden).toBeVisible();
 });
@@ -539,7 +540,7 @@ test("the face of a cut belongs to its piece, hides what is behind it and keeps 
   await open(page, {}, { shapes: { base: front, arm: behind, lid: box(2, 2, 2) } });
   await page.getByRole("button", { name: "Explain" }).click();
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("depth");
+  await choose(page.getByLabel("Cut across"), "depth");
   await page.getByRole("slider", { name: "Where" }).fill("70");
   expect(await pointedAt(page, { arm: "Arm", base: "Base" })).toEqual(["Base"]);
   await rest(page, "base");

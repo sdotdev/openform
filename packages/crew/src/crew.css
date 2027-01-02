@@ -576,15 +576,6 @@
 .crew-timeline {
   max-width: 720px;
 }
-.crew-timeline select {
-  min-height: 30px;
-  padding: 0 6px;
-  border: 1px solid var(--input);
-  border-radius: 6px;
-  background: var(--card);
-  color: inherit;
-  font: inherit;
-}
 .crew-timeline .crew-lines {
   flex: 1;
   min-height: 0;

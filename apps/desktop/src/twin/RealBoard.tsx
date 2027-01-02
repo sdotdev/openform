@@ -1,5 +1,6 @@
 import type { BoardPort, Command, Reply } from "@openform/contracts";
 import { Button } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useEffect, useId, useRef, useState } from "react";
 import { useProject } from "../context";
 import { visible } from "../sessions/visible";
@@ -204,10 +205,11 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
       ))}
       {ports?.length || listening ? (
         <>
-          <label className="flex items-center gap-2">
+          <label htmlFor="listening-speed" className="flex items-center gap-2">
             Listening speed
-            <select
-              className="h-8 rounded-lg bg-muted px-2"
+            <Choose
+              id="listening-speed"
+              className="h-8"
               value={baud}
               disabled={state.busy}
               onChange={(e) => {
@@ -221,7 +223,7 @@ export function RealBoard({ simulated }: { simulated?: string | undefined }) {
                   {speed}
                 </option>
               ))}
-            </select>
+            </Choose>
           </label>
           <p className="text-xs text-muted-foreground">
             Putting a program on or listening restarts the board.

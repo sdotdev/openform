@@ -3,6 +3,7 @@
 
 import type { BuyingItem, BuyingList, Buying as Found, Offer, Part, TallyLine, Tax } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { type FormEvent, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
 import { PartPicture } from "../cad/PartPicture";
 import { useProject } from "../context";
@@ -214,16 +215,11 @@ function AddOffer({
       <Field label="Delivery, if known" value={typed.delivery} onChange={set("delivery")} />
       <div className="flex w-32 flex-col gap-1">
         <Label htmlFor={tax}>Tax</Label>
-        <select
-          id={tax}
-          className="h-8 rounded-lg border border-input bg-background px-2"
-          value={typed.tax}
-          onChange={(e) => set("tax")(e.target.value as Tax)}
-        >
+        <Choose id={tax} className="h-8" value={typed.tax} onChange={(e) => set("tax")(e.target.value as Tax)}>
           <option value="unknown">Not known</option>
           <option value="included">In the price</option>
           <option value="not_included">Comes on top</option>
-        </select>
+        </Choose>
       </div>
       <Field label="Country of price" value={typed.country} onChange={set("country")} />
       <Field label="Maker" value={typed.maker} onChange={set("maker")} />
@@ -499,10 +495,10 @@ function Line({
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1">
               <Label htmlFor={supplyId}>How you get it</Label>
-              <select
+              <Choose
                 id={supplyId}
                 aria-label={`How you get ${line.name}`}
-                className="h-8 rounded-lg border border-input bg-background px-2"
+                className="h-8"
                 value={supply}
                 disabled={locked}
                 onChange={(e) => {
@@ -513,7 +509,7 @@ function Line({
                 <option value="bought">Buy it</option>
                 <option value="have">I have it</option>
                 {line.part && <option value="printed">Print it</option>}
-              </select>
+              </Choose>
             </div>
             {item?.supply.by === "printed" && (
               <form

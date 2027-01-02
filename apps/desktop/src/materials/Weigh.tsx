@@ -1,11 +1,12 @@
 import type { Part, Project, ProjectRecord } from "@openform/contracts";
 import { measuredCopy, onTheScales } from "@openform/materials";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useState } from "react";
 import { useKept } from "../kept";
 import { today } from "./words";
 
-const select = "h-8 rounded-lg border border-input bg-background px-2";
+const select = "h-8";
 
 /** Weighs a real piece of a part, which then counts before any worked out figure. */
 export function Weigh({
@@ -78,13 +79,13 @@ export function Weigh({
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid gap-1.5">
           <Label htmlFor="weighed-part">Part</Label>
-          <select id="weighed-part" className={select} value={part.id} onChange={(e) => setPartId(e.target.value)}>
+          <Choose id="weighed-part" className={select} value={part.id} onChange={(e) => setPartId(e.target.value)}>
             {parts.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
+          </Choose>
         </div>
         <div className="grid w-28 gap-1.5">
           <Label htmlFor="grams">Grams shown</Label>

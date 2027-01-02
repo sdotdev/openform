@@ -1,4 +1,5 @@
 import type { AgentId } from "@openform/contracts";
+import { Choose } from "@openform/ui/components/choose";
 import type { Draw } from "@openform/ui/components/step";
 import { useMemo } from "react";
 import { TimedLine } from "./CrewLine";
@@ -43,10 +44,10 @@ export function CrewTimeline({
     <section className="crew crew-timeline" aria-label="Timeline">
       <div>
         <span aria-hidden>Show </span>
-        <select
+        <Choose
           aria-label="Show the events of"
           value={only ?? ""}
-          onChange={(e) => onAgent(e.currentTarget.value || undefined)}
+          onChange={(e) => onAgent(e.target.value || undefined)}
         >
           <option value="">Everyone</option>
           {[...crew.agents.keys()].map((id) => (
@@ -54,7 +55,7 @@ export function CrewTimeline({
               {nameOf(crew, id)}
             </option>
           ))}
-        </select>
+        </Choose>
       </div>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it. */}
       <ol className="crew-lines" tabIndex={0} aria-label="Events, newest first">

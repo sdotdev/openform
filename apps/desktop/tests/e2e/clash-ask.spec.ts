@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { start as startSession } from "./chat";
+import { choose } from "./choose";
 import { deskArm } from "./desk-arm";
 import { fakeCore, sent } from "./fake-core";
 import { runSettings, tab } from "./panel";
@@ -67,7 +68,7 @@ test("the AI gets the clash, its change is tried and applied at the clash, and t
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   await runSettings(page);
-  await page.getByLabel("Step length").selectOption("1");
+  await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText("Arm hits Lid after 0.58 s", { timeout: 60_000 });
   await startSession(page);

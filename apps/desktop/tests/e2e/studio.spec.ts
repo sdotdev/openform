@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { openPieces, tab } from "./panel";
@@ -165,7 +166,7 @@ test("a cut shows where the inside is, on the side and at the place that was ask
   const section = page.getByRole("button", { name: "Section" });
   await section.click();
   await expect(section).toHaveAttribute("aria-pressed", "true");
-  await page.getByLabel("Cut across").selectOption("height");
+  await choose(page.getByLabel("Cut across"), "height");
   await expect(page.getByText("Cut open at 20 mm of 40 mm across the height.")).toBeVisible();
   const ring = await pixels(page, BLUE);
   expect(ring).toBeGreaterThan(200);
@@ -176,7 +177,7 @@ test("a cut shows where the inside is, on the side and at the place that was ask
   await expect(page.getByText("40 mm wide, 40 mm deep and 40 mm high", { exact: false })).toBeVisible();
 
   // Through a wall along its length there is more to see than across the hollow.
-  await page.getByLabel("Cut across").selectOption("depth");
+  await choose(page.getByLabel("Cut across"), "depth");
   const middle = await pixels(page, BLUE);
   const where = page.getByRole("slider", { name: "Where" });
   await where.focus();
@@ -209,7 +210,7 @@ test("a click into a cut picks what is seen there, and not what was taken away",
   await canvas(page).click();
   await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("depth");
+  await choose(page.getByLabel("Cut across"), "depth");
   const where = page.getByRole("slider", { name: "Where" });
   await where.focus();
   for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowLeft");
@@ -226,7 +227,7 @@ test("bodies that overlap are filled once, and one cut piece does not colour ano
     await expect(canvas(page)).toHaveAttribute("aria-label", / of 8 pieces/);
     await pieces(page).getByRole("button", { name, exact: true }).click();
     await page.getByRole("button", { name: "Section" }).click();
-    await page.getByLabel("Cut across").selectOption("height");
+    await choose(page.getByLabel("Cut across"), "height");
     await expect(page.getByText("Cut open at", { exact: false })).toBeVisible();
     return pixels(page, BLUE);
   };
@@ -461,7 +462,7 @@ test("a click on the face of a cut picks the piece that fills it, not one hidden
   await tab(page, "Model");
   await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("depth");
+  await choose(page.getByLabel("Cut across"), "depth");
   await expect(page.getByText("Cut open at", { exact: false })).toBeVisible();
   await canvas(page).click();
   await expect(page.getByRole("region", { name: "Picked: Base" })).toBeVisible();
@@ -483,7 +484,7 @@ test("a cut stays where it is when the view is opened again in the middle of a r
   await tab(page, "Model");
   await expect(canvas(page)).toHaveAttribute("aria-label", /2 of 8 pieces/);
   await page.getByRole("button", { name: "Section" }).click();
-  await page.getByLabel("Cut across").selectOption("height");
+  await choose(page.getByLabel("Cut across"), "height");
   const at = page.getByText(/Cut open at .* mm across the height\./);
   const words = async () => (await at.textContent())?.match(/Cut open.*/)?.[0];
   const before = await words();
@@ -540,7 +541,7 @@ test("a part and the product are written as each kind of file, and an old file s
       { timeout: 30_000 },
     );
   }
-  await files(page).getByLabel("What").selectOption({ label: "Plate 2" });
+  await choose(files(page).getByLabel("What"), { label: "Plate 2" });
   await files(page).getByRole("radio", { name: /^STL / }).check();
   await write.click();
   await expect(files(page)).toContainText("exports/Plate 2.stl was written. Read back, it measures 60 × 40 × 5 mm.", {
@@ -577,7 +578,7 @@ test("a part and the product are written as each kind of file, and an old file s
   await expect(list.filter({ hasText: "Out of date. Changed since: Plate, the shape." })).toHaveCount(4);
   await expect(list.filter({ hasText: "exports/Plate 2.stl" })).not.toContainText("Out of date");
   // Written again, it is the same file in a new version.
-  await files(page).getByLabel("What").selectOption({ label: "The whole product, as designed" });
+  await choose(files(page).getByLabel("What"), { label: "The whole product, as designed" });
   await write.click();
   await expect(files(page)).toContainText("exports/Desk arm.stl was written. Read back, it measures 140 × 40 × 8 mm.", {
     timeout: 30_000,
@@ -626,7 +627,7 @@ test("without an exact shape, or in a project that is only read, no file is offe
 test("a part can be written to a file without a 3D view, and before it has a place", async ({ page }) => {
   const writes = async () => {
     await page.getByRole("button", { name: "Export" }).click();
-    await files(page).getByLabel("What").selectOption({ label: "Plate" });
+    await choose(files(page).getByLabel("What"), { label: "Plate" });
     await files(page).getByRole("button", { name: "Write the file" }).click();
     await expect(files(page)).toContainText("exports/Plate.step was written. Read back, it measures 60 × 40 × 5 mm.", {
       timeout: 30_000,
