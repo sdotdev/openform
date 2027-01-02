@@ -1,5 +1,6 @@
+import { Collapsible } from "@base-ui/react/collapsible";
 import { Button } from "@openform/ui";
-import { AppWindow as AppWindowIcon } from "@openform/ui/icons";
+import { AppWindow as AppWindowIcon, ChevronDown } from "@openform/ui/icons";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -113,7 +114,9 @@ function Joystick({
         return;
       }
       const to = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey || !pad.current?.checkVisibility()) return;
+      // The keys work while the card is folded, and not while its view is away.
+      const card = pad.current?.closest("[role=toolbar]");
+      if (e.ctrlKey || e.metaKey || e.altKey || !card?.checkVisibility()) return;
       // Keys typed into a box are text. Arrows are also how a keyboard user moves along what they are on.
       if (to.isContentEditable || to.closest("input, textarea, select, [role=slider], [role=menu]")) return;
       if (name.startsWith("arrow") && tabbed && to.matches(":focus-visible")) return;
@@ -305,79 +308,90 @@ export function AppControls({ store }: { store: TwinStore }) {
   // The last whole line that the board wrote, which is how a press is seen to have arrived.
   const heard = frame?.serial.text.split("\n").slice(0, -1).pop()?.trim();
   return (
-    <div
+    // Folded until asked for. The button stays at the foot, and the card grows up from it.
+    <Collapsible.Root
       role="toolbar"
       aria-label="The product's app"
-      className="absolute bottom-full left-1/2 mb-2 flex w-max max-w-full -translate-x-1/2 items-center gap-3 rounded-2xl bg-card p-3 shadow-lg [body:has([data-prints])_&]:hidden"
+      className="absolute bottom-full left-1/2 mb-2 flex w-max max-w-full -translate-x-1/2 flex-col rounded-3xl bg-card p-1 shadow-lg [body:has([data-prints])_&]:hidden"
     >
-      <div className="grid min-w-66 gap-2">
-        <div className="flex items-center gap-2">
-          <AppWindowIcon aria-hidden className="size-4 text-primary" />
-          <span className="font-medium">{visible(opened.project.manifest.name)} app</span>
-          <span className="ml-auto max-w-40 truncate text-xs text-muted-foreground">
-            {heard ? `Board: ${visible(heard)}` : "Controls the simulation"}
-          </span>
-        </div>
-        {sticks.length > 0 && (
-          <div className="flex justify-center gap-8">
-            {sticks.map((stick) => (
-              <Joystick key={stick.name} stick={stick} send={steer} tilt={(at) => tilt(stick.name, at)} />
-            ))}
+      {/* Kept while folded: a joystick's keys and a held button's letting go live in it. */}
+      <Collapsible.Panel
+        keepMounted
+        className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
+      >
+        <div className="flex items-center gap-3 p-2">
+          <div className="grid min-w-66 justify-items-stretch gap-2 text-center">
+            <span className="truncate text-xs text-muted-foreground">
+              {heard ? `Board: ${visible(heard)}` : "Controls the simulation"}
+            </span>
+            {sticks.length > 0 && (
+              <div className="flex justify-center gap-8">
+                {sticks.map((stick) => (
+                  <Joystick key={stick.name} stick={stick} send={steer} tilt={(at) => tilt(stick.name, at)} />
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap justify-center gap-1">
+              {controls.map((c) => (
+                <Button
+                  key={c.send}
+                  variant={sent === c.send ? "default" : "secondary"}
+                  className="flex-1 rounded-full"
+                  // A press while the run is opening would be lost.
+                  disabled={opening}
+                  title={c.keys && `Keys: ${c.keys.join(", ")}`}
+                  // A held button is worked by the pointer, or by Space and Enter.
+                  {...(c.release === undefined
+                    ? { onClick: () => press(c) }
+                    : {
+                        onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          press(c);
+                        },
+                        onLostPointerCapture: () => letGo(c),
+                        onKeyDown: (e: ReactKeyboardEvent) =>
+                          !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
+                        onKeyUp: () => letGo(c),
+                      })}
+                >
+                  {c.label}
+                </Button>
+              ))}
+            </div>
+            {app && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-self-center rounded-full"
+                disabled={app.opening}
+                onClick={app.open}
+              >
+                {app.opening && <AsciiSpinner />}
+                {app.opening ? "Opening the app…" : "Open the full app in a window"}
+              </Button>
+            )}
           </div>
-        )}
-        <div className="flex flex-wrap justify-center gap-1">
-          {controls.map((c) => (
-            <Button
-              key={c.send}
-              variant={sent === c.send ? "default" : "secondary"}
-              className="flex-1 rounded-full"
-              // A press while the run is opening would be lost.
-              disabled={opening}
-              title={c.keys && `Keys: ${c.keys.join(", ")}`}
-              // A held button is worked by the pointer, or by Space and Enter.
-              {...(c.release === undefined
-                ? { onClick: () => press(c) }
-                : {
-                    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      press(c);
-                    },
-                    onLostPointerCapture: () => letGo(c),
-                    onKeyDown: (e: ReactKeyboardEvent) => !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
-                    onKeyUp: () => letGo(c),
-                  })}
+          {app?.share?.url ? (
+            <button
+              type="button"
+              aria-label="Use on your phone: show the link"
+              title="Scan to use on your phone. Press for the link and to stop sharing."
+              className="shrink-0 rounded-md"
+              onClick={app.share.show}
             >
-              {c.label}
-            </Button>
-          ))}
+              <QrCode text={app.share.url} className="size-28" />
+            </button>
+          ) : (
+            // Its place is held while it is made, so the buttons do not move under the pointer.
+            app?.share?.starting && <span aria-hidden className="size-28 shrink-0" />
+          )}
         </div>
-        {app && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-self-center rounded-full"
-            disabled={app.opening}
-            onClick={app.open}
-          >
-            {app.opening && <AsciiSpinner />}
-            {app.opening ? "Opening the app…" : "Open the full app in a window"}
-          </Button>
-        )}
-      </div>
-      {app?.share?.url ? (
-        <button
-          type="button"
-          aria-label="Use on your phone: show the link"
-          title="Scan to use on your phone. Press for the link and to stop sharing."
-          className="shrink-0 rounded-md"
-          onClick={app.share.show}
-        >
-          <QrCode text={app.share.url} className="size-28" />
-        </button>
-      ) : (
-        // Its place is held while it is made, so the buttons do not move under the pointer.
-        app?.share?.starting && <span aria-hidden className="size-28 shrink-0" />
-      )}
-    </div>
+      </Collapsible.Panel>
+      <Collapsible.Trigger render={<Button variant="ghost" className="group justify-center gap-2 rounded-full" />}>
+        <AppWindowIcon aria-hidden className="size-4 text-primary" />
+        <span className="max-w-60 truncate">{visible(opened.project.manifest.name)} app controls</span>
+        <ChevronDown aria-hidden className="size-4 rotate-180 group-data-panel-open:rotate-0" />
+      </Collapsible.Trigger>
+    </Collapsible.Root>
   );
 }
