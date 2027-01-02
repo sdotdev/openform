@@ -21,7 +21,7 @@ Three things happen each time you talk to it.
 4. Under **Brain**, paste an API key from console.anthropic.com, or choose a local model. The key stays in that browser. It is not saved in the project.
 5. Press **Talk**, or the button on the robot.
 
-openform's own preview window does not allow the camera or microphone, so there you can only type, with **Simulated board**.
+In openform's own preview there is no microphone, so you type. With **Simulated board**, **Turn on camera** shows a simulated camera: a pretend room that moves as the robot's head does.
 
 The microphone and speaker are the computer's. The robot cannot think or talk without the computer.
 

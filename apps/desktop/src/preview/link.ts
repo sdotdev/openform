@@ -6,6 +6,7 @@
 import type { BoardPort, Command, Project, ProjectId, Reply } from "@openform/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Ask } from "../session";
+import { cameraAim } from "../twin/camera";
 import type { TwinStore } from "../twin/store";
 
 export type Line = { from: "app" | "board"; text: string };
@@ -60,6 +61,8 @@ export function useAppLink(
   const speed = useRef<number>(undefined);
   const made = useRef(twin);
   made.current = twin;
+  const design = useRef(project);
+  design.current = project;
 
   const failed = useCallback((why: unknown) => {
     setProblem(why instanceof Error ? why.message : String(why));
@@ -80,7 +83,8 @@ export function useAppLink(
     if (!to || !projectId) return;
     let over = false;
     let timer: ReturnType<typeof setTimeout>;
-    let forPage = "";
+    // A real board has the computer's own camera, so a simulated one is put away.
+    let forPage = to.kind === "board" ? "\0cam:\0" : "";
     let after = 0;
     let seen = 0;
     let end = () => {};
@@ -131,8 +135,14 @@ export function useAppLink(
       }
       if (over) end();
     }
+    /** Where the simulated camera looks, for the page's pretend one. Said each time, as a page may load again. */
+    const camera = () => {
+      const project = to?.kind === "simulation" ? design.current : undefined;
+      const aim = project && cameraAim(project, made.current().getState().frame?.places);
+      return aim ? `\0cam:${aim.yaw.toFixed(1)},${aim.pitch.toFixed(1)}\0` : "";
+    };
     async function pump() {
-      const tell = forPage;
+      const tell = camera() + forPage;
       forPage = "";
       const got = await answer(ask, { command: "preview_serial", args: { project_id: projectId as ProjectId, tell } });
       if (over || got.answer !== "app_serial") return;

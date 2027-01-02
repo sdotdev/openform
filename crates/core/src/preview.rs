@@ -36,6 +36,8 @@ pub fn preview_keeps(origin: &str, address: &str, frame: bool) -> bool {
 
 /// openform's own script, which starts the project's Vite.
 const SERVE: &str = include_str!("preview/serve.mjs");
+/// What the server imports: the pretend room that a simulated camera sees.
+const ROOM: &str = include_str!("preview/room.mjs");
 /// Marks its lines among whatever the project's code prints, together with a word
 /// that only this start knows. That keeps the project's own lines from being taken
 /// by accident. Code that means to can still imitate them.
@@ -226,7 +228,8 @@ impl Previews {
             };
             (now.running.clone(), said)
         };
-        if let (Some(running), false, Some(_)) = (running, tell.is_empty(), said.baud)
+        // The page drops what arrives with its port closed, but needs the camera's aim all the same.
+        if let (Some(running), false) = (running, tell.is_empty())
             && let Ok(tell) = serde_json::to_string(tell)
         {
             // A server that has ended is seen by its output.
@@ -438,7 +441,8 @@ impl Job {
         let written = script
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(script, SERVE));
+            .and_then(|()| fs::write(script, SERVE))
+            .and_then(|()| fs::write(script.with_file_name("room.mjs"), ROOM));
         if let Err(why) = written {
             return off(format!(
                 "openform could not write its preview script: {why}."

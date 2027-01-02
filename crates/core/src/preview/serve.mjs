@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { drawRoom } from "./room.mjs";
 
 // openform keeps the input open for as long as it wants the server, and sends one
 // word first, which marks the lines of this script.
@@ -195,6 +196,7 @@ if (import.meta.hot) {
 // Gives the page the Web Serial API, joined to the board that openform has, real
 // or simulated. The page needs no change. Text only: bytes that are not UTF-8 are lost.
 const serialModule = `
+${drawRoom.toString()}
 const hot = import.meta.hot;
 const info = { usbVendorId: 0x2341, usbProductId: 0x0043 };
 let port;
@@ -204,6 +206,37 @@ let reader = null;
 let readable = null;
 let writable = null;
 const say = () => hot.send("openform:serial-open", { baud });
+// Where the simulated product's camera looks. Unset with a real board, or with no camera in the design.
+let aim = null;
+// On the simulated board the page's camera is a pretend one, which sees a pretend room.
+const fakeCamera = () => {
+  // On the prototype: WebKit can drop what is set on navigator.mediaDevices itself.
+  // A page over plain HTTP, as on a phone, has neither, and is given them here.
+  let media = globalThis.MediaDevices?.prototype;
+  if (!media || !navigator.mediaDevices) {
+    media = {};
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: media });
+  }
+  const real = { open: media.getUserMedia, list: media.enumerateDevices };
+  media.getUserMedia = async function (wanted) {
+    if (!aim || !wanted?.video || wanted.audio) {
+      if (real.open) return real.open.call(this, wanted);
+      throw new DOMException("There is no camera here.", "NotAllowedError");
+    }
+    const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 480 });
+    const ctx = canvas.getContext("2d");
+    const draw = () => aim && drawRoom(ctx, canvas.width, canvas.height, aim.yaw, aim.pitch);
+    draw();
+    const stream = canvas.captureStream(15);
+    const track = stream.getVideoTracks()[0];
+    const timer = setInterval(() => (track.readyState === "live" ? draw() : clearInterval(timer)), 66);
+    return stream;
+  };
+  media.enumerateDevices = async function () {
+    if (!aim) return real.list?.call(this) ?? [];
+    return [{ deviceId: "openform-sim", groupId: "", kind: "videoinput", label: "Simulated camera" }];
+  };
+};
 class Port extends EventTarget {
   getInfo() { return { ...info }; }
   async open(options) {
@@ -254,8 +287,14 @@ if (hot) {
     getPorts: async () => [port],
   });
   Object.defineProperty(Navigator.prototype, "serial", { configurable: true, get: () => serial });
-  hot.on("openform:serial", ({ text }) => {
-    if (!baud) return;
+  fakeCamera();
+  hot.on("openform:serial", (said) => {
+    const text = said.text.replace(/\\0cam:([^\\0]*)\\0/g, (_, at) => {
+      const [yaw, pitch] = at.split(",").map(Number);
+      aim = at ? { yaw, pitch } : null;
+      return "";
+    });
+    if (!baud || !text) return;
     port.readable;
     incoming ??= new TextEncoder();
     reader?.enqueue(incoming.encode(text));

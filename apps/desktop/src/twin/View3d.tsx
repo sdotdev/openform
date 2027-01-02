@@ -47,6 +47,7 @@ import { resultOf } from "../results/saved-runs";
 import { useRoles } from "../roles";
 import { AskBox } from "./AskBox";
 import { Builders } from "./Builders";
+import { CameraView } from "./CameraView";
 import { Cursors } from "./Cursors";
 import { useChosen, usePicked } from "./chosen";
 import { colourOf, wireColour } from "./colours";
@@ -751,6 +752,9 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             )}
             {view && !failed && !lost && <Builders view={view} project={project} />}
             {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
+            {!only && !failed && !lost && (
+              <CameraView store={store} project={project} held={preview?.places ?? tried} />
+            )}
 
             {/* The product's app stands aside while the parts are laid out, or it covers them. */}
             {only && <span data-prints hidden />}
