@@ -28,7 +28,11 @@ fn path(d: &str) -> bool {
         };
         let mut count = 0;
         for figure in letters.as_str().split([' ', ',']).filter(|f| !f.is_empty()) {
-            if !figure.ends_with(|c: char| c.is_ascii_digit()) || figure.parse::<f32>().is_err() {
+            // A leading "+" parses here but not in the renderer.
+            if figure.starts_with('+')
+                || !figure.ends_with(|c: char| c.is_ascii_digit())
+                || figure.parse::<f32>().is_err()
+            {
                 return false;
             }
             count += 1;
@@ -260,13 +264,15 @@ mod tests {
         }];
         let mut bad = good.clone();
         bad.mark[0].d = "M0 0\"/><script>".into();
-        for (name, file) in [("a.json", &good), ("b.json", &bad)] {
+        let mut plus = good.clone();
+        plus.mark[0].d = "M+10 10 L90 10 Z".into();
+        for (name, file) in [("a.json", &good), ("b.json", &bad), ("c.json", &plus)] {
             let text = serde_json::to_vec(file).unwrap();
             fs::write(folder.path().join(DIRECTIONS).join(name), text).unwrap();
         }
         let found = store.read_brand().unwrap();
         assert_eq!(found.directions.len(), 1);
         assert_eq!(found.directions[0].file, good);
-        assert_eq!(found.faults.len(), 1);
+        assert_eq!(found.faults.len(), 2);
     }
 }

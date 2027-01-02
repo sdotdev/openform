@@ -380,6 +380,13 @@ function Words({ file }: { file: BrandFile }) {
   );
 }
 
+/** Everything of a brand that choosing a look changes: all but the label and packaging settings. */
+const lookOf = (f: BrandFile) =>
+  JSON.stringify([
+    [f.name, f.tagline, f.shape, f.letters, f.ink, f.paper, f.mark, f.accent, f.type_style],
+    [f.idea, f.audience, f.voice, f.story],
+  ]);
+
 /** The looks in the folder, side by side, each drawn as the product would wear it. */
 function Directions({
   directions,
@@ -398,12 +405,7 @@ function Directions({
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {directions.map(({ name, file }) => {
           const look: Look = file;
-          const is =
-            chosen &&
-            (["name", "ink", "paper", "shape", "letters", "tagline"] as const).every(
-              (key) => chosen[key] === file[key],
-            ) &&
-            JSON.stringify(chosen.mark) === JSON.stringify(file.mark);
+          const is = chosen && lookOf(chosen) === lookOf(file);
           return (
             <li
               key={name}
