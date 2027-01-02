@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { type Core, fakeCore, type Switches, sent } from "./fake-core";
-import { tab } from "./panel";
+import { notifications, tab } from "./panel";
 
 async function start(page: Page, core: Core = {}) {
   await fakeCore(page, core);
@@ -132,6 +132,7 @@ test("a read-only project says why, and cannot be typed in", async ({ page }) =>
   await start(page, { readOnly: { reason: "unfinished", file: "parts.toml", why: "a save stopped half way" } });
   await create(page);
   await expect(page.getByText("Read only").first()).toBeVisible();
+  await notifications(page);
   await expect(page.getByText("parts.toml")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "What the product is, in your words" })).toHaveCount(0);
   await expect(page.locator("#panel-brief").getByRole("button", { name: "Edit" })).toHaveCount(0);
@@ -249,6 +250,7 @@ test("storage that refuses does not blank the app", async ({ page }) => {
 test("a read-only reason from a newer core still says something", async ({ page }) => {
   await start(page, { readOnly: { reason: "something_new" } as never });
   await create(page);
+  await notifications(page);
   await expect(page.getByText("for a reason this screen does not know")).toBeVisible();
 });
 

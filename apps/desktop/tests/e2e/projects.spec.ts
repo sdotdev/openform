@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { start as startAgent } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { notifications, tab } from "./panel";
 
 async function start(page: Page, core: Core = {}) {
   await page.addInitScript(() => Object.assign(window, { openformAgent: {} }));
@@ -361,9 +361,11 @@ test("the warning about an agent beside a running preview stays while another pr
   await make(page, "Arm");
   await work(page, "Arm", "Change the button");
   const warning = page.getByText("An agent is working while the preview runs.");
+  await notifications(page);
   await expect(warning).toHaveCount(1);
   await expect(warning).not.toContainText("In Arm");
   await another(page, "Lamp");
+  await notifications(page);
   await expect(warning).toHaveCount(1);
   await expect(warning).toContainText("In Arm: ");
   await accessible(page);

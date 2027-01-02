@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { keep, RAN, read } from "../../own";
 import { UPDATING, updateCheck, updateInstall } from "../../transport";
 import { CHANGES } from "./changes";
+import { Notify } from "./Notifications";
 
 const MAC = navigator.platform.startsWith("Mac");
 const MOD = MAC ? "⌘" : "Ctrl+";
@@ -95,22 +96,24 @@ export function WasUpdated({ version, onShow }: { version: string | undefined; o
   }, [version]);
   if (!updated) return null;
   return (
-    <p role="status" className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2">
-      openform was updated.
-      <Button size="sm" onClick={onShow}>
-        What's new
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => setUpdated(false)}>
-        Dismiss
-      </Button>
-    </p>
+    <Notify>
+      <p data-notice className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2">
+        openform was updated.
+        <Button size="sm" onClick={onShow}>
+          What's new
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setUpdated(false)}>
+          Dismiss
+        </Button>
+      </p>
+    </Notify>
   );
 }
 
 /** Often enough that a rollout's stage is seen within the hour it begins. */
 const LOOK_EVERY_MS = 60 * 60 * 1000;
 
-/** The toast: a newer version is downloaded and waits for a press. While it goes in,
+/** A newer version is downloaded and waits for a press, in the notifications. While it goes in,
     from here or from Settings, openform's own screen covers the app. */
 export function UpdateReady() {
   const [found, setFound] = useState<{ next: string; notes?: string | null | undefined }>();
@@ -150,20 +153,22 @@ export function UpdateReady() {
     updateInstall().catch((failed) => setProblem(String(failed)));
   };
   return (
-    <div role="status" className="fixed top-14 right-4 z-50 w-80 rounded-2xl border bg-card p-4 shadow-lg">
-      <p className="font-medium">openform {found.next} is ready</p>
-      {found.notes && <p className="mt-1">{found.notes}</p>}
-      <p className="mt-1 text-muted-foreground">
-        {problem ?? "It restarts to update, and anything an agent is doing stops."}
-      </p>
-      <div className="mt-3 flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setLater(found.next)}>
-          Later
-        </Button>
-        <Button size="sm" onClick={install}>
-          Restart to update
-        </Button>
+    <Notify>
+      <div data-notice className="rounded-md bg-muted p-3">
+        <p className="font-medium">openform {found.next} is ready</p>
+        {found.notes && <p className="mt-1">{found.notes}</p>}
+        <p className="mt-1 text-muted-foreground">
+          {problem ?? "It restarts to update, and anything an agent is doing stops."}
+        </p>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setLater(found.next)}>
+            Later
+          </Button>
+          <Button size="sm" onClick={install}>
+            Restart to update
+          </Button>
+        </div>
       </div>
-    </div>
+    </Notify>
   );
 }

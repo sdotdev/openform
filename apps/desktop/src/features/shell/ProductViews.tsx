@@ -142,34 +142,37 @@ export function ProductViews({ views }: { views: Views }) {
       <AgentCursor views={views} side={side} />
       <Laying project={project} side={side} working={working} />
       {working && <AsciiGlow />}
-      <div className="@container flex shrink-0 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap max-sm:overflow-x-auto px-3 py-1.5 max-sm:px-1 max-sm:py-0.5">
-        <TabsList
-          aria-label="Views of the product"
-          className="h-auto! flex-wrap gap-0.5 max-sm:flex-nowrap rounded-3xl bg-muted p-0.5"
-        >
-          {groups
-            .filter((g) => g.id !== "team")
-            .map((g) => (
-              <Trigger key={g.id} id={g.id} title={g.title} faces={facesAt(g.views)} />
-            ))}
-        </TabsList>
-        <span role="status" className="ml-auto flex gap-2">
-          {held.length > 0 && (
-            <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
-              Show me
-            </Button>
-          )}
-        </span>
-        <Button variant="ghost" size="icon-sm" aria-label={APART} title={APART} onClick={apart}>
-          <AppWindow aria-hidden />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label={size} title={size} onClick={() => views.fill(!full)}>
-          {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-        </Button>
-        {/* The agents stand apart, at the far end. */}
-        <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-full bg-muted p-0.5">
-          <Trigger id="team" title="Team" />
-        </TabsList>
+      {/* By the pane's width, not the window's: beside the chat the pane can be narrow in a wide window. */}
+      <div className="@container shrink-0 border-b">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 @max-xl:flex-nowrap @max-xl:overflow-x-auto @max-xl:px-1">
+          <TabsList
+            aria-label="Views of the product"
+            className="h-auto! flex-wrap gap-0.5 @max-xl:flex-nowrap rounded-3xl bg-muted p-0.5"
+          >
+            {groups
+              .filter((g) => g.id !== "team")
+              .map((g) => (
+                <Trigger key={g.id} id={g.id} title={g.title} faces={facesAt(g.views)} />
+              ))}
+          </TabsList>
+          <span role="status" className="ml-auto flex gap-2">
+            {held.length > 0 && (
+              <Button size="sm" variant="outline" onClick={views.shown.showHeld}>
+                Show me
+              </Button>
+            )}
+          </span>
+          <Button variant="ghost" size="icon-sm" aria-label={APART} title={APART} onClick={apart}>
+            <AppWindow aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label={size} title={size} onClick={() => views.fill(!full)}>
+            {full ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+          </Button>
+          {/* The agents stand apart, at the far end. */}
+          <TabsList aria-label="The agents" className="ml-auto h-auto! rounded-full bg-muted p-0.5">
+            <Trigger id="team" title="Team" />
+          </TabsList>
+        </div>
       </div>
       {failed && (
         <p role="alert" className="border-b px-3 py-1.5 text-status-warn">

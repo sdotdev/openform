@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { connection, usual } from "./fake-connections";
 import { fakeCore, sent } from "./fake-core";
+import { notifications } from "./panel";
 
 /** As on a computer where none was connected yet. */
 const list = [
@@ -298,6 +299,7 @@ test("a question that waits is shown outside Settings too, and leads back to it"
   // The screen that asks is open, so there is no second notice.
   await expect(line).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await notifications(page);
   await expect(line).toBeVisible();
   // While Settings still fades out, its colours are too weak for the check.
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);

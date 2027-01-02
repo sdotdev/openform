@@ -6,6 +6,7 @@ import type { CommandError, PreviewNow, ProjectId } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { encode } from "uqr";
+import { Notify } from "../features/shell/Notifications";
 import { Problem } from "../Problem";
 import { say } from "../said";
 import type { Ask } from "../session";
@@ -470,9 +471,12 @@ export function PreviewWarning({
   const state = preview.now?.state.state;
   const runs = state === "starting" || state === "on";
   return (
-    <div aria-live="polite">
+    <Notify>
       {runs && working && (
-        <p className="flex flex-wrap items-center gap-2 border-b bg-status-warn-soft px-3 py-1.5 text-status-warn">
+        <p
+          data-notice="warn"
+          className="flex flex-wrap items-center gap-2 border-b bg-status-warn-soft px-3 py-1.5 text-status-warn"
+        >
           {of && `In ${visible(of)}: `}An agent is working while the preview runs. What it changes can run on your
           computer with your rights.
           <Button size="sm" variant="outline" onClick={() => void preview.stop()}>
@@ -480,6 +484,6 @@ export function PreviewWarning({
           </Button>
         </p>
       )}
-    </div>
+    </Notify>
   );
 }
