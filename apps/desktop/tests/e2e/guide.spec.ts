@@ -145,6 +145,9 @@ test("questions on one card, then a first design that is in the Brief by itself"
   await expect(chat.getByRole("button", { name: "9 (recommended)" })).toHaveAttribute("aria-pressed", "true");
   await chat.getByRole("button", { name: "12" }).press("Enter");
   await accessible(page);
+  // One question to a page.
+  await expect(chat.getByRole("textbox", { name: "Your own answer to: Do you want a knob to turn?" })).toHaveCount(0);
+  await chat.getByRole("button", { name: "Next" }).press("Enter");
   await chat.getByRole("textbox", { name: "Your own answer to: Do you want a knob to turn?" }).fill("Later");
   await chat.getByRole("button", { name: "Send my answers" }).press("Enter");
   const second = (await prompts(page))[1] as string;

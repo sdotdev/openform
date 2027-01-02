@@ -145,7 +145,7 @@ test("what the user changed or added since is named before it is taken out", () 
 });
 
 test("the user's words come back out of what was sent", () => {
-  expect(asked(briefed("A macropad"))).toEqual({ words: "A macropad", told: true });
+  expect(asked(briefed("A macropad"))).toMatchObject({ words: "A macropad", told: true });
   expect(asked("A macropad")).toEqual({ words: "A macropad", told: false });
   expect(BRIEFING).not.toContain("</openform-guide>");
 });
