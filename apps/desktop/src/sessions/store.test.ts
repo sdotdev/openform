@@ -1,5 +1,5 @@
 import type { Batch, Command, ProjectId, Reply } from "@openform/contracts";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { asked, briefed } from "../guide/briefing";
 import { SessionStore } from "./store";
 
@@ -564,4 +564,38 @@ test("the chat started ahead of a Send is known to be for the model picked", asy
   store.warm("codex#gpt-x");
   await store.warmed();
   expect(store.current()?.model).toBe("gpt-x");
+});
+
+test("words spoken to a session that has ended go out once it opens, and what is typed stays", async () => {
+  let ended = true;
+  const { store, sent, ready, draft } = await talk(({ command }) =>
+    command === "prompt" && ended ? { code: "not_found", message: "This session is not open." } : undefined,
+  );
+  await store.start("codex");
+  await ready();
+  store.type("half typed");
+  const said = store.say("make the lid blue");
+  await settle();
+  ended = false;
+  await ready();
+  await said;
+  expect(sent).toEqual(["start_session", "prompt make the lid blue", "resume_session", "prompt make the lid blue"]);
+  expect(draft()).toBe("half typed");
+});
+
+test("what waits in line is kept as typed words, for after a restart", async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => kept.set(key, value),
+    removeItem: (key: string) => kept.delete(key),
+  });
+  const { store, ready, tell } = await talk();
+  await store.start("codex");
+  await ready();
+  await tell("s1", "turn.started", { prompt: "Go", asked_by: { who: "user" } }, "t1");
+  store.type("and then this");
+  await store.prompt();
+  expect([...kept.values()].join()).toContain("and then this");
+  vi.unstubAllGlobals();
 });

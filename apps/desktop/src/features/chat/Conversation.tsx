@@ -27,6 +27,7 @@ import {
 import { ThinkingLoader } from "@/components/affectui/thinking-loader";
 import { ToolCallCard, type ToolCallStatus, took } from "@/components/affectui/tool-call-card";
 import { Thread, type ThreadComponents } from "@/components/assistant-ui/elements/thread.aui";
+import { Guard } from "../../Boundary";
 import { useProject } from "../../context";
 import { readAnswers } from "../../guide/answers";
 import { BuildCard } from "../../guide/BuildCard";
@@ -753,9 +754,22 @@ function useFollow() {
   };
 }
 
+/** A reply that cannot be drawn is shown as plain text, and the rest of the chat stays. */
+function Plain() {
+  const turn = useTurn();
+  const words = turn.items.map((i) => (i.kind === "tool" ? i.label : i.text)).join("\n\n");
+  return <p className="whitespace-pre-wrap break-words">{visible(words)}</p>;
+}
+
+const GuardedAnswer = () => (
+  <Guard fallback={<Plain />}>
+    <Answered />
+  </Guard>
+);
+
 const COMPONENTS: ThreadComponents = {
   UserMessage: Asked,
-  AssistantMessage: Answered,
+  AssistantMessage: GuardedAnswer,
   Welcome: Empty,
   Header: Earlier,
 };

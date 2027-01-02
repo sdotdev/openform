@@ -232,6 +232,7 @@ pub struct Connection {
     opening: Mutex<Receiver<Opened>>,
     opened: OnceLock<Opened>,
     ready: Arc<AtomicBool>,
+    restarting: Arc<AtomicBool>,
     /// The program's name for the session.
     name: Arc<Mutex<Option<String>>>,
 }
@@ -256,6 +257,7 @@ impl Connection {
         }
         let mut worker = Worker::new(start, calls.clone(), input, tell);
         let (ready, name) = (worker.ready.clone(), worker.name.clone());
+        let restarting = worker.restarting.clone();
         let worker = spawn("agent", move || worker.run())?;
         Ok(Self {
             calls,
@@ -263,6 +265,7 @@ impl Connection {
             opening: Mutex::new(opening),
             opened: OnceLock::new(),
             ready,
+            restarting,
             name,
         })
     }
@@ -336,6 +339,11 @@ impl Connection {
     /// long as the user takes to allow the start.
     pub fn is_ready(&self) -> bool {
         self.ready.load(Ordering::Acquire)
+    }
+
+    /// Whether openform is starting the program again by itself.
+    pub fn is_restarting(&self) -> bool {
+        self.restarting.load(Ordering::Acquire)
     }
 
     /// Whether the program has ended, or was ended.
@@ -731,6 +739,7 @@ struct Worker {
     state: State,
     /// Whether the state is `Ready`, for others to see.
     ready: Arc<AtomicBool>,
+    restarting: Arc<AtomicBool>,
     /// The program's name for the session, for others to see.
     name: Arc<Mutex<Option<String>>>,
     turn: Option<TurnId>,
@@ -806,6 +815,7 @@ impl Worker {
             live: None,
             state: State::Closed,
             ready: Arc::default(),
+            restarting: Arc::default(),
             name: Arc::default(),
             turn: None,
             stopping: None,
@@ -1196,6 +1206,17 @@ impl Worker {
         Ok(())
     }
 
+    /// Nobody else answers for words the program never said it took.
+    fn unanswered(&mut self) {
+        if let Some((_, done)) = self.adding.take() {
+            let _ = done.send(Err(error(
+                ErrorCode::Internal,
+                "The request ended as your words were sent, so the agent may not have read them.",
+                "Look at its answer, and send them again if they are still needed.",
+            )));
+        }
+    }
+
     fn said_before(&self) -> Option<String> {
         match self.owed.is_empty() {
             true => None,
@@ -1253,7 +1274,8 @@ impl Worker {
             title,
             details,
         };
-        let _ = thread::Builder::new().name("judge".into()).spawn(move || {
+        let (unjudged, id) = (self.calls.clone(), approval.clone());
+        let started = thread::Builder::new().name("judge".into()).spawn(move || {
             // A judge that fails is a no, so the question is not held for ever.
             let yes = judge.is_some_and(|judge| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge(&asked)))
@@ -1261,6 +1283,17 @@ impl Worker {
             });
             let _ = calls.send((0, Input::Call(Call::Judged { approval, yes })));
         });
+        // No thread is a no as well.
+        if started.is_err() {
+            let approval = id;
+            let _ = unjudged.send((
+                0,
+                Input::Call(Call::Judged {
+                    approval,
+                    yes: false,
+                }),
+            ));
+        }
     }
 
     /// Does what the adapter wants, in its order. When something cannot be
@@ -1332,11 +1365,17 @@ impl Worker {
                 Output::StillBusy => reopen = true,
             }
         }
+        // Before the turn's end is read, after which the next request may come.
+        if reopen {
+            self.restarting.store(true, Ordering::Release);
+            self.ready.store(false, Ordering::Release);
+        }
         self.save(events)?;
         if self.adapter.turn().is_running() {
             return Ok(());
         }
         self.turn = None;
+        self.unanswered();
         if let Some(problem) = broke {
             // It may have begun to work before its session was open.
             if self.tell.is_some() {
@@ -1420,6 +1459,7 @@ impl Worker {
         // First, because whoever reads that it is ready may send at once. What comes
         // before this has returned waits for it.
         self.ready.store(true, Ordering::Release);
+        self.restarting.store(false, Ordering::Release);
         if let Err(why) = self.save(vec![(ready, None)]) {
             self.ready.store(false, Ordering::Release);
             return Err(why);
@@ -1475,6 +1515,7 @@ impl Worker {
     /// The program did not obey Stop in time, or ended while it did.
     fn cut_off(&mut self) {
         let left = self.end_program().and_then(|e| still_runs(&e));
+        self.unanswered();
         let outputs = self.adapter.turn().gone(None);
         let events = outputs.into_iter().filter_map(|output| match output {
             Output::Event(body, key) => Some((with_problem(body, left.clone()), key)),
@@ -1489,6 +1530,9 @@ impl Worker {
 
     /// Starts the program again and opens the same session. No prompt is sent.
     fn reopen(&mut self) {
+        // A prompt sent meanwhile waits for the new program.
+        self.restarting.store(true, Ordering::Release);
+        self.ready.store(false, Ordering::Release);
         let problem = self.end_program().and_then(|e| still_runs(&e));
         let closed = Body::ConnectionClosed(ConnectionClosed {
             provider: self.start.provider.name().into(),
@@ -1545,6 +1589,8 @@ impl Worker {
         }
         self.state = State::Closed;
         self.ready.store(false, Ordering::Release);
+        self.restarting.store(false, Ordering::Release);
+        self.unanswered();
         let left = self.end_program().and_then(|e| still_runs(&e));
         let problem = match problem {
             Some(problem) => Some(joined(problem, left)),
