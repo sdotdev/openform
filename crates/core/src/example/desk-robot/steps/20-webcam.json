@@ -1,0 +1,11 @@
+{
+  "title": "Make the XIAO a webcam",
+  "instruction": "Before it goes in, plug the XIAO, the small camera board, into your computer and load Espressif's usb_webcam program with ESP-IDF. The brief gives the commands and pins. This is not tried on a real board.",
+  "action": {
+    "do": "plug",
+    "into": "xiao"
+  },
+  "after": [
+    "19-screen"
+  ]
+}

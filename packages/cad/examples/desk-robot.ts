@@ -205,7 +205,7 @@ Three things happen each time you talk to it.
 ## Set it up
 
 1. Build it with the **Guide** under Build. Plug the Uno and the XIAO board into the computer by USB.
-2. Make the XIAO a webcam, once: flash Espressif's [usb_webcam example](https://components.espressif.com/components/espressif/usb_device_uvc/examples/usb_webcam) onto it with ESP-IDF, with the camera pins in **The camera** below. This has not been tried on a real board.
+2. Make the XIAO a webcam, once: flash Espressif's [usb_webcam example](https://components.espressif.com/components/espressif/usb_device_uvc/examples/usb_webcam) onto it with ESP-IDF, with the camera pins in **The camera** below. In an ESP-IDF terminal: \`idf.py create-project-from-example "espressif/usb_device_uvc=*:usb_webcam"\`, then in its folder \`idf.py set-target esp32s3\`, \`idf.py menuconfig\` (**USB WebCam config**, **Camera Pin Configuration**, **Custom Camera Pinout**) and \`idf.py build flash\`. If the board is not found, hold its BOOT button while you plug it in. This has not been tried on a real board.
 3. Open \`app/index.html\` in Chrome or Edge. Press **Connect** for the Uno and **Turn on camera**, and pick the robot's camera.
 4. With no API key, the robot gives random test replies, so you can try it straight away. For real replies, press **Add your Claude API key** above **Talk** and paste a key from console.anthropic.com (it goes in the box under **Brain**), or choose a local model. The key stays in that browser. It is not saved in the project.
 5. Press **Talk**, or the button on the robot.
@@ -225,7 +225,18 @@ The screen takes 3.3 to 5 V. If it does not answer on the Uno's 5 V I2C lines, p
 The Uno takes its power from its USB socket. The four AA cells in the base power the two servos.
 
 This is an example that came with openform.`,
-  use: "Put four AA cells in the holder, plug the Uno and the XIAO into the computer, open app/index.html and press Talk.",
+  use: "Put four AA cells in the holder and plug both boards into your computer. Open app/index.html, the robot's app under Code and files, in Chrome or Edge. Press Connect and Turn on camera, then Talk.",
+  upload: "Plug the Uno into your computer by USB and upload the sketch, which is the Uno's program, from openform.",
+  needs: { screen: ["Screwdriver", "Four M2 x 3 screws"] },
+  before: {
+    camera: {
+      slug: "webcam",
+      title: "Make the XIAO a webcam",
+      instruction:
+        "Before it goes in, plug the XIAO, the small camera board, into your computer and load Espressif's usb_webcam program with ESP-IDF. The brief gives the commands and pins. This is not tried on a real board.",
+      action: { do: "plug", into: "xiao" },
+    },
+  },
   chassis: {
     name: "Base",
     code: `// The base of the robot: an eight-sided tray that holds the Uno, the batteries and the servo
@@ -329,10 +340,10 @@ function main(cad) {
   // datasheets: each is its record and its shape, as the AI wrote them.
   fit: {
     screen:
-      "From the open back of the head, set the screen in the window and drive four M2 x 3 screws through its corner holes. Turn only until snug. Leave RES unconnected.",
+      "From the open back of the head, set the screen in the window and drive four M2 x 3 screws through its corner holes. Turn only until snug. Leave RES unconnected: this screen resets itself.",
     camera:
-      "Unlock the camera socket on the XIAO, take out the camera it came with, put the OV2640 ribbon in the same way round and lock it. Seat the lens in the front hole and hold it with a drop of glue.",
-    xiao: "Slide the XIAO into the two rails from the back, with its USB socket towards you, and hold it with a drop of glue. Do not pull the camera's ribbon.",
+      "This camera takes the place of any on the XIAO. Lift the socket's latch, slide its ribbon in the same way up as the old one, and shut the latch. Push the lens into the front hole and fix it with a drop of glue.",
+    xiao: "Slide the XIAO, the camera's board, into the two rails from the back of the head, USB socket towards you, and fix it with a drop of glue. Do not pull the ribbon.",
   },
   own: Object.fromEntries(["screen", "camera", "xiao"].map((part) => [`own:${part}`, made(part)])),
   pieces: [
@@ -347,7 +358,7 @@ function main(cad) {
   ],
   on: { "tilt-servo": "turntable", screen: "head", camera: "head", xiao: "head", antenna: "head" },
   last: {
-    head: "Press the leg's hub onto the tipping servo's shaft, then bend the post back a little and let its pin click into the hole on the other side.",
+    head: "Press the hub on the head's leg onto the tipping servo's shaft. Then bend the turntable's post back a little and let its pin click into the hole in the head's other side.",
   },
   turns: [
     {
