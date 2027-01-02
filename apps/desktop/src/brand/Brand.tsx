@@ -1,24 +1,34 @@
-// The look of a product that is to be sold: its mark, its box and its label. The
-// choices are `brand.json`. Everything shown is drawn from them and the parts.
+// The look of a product that is to be sold: its mark, colours, words, box and
+// label. The chat asks about it, agents put looks in the folder `brand`, and the
+// one chosen is `brand.json`. Everything shown is drawn from that and the parts.
 
 import {
   boxPictureSvg,
   boxProblem,
   boxSvg,
   brandProblem,
+  FONTS,
   insertSvg,
   insideFor,
   type Brand as Look,
   labelSvg,
+  lockupSvg,
   markSvg,
   notInPdf,
   SHAPES,
   sheetPdf,
   tuckBox,
 } from "@openform/brand";
-import { type BrandFile, type Brand as Found, newCommandId } from "@openform/contracts";
+import { type BrandFile, type BrandLook, type Brand as Found, newCommandId, type TypeStyle } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@openform/ui/components/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
+import { type FormEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useId, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { useMeshes } from "../cad/use-meshes";
 import { useProject } from "../context";
@@ -27,28 +37,41 @@ import { Later } from "../preloadable";
 import { say } from "../said";
 import { send } from "../transport";
 import { BeforeSelling, SafetyCheck } from "./BeforeSelling";
+import { brandNotes, contrast, oneColour, reversed } from "./guide";
 import { makingNotes } from "./making";
+import { safety } from "./safety";
 import { drawnSize } from "./size";
+
+// Loaded when a box is first looked at, as it brings the 3D library with it.
+const BoxView = lazy(() => import("./BoxView"));
 
 function useBrand() {
   const { opened } = useProject();
   const id = opened.project.manifest.id;
   // What was read last is shown at once on coming back, and read again behind it.
   const [found, setFound] = useKept<Found | undefined>("brand:found", undefined);
-  const [problem, setProblem] = useState("");
+  const [unread, setUnread] = useState("");
+  const [unsaved, setUnsaved] = useState("");
   const read = useCallback(async () => {
     const result = await send({ command: "read_brand", args: { project_id: id } });
-    if (result.result === "failed") return setProblem(result.error.message);
+    if (result.result === "failed") return setUnread(result.error.message);
     if (result.answer.answer !== "brand") return;
-    setFound(result.answer.value);
-    setProblem("");
+    const next = result.answer.value;
+    // Left as it is when nothing changed, so that nothing on the page moves.
+    setFound((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+    setUnread("");
   }, [id, setFound]);
-  // The file may have been changed by another program.
+  // Agents and other programs write these files while the tab is open.
+  // shortcut: read every two seconds, an event from the core when one is there to use.
   useEffect(() => {
     void read();
     const look = () => void read();
+    const timer = setInterval(look, 2000);
     addEventListener("focus", look);
-    return () => removeEventListener("focus", look);
+    return () => {
+      clearInterval(timer);
+      removeEventListener("focus", look);
+    };
   }, [read]);
   const save = async (file: BrandFile) => {
     const based_on = found?.revision;
@@ -58,17 +81,17 @@ function useBrand() {
     });
     if (result.result === "done" && result.answer.answer === "brand") {
       setFound(result.answer.value);
-      setProblem("");
+      setUnsaved("");
       return true;
     }
     if (result.result === "failed") {
       const moved = result.error.code === "conflict";
       if (moved) await read();
-      setProblem(moved ? "brand.json changed in the folder, so your change was not saved." : result.error.message);
+      setUnsaved(moved ? "brand.json changed in the folder, so your change was not saved." : result.error.message);
     }
     return false;
   };
-  return { found, problem, save };
+  return { found, problem: unread || unsaved, save };
 }
 
 /** A first look, made from the project's name. Everything in it can be changed. */
@@ -97,7 +120,7 @@ const Drawing = ({ svg, alt, className }: { svg: string; alt: string; className:
 );
 
 const Card = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
-  <section aria-label={title} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+  <section aria-label={title} className="pixel-card flex flex-col gap-3 rounded-2xl border bg-card p-4">
     <div className="flex items-baseline justify-between gap-2">
       <h3 className="font-medium">{title}</h3>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
@@ -112,6 +135,7 @@ export function Brand() {
   const readOnly = opened.access.mode === "read_only";
   const { found, problem, save } = useBrand();
   const meshes = useMeshes();
+  const [tab, setTab] = useKept("brand:tab", "identity");
 
   const alert = problem && (
     <p role="alert" className="text-destructive">
@@ -127,19 +151,55 @@ export function Brand() {
       )
     );
   }
-  const { file } = found;
+  const { file, directions = [], faults = [] } = found;
+  const { size, missing } = drawnSize(project, meshes);
+  const skipped = faults.length > 0 && (
+    <p role="alert" className="text-sm text-status-clash">
+      Not shown, ask in the chat to have it put right: {faults.join("; ")}
+    </p>
+  );
+  // What the person wrote about themselves stays when they take another look.
+  const choose = (next: BrandFile) =>
+    void save(
+      file
+        ? {
+            ...next,
+            gap_mm: file.gap_mm,
+            card_um: file.card_um,
+            ...(file.maker && { maker: file.maker }),
+            ...(file.address && { address: file.address }),
+            ...(file.contact && { contact: file.contact }),
+            ...(file.model && { model: file.model }),
+            ...(file.rating && { rating: file.rating }),
+          }
+        : next,
+    );
+  const looks = directions.length > 0 && (
+    <Directions directions={directions} chosen={file} size={size} {...(!readOnly && { choose })} />
+  );
   if (!file) {
     return (
-      <div className="mx-auto flex max-w-[560px] flex-col gap-3">
+      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
         {alert}
-        <EmptyState
-          label="Brand"
-          title="No branding yet"
-          description="For a product you want to sell: a logo, a box and a label."
-          actions={
-            !readOnly && <Button onClick={() => void save(firstLook(project.manifest.name))}>Add branding</Button>
-          }
-        />
+        {skipped}
+        {looks || (
+          <EmptyState
+            label="Brand"
+            title="No branding yet"
+            description="Talk it through in the chat. Agents then draw you three looks to choose from."
+            actions={
+              !readOnly && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => say(START)}>Start branding</Button>
+                  <Button variant="ghost" onClick={() => void save(firstLook(project.manifest.name))}>
+                    Make a plain one
+                  </Button>
+                </div>
+              )
+            }
+          />
+        )}
+        {looks && !readOnly && <Ask />}
         <SafetyCheck project={project} />
       </div>
     );
@@ -150,84 +210,314 @@ export function Brand() {
   const facts = [file.tagline, file.rating, file.model, file.maker, file.address, file.contact].filter(
     (fact): fact is string => Boolean(fact),
   );
-  const { size, missing } = drawnSize(project, meshes);
   const card = file.card_um / 1000;
   const inside = size && insideFor(size, file.gap_mm);
   const unfit = inside && boxProblem(inside, card);
   const box = inside && !unfit ? tuckBox(inside, card) : undefined;
   const insert = box && size && insertSvg(box.inside, size);
 
+  // A tab that went with its last look, or with the right to edit, gives way to the first.
+  const tabs = [
+    ["identity", "Identity"],
+    ["packaging", "Packaging"],
+    ...(looks ? [["looks", "Looks"]] : []),
+    ...(readOnly ? [] : [["edit", "Edit"]]),
+    ["checks", "Checks"],
+  ] as const;
+  const open = tabs.some(([id]) => id === tab) ? tab : "identity";
+  const stops = safety(project).filter((f) => f.level === "stop");
+
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
       {alert}
-      <Card title="Logo">
-        <div className="flex items-end gap-4">
-          <Drawing svg={markSvg(look)} alt={`Logo of ${look.name}`} className="size-28" />
-          <Drawing svg={markSvg(look, 48)} alt="Icon at 48 pixels" className="size-12" />
-          <Drawing svg={markSvg(look, 16)} alt="Icon at 16 pixels" className="size-4" />
-          <div className="ml-auto flex gap-2">
-            {[look.ink, look.paper].map((colour) => (
-              <span key={colour} className="flex flex-col items-center gap-1 font-mono text-xs">
-                <span className="size-10 rounded-lg border" style={{ background: colour }} />
-                {colour}
-              </span>
-            ))}
-          </div>
+      {skipped}
+      <header className="flex flex-wrap items-center gap-3">
+        <span className="flex rounded-lg p-1.5" style={{ background: look.paper }}>
+          <Drawing svg={markSvg(look)} alt={`Logo of ${look.name}`} className="size-9" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-medium">{look.name}</h2>
+          {file.tagline && <p className="truncate text-sm text-muted-foreground">{file.tagline}</p>}
         </div>
-      </Card>
-
-      <Card
-        title="Box"
-        {...(box && { note: `${box.inside.length} × ${box.inside.width} × ${box.inside.height} mm inside` })}
-      >
-        {box ? (
-          <>
-            <div className="grid items-center gap-4 sm:grid-cols-[2fr_3fr]">
-              <Drawing svg={boxPictureSvg(box.inside, look)} alt="The closed box" className="max-h-48 w-full" />
-              <Drawing
-                svg={boxSvg(box, look, facts)}
-                alt="The box laid flat, with its cut and fold lines"
-                className="max-h-56 w-full"
-              />
-            </div>
-            {insert && <Drawing svg={insert} alt="The insert that holds the product" className="max-h-40 w-full" />}
-            <p className="text-xs text-muted-foreground">
-              Not tested by folding.
-              {missing.length > 0 && ` May be too small: ${missing.join(", ")} not drawn.`}
-            </p>
-          </>
-        ) : (
-          <p className="text-muted-foreground">{unfit ?? "Draw the parts to get a box."}</p>
+        {!readOnly && <Ask />}
+        {!readOnly && (
+          <Export
+            files={{
+              "logo.svg": markSvg(look),
+              "logo-with-name.svg": lockupSvg(look),
+              "logo-one-colour.svg": markSvg(oneColour(look)),
+              "logo-reversed.svg": markSvg(reversed(look)),
+              ...(box && { "box.svg": boxSvg(box, look, facts) }),
+              "label.svg": labelSvg(look, facts),
+              ...(insert && { "insert.svg": insert }),
+              "brand-guide.md": brandNotes(file),
+              "making.md": makingNotes(project),
+            }}
+            icon={(pixels) => markSvg(look, pixels)}
+            {...(box && { box: boxSvg(box, look, facts), unshown: notInPdf([look.name, look.letters, ...facts]) })}
+          />
         )}
-      </Card>
-
-      <Card title="Label" note="80 × 50 mm">
-        <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
-      </Card>
-
-      <SafetyCheck project={project} />
-
-      <BeforeSelling file={file} {...(!readOnly && { ask: () => say(TRIED) })} />
-
-      {!readOnly && (
-        <Export
-          files={{
-            "logo.svg": markSvg(look),
-            ...(box && { "box.svg": boxSvg(box, look, facts) }),
-            "label.svg": labelSvg(look, facts),
-            ...(insert && { "insert.svg": insert }),
-            "making.md": makingNotes(project),
-          }}
-          icon={(pixels) => markSvg(look, pixels)}
-          {...(box && { box: boxSvg(box, look, facts), unshown: notInPdf([look.name, look.letters, ...facts]) })}
-        />
+      </header>
+      {stops.length > 0 && open !== "checks" && (
+        <button
+          type="button"
+          onClick={() => setTab("checks")}
+          className="rounded-md border-2 border-status-clash p-2 text-left text-sm font-medium"
+        >
+          Fix this first: {stops.map((f) => f.title).join("; ")}
+        </button>
       )}
-      {!readOnly && <Change file={file} save={save} />}
+      <Tabs value={open} onValueChange={(next) => setTab(String(next))} className="gap-3">
+        <TabsList variant="line">
+          {tabs.map(([id, name]) => (
+            <TabsTrigger key={id} value={id}>
+              {name}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value="identity" className="flex flex-col gap-3">
+          <Card title="Logo">
+            <span className="flex justify-center rounded-lg p-4" style={{ background: look.paper }}>
+              <Drawing svg={lockupSvg(look)} alt={`${look.name} with its mark`} className="h-24 max-w-full" />
+            </span>
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="rounded-lg border p-2" style={{ background: "#ffffff" }}>
+                <Drawing svg={markSvg(oneColour(look))} alt="In one colour" className="size-14" />
+              </span>
+              <span className="rounded-lg border p-2" style={{ background: look.ink }}>
+                <Drawing svg={markSvg(reversed(look))} alt="Reversed, on the dark colour" className="size-14" />
+              </span>
+              <Drawing svg={markSvg(look, 48)} alt="Icon at 48 pixels" className="size-12" />
+              <Drawing svg={markSvg(look, 16)} alt="Icon at 16 pixels" className="size-4" />
+            </div>
+          </Card>
+          <Colours look={look} />
+          <Words file={file} />
+        </TabsContent>
+
+        <TabsContent value="packaging" className="flex flex-col gap-3">
+          <Card
+            title="Box"
+            {...(box && { note: `${box.inside.length} × ${box.inside.width} × ${box.inside.height} mm inside` })}
+          >
+            {box ? (
+              <>
+                <Suspense fallback={<div className="h-80" />}>
+                  <BoxView box={box} look={look} facts={facts} />
+                </Suspense>
+                <p className="text-xs text-muted-foreground">
+                  Not tested by folding.
+                  {missing.length > 0 && ` May be too small: ${missing.join(", ")} not drawn.`}
+                </p>
+                <Fold title="Cut and fold lines">
+                  <Drawing
+                    svg={boxSvg(box, look, facts)}
+                    alt="The box laid flat, with its cut and fold lines"
+                    className="max-h-80 w-full"
+                  />
+                </Fold>
+                {insert && (
+                  <Fold title="Insert">
+                    <Drawing svg={insert} alt="The insert that holds the product" className="max-h-40 w-full" />
+                  </Fold>
+                )}
+              </>
+            ) : (
+              <p className="text-muted-foreground">{unfit ?? "Draw the parts to get a box."}</p>
+            )}
+          </Card>
+          <Card title="Label" note="80 × 50 mm">
+            <Drawing svg={labelSvg(look, facts)} alt="The label" className="w-full max-w-xs rounded-lg border" />
+          </Card>
+        </TabsContent>
+
+        {looks && <TabsContent value="looks">{looks}</TabsContent>}
+        {!readOnly && (
+          // Kept while another tab is up, so that nothing typed is lost.
+          <TabsContent value="edit" keepMounted>
+            <Change file={file} save={save} />
+          </TabsContent>
+        )}
+        <TabsContent value="checks" className="flex flex-col gap-3">
+          <SafetyCheck project={project} />
+          <BeforeSelling file={file} {...(!readOnly && { ask: () => say(TRIED) })} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
 
+/** Something more that is there when wanted. */
+const Fold = ({ title, children }: { title: string; children: ReactNode }) => (
+  <details>
+    <summary className="cursor-pointer text-sm font-medium">{title}</summary>
+    <div className="mt-2">{children}</div>
+  </details>
+);
+
 const TOOL = "openform brand";
+
+/** Said in the chat to start, which the chat then leads. */
+const START =
+  "Let's brand this product. Ask me what you need to know, then have agents draw three looks to choose from.";
+
+const ASKS = {
+  "Three new looks":
+    "Draw three new looks for the branding, unlike the ones there are. First ask me what I did not like.",
+  "Simpler logo": "Make the logo in brand.json simpler, so that it reads at 16 pixels.",
+  "Other colours": "Try other colours for the branding. Ask me what feeling I want.",
+  "Better words": "Improve the name line, story and voice in brand.json. Ask me what is off.",
+};
+
+/** Changes are asked for in the chat, where they can be talked over. */
+const Ask = () => (
+  <DropdownMenu>
+    <DropdownMenuTrigger render={<Button size="sm" variant="secondary" />}>Change in chat</DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-48">
+      {Object.entries(ASKS).map(([label, words]) => (
+        <DropdownMenuItem key={label} onClick={() => say(words)}>
+          {label}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const Swatch = ({ colour, name }: { colour: string; name: string }) => (
+  <span className="flex flex-col items-center gap-1 text-xs">
+    <span className="size-12 rounded-lg border" style={{ background: colour }} />
+    {name}
+    <span className="font-mono text-muted-foreground">{colour}</span>
+  </span>
+);
+
+const TYPE_NAMES: Record<TypeStyle, string> = {
+  sans: "Sans (Geist)",
+  serif: "Serif",
+  rounded: "Rounded",
+  mono: "Typewriter",
+};
+
+function Colours({ look }: { look: Look }) {
+  const ratio = contrast(look.ink, look.paper);
+  const type = look.type_style ?? "sans";
+  return (
+    <Card title="Colours and type">
+      <div className="flex flex-wrap gap-4">
+        <Swatch colour={look.ink} name="Main" />
+        <Swatch colour={look.paper} name="Background" />
+        {look.accent && <Swatch colour={look.accent} name="Accent" />}
+        <div className="ml-auto" style={{ fontFamily: FONTS[type] }}>
+          <p className="text-3xl">Aa Bb 123</p>
+          <p className="text-xs text-muted-foreground">{TYPE_NAMES[type]}</p>
+        </div>
+      </div>
+      {ratio < 4.5 && (
+        <p className="text-xs text-status-clash">
+          Contrast {ratio.toFixed(1)} to 1: small print will be hard to read, 4.5 or more is wanted.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function Words({ file }: { file: BrandFile }) {
+  const said = (
+    [
+      ["Line under the name", file.tagline],
+      ["What it is", file.story],
+      ["Who it is for", file.audience],
+      ["How it speaks", file.voice],
+      ["The idea", file.idea],
+    ] as const
+  ).filter(([, words]) => words);
+  if (said.length === 0) return null;
+  return (
+    <details className="rounded-2xl border bg-card p-4">
+      <summary className="cursor-pointer font-medium">Words</summary>
+      <dl className="mt-3 flex flex-col gap-2 text-sm">
+        {said.map(([what, words]) => (
+          <div key={what}>
+            <dt className="text-muted-foreground">{what}</dt>
+            <dd>{words}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** Everything of a brand that choosing a look changes: all but the label and packaging settings. */
+const lookOf = (f: BrandFile) =>
+  JSON.stringify([
+    [f.name, f.tagline, f.shape, f.letters, f.ink, f.paper, f.mark, f.accent, f.type_style],
+    [f.idea, f.audience, f.voice, f.story],
+  ]);
+
+/** The looks in the folder, side by side, each drawn as the product would wear it. */
+function Directions({
+  directions,
+  chosen,
+  size,
+  choose,
+}: {
+  directions: BrandLook[];
+  chosen: BrandFile | undefined;
+  size: ReturnType<typeof drawnSize>["size"];
+  choose?: (file: BrandFile) => void;
+}) {
+  return (
+    <section aria-label="Looks to choose from" className="flex flex-col gap-2">
+      {!chosen && <h3 className="font-medium">Choose a look</h3>}
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {directions.map(({ name, file }) => {
+          const look: Look = file;
+          const is = chosen && lookOf(chosen) === lookOf(file);
+          return (
+            <li
+              key={name}
+              aria-label={file.name}
+              title={file.idea}
+              className="pixel-card flex flex-col gap-2 rounded-2xl border bg-card p-3"
+            >
+              <span className="flex justify-center rounded-lg p-3" style={{ background: look.paper }}>
+                <Drawing svg={lockupSvg(look)} alt={`${look.name} with its mark`} className="h-14 max-w-full" />
+              </span>
+              <Drawing
+                svg={size ? boxPictureSvg(insideFor(size, file.gap_mm), look) : labelSvg(look)}
+                alt={size ? "Its box" : "Its label"}
+                className="h-28 w-full"
+              />
+              <span className="flex gap-1">
+                {[look.ink, look.paper, look.accent].map(
+                  (colour, i) =>
+                    colour && (
+                      <span
+                        key={i}
+                        title={colour}
+                        className="size-5 rounded-md border"
+                        style={{ background: colour }}
+                      />
+                    ),
+                )}
+              </span>
+              {is ? (
+                <p className="mt-auto text-sm font-medium">Chosen</p>
+              ) : (
+                choose && (
+                  <Button className="mt-auto" size="sm" onClick={() => choose(file)}>
+                    Use this look
+                  </Button>
+                )
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /** Left in the chat for the user to finish, after they have made one. */
 const TRIED = "I made one. Here is what happened (what did not fit, broke, got hot or did not work): ";
@@ -294,15 +584,17 @@ function Export({
       : unshown
         ? ` No box.pdf: it cannot show ${unshown}. Use box.svg.`
         : " Print box.pdf at 100%; its text is in Helvetica.";
-    setNews(`Saved in exports/brand. The SVG text uses the Geist font.${pdf}`);
+    setNews(`Saved in exports/brand. The SVG text uses a font from the computer it is opened on.${pdf}`);
   };
   return (
-    <div className="flex items-center gap-3">
-      <Button onClick={() => void write()}>Export files</Button>
-      <p role="status" className="text-xs text-muted-foreground">
+    <>
+      <Button size="sm" onClick={() => void write()}>
+        Export files
+      </Button>
+      <p role="status" className="basis-full text-xs text-muted-foreground empty:hidden">
         {news}
       </p>
-    </div>
+    </>
   );
 }
 
@@ -318,7 +610,9 @@ function Change({ file, save }: { file: BrandFile; save: (file: BrandFile) => Pr
     setGap(String(next.gap_mm));
   };
   const same = (one: BrandFile, two: BrandFile) =>
-    (Object.keys(one) as (keyof BrandFile)[]).every((key) => one[key] === two[key]);
+    [...new Set([...Object.keys(one), ...Object.keys(two)])].every(
+      (key) => JSON.stringify(one[key as keyof BrandFile] ?? "") === JSON.stringify(two[key as keyof BrandFile] ?? ""),
+    );
   const changed = !same(typed, from) || gap !== String(from.gap_mm);
   // Nothing typed, or the file now holds what was typed: there is nothing to keep.
   const moved = !same(file, from);
@@ -336,57 +630,83 @@ function Change({ file, save }: { file: BrandFile; save: (file: BrandFile) => Pr
     if (!problem) void save({ ...typed, gap_mm });
   };
   return (
-    <details className="rounded-2xl border bg-card p-4">
-      <summary className="cursor-pointer font-medium">Change</summary>
-      <form aria-label="Branding" onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
+    <form aria-label="Branding" onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name" value={typed.name} onChange={(name) => set({ name })} />
         <Field label="Line under the name" value={typed.tagline} onChange={(tagline) => set({ tagline })} />
-        <Field label="Maker (name)" value={typed.maker ?? ""} onChange={(maker) => set({ maker })} />
-        <Field label="Maker's postal address" value={typed.address ?? ""} onChange={(address) => set({ address })} />
-        <Field label="Maker's email or website" value={typed.contact ?? ""} onChange={(contact) => set({ contact })} />
-        <Field label="Model or batch number" value={typed.model ?? ""} onChange={(model) => set({ model })} />
-        <Field
-          label="Electrical rating, such as 5 V DC 1 A"
-          value={typed.rating ?? ""}
-          onChange={(rating) => set({ rating })}
-        />
         <Field label="Letters in the logo" value={typed.letters} onChange={(letters) => set({ letters })} />
-        <Field label="Space round the product (mm)" value={gap} onChange={setGap} />
         <Field label="Logo colour" type="color" value={typed.ink} onChange={(ink) => set({ ink })} />
         <Field label="Box colour" type="color" value={typed.paper} onChange={(paper) => set({ paper })} />
+        <Field
+          label="Accent colour"
+          type="color"
+          value={typed.accent || typed.ink}
+          onChange={(accent) => set({ accent })}
+        />
         <fieldset className="flex gap-2 sm:col-span-2">
           <legend className="mb-1 text-sm font-medium">Logo shape</legend>
-          {SHAPES.map((shape) => (
-            <Button
-              key={shape}
-              type="button"
-              size="sm"
-              variant={typed.shape === shape ? "default" : "outline"}
-              aria-pressed={typed.shape === shape}
-              onClick={() => set({ shape })}
-            >
-              {shape[0]?.toUpperCase() + shape.slice(1)}
+          {Boolean(typed.mark?.length) && (
+            <Button type="button" size="sm" variant="outline" onClick={() => set({ mark: [] })}>
+              Replace the drawn mark with a shape
             </Button>
-          ))}
+          )}
+          {!typed.mark?.length &&
+            SHAPES.map((shape) => (
+              <Button
+                key={shape}
+                type="button"
+                size="sm"
+                variant={typed.shape === shape ? "default" : "outline"}
+                aria-pressed={typed.shape === shape}
+                onClick={() => set({ shape })}
+              >
+                {shape[0]?.toUpperCase() + shape.slice(1)}
+              </Button>
+            ))}
         </fieldset>
-        {moved && changed && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <p>The file changed in the folder. Saving replaces it with what you typed.</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => start(file)}>
-              Use the file's
-            </Button>
-          </div>
-        )}
-        {wrong && (
-          <p role="alert" className="text-destructive sm:col-span-2">
-            {wrong}
-          </p>
-        )}
-        <Button type="submit" className="justify-self-start">
-          Save
-        </Button>
-      </form>
-    </details>
+      </div>
+      <Fold title="Words">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="What it is" value={typed.story ?? ""} onChange={(story) => set({ story })} />
+          <Field label="Who it is for" value={typed.audience ?? ""} onChange={(audience) => set({ audience })} />
+          <Field label="How it speaks" value={typed.voice ?? ""} onChange={(voice) => set({ voice })} />
+        </div>
+      </Fold>
+      <Fold title="On the label and box">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Maker (name)" value={typed.maker ?? ""} onChange={(maker) => set({ maker })} />
+          <Field label="Maker's postal address" value={typed.address ?? ""} onChange={(address) => set({ address })} />
+          <Field
+            label="Maker's email or website"
+            value={typed.contact ?? ""}
+            onChange={(contact) => set({ contact })}
+          />
+          <Field label="Model or batch number" value={typed.model ?? ""} onChange={(model) => set({ model })} />
+          <Field
+            label="Electrical rating, such as 5 V DC 1 A"
+            value={typed.rating ?? ""}
+            onChange={(rating) => set({ rating })}
+          />
+          <Field label="Space round the product (mm)" value={gap} onChange={setGap} />
+        </div>
+      </Fold>
+      {moved && changed && (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p>The file changed in the folder. Saving replaces it with what you typed.</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => start(file)}>
+            Use the file's
+          </Button>
+        </div>
+      )}
+      {wrong && (
+        <p role="alert" className="text-destructive">
+          {wrong}
+        </p>
+      )}
+      <Button type="submit" className="self-start">
+        Save
+      </Button>
+    </form>
   );
 }
 
