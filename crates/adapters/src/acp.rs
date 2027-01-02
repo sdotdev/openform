@@ -33,6 +33,7 @@ enum Pending {
     Account,
     Open,
     Model,
+    Mode,
     /// Its reply is what ends the turn.
     Prompt,
     Add,
@@ -184,7 +185,9 @@ pub struct Habits {
     /// What it adds to a title when it asks. It is only noise to the user.
     pub title_ends_at: Option<&'static str>,
     /// What openform sends it with every session, under `_meta`.
-    pub session: Option<fn(chats: bool) -> Json>,
+    pub session: Option<fn(chats: bool, every_change: bool) -> Json>,
+    /// Whether its own auto mode stands in for openform's checks in "Auto".
+    pub own_mode: bool,
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
@@ -210,6 +213,7 @@ pub const PLAIN: Habits = Habits {
     own_notices: None,
     title_ends_at: None,
     session: None,
+    own_mode: false,
     own_tools: Some(OwnTools::Noted),
     wakes: false,
     // Nobody has looked whether it does.
@@ -920,8 +924,11 @@ impl Acp {
                     let message = "The agent started a session without a name.";
                     return self.unusable(ProblemKind::Protocol, message);
                 }
+                self.use_own_mode(&result["modes"]);
                 self.choose_model(&result["configOptions"]);
             }
+            // A refused change leaves it asking, which openform answers.
+            Pending::Mode => {}
             Pending::Model => {
                 let now =
                     model_in(&result["configOptions"]).and_then(|m| owned(&m["currentValue"]));
@@ -1038,7 +1045,7 @@ impl Acp {
         let servers: Vec<_> = tools.into_iter().collect();
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
         if let Some(session) = self.habits.session {
-            params["_meta"] = session(self.open.chats);
+            params["_meta"] = session(self.open.chats, self.open.every_change);
         }
         if !self.can_resume && !self.can_load {
             // It can never give a session back, so this is a new one.
@@ -1055,6 +1062,26 @@ impl Acp {
             false => "session/resume",
         };
         self.request(method, params, Pending::Open);
+    }
+
+    /// In "Auto", Claude Code's own auto mode decides what runs (record 0060). Where
+    /// the model has none, it goes back to asking.
+    fn use_own_mode(&mut self, modes: &Json) {
+        if !self.habits.own_mode || self.open.every_change {
+            return;
+        }
+        self.turn.own_checks(true);
+        let auto = modes["availableModes"]
+            .as_array()
+            .is_some_and(|all| all.iter().any(|mode| mode["id"] == "auto"));
+        let wanted = if auto { "auto" } else { "default" };
+        if modes["currentModeId"]
+            .as_str()
+            .is_some_and(|now| now != wanted)
+        {
+            let params = json!({ "sessionId": self.session, "modeId": wanted });
+            self.request("session/set_mode", params, Pending::Mode);
+        }
     }
 
     fn choose_model(&mut self, options: &Json) {

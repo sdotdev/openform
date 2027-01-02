@@ -138,7 +138,12 @@ const NOT_TOOLS: &[&str] = &[
 
 /// The service that a ChatGPT plan is for, as Codex names it.
 const OPENAI: &str = "openai";
+/// "Manual": Codex asks openform before nearly every command.
 const ASK: &str = "untrusted";
+/// "Auto": Codex works in its sandbox, and its own reviewer decides on what would
+/// leave it (record 0060).
+const OWN: &str = "on-request";
+const REVIEWER: &str = "auto_review";
 const SANDBOX: &str = "workspace-write";
 
 fn text<'a>(value: &'a Json, name: &str) -> &'a str {
@@ -272,14 +277,21 @@ impl Codex {
             .map(|(model, _)| model)
     }
 
+    fn approvals(&self) -> (&'static str, &'static str) {
+        match self.open.every_change {
+            true => (ASK, "user"),
+            false => (OWN, REVIEWER),
+        }
+    }
+
     /// The limits are sent with every start. A resumed session must not fall back
     /// to looser ones from a settings file.
     fn open(&mut self) {
+        let (policy, reviewer) = self.approvals();
         let mut params = json!({
             "cwd": self.open.folder,
-            "approvalPolicy": ASK,
-            // Codex can also let another model answer for the user.
-            "approvalsReviewer": "user",
+            "approvalPolicy": policy,
+            "approvalsReviewer": reviewer,
             "sandbox": SANDBOX,
         });
         if let Some(model) = self.instead().or_else(|| self.open.model.clone()) {
@@ -487,7 +499,10 @@ impl Codex {
         };
         // What was asked for is not proof. A company's settings can overrule it.
         let sandbox = text(&result["sandbox"], "type");
-        let asks = result["approvalPolicy"] == ASK && result["approvalsReviewer"] == "user";
+        // A company may keep the reviewer to the user, and then Codex asks openform.
+        let (policy, reviewer) = self.approvals();
+        let got = &result["approvalsReviewer"];
+        let asks = result["approvalPolicy"] == policy && (got == reviewer || got == "user");
         let held = matches!(sandbox, "workspaceWrite" | "readOnly");
         if !asks || !held {
             let what = if asks {
@@ -500,6 +515,7 @@ impl Codex {
                 format!("Codex did not agree to {what}, so openform did not start it. Look in Codex's settings for a rule that overrules this, or ask whoever manages this computer."),
             );
         }
+        self.turn.own_checks(!self.open.every_change);
         // Its settings can name a service of the user's own that also takes the ChatGPT
         // sign-in. Then the account looks right, and that service can use its own key.
         if self.open.access == Access::Account && result["modelProvider"] != OPENAI {
@@ -692,6 +708,8 @@ impl Codex {
                     self.turn.problem(kind, &message, true);
                 }
             }
+            // Its reviewer at work. What it allows or refuses shows on the step.
+            "item/autoApprovalReview/started" | "item/autoApprovalReview/completed" => {}
             _ => self.turn.unknown(method, params.clone()),
         }
     }

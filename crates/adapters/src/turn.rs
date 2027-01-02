@@ -131,6 +131,9 @@ fn hidden(details: &ApprovalDetails) -> usize {
 
 pub struct Turn {
     provider: &'static str,
+    /// The program decides by itself what it may do, so a tool may run without
+    /// having asked openform. Record 0060.
+    own_checks: bool,
     /// The program's own names for the session and the turn, where it has both.
     names: Option<(String, String)>,
     running: bool,
@@ -168,6 +171,7 @@ impl Turn {
     pub(crate) fn new(provider: &'static str) -> Self {
         Self {
             provider,
+            own_checks: false,
             names: None,
             running: false,
             stopping: false,
@@ -310,6 +314,10 @@ impl Turn {
     }
 
     /// Shows a message that openform does not know, once for each name.
+    pub(crate) fn own_checks(&mut self, yes: bool) {
+        self.own_checks = yes;
+    }
+
     pub(crate) fn unknown(&mut self, name: &str, details: Json) {
         let name = limits::label(&limits::clean(name));
         if self.unknown.len() < DIFFERENT_PROBLEMS && self.unknown.insert(name.clone()) {
@@ -554,11 +562,11 @@ impl Turn {
     /// turn is over.
     fn ran(&mut self, call: &str) -> bool {
         let remembered = self.remembered.clone();
-        let stopping = self.stopping;
+        let (stopping, own_checks) = (self.stopping, self.own_checks);
         let Some(tool) = self.find(call) else {
             return false;
         };
-        let free = !tool.must_ask || remembered.contains(&tool.kind);
+        let free = own_checks || !tool.must_ask || remembered.contains(&tool.kind);
         match tool.asked {
             Asked::Allowed => {}
             Asked::No if free => {}
@@ -968,7 +976,7 @@ impl Turn {
     ///
     /// Nothing while any question is open, because a program may ask one by one.
     pub fn suspect(&self) -> Option<&str> {
-        if self.stopping || !self.questions.is_empty() {
+        if self.own_checks || self.stopping || !self.questions.is_empty() {
             return None;
         }
         self.tools
