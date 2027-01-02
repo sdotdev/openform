@@ -1,7 +1,7 @@
 // Every part that openform knows is added by hand, and the real core takes and keeps its records.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { button, closeProject, createProject, onDisk, tab } from "../page.mjs";
+import { button, choose, closeProject, createProject, onDisk, tab } from "../page.mjs";
 
 const NAMES = [
   "Arduino Uno",

@@ -3,7 +3,7 @@
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, key, openProject, results, tab } from "../page.mjs";
+import { button, choose, key, openProject, results, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");

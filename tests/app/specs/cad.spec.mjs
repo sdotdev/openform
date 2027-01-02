@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, key, onDisk, openProject, pieces, tab } from "../page.mjs";
+import { button, choose, createProject, key, onDisk, openProject, pieces, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
