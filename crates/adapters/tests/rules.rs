@@ -3343,6 +3343,23 @@ fn codex_brings_an_archived_session_back_and_leaves_an_open_one_alone() {
 }
 
 #[test]
+fn codex_archives_a_used_chat_as_openform_lets_go_of_it() {
+    // Nothing was ever asked of this one, so there is nothing to hide.
+    let mut talk = Talk::ready(CODEX);
+    assert!(talk.adapter.leave().is_empty());
+
+    talk.prompt("t1");
+    let said = talk.adapter.leave();
+    talk.all.extend(said);
+    let asked = talk.sent().next_back().unwrap();
+    assert_eq!(asked["method"], "thread/archive");
+    assert!(talk.adapter.leaving());
+    let answer = json!({ "id": asked["id"], "result": {} });
+    talk.adapter.hear(answer.to_string().as_bytes());
+    assert!(!talk.adapter.leaving());
+}
+
+#[test]
 fn a_program_that_can_only_load_a_session_says_it_again_unheard() {
     let open = Open {
         resume: Some("s1".to_owned()),

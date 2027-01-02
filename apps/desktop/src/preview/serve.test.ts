@@ -4,6 +4,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { connect, createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -217,3 +218,81 @@ test("another site may not read what it serves", async () => {
   const reply = await fetch(`http://127.0.0.1:${port}/main.js`, { headers: { origin: "http://example.com" } });
   expect(reply.headers.get("access-control-allow-origin")).toBeNull();
 }, 30_000);
+
+const home = outside.find((a) => /^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(a));
+
+// Needs an address on a local network, which a build machine may not have.
+test.runIf(home)(
+  "shares plain pages with who has the key, and only their serial port",
+  async () => {
+    const folder = project({});
+    mkdirSync(join(folder, "app"));
+    writeFileSync(join(folder, "app", "index.html"), "<!doctype html><head></head><p>demo</p>");
+    const { server, says } = serve(folder, "plain");
+    const { port } = await says();
+    server.stdin.write("share on\n");
+    const { shared } = (await says()) as { shared: { url: string } };
+    const url = new URL(shared.url);
+    const there = url.origin;
+
+    expect((await fetch(there)).status).toBe(403);
+    expect((await fetch(`${there}/?key=wrong`)).status).toBe(403);
+    const opened = await fetch(url, { redirect: "manual" });
+    expect(opened.status).toBe(302);
+    const cookie = opened.headers.get("set-cookie")!.split(";")[0]!;
+    const get = (path: string) => fetch(there + path, { headers: { cookie } });
+    const html = await (await get("/")).text();
+    expect(html).toContain('src="/@openform/serial.js"');
+    expect(html).not.toContain("pick.js");
+    for (const path of ["/@openform/pick.js", "/@openform/device", "/..%2fpackage.json"])
+      expect((await get(path)).status).toBe(404);
+
+    const speak = (event: string, data: object, headers: Record<string, string> = { cookie, origin: there }) =>
+      fetch(`${there}/@openform/say`, { method: "POST", headers, body: JSON.stringify({ event, data, id: "phone" }) });
+    expect((await speak("openform:serial", { text: "no" }, { origin: there })).status).toBe(403);
+    expect((await speak("openform:serial", { text: "no" }, { cookie, origin: "http://example.com" })).status).toBe(403);
+    await speak("openform:picked", { file: "x" });
+    await speak("openform:serial-open", { baud: 9600 });
+    expect(await says()).toEqual({ app_open: 9600 });
+    await speak("openform:serial", { text: "ON\n" });
+    expect(await says()).toEqual({ app: "ON\n" });
+
+    // The board is heard on both sides.
+    const events = (await get("/@openform/events")).body!.getReader();
+    const here = `http://127.0.0.1:${port}`;
+    // A page on this computer that closes does not close the port under the other device.
+    await fetch(`${here}/@openform/say`, {
+      method: "POST",
+      headers: { origin: here },
+      body: JSON.stringify({ event: "openform:serial-open", data: { baud: 0 }, id: "here" }),
+    });
+    server.stdin.write('serial "OK"\n');
+    let got = "";
+    while (!got.includes('"OK"')) got += new TextDecoder().decode((await events.read()).value);
+    await speak("openform:serial", { text: "2\n" });
+    expect(await says()).toEqual({ app: "2\n" });
+
+    // A key of as many characters and more bytes must not end the server.
+    const odd = { cookie: `openform-${url.port}=${"é".repeat(url.searchParams.get("key")!.length)}` };
+    await new Promise((done) => request(there, { headers: odd }, (response) => done(response.resume())).end());
+    expect((await get("/")).status).toBe(200);
+
+    // A device that goes takes the port with it.
+    const stream = await fetch(`${there}/@openform/events?a`, { headers: { cookie } });
+    await fetch(`${there}/@openform/say`, {
+      method: "POST",
+      headers: { cookie, origin: there },
+      body: JSON.stringify({ event: "openform:serial-open", data: { baud: 115200 }, id: "a" }),
+    });
+    expect(await says()).toEqual({ app_open: 115200 });
+    // The phone letting go leaves it to the other, until that one goes.
+    await speak("openform:serial-open", { baud: 0 });
+    await stream.body!.cancel();
+    expect(await says()).toEqual({ app_open: 0 });
+
+    server.stdin.write("share off\n");
+    expect(await says()).toEqual({ shared: null });
+    await expect(get("/")).rejects.toThrow();
+  },
+  30_000,
+);
