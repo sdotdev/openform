@@ -298,6 +298,8 @@ test("commands and dropped files go to the project on screen", async ({ page }) 
   await page.keyboard.press("Enter");
   const parts = page.locator("#panel-parts");
   await expect(parts).toBeVisible();
+  // The palette hands the keyboard over a frame later, and would take it from the press below.
+  await expect(parts).toBeFocused();
   await page.evaluate(() => {
     const file = new File(["x"], "huge.step");
     Object.defineProperty(file, "size", { value: 51 * 2 ** 20 });
