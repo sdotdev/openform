@@ -16,6 +16,8 @@ export interface TwinState {
   opening: boolean;
   frame: Frame | undefined;
   pace: Pace | undefined;
+  /** The user drives the run: its programmed presses are left out, and it goes on until paused. */
+  manual: boolean;
   /** In words, ready to show. */
   error: string | undefined;
   /** The run on screen, once it has reached its end. */
@@ -34,6 +36,7 @@ const empty = {
   opening: false,
   frame: undefined,
   pace: undefined,
+  manual: false,
   error: undefined,
   ended: undefined,
   earlier: undefined,
@@ -107,8 +110,6 @@ export class TwinStore {
   #stops = 0;
   /** Where the steps asked for so far will end. */
   #stepped = 0;
-  /** Something outside talks to the run, so it goes on until it is stopped. */
-  #live = false;
   /** What a person did to parts, until there is a worker to give it to. */
   #hands: Input[] = [];
   /**
@@ -166,10 +167,10 @@ export class TwinStore {
     this.#drop();
     const simulation = project.simulations.find((s) => s.id === this.#state.simulation?.id) ?? project.simulations[0];
     this.#set({ ...empty, earlier, simulation, shapes: {}, unread: {} });
-    const generation = this.#generation;
+    // The shapes are the design's, whatever run is open: dropping a run does not lose them.
     this.supply.shapes(project).then(
-      ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
-      (error: unknown) => generation === this.#generation && this.#set({ error: words(error) }),
+      ({ solids, failed }) => now === this.#made && this.#set({ shapes: solids, unread: failed }),
+      (error: unknown) => now === this.#made && this.#set({ error: words(error) }),
     );
     if (asked) void this.start({ unsaved: this.#unsaved });
   }
@@ -213,7 +214,7 @@ export class TwinStore {
       this.#done.length > 0 ||
       this.#hands.length > 0 ||
       project?.instances?.some((i) => controlOf(project, i.id) === "stick");
-    if (this.#finished(frame) && !frame.phone && !worked) this.#end();
+    if (this.#finished(frame) && !frame.phone && !worked && !this.#state.manual) this.#end();
     else this.#idle = setTimeout(() => this.#end(), IDLE_MS);
   }
 
@@ -249,7 +250,13 @@ export class TwinStore {
           if (soon) {
             this.#state = { ...this.#state, frame, pace };
             for (const listener of this.#frames) listener();
-          } else if (!pace.running && this.#finished(frame) && !this.#unsaved && !this.#done.length) {
+          } else if (
+            !pace.running &&
+            this.#finished(frame) &&
+            !this.#unsaved &&
+            !this.#done.length &&
+            !this.#state.manual
+          ) {
             this.#set({ frame, pace, ended: { project, simulation, frame, tested } });
           } else this.#set({ frame, pace });
           this.#rest(frame, pace.running);
@@ -264,9 +271,10 @@ export class TwinStore {
       // A run whose worker ended goes on from the same moment, by running up to
       // it again. The same run gives the same result every time.
       const { frame } = this.#state;
-      const again = frame && (atItsEnd || !this.#finished(frame)) ? frame.seconds : 0;
+      const again = frame && (atItsEnd || this.#state.manual || !this.#finished(frame)) ? frame.seconds : 0;
       this.#until = again;
-      client.open({ project, simulation, firmware, shapes, closeness, ...physical(project) });
+      const run = this.#state.manual ? { ...simulation, inputs: [] } : simulation;
+      client.open({ project, simulation: run, firmware, shapes, closeness, ...physical(project) });
       if (again === 0) this.#done = [];
       let from = 0;
       const runTo = (to: number) => {
@@ -303,16 +311,30 @@ export class TwinStore {
     clearTimeout(this.#idle);
     // A run that reached its end starts again from the beginning.
     // With a phone on the board there is no end: it goes on where it is.
-    if (this.#finished(frame) && !frame?.phone) {
+    if (this.#finished(frame) && !frame?.phone && !this.#state.manual) {
       this.#done = [];
       client.reset();
     }
     // Nothing may run unseen, so a run asked for just before leaving waits.
-    if (this.#watchers > 0) client.run(speed, this.#live || frame?.phone ? "stopped" : "its_end");
+    if (this.#watchers > 0) client.run(speed, this.#state.manual || frame?.phone ? "stopped" : "its_end");
   }
 
-  setLive(on: boolean) {
-    this.#live = on;
+  /**
+   * Who drives the run: the user, or the run's own programmed presses. Changing it begins the run
+   * again, so that the two never mix. A run with nothing programmed has nothing to leave out.
+   */
+  setManual(manual: boolean) {
+    if (manual === this.#state.manual) return;
+    if (this.#state.simulation?.inputs.length) {
+      this.#drop();
+      this.#set({ ...empty, manual });
+    } else this.#set({ manual });
+  }
+
+  /** The user is at a product's app: theirs to drive, and running. */
+  async takeOver() {
+    this.setManual(true);
+    if (!this.#state.pace?.running) await this.start({ unsaved: true });
   }
 
   /** Text that arrives at a board from outside. Nothing takes it while no run is open. */
@@ -368,7 +390,11 @@ export class TwinStore {
     if (users && !yes) return false;
     if (run === "pause") this.pause();
     else if (run === "reset") this.reset();
-    else void this.start({ unsaved: !users || this.#finished(this.#state.frame) });
+    else {
+      // A run that the agent begins is the programmed one.
+      if (!users) this.setManual(false);
+      void this.start({ unsaved: !users || this.#finished(this.#state.frame) });
+    }
     return true;
   }
 
@@ -394,8 +420,10 @@ export class TwinStore {
     this.#stepped = 0;
     this.#until = 0;
     this.#done = [];
+    // With nothing programmed there is no demo to choose, so the next run is an ordinary one.
+    const manual = this.#state.manual && !!this.#state.simulation?.inputs.length;
     // With no worker there is nothing to reset but what is on screen.
-    this.#set(this.#client ? { error: undefined, earlier: undefined } : { ...empty });
+    this.#set(this.#client ? { error: undefined, earlier: undefined, manual } : { ...empty, manual });
     this.#client?.reset();
   }
 

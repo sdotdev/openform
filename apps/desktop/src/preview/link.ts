@@ -121,15 +121,13 @@ export function useAppLink(
           seen = heard.seen;
           if (heard.text) fromBoard(heard.text);
         });
-        store.setLive(true);
         end = () => {
           unhear();
-          store.setLive(false);
           store.pause();
           unwatch();
         };
         if (!store.getState().simulation) throw new Error("Set up a run in the Run panel first.");
-        await store.start({ unsaved: true });
+        await store.takeOver();
       }
       if (over) end();
     }
@@ -171,7 +169,9 @@ export function useAppLink(
       } else if (text) {
         const store = made.current();
         const board = store.getState().simulation?.boards[0]?.instance_id;
-        if (board) store.say(board, text);
+        // A press in the app during the demo makes the run the user's.
+        if (board && !store.getState().manual) await store.takeOver();
+        if (board && !over) store.say(board, text);
       }
       if (text) setLines((l) => said(l, "app", text));
       if (!over) timer = setTimeout(() => void pump().catch(failed), EVERY_MS);
