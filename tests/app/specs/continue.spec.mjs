@@ -33,9 +33,7 @@ describe("work the user has already", () => {
     const [{ folder }] = await browser.execute(() => JSON.parse(localStorage.getItem("openform.recent")));
     await expect($("h1")).toHaveText("Servo bracket");
     await look(5);
-    // openform's question before an AI starts. The words then go by themselves.
-    await button("Allow once").waitForEnabled();
-    await button("Allow once").click();
+    // No question before an AI starts: the words go by themselves.
     await expect($("#panel-session")).toHaveText(expect.stringContaining("I have already started"));
     await look(5);
     await tab("Parts");
@@ -69,9 +67,7 @@ describe("work the user has already", () => {
     await button("Continue it").click();
     await $('//*[@role="tab"][normalize-space()="3D model"]').waitForExist();
     await look(4);
-    // openform's question before an AI starts. The words then go by themselves.
-    await button("Allow once").waitForEnabled();
-    await button("Allow once").click();
+    // No question before an AI starts: the words go by themselves.
     await expect($("#panel-session")).toHaveText(expect.stringContaining("I have already started"));
     await look(6);
     expect(JSON.parse(onDisk(folder, "openform.json")).theirs).toBe(true);

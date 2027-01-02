@@ -40,8 +40,6 @@ describe("the questions of an agent's tools", () => {
     writeFileSync(join(bin(), "opencode.keep-tools"), "");
     const folder = await createProject("Asked about");
     await firstRequest("Hello");
-    await button("Allow once").waitForEnabled();
-    await button("Allow once").click();
     // A turn that waits for the user's yes, so that what the tools save is that turn's change.
     await $("#prompt").setValue("fake:approve");
     await $('button[aria-label="Send message"]').waitForEnabled();
