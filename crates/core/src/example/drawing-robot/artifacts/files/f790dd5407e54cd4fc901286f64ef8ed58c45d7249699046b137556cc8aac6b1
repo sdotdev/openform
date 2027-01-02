@@ -1,0 +1,5 @@
+// The A7 card that is drawn on, 105 by 74 mm. All sizes are in mm.
+function main(cad) {
+  const card = cad.makeBox([-52.5, 50, 4], [52.5, 124, 4.6]);
+  return [{ shape: card, name: "Card", colour: "#fbfbf7" }];
+}

@@ -54,29 +54,37 @@ function setup(key: string, under?: string): Setup {
 }
 
 // A part that is fixed or turns on another has to reach it: nothing hangs in the air.
-it.each(["calculator", "car", "desk-arm", "desk-lamp", "desk-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
-  "every part of the %s touches what holds it",
-  (key) => {
-    const { project, shapes } = setup(key);
-    // The box round each convex piece of a part, where the part stands.
-    const boxes = (id: string) => {
-      const piece = project.instances.find((i) => i.id === id);
-      if (piece?.place.state !== "known") return [];
-      const { at_mm, turn } = piece.place;
-      return (shapes![piece.part_id] as { points_mm: [number, number, number][] }[]).map(({ points_mm }) => {
-        const points = points_mm.map((p) => add(at_mm, turnBy(turn, p)));
-        return [0, 1, 2].map((k) => [Math.min(...points.map((p) => p[k]!)), Math.max(...points.map((p) => p[k]!))]);
-      });
-    };
-    for (const { parent, child } of project.joints) {
-      const held = boxes(parent);
-      const gaps = boxes(child).flatMap((a) =>
-        held.map((b) => Math.max(0, ...[0, 1, 2].map((k) => Math.max(a[k]![0]! - b[k]![1]!, b[k]![0]! - a[k]![1]!)))),
-      );
-      expect(Math.min(...gaps), `${child} on ${parent}`).toBeLessThan(0.6);
-    }
-  },
-);
+it.each([
+  "calculator",
+  "car",
+  "desk-arm",
+  "desk-lamp",
+  "desk-robot",
+  "drawing-robot",
+  "flower",
+  "robot-arm",
+  "rocket",
+  "waving-cat",
+])("every part of the %s touches what holds it", (key) => {
+  const { project, shapes } = setup(key);
+  // The box round each convex piece of a part, where the part stands.
+  const boxes = (id: string) => {
+    const piece = project.instances.find((i) => i.id === id);
+    if (piece?.place.state !== "known") return [];
+    const { at_mm, turn } = piece.place;
+    return (shapes![piece.part_id] as { points_mm: [number, number, number][] }[]).map(({ points_mm }) => {
+      const points = points_mm.map((p) => add(at_mm, turnBy(turn, p)));
+      return [0, 1, 2].map((k) => [Math.min(...points.map((p) => p[k]!)), Math.max(...points.map((p) => p[k]!))]);
+    });
+  };
+  for (const { parent, child } of project.joints) {
+    const held = boxes(parent);
+    const gaps = boxes(child).flatMap((a) =>
+      held.map((b) => Math.max(0, ...[0, 1, 2].map((k) => Math.max(a[k]![0]! - b[k]![1]!, b[k]![0]! - a[k]![1]!)))),
+    );
+    expect(Math.min(...gaps), `${child} on ${parent}`).toBeLessThan(0.6);
+  }
+});
 
 it("the desk arm turns all the way up with nothing wrong", () => {
   const made = setup("desk-arm-fixed", "desk-arm");
@@ -224,6 +232,7 @@ it.each([
   ["desk-lamp", { "neck-tilt": [0, 35] }],
   ["desk-robot", { pan: [-45, 0, 45], tilt: [-25, 0, 25] }],
   ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 15, 35], elbow: [0, 15, 30], grip: [0, 30] }],
+  ["drawing-robot", { shoulder: [-135, -90, -45, 0, 45], elbow: [0, 30, 60, 90, 120, 150], lift: [0, 60] }],
 ])("no wire of the %s is pulled tight or caught in any pose", (key, joints) => {
   const made = setup(key);
   const mechanism = new Mechanism(made.project, [], new Set());

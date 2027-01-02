@@ -1,0 +1,8 @@
+// From the shoulder's shaft to the elbow, 70 mm on, where the elbow's servo stands on it.
+// All sizes are in mm.
+function main(cad) {
+  const bar = cad.makeBox([-7, -8, 31], [7, 77, 36]);
+  // The shoulder servo's shaft goes up into it. Eight sides, as a round hole is slow to simulate.
+  const hole = cad.drawPolysides(2.6, 8).sketchOnPlane("XY").extrude(2.6).translate([0, 0, 31]);
+  return [{ shape: bar.cut(hole), name: "Upper arm", colour: "#e8eaee" }];
+}

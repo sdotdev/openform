@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Drawing robot",
+  "tagline": "Your lines, in ink",
+  "shape": "circle",
+  "letters": "DR",
+  "ink": "#14532d",
+  "paper": "#eefaf1",
+  "gap_mm": 4,
+  "card_um": 500
+}

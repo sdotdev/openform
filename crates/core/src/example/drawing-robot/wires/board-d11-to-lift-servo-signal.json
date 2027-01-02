@@ -1,0 +1,46 @@
+{
+  "id": "board-d11-to-lift-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d11"
+  },
+  "to": {
+    "instance_id": "lift-servo",
+    "pin_id": "signal"
+  },
+  "colour": "white",
+  "via": [
+    [
+      -17,
+      -16,
+      34
+    ],
+    [
+      -11,
+      6,
+      46
+    ],
+    [
+      -18,
+      56,
+      62
+    ],
+    [
+      -18,
+      70,
+      82
+    ],
+    [
+      -14,
+      96,
+      78
+    ]
+  ],
+  "via_on": [
+    null,
+    "upper-arm",
+    "upper-arm",
+    "forearm",
+    "forearm"
+  ]
+}

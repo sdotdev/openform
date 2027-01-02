@@ -1,0 +1,29 @@
+{
+  "id": "pinion-code",
+  "name": "Pinion, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "pinion"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Pinion/Pinion.js",
+        "bytes": 763,
+        "sha256": "bf4770fc457bb64c535d062667cadcae23eee1ce1e68b03cd227f029771a6c27"
+      },
+      {
+        "path": "cad/Pinion/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

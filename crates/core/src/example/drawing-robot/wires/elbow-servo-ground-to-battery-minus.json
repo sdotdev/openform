@@ -1,0 +1,40 @@
+{
+  "id": "elbow-servo-ground-to-battery-minus",
+  "from": {
+    "instance_id": "elbow-servo",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "colour": "black",
+  "via": [
+    [
+      -10,
+      44,
+      41
+    ],
+    [
+      -9,
+      6,
+      41
+    ],
+    [
+      -14,
+      -16,
+      31
+    ],
+    [
+      -9,
+      -48.5,
+      11
+    ]
+  ],
+  "via_on": [
+    "upper-arm",
+    "upper-arm",
+    null,
+    null
+  ]
+}

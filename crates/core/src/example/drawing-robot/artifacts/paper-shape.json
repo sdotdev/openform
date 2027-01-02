@@ -1,0 +1,51 @@
+{
+  "id": "paper-shape",
+  "name": "Card, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "paper"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "paper-code"
+        },
+        "revision": "9a8c2c0787e4f1dd749ada0b573c8cb50239cc3b05c3c72fd23ca1df1bb18395"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Card/view.bin",
+        "bytes": 720,
+        "sha256": "0be5eb6a901198858ae724c9a4131faaa26ec7738ff3813b76f55a2386a66671"
+      },
+      {
+        "path": "cad/Card/part.solids.json",
+        "bytes": 260,
+        "sha256": "3891828be27fdf3d007cf48ea1a3fa015408ce5b072899c041685f6241cfff89"
+      },
+      {
+        "path": "cad/Card/shape.json",
+        "bytes": 1223,
+        "sha256": "fa0a9cf01247a2d2a2301253fdd25f8d862a6695b66526bfd3357b9c9b5b76bb"
+      },
+      {
+        "path": "cad/Card/part.step",
+        "bytes": 15898,
+        "sha256": "239b162317944d14e47f3df060610a15765febfe10a4b04abee94e99d2c0c853"
+      }
+    ]
+  }
+}

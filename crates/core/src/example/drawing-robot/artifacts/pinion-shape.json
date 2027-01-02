@@ -1,0 +1,51 @@
+{
+  "id": "pinion-shape",
+  "name": "Pinion, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "pinion"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "pinion-code"
+        },
+        "revision": "6b0f77a273d63a33ca12bd7bded7aeed84e549f759e00fd3a889a52f309f69b0"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Pinion/view.bin",
+        "bytes": 9936,
+        "sha256": "5707bda4cecf9bb67a0af265656e3431b10c75cc6384f47b350fcc311ee73edf"
+      },
+      {
+        "path": "cad/Pinion/part.solids.json",
+        "bytes": 13821,
+        "sha256": "5106a70788a27a24107b91a20f0d5583fcdef6c8fa136d24b972e5109d36cb02"
+      },
+      {
+        "path": "cad/Pinion/shape.json",
+        "bytes": 1309,
+        "sha256": "61bfa8a29411b6329fcdb0f79874cb6eca0dfea0674c28869a46c60f32ead1d5"
+      },
+      {
+        "path": "cad/Pinion/part.step",
+        "bytes": 199508,
+        "sha256": "e90e050c56cc408912adef780c11567edaf9c0ae06706953a710bfc763036d91"
+      }
+    ]
+  }
+}

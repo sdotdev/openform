@@ -1,0 +1,24 @@
+{
+  "id": "board-d9-to-shoulder-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d9"
+  },
+  "to": {
+    "instance_id": "shoulder-servo",
+    "pin_id": "signal"
+  },
+  "colour": "orange",
+  "via": [
+    [
+      13.6,
+      -18.7,
+      19.1
+    ],
+    [
+      6.1,
+      -23.7,
+      19.1
+    ]
+  ]
+}

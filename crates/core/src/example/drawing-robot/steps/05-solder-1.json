@@ -1,0 +1,22 @@
+{
+  "title": "Solder the red wires to the batteries for the servos",
+  "instruction": "Slide heat-shrink on. Twist the red wires marked here onto the + lead of the batteries for the servos, solder them in one joint and shrink the tube over it.",
+  "action": {
+    "do": "solder",
+    "at": "battery"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull moves none of them.",
+  "wires": [
+    "shoulder-servo-power-to-battery-plus",
+    "elbow-servo-power-to-battery-plus",
+    "lift-servo-power-to-battery-plus"
+  ],
+  "after": [
+    "04-paper"
+  ]
+}

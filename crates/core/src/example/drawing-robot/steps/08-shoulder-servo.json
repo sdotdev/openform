@@ -1,0 +1,20 @@
+{
+  "title": "Screw in the shoulder servo",
+  "instruction": "Push the shoulder servo into its seat on the base, wires first, and screw it down through its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "shoulder-servo"
+  ],
+  "wires": [
+    "shoulder-servo-power-to-battery-plus",
+    "shoulder-servo-ground-to-battery-minus",
+    "board-d9-to-shoulder-servo-signal",
+    "battery-minus-to-board-gnd-1"
+  ],
+  "after": [
+    "07-board-battery"
+  ]
+}

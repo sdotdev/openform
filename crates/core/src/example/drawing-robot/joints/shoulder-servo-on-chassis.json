@@ -1,0 +1,9 @@
+{
+  "id": "shoulder-servo-on-chassis",
+  "name": "Shoulder servo on chassis",
+  "parent": "chassis",
+  "child": "shoulder-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}
