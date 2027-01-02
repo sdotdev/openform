@@ -26,7 +26,7 @@ import {
   type TurnEnded,
   type TurnId,
 } from "@openform/contracts";
-import { partsOf } from "../connections/local";
+import { fits, partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
 import { asked, briefed, carries, expanded, holding, noted } from "../guide/briefing";
 import { answered, questionsDue } from "../guide/questions";
@@ -351,8 +351,68 @@ export class SessionStore {
     if (from) this.#waits(from, false);
   }
 
+  #warming: Promise<void> | undefined;
+  /** What was already tried ahead of a Send. A failure is told when Send is pressed, not here. */
+  readonly #warmed = new Set<string>();
+
+  /**
+   * Starts the agent while the request is being written, so that Send does not wait for
+   * it. `choice` is for a project with no chat yet.
+   */
+  warm(choice: string | undefined) {
+    const { loaded, busy, open, starting } = this.#state;
+    const id = this.current()?.id;
+    const key = id ?? choice;
+    if (!loaded || busy || !key || this.#warming || this.#warmed.has(key)) return;
+    if (id && (open.has(id) || starting.has(id) || this.#running(id))) return;
+    this.#warmed.add(key);
+    this.#warming = this.#warm(id, key).finally(() => {
+      this.#warming = undefined;
+    });
+  }
+
+  /** Done when no start ahead of a Send is on its way. */
+  warmed = () => this.#warming ?? Promise.resolve();
+
+  async #warm(had: SessionId | undefined, key: string) {
+    const project = { project_id: this.projectId };
+    if (had) {
+      const openings = this.#openings(had);
+      const reply = await this.#send({ command: "resume_session", args: { ...project, session_id: had } });
+      if (reply.result === "done") this.#resumed(had, openings, reply.answer);
+      return;
+    }
+    const [provider, model] = partsOf(key);
+    const reply = await this.#send({
+      command: "start_session",
+      args: { ...project, provider, ...(model && { model }) },
+    });
+    if (reply.result !== "done" || reply.answer.answer !== "session") return;
+    const id = reply.answer.value;
+    // What was typed meanwhile moves to the chat's own box.
+    const { unsent, drafts } = this.#state;
+    this.#set({
+      // The model too, until it is told: Send looks whether this chat is for the one picked.
+      sessions: this.#with(id, (s) => (s.provider ? s : { ...s, provider, model })),
+      chosen: id,
+      unsent: undefined,
+      drafts: { ...drafts, [id]: drafts[id] || unsent || "" },
+    });
+    this.#begun(id, 0);
+  }
+
+  /** An empty chat: one that is there already, or a new one. */
+  async newChat(choice: string) {
+    await this.warmed();
+    const empty = this.#state.sessions.findLast((s) => !s.turns.length);
+    if (empty && fits(empty, choice)) return this.choose(empty.id);
+    await this.start(choice);
+  }
+
   /** Sends the text of the session on screen. One that is not open is opened for it first. */
   async prompt() {
+    // Only when one is on its way: otherwise the words are read at once, as say() needs.
+    if (this.#warming) await this.#warming;
     const id = this.current()?.id;
     const text = id ? this.#state.drafts[id] : undefined;
     if (!id || !text?.trim()) return;
@@ -370,6 +430,7 @@ export class SessionStore {
    * not in the box, while the session opens. Gives their place in line when the agent is at work.
    */
   async say(words: string): Promise<number | undefined> {
+    if (this.#warming) await this.#warming;
     const id = this.current()?.id;
     if (!id) return;
     const { open, starting } = this.#state;
@@ -572,8 +633,14 @@ export class SessionStore {
       command: "resume_session",
       args: { project_id: this.projectId, session_id: id },
     });
-    if (answer) this.#begun(id, openings);
+    if (answer) this.#resumed(id, openings, answer);
     else engines.look();
+  }
+
+  /** A session that was open already says nothing more of it. */
+  #resumed(id: SessionId, openings: number, answer: { answer: string }) {
+    if (answer.answer === "done") this.#opens(id, true);
+    else this.#begun(id, openings);
   }
 
   /** Its opening may have been told before the command was answered. */
@@ -917,6 +984,11 @@ export class SessionStore {
   }
 
   #set(change: Partial<SessionsState>) {
+    // The first chat can be told of while its first words are still being typed. The box turns to
+    // that chat then, so the words go along.
+    const { loaded, sessions, unsent } = this.#state;
+    const first = loaded && !sessions.length ? change.sessions?.at(-1)?.id : undefined;
+    if (first && unsent) change = { ...change, unsent: undefined, drafts: { ...this.#state.drafts, [first]: unsent } };
     this.#state = { ...this.#state, ...change };
     if ("drafts" in change || "unsent" in change) {
       const { drafts, unsent } = this.#state;

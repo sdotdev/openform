@@ -14,6 +14,12 @@ export function partsOf(choice: string): [provider: string, model: string | unde
   return at < 0 ? [choice, undefined] : [choice.slice(0, at), choice.slice(at + 1)];
 }
 
+/** Whether a chat is with the program that `choice` names. */
+export function fits(chat: { provider: string; model?: string | undefined }, choice: string) {
+  const [provider, model] = partsOf(choice);
+  return chat.provider === provider && (model ? chat.model === model : !isLocal(chat.model));
+}
+
 export function localModels(setups: readonly ConnectionSetup[]) {
   return setups.flatMap((of) =>
     (of.models ?? [])

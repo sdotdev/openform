@@ -146,6 +146,8 @@ async function talk(say: (command: Command) => { code: string; message: string }
   /** For each request, whether openform's words went ahead of it. */
   const briefings: boolean[] = [];
   let sessions = 0;
+  /** Set for a session whose program is still there, which is not opened again. */
+  const alive = { now: false };
   const ask = async (command: Command) => {
     if (command.command === "prompt") {
       // openform's own words are not the point here, but whether they went along is.
@@ -155,6 +157,8 @@ async function talk(say: (command: Command) => { code: string; message: string }
     } else if (command.command !== "read_events") sent.push(command.command);
     const error = say(command);
     if (error) return { command_id: "c", result: "failed", error: { next_step: "", ...error } } as unknown as Reply;
+    if (alive.now && command.command === "resume_session")
+      return { command_id: "c", result: "done", answer: { answer: "done" } } as unknown as Reply;
     const answer =
       command.command === "read_events"
         ? { answer: "events", value: batch([], 0) }
@@ -184,6 +188,7 @@ async function talk(say: (command: Command) => { code: string; message: string }
   };
   const ready = (session = "s1", resumed = false) => tell(session, "session.ready", { provider: "codex", resumed });
   return {
+    alive,
     store,
     sent,
     briefings,
@@ -507,4 +512,56 @@ test("words spoken while a session opens are sent once it has, and what is typed
   expect(sent[0]).toContain("make the lid blue");
   expect(sent[0]).not.toContain("half typed");
   expect(store.getState().drafts.s).toBe("half typed");
+});
+
+test("an agent started ahead of the first request gets that request, and no second chat", async () => {
+  const { store, sent, ready, draft } = await talk();
+  store.type("A macro");
+  store.warm("codex");
+  store.warm("codex");
+  store.type("A macropad");
+  await store.warmed();
+  expect(sent).toEqual(["start_session"]);
+  expect(draft()).toBe("A macropad");
+  await store.prompt();
+  await ready();
+  expect(sent).toEqual(["start_session", "prompt A macropad"]);
+});
+
+test("letters typed before the first chat is told of stay in the box", async () => {
+  const { store, tell, draft } = await talk();
+  store.type("f");
+  store.warm("codex");
+  // Told before the command that started it is answered.
+  const told = tell("s1", "session.ready", { provider: "codex", resumed: false });
+  store.type(`${draft()}ake`);
+  await Promise.all([told, store.warmed()]);
+  expect(draft()).toBe("fake");
+});
+
+test("a new chat uses an empty one of the same program", async () => {
+  const { store, sent } = await talk();
+  await store.newChat("codex");
+  await store.newChat("codex");
+  expect(sent).toEqual(["start_session"]);
+});
+
+test("a program that is still there is not waited for", async () => {
+  const { store, sent, alive, tell } = await talk();
+  // A chat from before the app was reloaded: told of, but not opened here.
+  await tell("s1", "turn.started", { prompt: "earlier", asked_by: { who: "user" } }, "t1");
+  await tell("s1", "turn.ended", { outcome: "completed" }, "t1");
+  alive.now = true;
+  store.warm("codex");
+  await store.warmed();
+  store.type("go");
+  await store.prompt();
+  expect(sent).toEqual(["resume_session", "prompt go"]);
+});
+
+test("the chat started ahead of a Send is known to be for the model picked", async () => {
+  const { store } = await talk();
+  store.warm("codex#gpt-x");
+  await store.warmed();
+  expect(store.current()?.model).toBe("gpt-x");
 });

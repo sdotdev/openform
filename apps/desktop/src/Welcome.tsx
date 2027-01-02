@@ -571,13 +571,7 @@ export function Welcome({
           ) : (
             <div className="-mt-4 grid justify-items-center gap-2">
               <div className="flex flex-wrap justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  title="Makes one of the examples that come with openform. No account or internet needed."
-                  onClick={() => onSurprise(example)}
-                >
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => onSurprise(example)}>
                   <GiftLayered aria-hidden className="size-5" />
                   Surprise me
                 </Button>
