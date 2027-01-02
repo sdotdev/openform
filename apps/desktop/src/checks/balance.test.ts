@@ -92,4 +92,43 @@ describe("balance", () => {
     const meshes = { base: box([20, 20, 10]), arm: box([200, 20, 5]), foot: box([150, 20, 5]) };
     expect(balance(made, meshes as never).warnings).toEqual([]);
   });
+
+  it("fails an arm that hangs on its motor's shaft, and passes one that rests on a foot", () => {
+    const made = project(200);
+    made.parts.push({
+      id: "servo",
+      mass: { from: "supplied", mass: known(0.009), centre_of_gravity: { state: "unknown" } },
+      actuator: { ratings: [{ stall_strength: known(176.5) }] },
+    } as never);
+    made.instances.push({ ...made.instances[0], id: "servo", part_id: "servo" } as never);
+    Object.assign(made.joints[0]!, { parent: "servo", driven_by: { motor: "servo", ratio: 1, offset: 0 } });
+    Object.assign(made.joints[0]!.moves, { axis: [0, 0, 1] });
+    const meshes = { base: box([20, 20, 10]), arm: box([200, 20, 5]), servo: box([20, 10, 10]) };
+    const hung = balance(made, meshes as never);
+    expect(hung.failures).toEqual([expect.stringContaining("shaft alone")]);
+    expect(hung.loads.join(" ")).toContain("sideways");
+    // A leg down to the floor at the far end.
+    const leg = box([4, 4, 10]);
+    const legged = {
+      ...meshes,
+      arm: {
+        positions: Float32Array.from([
+          ...meshes.arm.positions,
+          ...leg.positions.map((v, n) => v + (n % 3 === 0 ? 180 : n % 3 === 2 ? -10 : 0)),
+        ]),
+        triangles: Uint32Array.from([
+          ...meshes.arm.triangles,
+          ...leg.triangles.map((i) => i + meshes.arm.positions.length / 3),
+        ]),
+      },
+    };
+    expect(balance(made, legged as never).failures).toEqual([]);
+  });
+
+  it("counts what it is given to carry", () => {
+    const meshes = { base: box([20, 20, 10]), arm: box([200, 20, 5]) };
+    const { failures, loads } = balance(project(200), meshes as never, [{ piece: "arm", grams: 200 }]);
+    expect(failures).toEqual([expect.stringContaining("294.2 N·mm")]);
+    expect(loads[0]).toContain("carries 200 g more");
+  });
 });

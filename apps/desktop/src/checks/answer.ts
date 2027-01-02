@@ -21,7 +21,7 @@ import { netsOf, notWired } from "../wiring/nets";
 import { NEVER_CHECKED } from "../wiring/never";
 import { type Circuits, newCircuits, read as readScript, withIt } from "../wiring/script";
 import { adrift, assembled, meshReader } from "./assembled";
-import { balance } from "./balance";
+import { balance, type Carried } from "./balance";
 import type { Cut } from "./picture";
 import type { picture } from "./picture-client";
 import { LIMITS, printable } from "./printable";
@@ -103,7 +103,7 @@ const NOT_CHECKED: Record<"wiring" | "shape" | "fit" | "look" | "verify", readon
   ],
   fit: ["Whether the pieces can be put together, and in which order."],
   verify: [
-    "Whether it is strong enough. Tipping and joint loads are at rest, at a few poses, with no load on it and nothing that moves fast.",
+    'Whether it is strong enough. Tipping and joint loads are at rest, at a few poses, with only the weight given in "carries" and nothing that moves fast.',
     `Walls were measured at points on the surface, so a small thin spot can be missed. A part was taken as it is drawn, with z up, on a bed of ${LIMITS.bed_mm} mm each way.`,
   ],
 };
@@ -193,7 +193,7 @@ export class Checks {
             ? await context.build()
             : { problem: context.why_not ?? "openform cannot build here.", not_checked: ["Nothing was built."] };
         case "verify": {
-          const reply = await this.#boxed(this.#scripts, (box) => this.#verify(box, context));
+          const reply = await this.#boxed(this.#scripts, (box) => this.#verify(box, context, question.carries));
           const late = await context.late?.();
           if (late?.length && "answer" in reply) Object.assign(reply.answer as object, { out_of_date: late });
           return reply;
@@ -567,7 +567,7 @@ export class Checks {
   }
 
   /** Everything that stands between the design and a print that goes together, each with its figure. */
-  async #verify(box: Scripts, context: Context): Promise<Reply> {
+  async #verify(box: Scripts, context: Context, carries?: Carried[]): Promise<Reply> {
     const { project, read, stop } = context;
     let found: Pick<Fit, "pairs" | "not_checked"> = { pairs: [], not_checked: [] };
     const fitted = await this.#fit([], box, context, (report) => {
@@ -684,7 +684,7 @@ export class Checks {
       if (mesh) meshes[part.id] = mesh;
     }
     failures.push(...mechanics(project, meshes));
-    const stands = balance(project, meshes);
+    const stands = balance(project, meshes, carries);
     failures.push(...stands.failures);
     warnings.push(...stands.warnings);
     unknown.push(...stands.unknown);
@@ -695,6 +695,7 @@ export class Checks {
         failures: list(failures),
         ...(warnings.length && { warnings: list(warnings) }),
         ...(joints.length && { joints }),
+        loads: list(stands.loads),
       },
       not_checked: [
         ...fitted.not_checked.filter((t) => !t.startsWith("Code of a part")),
