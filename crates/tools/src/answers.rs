@@ -239,7 +239,7 @@ pub(crate) fn list(project: Project) -> Vec<Value> {
             } else if *name == "brief" {
                 json!({ "brief": { "type": "object", "description": "The brief as the skill \"brief-rules\" shows it." } })
             } else if *name == "design" {
-                json!({ "design": { "type": "object", "description": "summary (text), parts (at least one), and any of requirements, wires, joints. A joint has piece {part, piece}, on, how, then along (x, y or z) or axis [x, y, z], at, lowest, highest, and follows {part, piece, ratio} for what gears or a link move with another." } })
+                json!({ "design": { "type": "object", "description": "summary (text), parts (at least one), and any of requirements, wires, joints. A bought or wired part that is not known needs source: the web address of the datasheet or page you read for it, or \"guess: why\". A joint has piece {part, piece}, on, how, then along (x, y or z) or axis [x, y, z], at, lowest, highest, and follows {part, piece, ratio} for what gears or a link move with another." } })
             } else if *name == "save_shape" {
                 json!({
                     "part_id": { "type": "string", "description": "The part whose shape this is, from overview. An id that is not there yet makes a part with it." },

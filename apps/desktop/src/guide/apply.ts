@@ -213,7 +213,10 @@ export function planned(
         pins,
         joined_pins: [],
         shared_limits: [],
-        settings: part.bought ? { bought: { kind: "yes", value: true } } : {},
+        settings: {
+          ...(part.bought && { bought: { kind: "yes" as const, value: true } }),
+          ...(part.source && { source: { kind: "word" as const, value: part.source } }),
+        },
       };
       const made = entry ? recordOf(entry, id, name, part.count, part.chosen) : value;
       records.push({ record: "part", value: { ...made, settings: { ...made.settings, ...sceneOf(part) } } });

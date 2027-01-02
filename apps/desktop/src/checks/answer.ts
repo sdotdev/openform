@@ -411,6 +411,15 @@ export class Checks {
     const block = read(JSON.stringify({ kind: "design", ...withThere(raw, project) }));
     if ("wrong" in block) return nothing(`${block.wrong}. Repair it and call "design" again.`);
     if (block.kind !== "design") return nothing('"kind" has to be "design".');
+    // A bought or wired part that openform does not know is looked up before it is made.
+    const has = new Set(project.parts.map((p) => p.name.toLowerCase()));
+    const unread = block.parts.filter(
+      (p) => !p.known && !p.source && (p.bought || p.pins.length) && !has.has(p.name.toLowerCase()),
+    );
+    if (unread.length)
+      return nothing(
+        `Look these parts up first: ${unread.map((p) => p.name).join(", ")}. Read what each does, its pins, voltages and size from its datasheet or maker's page, and give the address as "source" on the part. If you cannot reach one, give "guess: " and why. Then call "design" again.`,
+      );
     const plan = planned(block, "the agent", project, () => crypto.randomUUID());
     const made = [];
     const failed: string[] = [];
