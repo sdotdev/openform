@@ -1,8 +1,10 @@
 // What is done to a picked piece by hand: where it stands, how it is turned, what
 // holds it and how it moves on that. Each press is one change, and the last one can be undone.
+
 import type { Instance, ProjectRecord, RecordRef } from "@openform/contracts";
 import { carriedBy, type Frame, type Vector } from "@openform/twin";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useId, useState } from "react";
 import { asNow, refOf, same } from "../clash/store";
 import { useProject } from "../context";
@@ -182,17 +184,13 @@ function Where({
               >
                 <div className="grid gap-1">
                   <Label htmlFor={`${id}-onto`}>Put it on top of</Label>
-                  <select
-                    id={`${id}-onto`}
-                    name="onto"
-                    className="h-8 max-w-72 rounded-lg border border-input bg-background px-2"
-                  >
+                  <Choose id={`${id}-onto`} name="onto" className="h-8 max-w-72">
                     {others.map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.name}
                       </option>
                     ))}
-                  </select>
+                  </Choose>
                 </div>
                 <Button type="submit" size="sm" variant="outline" disabled={busy}>
                   Put it there

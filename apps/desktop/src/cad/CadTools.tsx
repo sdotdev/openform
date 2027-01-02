@@ -1,8 +1,10 @@
 // CAD mode, laid out as CAD programs are: tools in a bar above the model, the pieces and the steps of the picked
 // one in a list at its left, and a small box for the tool in use at its right. Each tool adds a step to the part's
 // code (steps.ts).
+
 import type { Instance } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import {
   Blend as BlendIcon,
   Box as BoxIcon,
@@ -216,7 +218,7 @@ export function CadBrowser({
   );
 }
 
-const select = "h-8 w-full min-w-0 rounded-lg border border-input bg-muted px-2";
+const select = "h-8 w-full min-w-0";
 
 /** The corners of the box around a shape, in its own directions. */
 function bounds(positions: Float32Array) {
@@ -290,13 +292,13 @@ export function CadDialog({
   const choice = <T extends string>(label: string, now: T, set: (v: T) => void, all: Record<string, string>) => (
     <div className="grid grid-cols-[1fr_6rem] items-center gap-2">
       <Label htmlFor={`${id}-${label}`}>{label}</Label>
-      <select id={`${id}-${label}`} className={select} value={now} onChange={(e) => set(e.target.value as T)}>
+      <Choose id={`${id}-${label}`} className={select} value={now} onChange={(e) => set(e.target.value as T)}>
         {Object.entries(all).map(([v, words]) => (
           <option key={v} value={v}>
             {words}
           </option>
         ))}
-      </select>
+      </Choose>
     </div>
   );
 

@@ -1,6 +1,8 @@
 // Two ways to look into the product: cut the picture open, or move the pieces
 // apart. Neither changes the project.
+
 import { Button, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { Check as CheckIcon, Scissors as ScissorsIcon } from "@openform/ui/icons";
 import { useId } from "react";
 import type { CutAt, Section } from "./scene";
@@ -111,9 +113,9 @@ export function LookSettings({
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="flex items-center gap-1.5">
         <Label htmlFor={id}>Cut across</Label>
-        <select
+        <Choose
           id={id}
-          className="h-7 rounded-md border border-input bg-background px-1.5"
+          className="h-7"
           value={section.across}
           onChange={(e) => set({ across: e.target.value as Section["across"] })}
         >
@@ -122,7 +124,7 @@ export function LookSettings({
               {name}
             </option>
           ))}
-        </select>
+        </Choose>
       </span>
       <Slider
         label="Where"

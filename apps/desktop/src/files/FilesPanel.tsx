@@ -3,6 +3,7 @@
 
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Revision, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
   ChevronRight as ChevronRightIcon,
   Copy as CopyIcon,
@@ -27,6 +28,7 @@ import { useProject } from "../context";
 import { useActivity } from "../features/shell/AgentCursor";
 import { ViewsContext } from "../features/shell/views";
 import { useRoles } from "../roles";
+import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
 import { diff, type Line } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
@@ -555,32 +557,39 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             ) : (
               <>
                 {found && <span className="text-xs text-muted-foreground">{size(found.size)}</span>}
-                {editable && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-expanded={programmer ? undefined : asking}
-                    onClick={() => (programmer ? start() : setAsking(!asking))}
-                  >
-                    Edit
-                  </Button>
-                )}
+                {editable &&
+                  (programmer ? (
+                    <Button variant="secondary" size="sm" onClick={start}>
+                      Edit
+                    </Button>
+                  ) : (
+                    <Popover open={asking} onOpenChange={setAsking}>
+                      <PopoverTrigger render={<Button variant="secondary" size="sm" />}>Edit</PopoverTrigger>
+                      <PopoverContent align="end" aria-label="Edit by hand">
+                        <p className="text-muted-foreground">
+                          The AI can change this for you in the chat. A change by hand can stop things from working.
+                        </p>
+                        <div className="flex justify-end gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
+                            Leave it
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setAsking(false);
+                              start();
+                            }}
+                          >
+                            Edit it myself
+                          </Button>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  ))}
               </>
             )}
           </header>
-          {!open && asking && editable && (
-            <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs">
-              <p className="min-w-48 flex-1 text-muted-foreground">
-                The AI can change this for you in the chat. A change by hand can stop things from working.
-              </p>
-              <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
-                Leave it
-              </Button>
-              <Button variant="secondary" size="sm" onClick={start}>
-                Edit it myself
-              </Button>
-            </div>
-          )}
           {open && conflict && (
             <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs text-status-warn">
               <p className="min-w-48 flex-1">
@@ -735,6 +744,18 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
   const language = languageOf(path, lines);
   // Prose wraps to the width there is. Without one row for each line, numbers would not line up.
   const prose = /\.(md|markdown|txt)$/i.test(path);
+  // Who does not program can ask about the line they point at. Wrapped text has no lines to point at.
+  const programmer = useRoles()("code");
+  const pointable = !programmer && !prose;
+  const [pointed, setPointed] = useState<number>();
+  const line = pointed !== undefined && pointed < count ? pointed : undefined;
+  /** What the request is about: the words that are marked, or else the line pointed at. */
+  const quoted = (at: number) => {
+    const marked = window.getSelection()?.toString().trim();
+    const words = marked || lines.split("\n")[at] || "";
+    const where = marked ? `this part of ${visible(path)}` : `line ${at + 1} of ${visible(path)}`;
+    return { where, words: words.replace(/^/gm, "> ") };
+  };
   const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
     <div
@@ -745,7 +766,15 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
       data-reading={path}
       data-lines={count}
     >
-      <div className="relative flex gap-4">
+      <div
+        className="relative flex gap-4"
+        onPointerMove={(e) => {
+          if (!pointable) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          setPointed(Math.floor((e.clientY - box.top) / (box.height / count)));
+        }}
+        onPointerLeave={() => setPointed(undefined)}
+      >
         {/* Without one row for each line, a mark would not sit on its line. */}
         {!prose &&
           marks?.map((at) => (
@@ -769,6 +798,33 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
           </Suspense>
         ) : (
           plain
+        )}
+        {pointable && line !== undefined && (
+          <div
+            className="absolute right-0 flex h-5 items-center gap-0.5 rounded-md bg-popover font-sans shadow-md ring-1 ring-foreground/10"
+            style={{ top: `${line * 1.25}rem` }}
+          >
+            <PutInChat
+              bare
+              label={() => "Explain"}
+              about={`line ${line + 1}`}
+              look={{ size: "xs", className: "h-5" }}
+              text={() => {
+                const { where, words } = quoted(line);
+                return `Explain ${where} in plain words:\n${words}`;
+              }}
+            />
+            <PutInChat
+              bare
+              label={() => "Edit"}
+              about={`line ${line + 1}`}
+              look={{ size: "xs", className: "h-5" }}
+              text={() => {
+                const { where, words } = quoted(line);
+                return `Change ${where}:\n${words}\n\nWhat I want instead: `;
+              }}
+            />
+          </div>
         )}
       </div>
     </div>

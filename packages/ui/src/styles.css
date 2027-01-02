@@ -381,3 +381,8 @@ h1[tabindex="-1"]:focus-visible {
     color: inherit;
   }
 }
+
+/* Base UI's own class, for a list that scrolls by its arrows. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}

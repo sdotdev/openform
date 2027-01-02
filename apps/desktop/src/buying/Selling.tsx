@@ -3,6 +3,7 @@
 
 import type { BuyingList, Money, SellingBatch, SellingCost, SellingCostKind, SellingHow } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { type FormEvent, useId, useState } from "react";
 import { useKept } from "../kept";
 import { millionths, moneyText, newId } from "./edit";
@@ -135,18 +136,13 @@ function Select<T extends string>({
   return (
     <div className="flex flex-col gap-1">
       <Label htmlFor={id}>{label}</Label>
-      <select
-        id={id}
-        className="h-8 rounded-lg border border-input bg-background px-2"
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-      >
+      <Choose id={id} className="h-8" value={value} onChange={(e) => onChange(e.target.value as T)}>
         {(Object.entries(options) as [T, string][]).map(([key, text]) => (
           <option key={key} value={key}>
             {text}
           </option>
         ))}
-      </select>
+      </Choose>
     </div>
   );
 }

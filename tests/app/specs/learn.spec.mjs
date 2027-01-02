@@ -55,9 +55,9 @@ describe("learning mode", () => {
   });
 
   it("points at the piece that is picked, and says what it does", async () => {
-    await button("Explain").click();
     await pieces();
     await piece("Arm").click();
+    await button("Explain").click();
     await says(() => $('section[aria-label^="Picked: "]'), "It turns on Shoulder servo, at the joint Shoulder.");
     await browser.waitUntil(async () => (await tip("arm")) !== null, { timeoutMsg: "there is no arrow to Arm" });
     const size = await still();

@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Event } from "../../../../crates/contracts/ts/generated";
+import { choose } from "./choose";
 import { fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -69,7 +70,7 @@ test("a change is read from the core, and the timeline can show one agent", asyn
   await page.locator("summary", { hasText: "a.txt" }).click();
   await expect(page.locator("pre")).toHaveText("+1");
   await page.getByRole("button", { name: "Timeline" }).press("Enter");
-  await page.getByRole("combobox", { name: "Show the events of" }).selectOption({ label: "Ann" });
+  await choose(page.getByRole("combobox", { name: "Show the events of" }), { label: "Ann" });
   await expect(page.getByRole("list", { name: "Events, newest first" })).toContainText("Ann: Turning the arm");
   const { violations } = await new AxeBuilder({ page: page as never }).include("#panel-agents").analyze();
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target)}`)).toEqual([]);

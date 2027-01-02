@@ -1,9 +1,21 @@
 // The example as a person sees it first: its own shapes, a run, and a fix that is another size.
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { runSettings, tab } from "./panel";
+
+/** What a clash has to say stands in a popover behind "More". */
+async function clashSays(page: Page, ...texts: (string | RegExp)[]) {
+  const card = page.locator("#panel-run").getByRole("listitem").filter({ hasText: "Arm hits Lid" });
+  const more = card.getByRole("button", { name: "More" });
+  await more.click({ timeout: 60_000 });
+  const said = page.getByRole("dialog", { name: /^More about:/ });
+  for (const text of texts) await expect(said).toContainText(text, { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(said).toBeHidden();
+}
 
 const hex = readFileSync(new URL("../../../../tests/fixtures/projects/v4/firmware/arm.hex", import.meta.url), "utf8");
 const run = (page: Page) => page.locator("#panel-run");
@@ -24,11 +36,9 @@ async function clash(page: Page, core: Core = {}) {
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   await runSettings(page);
-  await page.getByLabel("Step length").selectOption("1");
+  await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
-  await expect(run(page)).toContainText("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", {
-    timeout: 60_000,
-  });
+  await clashSays(page, "Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.");
   return problems;
 }
 
