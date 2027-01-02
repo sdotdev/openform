@@ -1,0 +1,9 @@
+{
+  "id": "tilt-servo-on-turntable",
+  "name": "Tipping servo on turntable",
+  "parent": "turntable",
+  "child": "tilt-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

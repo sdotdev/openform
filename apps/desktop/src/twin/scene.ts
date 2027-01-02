@@ -24,15 +24,19 @@ import {
   LineCurve3,
   LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
+  NearestFilter,
   type Object3D,
   PerspectiveCamera,
+  PlaneGeometry,
   Quaternion,
   Raycaster,
   Scene,
   Sphere,
   Sprite,
   SpriteMaterial,
+  SRGBColorSpace,
   type Texture,
   TubeGeometry,
   Vector2,
@@ -253,6 +257,7 @@ export class View {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
   readonly #pieces = new Map<string, Group>();
+  readonly #faces = new Map<string, Mesh<PlaneGeometry, MeshBasicMaterial>>();
   /** Whether every piece has its own triangles, with their colours, and not only rough solids. */
   #whole = false;
   #shown: readonly Piece[] = [];
@@ -812,6 +817,42 @@ export class View {
     this.draw();
   }
 
+  /** Draws on the glass of each small screen what it shows. */
+  screens(pictures: ReadonlyMap<string, ImageData>) {
+    for (const [id, face] of this.#faces) {
+      if (pictures.has(id) && face.parent === this.#pieces.get(id)) continue;
+      face.removeFromParent();
+      face.geometry.dispose();
+      face.material.map?.dispose();
+      face.material.dispose();
+      this.#faces.delete(id);
+    }
+    for (const [id, picture] of pictures) {
+      const group = this.#pieces.get(id);
+      if (!group) continue;
+      let face = this.#faces.get(id);
+      if (!face) {
+        const map = new CanvasTexture(document.createElement("canvas"));
+        map.image.width = picture.width;
+        map.image.height = picture.height;
+        map.magFilter = NearestFilter;
+        map.colorSpace = SRGBColorSpace;
+        // The lit area of the library's 0.96 inch screen, as its shape has it.
+        face = new Mesh(new PlaneGeometry(21.74, 10.86), new MeshBasicMaterial({ map }));
+        face.position.set(0, 2.03, 3.05);
+        face.userData.screen = true;
+        this.#faces.set(id, face);
+        group.add(face);
+      }
+      const map = face.material.map!;
+      (map.image as HTMLCanvasElement).getContext("2d")?.putImageData(picture, 0, 0);
+      map.needsUpdate = true;
+    }
+    // For tests: which pieces show a picture.
+    this.#renderer.domElement.dataset.screens = [...this.#faces.keys()].join(" ");
+    this.draw();
+  }
+
   /** Keeps each halo on the middle of its piece, wherever that is now. */
   #shine() {
     for (const [id, halo] of this.#halos) {
@@ -837,7 +878,9 @@ export class View {
           : this.#alone
             ? this.#faint
             : group.userData.material;
-      for (const child of group.children) if (child instanceof Mesh) child.material = material;
+      for (const child of group.children) {
+        if (child instanceof Mesh && !child.userData.screen) child.material = material;
+      }
       this.#cut.colour(id, first(material));
     }
     // For tests: which pieces are tinted, and which are lit.
@@ -1468,6 +1511,7 @@ export class View {
     this.#hidden.clear();
     this.#handles?.detach();
     this.glow(new Map());
+    this.screens(new Map());
     for (const group of this.#pieces.values()) this.#scene.remove(group);
     this.#pieces.clear();
     this.#wired = "";

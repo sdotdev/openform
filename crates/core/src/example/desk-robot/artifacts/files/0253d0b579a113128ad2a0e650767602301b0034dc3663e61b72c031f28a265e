@@ -1,0 +1,16 @@
+// The base of the robot: an eight-sided tray that holds the Uno, the batteries and the servo
+// that turns the head. All sizes are in mm, z is up, and the front is towards x.
+function main(cad) {
+  const outside = cad.drawPolysides(92.00, 8).rotate(22.5).sketchOnPlane("XY", 0).loftWith(cad.drawPolysides(86.59, 8).rotate(22.5).sketchOnPlane("XY", 29));
+  const inside = cad.drawPolysides(88.76, 8).rotate(22.5).sketchOnPlane("XY", 3).loftWith(cad.drawPolysides(83.99, 8).rotate(22.5).sketchOnPlane("XY", 29.5));
+  // A window in the back for the Uno's USB cable.
+  let base = outside.cut(inside).cut(cad.makeBox([-95, -34, 4], [-70, -18, 18]));
+  // Two posts under the ears of the turning servo, with holes for its screws.
+  for (const [from, to, screw] of [[-21.2, -16.8, -18.9], [6.4, 10.8, 8.5]]) {
+    base = base.fuse(cad.makeBox([from, -6.2, 3], [to, 6.2, 18.6]).cut(cad.makeCylinder(0.8, 10, [screw, 0, 9])));
+  }
+  // The servo's wires come out through the back post.
+  base = base.cut(cad.makeBox([-21.3, -2.2, 5.5], [-16.7, 2.2, 8]));
+  // The rib that the talk button stands on, between its legs.
+  return base.fuse(cad.makeBox([64.5, -4, 3], [67.5, 4, 31.5]));
+}

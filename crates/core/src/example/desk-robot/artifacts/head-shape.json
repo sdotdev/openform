@@ -1,0 +1,51 @@
+{
+  "id": "head-shape",
+  "name": "Head, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "head"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "head-code"
+        },
+        "revision": "2eb45dabe034cce79736483bde9c4dcc38f0eff2bf2732c1ea7b4c53ec20dc7f"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Head/view.bin",
+        "bytes": 119184,
+        "sha256": "9ea7477022333e32231a8ed60bd1145818628bb1699ed40d7c6f8e35904f1beb"
+      },
+      {
+        "path": "cad/Head/part.solids.json",
+        "bytes": 88715,
+        "sha256": "8d7e3a3dc77a4a1294cfd67f0c38ac1916c3092cdd0d8d9a595442fb1ec80740"
+      },
+      {
+        "path": "cad/Head/shape.json",
+        "bytes": 1341,
+        "sha256": "5b8391b6d9998464246004bc0f06f79388dbc33c79db06e4c1866d8cfa7666f2"
+      },
+      {
+        "path": "cad/Head/part.step",
+        "bytes": 177256,
+        "sha256": "fb8fa54f3cca8b941323092238087173a2ef836140d3d690564d61dd19b26da2"
+      }
+    ]
+  }
+}

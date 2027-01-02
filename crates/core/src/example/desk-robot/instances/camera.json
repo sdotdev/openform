@@ -1,0 +1,20 @@
+{
+  "id": "camera",
+  "part_id": "camera",
+  "name": "Camera",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      6,
+      -22,
+      87
+    ],
+    "turn": [
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "held": false
+}

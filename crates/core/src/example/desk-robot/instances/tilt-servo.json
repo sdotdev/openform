@@ -1,0 +1,20 @@
+{
+  "id": "tilt-servo",
+  "part_id": "pan",
+  "name": "Tipping servo",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      -14,
+      50
+    ],
+    "turn": [
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476
+    ]
+  },
+  "held": false
+}

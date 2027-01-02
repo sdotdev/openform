@@ -1,0 +1,10 @@
+{
+  "tagline": "Listens, looks and talks back",
+  "summary": "A small robot for your desk that you can talk to. Its camera lets it see, its screen shows its eyes, and two servos turn and tip its head. Claude, or a model on your own computer, does its thinking.",
+  "concepts": [],
+  "areas": [],
+  "constraints": [],
+  "assumptions": [],
+  "questions": [],
+  "by": "openform, for this example"
+}
