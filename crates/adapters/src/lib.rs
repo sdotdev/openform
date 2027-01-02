@@ -207,6 +207,17 @@ pub trait Adapter: Send {
     /// Stops the turn. Every open question is withdrawn first, so that nothing
     /// can be allowed after it.
     fn stop(&mut self) -> Vec<Output>;
+    /// What to say before openform ends the program of an open session.
+    fn leave(&mut self) -> Vec<Output> {
+        vec![]
+    }
+    /// Looks in a line only for that answer. Nothing else of it is acted on,
+    /// because a program that is being ended must not start over.
+    fn hear(&mut self, _line: &[u8]) {}
+    /// Whether the answer to that is still to come.
+    fn leaving(&self) -> bool {
+        false
+    }
     /// Takes one line that the program wrote.
     fn receive(&mut self, line: &[u8]) -> Vec<Output>;
     /// The turn's bookkeeping, which works the same for every program.
