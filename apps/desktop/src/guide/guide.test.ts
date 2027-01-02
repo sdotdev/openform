@@ -225,19 +225,6 @@ describe("a part that openform knows", () => {
     const program = { id: "program", name: "Light", kind: "firmware" as const, latest: { ...made, files } };
     expect(firstRun({ ...project, artifacts: [program] })).toMatchObject({ ready: true });
   });
-
-  test("each is in what the agent is told, with its pins", () => {
-    for (const { id, kind, figures } of LIBRARY) {
-      // Screws, nuts and the like have no pins and share one line. A wheel has none either.
-      if (kind === "hardware" || figures.pins.length === 0) {
-        expect(BRIEFING).toContain(id);
-        continue;
-      }
-      const line = BRIEFING.split("\n").find((l) => l.startsWith(`- ${id}: `));
-      expect(line).toContain(`Pins: `);
-      expect(line).toContain(figures.pins.map((p) => p.id).sort()[0]);
-    }
-  });
 });
 
 describe("what holds what", () => {

@@ -49,6 +49,8 @@ const HELPERS: [&str; 8] = [
     "research", "brief", "model", "circuit", "code", "assembly", "brand", "test",
 ];
 
+const LEAD: &str = "I ask you to use sub-agents (spawn_agent) for all work in openform. If your task begins with an agent's name and a colon, such as \"model: \", you are that sub-agent: do the task yourself. Otherwise you are the chat agent, an orchestrator: delegate every change to the product and every look into the project, however small, and read only the Brief yourself.";
+
 #[derive(Default)]
 struct Helper {
     name: Option<String>,
@@ -281,6 +283,8 @@ impl Codex {
             // Codex can also let another model answer for the user.
             "approvalsReviewer": "user",
             "sandbox": SANDBOX,
+            // Codex sends helpers only when asked to outright, and helpers get these too.
+            "developerInstructions": LEAD,
         });
         if let Some(model) = self.instead().or_else(|| self.open.model.clone()) {
             params["model"] = json!(model);
