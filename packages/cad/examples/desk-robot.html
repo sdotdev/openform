@@ -99,15 +99,16 @@
   const buttons = document.querySelectorAll("[data-send]");
   async function connect(known) {
     if (!navigator.serial) return say("This browser cannot reach the board. Use Chrome or Edge.");
+    let port, writer, reader;
     try {
-      const port = known ?? (await navigator.serial.requestPort());
+      port = known ?? (await navigator.serial.requestPort());
       await port.open({ baudRate: 9600 });
-      const writer = port.writable.getWriter();
+      writer = port.writable.getWriter();
       send = (text) => writer.write(new TextEncoder().encode(text)).catch((e) => say(e.message));
       for (const button of buttons) button.disabled = false;
       $("connect").hidden = true;
       say("Connected to the robot.");
-      const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+      reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
       let line = "";
       for (;;) {
         const { value, done } = await reader.read();
@@ -119,6 +120,14 @@
     } catch (error) {
       say(error.message);
     }
+    // Unplugged, or never joined: let go of the board so that Connect works again.
+    send = () => {};
+    for (const button of buttons) button.disabled = true;
+    $("connect").hidden = false;
+    writer?.releaseLock();
+    await reader?.cancel().catch(() => {});
+    await port?.close().catch(() => {});
+    if (writer) say("The robot was disconnected.");
   }
   for (const button of buttons) button.onclick = () => send(button.dataset.send);
   $("connect").onclick = () => connect();
