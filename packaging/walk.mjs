@@ -234,7 +234,9 @@ try {
   note("Memory, one project with the 3D model on screen", { ...model, limit: 350 });
   await page.getByRole("button", { name: CLOSE }).click();
 
-  await page.getByRole("textbox", { name: "What do you want to make?" }).fill("A desk arm that lifts a flag when I press a button");
+  await page
+    .getByRole("textbox", { name: "What do you want to make?" })
+    .fill("A desk arm that lifts a flag when I press a button");
   await page.getByRole("button", { name: "Send message" }).click();
   await page.getByRole("button", { name: CLOSE }).waitFor({ timeout: 30_000 });
   await sleep(2000);
