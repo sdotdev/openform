@@ -19,7 +19,9 @@ const icons = { command: SquareTerminal, delete: Trash2, files: FilePen, network
 
 /** Focus is not taken from typed text, or from a window over the app. */
 const busyElsewhere = () =>
-  focused()?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') != null;
+  focused()?.closest(
+    'input, textarea, select, [role="combobox"], [role="listbox"], [contenteditable="true"], [role="dialog"]',
+  ) != null;
 
 const box = "max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap";
 
