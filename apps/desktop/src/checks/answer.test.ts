@@ -545,11 +545,21 @@ describe("handing over a design", () => {
 
   test("wants a new bought part looked up first, and keeps where it was read", async () => {
     const to = saving();
-    const sensor = { id: "tof", name: "Range sensor", bought: true, shape: peg.shape, at: [[0, 0, 0]] };
+    const shape = `function main(cad) {
+  return [
+    { shape: cad.makeBox([0, 0, 0], [20, 12, 2]), name: "Board", colour: "#1f6b3a" },
+    { shape: cad.makeBox([4, 3, 2], [10, 9, 4]), name: "Lens", colour: "#222222" },
+  ];
+}`;
+    const sensor = { id: "tof", name: "Range sensor", bought: true, shape, at: [[0, 0, 0]] };
     const refused = await ask({ check: "design", design: { ...design, parts: [sensor] } }, to);
     expect((refused as { problem: string }).problem).toContain("Look these parts up first: Range sensor");
     expect(to.write).not.toHaveBeenCalled();
     const source = "https://example.com/datasheet.pdf";
+    const block = { ...sensor, source, shape: peg.shape };
+    const plain = await ask({ check: "design", design: { ...design, parts: [block] } }, to);
+    expect((plain as { problem: string }).problem).toContain("one plain block: Range sensor");
+    expect(to.write).not.toHaveBeenCalled();
     good(await ask({ check: "design", design: { ...design, parts: [{ ...sensor, source }] } }, to));
     expect(JSON.stringify(to.write.mock.calls[0])).toContain(source);
   });
