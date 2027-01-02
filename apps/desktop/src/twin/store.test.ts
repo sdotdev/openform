@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { IDLE_MS, TwinStore } from "./store";
 import type { TwinSupply } from "./supply";
 
-type Said = { say: string; seconds?: number };
+type Said = { say: string; seconds?: number; setup?: { simulation: { inputs: unknown[] } } };
 
 /** Stands in for the worker: keeps what it was told, and says what a test wants. */
 class Worker {
@@ -243,4 +243,22 @@ it("does a person's work again in a new worker, and saves no result of such a ru
   latest().frame(3);
   expect(twin.getState().ended).toBeUndefined();
   expect(twin.unsaved).toBe(true);
+});
+
+it("leaves the programmed presses out of a run that the user drives, and does not save it", async () => {
+  const twin = store();
+  const inputs = () => latest().told.find((said) => said.say === "open")?.setup?.simulation.inputs;
+  await twin.takeOver();
+  expect(inputs()).toEqual([]);
+  latest().frame(4);
+  expect(twin.getState().ended).toBeUndefined();
+  expect(latest().ended).toBe(false);
+  twin.reset();
+  expect(twin.getState().manual).toBe(true);
+  // The demo begins again with its presses, and is saved at its end.
+  twin.setManual(false);
+  await twin.start();
+  expect(inputs()).not.toEqual([]);
+  latest().frame(3);
+  expect(twin.getState().ended).toBeDefined();
 });

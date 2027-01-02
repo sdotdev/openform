@@ -37,6 +37,10 @@ import { readingText } from "./words";
 
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
 const STEPS = [0.01, 0.1, 1];
+const DRIVERS = [
+  ["Demo", false, "Demo: the run presses the parts by itself, as programmed"],
+  ["Try it", true, "Try it: nothing is pressed until you press it"],
+] as const;
 const select = "h-7 rounded-full text-xs";
 
 /** A problem in a few words. The whole sentence is behind "More". */
@@ -168,7 +172,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           size="icon-sm"
           className="rounded-full"
           aria-label={running ? "Pause" : "Start"}
-          title={running ? "Pause" : `Start: ${simulation.name}`}
+          title={running ? "Pause" : state.manual ? "Start: you press the parts" : `Start: ${simulation.name}`}
           onClick={() => (running ? store.pause() : void store.start())}
           disabled={state.opening}
         >
@@ -200,16 +204,39 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
         >
           <SquareIcon aria-hidden className="fill-current" />
         </Button>
+        {/* Only where the run presses things by itself, which is what the two are about. */}
+        {simulation.inputs.length > 0 && (
+          <fieldset aria-label="What drives the run" className="m-0 flex shrink-0 rounded-full border-0 bg-muted p-0.5">
+            {DRIVERS.map(([word, manual, title]) => (
+              <Button
+                key={word}
+                variant="ghost"
+                size="xs"
+                className="rounded-full aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                aria-pressed={state.manual === manual}
+                title={title}
+                disabled={state.opening}
+                onClick={() => {
+                  store.setManual(manual);
+                  void (manual ? store.takeOver() : store.start());
+                }}
+              >
+                {word}
+              </Button>
+            ))}
+          </fieldset>
+        )}
         <div className="min-w-0 flex-1">
           <Timeline seconds={seconds} length={simulation.seconds} began={problems.map((p) => p.first_seconds)} />
         </div>
         <span data-testid="time" className="sr-only">
-          Simulated time {seconds.toFixed(2)} of {simulation.seconds} s
+          Simulated time {seconds.toFixed(2)}
+          {state.manual ? " s, live" : ` of ${simulation.seconds} s`}
         </span>
         <span aria-hidden="true" className="hidden shrink-0 text-xs text-muted-foreground tabular-nums @md:inline">
           {/* A run worked from the app goes on past its length. */}
           {seconds.toFixed(2)}
-          {seconds > simulation.seconds + 1e-6 ? " s, live" : ` / ${simulation.seconds} s`}
+          {state.manual ? " s" : seconds > simulation.seconds + 1e-6 ? " s, live" : ` / ${simulation.seconds} s`}
         </span>
         {/* Always there and of one width, so that nothing beside it moves. */}
         <span

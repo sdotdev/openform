@@ -112,6 +112,30 @@ const JSX = "\0openform:jsx";
 const PICK = "openform:pick";
 const SERIAL = "openform:serial-port";
 
+// Every page of a product's app answers a press, its own styles or none: a button dips and dims,
+// also when a key works it, and a phone buzzes. It moves nothing around it.
+const pressScript = `{
+  const dip = (button) => {
+    if (!button || button.disabled) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const down = { filter: "brightness(0.75)", scale: still ? "1" : "0.94" };
+    button.animate([down, { ...down, offset: 0.4 }, { filter: "none", scale: "1" }], 260);
+  };
+  const hit = (target) => target instanceof Element && target.closest("button, [data-send]");
+  addEventListener("pointerdown", (e) => {
+    const button = hit(e.target);
+    dip(button);
+    if (button && !button.disabled && e.pointerType === "touch") navigator.vibrate?.(12);
+  }, true);
+  addEventListener("keydown", (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === " " || e.key === "Enter") return dip(hit(e.target));
+    const key = e.key.toLowerCase();
+    for (const button of document.querySelectorAll("[data-keys]"))
+      if (button.dataset.keys.toLowerCase().split(" ").includes(key)) dip(button);
+  }, true);
+}`;
+
 const jsxModule = `
 import * as real from "react/jsx-dev-runtime";
 import "${PICK}";
@@ -369,6 +393,7 @@ const picker = (root) => ({
     // First, so that it is there when the page's own scripts run.
     { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + SERIAL }, injectTo: "head-prepend" },
     { tag: "script", attrs: { type: "module", src: "/@id/__x00__" + PICK }, injectTo: "body" },
+    { tag: "script", children: pressScript, injectTo: "head-prepend" },
   ],
   configureServer(server) {
     server.middlewares?.use(DEVICE, (request, response, next) =>
@@ -493,6 +518,7 @@ const servePlain = async () => {
     `{\nconst hot = window.openformHot;\n${code.replace("const hot = import.meta.hot;", "").replaceAll("import.meta.hot", "hot")}\n}`;
   const scripts = {
     "/@openform/hot.js": hotScript,
+    "/@openform/press.js": pressScript,
     "/@openform/serial.js": classic(serialModule),
     "/@openform/pick.js": classic(pickModule),
   };
@@ -581,7 +607,7 @@ const servePlain = async () => {
       return;
     }
     if (path === DEVICE && !key) return sendDevice(response);
-    const names = key ? ["hot", "serial"] : ["hot", "serial", "pick"];
+    const names = key ? ["hot", "serial", "press"] : ["hot", "serial", "press", "pick"];
     if (Object.hasOwn(scripts, path))
       return key && path.endsWith("pick.js") ? no(404) : send(200, TYPES[".js"], scripts[path]);
     const file = page(path);

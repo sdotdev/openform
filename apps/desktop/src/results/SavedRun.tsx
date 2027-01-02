@@ -16,6 +16,7 @@ export function SavedRun({ twin, simulation }: { twin: TwinStore; simulation: Si
   const store = savedRunsOf(twin, session);
   const { saving, problem } = useSyncExternalStore(store.subscribe, store.getState);
   const { project, access } = opened;
+  const { manual } = useSyncExternalStore(twin.subscribe, twin.getState);
   useEffect(() => void store.look(project), [store, project]);
   const result = resultOf(project, simulation);
   const version = result?.latest;
@@ -26,17 +27,19 @@ export function SavedRun({ twin, simulation }: { twin: TwinStore; simulation: Si
       <p role="status" className="text-xs text-muted-foreground">
         {saving
           ? "Saving the result…"
-          : twin.unsaved
-            ? "The agent played this run, so it is not saved. Press Start to make your own."
-            : !result
-              ? access.mode === "read_write"
-                ? "A run that reaches its end is saved, with the version of the project that it tested."
-                : "The result is not saved, because this project is open for reading only."
-              : since === undefined
-                ? `Result saved as version ${version?.version}, ${when}.`
-                : since.length === 0
-                  ? `Result saved as version ${version?.version}, ${when}. It is about the project as it is now.`
-                  : null}
+          : twin.unsaved && manual
+            ? `You are pressing the parts, so this run is not saved.${simulation.inputs.length ? " Choose Demo for one that is." : " Press Stop, then Start, for one that is."}`
+            : twin.unsaved
+              ? "The agent played this run, so it is not saved. Press Start to make your own."
+              : !result
+                ? access.mode === "read_write"
+                  ? "A run that reaches its end is saved, with the version of the project that it tested."
+                  : "The result is not saved, because this project is open for reading only."
+                : since === undefined
+                  ? `Result saved as version ${version?.version}, ${when}.`
+                  : since.length === 0
+                    ? `Result saved as version ${version?.version}, ${when}. It is about the project as it is now.`
+                    : null}
       </p>
       {!saving && since && since.length > 0 && (
         <p className="text-status-warn">
