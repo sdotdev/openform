@@ -13,9 +13,13 @@ What the code returns: `changed()` when a voltage on a pin may have changed, `ti
 
 What `part` gives: `part.name`, `part.settings`, `part.seconds()`, `part.powered()`, `part.volts(pin)` (undefined when nothing drives it), `part.hold(pin, volts)` (null lets go), `part.after(seconds, fn)` (finer than a tick; not on every board), `part.problem(text)`, `part.solved()`, `part.unsure(text)` for what you leave out.
 
+Radio: `part.transmit(text)` sends to every other part, which hears it in `receive(text)` a millisecond later, as a remote and its receiver do. Model what the datasheet's pair would do, and say with `part.unsure` that range and interference are left out. A transmitter and its receiver are two records, each with its own supply.
+
 There is no other thing to call: no network, files, `Date` or `Math.random`. It has little memory and a short time for each call. A model that fails does nothing for the rest of the run, and the run says why.
 
-A test's steps happen in order: `volts` (pins to volts, null takes it off), `powered`, `input`, `i2c_write`, `spi_write`, `wait` (seconds), then what must be so: `i2c_read` (the bytes), `expect_volts` with `within`, `expect_reading`.
+A test's steps happen in order: `volts` (pins to volts, null takes it off), `powered`, `input`, `receive` (arrives by radio), `i2c_write`, `spi_write`, `wait` (seconds), then what must be so: `i2c_read` (the bytes), `expect_volts` with `within`, `expect_sent` (the texts sent since the step before), `expect_reading`.
+
+A light with a lens that draws a shape on the ground, as a bicycle's turn signal does, is a light (`twin_model` `light`) with these settings besides its own: `throws` is the word `"double chevron"`, `throws_height` is how high above the ground it sits, `throws_x` and `throws_y` are where the shape lands from it along the product's x and y, and `throws_width` is how wide it is there, all in mm. The run shows it on the ground while the light is on, and the chevrons point away along x. To point them another way, give the setting `throws_points` as the word `"x"`, `"-x"`, `"y"` or `"-y"`. Lay a product out with x to its right and -y to its front, so that a bicycle light signals along x.
 
 An analog temperature sensor, `parts/tmp36.json`:
 

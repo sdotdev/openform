@@ -3,7 +3,7 @@
 
 import type { Project } from "@openform/contracts";
 import { entryOf } from "@openform/library";
-import { add, type Frame, litArea, type Solid, turnBy, wireWay } from "@openform/twin";
+import { add, type Frame, litArea, type Solid, thrown, turnBy, wireWay } from "@openform/twin";
 import { printable } from "../cad/fit";
 import { colourOf, wireColour } from "./colours";
 import { controlOf, workedBy } from "./hands";
@@ -68,6 +68,19 @@ export function show(view: View, project: Project, frame: Frame | undefined, rec
           ? [[id, { colour: reading.colour ?? "#ffd27a", strength: reading.share ?? 1 }] as const]
           : [],
       ),
+    ),
+  );
+  // Also while off, so that the ground stays where it is as a light blinks.
+  view.throws(
+    new Map(
+      project.instances.flatMap(({ id, part_id }) => {
+        const part = project.parts.find((p) => p.id === part_id);
+        const shape = part && thrown(part);
+        if (!shape) return [];
+        const reading = frame?.readings[id];
+        const on = reading?.kind === "light" && reading.lit === "yes";
+        return [[id, { ...shape, on, colour: (reading?.kind === "light" && reading.colour) || "#ffb000" }] as const];
+      }),
     ),
   );
   view.screens(

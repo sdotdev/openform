@@ -34,6 +34,8 @@ export interface Surroundings {
   after: ((seconds: number, what: () => void) => void) | undefined;
   /** For a product with wheels, how far in mm the wall is that way, `look` being in the part's own space. */
   wallAhead(look: [number, number, number]): number | undefined;
+  /** Sends by radio to every other part. Nothing goes out without power. */
+  transmit(text: string): void;
   /** Starts a problem, or keeps it going. Returns what `solved` needs. */
   problem(kind: ProblemKind, text: string, pins?: string[]): string;
   solved(problem: string | undefined): void;
@@ -159,6 +161,8 @@ export type Reading =
     };
 
 export interface PartRun {
+  /** Hears what another part sent by radio. */
+  receive?(text: string): void;
   /** The voltage on one of its pins, or the current through it, may have changed. */
   changed?(): void;
   /** Once every simulated millisecond. */

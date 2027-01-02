@@ -67,6 +67,7 @@ Math.random = () => { throw new Error("A model must give the same result each ru
     powered: () => host("powered"),
     volts: (pin) => host("volts", String(pin)),
     hold: (pin, volts) => void host("hold", String(pin), volts),
+    transmit: (text) => void host("transmit", String(text)),
     after: (seconds, what) => {
       if (host("after", Number(seconds), ++next)) timers.set(next, what);
     },
@@ -252,6 +253,9 @@ class Box {
         around.hold(id, Number.isFinite(volts) ? Math.min(Math.max(volts, 0), 60) : undefined);
         return context.undefined;
       }
+      case "transmit":
+        around.transmit(short(text(one)));
+        return context.undefined;
       case "after": {
         const seconds = num(one);
         const id = num(two);
@@ -330,6 +334,7 @@ function run(
   return {
     changed: () => void call("changed"),
     tick: (seconds) => void call("tick", seconds),
+    ...(box.has.has("receive") && { receive: (text: string) => void call("receive", [text]) }),
     input: (input) => {
       if (input.input === "dial") call("input", input.share);
     },
@@ -368,6 +373,10 @@ interface Step {
   /** As a person turns it: 0 to 1. */
   input?: number;
   powered?: boolean;
+  /** Arrives by radio. */
+  receive?: string;
+  /** What it must have sent by radio since the step before. */
+  expect_sent?: string[];
   i2c_write?: number[];
   /** Bytes that a board reads, and what they must be. */
   i2c_read?: number[];
@@ -391,6 +400,7 @@ function tried(part: Part, name: string, steps: readonly Step[]): string | undef
   let now = 0;
   let powered = true;
   let broken: string | undefined;
+  let sent: string[] = [];
   const bench: Surroundings = {
     part,
     name,
@@ -417,6 +427,9 @@ function tried(part: Part, name: string, steps: readonly Step[]): string | undef
     closed: () => false,
     after: (seconds, what) => void timers.push({ at: now + seconds, what }),
     wallAhead: () => undefined,
+    transmit: (text) => {
+      if (powered && sent.length < 64) sent.push(text);
+    },
     power: () => {},
     problem: () => "",
     solved() {},
@@ -456,6 +469,7 @@ function tried(part: Part, name: string, steps: readonly Step[]): string | undef
       }
       if (step.volts || step.powered !== undefined) made.changed?.();
       if (step.input !== undefined) made.input?.({ input: "dial", instance_id: "test", share: step.input });
+      if (step.receive !== undefined) made.receive?.(short(step.receive));
       if (step.i2c_write) {
         made.i2c?.start(true);
         for (const b of step.i2c_write.slice(0, 1024)) made.i2c?.write(byte(b));
@@ -472,6 +486,10 @@ function tried(part: Part, name: string, steps: readonly Step[]): string | undef
         const near = v === null ? got === undefined : got !== undefined && Math.abs(got - v) <= (step.within ?? 0.1);
         if (!near) return wrong(`${pin} is at ${got ?? "nothing"} V, not ${v ?? "nothing"}.`);
       }
+      if (step.expect_sent && !same(sent, step.expect_sent)) {
+        return wrong(`it sent ${short(JSON.stringify(sent))}, not ${short(JSON.stringify(step.expect_sent))}.`);
+      }
+      sent = [];
       if (step.expect_reading) {
         const got = made.read() as unknown as Record<string, unknown>;
         for (const [key, value] of Object.entries(step.expect_reading)) {
@@ -487,7 +505,10 @@ function tried(part: Part, name: string, steps: readonly Step[]): string | undef
 }
 
 const expects = (s: Step | null) =>
-  s?.i2c_read !== undefined || s?.expect_volts !== undefined || s?.expect_reading !== undefined;
+  s?.i2c_read !== undefined ||
+  s?.expect_volts !== undefined ||
+  s?.expect_sent !== undefined ||
+  s?.expect_reading !== undefined;
 
 const checked = new WeakMap<object, { passed: number } | { wrong: string }>();
 

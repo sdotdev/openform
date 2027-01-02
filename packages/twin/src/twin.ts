@@ -231,6 +231,7 @@ export class Twin {
   readonly #decoder = new TextDecoder();
   readonly #held = new Map<JointId, NonNullable<JointNow["held_by"]>>();
   #ticks = 0;
+  #air: { from: InstanceId; text: string }[] = [];
   #now = 0;
   #lastMove = Number.NEGATIVE_INFINITY;
   /** The inputs of the simulation that have not come yet. */
@@ -630,6 +631,9 @@ export class Twin {
             this.#settle();
           });
         }),
+      transmit: (text) => {
+        if (!off() && powered === true && this.#air.length < 64) this.#air.push({ from: id, text });
+      },
       wallAhead: (look) => {
         const pose = this.#vehicle.drives ? this.#mechanism.pose(id) : undefined;
         return pose && this.#vehicle.toWall(add(pose.at, turnBy(pose.turn, look)), turnBy(pose.turn, look));
@@ -1077,6 +1081,14 @@ export class Twin {
       part.run.tick?.(length);
       if (part.run.motor) this.#moveMotor(part.id, part.run.motor, part.drives, length);
     }
+    // What was sent by radio arrives one step later.
+    const sent = this.#air.splice(0);
+    for (const { from, text } of sent) {
+      // A receiver with no power hears nothing.
+      for (const part of this.#parts)
+        if (part.id !== from && this.#wiring.powered(part.id) === true) part.run.receive?.(text);
+    }
+    if (sent.length > 0) this.#settle();
     this.#swing(length);
     if (this.#vehicle.drives && this.#vehicle.step()) this.#lastMove = this.#now;
     const moved = this.#vehicle.drives ? (pose: Pose) => placedAfter(this.#vehicle.pose, pose) : undefined;
