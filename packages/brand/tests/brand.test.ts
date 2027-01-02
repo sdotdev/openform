@@ -8,6 +8,7 @@ import {
   insertSvg,
   insideFor,
   labelSvg,
+  markShapes,
   markSvg,
   notInPdf,
   sheetPdf,
@@ -169,4 +170,16 @@ it("the box as a PDF is one page at true size, with its layers and words", () =>
 it("an insert is drawn only where the box has room round the product", () => {
   expect(insertSvg({ length: 120, width: 90, height: 80 }, { length: 100, width: 70 })).toContain('id="cut"');
   expect(insertSvg({ length: 100, width: 70, height: 80 }, { length: 100, width: 70 })).toBeUndefined();
+});
+
+it("draws a mark of paths, in a drawing and in a PDF, and refuses anything else in one", () => {
+  const drawn: Brand = {
+    ...brand,
+    accent: "#ff8800",
+    mark: [{ d: "M0 0 L100 0 Q100 100 50 100 Z", tone: "accent" }],
+  };
+  expect(markShapes(drawn, 10, 10, 50)).toBe('<path d="M10 10L60 10Q60 60 35 60Z" fill="#ff8800"/>');
+  expect(sheetPdf(labelSvg(drawn))).toMatch(/ m [\d. ]+ l [\d. ]+ c h f/);
+  for (const d of ['M0 0"/><script>', "M0", "L0 0", "M0 0 h5"])
+    expect(brandProblem({ ...brand, mark: [{ d, tone: "ink" }] })).toBeDefined();
 });

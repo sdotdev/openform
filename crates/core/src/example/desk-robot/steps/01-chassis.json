@@ -1,0 +1,9 @@
+{
+  "title": "Print the parts",
+  "instruction": "Print these before you start: base, turntable, head, antenna. Set them on the table.",
+  "check": "No strings or loose bits are left in their holes.",
+  "pieces": [
+    "chassis"
+  ],
+  "after": []
+}

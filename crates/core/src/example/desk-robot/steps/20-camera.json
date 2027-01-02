@@ -1,0 +1,11 @@
+{
+  "title": "Put the camera in",
+  "instruction": "Set the camera in its place on the head, as shown. Double-sided tape or a dab of hot glue holds it.",
+  "pieces": [
+    "camera"
+  ],
+  "wires": [],
+  "after": [
+    "19-screen"
+  ]
+}

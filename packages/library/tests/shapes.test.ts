@@ -82,6 +82,7 @@ const SIZES: Record<string, { size: [number, number, number]; floor: number }> =
   "mosfet-n": { size: [10, 4.6, 15.5 + 6], floor: -6 },
   "breadboard-power": { size: [53, 32, 12.5 + 6], floor: -6 },
   "battery-9v": { size: [26.5, 17.5, 48.5], floor: 0 },
+  "camera-usb-38": { size: [38, 38, 22], floor: 0 },
   resistor: { size: [10.16 + 0.64, 2.29, 2.29 + 3.5], floor: -3.5 },
 };
 

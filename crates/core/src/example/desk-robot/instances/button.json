@@ -1,0 +1,20 @@
+{
+  "id": "button",
+  "part_id": "button",
+  "name": "Talk button",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      66,
+      0,
+      31.5
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

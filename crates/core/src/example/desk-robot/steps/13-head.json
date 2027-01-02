@@ -1,0 +1,16 @@
+{
+  "title": "Fit the head on the servo",
+  "instruction": "Press the leg's hub onto the tipping servo's shaft, then bend the post back a little and let its pin click into the hole on the other side.",
+  "tools": [
+    "Screwdriver",
+    "Glue"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "head"
+  ],
+  "wires": [],
+  "after": [
+    "12-tilt-servo"
+  ]
+}

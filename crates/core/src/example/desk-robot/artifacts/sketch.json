@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "AI desk robot sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/desk-robot.ino",
+        "bytes": 4248,
+        "sha256": "a908b01bedb7c395fae2ae036ae7acc7a05976a7aead4f3fb02d98fc22ca4cfe"
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "turntable-code",
+  "name": "Turntable, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "turntable"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Turntable/Turntable.js",
+        "bytes": 806,
+        "sha256": "347d1202c2fe057ab8bffd667ed9d270830dd982f602970ed99b4137ee11de55"
+      },
+      {
+        "path": "cad/Turntable/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -33,6 +33,7 @@ pub const HABITS: Habits = Habits {
     own_notices: Some("_auth/"),
     title_ends_at: None,
     session: Some(session),
+    own_mode: true,
     wakes: false,
     sends_named_files: false,
     too_new: None,
@@ -108,7 +109,7 @@ pub(crate) fn refuses(says: &str, program: &Path) -> Option<(String, &'static st
     })
 }
 
-fn session(chats: bool) -> Json {
+fn session(chats: bool, every_change: bool) -> Json {
     // Only these exist for the model, so there are no timers or skills, nor anything
     // that a later version adds. Its helpers run inside the turn, and their tools come
     // to openform with the id of the call that started them, and ask like its own.
@@ -117,9 +118,9 @@ fn session(chats: bool) -> Json {
     // No rule to ask for "mcp__*": it would win over the one that allows openform's
     // own tools, which only read. Every other tool server still asks by default, and
     // none is loaded but those that openform names (`strictMcpConfig`).
-    let ask = [ACTS, &["Skill", "Monitor"]].concat();
-    let settings = json!({
-        "disableAutoMode": "disable",
+    // In "Auto" there is no such rule for what acts: its auto mode decides.
+    let ask = [if every_change { ACTS } else { &[] }, &["Skill", "Monitor"]].concat();
+    let mut settings = json!({
         // The adapter would shorten the conversation by itself when the user is away.
         "idleCompaction": false,
         "permissions": {
@@ -133,6 +134,11 @@ fn session(chats: bool) -> Json {
                 .collect::<Vec<_>>(),
         },
     });
+    if every_change {
+        settings["disableAutoMode"] = "disable".into();
+    } else {
+        settings["permissions"]["defaultMode"] = "auto".into();
+    }
     let mut options = json!({
         "settingSources": [],
         "settings": settings,
@@ -225,7 +231,7 @@ fn team() -> Json {
         ),
         "brand": agent(
             "The Brand tab: name, mark, colours and packaging.",
-            "Read openform's skill \"records\" first. Write the product's brand files. Leave the product itself alone.",
+            "Read openform's skill \"brand-rules\" first. Write the brand files you are given, as JSON. Leave the product itself alone.",
             &["look"],
             FILES,
         ),
@@ -280,11 +286,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_manual_has_a_rule_to_ask_before_a_command() {
+        for every_change in [true, false] {
+            let session = session(true, every_change);
+            let settings = &session["claudeCode"]["options"]["settings"];
+            let permissions = &settings["permissions"];
+            let asks = permissions["ask"].as_array().unwrap();
+            assert_eq!(asks.iter().any(|tool| tool == "Bash"), every_change);
+            assert_eq!(permissions["defaultMode"] == "auto", !every_change);
+            assert_eq!(settings["disableAutoMode"] == "disable", every_change);
+        }
+    }
+
+    #[test]
     fn the_chats_agent_cannot_make_or_change_the_product() {
-        let session = session(true);
+        let session = session(true, true);
         let options = &session["claudeCode"]["options"];
         assert_eq!(options["agent"], "chat");
-        assert!(super::session(false)["claudeCode"]["options"]["agent"].is_null());
+        assert!(super::session(false, true)["claudeCode"]["options"]["agent"].is_null());
         let has = |agent: &str, tool: &str| {
             let tools = options["agents"][agent]["tools"].as_array().unwrap();
             let ours = format!("{}{tool}", crate::TOOLS_SERVER);
