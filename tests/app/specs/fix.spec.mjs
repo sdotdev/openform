@@ -24,8 +24,11 @@ describe("the example's clash", () => {
     this.timeout(150_000);
     await key("Start").click();
     await results();
-    await more("Arm hits Lid");
-    await says("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", 60_000);
+    const words = await more("Arm hits Lid");
+    await expect(words).toHaveText(
+      expect.stringContaining("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees."),
+    );
+    await browser.keys("Escape");
     await says("Result saved as version 1,", 60_000);
     await says("It is about the project as it is now.");
     expect(JSON.parse(onDisk(folder, "runs/press.json")).clashes[0]).toContain("Arm hits Lid after 0.58 s");

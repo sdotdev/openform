@@ -385,6 +385,8 @@ export function App({
         onSettings={openSettings}
         onSkills={() => setSettings("skills")}
         onChat={closeSettings}
+        onShortcuts={() => setShortcuts(true)}
+        onAbout={() => setSettings("about")}
         onNew={newProject}
         onOpenFolder={() => void openFolder()}
         onOpenRecent={(folder) => void atHome().open(folder)}

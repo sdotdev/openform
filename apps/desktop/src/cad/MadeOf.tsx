@@ -2,6 +2,7 @@ import type { Material, MaterialFamily, Part, PrintSettings, Project } from "@op
 import { massOf, materials } from "@openform/materials";
 import { DEFAULT_PRINT } from "@openform/materials/print";
 import { Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useState } from "react";
 
 const FAMILIES: [MaterialFamily, string][] = [
@@ -49,9 +50,9 @@ export function MadeOf({
       <Label htmlFor={id}>
         Made of<span className="sr-only">: {part.name}</span>
       </Label>
-      <select
+      <Choose
         id={id}
-        className="h-8 w-full max-w-72 rounded-lg border border-input bg-background px-2"
+        className="h-8 w-full max-w-72"
         value={now}
         disabled={saving}
         onChange={(e) => {
@@ -90,7 +91,7 @@ export function MadeOf({
             </optgroup>
           ) : null;
         })}
-      </select>
+      </Choose>
       {settings && printAs && (
         <div className="flex flex-wrap items-end gap-3">
           {PRINTING.map(([key, label, min, max, step, scale]) => (

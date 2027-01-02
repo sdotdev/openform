@@ -1,6 +1,8 @@
 // The brief is a page to read. It is changed by asking in the chat, or with Edit.
+
 import type { CommandError, Priority } from "@openform/contracts";
 import { Button, Input, Label, Textarea } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { Check as CheckIcon, Pencil as PencilIcon, Sparkles as SparklesIcon } from "@openform/ui/icons";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { CopyText } from "../../CopyText";
@@ -338,9 +340,9 @@ function AddRequirement() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="priority">Priority</Label>
-        <select
+        <Choose
           id="priority"
-          className="h-8 rounded-lg border-transparent bg-card px-2"
+          className="h-8"
           value={requirement.priority}
           disabled={readOnly || locked}
           onChange={(e) => session.typeRequirement({ priority: e.target.value as Priority })}
@@ -350,7 +352,7 @@ function AddRequirement() {
               {word}
             </option>
           ))}
-        </select>
+        </Choose>
       </div>
       {!readOnly && (
         <Button type="submit" disabled={state.busy !== undefined || requirement.adding}>

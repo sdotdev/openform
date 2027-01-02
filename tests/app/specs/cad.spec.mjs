@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, createProject, key, onDisk, openProject, pieces, tab } from "../page.mjs";
+import { button, choose, createProject, key, onDisk, openProject, pieces, tab } from "../page.mjs";
 import { closeAndRestart } from "../running.mjs";
 
 const cadFile = (name) => readFileSync(join(root, "packages/cad/tests/files", name));
@@ -36,12 +36,7 @@ describe("the user's own CAD files", () => {
   });
 
   it("are weighed once their material is chosen", async () => {
-    // The driver inside the app cannot choose from the system's own list.
-    await browser.execute(() => {
-      const list = document.querySelector("#panel-parts select");
-      list.value = [...list.options].find((o) => o.text === "Aluminium 6061").value;
-      list.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await choose("#panel-parts [role=combobox]", "Aluminium 6061");
     await shows("Where this weight comes from");
     await expect(parts()).not.toHaveText(expect.stringContaining("Weight not known"));
   });

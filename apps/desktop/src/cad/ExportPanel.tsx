@@ -1,6 +1,8 @@
 // Files for other programs: which part, which kind, and what was written before.
+
 import type { Format } from "@openform/cad";
 import { Button, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useId } from "react";
 import { useProject } from "../context";
 import { useKept } from "../kept";
@@ -42,9 +44,9 @@ export function ExportPanel({ close }: { close: () => void }) {
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Label htmlFor={id}>What</Label>
-            <select
+            <Choose
               id={id}
-              className="h-7 max-w-full rounded-md border border-input bg-background px-1.5"
+              className="h-7 max-w-full"
               value={what}
               onChange={(e) => choose({ what: e.target.value, format })}
             >
@@ -54,7 +56,7 @@ export function ExportPanel({ close }: { close: () => void }) {
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Choose>
           </div>
           <fieldset className="grid gap-1">
             <legend className="sr-only">Kind of file</legend>

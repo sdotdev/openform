@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent, set } from "./fake-core";
 import { openPieces, runSettings, tab } from "./panel";
 
@@ -12,6 +13,17 @@ const box = (x: number, y: number, z: number, at = [0, 0, 0]) => [
 const shapes = { arm: box(120, 12, 16, [60, 0, 0]), lid: box(100, 4, 70, [0, 20, 0]), base: box(40, 20, 40) };
 
 /** Opens the example, and runs it until the arm has hit the lid. */
+/** What a clash has to say stands in a popover behind "More". */
+async function clashSays(page: Page, ...texts: (string | RegExp)[]) {
+  const card = page.locator("#panel-run").getByRole("listitem").filter({ hasText: "Arm hits Lid" });
+  const more = card.getByRole("button", { name: "More" });
+  await more.click({ timeout: 60_000 });
+  const said = page.getByRole("dialog", { name: /^More about:/ });
+  for (const text of texts) await expect(said).toContainText(text, { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(said).toBeHidden();
+}
+
 async function clash(page: Page, core: Core = {}, rough: string[] = []) {
   const problems: string[] = [];
   page.on("console", (m) => {
@@ -28,9 +40,9 @@ async function clash(page: Page, core: Core = {}, rough: string[] = []) {
   await tab(page, "Model");
   await tab(page, "Model");
   await runSettings(page);
-  await page.getByLabel("Step length").selectOption("1");
+  await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
-  await expect(run(page)).toContainText(/Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\./);
+  await clashSays(page, /Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\./);
   return problems;
 }
 const run = (page: Page) => page.locator("#panel-run");
@@ -52,7 +64,7 @@ test.setTimeout(150_000);
 
 test("a clash is explained, fixed with one yes, and tested again", async ({ page }) => {
   const problems = await clash(page);
-  await expect(run(page)).toContainText(/They meet at x [\d.-]+, y 7\d(\.\d)?, z [\d.-]+ mm\./);
+  await clashSays(page, /They meet at x [\d.-]+, y 7\d(\.\d)?, z [\d.-]+ mm\./);
   await look(page);
   const [move, stop] = [changes(page).nth(0), changes(page).nth(1)];
   await expect(move).toContainText("Move Lid 44.5 mm in the +z direction.");
@@ -155,7 +167,7 @@ test("a change that is looked at is lit alone, and what was picked comes back af
 
 test("a search can be stopped, and a change that cannot be saved is not called applied", async ({ page }) => {
   await clash(page, {}, ["lid"]);
-  await expect(run(page)).toContainText("This may be wrong, because the shape that openform uses for Lid");
+  await clashSays(page, "This may be wrong, because the shape that openform uses for Lid");
   await page.getByRole("button", { name: "Find a fix: Arm and Lid" }).click();
   // Getting the run ready is slower than the 5 s default on a busy CI machine.
   await expect(run(page)).toContainText("Trying in a run: Move Lid", { timeout: 60_000 });

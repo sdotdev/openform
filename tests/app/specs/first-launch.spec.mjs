@@ -70,9 +70,10 @@ describe("the first launch", () => {
     await expect($("#panel-view3d canvas")).toBeDisplayed();
     await key("Start").click();
     await results();
-    await more("Arm hits Lid");
-    await says("Arm hits Lid after ", 60_000);
-    await says("when Shoulder is at ", 1_000);
+    const words = await more("Arm hits Lid");
+    await expect(words).toHaveText(expect.stringContaining("Arm hits Lid after "));
+    await expect(words).toHaveText(expect.stringContaining("when Shoulder is at "));
+    await browser.keys("Escape");
     await says("Result saved as version 1,", 60_000);
   });
 

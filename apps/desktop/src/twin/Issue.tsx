@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
+import { type ReactNode, useState } from "react";
 
 /** One problem: a few words, one main action, and the rest behind "More". */
 export function Issue({
@@ -15,6 +16,7 @@ export function Issue({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const [more, setMore] = useState(false);
   return (
     <li className="grid gap-2 rounded-xl bg-muted/50 p-3">
       <div className="flex items-start gap-2">
@@ -27,10 +29,20 @@ export function Issue({
       </div>
       <div className="flex flex-wrap items-center gap-2 pl-4">
         {action}
-        <details className="group min-w-0 text-xs text-muted-foreground open:basis-full">
-          <summary className="cursor-pointer select-none">More</summary>
-          <div className="mt-2 grid justify-items-start gap-2">{children}</div>
-        </details>
+        <Popover open={more} onOpenChange={setMore}>
+          <PopoverTrigger className="cursor-pointer rounded-sm text-xs text-muted-foreground aria-expanded:text-foreground">
+            More
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            aria-label={`More about: ${title}`}
+            // A button in here starts something elsewhere, so this gets out of its way.
+            onClick={(e) => (e.target as Element).closest("button") && setMore(false)}
+            className="max-h-(--available-height) w-80 justify-items-start overflow-auto p-3 text-xs text-muted-foreground"
+          >
+            {children}
+          </PopoverContent>
+        </Popover>
       </div>
     </li>
   );

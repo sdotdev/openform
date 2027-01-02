@@ -13,6 +13,7 @@ import type {
   RunNow,
   Work,
 } from "../../../../crates/contracts/ts/generated";
+import { choose } from "./choose";
 import { fakeCore, type Replies, sent, set } from "./fake-core";
 import { tab } from "./panel";
 
@@ -174,11 +175,11 @@ test("work starts with what the user chose, and with nothing that they did not",
   await expect(window).toContainText("Grok needs you to sign in.");
   await expect(window.getByRole("heading", { name: "Start work" })).toBeFocused();
   // openform picks unless the user does, and says from what before anything starts.
-  await expect(window.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
+  await expect(window.getByRole("combobox", { name: "Agent" })).toHaveText("Auto");
   await expect(window).toContainText("openform picks for each task from ChatGPT, Claude (sonnet, opus).");
   expect(await sent(page, "start_run")).toEqual([]);
 
-  await window.getByRole("combobox", { name: "Agent" }).selectOption("codex");
+  await choose(window.getByRole("combobox", { name: "Agent" }), "codex");
   const unnamed = "No model is named, so it uses the one that is set up in ChatGPT.";
   await expect(window).toContainText(`Paid by your plan. ${unnamed} It can change every file in its copy.`);
   // Little is asked, and what is folded is said all the same.
@@ -626,9 +627,9 @@ test("an agent plans the work in a run of its own, and nothing stays behind when
   // One agent, and openform picks it unless the user does.
   await expect(window.getByRole("button", { name: "Add an agent" })).toHaveCount(0);
   const start = window.getByRole("button", { name: "Start planning" });
-  await expect(window.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
+  await expect(window.getByRole("combobox", { name: "Agent" })).toHaveText("Auto");
   expect(await written(page)).toEqual([]);
-  await window.getByRole("combobox", { name: "Agent" }).selectOption("claude");
+  await choose(window.getByRole("combobox", { name: "Agent" }), "claude");
   await expect(window).toContainText("Paid by your plan.");
   await window.getByLabel("What it should think of (optional)").fill("I have no soldering iron");
   await clean(page, '[role="dialog"]');
@@ -660,7 +661,7 @@ test("planning takes up only a task of its own, and shows what that one was told
   const box = page.getByLabel("What it should think of (optional)");
   const plan = async () => {
     await press(page, "Plan the work");
-    await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
+    await expect(page.getByRole("combobox", { name: "Agent" })).toHaveText("Auto");
   };
   // One that the user made by hand is not touched.
   await open(page, asks, [], "queued", (p) => ({ ...p, tasks: [{ ...lead, id: "by-hand" }] }));
@@ -684,7 +685,7 @@ test("a planning that did not start is taken up again, with its text in sight", 
   await press(page, "Plan the work");
   await expect(page.getByLabel("What it should think of (optional)")).toHaveValue("No soldering");
   await page.getByLabel("What it should think of (optional)").fill("");
-  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveValue("auto");
+  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveText("Auto");
   await press(page, "Start planning");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const [made] = await written(page);
