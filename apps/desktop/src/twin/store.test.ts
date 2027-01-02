@@ -262,3 +262,11 @@ it("leaves the programmed presses out of a run that the user drives, and does no
   latest().frame(3);
   expect(twin.getState().ended).toBeDefined();
 });
+
+it("keeps the shapes that are still being read when the user takes over", async () => {
+  const twin = store();
+  const read = twin.getState().unread;
+  twin.setManual(true);
+  await Promise.resolve();
+  expect(twin.getState().unread).not.toBe(read);
+});

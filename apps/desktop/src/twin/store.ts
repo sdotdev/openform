@@ -167,10 +167,10 @@ export class TwinStore {
     this.#drop();
     const simulation = project.simulations.find((s) => s.id === this.#state.simulation?.id) ?? project.simulations[0];
     this.#set({ ...empty, earlier, simulation, shapes: {}, unread: {} });
-    const generation = this.#generation;
+    // The shapes are the design's, whatever run is open: dropping a run does not lose them.
     this.supply.shapes(project).then(
-      ({ solids, failed }) => generation === this.#generation && this.#set({ shapes: solids, unread: failed }),
-      (error: unknown) => generation === this.#generation && this.#set({ error: words(error) }),
+      ({ solids, failed }) => now === this.#made && this.#set({ shapes: solids, unread: failed }),
+      (error: unknown) => now === this.#made && this.#set({ error: words(error) }),
     );
     if (asked) void this.start({ unsaved: this.#unsaved });
   }
