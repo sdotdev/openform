@@ -11,31 +11,6 @@
   "colour": "yellow",
   "via": [
     [
-      -5.2,
-      0.8,
-      55
-    ],
-    [
-      -7.7,
-      0.8,
-      57.5
-    ],
-    [
-      -15.2,
-      0.8,
-      57.5
-    ],
-    [
-      -17.7,
-      -1.7,
-      55
-    ],
-    [
-      -27.7,
-      -4.2,
-      42.5
-    ],
-    [
       -27,
       -4,
       40
@@ -72,11 +47,6 @@
     ]
   ],
   "via_on": [
-    "turntable",
-    "turntable",
-    "turntable",
-    "turntable",
-    "turntable",
     "turntable",
     null,
     null,

@@ -39,7 +39,7 @@ import { HandPicture } from "./HandPicture";
 import { smallJpeg } from "./photo";
 import { after, RISE } from "./rise";
 import { ScreenPicture } from "./ScreenPicture";
-import { StepPicture } from "./StepPicture";
+import { printedAtStart, StepPicture } from "./StepPicture";
 import { WirePicture } from "./WirePicture";
 
 const ASK =
@@ -262,7 +262,7 @@ function Screen({
         </Button>
       </div>
       <div key={shown.id} className="flex min-h-0 flex-1 flex-col gap-3">
-        <Needs shown={shown} />
+        <Needs shown={shown} printed={printedAtStart(steps, at, opened.project)} />
         <div
           className={cn(RISE, "grid min-h-0 flex-1 auto-cols-fr grid-flow-col gap-3 max-md:grid-flow-row")}
           style={after(2)}
@@ -368,10 +368,10 @@ function Words({ shown, mark }: { shown: GuideStep; mark: Mark | undefined }) {
 }
 
 /** What to have to hand, as pictures with how many, the way a box of bricks shows it. */
-function Needs({ shown }: { shown: GuideStep }) {
+function Needs({ shown, printed }: { shown: GuideStep; printed?: Set<string> | undefined }) {
   const project = useProject().opened.project;
   const counts = new Map<string, number>();
-  for (const piece of shown.step.pieces ?? []) {
+  for (const piece of printed ?? shown.step.pieces ?? []) {
     const part = project.instances.find((i) => i.id === piece)?.part_id;
     if (part) counts.set(part, (counts.get(part) ?? 0) + 1);
   }

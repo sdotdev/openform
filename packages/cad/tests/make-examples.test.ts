@@ -27,7 +27,7 @@ import { routeWires } from "./wire-routes.ts";
 type Point = [number, number, number];
 type Turn = [number, number, number, number];
 export type Definition = {
-  // False where the wires' ties are final as written, and no points are added to lead them round parts.
+  // False where the wires are tied by hand: points are then added only next to their pins.
   routed?: false;
   key: string;
   name: string;
@@ -434,7 +434,7 @@ async function write(made: Definition, client: CadClient) {
       parts.set(entry, part);
       const record = recordOf(found, part, count > 1 ? found.name : name, count);
       for (const pin of record.pins) {
-        const at_mm = made.places[part]?.[pin.id];
+        const at_mm = (made.places[id] ?? made.places[part])?.[pin.id];
         if (at_mm)
           pin.place = {
             state: "known",
@@ -497,7 +497,7 @@ async function write(made: Definition, client: CadClient) {
       ...(viaOn && { via_on: viaOn }),
     });
   }
-  if (made.routed !== false && made.wires.length) routeWires(folder);
+  if (made.wires.length) routeWires(folder, made.routed === false);
 
   if (!made.sketch || !made.run) return index();
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);

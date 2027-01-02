@@ -207,7 +207,7 @@ Three things happen each time you talk to it.
 1. Build it with the **Guide** under Build. Plug the Uno and the XIAO board into the computer by USB.
 2. Make the XIAO a webcam, once: flash Espressif's [usb_webcam example](https://components.espressif.com/components/espressif/usb_device_uvc/examples/usb_webcam) onto it with ESP-IDF, with the camera pins in **The camera** below. This has not been tried on a real board.
 3. Open \`app/index.html\` in Chrome or Edge. Press **Connect** for the Uno and **Turn on camera**, and pick the robot's camera.
-4. Under **Brain**, paste an API key from console.anthropic.com, or choose a local model. The key stays in that browser. It is not saved in the project.
+4. With no API key, the robot gives random test replies, so you can try it straight away. For real replies, press **Add your Claude API key** above **Talk** and paste a key from console.anthropic.com (it goes in the box under **Brain**), or choose a local model. The key stays in that browser. It is not saved in the project.
 5. Press **Talk**, or the button on the robot.
 
 openform's own preview window does not allow the camera or microphone, so there you can only type, with **Simulated board**.
@@ -305,7 +305,10 @@ function main(cad, { width, top }) {
       .fuse(side(9, 10.5, -12, 9.4, 99.5, top - 1.8))
       .fuse(side(7.9, 9.2, -12, 9.4, 99.5, 101))
       .fuse(side(8.2, 9.2, -12, 9.4, 102.3, 103.7))
-      .fuse(side(7.9, 9.2, 9, 10.4, 107.8, 109.4));
+      .fuse(side(7.9, 9.2, 9, 10.4, 107.8, 109.4))
+      // A solid bridge over the screen, so the rails hold to the front wall and the camera's
+      // collar as well as to the roof.
+      .fuse(side(5.6, 10.5, 9, 13.1, 112.6, top - 1.8));
   }
   return head;
 }

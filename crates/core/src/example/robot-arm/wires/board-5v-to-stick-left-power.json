@@ -8,5 +8,17 @@
     "instance_id": "stick-left",
     "pin_id": "power"
   },
-  "colour": "red"
+  "colour": "red",
+  "via": [
+    [
+      -19.4,
+      -136.5,
+      11.6
+    ],
+    [
+      -29.4,
+      -139,
+      11.6
+    ]
+  ]
 }
