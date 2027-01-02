@@ -40,7 +40,13 @@ export const results = () =>
 /** Chooses from one of openform's dropdowns, by the words of the option. */
 export async function pick(selector, text) {
   await $(selector).click();
-  await $(`//*[@role="option"][normalize-space()="${text}"]`).click();
+  const option = await $(`//*[@role="option"][normalize-space()="${text}"]`);
+  await option.waitForExist();
+  // The driver's click comes with no press before it, which the list takes for a stray one.
+  await browser.execute((option) => {
+    option.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    option.click();
+  }, option);
   await $('//*[@role="listbox"]').waitForExist({ reverse: true });
 }
 
