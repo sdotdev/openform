@@ -27,19 +27,44 @@ const SHORTCUTS: [string, string][] = [
   ["This list", `${MOD}/`],
 ];
 
+/** Work with the 3D view once it is clicked. The same as in Blender, Fusion and AutoCAD where they agree. */
+const VIEW_SHORTCUTS: [string, string][] = [
+  ["Turn", "Drag, arrows"],
+  ["Slide", "Right drag, Shift+drag"],
+  ["Zoom", "Wheel, + and -"],
+  ["Front, right, top", "1, 3, 7"],
+  ["The opposite sides", "Shift+1, 3, 7"],
+  ["Usual view", "0"],
+  ["Frame the picked piece", "F, double click"],
+  ["Show all", "Home"],
+  ["See through", "X"],
+  ["Move, rotate (CAD)", "M, R"],
+  ["Put down", "Esc"],
+];
+
+function Keys({ of }: { of: [string, string][] }) {
+  return (
+    <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
+      {of.map(([what, keys]) => (
+        <div key={what} className="contents">
+          <dt>{what}</dt>
+          <dd className="font-mono text-muted-foreground">{keys}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
-          {SHORTCUTS.map(([what, keys]) => (
-            <div key={what} className="contents">
-              <dt>{what}</dt>
-              <dd className="font-mono text-muted-foreground">{keys}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="grid max-h-[70vh] gap-3 overflow-auto">
+          <Keys of={SHORTCUTS} />
+          <h3 className="font-medium">3D view</h3>
+          <Keys of={VIEW_SHORTCUTS} />
+        </div>
       </DialogContent>
     </Dialog>
   );

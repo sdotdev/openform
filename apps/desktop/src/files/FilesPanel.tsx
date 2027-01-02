@@ -3,6 +3,7 @@
 
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Revision, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
+import { cn } from "@openform/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
   ChevronRight as ChevronRightIcon,
@@ -34,6 +35,8 @@ import { diff, type Line } from "./diff";
 import { type Draft, draftLasts, keepDraft, readDraft, unsavedFiles } from "./drafts";
 import { languageOf } from "./language";
 import { FIRMWARE, foldersAbove, isRecords, picked, programIn, programOf } from "./program";
+
+const MOD = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
 
 const nothing = () => () => {};
 const none = () => undefined;
@@ -499,6 +502,21 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
     reread();
   };
 
+  // Ctrl or Cmd S saves the file also when the text does not have the focus. The editor keeps its own.
+  const saveOpen = useRef(save);
+  saveOpen.current = save;
+  const savable = editing && changed && !conflict;
+  useEffect(() => {
+    if (!savable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      void saveOpen.current();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [savable]);
+
   const start = () => {
     if (current === undefined || found?.revision === undefined) return;
     const fresh = { text: current, base: current, revision: found.revision, ...writtenAs(disk ?? "") };
@@ -538,13 +556,13 @@ function Open({ file, path, writable, saved, reread, marked }: OpenProps) {
             )}
             {open ? (
               <>
-                <span role="status" className="text-xs text-muted-foreground">
+                <span role="status" className={cn("text-xs", changed ? "text-status-warn" : "text-muted-foreground")}>
                   {saving
                     ? "Saving…"
                     : !changed
                       ? "Saved"
                       : draftLasts(id, path)
-                        ? "Not saved"
+                        ? `Not saved yet. Press Save or ${MOD}S.`
                         : "Not saved, and lost if openform closes"}
                 </span>
                 <Button variant="ghost" size="sm" onClick={stop}>

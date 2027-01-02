@@ -1297,6 +1297,23 @@ export class View {
     this.turn(best.angle - this.#angle, best.height - this.#height);
   }
 
+  /** Turns the eye to one side of the product. */
+  look(angle: number, height: number) {
+    this.#angle = angle;
+    this.#height = height;
+    this.draw();
+  }
+
+  /** Slides the view by this many pixels, so that what is under the pointer stays under it. */
+  pan(x: number, y: number) {
+    const { clientHeight } = this.#renderer.domElement;
+    const each = (2 * this.#far * Math.tan((this.#camera.fov * Math.PI) / 360)) / Math.max(1, clientHeight);
+    const [right, up] = [new Vector3(), new Vector3()];
+    this.#camera.matrixWorld.extractBasis(right, up, new Vector3());
+    this.#centre.addScaledVector(right, -x * each).addScaledVector(up, y * each);
+    this.draw();
+  }
+
   turn(angle: number, height: number) {
     this.#angle += angle;
     this.#height = Math.max(-1.4, Math.min(1.4, this.#height + height));
