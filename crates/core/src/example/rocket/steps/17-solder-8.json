@@ -1,6 +1,6 @@
 {
   "title": "Solder the black wire to the countdown light",
-  "instruction": "Take the black wire for the Uno. Slide heat-shrink on, solder it to the − leg of the countdown light, and shrink the tube over the joint.",
+  "instruction": "Take the black wire for the Uno. Slide heat-shrink on, solder it to the − leg (the shorter one) of the countdown light, and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "count-light"

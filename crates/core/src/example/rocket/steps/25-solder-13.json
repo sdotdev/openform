@@ -1,6 +1,6 @@
 {
   "title": "Solder the blue wire to the engine resistor",
-  "instruction": "Take the blue wire for the Uno. Slide heat-shrink on, solder it to the one leg of the engine resistor, and shrink the tube over the joint.",
+  "instruction": "Take the blue wire for the Uno. Slide heat-shrink on, solder it to one leg of the engine resistor (either: it works both ways round), and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "resistor-engine"
