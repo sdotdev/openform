@@ -7,6 +7,8 @@ import type { Point } from "./files";
 /** Between two parts and from the edge of the bed, in mm. PrusaSlicer leaves 6. */
 export const GAP_MM = 6;
 export const BED_MM = LIMITS.bed_mm;
+/** From one plate's corner to the next one's, side by side. Bambu Studio leaves a fifth of a plate between them. */
+export const PLATE_STEP_MM = BED_MM * 1.2;
 
 type Quat = [number, number, number, number];
 const HALF = Math.SQRT1_2;
@@ -157,4 +159,17 @@ export function arrange(parts: { id: string; shape: Shape }[]) {
     return { id, plate: row.plate, at_mm: [x - min[0], row.y - min[1], -min[2]], turn, size_mm: size };
   });
   return { placed, plates: rows.length ? (rows.at(-1)?.plate ?? 0) + 1 : 0, too_big };
+}
+
+/** The pieces where a file for a 3D printer has them: laid out on the plates, and not as in the product. */
+export function onPlates<Piece extends { id: string }>(pieces: (Piece & { shape: Shape })[]) {
+  const { placed, too_big } = arrange(pieces);
+  const by = new Map(pieces.map((p) => [p.id, p]));
+  return {
+    laid: placed.map(({ id, plate, at_mm: [x, y, z], turn }) => {
+      const { shape: _, ...piece } = by.get(id) as Piece & { shape: Shape };
+      return { ...piece, id, at_mm: [x + plate * PLATE_STEP_MM, y, z] as Point, turn };
+    }),
+    too_big,
+  };
 }

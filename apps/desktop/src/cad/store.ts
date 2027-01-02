@@ -1,7 +1,16 @@
 // The CAD work of the open project: it opens the user's files, makes parts of
 // them, and reads what was made before. It outlives the panels, so that a file
 // goes on opening while the user looks at something else.
-import { CadClient, CadProblem, type CadWorker, type Format, type Made, type Opened, type Size } from "@openform/cad";
+import {
+  CadClient,
+  CadProblem,
+  type CadWorker,
+  type Fit,
+  type Format,
+  type Made,
+  type Opened,
+  type Size,
+} from "@openform/cad";
 import {
   type Artifact,
   type ArtifactRef,
@@ -70,6 +79,7 @@ import {
   toCompare,
 } from "./fit";
 import { limited } from "./holding";
+import { BED_MM, onPlates } from "./plate";
 import { STARTERS } from "./starter";
 import { swing } from "./swing";
 import { corrected, type TestPrint } from "./test-print";
@@ -167,6 +177,7 @@ const GAP = 20;
 /** A quarter turn about x. The shapes of known parts are drawn with z up, and in most projects y points up. */
 const UPRIGHT: Turn = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 const AS_DRAWN: Turn = [0, 0, 0, 1];
+const asDrawn = (id: string) => ({ id, part_id: id, at_mm: [0, 0, 0] as Point, turn: AS_DRAWN });
 /** The same between pieces of one part that are added together. */
 const ROW_GAP = 5;
 const MOST_PIECES = 100;
@@ -863,6 +874,27 @@ export class Cad {
   }
 
   /** The exact shape of a part as the engine takes it. */
+  /** The pieces to print, each where it lies on the print bed. A part by itself is one of them. */
+  async #onBed(project: Project, partId: string | undefined) {
+    const wanted =
+      partId === undefined
+        ? project.instances.filter((i) => printable(project, i.part_id))
+        : [{ id: partId, part_id: partId }];
+    const not_checked: Fit["not_checked"] = [];
+    const shaped = await Promise.all(
+      wanted.map(async ({ id, part_id }) => {
+        const shape = exactOf(project, part_id) && (await this.mesh(part_id));
+        if (!shape) not_checked.push({ piece: id, why: "No exact 3D shape yet." });
+        return shape ? [{ id, part_id, shape }] : [];
+      }),
+    );
+    const { laid, too_big } = onPlates(shaped.flat());
+    // A part by itself that no bed of this size takes may still go to a larger printer.
+    if (partId !== undefined && too_big.length) return { pieces: [asDrawn(partId)], not_checked };
+    not_checked.push(...too_big.map((piece) => ({ piece, why: `Too large for a ${BED_MM} mm print bed.` })));
+    return { pieces: laid, not_checked };
+  }
+
   async #exact(project: Project, partId: string) {
     const found = exactOf(project, partId);
     if (!found) throw new Refusal("The exact shape of this part is not in the project.");
@@ -921,18 +953,23 @@ export class Cad {
     if ("unknown" in tested) throw new Refusal(tested.unknown);
     const { name } = partId === undefined ? project.manifest : this.#part(partId);
     const nameOfPiece = new Map(project.instances.map((i) => [i.id, i.name]));
-    // A part by itself stands as in its own file, wherever its pieces are.
+    // A printer takes the parts as they lie on its bed, and another program takes the product as it is.
     const { pieces, not_checked } =
-      partId === undefined
-        ? toCompare(
-            // Alone, the other parts are not asked for, so they are not named as missing.
-            alone ? { ...project, instances: project.instances.filter((i) => printable(project, i.part_id)) } : project,
-            (id) => exactOf(project, id) !== undefined,
-            (id) => this.files(id).made !== undefined,
-          )
-        : { pieces: [{ id: partId, part_id: partId, at_mm: [0, 0, 0] as Point, turn: [0, 0, 0, 1] }], not_checked: [] };
+      format === "3mf" || format === "stl"
+        ? await this.#onBed(project, partId)
+        : partId === undefined
+          ? toCompare(
+              // Alone, the other parts are not asked for, so they are not named as missing.
+              alone
+                ? { ...project, instances: project.instances.filter((i) => printable(project, i.part_id)) }
+                : project,
+              (id) => exactOf(project, id) !== undefined,
+              (id) => this.files(id).made !== undefined,
+            )
+          : // A part by itself stands as in its own file, wherever its pieces are.
+            { pieces: [asDrawn(partId)], not_checked: [] };
     const ids = [...new Set(pieces.map((p) => p.part_id))];
-    if (!ids.length) throw new Refusal("No piece has both an exact shape and a place.");
+    if (!ids.length) throw new Refusal(not_checked[0]?.why ?? "No piece has both an exact shape and a place.");
     const parts = await Promise.all(
       ids.map(async (id) => {
         const part = this.#part(id);
