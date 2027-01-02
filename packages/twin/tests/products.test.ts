@@ -363,15 +363,18 @@ it("the calculator takes keys and works the sum out, with nothing inside anythin
   const twin = new Twin(made);
   let seconds = 1;
   twin.runTo(seconds);
-  // 7 × 6 = then √ 81 ) = then sin 30 =
+  // 7 × 6 = then √ 81 ) = then sin 30 = then sin .00001 =, which is small but not 0
   const typed = ["3-1", "4-4", "4-3", "6-5", "2-3", "3-2", "5-1", "2-2", "6-5", "1-2", "5-3", "6-1", "6-5"];
+  typed.push("1-2", "6-2", "6-1", "6-1", "6-1", "6-1", "5-1", "6-5");
   for (const key of typed.map((k) => `key-${k}`)) {
     twin.give({ input: "press", instance_id: key });
-    twin.runTo((seconds += 0.15));
+    seconds += 0.15;
+    twin.runTo(seconds);
     twin.give({ input: "let_go", instance_id: key });
-    twin.runTo((seconds += 0.15));
+    seconds += 0.15;
+    twin.runTo(seconds);
   }
-  expect(twin.frame().serial.text).toBe("42\r\n9\r\n0.5\r\n");
+  expect(twin.frame().serial.text).toBe("42\r\n9\r\n0.5\r\n1.745e-07\r\n");
   expect(twin.frame().problems).toEqual([]);
   expect(clashes(made.project, twin.frame())).toEqual([]);
 }, 120_000);

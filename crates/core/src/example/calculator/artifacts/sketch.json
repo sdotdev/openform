@@ -12,8 +12,8 @@
     "files": [
       {
         "path": "firmware/calculator.ino",
-        "bytes": 11073,
-        "sha256": "e2980b5b428f568f2feda05ca929a4bfbbb34fee5f0b796326a61f7d2ace96ac"
+        "bytes": 11335,
+        "sha256": "1ea86650e8a4245ad086ac25f322f2423ac9e3a738124775697c3dda342feb2d"
       }
     ]
   }

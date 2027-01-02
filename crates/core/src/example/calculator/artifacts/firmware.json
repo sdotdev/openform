@@ -14,7 +14,7 @@
           "from": "artifact",
           "artifact_id": "sketch"
         },
-        "revision": "44f0774aa73d177222caa42dc1a6ef41e08985fbae6f0cf08883922bda2ca640"
+        "revision": "e60a20c917226fc3cdef66d8b1740062e41e9b1b0ece87f0cb6fcd59a440a40e"
       }
     ],
     "tool": {
@@ -24,8 +24,8 @@
     "files": [
       {
         "path": "firmware/calculator.hex",
-        "bytes": 31669,
-        "sha256": "ba607a4c9ee8ab065b3cf44fc2c2af37355d89b58ae879853be7286b9310ac39"
+        "bytes": 32180,
+        "sha256": "a07ce41511d0e6e5621f573b58c97d9f7c2712ca4ab74e56a98ffc8c7deea717"
       }
     ]
   }

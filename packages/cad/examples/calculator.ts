@@ -286,7 +286,8 @@ const __FlashStringHelper *shown(char k) {
 
 // The two lines of the sum: the last 41 letters of it, with the cursor after them.
 void show() {
-  char line[200];
+  // 48 keys of five letters each at most, the cursor and the end.
+  char line[48 * 5 + 2];
   byte n = 0;
   for (byte i = 0; i < length; i++) {
     const __FlashStringHelper *word = shown(sum[i]);
@@ -340,10 +341,8 @@ float number() {
   return v;
 }
 
-float whole(float v) {
-  // A sine of 180 degrees is 0, not what is left over from rounding.
-  return fabs(v) < 1e-6 ? 0 : v;
-}
+// Brackets held open. Each one takes stack, and an Uno has 2 KB of RAM.
+byte depth;
 
 float one() {
   char k = *p;
@@ -360,12 +359,21 @@ float one() {
     bad = true;
     return 0;
   }
+  if (++depth > 12) {
+    bad = true;
+    depth--;
+    return 0;
+  }
   float v = total();
+  depth--;
   if (*p == ')') p++;  // a bracket left open is closed at the end
   switch (k) {
-    case 's': return whole(sin(v * DEG_TO_RAD));
-    case 'c': return whole(cos(v * DEG_TO_RAD));
-    case 't': return fabs(fmod(v, 180)) == 90 ? INFINITY : whole(tan(v * DEG_TO_RAD));
+    // A sine of 180 degrees is 0, not what is left over from rounding.
+    case 's': return fmod(v, 180) == 0 ? 0 : sin(v * DEG_TO_RAD);
+    case 'c': return fabs(fmod(v, 180)) == 90 ? 0 : cos(v * DEG_TO_RAD);
+    case 't':
+      if (fabs(fmod(v, 180)) == 90) return INFINITY;
+      return fmod(v, 180) == 0 ? 0 : tan(v * DEG_TO_RAD);
     case 'S': return asin(v) * RAD_TO_DEG;
     case 'C': return acos(v) * RAD_TO_DEG;
     case 'T': return atan(v) * RAD_TO_DEG;
