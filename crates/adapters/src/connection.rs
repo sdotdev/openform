@@ -1093,7 +1093,9 @@ impl Worker {
         while self.adapter.leaving() && self.state != State::Closed {
             let left = until.saturating_duration_since(Instant::now());
             match self.input.recv_timeout(left) {
-                Ok((number, input @ Input::Line(..))) if number == self.number => self.take(input),
+                Ok((number, Input::Line(line, _room))) if number == self.number => {
+                    self.adapter.hear(&line);
+                }
                 Ok((number, Input::End)) if number == self.number => break,
                 Ok((_, Input::Call(call))) => refuse(call),
                 Ok(_) => {}

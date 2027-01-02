@@ -211,6 +211,9 @@ pub trait Adapter: Send {
     fn leave(&mut self) -> Vec<Output> {
         vec![]
     }
+    /// Looks in a line only for that answer. Nothing else of it is acted on,
+    /// because a program that is being ended must not start over.
+    fn hear(&mut self, _line: &[u8]) {}
     /// Whether the answer to that is still to come.
     fn leaving(&self) -> bool {
         false

@@ -3346,7 +3346,8 @@ fn codex_archives_a_used_chat_as_openform_lets_go_of_it() {
     let asked = talk.sent().next_back().unwrap();
     assert_eq!(asked["method"], "thread/archive");
     assert!(talk.adapter.leaving());
-    talk.reply("thread/archive", &json!({}));
+    let answer = json!({ "id": asked["id"], "result": {} });
+    talk.adapter.hear(answer.to_string().as_bytes());
     assert!(!talk.adapter.leaving());
 }
 

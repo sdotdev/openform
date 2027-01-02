@@ -77,7 +77,8 @@ pub struct Codex {
     unarchived: bool,
     /// Whether this chat holds a request, now or from an earlier time.
     used: bool,
-    leaving: bool,
+    /// The request to archive, until its answer comes.
+    leaving: Option<Json>,
     /// Codex's own names. A thread is a session.
     thread: Option<String>,
     current: Option<String>,
@@ -216,7 +217,7 @@ impl Codex {
             opening: false,
             unarchived: false,
             used: false,
-            leaving: false,
+            leaving: None,
             thread: None,
             current: None,
             pictures: vec![],
@@ -435,7 +436,7 @@ impl Codex {
             }
             Pending::Open => self.opened(&result),
             Pending::Unarchive => self.open(),
-            Pending::Archive => self.leaving = false,
+            Pending::Archive => {}
             Pending::Settings => {
                 self.own_model = owned(&result["config"]["model"]);
                 self.request("model/list", json!({}), Pending::Models);
@@ -584,7 +585,7 @@ impl Codex {
             // deadline for Stop sees to it.
             // No turn runs, or one that takes nothing more, such as a review.
             Pending::Add => self.turn.push(Output::Added(false)),
-            Pending::Archive => self.leaving = false,
+            Pending::Archive => {}
             Pending::Interrupt | Pending::Helper => {}
             // With a model switched off, its own might be that one.
             Pending::Settings | Pending::Models
@@ -1270,15 +1271,25 @@ impl Adapter for Codex {
         if let Some(thread) = self.thread.clone()
             && (self.used || self.open.resume.is_some())
         {
-            self.leaving = true;
             let params = json!({ "threadId": thread });
-            self.request("thread/archive", params, Pending::Archive);
+            let message = self.rpc.request("thread/archive", params, Pending::Archive);
+            self.leaving = Some(message["id"].clone());
+            self.turn.push(Output::Send(message));
         }
         self.turn.take()
     }
 
+    fn hear(&mut self, line: &[u8]) {
+        if let Ok(said) = serde_json::from_slice::<Json>(line)
+            && said.get("method").is_none()
+            && said.get("id") == self.leaving.as_ref()
+        {
+            self.leaving = None;
+        }
+    }
+
     fn leaving(&self) -> bool {
-        self.leaving
+        self.leaving.is_some()
     }
 
     fn receive(&mut self, line: &[u8]) -> Vec<Output> {
