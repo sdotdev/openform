@@ -1,12 +1,12 @@
 // What openform itself has to say: the keyboard's shortcuts, that a newer version is
-// ready, and that it was updated.
+// ready, and that it was updated. What changed is in WhatsNew.tsx.
 import { Button, PixelLoader } from "@openform/ui";
 import { Dialog, DialogContent, DialogTitle } from "@openform/ui/components/dialog";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { keep, RAN, read } from "../../own";
 import { UPDATING, updateCheck, updateInstall } from "../../transport";
-import { openWeb } from "./desktop";
+import { CHANGES } from "./changes";
 
 const MAC = navigator.platform.startsWith("Mac");
 const MOD = MAC ? "⌘" : "Ctrl+";
@@ -45,15 +45,22 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
   );
 }
 
-/** Once after the version has changed. Not after the first install. */
-export function WasUpdated({ version }: { version: string | undefined }) {
+const NEWS = "openform.news";
+
+/** Once after there is something new. Not after the first install. */
+export function WasUpdated({ version, onShow }: { version: string | undefined; onShow: () => void }) {
   const [updated, setUpdated] = useState(false);
   useEffect(() => {
     if (!version) return;
     const ran = read(RAN);
-    if (ran && ran !== version) setUpdated(true);
+    const news = CHANGES[0]?.id;
+    // An installer can bring changes under the same version number, so the list is asked too.
+    if (ran && (ran !== version || read(NEWS) !== news)) setUpdated(true);
     // Kept at the first press, not on arrival: a profile that nobody has used stores nothing.
-    const note = () => keep(RAN, version);
+    const note = () => {
+      keep(RAN, version);
+      if (news) keep(NEWS, news);
+    };
     addEventListener("pointerdown", note, { once: true, capture: true });
     addEventListener("keydown", note, { once: true, capture: true });
     return () => {
@@ -64,8 +71,8 @@ export function WasUpdated({ version }: { version: string | undefined }) {
   if (!updated) return null;
   return (
     <p role="status" className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-2">
-      openform was updated to {version}.
-      <Button size="sm" onClick={() => void openWeb("whats_new")}>
+      openform was updated.
+      <Button size="sm" onClick={onShow}>
         What's new
       </Button>
       <Button size="sm" variant="ghost" onClick={() => setUpdated(false)}>
